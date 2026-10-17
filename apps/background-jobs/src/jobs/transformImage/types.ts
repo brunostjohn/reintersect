@@ -25,6 +25,8 @@ export const TransformTargetSchema = Schema.Union(
   Schema.TaggedStruct("user", EntityTargetFields),
   Schema.TaggedStruct("org", EntityTargetFields),
   Schema.TaggedStruct("team", EntityTargetFields),
+  Schema.TaggedStruct("member-banner", EntityTargetFields),
+  Schema.TaggedStruct("app-stream", EntityTargetFields),
   Schema.TaggedStruct("emoji", EntityTargetFields),
   Schema.TaggedStruct("file", { fileUploadId: Schema.String }),
   Schema.TaggedStruct("link", {
@@ -44,7 +46,7 @@ export type TransformFileTarget = Extract<TransformTarget, { readonly _tag: "fil
 
 export type TransformEntityTarget = Extract<
   TransformTarget,
-  { readonly _tag: "emoji" | "org" | "team" | "user" }
+  { readonly _tag: "app-stream" | "emoji" | "member-banner" | "org" | "team" | "user" }
 >;
 
 export type TransformWebTarget = Extract<TransformTarget, { readonly _tag: "favicon" | "link" }>;
@@ -57,23 +59,33 @@ export type TransformStampedEntityTarget = Exclude<
 export const transformTargetId = (target: TransformTarget) =>
   Match.value(target).pipe(
     Match.tag("file", ({ fileUploadId }) => fileUploadId),
-    Match.tag("emoji", "org", "team", "user", ({ id }) => id),
+    Match.tag("app-stream", "emoji", "member-banner", "org", "team", "user", ({ id }) => id),
     Match.tag("link", ({ webPageId }) => webPageId),
     Match.tag("favicon", ({ faviconId }) => faviconId),
     Match.exhaustive,
   );
 
-const entityImageKeyPrefix = (target: TransformEntityTarget) =>
+const entityImageKeyPrefix = (
+  target: Exclude<TransformEntityTarget, { readonly _tag: "app-stream" }>,
+) =>
   Match.value(target).pipe(
     Match.tag("user", ({ id }) => `userProfiles/${id}/`),
     Match.tag("org", ({ id }) => `orgProfiles/${id}/`),
     Match.tag("team", ({ id }) => `${id}/banner/`),
+    Match.tag("member-banner", ({ id }) => `${id}/profile-banner/`),
     Match.tag("emoji", ({ id }) => `customEmoji/${id}/`),
     Match.exhaustive,
   );
 
 export const isOwnEntityImageKey = (target: TransformEntityTarget, key: string) =>
-  key.startsWith(entityImageKeyPrefix(target));
+  Match.value(target).pipe(
+    Match.tag("app-stream", ({ id }) => {
+      const [teamId] = key.split("/");
+
+      return key.startsWith(`${teamId}/app-stream/${id}/`);
+    }),
+    Match.orElse((entity) => key.startsWith(entityImageKeyPrefix(entity))),
+  );
 
 const webImageKeyPrefix = (target: TransformWebTarget) =>
   Match.value(target).pipe(

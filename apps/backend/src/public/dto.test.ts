@@ -88,6 +88,7 @@ describe("public document responses", () => {
           id: "stream-id",
           name: "GitHub",
           avatarKey: null,
+          avatarTransformedAt: null,
           avatarUrl: null,
           avatarToolkitSlug: "github",
         },

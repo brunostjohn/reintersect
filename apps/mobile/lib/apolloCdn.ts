@@ -7,6 +7,7 @@ import {
   stripKnownCdnPrefixes,
 } from "@reintersect/effect/imageVariants";
 import { Array, Option, pipe } from "effect";
+import { imageVariantWidth } from "./imageSizing";
 
 export const AVATAR_RUNG = 128;
 
@@ -16,9 +17,9 @@ export const EMOJI_RUNG = 64;
 
 export const LARGE_EMOJI_RUNG = 128;
 
-const LARGE_AVATAR_POINTS = 42;
-
 const ABSOLUTE_URL = /^https?:\/\//i;
+
+const ABSOLUTE_URI = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 
 const LOCAL_STAGES = ["development", "undeployed"];
 
@@ -34,14 +35,17 @@ const APOLLO_PREFIX =
 
 const CDN_PREFIXES = cdnPrefixesForStage(apolloStage);
 
-const ENTITY_WIDTHS = { avatar: AVATAR_IMAGE_WIDTHS, emoji: EMOJI_IMAGE_WIDTHS };
+const ENTITY_WIDTHS = {
+  avatar: AVATAR_IMAGE_WIDTHS,
+  emoji: EMOJI_IMAGE_WIDTHS,
+};
 
 export const avatarRung = (points: number) =>
-  points > LARGE_AVATAR_POINTS ? LARGE_AVATAR_RUNG : AVATAR_RUNG;
+  imageVariantWidth({ layoutWidth: points, widths: AVATAR_IMAGE_WIDTHS });
 
 export const wrapApollo = (key?: string | null) => {
   if (!key) return undefined;
-  if (ABSOLUTE_URL.test(key)) return key;
+  if (ABSOLUTE_URI.test(key)) return key;
   return `${APOLLO_PREFIX}${key}`;
 };
 
@@ -58,6 +62,8 @@ export const entityImageUri = ({
   context,
   width,
 }: EntityImageUriOptions) => {
+  if (image && ABSOLUTE_URI.test(image) && !ABSOLUTE_URL.test(image)) return image;
+
   const widths = ENTITY_WIDTHS[context];
 
   return pipe(

@@ -12,7 +12,7 @@ import {
   LIST_PREVIEW_SIZE,
 } from "@reintersect/tiptap/isomorphic/blockUiView";
 import { act, fireEvent, render, within } from "@testing-library/react-native";
-import { Alert, ScrollView, StyleSheet, Text } from "react-native";
+import { Alert, Dimensions, PixelRatio, ScrollView, StyleSheet, Text } from "react-native";
 import Svg, { Circle, Path, Polygon, Polyline, Rect, Text as SvgText } from "react-native-svg";
 import { BlockUiContent } from "@/components/blocks/core/BlockUiTree";
 import { BlockScope } from "@/components/blocks/core/context";
@@ -310,13 +310,34 @@ describe("image", () => {
   const image = (attrs: Record<string, unknown>) =>
     uiNode("uiImage", { assetId: "asset_1", alt: "Deploy graph", size: "full", ...attrs });
 
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    [1, 390, "full", 768],
+    [3, 390, "full", 1536],
+    [3, 1024, "full", 2560],
+    [3, 390, "thumb", 320],
+  ])("sizes %sx %s-point %s images to generated rungs", (density, width, size, expected) => {
+    jest.spyOn(PixelRatio, "get").mockReturnValue(density);
+    jest
+      .spyOn(Dimensions, "get")
+      .mockReturnValue({ width, height: 844, scale: density, fontScale: 1 });
+
+    const screen = renderNodes([image({ aspect: "16:9", size })]);
+
+    expect(screen.getByTestId("expo-image").props.source).toEqual({
+      uri: `https://api.test/asset/image/asset_1?w=${expected}&f=webp`,
+      headers: { Cookie: "session" },
+    });
+  });
+
   it("opens the authenticated asset in the lightbox", () => {
     const screen = renderNodes([image({ aspect: "16:9" })]);
 
     fireEvent.press(screen.getByLabelText(/Deploy graph/));
 
     expect(mockLightbox).toHaveBeenCalledWith({
-      uri: "https://api.test/asset/image/asset_1?w=1536&f=webp",
+      uri: "https://api.test/asset/image/asset_1?w=2560&f=webp",
       headers: { Cookie: "session" },
       alt: "Deploy graph",
     });

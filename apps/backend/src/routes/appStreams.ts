@@ -2,7 +2,7 @@ import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError, NotFoundError } from "@reintersect/effect/errors";
-import { AnalyticsService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, requireRasterImageType, S3Service } from "@reintersect/effect/services";
 import {
   AppStreamSigningSecret,
   appStreamHookPath,
@@ -14,6 +14,7 @@ import { Clock, Effect, Layer, Option } from "effect";
 import { Api } from "#api";
 import { AppStreamNotFoundError, AppStreamRevokedError } from "#appStreams/errors";
 import { DbError } from "#errors/index";
+import { scheduleImageTransform } from "#imageTransforms";
 import { CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
 
 interface AppStreamPath {
@@ -73,6 +74,7 @@ const findActiveAppStream = Effect.fn("appStreams.findActive")(function* ({
       where: { id, teamId: team.id, appInstallId: null },
       select: {
         id: true,
+        avatarKey: true,
         revokedAt: true,
         secret: { select: { nonce: true } },
       },
@@ -180,7 +182,8 @@ export const AppStreamApiLive = HttpApiBuilder.group(Api, "AppStreams", (handler
         const analytics = yield* AnalyticsService;
 
         const { team, stream } = yield* findActiveAppStream(path);
-        const avatarKey = `${team.id}/app-stream/${stream.id}/${createId()}.${avatar.contentType.split("/")[1]}`;
+        const contentType = yield* requireRasterImageType(avatar.contentType);
+        const avatarKey = `${team.id}/app-stream/${stream.id}/${createId()}.${contentType.split("/")[1]}`;
         const file = yield* fs
           .readFile(avatar.path)
           .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
@@ -189,11 +192,16 @@ export const AppStreamApiLive = HttpApiBuilder.group(Api, "AppStreams", (handler
           key: avatarKey,
           file,
           bucket: "apollo",
-          contentType: avatar.contentType,
+          contentType,
         });
         yield* db.appStream
-          .update({ where: { id: stream.id }, data: { avatarKey } })
+          .update({ where: { id: stream.id }, data: { avatarKey, avatarTransformedAt: null } })
           .pipe(Effect.mapError(dbError("Failed to update app stream avatar")));
+
+        yield* scheduleImageTransform(
+          { _tag: "app-stream", id: stream.id, previousImageKey: stream.avatarKey ?? undefined },
+          avatarKey,
+        );
 
         yield* analytics
           .sessionFromAuth({ user, member, org }, { circleId: team.id })

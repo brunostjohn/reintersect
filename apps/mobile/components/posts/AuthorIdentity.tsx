@@ -1,4 +1,5 @@
 import type { ActorIdentity, ActorIdentitySource } from "@reintersect/effect/clientUtils";
+import type { AppStream } from "@/components/circles/types";
 import { m } from "@reintersect/copy/messages";
 import {
   ActorAvatar,
@@ -18,12 +19,16 @@ import { Facehash, facehashInitials } from "@/components/Facehash";
 import { Logo } from "@/components/icons";
 import { Icon } from "@/components/native/Icon";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 
 type ActorMemberSource = NonNullable<ActorIdentitySource["member"]>;
 
 export interface AuthorRow extends ActorIdentitySource {
   readonly member?: (ActorMemberSource & { readonly subtitle?: string | null }) | null;
+  readonly appStream?:
+    | (NonNullable<ActorIdentitySource["appStream"]> &
+        Partial<Pick<AppStream, "avatarTransformedAt">>)
+    | null;
 }
 
 export type AuthorSource = AuthorRow | null | undefined;
@@ -65,9 +70,21 @@ export const authorSubtitle = (author: AuthorSource) =>
     Option.getOrUndefined,
   );
 
-const avatarUri = (avatar: ActorAvatar) =>
+interface AvatarUriOptions {
+  avatar: ActorAvatar;
+  width: number;
+  avatarTransformedAt: AppStream["avatarTransformedAt"] | undefined;
+}
+
+const avatarUri = ({ avatar, width, avatarTransformedAt }: AvatarUriOptions) =>
   ActorAvatar.$match(avatar, {
-    StorageKey: ({ key }) => wrapApollo(key),
+    StorageKey: ({ key }) =>
+      entityImageUri({
+        image: key,
+        imageTransformedAt: avatarTransformedAt,
+        context: "avatar",
+        width,
+      }),
     Toolkit: ({ slug }) => toolkitLogoUrl(slug),
     Url: ({ url }) => url,
   });
@@ -75,11 +92,16 @@ const avatarUri = (avatar: ActorAvatar) =>
 interface IdentityAvatarProps {
   identity: ActorIdentity;
   size: AuthorAvatarSize;
+  avatarTransformedAt: AppStream["avatarTransformedAt"] | undefined;
 }
 
-const IdentityAvatar = ({ identity, size }: IdentityAvatarProps) => {
+const IdentityAvatar = ({ identity, size, avatarTransformedAt }: IdentityAvatarProps) => {
   const { className, points } = AVATAR_SIZES[size];
-  const uri = Option.getOrUndefined(Option.map(identity.avatar, avatarUri));
+  const uri = Option.getOrUndefined(
+    Option.map(identity.avatar, (avatar) =>
+      avatarUri({ avatar, width: avatarRung(points), avatarTransformedAt }),
+    ),
+  );
 
   if (identity.kind === "member") {
     return (
@@ -140,7 +162,22 @@ export interface AuthorAvatarProps {
 export const AuthorAvatar = ({ author, size }: AuthorAvatarProps) =>
   Option.match(authorIdentity(author), {
     onNone: () => <View className={cn(AVATAR_SIZES[size].className, "rounded-full bg-muted")} />,
-    onSome: (identity) => <IdentityAvatar identity={identity} size={size} />,
+    onSome: (identity) => (
+      <IdentityAvatar
+        identity={identity}
+        size={size}
+        avatarTransformedAt={
+          identity.kind === "app" &&
+          Option.exists(
+            identity.avatar,
+            (avatar) =>
+              avatar._tag === "StorageKey" && avatar.key === author?.appStream?.avatarKey?.trim(),
+          )
+            ? author?.appStream?.avatarTransformedAt
+            : undefined
+        }
+      />
+    ),
   });
 
 export interface AuthorChipProps {

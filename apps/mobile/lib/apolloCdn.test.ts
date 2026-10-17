@@ -1,4 +1,5 @@
 /// <reference types="jest" />
+import { PixelRatio } from "react-native";
 import {
   AVATAR_RUNG,
   avatarRung,
@@ -11,6 +12,8 @@ import {
 const AVATAR_KEY = "users/user-1/avatar.png";
 
 const STAMP = 1_759_000_000_000;
+
+afterEach(() => jest.restoreAllMocks());
 
 describe("wrapApollo", () => {
   it("prefixes storage keys with the apollo CDN", () => {
@@ -31,6 +34,21 @@ describe("wrapApollo", () => {
   it("has no URL for a missing key", () => {
     expect(wrapApollo(null)).toBeUndefined();
     expect(wrapApollo("")).toBeUndefined();
+  });
+
+  it.each([
+    "blob:local-preview",
+    "file:///photos/avatar.jpg",
+    "content://media/photos/1",
+    "ph://photo-1",
+    "assets-library://asset/1",
+    "data:image/png;base64,preview",
+    "//images.example.com/avatar.png",
+  ])("preserves device and preview sources: %s", (uri) => {
+    expect(wrapApollo(uri)).toBe(uri);
+    expect(
+      entityImageUri({ image: uri, imageTransformedAt: STAMP, context: "avatar", width: 128 }),
+    ).toBe(uri);
   });
 });
 
@@ -111,10 +129,20 @@ describe("entityImageUri", () => {
 });
 
 describe("avatarRung", () => {
-  it("serves 128 up to row-sized avatars and 256 to large ones", () => {
+  it("sizes row and profile avatars in physical pixels", () => {
+    jest.spyOn(PixelRatio, "get").mockReturnValue(3);
+
     expect(avatarRung(22)).toBe(AVATAR_RUNG);
     expect(avatarRung(40)).toBe(AVATAR_RUNG);
     expect(avatarRung(72)).toBe(LARGE_AVATAR_RUNG);
     expect(avatarRung(88)).toBe(LARGE_AVATAR_RUNG);
+  });
+
+  it("uses smaller rungs at 1x and larger ones at 4x", () => {
+    const density = jest.spyOn(PixelRatio, "get").mockReturnValue(1);
+
+    expect(avatarRung(40)).toBe(64);
+    density.mockReturnValue(4);
+    expect(avatarRung(40)).toBe(256);
   });
 });

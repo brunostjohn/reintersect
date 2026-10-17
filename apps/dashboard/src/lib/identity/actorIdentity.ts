@@ -39,27 +39,35 @@ export type {
 
 const GLYPH_AVATAR: AppAvatar = { kind: "glyph" };
 
-const imageAvatar = (url: string | undefined): AppAvatar =>
+const imageAvatar = (url: string | undefined, imageTransformedAt?: number | null): AppAvatar =>
   pipe(
     Option.fromNullable(url),
     Option.match({
       onNone: () => GLYPH_AVATAR,
-      onSome: (resolved) => ({ kind: "image", url: resolved }),
+      onSome: (resolved) => ({
+        kind: "image",
+        url: resolved,
+        ...(imageTransformedAt == null ? {} : { imageTransformedAt }),
+      }),
     }),
   );
 
-const appAvatar = (avatar: Option.Option<ActorAvatar>) =>
+const appAvatar = (avatar: Option.Option<ActorAvatar>, stream?: ActorSource["appStream"]) =>
   Option.match(avatar, {
     onNone: () => GLYPH_AVATAR,
     onSome: ActorAvatar.$match({
-      StorageKey: ({ key }) => imageAvatar(wrapApollo(key)),
+      StorageKey: ({ key }) =>
+        imageAvatar(
+          wrapApollo(key),
+          key === stream?.avatarKey?.trim() ? stream?.avatarTransformedAt : undefined,
+        ),
       Url: ({ url }) => imageAvatar(url),
       Toolkit: ({ slug }): AppAvatar => ({ kind: "toolkit", slug }),
     }),
   });
 
 export const appStreamAvatar = (stream: NonNullable<ActorSource["appStream"]>) =>
-  appAvatar(resolveAppStreamAvatar(stream));
+  appAvatar(resolveAppStreamAvatar(stream), stream);
 
 const unloadedMember = (fallbackId: string): MemberIdentity => ({
   kind: "member",
@@ -89,9 +97,11 @@ const memberIdentity = (source: ActorSource): MemberIdentity => {
 };
 
 const appIdentity = (source: ActorSource, teamSlug: string | undefined): AppIdentity => {
-  const resolved = resolveActorIdentity(source);
-  const streamId = Option.getOrNull(Option.map(resolved.appStream, (stream) => stream.id));
-  const streamName = Option.getOrNull(Option.map(resolved.appStream, (stream) => stream.name));
+  const resolved = resolveActorIdentity(
+    source.appInstall?.app == null ? source : { ...source, appStream: null },
+  );
+  const streamId = source.appStream?.id ?? null;
+  const streamName = source.appStream?.name ?? null;
 
   return {
     kind: "app",
@@ -104,7 +114,7 @@ const appIdentity = (source: ActorSource, teamSlug: string | undefined): AppIden
       Option.getOrNull,
     ),
     avatarId: source.id,
-    avatar: appAvatar(resolved.avatar),
+    avatar: appAvatar(resolved.avatar, source.appStream),
     streamId,
     streamName,
     appId: Option.getOrNull(Option.map(resolved.app, (app) => app.id)),

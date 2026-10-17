@@ -48,7 +48,7 @@
 {#snippet content()}
   <span class="flex h-5 w-3.5 items-center justify-center" data-row-icon="">
     {#if partner.current}
-      <ActivityFace person={partner.current} class="size-3.5" />
+      <ActivityFace person={partner.current} sizes="14px" class="size-3.5" />
     {:else}
       <ActivitySubjectGlyph {entry} />
     {/if}
@@ -84,7 +84,7 @@
   >
     {#if person}
       <span class="flex shrink-0 items-center" data-row-face="">
-        <ActivityFace {person} class="size-3.5" />
+        <ActivityFace {person} sizes="14px" class="size-3.5" />
       </span>
     {/if}
     <span class="truncate" data-row-reason-text="">{reasonText(entry)}</span>

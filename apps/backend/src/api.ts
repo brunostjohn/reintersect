@@ -585,6 +585,7 @@ export const AppStreamApi = HttpApiGroup.make("AppStreams")
         ),
       )
       .addSuccess(Schema.Struct({ avatarKey: Schema.String }))
+      .addError(BadRequestError)
       .addError(S3Error)
       .addError(GenericError),
   )

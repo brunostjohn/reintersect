@@ -63,31 +63,32 @@ model Actor {
 }
 
 model AppStream {
-  id                String                  @id @default(cuid())
-  teamId            String
-  team              Team                    @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  name              String
-  avatarKey         String?
-  avatarUrl         String?
-  avatarToolkitSlug String?
-  delivery          AppStreamDelivery       @default(digest)
-  remember          Boolean                 @default(false)
-  revokedAt         DateTime?
-  createdByMemberId String?
-  createdByMember   Member?                 @relation("AppStreamCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
-  createdAt         DateTime                @default(now())
-  updatedAt         DateTime                @updatedAt
-  lastEventAt       DateTime?
-  eventCount        Int                     @default(0)
-  lastFailureAt     DateTime?
-  lastFailureReason AppStreamFailureReason?
-  secret            AppStreamSecret?
-  actors            Actor[]
-  conversations     TeamMessageBoardPost[]  @relation("AppStreamConversations")
-  subscriptions     AppStreamSubscription[]
-  logEntries        AppStreamLogEntry[]
-  appInstallId      String?
-  appInstall        AppInstall?             @relation(fields: [appInstallId], references: [id], onDelete: SetNull)
+  id                  String                  @id @default(cuid())
+  teamId              String
+  team                Team                    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name                String
+  avatarKey           String?
+  avatarTransformedAt DateTime?
+  avatarUrl           String?
+  avatarToolkitSlug   String?
+  delivery            AppStreamDelivery       @default(digest)
+  remember            Boolean                 @default(false)
+  revokedAt           DateTime?
+  createdByMemberId   String?
+  createdByMember     Member?                 @relation("AppStreamCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  lastEventAt         DateTime?
+  eventCount          Int                     @default(0)
+  lastFailureAt       DateTime?
+  lastFailureReason   AppStreamFailureReason?
+  secret              AppStreamSecret?
+  actors              Actor[]
+  conversations       TeamMessageBoardPost[]  @relation("AppStreamConversations")
+  subscriptions       AppStreamSubscription[]
+  logEntries          AppStreamLogEntry[]
+  appInstallId        String?
+  appInstall          AppInstall?             @relation(fields: [appInstallId], references: [id], onDelete: SetNull)
 
   @@unique([teamId, appInstallId])
   @@index([teamId, createdAt])

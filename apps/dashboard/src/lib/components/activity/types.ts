@@ -25,6 +25,7 @@ export interface ActivityPersonView {
   readonly name: string;
   readonly firstName: string;
   readonly image: string | null;
+  readonly imageTransformedAt?: number | null;
 }
 
 export interface ActivityCircleView {

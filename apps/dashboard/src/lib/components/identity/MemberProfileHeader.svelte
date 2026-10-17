@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import type { MemberCardPerson, MemberProfileView } from "./types";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { buildMemberBannerPictureSources } from "$lib/attachments/imageSources";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { memberBannerUrl, profileTintStyle, sharedEmail } from "./memberProfile";
   import ProfileContactRows from "./ProfileContactRows.svelte";
@@ -12,12 +13,15 @@
     memberId: string;
     person: MemberCardPerson;
     profile: MemberProfileView | null;
+    bannerSizes?: string;
     children?: Snippet;
   }
 
-  const { memberId, person, profile, children }: Props = $props();
+  const { memberId, person, profile, bannerSizes = "296px", children }: Props = $props();
 
   let failedBanner = $state<string | null>(null);
+  let failedVariant = $state<string | null>(null);
+  let bannerWidth = $state(0);
 
   const name = $derived(userDisplayName(person.user, ""));
   const subtitle = $derived(person.subtitle?.trim() || null);
@@ -25,6 +29,12 @@
   const bannerSrc = $derived(
     bannerImage && failedBanner !== bannerImage ? memberBannerUrl(bannerImage) : undefined,
   );
+  const picture = $derived(
+    bannerSrc && failedVariant !== bannerImage
+      ? buildMemberBannerPictureSources({ image: bannerImage })
+      : undefined,
+  );
+  const resolvedBannerSizes = $derived(bannerWidth > 0 ? `${bannerWidth}px` : bannerSizes);
   const tintStyle = $derived(
     bannerSrc ? profileTintStyle(profile?.bannerAccent ?? null) : undefined,
   );
@@ -73,16 +83,29 @@
     <div
       class="aspect-[5/2] w-full overflow-hidden bg-[var(--profile-accent)] [mask-image:radial-gradient(circle_36px_at_44px_100%,transparent_35.5px,#000_36px)]"
       data-member-banner=""
+      bind:clientWidth={bannerWidth}
     >
-      <img
-        src={bannerSrc}
-        alt=""
-        class="size-full select-none object-cover"
-        draggable="false"
-        onerror={() => {
-          failedBanner = bannerImage;
-        }}
-      >
+      <picture class="contents">
+        {#each picture?.sources ?? [] as { type, srcset } (type)}
+          <source {type} {srcset} sizes={resolvedBannerSizes}>
+        {/each}
+        <img
+          src={picture?.src ?? bannerSrc}
+          srcset={picture?.srcset}
+          sizes={picture ? resolvedBannerSizes : undefined}
+          alt=""
+          class="size-full select-none object-cover"
+          draggable="false"
+          onerror={() => {
+            if (picture) {
+              failedVariant = bannerImage;
+              return;
+            }
+
+            failedBanner = bannerImage;
+          }}
+        >
+      </picture>
     </div>
     <div class="relative flex flex-col gap-3 px-3 pb-3 pt-10">
       <div class="absolute inset-x-3 -top-8 flex h-16 items-center gap-3">

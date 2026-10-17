@@ -3,6 +3,7 @@ import type { MediaAdapter } from "#svelte/nodes/image/mediaAdapter.ts";
 import {
   ATTACHMENT_THUMB_SRCSET_WIDTHS,
   ATTACHMENT_THUMB_WIDTH,
+  largestVariantUrl,
   variantSrcSet,
 } from "#svelte/nodes/image/pictureSources.ts";
 
@@ -19,15 +20,15 @@ export const fileUrls = ({ id, title, file, kind, media }: FileUrlsOptions) => {
   const inline = upload && media?.fileUrl(upload);
 
   if (upload && media && inline !== undefined) {
-    const pdf = kind === "pdf";
+    const thumbnail = kind === "pdf" || kind === "image";
     const { variantUrl } = media;
 
     return {
-      inline,
-      thumbnail: pdf
+      inline: kind === "image" ? largestVariantUrl({ ...upload, variantUrl }) : inline,
+      thumbnail: thumbnail
         ? variantUrl({ ...upload, width: ATTACHMENT_THUMB_WIDTH, format: "webp" })
         : undefined,
-      thumbnailSrcSet: pdf
+      thumbnailSrcSet: thumbnail
         ? variantSrcSet({
             ...upload,
             variantUrl,

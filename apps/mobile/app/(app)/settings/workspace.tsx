@@ -11,7 +11,7 @@ import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { WorkspaceDomain } from "@/components/settings/WorkspaceDomain";
 import { useDraftField } from "@/hooks/useDraftField";
 import { useMe } from "@/hooks/useMe";
-import { entityImageUri, LARGE_AVATAR_RUNG } from "@/lib/apolloCdn";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 import { APIClient } from "@/lib/effect/api";
 import { eq } from "@/lib/effect/client";
 import { createImagePickerUpload } from "@/lib/imagePickerUpload";
@@ -81,7 +81,7 @@ export default function WorkspaceSettingsScreen() {
               image: org?.logo,
               imageTransformedAt: org?.imageTransformedAt,
               context: "avatar",
-              width: LARGE_AVATAR_RUNG,
+              width: avatarRung(80),
             })}
           />
         }

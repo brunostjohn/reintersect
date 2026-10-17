@@ -6,6 +6,7 @@ import type {
   StatusAttrs,
 } from "@reintersect/tiptap/isomorphic/blockUi";
 import type { ToneRole } from "@reintersect/tiptap/isomorphic/blockUiView";
+import { ATTACHMENT_IMAGE_WIDTHS } from "@reintersect/effect/imageVariants";
 import {
   IconAttrsSchema,
   PersonAttrsSchema,
@@ -23,24 +24,33 @@ import { cn } from "@reintersect/ui-react-native";
 import { Match, Option, pipe } from "effect";
 import { Image } from "expo-image";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { BlockChip } from "@/components/blocks/core/BlockChip";
 import { BlockIcon } from "@/components/blocks/core/BlockIcon";
 import { StatusIcon } from "@/components/blocks/core/StatusIcon";
 import { useToneInk } from "@/components/blocks/core/tones";
 import { Facehash, facehashInitials } from "@/components/Facehash";
+import { imageVariantWidth } from "@/lib/imageSizing";
 
 const NO_GLYPH = { kind: "none" } as const;
 
 const GLYPH_PX = 16;
 
-export const useBlockAssetSource = (assetId: string | undefined) => {
+export const useBlockAssetSource = (assetId: string | undefined, layoutWidth?: number) => {
   const { assetBaseUrl, assetHeaders } = useTiptapContentOptions();
+  const { width } = useWindowDimensions();
+  const variantWidth = imageVariantWidth({
+    layoutWidth: layoutWidth ?? width,
+    widths: ATTACHMENT_IMAGE_WIDTHS,
+  });
 
   return assetId === undefined || assetBaseUrl === undefined
     ? undefined
-    : { uri: `${assetBaseUrl}/asset/image/${assetId}?w=1536&f=webp`, headers: assetHeaders };
+    : {
+        uri: `${assetBaseUrl}/asset/image/${encodeURIComponent(assetId)}?w=${variantWidth}&f=webp`,
+        headers: assetHeaders,
+      };
 };
 
 export interface BadgeProps {
@@ -86,7 +96,7 @@ export interface PersonAvatarProps {
 }
 
 export const PersonAvatar = ({ person, className }: PersonAvatarProps) => {
-  const source = useBlockAssetSource(person.avatarAssetId);
+  const source = useBlockAssetSource(person.avatarAssetId, 28);
   const [failed, setFailed] = useState(false);
 
   if (person.memberId !== undefined) {

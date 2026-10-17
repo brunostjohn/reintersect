@@ -5,7 +5,7 @@ import { cn, Skeleton } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
 import { AvatarImage } from "@/components/AvatarImage";
 import { Facehash, facehashInitials } from "@/components/Facehash";
-import { AVATAR_RUNG, entityImageUri } from "@/lib/apolloCdn";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 import { useMyMemberId } from "@/lib/member";
 
 export interface AvatarWrapperProps {
@@ -17,7 +17,7 @@ export interface AvatarWrapperProps {
 export const AvatarWrapper = ({
   memberId,
   className,
-  imageWidth = AVATAR_RUNG,
+  imageWidth = avatarRung(40),
 }: AvatarWrapperProps) => {
   const [person, details] = useQuery(memberId !== undefined && queries.people.person({ memberId }));
 

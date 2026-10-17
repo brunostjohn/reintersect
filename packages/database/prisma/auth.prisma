@@ -342,17 +342,18 @@ model Member {
 }
 
 model MemberProfile {
-  memberId     String   @id
-  member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  bio          String?
-  bannerImage  String?
-  bannerAccent String?
-  links        String[] @default([])
-  phone        String?
-  email        String?
-  shareEmail   Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  memberId            String    @id
+  member              Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  bio                 String?
+  bannerImage         String?
+  bannerTransformedAt DateTime?
+  bannerAccent        String?
+  links               String[]  @default([])
+  phone               String?
+  email               String?
+  shareEmail          Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@index([bannerImage])
 }

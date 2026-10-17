@@ -9,6 +9,7 @@
     resolveImageUrl,
   } from "@reintersect/agent-markdown-svelte/imageAttrs";
   import { m } from "@reintersect/copy/messages";
+  import { attachmentVariantUrl, buildAttachmentPictureSources } from "@reintersect/tiptap-svelte";
   import { Button } from "@reintersect/ui";
   import { prefersReducedMotion } from "svelte/motion";
   import { SvelteSet } from "svelte/reactivity";
@@ -16,6 +17,8 @@
 
   const EDGE_THRESHOLD_PX = 2;
   const SCROLL_VIEWPORT_FRACTION = 0.9;
+  const THUMBNAIL_WIDTH = 160;
+  const THUMBNAIL_HEIGHT = 112;
 
   interface Props {
     props: Record<string, unknown>;
@@ -41,6 +44,9 @@
         const attributes = isRecord(child.attributes) ? child.attributes : {};
         const url = resolveImageUrl(attributes);
         const alt = stringAttr(attributes.alt) ?? "";
+        const assetId = stringAttr(attributes.assetId);
+        const width = intAttr(attributes.width) ?? 0;
+        const height = intAttr(attributes.height) ?? 0;
 
         return url === undefined
           ? []
@@ -48,9 +54,20 @@
               {
                 src: url,
                 thumbnailSrc: resolveImageThumbUrl(attributes),
+                thumbnailSrcset:
+                  assetId === undefined
+                    ? undefined
+                    : buildAttachmentPictureSources({
+                        fileUploadId: assetId,
+                        title: stringAttr(attributes.title),
+                        variantUrl: attachmentVariantUrl,
+                        width,
+                        sizes: `${THUMBNAIL_WIDTH}px`,
+                      }).srcset,
+                thumbnailSizes: `${Math.ceil(Math.max(THUMBNAIL_WIDTH, height > 0 ? (THUMBNAIL_HEIGHT * width) / height : 0))}px`,
                 alt,
-                width: intAttr(attributes.width) ?? 0,
-                height: intAttr(attributes.height) ?? 0,
+                width,
+                height,
                 blurhash: stringAttr(attributes.blurhash),
                 external: stringAttr(attributes.assetId) === undefined,
               },
@@ -131,6 +148,8 @@
               >
                 <img
                   src={image.thumbnailSrc ?? image.src}
+                  srcset={image.thumbnailSrcset}
+                  sizes={image.thumbnailSrcset === undefined ? undefined : image.thumbnailSizes}
                   alt={image.alt}
                   loading="lazy"
                   draggable="false"

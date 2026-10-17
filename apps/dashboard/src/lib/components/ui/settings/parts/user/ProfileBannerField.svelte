@@ -11,6 +11,7 @@
   import { mutators } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
+  import { buildMemberBannerPictureSources } from "$lib/attachments/imageSources";
   import { memberBannerUrl } from "$lib/components/identity/memberProfile";
   import { useZeroMutation } from "$lib/components/zero";
   import { APIClient, eq } from "$lib/effect";
@@ -44,11 +45,19 @@
   }));
 
   let failedPreview = $state<string | null>(null);
+  let failedVariant = $state<string | null>(null);
+  let previewWidth = $state(0);
 
   const uploading = $derived(uploadBanner.isPending);
   const currentSrc = $derived(
     bannerImage && failedPreview !== bannerImage ? (memberBannerUrl(bannerImage) ?? "") : "",
   );
+  const picture = $derived(
+    failedVariant !== bannerImage
+      ? buildMemberBannerPictureSources({ image: bannerImage })
+      : undefined,
+  );
+  const sizes = $derived(previewWidth > 0 ? `${previewWidth}px` : "140px");
 </script>
 
 {#key `${bannerImage}:${uploadBanner.isError}`}
@@ -73,15 +82,29 @@
         <ImageCropper.Preview>
           {#snippet child({ src })}
             {#if src}
-              <img
-                {src}
-                alt=""
-                class="size-full select-none object-cover"
-                draggable="false"
-                onerror={() => {
-                  failedPreview = bannerImage;
-                }}
-              >
+              {@const activePicture = src === currentSrc ? picture : undefined}
+              <picture class="contents">
+                {#each activePicture?.sources ?? [] as { type, srcset } (type)}
+                  <source {type} {srcset} {sizes}>
+                {/each}
+                <img
+                  src={activePicture?.src ?? src}
+                  srcset={activePicture?.srcset}
+                  sizes={activePicture ? sizes : undefined}
+                  alt=""
+                  class="size-full select-none object-cover"
+                  draggable="false"
+                  bind:clientWidth={previewWidth}
+                  onerror={() => {
+                    if (activePicture) {
+                      failedVariant = bannerImage;
+                      return;
+                    }
+
+                    failedPreview = bannerImage;
+                  }}
+                >
+              </picture>
             {:else}
               <span
                 class="flex size-full items-center justify-center rounded-[inherit] border border-dashed border-border text-muted-foreground transition-colors group-hover:border-muted-foreground/50 group-hover:text-foreground"

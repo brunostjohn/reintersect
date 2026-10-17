@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { FileNodeAttrs, ImageNodeAttrs, NodeRendererProps } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { ATTACHMENT_IMAGE_WIDTHS } from "@reintersect/effect/imageVariants";
 import { RemoteImage } from "@reintersect/ui-react-native";
 import { FileText } from "lucide-react-native";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from "react-native";
 import {
   getPreferredImageDimensions,
   MAX_IMAGE_HEIGHT,
@@ -12,7 +13,8 @@ import {
 import { formatFileSize } from "#isomorphic/nodes/utils.ts";
 import { ContentCard } from "./card";
 import { useTiptapContentOptions } from "./context";
-import { INLINE_IMAGE_WIDTH, resolveImageSource } from "./imageSource";
+import { resolveImageSource } from "./imageSource";
+import { imageVariantWidth } from "./imageVariantWidth";
 import { ContentIcon } from "./symbol";
 
 const FALLBACK_IMAGE_DIMENSIONS = { height: MAX_IMAGE_HEIGHT, width: MAX_IMAGE_WIDTH };
@@ -20,19 +22,22 @@ const FALLBACK_IMAGE_DIMENSIONS = { height: MAX_IMAGE_HEIGHT, width: MAX_IMAGE_W
 export const ImageNode = ({ node }: NodeRendererProps) => {
   const attrs = node.attrs as unknown as ImageNodeAttrs;
   const { assetBaseUrl, assetHeaders, onPressImage } = useTiptapContentOptions();
+  const { width: viewportWidth } = useWindowDimensions();
   const { src, title, width, height, blurhash } = attrs;
+  const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
+    width && height ? { height, width } : FALLBACK_IMAGE_DIMENSIONS,
+  );
 
   const source = resolveImageSource({
     src,
     title,
-    width: INLINE_IMAGE_WIDTH,
+    width: imageVariantWidth({
+      layoutWidth: Math.min(preferredWidth, viewportWidth),
+      widths: ATTACHMENT_IMAGE_WIDTHS,
+    }),
     assetBaseUrl,
     assetHeaders,
   });
-
-  const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
-    width && height ? { height, width } : FALLBACK_IMAGE_DIMENSIONS,
-  );
 
   if (!source) return null;
 

@@ -14,6 +14,7 @@
     attachmentPageUrl,
     attachmentThumbSrcSet,
     attachmentThumbUrl,
+    attachmentViewerUrl,
     InteractiveCodeBlock,
   } from "@reintersect/tiptap-svelte";
   import { Button } from "@reintersect/ui";
@@ -41,11 +42,12 @@
   const kind = $derived(filePreviewKind({ fileName: view.fileName, mimeType: view.mimeType }));
   const asset = $derived({ fileUploadId: view.fileUploadId, title: view.fileName });
   const pdf = $derived(kind === "pdf");
+  const image = $derived(kind === "image");
   const urls: FilePreviewUrls = $derived(
     urlsOverride ?? {
-      inline: attachmentFileUrl(asset),
-      thumbnail: pdf ? attachmentThumbUrl(asset) : undefined,
-      thumbnailSrcSet: pdf ? attachmentThumbSrcSet(asset) : undefined,
+      inline: image ? attachmentViewerUrl(asset) : attachmentFileUrl(asset),
+      thumbnail: pdf || image ? attachmentThumbUrl(asset) : undefined,
+      thumbnailSrcSet: pdf || image ? attachmentThumbSrcSet(asset) : undefined,
       pageImage: pdf
         ? (options: DocumentPageImageOptions) => attachmentPageUrl({ ...asset, ...options })
         : undefined,

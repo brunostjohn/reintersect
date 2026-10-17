@@ -3,7 +3,7 @@ import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronRight } from "lucide-react-native";
 import { useMemo } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { CircleCallsPill } from "@/components/calls/CircleCallsPill";
@@ -93,6 +93,7 @@ export interface CircleHeroProps {
 export const CircleHero = ({ scrollY, onPressMembers, section, onPressName }: CircleHeroProps) => {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const { width } = useWindowDimensions();
   const authHeaders = useAuthHeaders();
   const { circle, slug } = useCircle();
   const connection = useCircleConnectionState();
@@ -107,6 +108,7 @@ export const CircleHero = ({ scrollY, onPressMembers, section, onPressName }: Ci
     image: circle.image,
     imageTransformedAt: circle.imageTransformedAt,
     slug,
+    width,
   });
   const heading = circleHeaderTitle({
     connection: connection.identity,

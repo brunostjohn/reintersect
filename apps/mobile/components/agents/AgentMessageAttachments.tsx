@@ -1,4 +1,5 @@
 import { m } from "@reintersect/copy/messages";
+import { ATTACHMENT_IMAGE_WIDTHS } from "@reintersect/effect/imageVariants";
 import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { useRouter } from "expo-router";
 import { FileIcon, Video } from "lucide-react-native";
@@ -6,6 +7,7 @@ import { Pressable, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
 import { API_URL } from "@/lib/constants";
+import { imageVariantWidth } from "@/lib/imageSizing";
 
 interface AgentAttachment {
   position: number;
@@ -42,7 +44,7 @@ export const AgentMessageAttachments = ({ attachments }: AgentMessageAttachments
             {isImage ? (
               <RemoteImage
                 source={{
-                  uri: `${API_URL}/asset/image/${encodeURIComponent(file.id)}?w=160&f=webp`,
+                  uri: `${API_URL}/asset/image/${encodeURIComponent(file.id)}?w=${imageVariantWidth({ layoutWidth: 48, widths: ATTACHMENT_IMAGE_WIDTHS })}&f=webp`,
                   headers,
                 }}
                 alt={file.fileName}

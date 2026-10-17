@@ -23,7 +23,14 @@ export const ACTOR_IDENTITY_SELECT = {
     },
   },
   appStream: {
-    select: { id: true, name: true, avatarKey: true, avatarUrl: true, avatarToolkitSlug: true },
+    select: {
+      id: true,
+      name: true,
+      avatarKey: true,
+      avatarTransformedAt: true,
+      avatarUrl: true,
+      avatarToolkitSlug: true,
+    },
   },
   sourcePeer: {
     select: { id: true, kind: true, displayName: true, avatarUrl: true },

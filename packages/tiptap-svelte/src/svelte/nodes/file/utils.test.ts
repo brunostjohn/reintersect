@@ -47,6 +47,15 @@ describe("fileUrls", () => {
     });
   });
 
+  it("uses transformed image variants for uploaded image file cards", () => {
+    const urls = fileUrls({ id: FILE_UPLOAD_ID, title: "screenshot.png", kind: "image", media });
+    const rung = (width: number) => `${ASSETS}/${FILE_UPLOAD_ID}?w=${width}&f=webp ${width}w`;
+
+    expect(urls?.inline).toBe(`${ASSETS}/${FILE_UPLOAD_ID}?w=2560&f=webp`);
+    expect(urls?.thumbnail).toBe(`${ASSETS}/${FILE_UPLOAD_ID}?w=320&f=webp`);
+    expect(urls?.thumbnailSrcSet).toBe([rung(320), rung(768), rung(1536)].join(", "));
+  });
+
   it("returns nothing without an upload id or data URL", () => {
     expect(fileUrls({ title: "deck.pdf", kind: "pdf", media })).toBeUndefined();
   });

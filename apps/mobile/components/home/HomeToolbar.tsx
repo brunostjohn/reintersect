@@ -9,7 +9,7 @@ import { View } from "react-native";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { OrgLogo } from "@/components/OrgLogo";
-import { AVATAR_RUNG, entityImageUri } from "@/lib/apolloCdn";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 import { auth } from "@/lib/auth";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 import { showToast } from "@/lib/toast";
@@ -83,7 +83,7 @@ export const HomeToolbar = () => {
                   image: activeOrg?.logo,
                   imageTransformedAt: activeOrg?.imageTransformedAt,
                   context: "avatar",
-                  width: AVATAR_RUNG,
+                  width: avatarRung(28),
                 })}
               />
               <Text className="shrink font-semibold text-body" numberOfLines={1}>

@@ -19,6 +19,7 @@
     delivery: "instant",
     remember: false,
     avatarKey: null,
+    avatarTransformedAt: null,
     avatarUrl: null,
     avatarToolkitSlug: "github",
     createdByMemberId: "member-story",

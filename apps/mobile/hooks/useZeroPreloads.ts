@@ -4,6 +4,7 @@ import { getHostedCircleFeedPageQuery, queries } from "@reintersect/zero";
 import { Array } from "effect";
 import { Image } from "expo-image";
 import { useEffect } from "react";
+import { useWindowDimensions } from "react-native";
 import { circleBannerSource } from "@/components/circles/circleBanner";
 import { ZERO_LIST_PAGE_SIZE } from "@/components/zero/ZeroList";
 import { DM_BASE_PAGE_SIZE } from "@/hooks/dm/usePaginatedMessages";
@@ -24,6 +25,7 @@ const cleanupAll = (handles: readonly PreloadHandle[]) => () => {
 
 const useZeroPreloads = () => {
   const z = useZero();
+  const { width } = useWindowDimensions();
 
   const { isAdminOrOwner } = useMe();
   const authHeaders = useAuthHeaders();
@@ -45,6 +47,7 @@ const useZeroPreloads = () => {
               image: team.image,
               imageTransformedAt: team.imageTransformedAt,
               slug: team.slug,
+              width,
             }),
           ]
         : [],

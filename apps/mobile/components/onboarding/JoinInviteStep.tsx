@@ -9,7 +9,7 @@ import { AuthScaffold } from "@/components/auth/AuthScaffold";
 import { OrgLogo } from "@/components/OrgLogo";
 import { markOnboardingSetupPending } from "@/components/onboarding/setupLaunch";
 import { useTheme } from "@/hooks/useTheme";
-import { entityImageUri, LARGE_AVATAR_RUNG } from "@/lib/apolloCdn";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 import { auth } from "@/lib/auth";
 import { ReintersectClientRuntime } from "@/lib/effect/client";
 import { InviteRPCClient, WorkspaceRPCClient } from "@/lib/effect/rpc";
@@ -78,7 +78,7 @@ export const JoinInviteStep = ({ inviteId, onDismiss, footer }: JoinInviteStepPr
               image: Option.getOrUndefined(invite.orgProfile),
               imageTransformedAt: invite.orgImageTransformedAt,
               context: "avatar",
-              width: LARGE_AVATAR_RUNG,
+              width: avatarRung(80),
             })}
             size="lg"
           />

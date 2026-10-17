@@ -22,7 +22,11 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import FileIcon from "@lucide/svelte/icons/file";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { getAssetUrl } from "@reintersect/tiptap-svelte";
+  import {
+    attachmentThumbSrcSet,
+    attachmentThumbUrl,
+    attachmentViewerUrl,
+  } from "@reintersect/tiptap-svelte";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
@@ -46,12 +50,23 @@
   );
 
   let failedImageUrl = $state<string>();
+  let imageWidth = $state(0);
 
   const isImage = $derived(file.mimetype.startsWith("image/"));
   const imageUrl = $derived(
     file.fileUploadId !== null && isImage
-      ? getAssetUrl("image", `${file.fileUploadId}/${encodeURIComponent(file.name)}`)
+      ? attachmentThumbUrl({ fileUploadId: file.fileUploadId, title: file.name })
       : undefined,
+  );
+  const imageSrcset = $derived(
+    file.fileUploadId !== null && isImage
+      ? attachmentThumbSrcSet({ fileUploadId: file.fileUploadId, title: file.name })
+      : undefined,
+  );
+  const viewerUrl = $derived(
+    file.fileUploadId === null
+      ? undefined
+      : attachmentViewerUrl({ fileUploadId: file.fileUploadId, title: file.name }),
   );
   const hostedImageUrl = $derived(imageUrl === failedImageUrl ? undefined : imageUrl);
   const hostedFileId = $derived(
@@ -80,13 +95,16 @@
 
 {#if hostedImageUrl}
   <a
-    href={hostedImageUrl}
+    href={viewerUrl}
     target="_blank"
     rel="noreferrer"
     class="block h-48 w-fit max-w-full overflow-hidden rounded-xl border border-border/70 bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
   >
     <img
       src={hostedImageUrl}
+      srcset={imageSrcset}
+      sizes={`${imageWidth || 768}px`}
+      bind:clientWidth={imageWidth}
       alt={file.name}
       loading="lazy"
       class="h-full w-auto max-w-full object-cover"

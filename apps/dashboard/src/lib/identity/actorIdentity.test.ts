@@ -1,6 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { describe, expect, it, vi } from "vitest";
-import { actorAvatarUrl, actorIdentity, isOwnedBy } from "./actorIdentity";
+import { actorAvatarUrl, actorIdentity, appStreamAvatar, isOwnedBy } from "./actorIdentity";
 
 vi.mock("$lib/utils", () => ({
   wrapApollo: (key?: string | null) => (key ? `https://apollo.test/${key}` : undefined),
@@ -29,6 +29,7 @@ interface AppActorOverrides {
   readonly avatarUrl?: string | null;
   readonly appStream?: {
     readonly avatarKey?: string | null;
+    readonly avatarTransformedAt?: number | null;
     readonly avatarUrl?: string | null;
     readonly avatarToolkitSlug?: string | null;
     readonly revokedAt?: number | null;
@@ -41,6 +42,160 @@ const appActor = (overrides: AppActorOverrides) => ({
   displayName: overrides.displayName,
   avatarUrl: overrides.avatarUrl,
   appStream: { ...APP_STREAM, ...overrides.appStream },
+});
+
+describe("app-stream avatar readiness", () => {
+  it.each([0, 1_760_000_000_000])(
+    "keeps completed storage-key transforms (%s)",
+    (avatarTransformedAt) => {
+      const stream = { ...APP_STREAM, avatarKey: "streams/ready.png", avatarTransformedAt };
+      const expected = {
+        kind: "image",
+        url: "https://apollo.test/streams/ready.png",
+        imageTransformedAt: avatarTransformedAt,
+      };
+
+      expect(appStreamAvatar(stream)).toEqual(expected);
+      expect(actorIdentity(appActor({ appStream: stream }), { fallbackId: "f" })).toMatchObject({
+        avatar: expected,
+      });
+    },
+  );
+
+  it.each([null, undefined])(
+    "keeps pending or missing readiness raw (%s)",
+    (avatarTransformedAt) => {
+      expect(
+        appStreamAvatar({ ...APP_STREAM, avatarKey: "streams/pending.png", avatarTransformedAt }),
+      ).toEqual({ kind: "image", url: "https://apollo.test/streams/pending.png" });
+    },
+  );
+
+  it("does not lend storage-key readiness to persona URL overrides", () => {
+    const identity = actorIdentity(
+      appActor({
+        avatarUrl: "https://example.com/persona.png",
+        appStream: { avatarKey: "streams/ready.png", avatarTransformedAt: 1_760_000_000_000 },
+      }),
+      { fallbackId: "f" },
+    );
+
+    expect(identity).toMatchObject({
+      avatar: { kind: "image", url: "https://example.com/persona.png" },
+    });
+    if (identity.kind !== "app" || identity.avatar.kind !== "image")
+      throw new Error("Expected app image");
+    expect(identity.avatar.imageTransformedAt).toBeUndefined();
+  });
+
+  it("does not lend stale readiness to stream URL avatars", () => {
+    expect(
+      appStreamAvatar({
+        ...APP_STREAM,
+        avatarUrl: "https://example.com/stream.png",
+        avatarTransformedAt: 1_760_000_000_000,
+      }),
+    ).toEqual({ kind: "image", url: "https://example.com/stream.png" });
+  });
+
+  it("leaves imported actor images raw even with a ready stream", () => {
+    const identity = actorIdentity(
+      {
+        ...appActor({
+          appStream: { avatarKey: "streams/ready.png", avatarTransformedAt: 1_760_000_000_000 },
+        }),
+        kind: "imported",
+        displayName: "Imported author",
+        avatarUrl: "https://example.com/imported.png",
+      },
+      { fallbackId: "f" },
+    );
+
+    expect(identity).toMatchObject({
+      avatar: { kind: "image", url: "https://example.com/imported.png" },
+    });
+    if (identity.kind !== "imported" || identity.avatar.kind !== "image")
+      throw new Error("Expected imported image");
+    expect(identity.avatar.imageTransformedAt).toBeUndefined();
+  });
+});
+
+describe("installed app icon readiness", () => {
+  const source = {
+    id: "installed-app-actor",
+    kind: "app" as const,
+    displayName: "Old app name",
+    avatarUrl: "https://example.com/old-persona.png",
+    appInstall: {
+      app: { id: "installed-app", name: "Acme Deploys", iconAssetId: "appIcons/current.png" },
+    },
+    appStream: {
+      id: "installed-stream",
+      name: "Deploys",
+      avatarKey: "appIcons/current.png",
+      avatarTransformedAt: 1_760_000_000_000,
+    },
+  };
+
+  it.each([0, 1_760_000_000_000])(
+    "uses a matching stream stamp (%s) for the current app icon",
+    (avatarTransformedAt) => {
+      expect(
+        actorIdentity(
+          { ...source, appStream: { ...source.appStream, avatarTransformedAt } },
+          { fallbackId: "f", teamSlug: "design" },
+        ),
+      ).toMatchObject({
+        appId: "installed-app",
+        name: "Acme Deploys",
+        avatar: {
+          kind: "image",
+          url: "https://apollo.test/appIcons/current.png",
+          imageTransformedAt: avatarTransformedAt,
+        },
+        streamId: "installed-stream",
+        streamName: "Deploys",
+        href: "/circles/design/app-streams?stream=installed-stream",
+      });
+    },
+  );
+
+  it("does not reuse an old stream stamp after the app icon changes", () => {
+    const identity = actorIdentity(
+      {
+        ...source,
+        appInstall: { app: { ...source.appInstall.app, iconAssetId: "appIcons/replacement.png" } },
+      },
+      { fallbackId: "f" },
+    );
+
+    expect(identity.kind === "app" && identity.avatar).toEqual({
+      kind: "image",
+      url: "https://apollo.test/appIcons/replacement.png",
+    });
+  });
+
+  it("does not show the stream's previous icon after the app icon is removed", () => {
+    expect(
+      actorIdentity(
+        { ...source, appInstall: { app: { ...source.appInstall.app, iconAssetId: null } } },
+        { fallbackId: "f" },
+      ),
+    ).toMatchObject({ appId: "installed-app", avatar: { kind: "glyph" } });
+  });
+
+  it.each([
+    { label: "no stream", appStream: null },
+    { label: "unready stream", appStream: { ...source.appStream, avatarTransformedAt: null } },
+    { label: "stream without a stored icon", appStream: { ...source.appStream, avatarKey: null } },
+  ])("keeps the current icon raw with $label", ({ appStream }) => {
+    const identity = actorIdentity({ ...source, appStream }, { fallbackId: "f" });
+
+    expect(identity.kind === "app" && identity.avatar).toEqual({
+      kind: "image",
+      url: "https://apollo.test/appIcons/current.png",
+    });
+  });
 });
 
 describe("actorIdentity for a missing actor", () => {

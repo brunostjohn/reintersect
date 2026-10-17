@@ -1,16 +1,13 @@
 import type { MdxAttributes, MdxBlockProps } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
-import {
-  ContentCard,
-  THUMBNAIL_IMAGE_WIDTH,
-  useTiptapContentOptions,
-} from "@reintersect/tiptap/react-native";
+import { ATTACHMENT_IMAGE_WIDTHS, ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
+import { ContentCard, useTiptapContentOptions } from "@reintersect/tiptap/react-native";
 import { RemoteImage } from "@reintersect/ui-react-native";
 import { FileText, Play } from "lucide-react-native";
 import { Pressable, ScrollView } from "react-native";
 import { useImageLightbox } from "@/components/ImageLightbox";
 import { Icon } from "@/components/native/Icon";
+import { imageVariantWidth } from "@/lib/imageSizing";
 import { mdxChildren, numberAttr, stringAttr } from "./attrs";
 import { MarkdownImage, useAgentImageSource } from "./MarkdownImage";
 
@@ -41,7 +38,10 @@ export const MdxImage = ({ token }: MdxBlockProps) => {
 const GalleryThumbnail = ({ attributes }: { attributes: MdxAttributes }) => {
   const lightbox = useImageLightbox();
   const props = imageProps(attributes);
-  const source = useAgentImageSource(props ?? EMPTY_IMAGE, THUMBNAIL_IMAGE_WIDTH);
+  const source = useAgentImageSource(
+    props ?? EMPTY_IMAGE,
+    imageVariantWidth({ layoutWidth: THUMBNAIL.width, widths: ATTACHMENT_IMAGE_WIDTHS }),
+  );
   const viewerSource = useAgentImageSource(props ?? EMPTY_IMAGE, ATTACHMENT_MAX_WIDTH);
   if (props === undefined || source === undefined || viewerSource === undefined) return null;
 

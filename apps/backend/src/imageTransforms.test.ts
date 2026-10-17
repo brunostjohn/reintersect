@@ -53,10 +53,14 @@ describe("image transform scheduling", () => {
       } as const;
       const org = { _tag: "org", id: "org_1" } as const;
       const team = { _tag: "team", id: "team_1" } as const;
+      const banner = { _tag: "member-banner", id: "member_1" } as const;
+      const stream = { _tag: "app-stream", id: "stream_1" } as const;
 
       yield* scheduleImageTransform(user, "userProfiles/user_1/b.png");
       yield* scheduleImageTransform(org, "orgProfiles/org_1/c.png");
       yield* scheduleImageTransform(team, "team_1/banner/d");
+      yield* scheduleImageTransform(banner, "member_1/profile-banner/e");
+      yield* scheduleImageTransform(stream, "team_1/app-stream/stream_1/f.png");
 
       expect(yield* bgJobs.getScheduledJobs).toEqual([
         scheduledTransform(
@@ -65,6 +69,11 @@ describe("image transform scheduling", () => {
         ),
         scheduledTransform(org, transformDeduplicationId(org, "orgProfiles/org_1/c.png")),
         scheduledTransform(team, transformDeduplicationId(team, "team_1/banner/d")),
+        scheduledTransform(banner, transformDeduplicationId(banner, "member_1/profile-banner/e")),
+        scheduledTransform(
+          stream,
+          transformDeduplicationId(stream, "team_1/app-stream/stream_1/f.png"),
+        ),
       ]);
     }, Effect.provide(BackgroundJobsTestLayer)),
   );

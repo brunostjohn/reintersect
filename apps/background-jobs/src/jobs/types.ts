@@ -84,13 +84,15 @@ export interface ReconcileEntityImage {
 
 export interface ScheduleEntityTransformsOptions {
   readonly entities: ReadonlyArray<ReconcileEntityImage>;
-  readonly kind: "emoji" | "org" | "team" | "user";
+  readonly kind: "app-stream" | "emoji" | "member-banner" | "org" | "team" | "user";
 }
 
 export type ReconcileGroup =
+  | "appStreams"
   | "customEmojiCaptions"
   | "customEmojis"
   | "files"
+  | "memberBanners"
   | "orgs"
   | "teams"
   | "users";

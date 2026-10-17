@@ -104,6 +104,16 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
     target: TransformEntityTarget,
   ) {
     const stored = yield* Match.value(target).pipe(
+      Match.tag("member-banner", ({ id }) =>
+        db.memberProfile
+          .findUnique({ where: { memberId: id }, select: { bannerImage: true } })
+          .pipe(Effect.map((profile) => profile?.bannerImage)),
+      ),
+      Match.tag("app-stream", ({ id }) =>
+        db.appStream
+          .findUnique({ where: { id }, select: { avatarKey: true } })
+          .pipe(Effect.map((stream) => stream?.avatarKey)),
+      ),
       Match.tag("org", ({ id }) =>
         db.organization
           .findUnique({ where: { id }, select: { logo: true } })
@@ -139,6 +149,18 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
     transformedAt,
   }: StampEntityImageOptions) {
     const stamped = yield* Match.value(target).pipe(
+      Match.tag("member-banner", ({ id }) =>
+        db.memberProfile.updateMany({
+          where: { memberId: id, bannerImage: expectedImage },
+          data: { bannerTransformedAt: transformedAt },
+        }),
+      ),
+      Match.tag("app-stream", ({ id }) =>
+        db.appStream.updateMany({
+          where: { id, avatarKey: expectedImage },
+          data: { avatarTransformedAt: transformedAt },
+        }),
+      ),
       Match.tag("org", ({ id }) =>
         db.organization.updateMany({
           where: { id, logo: expectedImage },

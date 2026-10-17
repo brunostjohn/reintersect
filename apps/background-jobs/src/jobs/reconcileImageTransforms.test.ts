@@ -47,6 +47,12 @@ interface CustomEmojiFindManyArgs {
 }
 
 const makePrisma = () => {
+  const findMemberBanners = vi.fn(() =>
+    Effect.succeed<ReadonlyArray<{ readonly memberId: string; readonly bannerImage: string }>>([]),
+  );
+  const findAppStreams = vi.fn(() =>
+    Effect.succeed<ReadonlyArray<{ readonly id: string; readonly avatarKey: string }>>([]),
+  );
   const findFiles = vi.fn(() => Effect.succeed([{ id: "file-1" }, { id: "file-2" }]));
   const findOrgs = vi.fn(() => Effect.succeed([{ id: "org-1", logo: "logos/org-1.png" }]));
   const findTeams = vi.fn(() => Effect.succeed([{ id: "team-1", image: "banners/team-1.png" }]));
@@ -63,15 +69,79 @@ const makePrisma = () => {
         "captionedAt" in args.where ? findUncaptioned(args) : findEmojis(args),
     },
     fileUpload: { findMany: findFiles },
+    memberProfile: { findMany: findMemberBanners },
+    appStream: { findMany: findAppStreams },
     organization: { findMany: findOrgs },
     team: { findMany: findTeams },
     user: { findMany: findUsers },
   } as never);
 
-  return { findEmojis, findFiles, findOrgs, findTeams, findUncaptioned, findUsers, layer };
+  return {
+    findAppStreams,
+    findMemberBanners,
+    findEmojis,
+    findFiles,
+    findOrgs,
+    findTeams,
+    findUncaptioned,
+    findUsers,
+    layer,
+  };
 };
 
 describe("ReconcileImageTransforms", () => {
+  it.effect("schedules member banners and custom app stream avatars with keyset cursors", () =>
+    Effect.gen(function* () {
+      const prisma = makePrisma();
+      const scheduler = yield* makeScheduler;
+
+      prisma.findMemberBanners.mockReturnValue(
+        Effect.succeed([{ memberId: "member-1", bannerImage: "member-1/profile-banner/image" }]),
+      );
+      prisma.findAppStreams.mockReturnValue(
+        Effect.succeed([{ id: "stream-1", avatarKey: "team-1/app-stream/stream-1/image.png" }]),
+      );
+
+      const pass = yield* reconcileImageTransformsPass(
+        Option.some({ memberBanners: "member-0", appStreams: "stream-0" }),
+      ).pipe(Effect.provide(Layer.merge(prisma.layer, scheduler.layer)));
+
+      expect(yield* scheduler.scheduled).toEqual(
+        expect.arrayContaining([
+          {
+            imageKey: "member-1/profile-banner/image",
+            target: { _tag: "member-banner", id: "member-1" },
+          },
+          {
+            imageKey: "team-1/app-stream/stream-1/image.png",
+            target: { _tag: "app-stream", id: "stream-1" },
+          },
+        ]),
+      );
+      expect(pass.cursor).toMatchObject({ memberBanners: "member-1", appStreams: "stream-1" });
+      expect(pass.counts).toMatchObject({ memberBanners: 1, appStreams: 1 });
+      expect(prisma.findMemberBanners).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            memberId: { gt: "member-0" },
+            bannerTransformedAt: null,
+            bannerImage: { not: null },
+          }),
+          orderBy: { memberId: "asc" },
+        }),
+      );
+      expect(prisma.findAppStreams).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: { gt: "stream-0" },
+            avatarTransformedAt: null,
+            avatarKey: { not: null },
+          }),
+        }),
+      );
+    }),
+  );
+
   it.effect("schedules every unreconciled file and unstamped entity image", () =>
     Effect.gen(function* () {
       const prisma = makePrisma();
@@ -152,6 +222,8 @@ describe("ReconcileImageTransforms", () => {
       );
 
       expect(pass.counts).toEqual({
+        memberBanners: 0,
+        appStreams: 0,
         files: 2,
         orgs: 1,
         teams: 1,

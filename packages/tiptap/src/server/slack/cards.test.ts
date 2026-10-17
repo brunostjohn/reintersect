@@ -403,7 +403,6 @@ describe("tiptapToSlack cards", () => {
 
     expect(result.blocks).toEqual([
       section(`*<${CONVO}|Deploy &lt;web&gt;>*\nShips main to production after approval.`),
-      FOOTER,
     ]);
     expect(result.text).toBe("Deploy &lt;web&gt;: Ships main to production after approval.");
   });

@@ -8,7 +8,7 @@ import {
 import { Array } from "effect";
 import { getRedirectUrl } from "$lib/utils";
 
-const DIRECT_BANNER_SOURCE = /^(?:https?:|data:image\/)/iu;
+const DIRECT_BANNER_SOURCE = /^(?:https?:|blob:|data:image\/)/iu;
 
 export const PROFILE_CARD_SECTION_ID = "profile-card";
 

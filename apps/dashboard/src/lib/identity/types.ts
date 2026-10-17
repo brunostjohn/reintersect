@@ -1,6 +1,10 @@
 export type AppAvatar =
   | { readonly kind: "toolkit"; readonly slug: string }
-  | { readonly kind: "image"; readonly url: string }
+  | {
+      readonly kind: "image";
+      readonly url: string;
+      readonly imageTransformedAt?: number | null;
+    }
   | { readonly kind: "glyph" };
 
 export type ExternalAvatar =
@@ -34,6 +38,7 @@ export interface ActorSource {
     readonly id: string;
     readonly name: string;
     readonly avatarKey?: string | null;
+    readonly avatarTransformedAt?: number | null;
     readonly avatarUrl?: string | null;
     readonly avatarToolkitSlug?: string | null;
     readonly revokedAt?: number | null;

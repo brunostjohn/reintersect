@@ -1877,6 +1877,10 @@ nothing throws. The dashboard implements the adapter with today's routes and mut
 `provideMediaAdapter()` (`apps/dashboard/src/lib/components/editor/adapters/mediaAdapters.ts`),
 called from `TipTapContextProvider`.
 
+Uploaded image file nodes use the adapter's transformed viewer rung for `urls.inline` and supply
+the thumbnail ladder through `urls.thumbnail` and `urls.thumbnailSrcSet`. PDF nodes use the same
+thumbnail ladder but keep their inline document bytes. Pending local file URLs stay direct.
+
 `StaticImage`, `InteractiveImage`, and `ImageViewBlock` render a `<picture class="contents">` for
 file upload sources, passing the node's stored `width` to trim the ladder; a measured `naturalWidth`
 is never fed back into it. If a rung fails to load the renderer drops the picture and retries the

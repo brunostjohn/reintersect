@@ -1,10 +1,7 @@
 import type { ArchiveFile } from "./types";
 import { m } from "@reintersect/copy/messages";
-import {
-  ContentCard,
-  resolveImageSource,
-  THUMBNAIL_IMAGE_WIDTH,
-} from "@reintersect/tiptap/react-native";
+import { ATTACHMENT_IMAGE_WIDTHS } from "@reintersect/effect/imageVariants";
+import { ContentCard, resolveImageSource } from "@reintersect/tiptap/react-native";
 import { RemoteImage } from "@reintersect/ui-react-native";
 import { captureException } from "@sentry/react-native";
 import { useRouter } from "expo-router";
@@ -14,6 +11,7 @@ import { Pressable } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
 import { API_URL } from "@/lib/constants";
+import { imageVariantWidth } from "@/lib/imageSizing";
 import { useArchive } from "./archiveContext";
 
 const KILOBYTE = 1024;
@@ -43,7 +41,7 @@ const HostedImage = ({ file, fileUploadId, onPress }: HostedImageProps) => {
   const source = resolveImageSource({
     src: fileUploadId,
     title: file.name,
-    width: THUMBNAIL_IMAGE_WIDTH,
+    width: imageVariantWidth({ layoutWidth: IMAGE_WIDTH, widths: ATTACHMENT_IMAGE_WIDTHS }),
     assetBaseUrl: API_URL,
     assetHeaders,
   });

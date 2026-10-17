@@ -1079,6 +1079,10 @@ The agent attachment E2E covers client rendering without a server thumbnail or n
 
 Every format without a listed kind lands on `GenericFileRow` without a dedicated branch.
 
+Image cards use `urls.thumbnail` with `urls.thumbnailSrcSet` and lazy auto sizing for responsive
+transformed previews. `urls.inline` remains the gallery source. Direct and local previews can supply
+only `urls.inline`; the card does not manufacture asset routes or variant keys.
+
 ### Loading and size caps
 
 Cards load their bytes once they scroll into view. Files up to 20 MB load automatically

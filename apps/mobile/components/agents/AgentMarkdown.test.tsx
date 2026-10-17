@@ -1,6 +1,8 @@
 /// <reference types="jest" />
 
 import { fireEvent, render } from "@testing-library/react-native";
+import { Dimensions, PixelRatio } from "react-native";
+import { imageVariantWidth } from "@/lib/imageSizing";
 import { AgentMarkdown } from "./AgentMarkdown";
 
 const mockOpenImage = jest.fn();
@@ -120,6 +122,46 @@ jest.mock("@/lib/routes", () => ({ redirectUrlToRoute: () => null }));
 
 const layoutWidth = { nativeEvent: { layout: { width: 320, height: 200 } } };
 
+afterEach(() => jest.restoreAllMocks());
+
+it.each([
+  [1, 390, 768],
+  [3, 390, 1536],
+  [3, 1024, 2560],
+])("sizes inline attachments for %sx density at %s points", (density, width, expected) => {
+  jest.spyOn(PixelRatio, "get").mockReturnValue(density);
+  jest
+    .spyOn(Dimensions, "get")
+    .mockReturnValue({ width, height: 844, scale: density, fontScale: 1 });
+  mockResolveImageSource.mockClear();
+
+  render(<AgentMarkdown content={'<Image assetId="photo-1" alt="Photo" />'} />);
+
+  expect(mockResolveImageSource).toHaveBeenCalledWith(
+    expect.objectContaining({ src: "photo-1", width: expected }),
+  );
+});
+
+it.each([
+  [1, 320],
+  [3, 768],
+  [4, 1536],
+])("sizes gallery thumbnails for %sx density", (density, expected) => {
+  jest.spyOn(PixelRatio, "get").mockReturnValue(density);
+  mockResolveImageSource.mockClear();
+  mockOpenImage.mockClear();
+
+  const screen = render(
+    <AgentMarkdown content={'<Gallery>\n<Image assetId="photo-1" alt="Photo" />\n</Gallery>'} />,
+  );
+
+  expect(mockResolveImageSource).toHaveBeenCalledWith(
+    expect.objectContaining({ src: "photo-1", width: expected }),
+  );
+  fireEvent.press(screen.getByRole("imagebutton"));
+  expect(mockOpenImage).toHaveBeenCalledWith({ alt: "Photo", uri: "photo-1?w=2560" });
+});
+
 it("renders parsed formatting, tasks, tables, and opens a safe image", () => {
   mockOpenImage.mockReset();
   mockResolveImageSource.mockClear();
@@ -137,7 +179,13 @@ it("renders parsed formatting, tasks, tables, and opens a safe image", () => {
   expect(screen.queryByText("☑")).toBeNull();
   fireEvent.press(screen.getByRole("imagebutton"));
   expect(mockResolveImageSource).toHaveBeenCalledWith(
-    expect.objectContaining({ src: "https://images.example.com/chart.png", width: 1536 }),
+    expect.objectContaining({
+      src: "https://images.example.com/chart.png",
+      width: imageVariantWidth({
+        layoutWidth: Math.min(600, Dimensions.get("window").width),
+        widths: [320, 768, 1536, 2560],
+      }),
+    }),
   );
   expect(mockOpenImage).toHaveBeenCalledWith({
     alt: "Chart",

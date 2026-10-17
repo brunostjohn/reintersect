@@ -38,6 +38,16 @@ export const unstampedEntityImageWheres = (cdnPrefixes: ReadonlyArray<string>) =
   ];
 
   return {
+    memberBanners: {
+      bannerTransformedAt: null,
+      bannerImage: { not: null },
+      OR: Array.map(filters, (bannerImage) => ({ bannerImage })),
+    },
+    appStreams: {
+      avatarTransformedAt: null,
+      avatarKey: { not: null },
+      OR: Array.map(filters, (avatarKey) => ({ avatarKey })),
+    },
     orgs: {
       imageTransformedAt: null,
       logo: { not: null },
@@ -133,6 +143,33 @@ const loadUnstampedEntities = Effect.fn("ReconcileImageTransformsJob.loadEntitie
   const wheres = unstampedEntityImageWheres(cdnPrefixes);
 
   return yield* Effect.all({
+    memberBanners: db.memberProfile
+      .findMany({
+        where: {
+          ...wheres.memberBanners,
+          memberId: pipe(
+            drain,
+            Option.flatMapNullable((cursor) => cursor.memberBanners),
+            Option.match({ onNone: () => undefined, onSome: (id) => ({ gt: id }) }),
+          ),
+        },
+        orderBy: { memberId: "asc" },
+        select: { memberId: true, bannerImage: true },
+        take: RECONCILE_BATCH_SIZE,
+      })
+      .pipe(
+        Effect.map(
+          Array.map(({ memberId, bannerImage }) => ({ id: memberId, image: bannerImage })),
+        ),
+      ),
+    appStreams: db.appStream
+      .findMany({
+        where: { ...wheres.appStreams, ...afterCursor(drain, "appStreams") },
+        orderBy: pageOrder(drain, { createdAt: "asc" as const }),
+        select: { id: true, avatarKey: true },
+        take: RECONCILE_BATCH_SIZE,
+      })
+      .pipe(Effect.map(Array.map(({ id, avatarKey }) => ({ id, image: avatarKey })))),
     orgs: db.organization
       .findMany({
         where: { ...wheres.orgs, ...afterCursor(drain, "orgs") },
@@ -174,6 +211,14 @@ export const reconcileImageTransformsPass = Effect.fn("ReconcileImageTransformsJ
       orgs: yield* scheduleEntityTransforms({ entities: entities.orgs, kind: "org" }),
       teams: yield* scheduleEntityTransforms({ entities: entities.teams, kind: "team" }),
       users: yield* scheduleEntityTransforms({ entities: entities.users, kind: "user" }),
+      memberBanners: yield* scheduleEntityTransforms({
+        entities: entities.memberBanners,
+        kind: "member-banner",
+      }),
+      appStreams: yield* scheduleEntityTransforms({
+        entities: entities.appStreams,
+        kind: "app-stream",
+      }),
       customEmojis: yield* scheduleEntityTransforms({
         entities: entities.customEmojis,
         kind: "emoji",
@@ -190,6 +235,8 @@ export const reconcileImageTransformsPass = Effect.fn("ReconcileImageTransformsJ
       (current) => advanceCursor(current, "orgs", entities.orgs),
       (current) => advanceCursor(current, "teams", entities.teams),
       (current) => advanceCursor(current, "users", entities.users),
+      (current) => advanceCursor(current, "memberBanners", entities.memberBanners),
+      (current) => advanceCursor(current, "appStreams", entities.appStreams),
       (current) => advanceCursor(current, "customEmojis", entities.customEmojis),
       (current) => advanceCursor(current, "customEmojiCaptions", uncaptioned),
     );

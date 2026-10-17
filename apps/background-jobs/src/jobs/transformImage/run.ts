@@ -10,7 +10,7 @@ export const runTransformImage = Effect.fn("TransformImageJob.core")(function* (
 }: RunTransformImageOptions) {
   yield* Match.value(target).pipe(
     Match.tag("file", (fileTarget) => transformFileUpload(capabilities, fileTarget)),
-    Match.tag("emoji", "org", "team", "user", (entityTarget) =>
+    Match.tag("app-stream", "emoji", "member-banner", "org", "team", "user", (entityTarget) =>
       transformEntityImage(capabilities, entityTarget),
     ),
     Match.tag("link", "favicon", (webTarget) => transformWebImage(capabilities, webTarget)),

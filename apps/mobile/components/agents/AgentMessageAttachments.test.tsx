@@ -46,7 +46,7 @@ it("asks for a webp thumbnail of an image attachment", () => {
   );
 
   expect(screen.UNSAFE_getByType(Image).props.source).toEqual({
-    uri: expect.stringMatching(/\/asset\/image\/photo\?w=160&f=webp$/),
+    uri: expect.stringMatching(/\/asset\/image\/photo\?w=320&f=webp$/),
     headers: { Cookie: "session" },
   });
 });

@@ -18,6 +18,8 @@
 
   const { file, gallery, live, actions, class: className }: Props = $props();
 
+  let imageWidth = $state(0);
+
   const interactive = $derived(live && gallery !== undefined);
   const aspectRatio = $derived(
     file.width && file.height ? `${file.width} / ${file.height}` : undefined,
@@ -54,7 +56,10 @@
     {@attach galleryAttachment}
   >
     <img
-      src={file.urls.inline}
+      src={file.urls.thumbnail ?? file.urls.inline}
+      srcset={file.urls.thumbnailSrcSet}
+      sizes={file.urls.thumbnailSrcSet === undefined ? undefined : `${imageWidth || 448}px`}
+      bind:clientWidth={imageWidth}
       alt={file.fileName}
       loading="lazy"
       decoding="async"

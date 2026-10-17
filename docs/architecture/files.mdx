@@ -14,8 +14,8 @@ Backend file flows use S3-compatible object storage, currently wired through Clo
 | `FileApi` | `POST /files/link/:id` | Requires `PaidMiddleware`, verifies access with `prepareFileDownload`, mints an opaque share ID in Redis, and returns `{ shareId, fileName, mimeType }` (powers Copy link). |
 | `FileApi` | `POST /files/link/:shareId/resolve` | Requires `AuthMiddleware`, resolves the share ID, checks the file's workspace has a billable subscription, authorizes the requester as an active member of that workspace, charges their bandwidth policy, and returns a fresh five-minute presigned URL. Sensitive failures use the same `NotFoundError`. |
 | `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed URL for the banner or, with `?w=&f=`, its best rendered rung. With `?redirect=false`, returns `{ url, pending }` as `no-store` JSON for the dashboard service worker's image cache. |
-| `MemberApi` | `PATCH /member/me/banner` | Requires `PaidMiddleware`. Takes a multipart `banner` (raster image, already cropped to 5:2 and capped at 1500px wide by the dashboard) and `accent` (a lowercase `#rrggbb`, validated by `MemberBannerAccentSchema`), uploads to `aphrodite` under `${member.id}/profile-banner/${cuid}`, upserts the caller's `MemberProfile`, and captures `member_profile_updated { fields: ["banner"] }`. Member banners have no transform ladder; the old object is left in place. |
-| `AssetApi` | `GET /asset/member-banner/*` | Redirects to a signed URL for a member's profile banner only when the requester's active workspace holds an active member whose `MemberProfile.bannerImage` is that key, so people outside the workspace get a `404`. No `?w=&f=` variants. With `?redirect=false`, returns `{ url, pending: false }` as `no-store` JSON. |
+| `MemberApi` | `PATCH /member/me/banner` | Requires `PaidMiddleware`. Takes a multipart `banner` (raster image, already cropped to 5:2 and capped at 1500px wide by the dashboard) and `accent` (a lowercase `#rrggbb`, validated by `MemberBannerAccentSchema`), uploads to `aphrodite` under `${member.id}/profile-banner/${cuid}`, upserts the caller's `MemberProfile`, clears `bannerTransformedAt`, and schedules the `member-banner` transform. Captures `member_profile_updated { fields: ["banner"] }`. |
+| `AssetApi` | `GET /asset/member-banner/*` | Serves a member's profile banner only when the requester's active workspace holds an active member whose `MemberProfile.bannerImage` is that key, so people outside the workspace get a `404`. Accepts `?w=&f=` for the banner ladder. Pending variants serve the original with `private, no-store`; `?redirect=false` returns `{ url, pending }` as `no-store` JSON. |
 | `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed URL for the original or, with `?w=&f=`, its best rendered rung. Presigns against the bucket the upload lives in. With `?redirect=false`, returns `{ url, pending }` as `no-store` JSON for the dashboard service worker's image cache. A PDF answers only with `?w=&f=` once its transform has completed at the current ladder revision and then redirects to a rendered page rung; the PDF original never leaves this route, so a missing selector, a pending render or a skipped render returns a `no-store` `404`. |
 | `AssetApi` | `GET /asset/file/*` | Serves any uploaded file's original bytes for inline previews. The path is `/asset/file/:id/:name`, where `:name` is cosmetic. Runs the same member access policy as `/files/download/:id` and charges the same 2 GB/hour bandwidth bucket, then redirects to a signed URL with an `inline` content disposition, presigned against the bucket the upload lives in. Active content (`text/html`, `image/svg+xml`, `application/xhtml+xml`, `text/xml`, `application/xml`) is served as `text/plain; charset=utf-8`. With `?redirect=false`, returns `{ url, pending: false }` as `no-store` JSON. |
 
@@ -78,8 +78,8 @@ the worker, the dashboard, and the mobile app all share; the worker's `transform
 | --- | --- |
 | Attachment (post, reply, DM, agent chat, API, agent-published) | `avif` and `webp` at the `ATTACHMENT_IMAGE_WIDTHS` rungs (320, 768, 1536, 2560) narrower than the source, plus one rung at `min(source width, 2560)`; a `jpeg` model rung at `min(1536, source width)` for model input and, when the source is wider than 1536, a `jpeg` download rung at `min(source width, 2560)`, used by Save image. A source narrower than 320 gets a single rung at its own width. |
 | Animated attachment | Animated `webp` at the same widths, plus the still `jpeg` model and download rungs as posters. |
-| Avatar and workspace logo | `webp` at 64, 128, and 256, plus `jpeg` at 128 for surfaces that cannot decode WebP (the desktop notification icon). Upscaled when the source is smaller. |
-| Circle banner | `avif` and `webp` at 512, 1024, and 2048. Upscaled when the source is smaller. |
+| Avatar, workspace logo, and uploaded app-stream avatar | `webp` at 64, 128, and 256, plus `jpeg` at 128 for surfaces that cannot decode WebP (the desktop notification icon). Upscaled when the source is smaller. |
+| Circle and member profile banner | `avif` and `webp` at 512, 1024, and 2048. Upscaled when the source is smaller. |
 | Custom emoji | `webp` at 32, 64, and 128 (`EMOJI_IMAGE_WIDTHS`), fitted inside a square of the rung's size so a wide or tall emoji keeps its aspect ratio. An animated source renders animated `webp`. Never upscaled, so a small source yields rungs at its own size. |
 
 Only `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, and `image/apng` enter the
@@ -108,7 +108,7 @@ same keys, though, so cached copies of an old rung keep serving until they expir
 
 ### Requesting a rung
 
-`GET /asset/image/*` and `GET /asset/banner/*` accept `w` (any positive integer) and `f` (`avif`,
+`GET /asset/image/*`, `GET /asset/banner/*`, and `GET /asset/member-banner/*` accept `w` (any positive integer) and `f` (`avif`,
 `webp`, or `jpeg`) together. Neither present asks for the original; a partial pair, a non-integer
 width, or an unknown format is the same not-found response the routes return for a missing asset.
 Parsing and resolution live in `apps/backend/src/utils/assetVariants.ts`.
@@ -125,8 +125,8 @@ row decides:
   302 and `{ url, pending: true }` in the `?redirect=false` JSON, so neither the browser nor the
   service worker keeps an original under a variant URL.
 
-Banners use `Team.imageTransformedAt` the same way: stamped serves the rung, null serves the original
-as pending. Rungs keep the originals' seven-day signature and private cache policy but never carry a
+Banners use `Team.imageTransformedAt` or `MemberProfile.bannerTransformedAt` the same way: stamped
+serves the rung, null serves the original as pending. Rungs keep the originals' seven-day signature and private cache policy but never carry a
 download filename, so they render inline.
 
 Downloads go through `issueFileDownloadUrl` in `apps/backend/src/utils/fileDownload.ts`, shared by
@@ -146,6 +146,21 @@ Banners, link images, and favicons use `reintersect-backend-previews`, so new pr
 evict attachment variants from their entry budget. Each cache allows 300 responses for up to three
 days and may be purged under storage pressure. Existing attachment cache entries retain their keys;
 old preview entries in that cache expire naturally. Pending transforms remain uncached.
+
+### Display sizing
+
+Use transformed sources at the displayed size and device pixel density, not a fixed thumbnail stretched
+into a larger tile. `attachmentThumbUrl` is only the fallback source. Chat albums, archive images,
+gallery strips and image file cards pair it with responsive source sets. Album tiles measure both
+dimensions and account for the source aspect ratio when `object-cover` crops an image, so panoramic
+sources request enough pixels for their height as well as width. Archive images and file cards
+measure their slot for `sizes` without auto-size containment substituting a 300×150 intrinsic size.
+The browser selects the physical-pixel rung from the CSS slot width and its device pixel ratio.
+
+Member and workspace avatars need `imageTransformedAt` preserved through view-model projections before
+`buildAvatarSrcset` can use the stored-key ladder. Declare the actual avatar size rather than relying
+on the browser's viewport-width default. Local upload previews, remote provider images, static brand
+assets and unsupported formats keep their original source; never fabricate variant keys for them.
 
 ### Rendered pages
 
@@ -196,9 +211,9 @@ pending: only `Completed` at the current `LADDER_REVISION` serves a rung, so old
 the original. `db:backfill:image-transforms` drains the whole backlog in one invocation, walking each
 group by id until a pass schedules nothing.
 
-Avatars, workspace logos, and circle banners have no per-rung record. Their ladders upscale, so every
-rung exists once `user.imageTransformedAt`, `organization.imageTransformedAt`, or
-`Team.imageTransformedAt` is set. Writing a new image nulls that stamp in the same update, and the job
+Avatars, workspace logos, and banners have no per-rung record. Their ladders upscale, so every rung
+exists once `user.imageTransformedAt`, `organization.imageTransformedAt`, `Team.imageTransformedAt`,
+`MemberProfile.bannerTransformedAt`, or `AppStream.avatarTransformedAt` is set. Writing a new image nulls that stamp in the same update, and the job
 stamps only when the row still holds the exact image it rendered, so an upload landing mid-render
 leaves the stamp null for its own job.
 
@@ -219,7 +234,8 @@ missing ladder never fails the upload that produced it. Transforms are scheduled
   PDF, and iWork uploads (`isTransformableFile`).
 - The server `copyConversation` mutator, after commit, for each copied raster attachment (a copy is a
   new upload id with its own ladder).
-- Profile image, onboarding, workspace create and logo, domain logo, and circle banner writes, passing
+- Profile image and banner, onboarding, workspace create and logo, domain logo, uploaded app-stream
+  avatar, and circle banner writes, passing
   the previous key as `previousImageKey` where the route already has it.
 - `POST /custom-emoji`, after the `CustomEmoji` row is created, for the `emoji` target.
 - Better Auth: the `user.update.before` database hook and `beforeUpdateOrganization` null the stamp
@@ -227,6 +243,19 @@ missing ladder never fails the upload that produced it. Transforms are scheduled
   has a stored key or known-CDN image and no stamp. External avatars from OAuth are never scheduled.
 - The worker's agent publish path (`codingWorkspacePublish.ts`) and the nightly
   `reconcile-image-transforms` cron, through `ImageTransformScheduler`.
+
+### Banner and app-avatar rollout
+
+Apply the additive `MemberProfile.bannerTransformedAt` and `AppStream.avatarTransformedAt` migration
+and regenerate the database clients and Zero schema before deploying consumers. Update Zero first,
+then deploy a worker that accepts `member-banner` and `app-stream` targets before backend upload
+routes can enqueue those targets. Deploy the dashboard and mobile consumers after that.
+
+Existing member banners and uploaded app-stream avatars are discoverable by the image-transform
+backfill in Backfill Central and by nightly reconciliation. Null stamps keep the original usable
+until every rung has uploaded; replacing an image clears its stamp and stale jobs cannot stamp the
+replacement. Member banners stay outside the dashboard's account-independent service-worker cache,
+so that cache cannot answer a banner request without the backend's workspace-access check.
 
 ### Cleanup
 
@@ -249,19 +278,20 @@ the backend clamp:
   `<source>` srcsets for a file upload id, trimmed by the node's stored width when known. `StaticImage`,
   `InteractiveImage`, and `ImageViewBlock` render a `<picture>` from it and fall back to the original
   URL if a rung fails to load.
-- Galleries use the 320 rung for the thumbnail strip (`GalleryImage.thumbnailSrc`) and the 2560 rung
-  for the slide; agent chat tiles, queue rows, MDX images, and the palette use the 320 rung
-  (`attachmentThumbUrl`).
+- Galleries use the 320 rung as the thumbnail fallback (`GalleryImage.thumbnailSrc`) and the 2560
+  rung for the slide. Chat albums, archive images, MDX gallery strips, and image file cards use
+  responsive thumbnail ladders rather than stretching a fixed 320px source.
 - Avatars and logos get a `srcset` straight from the apollo CDN via `buildAvatarSrcset` in
   `apps/dashboard/src/lib/attachments/imageSources.ts`, only when the row carries `imageTransformedAt`.
-  `CircleBanner` renders a `<picture>` on `/asset/banner/*` and falls back to the plain banner URL on
-  error.
-- The mobile app has no `srcset`, so it picks one rung per surface. Avatars, logos, and custom emoji
-  use `entityImageUri` in `apps/mobile/lib/apolloCdn.ts` (128 or 256 for avatars and logos, 64 or 128
-  for emoji), gated on `imageTransformedAt` like the dashboard. Banners ask `/asset/banner/*` for
-  `?w=2048&f=webp` once `Team.imageTransformedAt` is set. Attachments pass a `width` to
-  `resolveImageSource` in `@reintersect/tiptap/react-native`: 1536 inline, 768 for thumbnails, 2560
-  in the lightbox. See [Mobile images](/apps/mobile#images).
+  Uploaded app-stream avatars use `AppStream.avatarTransformedAt`; external/provider avatars keep
+  their original URL. Circle and member profile banners render responsive ladders on their respective
+  asset routes and fall back to the original on error.
+- The mobile app has no `srcset`, so it converts the slot's layout width to physical pixels, then
+  rounds up to a generated rung, capped at the ladder maximum. Avatars, logos, and custom emoji use
+  `entityImageUri` in `apps/mobile/lib/apolloCdn.ts`, gated on transform readiness like the dashboard.
+  Circle banners use the banner ladder once `Team.imageTransformedAt` is set. Attachments pass a
+  density-aware `width` to `resolveImageSource` in `@reintersect/tiptap/react-native`; the lightbox
+  retains the largest rendition. See [Mobile images](/apps/mobile#images).
 
 ## Video
 

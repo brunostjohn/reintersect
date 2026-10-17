@@ -107,6 +107,7 @@ describe("resolveConnectAvatar", () => {
 
       expect(reads).toEqual(["users/bruno.png"]);
       expect(result.body.contentType).toBe("image/png");
+      expect(result.headers["cache-control"]).toBe("no-store");
     }).pipe(Effect.provide(TestLayer)),
   );
 

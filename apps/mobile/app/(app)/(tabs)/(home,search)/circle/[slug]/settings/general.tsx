@@ -2,6 +2,7 @@ import { m } from "@reintersect/copy/messages";
 import { useMutation } from "@tanstack/react-query";
 import { Effect } from "effect";
 import { useLocalSearchParams } from "expo-router";
+import { useWindowDimensions } from "react-native";
 import { circleBannerSource } from "@/components/circles/circleBanner";
 import { CircleBannerUpload } from "@/components/circles/settings/CircleBannerUpload";
 import { CircleDescriptionField } from "@/components/circles/settings/CircleDescriptionField";
@@ -26,6 +27,7 @@ const updateTeamBanner = Effect.fnUntraced(function* (options: {
 
 export default function CircleGeneralSettingsScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { width } = useWindowDimensions();
   const authHeaders = useAuthHeaders();
   const { circle, notFound, canManage } = useCircleSettings(slug);
 
@@ -50,6 +52,7 @@ export default function CircleGeneralSettingsScreen() {
     image: circle?.image ?? null,
     imageTransformedAt: circle?.imageTransformedAt,
     slug,
+    width,
   });
 
   return (

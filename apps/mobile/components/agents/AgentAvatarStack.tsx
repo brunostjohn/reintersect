@@ -6,7 +6,7 @@ import { EmojiText, Text } from "@reintersect/ui-react-native";
 import { View } from "react-native";
 import { AvatarImage } from "@/components/AvatarImage";
 import { Facehash, facehashInitials } from "@/components/Facehash";
-import { AVATAR_RUNG, entityImageUri } from "@/lib/apolloCdn";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 
 type Conversation = QueryResultType<typeof queries.ai.conversations>[number];
 
@@ -66,7 +66,7 @@ const MemberDisc = ({ id, user }: { id: string; user: StackUser | null }) => {
         image: user?.image,
         imageTransformedAt: user?.imageTransformedAt,
         context: "avatar",
-        width: AVATAR_RUNG,
+        width: avatarRung(26),
       })}
       label={name}
       fallback={<Facehash id={id} initials={facehashInitials(name)} />}

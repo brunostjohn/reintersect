@@ -1,11 +1,12 @@
 import type { NodeRendererProps } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { LINK_IMAGE_WIDTHS } from "@reintersect/effect/imageVariants";
 import { linkHostname } from "@reintersect/effect/links";
 import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Option, Schema } from "effect";
 import { Globe } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from "react-native";
 import {
   type ExternalReferenceAttrs,
   ExternalReferenceAttrsSchema,
@@ -16,13 +17,12 @@ import { ContentCard } from "./card";
 import { ChipTrail } from "./chipTrail";
 import { useTiptapContentOptions } from "./context";
 import { resolveImageSource } from "./imageSource";
+import { imageVariantWidth } from "./imageVariantWidth";
 import { openReference, ReferenceChip, ReferenceGlyph } from "./referenceChip";
 import { referenceLabel } from "./referenceLabel";
 import { ContentIcon } from "./symbol";
 
 const FRAME_STYLE = { borderCurve: "continuous" } as const;
-
-const LINK_IMAGE_SRC_WIDTH = 768;
 
 const decodeAttrs = Schema.decodeUnknownOption(ExternalReferenceAttrsSchema);
 
@@ -55,11 +55,13 @@ export interface ReferenceCardImage {
 
 const ReferenceCardCover = ({ image }: { image: ReferenceCardImage }) => {
   const { assetBaseUrl, assetHeaders } = useTiptapContentOptions();
+  const { width } = useWindowDimensions();
   const [failed, setFailed] = useState(false);
+  const variantWidth = imageVariantWidth({ layoutWidth: width, widths: LINK_IMAGE_WIDTHS });
   const path = `/link/image/${encodeURIComponent(image.webPageId)}/${encodeURIComponent(image.key)}`;
   const source = assetBaseUrl
     ? resolveImageSource({
-        src: `${assetBaseUrl}${path}?w=${LINK_IMAGE_SRC_WIDTH}&f=webp`,
+        src: `${assetBaseUrl}${path}?w=${variantWidth}&f=webp`,
         title: null,
         assetBaseUrl,
         assetHeaders,

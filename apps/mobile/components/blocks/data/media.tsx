@@ -2,6 +2,7 @@ import type { FileAttrs, ImageAttrs, ReferenceAttrs } from "@reintersect/tiptap/
 import type { NaturalSize } from "@reintersect/tiptap/isomorphic/blockUiView";
 import type { NodeRendererProps } from "@reintersect/tiptap/react-native";
 import { m } from "@reintersect/copy/messages";
+import { ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
 import {
   formatFileSize,
   parseReferenceUrl,
@@ -20,7 +21,7 @@ import { Match, Option, Schema } from "effect";
 import { Image } from "expo-image";
 import { Download, ImageOff } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { BlockLabel } from "@/components/blocks/core/BlockLabel";
 import { BoundedMap } from "@/components/blocks/core/boundedMap";
 import { BLOCK_UI_TYPE } from "@/components/blocks/core/type";
@@ -40,6 +41,8 @@ const SIZE_CLASS = {
 
 const NATURAL_SIZE_MEMORY = 300;
 
+const IMAGE_LAYOUT_WIDTHS = { thumb: 64, sm: 192, md: 384, full: Infinity };
+
 const naturalSizes = new BoundedMap<string, NaturalSize>(NATURAL_SIZE_MEMORY);
 
 const IntrinsicSizeSchema = Schema.Struct({ width: Schema.Positive, height: Schema.Positive });
@@ -53,7 +56,12 @@ interface BlockImageProps {
 }
 
 const BlockImage = ({ attrs, intrinsic }: BlockImageProps) => {
-  const source = useBlockAssetSource(attrs.assetId);
+  const { width } = useWindowDimensions();
+  const source = useBlockAssetSource(
+    attrs.assetId,
+    Math.min(width, IMAGE_LAYOUT_WIDTHS[attrs.size]),
+  );
+  const viewerSource = useBlockAssetSource(attrs.assetId, ATTACHMENT_MAX_WIDTH);
   const lightbox = useImageLightbox();
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState<NaturalSize>();
@@ -61,7 +69,7 @@ const BlockImage = ({ attrs, intrinsic }: BlockImageProps) => {
   const natural = intrinsic ?? loaded ?? (source ? naturalSizes.get(source.uri) : undefined);
   const box = imageBox({ aspect: attrs.aspect, size: attrs.size, natural });
 
-  if (source === undefined) return null;
+  if (source === undefined || viewerSource === undefined) return null;
 
   return (
     <Pressable
@@ -71,7 +79,7 @@ const BlockImage = ({ attrs, intrinsic }: BlockImageProps) => {
         decorative ? undefined : m.common_a11y_view_image_with_alt({ alt: attrs.alt ?? "" })
       }
       disabled={decorative || failed}
-      onPress={() => lightbox.open({ ...source, alt: attrs.alt })}
+      onPress={() => lightbox.open({ ...viewerSource, alt: attrs.alt })}
       className={cn("overflow-hidden rounded-lg bg-muted", SIZE_CLASS[attrs.size])}
       style={{ aspectRatio: failed ? undefined : box.ratio, minHeight: box.minHeight }}
     >

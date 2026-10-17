@@ -5,6 +5,7 @@
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
+  import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import ImageUploadRow from "$lib/components/ui/settings/parts/fields/ImageUploadRow.svelte";
   import { APIClient, eq } from "$lib/effect";
   import { wrapApollo } from "$lib/utils";
@@ -16,6 +17,7 @@
       readonly lastName?: string | null;
       readonly name?: string | null;
       readonly image?: string | null;
+      readonly imageTransformedAt?: number | Date | null;
     };
   }
 
@@ -39,11 +41,18 @@
   );
 
   const name = $derived(userDisplayName(user));
+  const localImage = $derived(
+    user.image && /^(?:blob:|data:image\/)/iu.test(user.image) ? user.image : undefined,
+  );
+  const imageSrc = $derived(localImage ?? wrapApollo(user.image));
+  const srcset = $derived(
+    buildAvatarSrcset({ image: user.image, imageTransformedAt: user.imageTransformedAt }),
+  );
 </script>
 
 {#key imageMutation.isError}
   <ImageUploadRow
-    src={wrapApollo(user.image)}
+    src={imageSrc}
     shape="round"
     title={m.settings_user_profile_photo_title()}
     hint={m.settings_user_profile_photo_hint()}
@@ -54,7 +63,14 @@
     oncropped={(blob) => imageMutation.mutate(new File([blob], "profile.png", { type: blob.type }))}
   >
     {#snippet preview(src)}
-      <FacehashAvatar id={memberId} {name} imageUrl={src} sizes="56px" class="size-14" />
+      <FacehashAvatar
+        id={memberId}
+        {name}
+        imageUrl={src}
+        srcset={src === imageSrc ? srcset : undefined}
+        sizes="56px"
+        class="size-14"
+      />
     {/snippet}
   </ImageUploadRow>
 {/key}

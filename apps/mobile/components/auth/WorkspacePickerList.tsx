@@ -6,7 +6,7 @@ import { useOrgMemberCounts } from "@/components/auth/useOrgMemberCounts";
 import { Icon } from "@/components/native/Icon";
 import { ListRow } from "@/components/native/ListRow";
 import { OrgLogo } from "@/components/OrgLogo";
-import { AVATAR_RUNG, entityImageUri } from "@/lib/apolloCdn";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 
 export interface PickableWorkspace {
   id: string;
@@ -60,7 +60,7 @@ export const WorkspacePickerList = ({
                   image: workspace.logo,
                   imageTransformedAt: workspace.imageTransformedAt,
                   context: "avatar",
-                  width: AVATAR_RUNG,
+                  width: avatarRung(40),
                 })}
                 size="md"
               />

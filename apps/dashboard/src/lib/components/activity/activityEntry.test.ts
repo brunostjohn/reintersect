@@ -1,11 +1,45 @@
 import type { ActivityItemSource } from "./activityEntry";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   activityEntryNamedBySubject,
   activityEntryOf,
+  activityPersonOf,
   isOwnPromiseItem,
   namesCircleBesideTitle,
 } from "./activityEntry";
+
+describe("activityPersonOf avatar metadata", () => {
+  it.each([null, 1_760_000_000_000])(
+    "preserves image transform readiness %s",
+    (imageTransformedAt) => {
+      const person = Option.getOrThrow(
+        activityPersonOf({
+          id: "member-ada",
+          user: {
+            firstName: "Ada",
+            lastName: "Byrne",
+            image: "avatars/ada.png",
+            imageTransformedAt,
+          },
+        }),
+      );
+
+      expect(person).toMatchObject({ image: "avatars/ada.png", imageTransformedAt });
+    },
+  );
+
+  it("leaves missing transform metadata unready", () => {
+    expect(
+      Option.getOrThrow(
+        activityPersonOf({
+          id: "member-ada",
+          user: { firstName: "Ada", image: "avatars/ada.png" },
+        }),
+      ).imageTransformedAt,
+    ).toBeNull();
+  });
+});
 
 const ROW: ActivityItemSource = {
   id: "item-1",

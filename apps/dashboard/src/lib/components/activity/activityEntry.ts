@@ -16,6 +16,7 @@ interface ActivityUserRow {
   readonly firstName?: string | null;
   readonly lastName?: string | null;
   readonly image?: string | null;
+  readonly imageTransformedAt?: number | null;
 }
 
 export interface ActivityActorRow {
@@ -76,7 +77,13 @@ export const activityPersonOf = (actor: ActivityActorRow): Option.Option<Activit
     Option.map((user) => {
       const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
 
-      return { id: actor.id, name, firstName: user.firstName || name, image: user.image ?? null };
+      return {
+        id: actor.id,
+        name,
+        firstName: user.firstName || name,
+        image: user.image ?? null,
+        imageTransformedAt: user.imageTransformedAt ?? null,
+      };
     }),
     Option.filter(({ name }) => name.length > 0),
   );

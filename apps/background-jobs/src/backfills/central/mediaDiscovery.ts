@@ -200,10 +200,56 @@ export const discoverImageTransforms = Effect.fn("backfills.images.discover")(fu
           ),
         ),
     ),
+    Match.when(5, () =>
+      db.memberProfile
+        .findMany({
+          orderBy: { memberId: "asc" },
+          take: MEDIA_PAGE_SIZE,
+          where: {
+            ...wheres.memberBanners,
+            memberId: bounds.id,
+            createdAt: bounds.createdAt,
+            member: { organizationId },
+          },
+          select: {
+            memberId: true,
+            bannerImage: true,
+            member: { select: { organizationId: true } },
+          },
+        })
+        .pipe(
+          Effect.map(
+            Array.map(({ memberId, bannerImage, member }) => ({
+              kind: "member-banner",
+              id: memberId,
+              workspaceIds: [member.organizationId],
+              attributes: { image: bannerImage },
+            })),
+          ),
+        ),
+    ),
+    Match.when(6, () =>
+      db.appStream
+        .findMany({
+          ...page,
+          where: { ...wheres.appStreams, ...bounds, team: { orgId: organizationId } },
+          select: { id: true, avatarKey: true, team: { select: { orgId: true } } },
+        })
+        .pipe(
+          Effect.map(
+            Array.map(({ id, avatarKey, team }) => ({
+              kind: "app-stream",
+              id,
+              workspaceIds: [team.orgId],
+              attributes: { image: avatarKey },
+            })),
+          ),
+        ),
+    ),
     Match.orElse(() => Effect.succeed([])),
   );
 
-  return mediaPage({ request, items, phases: 5 });
+  return mediaPage({ request, items, phases: 7 });
 });
 
 export const discoverVideoRewrites = Effect.fn("backfills.videos.discoverRewrites")(function* (

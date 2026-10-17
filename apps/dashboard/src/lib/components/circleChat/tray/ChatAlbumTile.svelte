@@ -11,7 +11,12 @@
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import ImageOffIcon from "@lucide/svelte/icons/image-off";
   import { m } from "@reintersect/copy/messages";
-  import { attachmentThumbUrl, attachmentViewerUrl } from "@reintersect/tiptap-svelte";
+  import {
+    attachmentThumbUrl,
+    attachmentVariantUrl,
+    attachmentViewerUrl,
+    buildAttachmentPictureSources,
+  } from "@reintersect/tiptap-svelte";
   import BlurhashCanvas from "@reintersect/ui/components/BlurhashCanvas";
   import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
@@ -29,9 +34,27 @@
 
   const gallery = useImageGallery();
 
+  let tileWidth = $state(0);
+  let tileHeight = $state(0);
+
   const asset = $derived({ fileUploadId: view.fileUploadId, title: view.fileName });
   const thumbUrl = $derived(attachmentThumbUrl(asset));
   const source = $derived(view.previewUrl ?? (view.downloadable ? thumbUrl : undefined));
+  const srcset = $derived(
+    view.previewUrl === undefined && view.downloadable
+      ? buildAttachmentPictureSources({
+          ...asset,
+          variantUrl: attachmentVariantUrl,
+          width: view.width,
+          sizes: "448px",
+        }).srcset
+      : undefined,
+  );
+  const sourceWidth = $derived(
+    Math.ceil(
+      Math.max(tileWidth, view.width && view.height ? (tileHeight * view.width) / view.height : 0),
+    ),
+  );
   const label = $derived(
     overflow > 0
       ? m.circle_chat_stream_album_overflow_label({ count: overflow })
@@ -86,6 +109,8 @@
       className,
     )}
     data-album-tile="image"
+    bind:clientWidth={tileWidth}
+    bind:clientHeight={tileHeight}
     {@attach galleryAttachment}
   >
     {#if failed}
@@ -111,6 +136,8 @@
       {#if source !== undefined}
         <img
           src={source}
+          {srcset}
+          sizes={srcset === undefined ? undefined : `${sourceWidth || 448}px`}
           alt={view.fileName}
           loading="lazy"
           decoding="async"

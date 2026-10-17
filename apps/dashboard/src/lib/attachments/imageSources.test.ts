@@ -5,6 +5,7 @@ import {
   buildAvatarSrcset,
   buildBannerPictureSources,
   buildEmojiSrcset,
+  buildMemberBannerPictureSources,
 } from "$lib/attachments/imageSources";
 import { APOLLO_IMAGE_ORIGIN } from "$lib/pwa/runtimeImageCache";
 import { getRedirectUrl } from "$lib/utils";
@@ -211,3 +212,47 @@ describe("buildBannerPictureSources", () => {
     expect(buildBannerPictureSources({ image: "" })).toBeUndefined();
   });
 });
+
+describe("buildMemberBannerPictureSources", () => {
+  it("uses only the authenticated member-banner route for every format and width", () => {
+    const image = "member-1/profile-banner/image";
+    const picture = buildMemberBannerPictureSources({ image });
+    const base = getRedirectUrl("member-banner", image);
+
+    expect(picture?.sources.map((source) => source.type)).toEqual(["image/avif", "image/webp"]);
+    for (const source of picture?.sources ?? []) {
+      expect(variantCandidates(source.srcset).map((candidate) => candidate.pathname)).toEqual([
+        "/asset/member-banner/member-1/profile-banner/image",
+        "/asset/member-banner/member-1/profile-banner/image",
+        "/asset/member-banner/member-1/profile-banner/image",
+      ]);
+      expect(variantCandidates(source.srcset).map((candidate) => candidate.w)).toEqual([
+        "512",
+        "1024",
+        "2048",
+      ]);
+    }
+    expect(picture?.src).toBe(`${base}?w=2048&f=webp`);
+    expect(picture?.srcset).toBe(picture?.sources[1]?.srcset);
+  });
+
+  it.each([
+    null,
+    undefined,
+    "",
+    "blob:https://app.example.com/preview",
+    "data:image/png;base64,AAAA",
+    "https://images.example.com/banner.png?signature=unchanged",
+  ])("does not manufacture variants for missing or direct banners: %s", (image) => {
+    expect(buildMemberBannerPictureSources({ image })).toBeUndefined();
+    expect(buildBannerPictureSources({ image })).toBeUndefined();
+  });
+});
+
+it.each(["blob:https://app.example.com/preview", "data:image/png;base64,AAAA"])(
+  "does not interpret a local avatar or emoji as a storage key: %s",
+  (image) => {
+    expect(buildAvatarSrcset({ image, imageTransformedAt: STAMP })).toBeUndefined();
+    expect(buildEmojiSrcset({ image, imageTransformedAt: STAMP })).toBeUndefined();
+  },
+);

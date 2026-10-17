@@ -1,5 +1,5 @@
 import type { ImageDimensions } from "@reintersect/tiptap/isomorphic";
-import { ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
+import { ATTACHMENT_IMAGE_WIDTHS, ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
 import {
   getPreferredImageDimensions,
   MAX_IMAGE_HEIGHT,
@@ -8,11 +8,12 @@ import {
 import { INLINE_IMAGE_WIDTH, resolveImageSource } from "@reintersect/tiptap/react-native";
 import { RemoteImage } from "@reintersect/ui-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { safeAgentLink } from "@/components/agents/AgentLink";
 import { useImageLightbox } from "@/components/ImageLightbox";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
 import { API_URL } from "@/lib/constants";
+import { imageVariantWidth } from "@/lib/imageSizing";
 
 const FALLBACK_DIMENSIONS = { height: MAX_IMAGE_HEIGHT, width: MAX_IMAGE_WIDTH };
 
@@ -41,12 +42,20 @@ export const useAgentImageSource = (
 
 export const MarkdownImage = (props: MarkdownImageProps) => {
   const lightbox = useImageLightbox();
-  const source = useAgentImageSource(props);
-  const viewerSource = useAgentImageSource(props, ATTACHMENT_MAX_WIDTH);
+  const { width } = useWindowDimensions();
   const [loaded, setLoaded] = useState<ImageDimensions>();
   const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
     props.dimensions ?? loaded ?? FALLBACK_DIMENSIONS,
   );
+  const source = useAgentImageSource(
+    props,
+    imageVariantWidth({
+      layoutWidth: Math.min(preferredWidth, width),
+      widths: ATTACHMENT_IMAGE_WIDTHS,
+    }),
+  );
+  const viewerSource = useAgentImageSource(props, ATTACHMENT_MAX_WIDTH);
+
   if (source === undefined || viewerSource === undefined) return null;
 
   return (

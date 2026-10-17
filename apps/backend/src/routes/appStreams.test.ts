@@ -2,6 +2,7 @@ import { HttpApi, HttpApiBuilder } from "@effect/platform";
 import { NodeContext, NodeHttpServer } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
@@ -20,6 +21,7 @@ import { AppStreamApi } from "#api";
 import { AppStreamApiLive } from "./appStreams";
 
 vi.mock("#db", () => ({ createRedis: () => undefined, redis: undefined }));
+vi.mock("#effects", () => ({ ReintersectRuntime: {} }));
 
 vi.mock("#middleware/index", async () => {
   const { HttpServerRequest } = await import("@effect/platform");
@@ -366,21 +368,31 @@ describe("AppStreamApi", () => {
   );
 
   it.scoped(
-    "uploads the avatar to the public apollo bucket",
+    "uploads a custom avatar, invalidates readiness and schedules its avatar ladder",
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const s3 = yield* S3Test;
+      const jobs = yield* BackgroundJobsTest;
 
       const call = yield* makeClient;
 
       const team = yield* createCircle;
       const created = yield* createStream(call, { slug: team.slug });
       const path = `/team/${team.slug}/app-streams/${created.json.id}/avatar`;
+      const previousImageKey = `${team.id}/app-stream/${created.json.id}/old.png`;
+
+      yield* db.appStream.update({
+        where: { id: created.json.id },
+        data: { avatarKey: previousImageKey, avatarTransformedAt: new Date(0) },
+      });
+
       const form = new FormData();
       const textForm = new FormData();
+      const svgForm = new FormData();
 
       form.append("avatar", new File([PNG_BYTES], "logo.png", { type: "image/png" }));
       textForm.append("avatar", new File(["hello"], "notes.txt", { type: "text/plain" }));
+      svgForm.append("avatar", new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }));
 
       const uploaded = yield* call({ memberId: BRUNO_MEMBER_ID, method: "PUT", path, form });
       const rejected = yield* call({
@@ -390,6 +402,12 @@ describe("AppStreamApi", () => {
         form: textForm,
       });
       const stream = yield* db.appStream.findUniqueOrThrow({ where: { id: created.json.id } });
+      const rejectedSvg = yield* call({
+        memberId: BRUNO_MEMBER_ID,
+        method: "PUT",
+        path,
+        form: svgForm,
+      });
       const files = yield* s3.getUploadedFiles;
       const events = yield* capturedNamed("app_stream_updated");
 
@@ -398,7 +416,16 @@ describe("AppStreamApi", () => {
         new RegExp(`^${team.id}/app-stream/${created.json.id}/[a-z0-9]+\\.png$`),
       );
       expect(rejected.status).toBe(400);
+      expect(rejectedSvg.status).toBe(400);
       expect(stream.avatarKey).toBe(uploaded.json.avatarKey);
+      expect(stream.avatarTransformedAt).toBeNull();
+      expect(yield* jobs.getScheduledJobs).toContainEqual(
+        expect.objectContaining({
+          jobId: "transform-image",
+          payload: { target: { _tag: "app-stream", id: stream.id, previousImageKey } },
+          options: expect.objectContaining({ attempts: 3 }),
+        }),
+      );
       expect(files).toMatchObject([
         { bucket: "apollo", key: uploaded.json.avatarKey, contentType: "image/png" },
       ]);

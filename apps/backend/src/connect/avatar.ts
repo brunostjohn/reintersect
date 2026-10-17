@@ -119,7 +119,7 @@ const streamStoredAvatar = Effect.fn("connect.streamStoredAvatar")(function* ({
 
   return HttpServerResponse.uint8Array(bytes, {
     contentType: contentTypeForKey(objectKey),
-    headers: { "Cache-Control": CONNECT_AVATAR_CACHE_CONTROL },
+    headers: { "Cache-Control": transformed ? CONNECT_AVATAR_CACHE_CONTROL : "no-store" },
   });
 });
 
@@ -163,7 +163,9 @@ export const resolveConnectAvatar = Effect.fn("connect.resolveAvatar")(function*
     StorageKey: ({ key: storedKey }) =>
       streamStoredAvatar({
         key: storedKey,
-        transformed: actor.member?.user?.imageTransformedAt != null,
+        transformed:
+          actor.member?.user?.imageTransformedAt != null ||
+          actor.appStream?.avatarTransformedAt != null,
         format,
       }),
     Url: ({ url }) => Effect.succeed(redirectTo(url)),

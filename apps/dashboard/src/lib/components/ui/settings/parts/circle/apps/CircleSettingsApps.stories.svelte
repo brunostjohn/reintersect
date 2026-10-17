@@ -15,6 +15,7 @@
   const baseStream = {
     teamId: "team-story",
     avatarKey: null,
+    avatarTransformedAt: null,
     avatarUrl: null,
     avatarToolkitSlug: null,
     createdByMemberId: "member-story",

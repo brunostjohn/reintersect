@@ -43,6 +43,10 @@ interface BannerPictureSourcesOptions {
   readonly image: string | null | undefined;
 }
 
+interface AuthenticatedBannerPictureSourcesOptions extends BannerPictureSourcesOptions {
+  readonly route: "banner" | "member-banner";
+}
+
 export const BANNER_SIZES =
   "(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(100vw - 48px), (max-width: 1567px) calc(100vw - 352px), 1216px";
 
@@ -57,6 +61,10 @@ const BANNER_FALLBACK_FORMAT = "webp";
 const BANNER_FALLBACK_WIDTH = 2048;
 
 const APOLLO_CDN_PREFIXES = [`${APOLLO_IMAGE_ORIGIN}/`];
+
+const LOCAL_IMAGE_SOURCE = /^(?:blob:|data:image\/)/iu;
+
+const DIRECT_BANNER_SOURCE = /^(?:https?:|blob:|data:image\/)/iu;
 
 export const buildAssetVariantUrl = ({ base, width, format }: AssetVariantUrlOptions) => {
   const url = new URL(base);
@@ -80,7 +88,7 @@ const webpVariantCandidate = (originalKey: string, width: number) =>
   );
 
 const buildWebpLadderSrcset = ({ image, imageTransformedAt, widths }: WebpLadderSrcsetOptions) => {
-  if (!image || imageTransformedAt == null) return undefined;
+  if (!image || imageTransformedAt == null || LOCAL_IMAGE_SOURCE.test(image)) return undefined;
 
   return Option.getOrUndefined(
     Option.map(stripKnownCdnPrefixes(image, APOLLO_CDN_PREFIXES), (originalKey) =>
@@ -98,8 +106,12 @@ export const buildAvatarSrcset = ({ image, imageTransformedAt }: AvatarSrcsetOpt
 export const buildEmojiSrcset = ({ image, imageTransformedAt }: EmojiSrcsetOptions) =>
   buildWebpLadderSrcset({ image, imageTransformedAt, widths: EMOJI_IMAGE_WIDTHS });
 
-export const buildBannerPictureSources = ({ image }: BannerPictureSourcesOptions) => {
-  const base = image ? getRedirectUrl("banner", image) : undefined;
+const buildAuthenticatedBannerPictureSources = ({
+  image,
+  route,
+}: AuthenticatedBannerPictureSourcesOptions) => {
+  const base =
+    image && !DIRECT_BANNER_SOURCE.test(image) ? getRedirectUrl(route, image) : undefined;
 
   if (!base) return undefined;
 
@@ -117,3 +129,9 @@ export const buildBannerPictureSources = ({ image }: BannerPictureSourcesOptions
     sizes: BANNER_SIZES,
   };
 };
+
+export const buildBannerPictureSources = ({ image }: BannerPictureSourcesOptions) =>
+  buildAuthenticatedBannerPictureSources({ image, route: "banner" });
+
+export const buildMemberBannerPictureSources = ({ image }: BannerPictureSourcesOptions) =>
+  buildAuthenticatedBannerPictureSources({ image, route: "member-banner" });

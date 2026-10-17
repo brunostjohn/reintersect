@@ -37,10 +37,6 @@ describe("app references in Slack", () => {
         ],
       },
       { type: "section", text: { type: "mrkdwn", text: `*<${DEPLOYMENT}|Production deploy>*` } },
-      {
-        type: "context",
-        elements: [{ type: "mrkdwn", text: `<${VIEW}|View in full on Reintersect>` }],
-      },
     ]);
     expect(result.text).toBe("Production deploy (vercel.com)");
   });

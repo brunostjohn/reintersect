@@ -1493,10 +1493,11 @@ use.
 
 `TransformImage` (`transform-image`) renders the image variant ladders described in
 [Files and assets](/architecture/files#image-variants). Its payload is one `TransformTarget`: a tagged
-union of `file` (`fileUploadId`), `user`, `org`, `team`, or `emoji` (`id` plus an optional
+union of `file` (`fileUploadId`), `user`, `org`, `team`, `member-banner`, `app-stream`, or `emoji` (`id` plus an optional
 `previousImageKey`), `link` (`webPageId`, with the previous image key and width), and `favicon`
 (`faviconId`, with the previous icon key), so one job covers attachments, avatars, workspace logos,
-circle banners, custom emoji, and the page images and favicons the web crawl stores. The file
+circle and member profile banners, uploaded app-stream avatars, custom emoji, and the page images
+and favicons the web crawl stores. The file
 branch lives in `src/jobs/transformImage/run.ts`, the entity branch in `entity.ts`, the web branch
 in `web.ts`, and the shared skip and stale-write logging in `log.ts`. `loadWebImage` and
 `stampWebImage` in `database.ts` read and stamp a `WebPage` or `WebFavicon`, `transformWebImage`
@@ -1508,8 +1509,9 @@ A `file` target loads the upload with its uploader's `organizationId`, reads the
 from `planVariants`, uploads every rung to `aphrodite` under `attachmentVariantKey`, and writes
 `width`, `height`, `blurhash`, `imageAnimated`, `transformStatus: "Completed"`, `transformedAt`, and
 `transformRevision`. An entity target strips the known CDN prefixes from the stored image or logo,
-renders the avatar, banner, or emoji plan beside the original (`apollo` for users, orgs, and custom
-emoji, `aphrodite` for teams), stamps `imageTransformedAt`, then deletes the ladder under
+renders the avatar, banner, or emoji plan beside the original (`apollo` for users, orgs, app-streams,
+and custom emoji, `aphrodite` for teams and member banners), stamps `imageTransformedAt`
+(`bannerTransformedAt` on `MemberProfile`, `avatarTransformedAt` on `AppStream`), then deletes the ladder under
 `previousImageKey`, logging a failed delete instead of failing. The plan is built from the probe, so
 an animated custom emoji gets animated WebP rungs.
 

@@ -78,6 +78,17 @@ describe("backend asset routing", () => {
     );
   });
 
+  it("keeps member banners out of the account-independent service worker cache", () => {
+    const options = {
+      request: imageRequest,
+      url: new URL(`${apiOrigin}/asset/member-banner/member-1/profile-banner/key?w=1024&f=webp`),
+      apiOrigin,
+    };
+
+    expect(isBackendAssetImageRequest(options)).toBe(false);
+    expect(isAttachmentImageRequest(options)).toBe(false);
+  });
+
   it("matches only image requests for /asset/image/ and /asset/banner/ paths on the API origin", () => {
     expect(
       isBackendAssetImageRequest({

@@ -27,25 +27,38 @@ export const ensureInstallAppStream = Effect.fn("appStreams.ensureInstallStream"
 }: InstallAppStreamOptions) {
   const db = yield* PrismaService;
 
-  const install = yield* db.appInstall
-    .findUnique({
-      where: { id: installId },
-      select: { installedByMemberId: true, app: { select: { name: true, iconAssetId: true } } },
-    })
-    .pipe(Effect.andThen(Option.fromNullable));
-  const identity = { name: install.app.name, avatarKey: install.app.iconAssetId };
+  return yield* db.$transaction(
+    Effect.gen(function* () {
+      const transaction = yield* PrismaService;
 
-  return yield* db.appStream.upsert({
-    where: { teamId_appInstallId: { teamId, appInstallId: installId } },
-    create: {
-      teamId,
-      appInstallId: installId,
-      createdByMemberId: install.installedByMemberId,
-      ...identity,
-    },
-    update: identity,
-    select: INSTALL_STREAM_SELECT,
-  });
+      const install = yield* transaction.appInstall
+        .findUnique({
+          where: { id: installId },
+          select: { installedByMemberId: true, app: { select: { name: true, iconAssetId: true } } },
+        })
+        .pipe(Effect.andThen(Option.fromNullable));
+      const identity = { name: install.app.name, avatarKey: install.app.iconAssetId };
+      const stream = yield* transaction.appStream.upsert({
+        where: { teamId_appInstallId: { teamId, appInstallId: installId } },
+        create: {
+          teamId,
+          appInstallId: installId,
+          createdByMemberId: install.installedByMemberId,
+          ...identity,
+        },
+        update: { name: identity.name },
+        select: INSTALL_STREAM_SELECT,
+      });
+
+      if (stream.avatarKey === identity.avatarKey) return stream;
+
+      return yield* transaction.appStream.update({
+        where: { id: stream.id },
+        data: { avatarKey: identity.avatarKey, avatarTransformedAt: null },
+        select: INSTALL_STREAM_SELECT,
+      });
+    }),
+  );
 });
 
 export interface RevokeInstallAppStreamsOptions {

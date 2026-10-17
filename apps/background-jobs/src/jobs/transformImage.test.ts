@@ -32,7 +32,7 @@ import {
 import { ImageTransform } from "@reintersect/effect/services";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Cause, Effect, Exit, Layer, Option, Ref } from "effect";
+import { Array, Cause, Effect, Exit, Layer, Option, Ref, Schema } from "effect";
 import { strToU8, zipSync } from "fflate";
 import { vi } from "vitest";
 import { DERIVATION_MAX_BYTES } from "#assets/limits";
@@ -47,7 +47,7 @@ import { AddJobError } from "#exports/errors/index";
 import { TransformImage } from "#jobs/transformImage";
 import { makeTransformImageDatabase } from "#jobs/transformImage/database";
 import { runTransformImage } from "#jobs/transformImage/run";
-import { transformDeduplicationId } from "#jobs/transformImage/types";
+import { TransformTargetSchema, transformDeduplicationId } from "#jobs/transformImage/types";
 import { jobs } from "#jobsList";
 import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
@@ -787,6 +787,110 @@ describe("transform image video poster targets", () => {
 });
 
 describe("transform image entity targets", () => {
+  it.effect("renders member banners with the banner ladder and cleans up only owned variants", () =>
+    Effect.gen(function* () {
+      const image = "member-1/profile-banner/new";
+      const target = {
+        _tag: "member-banner",
+        id: "member-1",
+        previousImageKey: "member-1/profile-banner/old",
+      } as const;
+      const harness = yield* makeHarness({ entityImage: image });
+
+      yield* runTransformImage({ ...harness.capabilities, target });
+
+      expect(yield* harness.reads).toEqual([{ bucket: "aphrodite", objectUrl: image }]);
+      expect(uploadKeys(yield* harness.uploads)).toEqual(allEntityVariantKeys(image, "banner"));
+      expect(yield* harness.stamps).toEqual([
+        { expectedImage: image, target, transformedAt: expect.any(Date) },
+      ]);
+      expect(yield* harness.deletions).toEqual([
+        { bucket: "aphrodite", keys: allEntityVariantKeys(target.previousImageKey, "banner") },
+      ]);
+    }),
+  );
+
+  it.effect("renders custom app stream avatars using the avatar ladder in apollo", () =>
+    Effect.gen(function* () {
+      const image = "team-1/app-stream/stream-1/new.png";
+      const target = {
+        _tag: "app-stream",
+        id: "stream-1",
+        previousImageKey: "team-1/app-stream/stream-1/old.png",
+      } as const;
+      const harness = yield* makeHarness({ entityImage: image });
+
+      yield* runTransformImage({ ...harness.capabilities, target });
+
+      expect(yield* harness.reads).toEqual([{ bucket: "apollo", objectUrl: image }]);
+      expect(uploadKeys(yield* harness.uploads)).toEqual(allEntityVariantKeys(image, "avatar"));
+      expect(yield* harness.stamps).toEqual([
+        { expectedImage: image, target, transformedAt: expect.any(Date) },
+      ]);
+      expect(yield* harness.deletions).toEqual([
+        { bucket: "apollo", keys: allEntityVariantKeys(target.previousImageKey, "avatar") },
+      ]);
+    }),
+  );
+
+  it.effect("never stamps a member banner or app stream avatar before all uploads succeed", () =>
+    Effect.gen(function* () {
+      yield* Effect.forEach(
+        [
+          { _tag: "member-banner", id: "member-1" } as const,
+          { _tag: "app-stream", id: "stream-1" } as const,
+        ],
+        (target) =>
+          Effect.gen(function* () {
+            const harness = yield* makeHarness({ entityImage: "original.png" });
+            const exit = yield* Effect.exit(
+              runTransformImage({
+                ...harness.capabilities,
+                upload: () =>
+                  Effect.fail(
+                    new S3Error({
+                      cause: new MissingObjectCause({ message: "variant upload failed" }),
+                    }),
+                  ),
+                target,
+              }),
+            );
+
+            expect(Exit.isFailure(exit)).toBe(true);
+            expect(yield* harness.stamps).toEqual([]);
+            expect(yield* harness.deletions).toEqual([]);
+          }),
+      );
+    }),
+  );
+
+  it.effect("does not delete another member or stream's variants on replacement", () =>
+    Effect.gen(function* () {
+      yield* Effect.forEach(
+        [
+          {
+            _tag: "member-banner",
+            id: "member-1",
+            previousImageKey: "member-2/profile-banner/old",
+          } as const,
+          {
+            _tag: "app-stream",
+            id: "stream-1",
+            previousImageKey: "team-1/app-stream/stream-2/old.png",
+          } as const,
+        ],
+        (target) =>
+          Effect.gen(function* () {
+            const harness = yield* makeHarness({ entityImage: "new.png" });
+
+            yield* runTransformImage({ ...harness.capabilities, target });
+
+            expect(yield* harness.deletions).toEqual([]);
+          }),
+      );
+    }),
+  );
+
   it.effect("renders a user avatar from apollo and stamps the exact stored value", () =>
     Effect.gen(function* () {
       const stored = "https://apollo.cdn.reintersect.com/avatars/user-1.png";
@@ -1338,6 +1442,24 @@ describe("transform image final failure", () => {
 });
 
 describe("transform image registration", () => {
+  it("decodes already queued targets unchanged alongside the new entity targets", () => {
+    const targets = [
+      USER_TARGET,
+      ORG_TARGET,
+      TEAM_TARGET,
+      EMOJI_TARGET,
+      FILE_TARGET,
+      LINK_TARGET,
+      FAVICON_TARGET,
+      { _tag: "member-banner", id: "member-1" },
+      { _tag: "app-stream", id: "stream-1" },
+    ];
+
+    for (const target of targets) {
+      expect(Schema.decodeUnknownSync(TransformTargetSchema)(target)).toEqual(target);
+    }
+  });
+
   it("derives stable, key-sensitive deduplication ids", () => {
     expect(transformDeduplicationId(FILE_TARGET)).toBe("transform-image:file-1");
     expect(transformDeduplicationId(USER_TARGET, "avatars/a.png")).toBe(

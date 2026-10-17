@@ -63,7 +63,7 @@ jest.mock("@/components/settings/ImageUploadRow", () => ({
 }));
 jest.mock("@/components/settings/SettingsField", () => ({ SettingsField: () => null }));
 jest.mock("@/components/OrgLogo", () => ({ OrgLogo: () => null }));
-jest.mock("@/lib/apolloCdn", () => ({ entityImageUri: () => undefined, LARGE_AVATAR_RUNG: 256 }));
+jest.mock("@/lib/apolloCdn", () => ({ entityImageUri: () => undefined, avatarRung: () => 256 }));
 jest.mock("@/lib/imagePickerUpload", () => ({ createImagePickerUpload: () => jest.fn() }));
 jest.mock("@reintersect/ui-react-native", () => ({
   ...jest.requireActual<object>("@reintersect/ui-react-native/theme"),

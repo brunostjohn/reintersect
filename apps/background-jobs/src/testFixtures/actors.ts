@@ -63,6 +63,7 @@ export const appActorRow = ({
       id: streamId,
       name: streamName,
       avatarKey: null,
+      avatarTransformedAt: null,
       avatarUrl: null,
       avatarToolkitSlug: null,
     },
