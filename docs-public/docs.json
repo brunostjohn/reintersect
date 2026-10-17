@@ -25,6 +25,9 @@
     "light": "/logo/light.svg",
     "dark": "/logo/dark.svg"
   },
+  "thumbnails": {
+    "appearance": "dark"
+  },
   "banner": {
     "content": "Reintersect apps are in developer preview. Names and limits can still change before general release.",
     "dismissible": true,
