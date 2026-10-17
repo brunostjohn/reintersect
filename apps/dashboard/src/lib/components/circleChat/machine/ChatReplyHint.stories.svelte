@@ -27,6 +27,23 @@
     );
   };
 
+  const fillsMessageWidth = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await showsHook({ canvasElement });
+
+    const hint = canvasElement.querySelector<HTMLElement>(`[data-chat-hint="${HINT_ARRIVING_ID}"]`);
+    const message = canvasElement.querySelector<HTMLElement>(
+      `[data-chat-body="${HINT_ARRIVING_ID}"]`,
+    );
+
+    if (hint === null || message === null) throw new Error("Hint or message is missing");
+
+    const hintBounds = hint.getBoundingClientRect();
+    const messageBounds = message.getBoundingClientRect();
+
+    await expect(Math.abs(hintBounds.left - messageBounds.left)).toBeLessThanOrEqual(1);
+    await expect(Math.abs(hintBounds.right - messageBounds.right)).toBeLessThanOrEqual(1);
+  };
+
   const staysQuiet = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     await expect(canvasElement.querySelector("[data-chat-message]")).not.toBeNull();
     await expect(canvasElement.querySelector("[data-chat-hint]")).toBeNull();
@@ -64,13 +81,18 @@
   };
 </script>
 
-<Story name="Populated, dark" args={{ theme: "dark" }} play={showsHook} />
+<Story name="Populated, dark" args={{ theme: "dark" }} play={fillsMessageWidth} />
 
-<Story name="Populated, light" args={{ theme: "light" }} play={showsHook} />
+<Story name="Populated, light" args={{ theme: "light" }} play={fillsMessageWidth} />
 
-<Story name="Populated, phone" args={{ theme: "dark" }} globals={PHONE} play={showsHook} />
+<Story name="Populated, phone" args={{ theme: "dark" }} globals={PHONE} play={fillsMessageWidth} />
 
-<Story name="Populated, light phone" args={{ theme: "light" }} globals={PHONE} play={showsHook} />
+<Story
+  name="Populated, light phone"
+  args={{ theme: "light" }}
+  globals={PHONE}
+  play={fillsMessageWidth}
+/>
 
 <Story name="Loading, dark" args={{ state: "loading", theme: "dark" }} play={staysQuiet} />
 

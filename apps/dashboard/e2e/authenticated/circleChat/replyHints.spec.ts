@@ -58,6 +58,90 @@ test.describe("Hints under chat messages", () => {
     await adminPage.emulateMedia({ reducedMotion: "reduce" });
   });
 
+  for (const colorScheme of ["dark", "light"] as const) {
+    test(`hints fill the message width across breakpoints in ${colorScheme} mode`, async ({
+      adminPage,
+      chatCircle,
+      workspaceActors,
+    }, testInfo) => {
+      await adminPage.addInitScript(() => {
+        localStorage.setItem("mode-watcher-mode", "system");
+      });
+      await adminPage.emulateMedia({ colorScheme });
+
+      const [message] = await createChatMessages({
+        circle: chatCircle,
+        messages: [
+          {
+            authorMemberId: workspaceActors.user.memberId,
+            text: "What did we settle on for annual pricing after the review?",
+          },
+        ],
+      });
+
+      if (message === undefined) throw new Error("Expected the seeded chat message");
+
+      await createReplyHint({
+        answer: LONG_ANSWER,
+        citations: hintCitations({
+          sourceLabel: "Pricing review call notes and the agreed annual discount",
+          decisionTitle:
+            "Annual pricing review: keep the fifteen percent discount and revisit next quarter",
+          decisionPermalink: `${chatCircle.url}?c=decision-${shortId()}`,
+        }),
+        messageId: message.id,
+        organizationId: workspaceActors.workspace.id,
+      });
+
+      await openCircleChat({ page: adminPage, circle: chatCircle });
+
+      if (colorScheme === "dark") await expect(adminPage.locator("html")).toHaveClass(/dark/);
+      else await expect(adminPage.locator("html")).not.toHaveClass(/dark/);
+
+      const hint = chatHint(chatStream(adminPage), message.id);
+      await expect(hint).toBeVisible();
+
+      for (const width of [1440, 1024, 768, 390]) {
+        await test.step(`${width}px`, async () => {
+          await adminPage.setViewportSize({ width, height: 900 });
+          await expect(hint).toBeVisible();
+          await expect
+            .poll(() =>
+              hint.evaluate((element) => {
+                const row = element.closest("[data-chat-message]");
+                const body = row?.querySelector("[data-chat-body]");
+                if (body === undefined || body === null) throw new Error("Message is missing");
+
+                const hintBounds = element.getBoundingClientRect();
+                const bodyBounds = body.getBoundingClientRect();
+
+                return Math.max(
+                  Math.abs(hintBounds.left - bodyBounds.left),
+                  Math.abs(hintBounds.right - bodyBounds.right),
+                );
+              }),
+            )
+            .toBeLessThanOrEqual(1);
+
+          await expect
+            .poll(() =>
+              streamMessageById(adminPage, message.id).evaluate(
+                (element) => element.scrollWidth - element.clientWidth,
+              ),
+            )
+            .toBeLessThanOrEqual(1);
+
+          const screenshotPath = testInfo.outputPath(`hint-${colorScheme}-${width}.png`);
+          await streamMessageById(adminPage, message.id).screenshot({ path: screenshotPath });
+          await testInfo.attach(`hint-${colorScheme}-${width}`, {
+            path: screenshotPath,
+            contentType: "image/png",
+          });
+        });
+      }
+    });
+  }
+
   test("a hint shows under its message with its sources, expands, and stays dismissed", async ({
     adminPage,
     chatCircle,

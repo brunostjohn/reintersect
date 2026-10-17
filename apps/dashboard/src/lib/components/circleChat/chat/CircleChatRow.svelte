@@ -367,7 +367,7 @@
       <ChatAttachmentTray items={row.attachments} onreply={quote} class="mt-1.5" />
     {/if}
     {#if row.hint}
-      <div class="lg:pr-52" in:blurReveal>
+      <div in:blurReveal>
         <ChatReplyHint
           hint={row.hint}
           messageId={row.messageId}
