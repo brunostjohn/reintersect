@@ -409,6 +409,38 @@ describe("[zero.client] panelTab.add for the review tab", () => {
   );
 });
 
+const addAppTab = ({ conversationId, ctx = brunoContext }: AddTabOptions) =>
+  runMutator(panelTabClientMutators.add, {
+    args: { id: createId(), conversationId, kind: "app", title: "App", position: "a0" },
+    ctx,
+  }).pipe(Effect.exit);
+
+describe("[zero.client] panelTab.add for the app tab", () => {
+  it.effect(
+    "keeps one App tab per member, readers included",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* brunoConversation;
+
+        yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID, permission: "read" });
+
+        expect(yield* addAppTab({ conversationId })).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* addAppTab({ conversationId })).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* addAppTab({ conversationId, ctx: fabiaContext })).toStrictEqual(
+          Exit.succeed(undefined),
+        );
+        expect(
+          (yield* tabsOf(BRUNO_MEMBER_ID, conversationId)).map(({ kind, targetId }) => ({
+            kind,
+            targetId,
+          })),
+        ).toStrictEqual([{ kind: "app", targetId: null }]);
+        expect(yield* tabsOf(FABIA_MEMBER_ID, conversationId)).toHaveLength(1);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("[zero.client] panelTab.rename and remove", () => {
   it.effect(
     "changes only the caller's own tab and ignores missing rows",

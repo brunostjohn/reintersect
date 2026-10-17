@@ -22,13 +22,16 @@
   const pick = (type: string) => {
     picked = type;
   };
+
+  const blockKey = ({ type, props }: IntegrationManifestBlock) =>
+    `${type}:${JSON.stringify(props)}`;
 </script>
 
 <section class="flex min-w-0 flex-col gap-5" aria-labelledby={headingId}>
   <h2 id={headingId} class="sr-only">{m.apps_playground_blocks_heading()}</h2>
   {#if active}
     <DevBlockHeader {blocks} {active} onPick={pick} />
-    {#each blocks as block (block.type)}
+    {#each blocks as block (blockKey(block))}
       <div class="min-w-0" hidden={block.type !== active.type}>
         <DevBlock {appId} {installId} {block} />
       </div>

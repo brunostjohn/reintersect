@@ -571,10 +571,12 @@ published preview was started with personal environment variables, which is what
 authorization reads before letting anyone but the sole participant through.
 
 `MemberAgentConversationPanelTab` stores each member's side-panel tabs for a conversation (`kind`
-is `AgentConversationPanelTabKind`: `terminal`, `activity`, `subagent`, `commandTerminal`, or
-`browser`; `position` is a fractional index like `MemberFavourite.position`). `targetId` has no
+is `AgentConversationPanelTabKind`: `terminal`, `activity`, `subagent`, `commandTerminal`,
+`browser`, or `app`; `position` is a fractional index like `MemberFavourite.position`). `targetId` has no
 foreign key: it names the task a `subagent` tab shows, the coding command a `commandTerminal` tab
-attaches to, or the coding preview a `browser` tab frames (null until one is chosen). `path` is
+attaches to, or the coding preview a `browser` tab frames (null until one is chosen). An `app` tab,
+the agent app builder's playground, keeps `targetId` null and is one per member and conversation;
+the app it shows is chosen in the tab. `path` is
 only set on `browser` tabs: the page inside that preview, kept so a reload lands on it. Its
 constraint and index names use explicit `PanelTab_*` maps for the same 63-byte reason as
 `AgentTask_*`. The sandbox row gained two nullable columns for the terminal:

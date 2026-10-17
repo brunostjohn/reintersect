@@ -1,5 +1,5 @@
 import type { ConversationType } from "@reintersect/database/browser";
-import type { PanelTabRow } from "./types.ts";
+import type { AppTabState, PanelTabRow } from "./types.ts";
 import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { PANEL_TAB_LIMIT } from "@reintersect/zero/mutations";
 import { flushSync } from "svelte";
@@ -512,6 +512,102 @@ describe("ConversationPanelState browser tabs", () => {
       "review",
     ]);
     expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1"]);
+    destroy();
+  });
+});
+
+const setupWithApps = (appTab: AppTabState) => {
+  const state = $state({ appTab });
+  const panels: ConversationPanelState[] = [];
+  const destroy = $effect.root(() => {
+    panels.push(
+      new ConversationPanelState({
+        conversationId: () => CONVERSATION_ID,
+        conversationType: () => "claudeCode",
+        activityEnabled: () => true,
+        canWrite: () => false,
+        appTab: () => state.appTab,
+      }),
+    );
+  });
+  flushSync();
+
+  const [panel] = panels;
+  if (!panel) throw new Error("panel was not created");
+
+  return { panel, state, destroy };
+};
+
+const appRow = (id: string, title = "App") => tabRow(id, { kind: "app", title });
+
+describe("ConversationPanelState App tab", () => {
+  it("lists App in the menu only while the conversation has an app preview", () => {
+    const { panel, state, destroy } = setupWithApps({ availability: "absent", title: "App" });
+
+    expect(panel.menuKinds.map(({ kind }) => kind)).not.toContain("app");
+
+    state.appTab = { availability: "available", title: "Standup Poll" };
+    flushSync();
+
+    expect(panel.menuKinds.map(({ kind }) => kind).at(-1)).toBe("app");
+    destroy();
+  });
+
+  it("opens one App tab from the menu for a reader and records the open", () => {
+    const { panel, destroy } = setupWithApps({ availability: "available", title: "App" });
+
+    panel.addTab("app");
+
+    expect(addCalls()).toStrictEqual([
+      expect.objectContaining({ conversationId: CONVERSATION_ID, kind: "app", title: "App" }),
+    ]);
+    expect(panel.sidePanelOpen).toBe(true);
+    expect(analytics.capture).toHaveBeenCalledExactlyOnceWith("agent_preview_tab_opened", {
+      conversation_id: CONVERSATION_ID,
+      agent_kind: "claudeCode",
+      tab_kind: "app",
+      source: "menu",
+    });
+    destroy();
+  });
+
+  it("focuses the App tab that is already open instead of adding another", () => {
+    zero.rows = [tabRow("1"), appRow("2")];
+    const { panel, destroy } = setupWithApps({ availability: "available", title: "App" });
+
+    expect(panel.openApp("card")).toBe(true);
+    expect(addCalls()).toStrictEqual([]);
+    expect(panel.activeTabId).toBe("2");
+    destroy();
+  });
+
+  it("opens nothing while the conversation has no app preview", () => {
+    const { panel, destroy } = setupWithApps({ availability: "absent", title: "App" });
+
+    expect(panel.openApp("agent")).toBe(false);
+    expect(addCalls()).toStrictEqual([]);
+    expect(analytics.capture).not.toHaveBeenCalled();
+    destroy();
+  });
+
+  it("keeps a restored App tab while the previews load and drops it once none are left", () => {
+    zero.rows = [tabRow("1"), appRow("2")];
+    const { panel, state, destroy } = setupWithApps({ availability: "pending", title: "App" });
+
+    expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1", "2"]);
+
+    state.appTab = { availability: "absent", title: "App" };
+    flushSync();
+
+    expect(panel.tabs.map(({ id }) => id)).toStrictEqual(["1"]);
+    destroy();
+  });
+
+  it("names the App tab after the only app unless the member renamed it", () => {
+    zero.rows = [appRow("1"), appRow("2", "Polls")];
+    const { panel, destroy } = setupWithApps({ availability: "available", title: "Standup Poll" });
+
+    expect(panel.tabs.map(({ title }) => title)).toStrictEqual(["Standup Poll", "Polls"]);
     destroy();
   });
 });

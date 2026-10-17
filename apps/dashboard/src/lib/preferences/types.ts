@@ -58,6 +58,7 @@ export const ConversationPanelPreferencesSchema = Schema.Struct({
   openConversationIds: Schema.Array(Schema.String),
   size: Schema.Number,
   activeTabs: Schema.Record({ key: Schema.String, value: Schema.String }),
+  appTabConversationIds: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export type ConversationPanelPreferences = typeof ConversationPanelPreferencesSchema.Type;

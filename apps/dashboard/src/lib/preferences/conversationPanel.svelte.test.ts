@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  APP_TAB_CONVERSATION_MEMORY,
   CONVERSATION_PANEL_STORAGE_PREFIX,
   conversationPanelStorageKey,
   PANEL_CONVERSATION_MEMORY,
@@ -145,6 +146,43 @@ describe("useConversationPanelPreferences", () => {
       "conversation_b",
       "conversation_a",
     ]);
+  });
+
+  it("remembers which conversations already opened their App tab, keeping older stores readable", () => {
+    localStorage.setItem(
+      conversationPanelStorageKey("user_app_tab"),
+      JSON.stringify({ openConversationIds: ["conversation_a"], size: 40, activeTabs: {} }),
+    );
+
+    const store = useConversationPanelPreferences();
+
+    store.bindUser("user_app_tab");
+
+    expect(store.isOpen("conversation_a")).toBe(true);
+    expect(store.appTabOpenedFor("conversation_a")).toBe(false);
+
+    store.markAppTabOpened("conversation_a");
+    store.markAppTabOpened("conversation_a");
+
+    expect(store.appTabOpenedFor("conversation_a")).toBe(true);
+    expect(store.appTabOpenedFor("conversation_b")).toBe(false);
+    expect(storedFor("user_app_tab").appTabConversationIds).toEqual(["conversation_a"]);
+  });
+
+  it("forgets the oldest App tab marks past the memory", () => {
+    const store = useConversationPanelPreferences();
+
+    store.bindUser("user_app_tab_prune");
+
+    for (const index of Array.from({ length: APP_TAB_CONVERSATION_MEMORY + 2 }, (_, i) => i)) {
+      store.markAppTabOpened(`conversation_${index}`);
+    }
+
+    expect(storedFor("user_app_tab_prune").appTabConversationIds).toHaveLength(
+      APP_TAB_CONVERSATION_MEMORY,
+    );
+    expect(store.appTabOpenedFor("conversation_0")).toBe(false);
+    expect(store.appTabOpenedFor(`conversation_${APP_TAB_CONVERSATION_MEMORY + 1}`)).toBe(true);
   });
 
   it("ignores stored values that do not match the schema", () => {

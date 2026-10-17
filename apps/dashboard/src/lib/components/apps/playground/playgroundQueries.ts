@@ -19,6 +19,11 @@ export const playgroundReferenceKey = (installId: string, url: string) => [
   url,
 ];
 
+export const playgroundInstallKeys = (installId: string) => [
+  [...playgroundQueryRoot, "preview", installId],
+  [...playgroundQueryRoot, "reference", installId],
+];
+
 export type PlaygroundProps = typeof PreviewIntegrationBlockPayload.Type.props;
 
 interface PreviewOptions {

@@ -57,7 +57,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
 | `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. `queries` is typed as `QueryRegistry<QueryDefinitionTree, DefaultSchema>`, where `QueryDefinitionTree` names each group as `typeof <group>Queries`; a new group goes in both. |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `navigate`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`, `browser`), whose backend overrides check a `subagent`, `commandTerminal` or `browser` tab's `targetId` on `add` and `navigate` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `reviewComment.ts` owns the per-member unsent Review comments (`add`, `edit`, `remove`) with no server override; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `navigate`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation; kinds `terminal`, `activity`, `subagent`, `commandTerminal`, `browser`, `app`, with one `app` tab per member and conversation), whose backend overrides check a `subagent`, `commandTerminal` or `browser` tab's `targetId` on `add` and `navigate` and schedule `kill-coding-terminal-session` after commit on `remove` when a `terminal` tab closes on a `Running` sandbox; `reviewComment.ts` owns the per-member unsent Review comments (`add`, `edit`, `remove`) with no server override; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
@@ -1389,6 +1389,11 @@ are personal layout: a share grantee sees only the tabs they opened, never the o
 `conversation` gate empties the list once the conversation is deleted or unshared. Rename,
 remove, and reorder only touch rows the caller owns and are silent no-ops otherwise. Tab mutations
 capture no analytics because panel layout is UI state, not a product outcome.
+
+`queries.agentAppPreviews.forConversation({ conversationId })` returns the conversation's visible
+`tool-ShowAppPreview` transcript items with their chain segment, behind
+`accessibleAgentTranscriptById`. The App tab derives the conversation's apps from it: ready previews
+of apps the viewer has a dev install of, most recent first.
 
 `queries.reviewComments.forConversation({ conversationId })` returns the caller's own
 `memberAgentConversationReviewComment` rows for that conversation, oldest first, behind the same

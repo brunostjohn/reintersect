@@ -29,6 +29,12 @@
     ActivityNavigator,
     provideActivityNavigator,
   } from "$lib/components/agents/panel/activity";
+  import {
+    AppTabNavigator,
+    ConversationApps,
+    provideAppTabNavigator,
+    provideConversationApps,
+  } from "$lib/components/agents/panel/app";
   import { PreviewNavigator, providePreviewNavigator } from "$lib/components/agents/panel/browser";
   import PaneMotionGroup from "$lib/components/agents/panel/PaneMotionGroup.svelte";
   import {
@@ -95,12 +101,16 @@
     turnLive: core.turnPhase === "working",
     enabled: activityEnabled,
   }));
+  const conversationApps = provideConversationApps(
+    new ConversationApps({ conversationId: () => core.conversationId }),
+  );
   const panel = new ConversationPanelState({
     conversationId: () => core.conversationId,
     conversationType: () => core.conversationType,
     activityEnabled: () => activityEnabled,
     canWrite: () => core.canWrite,
     isPhone: () => isPhone.current,
+    appTab: () => conversationApps.tabState,
   });
   const paneMotion = new PaneMotion();
 
@@ -114,6 +124,16 @@
       panel,
       task: (taskId) => conversationActivity.byId(taskId),
       enabled: () => activityEnabled,
+    }),
+  );
+
+  provideAppTabNavigator(
+    new AppTabNavigator({
+      panel,
+      apps: conversationApps,
+      conversationId: () => core.conversationId,
+      lastAssistantMessageId: () => core.turns.lastAssistantMessageId,
+      isPhone: () => isPhone.current,
     }),
   );
 

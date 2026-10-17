@@ -101,7 +101,9 @@ export type AgentActivitySurface = "activity" | "subagent";
 
 export type AgentActivitySource = "menu" | "transcript" | "activity";
 
-export type AgentPreviewSource = "agent" | "card" | "picker";
+export type AgentPreviewSource = "agent" | "card" | "picker" | "menu";
+
+export type AgentPreviewTabKind = "browser" | "app";
 
 export type CircleBookmarkSurface = "sidebar" | "chips" | "about" | "header";
 
@@ -995,6 +997,7 @@ export interface FrontendAnalyticsEventProperties {
   agent_preview_tab_opened: {
     conversation_id: string;
     agent_kind: ConversationType;
+    tab_kind: AgentPreviewTabKind;
     source: AgentPreviewSource;
   };
   agent_shared_conversation_opened: {

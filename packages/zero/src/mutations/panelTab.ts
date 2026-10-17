@@ -29,6 +29,7 @@ export const AddPanelTabArgsSchema = Schema.Union(
   Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("terminal") }),
   Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("activity") }),
   Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("review") }),
+  Schema.Struct({ ...PanelTabPlacementFields, kind: Schema.Literal("app") }),
   Schema.Struct({
     ...PanelTabPlacementFields,
     kind: Schema.Literal("commandTerminal"),
@@ -112,7 +113,7 @@ interface PanelTabIdentity {
   readonly targetId: string | null;
 }
 
-const SINGLETON_KINDS: ReadonlySet<string> = new Set(["activity", "review"]);
+const SINGLETON_KINDS: ReadonlySet<string> = new Set(["activity", "review", "app"]);
 
 const isAlreadyOpen = (
   tabs: ReadonlyArray<PanelTabIdentity>,

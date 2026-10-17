@@ -17,9 +17,11 @@ describe("panel tab kinds", () => {
       "activity",
       "review",
       "browser",
+      "app",
     ]);
     expect(MENU_PANEL_TAB_KIND_LIST.map(({ shortcut }) => shortcut)).toStrictEqual([
       { ctrl: true, shift: true, keys: "`" },
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -33,6 +35,16 @@ describe("panel tab kinds", () => {
       allowsMany: true,
       capability: "browser",
     });
+  });
+
+  it("keeps a single App tab that anyone who can read may open, gated on the app capability", () => {
+    expect(MENU_PANEL_TAB_KINDS.app).toMatchObject({
+      label: "App",
+      requiresWrite: false,
+      allowsMany: false,
+      capability: "app",
+    });
+    expect(MENU_PANEL_TAB_KINDS.app.defaultTitle(2)).toBe("App");
   });
 
   it("lets anyone who can read open a single Activity tab", () => {
@@ -76,6 +88,8 @@ describe("panel tab kinds", () => {
     expect(isPanelTabKind("subagent")).toBe(true);
     expect(isPanelTabKind("review")).toBe(true);
     expect(isPanelTabKind("browser")).toBe(true);
+    expect(isPanelTabKind("app")).toBe(true);
+    expect(isPanelTabKind("playground")).toBe(false);
   });
 
   it("offers Activity and subagent tabs to every agent that reports tasks", () => {
@@ -83,16 +97,36 @@ describe("panel tab kinds", () => {
       Object.keys(PANEL_TAB_KINDS).filter((kind) =>
         panelTabKindAvailable(kind as keyof typeof PANEL_TAB_KINDS, capabilities),
       );
-    const everyKind = ["terminal", "activity", "review", "browser", "commandTerminal", "subagent"];
+    const everyKind = [
+      "terminal",
+      "activity",
+      "review",
+      "browser",
+      "app",
+      "commandTerminal",
+      "subagent",
+    ];
+    const everything = { browser: true, app: true };
 
-    expect(available({ ...AGENT_CAPABILITIES.codex, browser: true })).toStrictEqual(everyKind);
-    expect(available({ ...AGENT_CAPABILITIES.claudeCode, browser: true })).toStrictEqual(everyKind);
-    expect(available({ ...AGENT_CAPABILITIES.reintersect, browser: true })).toHaveLength(6);
+    expect(available({ ...AGENT_CAPABILITIES.codex, ...everything })).toStrictEqual(everyKind);
+    expect(available({ ...AGENT_CAPABILITIES.claudeCode, ...everything })).toStrictEqual(everyKind);
+    expect(available({ ...AGENT_CAPABILITIES.reintersect, ...everything })).toHaveLength(7);
   });
 
   it("hides Browser tabs where embedded previews are switched off", () => {
     expect(
-      panelTabKindAvailable("browser", { ...AGENT_CAPABILITIES.reintersect, browser: false }),
+      panelTabKindAvailable("browser", {
+        ...AGENT_CAPABILITIES.reintersect,
+        browser: false,
+        app: false,
+      }),
     ).toBe(false);
+  });
+
+  it("offers the App tab only while the conversation has an app preview", () => {
+    const capabilities = { ...AGENT_CAPABILITIES.claudeCode, browser: true };
+
+    expect(panelTabKindAvailable("app", { ...capabilities, app: false })).toBe(false);
+    expect(panelTabKindAvailable("app", { ...capabilities, app: true })).toBe(true);
   });
 });

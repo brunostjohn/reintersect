@@ -129,6 +129,7 @@
     analytics.capture("agent_preview_tab_opened", {
       conversation_id: conversationId,
       agent_kind: panel.conversationType,
+      tab_kind: "browser",
       source: "picker",
     });
   };

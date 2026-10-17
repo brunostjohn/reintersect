@@ -4,7 +4,9 @@ import type { AgentActivitySource } from "$lib/analytics/types";
 import type { ReorderIntent } from "$lib/dnd/sortable";
 import type { PanelTabKind, ProgrammaticPanelTabKind } from "./tabKinds.ts";
 
-export type PanelTabRow = QueryResultType<typeof queries.panelTabs.forConversation>[number] & {
+export type PanelTabRecord = QueryResultType<typeof queries.panelTabs.forConversation>[number];
+
+export type PanelTabRow = PanelTabRecord & {
   readonly kind: PanelTabKind;
 };
 
@@ -42,7 +44,7 @@ export interface SubagentTabRequest {
 }
 
 export type OpenTabRequest =
-  | { readonly kind: "activity" | "review"; readonly title: string }
+  | { readonly kind: "activity" | "review" | "app"; readonly title: string }
   | { readonly kind: ProgrammaticPanelTabKind; readonly targetId: string; readonly title: string }
   | {
       readonly kind: "browser";
@@ -50,6 +52,13 @@ export type OpenTabRequest =
       readonly path: string | null;
       readonly title: string;
     };
+
+export type AppTabAvailability = "available" | "pending" | "absent";
+
+export interface AppTabState {
+  readonly availability: AppTabAvailability;
+  readonly title: string;
+}
 
 export interface ActivityFocus {
   readonly taskId: string;

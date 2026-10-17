@@ -3185,9 +3185,12 @@ tablets, with "Add people or circles" for owners. The desktop pill's popover and
 
 ### Panel
 
-`ConversationPanelState` (`panel/panelState.svelte.ts`) is the single controller. Its `open` and
-`size` come from `src/lib/preferences/conversationPanel.svelte.ts`, stored per user and per
-browser in `localStorage` under `reintersect::preferences::conversation-panel::<userId>`: the ids
+`ConversationPanelState` (`panel/panelState.svelte.ts`) is the single controller. It extends
+`PanelViewState` (`panel/panelViewState.svelte.ts`), which owns the state that does not depend on
+the tab rows: `open`, `size`, the focus handoff to the next tab that mounts, and the tabs that
+report busy. `open` and `size` come from `src/lib/preferences/conversationPanel.svelte.ts`, stored
+per user and per browser in `localStorage` under
+`reintersect::preferences::conversation-panel::<userId>`: the ids
 of the conversations whose panel is open (closed by default, the 50 most recently opened kept),
 the pane size as a percentage clamped to 24 to 60 (default 38, shared by every conversation), and
 the last active tab for up to 50 conversations. Switching conversations snaps the pane to that
@@ -3205,9 +3208,13 @@ mutators: `add`, `rename`, `remove`, and `reorder`. Positions are fractional-ind
 reorder writes one row. A member can hold at most `PANEL_TAB_LIMIT` (8) tabs per conversation;
 the mutator enforces it and the "+" menu disables its items at the limit. The menu lists the
 `MENU_PANEL_TAB_KINDS` the conversation's agent supports: Terminal, Activity unless the agent
-lacks the `activity` capability, and Browser outside the desktop app (see
-[Browser tab](#browser-tab)). Terminal tabs need write access, so a read-only share sees no
-Terminal item and an empty state that asks for edit access. New tabs are titled "Terminal", then
+lacks the `activity` capability, Browser outside the desktop app (see
+[Browser tab](#browser-tab)), and App while the conversation has an app preview the viewer can try
+(see [App tab](#app-tab)). `PanelTabCatalog` (`panel/panelTabCatalog.svelte.ts`) derives the
+menu, the kinds the panel may open, and the stored rows it restores from the capabilities that
+`panelCapabilitiesOf` (`panel/panelCapabilities.ts`) computes. Terminal tabs need write access, so
+a read-only share sees no Terminal item and an empty state that asks for edit access. New tabs are
+titled "Terminal", then
 the lowest free "Terminal N". `subagent` and `commandTerminal` tabs never appear in the menu; they
 open from activity rows (see
 [Claude Code and Codex in the dashboard](#claude-code-and-codex-in-the-dashboard)).
@@ -3376,8 +3383,8 @@ longer exists. A blank tab lists the published previews, or says there are none 
 `PreviewNavigator` (`providePreviewNavigator` in `Conversation.svelte`) is how everything else
 opens a preview in the panel. `open({ previewId, path, source })` reveals the tab that already
 frames the preview, moving it to `path` when one is given, otherwise fills a blank Browser tab,
-otherwise adds a tab, and captures `agent_preview_tab_opened` with `source` `agent`, `card`, or
-`picker`. A `path` that is not a `PreviewPath` is dropped, so the preview still opens. `MdxPreview` uses it: a
+otherwise adds a tab, and captures `agent_preview_tab_opened` with `tab_kind` `browser` and
+`source` `agent`, `card`, or `picker`. A `path` that is not a `PreviewPath` is dropped, so the preview still opens. `MdxPreview` uses it: a
 plain click on a `Preview` card opens the panel (the drawer on phones) and a modified click keeps
 the new browser tab. Where no navigator is provided, or the Browser tab is off, the card stays a
 link.
@@ -3400,6 +3407,54 @@ false inside the desktop app (`useIsDesktop`): no Browser menu entry, browser ta
 web are filtered out of the strip, `Preview` cards stay links, and `ShowPreview` opens nothing.
 The handoff comment in that file says when to remove the condition.
 
+### App tab
+
+The `app` tab is the [apps playground](#apps-platform) for the apps an agent built in this
+conversation, beside the chat instead of on its own page. There is at most one per conversation
+(a singleton like Activity and Review), and anyone who can read the conversation may open it.
+
+- **Which apps.** `ConversationApps` (`panel/app/conversationApps.svelte.ts`) reads
+  `queries.agentAppPreviews.forConversation({ conversationId })`, the conversation's
+  `tool-ShowAppPreview` transcript items with their chain segment, and the viewer's own dev
+  installs (`queries.appInstalls.mine`). `conversationAppsOf` keeps the previews whose output is
+  `ready` and whose app has a dev install of the viewer, so someone the conversation is shared
+  with sees no App tab for an app they can't run. Apps are listed most recent first, by the
+  segment's `createdAt`, then step and part. Everything is behind the `integrations` flag.
+- **Availability.** `tabState.availability` is `available` with at least one app, `absent` once
+  both queries are complete with none, and `pending` while either loads or fails. Only
+  `available` puts App in the "+" menu and the empty panel, and lets the tab open; a stored App tab
+  stays in the strip while `pending` (`restoredTabCapabilities`), so it never pops in after a
+  reload, and drops out when `absent`.
+- **Title.** The row is stored as "App". `withAppTabTitle` shows the only app's name in its place,
+  and "App" for several; a title the member renamed is kept.
+- **Opening.** `AppTabNavigator` (`panel/app/appTabNavigator.svelte.ts`, provided by
+  `Conversation.svelte` next to `ConversationApps`) owns every open. `open({ appId, source })`
+  selects the app and calls `ConversationPanelState.openApp(source)`, which reveals the App tab or
+  adds it and captures `agent_preview_tab_opened` with `tab_kind` `app` and `source` `agent` (the
+  automatic open), `card` (the transcript's preview card) or `menu` (the "+" menu). The preview
+  card (`appBuilder/AppPreviewCard.svelte`) keeps its `/dev/<appId>?version=…` link: a plain click
+  opens the tab and a modified click, or a conversation where the tab can't open, follows the link.
+- **Opening once on its own.** The navigator opens the tab by itself when the conversation's
+  earliest app preview belongs to its latest assistant message (the turn that just built it, live
+  or seconds after it settled), the panel's tabs have loaded, there is room for a tab, the viewer
+  isn't on a phone, and the conversation hasn't been marked. It marks the conversation in the panel
+  preferences (`markAppTabOpened`, the 200 most recent kept in `appTabConversationIds`) whenever
+  the tab opens, so closing it sticks: a reload, a later preview or another turn never reopens it.
+  A phone never pops the drawer open and leaves the mark for a bigger screen. The mark is per
+  browser, so another device may open the tab once if the build turn is still the latest.
+- **Inside the tab.** `AppTab` renders a 40px bar with the switcher (`AppSwitcher`, a
+  `DropdownContextMenu` radio list of `AppLogo` and name, shown only with two or more apps), the
+  running version (`v4`) and an "Open full page" link to `/dev/<appId>`, over a scroller holding
+  `DevSurfaces`, the same blocks and references surfaces as the playground page, from the same
+  `PlaygroundData`. The tab follows the dev install's live version: an agent deploy moves the
+  install (`rollAppInstalls`), Zero updates the manifest in place, `PlaygroundData` invalidates
+  that install's playground queries so every block re-renders with the new version while the last
+  render stays on screen, and only the version label changes, with a 160ms fade. Blocks are keyed
+  by type and props schema, so unchanged blocks keep their drafts and nothing remounts; switching
+  apps remounts the scroller at the top. The playground mounts the first time the tab is shown and
+  never takes focus. Loading is a screen-reader status under the reserved bar, and a failed load
+  with no app known shows the panel's error state with Retry.
+
 ### Key files
 
 | Path | Purpose |
@@ -3407,7 +3462,9 @@ The handoff comment in that file says when to remove the condition.
 | `agents/Conversation.svelte` | Pane group, topbar placement, mobile topbar slot, hotkeys, phone drawer. |
 | `agents/conversation/ConversationTopbar.svelte` | Desktop 48px bar with title, chips, Share, menu, and trailing slot. |
 | `agents/conversation/ConversationMobileTopbar.svelte` | Content registered into the global mobile bar. |
-| `agents/panel/panelState.svelte.ts` | `ConversationPanelState`: open, size, active tab, the tab rows query and `panelTab` mutators, add, rename, close, move, reorder. |
+| `agents/panel/panelState.svelte.ts` | `ConversationPanelState`: active tab, the tab rows query and `panelTab` mutators, opening each tab kind with its analytics, add, rename, close, move, reorder. |
+| `agents/panel/panelViewState.svelte.ts` | `PanelViewState`, the base of `ConversationPanelState`: open (drawer or side pane), size, focus handoff, busy tabs. |
+| `agents/panel/panelTabCatalog.svelte.ts` | `PanelTabCatalog`: the menu kinds, the kinds the panel may open, and the stored rows it restores and titles. |
 | `agents/panel/ConversationPanel.svelte` | Desktop panel: strip, empty and error states, tab host. |
 | `agents/panel/ConversationPanelDrawer.svelte` | Phone drawer version of the panel. |
 | `agents/panel/PanelTabStrip.svelte`, `PanelTab.svelte`, `PanelTabMenuItems.svelte` | Tablist, keyboard handling, inline rename, tab context menu. |
@@ -3428,6 +3485,10 @@ The handoff comment in that file says when to remove the condition.
 | `agents/panel/review/ReviewFileTree.svelte` | The virtualized changed-file tree. |
 | `agents/panel/review/reviewComments.svelte.ts`, `reviewPrompt.ts` | Unsent line comments per conversation, synced through Zero, and the paragraphs they add to a sent message. |
 | `agents/panel/browser/BrowserTab.svelte`, `BrowserAddressBar.svelte`, `BrowserPreviewList.svelte` | Browser tab: the framed preview with its loading bar, the address bar and preview picker, and the list a blank tab starts on. |
+| `agents/panel/app/AppTab.svelte`, `AppSwitcher.svelte` | App tab: the bar with the app switcher, version and full page link, and the embedded playground. |
+| `agents/panel/app/conversationApps.ts`, `conversationApps.svelte.ts` | The conversation's apps from its preview items and the viewer's dev installs, availability, title and the selected app. |
+| `agents/panel/app/appTabNavigator.svelte.ts` | Opening the App tab from cards and the menu, and the automatic open on the first preview. |
+| `agents/panel/panelCapabilities.ts` | Panel capabilities, the App tab's restored-row rule and its title. |
 | `agents/panel/browser/previewAddress.ts` | Pure address handling: what a typed address resolves to, the frame URL for a preview and path, tab titles. |
 | `agents/panel/browser/previewNavigator.svelte.ts`, `previewNavigation.ts`, `showPreviewRequests.ts` | `PreviewNavigator` (open a preview in the panel, auto-open on `ShowPreview`), its context, and the reader of settled `ShowPreview` calls. |
 | `agents/panel/browser/embeddedPreviews.ts` | The one switch that turns the Browser tab off in the desktop app. |
@@ -5297,11 +5358,11 @@ Every app surface sits behind the `integrations` flag (`lib/components/apps/useI
 | Surface | Where |
 | --- | --- |
 | Settings → Developer → Apps | `routes/(app)/settings/developer/apps/**`: list, create, and per app `general` (name, icon, distribution, endpoint, redirect URIs, archive), `manifest` (read-only per version), `versions` (rollback, GitHub trusts picked from the workspace's GitHub repositories, with typing `owner/repo` by hand as the fallback), `environment`, `domains`, `installs`, `deliveries` (replay, resume) and `logs`. Data comes from `apps.mine()`/`apps.byId()` and `AppsRPC`. |
-| Playground | `routes/(app)/dev/[appId]`: one column under the `{app} playground` header, whose trailing version select switches the dev install (`DevVersionPicker`, `SwitchDevInstallVersion`; a `?version=` link never switches on load and shows a "Run vN" notice instead). Blocks and References are segmented tabs when the manifest declares both (`DevAppView`; `?tab=references` keeps the tab through links and reloads, written with a replace-state `goto`), and the only declared surface shows without tabs. The Blocks surface (`DevBlocks`) shows the picked block's header (`DevBlockHeader`: a block select once there are two or more, then the type, where it's insertable and the description), then the canvas leading and the props editor trailing from a 48rem container (`DevBlock`, stacked canvas-first below that). Every block stays mounted while hidden, so drafts survive switching. The canvas (`DevPreview`, `DevBlockModes`) renders interactive, read-only and agent text modes, puts the last render time or a shimmer beside the mode tabs, and shows a dev server that didn't answer (`IntegrationBlockInsertFailedError` with `unavailable`), an invalid block or a failed render in place of the block. The props editor (`DevPropsEditor`) is the shared `IntegrationPropsFields` form by default with a JSON view beside it; both edit one JSON draft (`playgroundForm.ts` maps it to and from form values), re-render live 500ms after a valid edit, and Render forces a fresh render (Cmd or Ctrl+Enter in JSON). Schema issues sit on their field in the form and in the note (`DevPropsNote`) in JSON. A schema with a prop the form can't express is JSON only, and one with no props shows a single line. References (`DevReferences`, results in `DevReferenceCheck`) resolve a pasted url. Loading renders only a screen-reader status, never a skeleton. |
+| Playground | `routes/(app)/dev/[appId]` (`DevRoute`), built from `lib/components/apps/playground`, which the agent panel's [App tab](#app-tab) reuses: `PlaygroundData` (the dev install, its manifest and status, and the re-render after the install moves to another version), `DevAppNotices` (the notices), `DevAppView` (header and version picker) and `DevSurfaces` (Blocks and References). One column under the `{app} playground` header, whose trailing version select switches the dev install (`DevVersionPicker`, `SwitchDevInstallVersion`; a `?version=` link never switches on load and shows a "Run vN" notice instead). Blocks and References are segmented tabs when the manifest declares both (`DevAppView`; `?tab=references` keeps the tab through links and reloads, written with a replace-state `goto`), and the only declared surface shows without tabs. The Blocks surface (`DevBlocks`) shows the picked block's header (`DevBlockHeader`: a block select once there are two or more, then the type, where it's insertable and the description), then the canvas leading and the props editor trailing from a 48rem container (`DevBlock`, stacked canvas-first below that). Every block stays mounted while hidden, so drafts survive switching. The canvas (`DevPreview`, `DevBlockModes`) renders interactive, read-only and agent text modes, puts the last render time or a shimmer beside the mode tabs, and shows a dev server that didn't answer (`IntegrationBlockInsertFailedError` with `unavailable`), an invalid block or a failed render in place of the block. The props editor (`DevPropsEditor`) is the shared `IntegrationPropsFields` form by default with a JSON view beside it; both edit one JSON draft (`playgroundForm.ts` maps it to and from form values), re-render live 500ms after a valid edit, and Render forces a fresh render (Cmd or Ctrl+Enter in JSON). Schema issues sit on their field in the form and in the note (`DevPropsNote`) in JSON. A schema with a prop the form can't express is JSON only, and one with no props shows a single line. References (`DevReferences`, results in `DevReferenceCheck`) resolve a pasted url. Loading renders only a screen-reader status, never a skeleton. |
 | Install, reconsent and publish review | `routes/(app)/apps/install`: `?client_id=…` install consent (workspace picker, "Just me", access panels, generated install config form), `?reconsent=<installId>`, `?publish=<requestId>`, and `?app=<appId>` (`DirectInstallRoute`), the same consent screen for an app installed from its Installs page with no redirect URI, code or PKCE, which returns to `/settings/developer/apps/<appId>/installs` (or Integrations for another workspace's app). Framed pages refuse to render; `vercel.json` sends `frame-ancestors 'none'` and `X-Frame-Options: DENY`. Signed-out visitors return through `?returnTo=` (`lib/components/auth/returnPath.ts`). |
 | Workspace → Integrations | `settings/workspace/integrations/**`: installed apps (`installedApps/`: access, reconsent banner, uninstall, paused deliveries) and MCP servers (`mcpServers/`: add by url, tool allowlist and approval policy, snapshots). |
 | Editor integration | `lib/components/editor/adapters/integration*`: block data and actions adapters over Zero and `IntegrationBlocksRPC`, slash items per installed block type with the props form (`integrationPropsForm.ts`, JSON schema budget in `integrationJsonSchema.ts`), `/<app>` reference search tabs, paste resolution of app urls, app mentions, message action menus and their toasts, block previews and Connect mirrors. |
-| Agent chat | `lib/components/agents/approvals` (approval cards with the block preview, MCP input forms), `lib/components/agents/appBuilder` (preview card for `ShowAppPreview`, the run name, status, inline block and approval card for `TryAppPreview` with `PendingTryApprovals` under a collapsed chain, publish request card for `ProposeAppPublish`; own-agent and harness chains render them alike), and the MCP connect card (`lib/components/apps/mcpConnect.ts`). |
+| Agent chat | `lib/components/agents/approvals` (approval cards with the block preview, MCP input forms), `lib/components/agents/appBuilder` (preview card for `ShowAppPreview`, which opens the panel's [App tab](#app-tab), the run name, status, inline block and approval card for `TryAppPreview` with `PendingTryApprovals` under a collapsed chain, publish request card for `ProposeAppPublish`; own-agent and harness chains render them alike), and the MCP connect card (`lib/components/apps/mcpConnect.ts`). |
 
 Product copy for these surfaces lives in the `apps`, `apps-install`, `integration-*`,
 `mcp-connectors` and `agent-approvals` areas of `packages/copy`.

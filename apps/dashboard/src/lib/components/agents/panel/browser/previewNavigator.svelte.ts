@@ -97,6 +97,7 @@ export class PreviewNavigator implements PreviewOpener {
     analytics.capture("agent_preview_tab_opened", {
       conversation_id: conversationId,
       agent_kind: this.#options.panel.conversationType,
+      tab_kind: "browser",
       source,
     });
 

@@ -1,5 +1,6 @@
 import type { AgentCapabilities } from "@reintersect/effect/schema";
 import Activity from "@lucide/svelte/icons/activity";
+import AppWindow from "@lucide/svelte/icons/app-window";
 import Bot from "@lucide/svelte/icons/bot";
 import FileDiff from "@lucide/svelte/icons/file-diff";
 import Globe from "@lucide/svelte/icons/globe";
@@ -7,7 +8,7 @@ import SquareTerminal from "@lucide/svelte/icons/square-terminal";
 import Terminal from "@lucide/svelte/icons/terminal";
 import { m } from "@reintersect/copy/messages";
 
-export type MenuPanelTabKind = "terminal" | "activity" | "review" | "browser";
+export type MenuPanelTabKind = "terminal" | "activity" | "review" | "browser" | "app";
 
 export type ProgrammaticPanelTabKind = "commandTerminal" | "subagent";
 
@@ -17,6 +18,7 @@ export type PanelTabIcon = typeof SquareTerminal;
 
 export interface PanelCapabilities extends AgentCapabilities {
   readonly browser: boolean;
+  readonly app: boolean;
 }
 
 export type PanelTabCapability = keyof PanelCapabilities;
@@ -86,6 +88,15 @@ export const MENU_PANEL_TAB_KINDS: Record<MenuPanelTabKind, MenuPanelTabKindDefi
     requiresWrite: false,
     allowsMany: true,
     capability: "browser",
+  },
+  app: {
+    kind: "app",
+    icon: AppWindow,
+    label: m.agents_panel_app_label(),
+    defaultTitle: () => m.agents_panel_app_label(),
+    requiresWrite: false,
+    allowsMany: false,
+    capability: "app",
   },
 };
 

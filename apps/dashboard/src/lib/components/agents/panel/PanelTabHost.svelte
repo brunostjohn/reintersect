@@ -5,6 +5,7 @@
   import type { PanelTabRow } from "./types.ts";
   import { cn } from "@reintersect/ui/utils";
   import { ActivityTab, SubagentTab } from "./activity";
+  import { AppTab } from "./app";
   import { BrowserTab } from "./browser";
   import { ReviewTab } from "./review";
   import { CommandTerminalTab, TerminalTab } from "./terminal";
@@ -81,6 +82,8 @@
         focusSignal={panel.focusSignal}
         claimFocus={() => panel.claimFocus(tab.id)}
       />
+    {:else if tab.kind === "app"}
+      <AppTab {active} />
     {/if}
   </div>
 {/each}

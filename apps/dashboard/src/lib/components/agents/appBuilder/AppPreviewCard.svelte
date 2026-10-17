@@ -2,6 +2,7 @@
   import type { AppBuilderApp } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
+  import { useAppTabNavigator } from "$lib/components/agents/panel/app/appTabNavigator.svelte";
   import { AppLogo } from "$lib/components/apps";
 
   interface Props {
@@ -13,6 +14,14 @@
   const { app, versionNumber, playgroundHref }: Props = $props();
 
   const titleId = $props.id();
+  const appTabs = useAppTabNavigator();
+
+  const openInPanel = (event: MouseEvent) => {
+    const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
+    if (appTabs === undefined || event.button !== 0 || modified) return;
+    if (appTabs.open({ appId: app.appId, source: "card" })) event.preventDefault();
+  };
 </script>
 
 <section
@@ -26,7 +35,13 @@
       {m.agent_approvals_app_preview_version({ version: versionNumber })}
     </p>
   </div>
-  <Button size="sm" class="h-8 shrink-0 rounded-full" href={playgroundHref}>
+  <Button
+    size="sm"
+    class="h-8 shrink-0 rounded-full"
+    href={playgroundHref}
+    onclick={openInPanel}
+    data-app-preview-open
+  >
     {m.agent_approvals_app_preview_open()}
   </Button>
 </section>

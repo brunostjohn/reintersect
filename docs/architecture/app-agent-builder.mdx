@@ -43,9 +43,10 @@ and whether the turn has a coding sandbox as explicit inputs:
    playground url (`/dev/<appId>?version=<versionId>`), when the app needs secrets the environment
    page, and `sourceRepository` (`{ repositoryId, provider, url, defaultBranch }`, or null while the
    source isn't kept anywhere, which nudges the agent to save it). The chat renders it as a preview
-   card. An agent with a browser tool also opens the playground in the sandbox browser to look at
-   the blocks; that page needs a signed-in member, so the agent stops at a sign-in page rather than
-   signing in.
+   card, and the dashboard opens the playground beside the conversation in the panel's App tab (see
+   [The App tab](#the-app-tab)). An agent with a browser tool also opens the playground in the
+   sandbox browser to look at the blocks; that page needs a signed-in member, so the agent stops
+   at a sign-in page rather than signing in.
 4. After the first preview the member keeps, the agent must call `CreateHostedRepository({ kind:
    "AppSource", appId, path })` with the project folder. It creates the repository (GitHub when the
    workspace's organization has the Reintersect Repositories app with every permission, otherwise
@@ -119,3 +120,31 @@ their tool set at the first turn, so `TryAppPreview` reaches only their new conv
 
 `app_preview_tried`, `app_publish_proposed`, `app_publish_decided`, `app_source_linked` and the
 `hosted_repository_*` events record the outcomes.
+
+## The App tab
+
+The playground the member tries a build in sits in the agent conversation's side panel, not behind
+a link in the chain of thought (`lib/components/agents/panel/app`; the panel's
+[App tab](/apps/dashboard#app-tab) has the details).
+
+- **Source.** The conversation's apps are its `tool-ShowAppPreview` transcript items
+  (`queries.agentAppPreviews.forConversation`, readable by anyone who can read the transcript) whose
+  output is `ready`, limited to apps the viewer has a dev install of (`queries.appInstalls.mine`).
+  The agent deploys to the member who started the turn, so only that member sees the tab.
+- **First preview.** When the conversation's earliest preview belongs to its latest assistant
+  message, the App tab opens once by itself (not on phones), and the conversation is marked in the
+  panel preferences so a closed tab stays closed. After that it is an ordinary panel tab, stored as
+  a `MemberAgentConversationPanelTab` row of kind `app` (one per member and conversation, like
+  Activity and Review), and the "+" menu offers App while the conversation has a preview.
+- **Card.** The preview card's Open playground opens or focuses the App tab on that app; a modified
+  click still opens `/dev/<appId>?version=<versionId>`.
+- **Several apps.** One App tab per conversation, with a switcher of the conversation's apps, most
+  recent first. The tab is titled with the app's name when there is one, otherwise "App".
+- **New versions.** The tab shows what the dev install runs. Each `deploy --preview` moves the
+  install to the new version (`rollAppInstalls`), Zero carries the manifest, and the playground
+  re-renders its blocks in place with only the version label changing. "Open full page" goes to
+  `/dev/<appId>`, the same playground (`lib/components/apps/playground`) with the version picker.
+- **Analytics.** `agent_preview_tab_opened` with `tab_kind: "app"` and `source` `agent`, `card` or
+  `menu`, captured in the dashboard, since only the browser knows a tab opened.
+- **Mobile.** The mobile app hides App tabs synced from the web and renders `ShowAppPreview` as a
+  "Sharing an app preview" activity line without a card.

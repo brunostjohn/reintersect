@@ -15,6 +15,8 @@ export const PANEL_MAX_PERCENT = 60;
 
 export const PANEL_CONVERSATION_MEMORY = 50;
 
+export const APP_TAB_CONVERSATION_MEMORY = 200;
+
 export const conversationPanelStorageKey = (userId: string) =>
   `${CONVERSATION_PANEL_STORAGE_PREFIX}::${userId}`;
 
@@ -69,6 +71,10 @@ class ConversationPanelStore {
     return this.#read().activeTabs[conversationId];
   }
 
+  appTabOpenedFor(conversationId: string) {
+    return this.#read().appTabConversationIds?.includes(conversationId) ?? false;
+  }
+
   setOpen(conversationId: string, open: boolean) {
     const { openConversationIds } = this.#read();
 
@@ -99,6 +105,16 @@ class ConversationPanelStore {
       .slice(-(PANEL_CONVERSATION_MEMORY - 1));
 
     this.#write({ activeTabs: Object.fromEntries([...recent, [conversationId, tabId]]) });
+  }
+
+  markAppTabOpened(conversationId: string) {
+    const opened = this.#read().appTabConversationIds ?? [];
+
+    if (opened.includes(conversationId)) return;
+
+    this.#write({
+      appTabConversationIds: [...opened.slice(-(APP_TAB_CONVERSATION_MEMORY - 1)), conversationId],
+    });
   }
 }
 

@@ -7,16 +7,19 @@
     title: string;
     body: string;
     devCommand?: boolean;
+    heading?: "h1" | "h2";
   }
 
-  const { icon: Icon, title, body, devCommand = false }: Props = $props();
+  const { icon: Icon, title, body, devCommand = false, heading = "h1" }: Props = $props();
 </script>
 
 <div class="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-16 text-center" role="status">
   <div class="flex size-10 items-center justify-center rounded-full bg-muted" aria-hidden="true">
     <Icon class="size-5 text-muted-foreground" />
   </div>
-  <h1 class="text-balance text-base font-semibold">{title}</h1>
+  <svelte:element this={heading} class="text-balance text-base font-semibold">
+    {title}
+  </svelte:element>
   <p class="text-pretty text-sm text-muted-foreground">{body}</p>
   {#if devCommand}
     <div class="mt-2 w-full max-w-xs text-start">

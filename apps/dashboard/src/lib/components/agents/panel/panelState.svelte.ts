@@ -1,6 +1,11 @@
-import type { ConversationType } from "@reintersect/database/browser";
-import type { AgentActivitySource, AgentActivitySurface } from "$lib/analytics/types";
+import type {
+  AgentActivitySource,
+  AgentActivitySurface,
+  AgentPreviewSource,
+} from "$lib/analytics/types";
 import type { ReorderIntent } from "$lib/dnd/sortable";
+import type { PanelTabCatalogOptions } from "./panelTabCatalog.svelte";
+import type { PanelViewStateOptions } from "./panelViewState.svelte";
 import type { MenuPanelTabKind } from "./tabKinds.ts";
 import type {
   ActivityFocus,
@@ -8,50 +13,40 @@ import type {
   CommandTerminalRequest,
   OpenTabRequest,
   PanelMoveDirection,
-  PanelTabRow,
   PanelTabsState,
   SubagentTabRequest,
 } from "./types.ts";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
-import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { getAgentConversationOpenQueries, mutators } from "@reintersect/zero";
 import { PANEL_TAB_LIMIT, PANEL_TAB_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
 import { generateKeyBetween } from "jittered-fractional-indexing";
-import { SvelteSet } from "svelte/reactivity";
 import { toast } from "svelte-sonner";
 import { analytics } from "$lib/analytics";
-import { embeddedPreviewsSupported } from "$lib/components/agents/panel/browser/embeddedPreviews";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 import { moveIntent } from "$lib/dnd/sortable";
 import { useConversationPanelPreferences } from "$lib/preferences/conversationPanel.svelte";
 import { commandTerminalTitle } from "./commandTerminal";
+import { PanelTabCatalog } from "./panelTabCatalog.svelte";
 import { planTabOpen } from "./panelTabOpening";
-import {
-  isPanelTabKind,
-  MENU_PANEL_TAB_KIND_LIST,
-  MENU_PANEL_TAB_KINDS,
-  panelTabKindAvailable,
-} from "./tabKinds.ts";
+import { PanelViewState } from "./panelViewState.svelte";
+import { MENU_PANEL_TAB_KINDS } from "./tabKinds.ts";
 import { subagentTabTitle } from "./tabTitles";
 
-export interface ConversationPanelStateOptions {
-  readonly conversationId: () => string | undefined;
-  readonly conversationType: () => ConversationType;
-  readonly activityEnabled: () => boolean;
+export interface ConversationPanelStateOptions
+  extends PanelViewStateOptions,
+    PanelTabCatalogOptions {
   readonly canWrite: () => boolean;
-  readonly isPhone?: () => boolean;
   readonly onReviewOpened?: () => void;
 }
-
-const NO_TABS: ReadonlyArray<PanelTabRow> = [];
 
 const toDropPosition = (direction: PanelMoveDirection) =>
   direction === "left" ? ("before" as const) : ("after" as const);
 
-export class ConversationPanelState {
+export class ConversationPanelState extends PanelViewState {
   readonly #options: ConversationPanelStateOptions;
   readonly #prefs = useConversationPanelPreferences();
+  readonly #catalog;
   readonly #query;
   readonly #add = useZeroMutation(() => ({
     mutator: mutators.panelTab.add,
@@ -70,35 +65,16 @@ export class ConversationPanelState {
     errorMessage: m.agents_panel_move_tab_failed(),
     key: (args: { id: string }) => args.id,
   }));
-  readonly #capabilities = $derived.by(() => ({
-    ...AGENT_CAPABILITIES[this.#options.conversationType()],
-    activity: this.#options.activityEnabled(),
-    browser: embeddedPreviewsSupported(),
-  }));
-  readonly #tabs = $derived.by(
-    () =>
-      this.#query.current?.filter(
-        (row): row is PanelTabRow =>
-          isPanelTabKind(row.kind) && panelTabKindAvailable(row.kind, this.#capabilities),
-      ) ?? NO_TABS,
-  );
-  readonly #menuKinds = $derived.by(() =>
-    MENU_PANEL_TAB_KIND_LIST.filter(({ kind }) => panelTabKindAvailable(kind, this.#capabilities)),
-  );
+  readonly #tabs = $derived.by(() => this.#catalog.restoredTabs(this.#query.current));
   readonly #tabsState = $derived.by((): PanelTabsState => {
     if (this.#query.error !== undefined) return "error";
     if (this.#query.details === undefined || this.#query.loading) return "loading";
 
     return "ready";
   });
-  #drawerOpen = $state(false);
-  #focusSignal = $state(0);
-  #focusTabId: string | undefined;
   #activityFocus = $state<ActivityFocus>();
-  readonly #reportedBusyTabIds = new SvelteSet<string>();
   readonly #lastUsed = new Map<string, number>();
   #useCount = 0;
-  readonly #isPhone = $derived.by(() => this.#options.isPhone?.() ?? false);
   readonly #activeTabId = $derived.by(() => {
     const conversationId = this.#options.conversationId();
     const stored =
@@ -108,7 +84,9 @@ export class ConversationPanelState {
   });
 
   constructor(options: ConversationPanelStateOptions) {
+    super(options);
     this.#options = options;
+    this.#catalog = new PanelTabCatalog(options);
     this.#query = useZeroQuery(() => {
       const id = options.conversationId();
 
@@ -118,30 +96,12 @@ export class ConversationPanelState {
     });
   }
 
-  get open() {
-    return this.#isPhone ? this.#drawerOpen : this.sidePanelOpen;
-  }
-
-  set open(open: boolean) {
-    this.setOpen(open);
-  }
-
-  get sidePanelOpen() {
-    const conversationId = this.#options.conversationId();
-
-    return conversationId !== undefined && this.#prefs.isOpen(conversationId);
-  }
-
-  get size() {
-    return this.#prefs.size;
-  }
-
   get tabs() {
     return this.#tabs;
   }
 
   get menuKinds() {
-    return this.#menuKinds;
+    return this.#catalog.menuKinds;
   }
 
   get tabsState() {
@@ -160,10 +120,6 @@ export class ConversationPanelState {
     return this.#options.conversationType();
   }
 
-  get focusSignal() {
-    return this.#focusSignal;
-  }
-
   get activityFocus() {
     return this.#activityFocus;
   }
@@ -178,46 +134,14 @@ export class ConversationPanelState {
     );
   };
 
-  isTabBusy = (tabId: string) => this.#reportedBusyTabIds.has(tabId);
-
-  setTabBusy = (tabId: string, busy: boolean) => {
-    if (busy) this.#reportedBusyTabIds.add(tabId);
-    else this.#reportedBusyTabIds.delete(tabId);
-  };
-
   toggle = () => {
     this.setOpen(!this.open);
 
     if (this.open) this.requestFocus();
   };
 
-  setOpen = (open: boolean) => {
-    if (this.#isPhone) {
-      this.#drawerOpen = open;
-      return;
-    }
-
-    const conversationId = this.#options.conversationId();
-
-    if (conversationId !== undefined) this.#prefs.setOpen(conversationId, open);
-  };
-
-  rememberLayout = (layout: number[]) => {
-    const [, size] = layout;
-
-    if (size !== undefined && size > 0) this.#prefs.setSize(size);
-  };
-
   requestFocus = () => {
-    this.#requestFocusFor(this.#activeTabId);
-  };
-
-  claimFocus = (tabId: string) => {
-    if (this.#focusTabId !== tabId) return false;
-
-    this.#focusTabId = undefined;
-
-    return true;
+    this.requestFocusFor(this.#activeTabId);
   };
 
   consumeActivityFocus = (nonce: number) => {
@@ -256,6 +180,11 @@ export class ConversationPanelState {
       return;
     }
 
+    if (kind === "app") {
+      this.openApp("menu");
+      return;
+    }
+
     const conversationId = this.#options.conversationId();
     const definition = MENU_PANEL_TAB_KINDS[kind];
 
@@ -285,7 +214,7 @@ export class ConversationPanelState {
 
     if (!opened) return;
 
-    this.#activityFocus = taskId === undefined ? undefined : { taskId, nonce: this.#focusSignal };
+    this.#activityFocus = taskId === undefined ? undefined : { taskId, nonce: this.focusSignal };
     this.#captureOpened("activity", source);
   };
 
@@ -306,6 +235,22 @@ export class ConversationPanelState {
       conversation_id: conversationId,
       agent_kind: this.#options.conversationType(),
     });
+  };
+
+  openApp = (source: AgentPreviewSource) => {
+    const conversationId = this.#options.conversationId();
+    const opened = this.openTab({ kind: "app", title: MENU_PANEL_TAB_KINDS.app.defaultTitle(1) });
+
+    if (!opened || conversationId === undefined) return opened;
+
+    analytics.capture("agent_preview_tab_opened", {
+      conversation_id: conversationId,
+      agent_kind: this.#options.conversationType(),
+      tab_kind: "app",
+      source,
+    });
+
+    return opened;
   };
 
   openSubagent = ({ taskId, description, source }: SubagentTabRequest) => {
@@ -368,7 +313,7 @@ export class ConversationPanelState {
     const id = createId();
 
     if (conversationId === undefined) return false;
-    if (!panelTabKindAvailable(request.kind, this.#capabilities)) return false;
+    if (!this.#catalog.offers(request.kind)) return false;
 
     const plan = planTabOpen({
       tabs: this.#tabs,
@@ -412,14 +357,9 @@ export class ConversationPanelState {
     });
   }
 
-  #requestFocusFor(tabId: string | undefined) {
-    this.#focusTabId = tabId;
-    this.#focusSignal += 1;
-  }
-
   #reveal(id: string) {
     this.activate(id);
     this.setOpen(true);
-    this.#requestFocusFor(id);
+    this.requestFocusFor(id);
   }
 }

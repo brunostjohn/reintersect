@@ -114,6 +114,7 @@ describe("PreviewNavigator auto-open", () => {
     expect(analytics.capture).toHaveBeenCalledExactlyOnceWith("agent_preview_tab_opened", {
       conversation_id: CONVERSATION_ID,
       agent_kind: "reintersect",
+      tab_kind: "browser",
       source: "agent",
     });
     destroy();

@@ -8,6 +8,7 @@ import {
 import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { Array, Either, Match, Option, Predicate, Record, Schema, SchemaAST } from "effect";
 import { activityQueries } from "#queries/activity";
+import { agentAppPreviewQueries } from "#queries/agentAppPreviews";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
 import { appInstallQueries } from "#queries/appInstalls";
@@ -62,6 +63,7 @@ import { schema } from "#schema";
 
 export const QUERY_DEFINITIONS = {
   activity: activityQueries,
+  agentAppPreviews: agentAppPreviewQueries,
   agentEnvironmentVariables: agentEnvironmentVariableQueries,
   agentToolApprovals: agentToolApprovalQueries,
   ai: aiQueries,

@@ -179,6 +179,7 @@ enum AgentConversationPanelTabKind {
   commandTerminal
   review
   browser
+  app
 }
 
 enum AgentCodingReviewFileStatus {

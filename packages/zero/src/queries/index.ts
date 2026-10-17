@@ -1,6 +1,7 @@
 import type { AgentConversationFilter, PaginationDir, TimeStartRow } from "#helpers/index";
 import { type DefaultSchema, defineQueries, type QueryRegistry } from "@reintersect/database/zero";
 import { ACTIVITY_PAGE_SIZE, activityQueries } from "#queries/activity";
+import { agentAppPreviewQueries } from "#queries/agentAppPreviews";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
 import { appInstallQueries } from "#queries/appInstalls";
@@ -52,6 +53,7 @@ import { reviewCommentQueries } from "#queries/reviewComments";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
+export type { AgentAppPreviewsResult } from "#queries/agentAppPreviews";
 export type { MyAppInstallsResult, WorkspaceAppInstallsResult } from "#queries/appInstalls";
 export type { CustomEmojiPageRow } from "#queries/customEmoji";
 export type {
@@ -153,6 +155,7 @@ export {
 
 type QueryDefinitionTree = {
   activity: typeof activityQueries;
+  agentAppPreviews: typeof agentAppPreviewQueries;
   agentEnvironmentVariables: typeof agentEnvironmentVariableQueries;
   agentToolApprovals: typeof agentToolApprovalQueries;
   ai: typeof aiQueries;
@@ -209,6 +212,7 @@ type QueryDefinitionTree = {
 
 export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = defineQueries({
   activity: activityQueries,
+  agentAppPreviews: agentAppPreviewQueries,
   agentEnvironmentVariables: agentEnvironmentVariableQueries,
   agentToolApprovals: agentToolApprovalQueries,
   ai: aiQueries,

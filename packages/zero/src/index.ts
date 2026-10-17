@@ -42,6 +42,7 @@ export type {
   ActivityItemByIdRow,
   ActivityItemRow,
   ActivityNeedsYouCountRow,
+  AgentAppPreviewsResult,
   AgentConversationFilter,
   AgentToolApprovalsResult,
   AppDetailResult,
