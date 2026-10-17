@@ -80,6 +80,7 @@ export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
     ...DM_AGENT_OUTCOME_OPTIONS,
     emoji: { cap: emoji.cap, usable: emoji.usable },
     limitReached: Ref.get(limitReached),
+    request: context.request,
     requestAsks: context.request.includes("?"),
     requestNamesAgents: [],
   });
@@ -117,6 +118,7 @@ export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
     timeZone: mentioner.timeZone,
     inputModalities: route.model.inputModalities ?? [],
     onLimitReached: Ref.set(limitReached, true),
+    onSlowCall: outcome.handOffSlowCall,
   });
 
   yield* Effect.annotateCurrentSpan({

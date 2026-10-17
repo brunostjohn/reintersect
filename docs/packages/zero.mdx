@@ -1009,7 +1009,11 @@ index's own access filter.
 `queries.ai.conversationsForPost({ postId, teamId })` lists a post's execute conversations for the
 viewer (owner or circle grant), newest first, capped at `EXECUTE_CONVERSATIONS_FOR_POST_LIMIT`, with
 the owner's profile and the last assistant message, whose `transcriptSummary` column carries the
-run's outcome and progress without any items or details. Both ids are literal-pinned so the post and team
+run's outcome and progress without any items or details. It and `ai.executionPreview` also relate
+the run's `toolApprovals` through `pendingToolApprovals` (only `Pending` rows), so a run card can
+say it waits on an approval without a query per row; `withConversationRelated`,
+`ai.sidebarConversations` and `ai.unfinishedConversations` relate the same set for conversation
+lists. Both ids are literal-pinned so the post and team
 `whereExists` gates stay scalar; the share `exists` branches inside `accessibleAgentConversation`
 remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConversations` leg on
 `posts.thisPost`, the circle feed queries and circle chat's card and continued runs, capped at
@@ -2279,6 +2283,21 @@ page's `teamId` and blocks that are not removed; `directHostedBlocks` keeps the 
 that are not removed. None of these relations claims a scalar, and their slot and tally checks are
 parent-driven (`flip: false` on every join), because the relation has already narrowed them to one
 block's rows and each unhinted join would double the plans zero-cache prices for the page.
+
+The mobile app reads two more surfaces this way through `hostedBlocks` (`queries/hostedBlocks.ts`),
+which adds queries instead of widening the shared `events.circleFeed` and `posts.thisPost`:
+
+- `hostedBlocks.circleFeed({ teamId, dir, limit, start })` is the activity-sorted circle feed with
+  the same post relations as `events.circleFeed` (no `afterActivityId`), plus the post body's
+  `integrationBlocks` and `integrationBlockMirrors`: `circleHostedBlocks` and
+  `circleHostedBlockMirrors` with `commentId IS NULL`, because a reply's blocks and mirrors carry
+  their post's `postId` too. Build it with `getHostedCircleFeedPageQuery`, so the screen and its
+  preload hash to one query.
+- `hostedBlocks.thread({ postId })` is the thread's post with its body's `integrationBlocks`
+  (`directHostedBlocks` with `commentId IS NULL`) and every `integrationBlockMirrors` row in the
+  thread (the caller's workspace), the body's and each reply's, since a reply copy's mirror carries
+  its post. The thread screen opens it beside `posts.thisPost` in the same render, so both join one
+  `changeDesiredQueries` batch.
 
 `visibleAudienceSlots(ctx)` passes a slot when its kind is `Creator` and `creatorMemberId` is the
 caller, `Members` and an `IntegrationBlockAudienceMember` row names the caller, or `Admins` and the

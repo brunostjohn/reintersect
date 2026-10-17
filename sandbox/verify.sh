@@ -9,6 +9,7 @@ ATTACHMENT_MOUNT_DIR=/mnt/reintersect-attachments
 RUNTIME_DIR=/opt/reintersect/runtime
 HARNESS_INDEX=/opt/reintersect/harness/bootstraps.json
 AGENT_PLUGIN_DIR=/opt/reintersect/agent-plugin
+APP_BUILDER_SKILL=/opt/reintersect/skills/reintersect-app-builder/SKILL.md
 MEMORY_HOOK=/opt/reintersect/bin/reintersect-memory-hook
 BROWSER_CHECK_SCRIPT=/tmp/reintersect-verify-browser.mjs
 GATEWAY_CHECK_SCRIPT=/tmp/reintersect-verify-gateway.mjs
@@ -164,6 +165,16 @@ harness_markers_baked() {
 
 agent_plugin_verified() {
   (cd "$AGENT_PLUGIN_DIR" && sha256sum --check --status reintersect-agent.mjs.sha256)
+}
+
+npm_install_scripts_allowed() {
+  allowed=",$(npm config get allow-scripts),"
+  [[ "$allowed" == *,esbuild,* && "$allowed" == *,workerd,* ]]
+}
+
+app_builder_skill_baked() {
+  [ "$(jq -er '.appBuilder.skill' "$MANIFEST_PATH")" = "$APP_BUILDER_SKILL" ] &&
+    head -n 2 "$APP_BUILDER_SKILL" | grep -qx 'name: reintersect-app-builder'
 }
 
 memory_hook_silent_without_recall() {
@@ -826,6 +837,8 @@ check harness-claude-code harness_cli_matches claudeCode @anthropic-ai/claude-co
 check harness-codex harness_cli_matches codex @openai/codex codex
 check harness-markers harness_markers_baked
 check agent-plugin agent_plugin_verified
+check app-builder-skill app_builder_skill_baked
+check npm-allow-scripts npm_install_scripts_allowed
 check agent-memory-hook memory_hook_silent_without_recall
 check agent-hook-configs hook_configs_parse
 

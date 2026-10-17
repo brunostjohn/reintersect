@@ -12,6 +12,12 @@ const repository = (pullRequestState: string | null) => ({
 });
 
 describe("agentOutcome", () => {
+  it("puts a pending approval ahead of the running step", () => {
+    expect(agentOutcome({ conversation: BASE, waiting: true, generating: true })).toEqual({
+      kind: "waiting",
+    });
+  });
+
   it("names the step a running agent is on", () => {
     const conversation = {
       ...BASE,
@@ -21,7 +27,7 @@ describe("agentOutcome", () => {
       ],
     };
 
-    expect(agentOutcome({ conversation, generating: true })).toEqual({
+    expect(agentOutcome({ conversation, waiting: false, generating: true })).toEqual({
       kind: "running",
       step: "Pin the clock",
     });
@@ -35,7 +41,7 @@ describe("agentOutcome", () => {
       summaries: [{ summary: "The docs build failed." }],
     };
 
-    expect(agentOutcome({ conversation, generating: false })).toEqual({
+    expect(agentOutcome({ conversation, waiting: false, generating: false })).toEqual({
       kind: "failed",
       detail: "The docs build failed.",
     });
@@ -44,7 +50,7 @@ describe("agentOutcome", () => {
   it("leads with the pull request and normalises its state", () => {
     const conversation = { ...BASE, codingSandbox: { repositories: [repository("MERGED")] } };
 
-    expect(agentOutcome({ conversation, generating: false })).toMatchObject({
+    expect(agentOutcome({ conversation, waiting: false, generating: false })).toMatchObject({
       kind: "pullRequest",
       number: 1712,
       repository: "reintersect/reintersect",
@@ -56,6 +62,7 @@ describe("agentOutcome", () => {
     expect(
       agentOutcome({
         conversation: { ...BASE, summaries: [{ summary: "Wrote it." }] },
+        waiting: false,
         generating: false,
       }),
     ).toEqual({ kind: "summary", text: "Wrote it." });
@@ -68,10 +75,11 @@ describe("agentOutcome", () => {
             { id: "b", title: "Ship", status: "pending" as const },
           ],
         },
+        waiting: false,
         generating: false,
       }),
     ).toEqual({ kind: "steps", done: 1, total: 2 });
-    expect(agentOutcome({ conversation: BASE, generating: false })).toEqual({
+    expect(agentOutcome({ conversation: BASE, waiting: false, generating: false })).toEqual({
       kind: "messages",
       count: 4,
     });

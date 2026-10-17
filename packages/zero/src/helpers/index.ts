@@ -22,6 +22,7 @@ export {
   EXECUTE_CONVERSATIONS_FOR_POST_LIMIT,
   executeConversations,
   executeConversationsChip,
+  pendingToolApprovals,
   withAgentInitiation,
   withCodingRelated,
   withConversationFilter,

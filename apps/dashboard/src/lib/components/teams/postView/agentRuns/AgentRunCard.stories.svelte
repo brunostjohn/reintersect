@@ -20,6 +20,26 @@
   <AgentReplyRunBlockStoryHost state="unavailable" live={false} />
 </Story>
 
+<Story name="Waiting for approval">
+  <AgentReplyRunBlockStoryHost state="waitingApproval" live={false} />
+</Story>
+
+<Story name="Waiting for input">
+  <AgentReplyRunBlockStoryHost state="waitingInput" live={false} />
+</Story>
+
+<Story name="Waiting for a connection">
+  <AgentReplyRunBlockStoryHost state="waitingConnection" live={false} />
+</Story>
+
+<Story name="Not waiting">
+  <AgentReplyRunBlockStoryHost state="notWaiting" live={false} />
+</Story>
+
+<Story name="Waiting for approval, narrow">
+  <AgentReplyRunBlockStoryHost state="waitingApproval" live={false} narrow />
+</Story>
+
 <Story name="Running">
   <AgentReplyRunBlockStoryHost state="running" live={false} />
 </Story>

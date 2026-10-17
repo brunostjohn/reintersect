@@ -20,7 +20,7 @@ export const sandboxSection = (
   template: Template,
 ) => `## In a Reintersect sandbox
 
-Reintersect's own agent, Claude Code and Codex can run inside a Reintersect sandbox. The sandbox sets \`REINTERSECT_API_KEY\` and \`REINTERSECT_BASE_URL\` for you. The key is a placeholder that the sandbox swaps for a short-lived build token. Don't change or unset either variable. There's no browser.
+Reintersect's own agent, Claude Code and Codex can run inside a Reintersect sandbox. The sandbox sets \`REINTERSECT_API_KEY\` and \`REINTERSECT_BASE_URL\` for you. The key is a placeholder that the sandbox swaps for a short-lived build token. Don't change or unset either variable.
 
 When \`REINTERSECT_API_KEY\` is already set, don't run \`${commands.login}\` or \`${commands.dev}\`. Run these instead:
 
@@ -28,4 +28,4 @@ ${template === "hosted" ? hostedSteps(commands) : selfHostedSteps(commands)}
 
 The preview deploy prints JSON. Its \`version.appId\` and \`version.id\` identify the preview. A preview only reaches the member's own development install. Always deploy with \`--preview\`. Publishing to production is a workspace admin's job, never yours.
 
-Inside Reintersect, test the preview with your \`TryAppPreview\` tool and show it to the member with \`ShowAppPreview\`. Only when the member wants it published, ask an admin to publish it with \`ProposeAppPublish\`.`;
+Inside Reintersect, test the preview with your \`TryAppPreview\` tool and show it to the member with \`ShowAppPreview\`. If you have a browser tool, open the playground link it returns in the sandbox browser to look at the blocks. If that page asks you to sign in, stop there: never sign in or ask the member for a code or password. Only when the member wants it published, ask an admin to publish it with \`ProposeAppPublish\`.`;

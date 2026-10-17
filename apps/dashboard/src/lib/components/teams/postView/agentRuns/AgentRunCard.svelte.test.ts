@@ -5,7 +5,7 @@ import type {
   TranscriptSummary,
 } from "@reintersect/database/agentTranscript";
 import type { ConversationType } from "@reintersect/database/browser";
-import type { ExecuteRun } from "./types";
+import type { ExecuteRun, RunWaitingApproval } from "./types";
 import { blobatarHue } from "@reintersect/ui";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
@@ -107,6 +107,7 @@ const run = (
     modelProvider: string | null;
     modelId: string | null;
     assistantMessages: StoredAssistantMessage[];
+    toolApprovals: RunWaitingApproval[];
   }> = {},
 ) =>
   ({
@@ -123,8 +124,32 @@ const run = (
     generationRequestedAt: null,
     hasError: false,
     assistantMessages: [],
+    toolApprovals: [],
     ...overrides,
   }) as unknown as ExecuteRun;
+
+const executeWaitingOn = (result: Record<string, unknown>) =>
+  message([
+    {
+      type: "tool-ExecuteConnectorTools",
+      toolCallId: "execute-1",
+      state: "output-available",
+      preliminary: true,
+      input: { tools: [{ tool_slug: "mcp_linear__create_issue", arguments: {} }] },
+      output: {
+        data: {
+          results: [
+            {
+              index: 0,
+              source: "mcp",
+              connector: { id: "connector-linear", name: "Linear" },
+              ...result,
+            },
+          ],
+        },
+      },
+    },
+  ]);
 
 const RETRY_LADDER_ACTIVITY: TranscriptLatestActivity = {
   partIndex: 1,
@@ -328,6 +353,78 @@ describe("AgentRunCard", () => {
     });
 
     expect(statusText()).toContain("Needs access to github");
+  });
+
+  it("waits on a pending approval row even while the stream is live", () => {
+    render(AgentRunCardTestHost, {
+      run: run({
+        ongoingStreamId: "stream-1",
+        toolApprovals: [{ id: "approval-1", status: "Pending", expiresAt: NOW + 60_000 }],
+      }),
+    });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
+    expect(statusText()).toContain("Waiting for approval");
+    expect(shimmering()).toStrictEqual([]);
+  });
+
+  it("names the execute item that waits on the member's approval", () => {
+    streamed.message = executeWaitingOn({
+      status: "approval-requested",
+      approval: {
+        approvalId: "approval-1",
+        expiresAt: new Date(NOW + 60_000).toISOString(),
+        summary: {
+          appName: "Linear",
+          toolTitle: "Create issue",
+          summary: "Creates an issue.",
+          arguments: [],
+          destructive: false,
+        },
+      },
+    });
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
+    expect(statusText()).toContain("Waiting for approval to run Create issue");
+  });
+
+  it("names the app an execute item is waiting on for input", () => {
+    streamed.message = executeWaitingOn({
+      status: "input-requested",
+      input: {
+        status: "input-requested",
+        requestId: "input-1",
+        connectorId: "connector-linear",
+        connectorName: "Linear",
+        toolTitle: "Create issue",
+        memberId: "member-1",
+        requests: [{ key: "team", method: "elicitation/create" }],
+        expiresAt: NOW + 60_000,
+      },
+    });
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
+    expect(statusText()).toContain("Waiting for an answer to Linear");
+  });
+
+  it("names the connection an execute item is waiting on", () => {
+    streamed.message = executeWaitingOn({
+      status: "connection-required",
+      connection: { connectorId: "connector-linear" },
+    });
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
+    expect(statusText()).toContain("Needs access to Linear");
+  });
+
+  it("keeps running once the execute item no longer waits", () => {
+    streamed.message = executeWaitingOn({ status: "running" });
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("running");
   });
 
   it("prefers the agents own words over a generated activity line", () => {

@@ -50,7 +50,7 @@ const ReplyCardInner = ({
   blockEnd,
 }: ReplyCardInnerProps) => {
   const reply = useReply();
-  const { post, threadTarget, getLastSeenSnapshot, setThreadTarget } = usePost();
+  const { post, threadBlocks, threadTarget, getLastSeenSnapshot, setThreadTarget } = usePost();
   const myMemberId = useMyMemberId();
   const buildMenuItems = useCommentMenuItems();
   const isSubreply = reply.repliesToId != null;
@@ -115,6 +115,7 @@ const ReplyCardInner = ({
                 rowKey={rowKey}
                 inset={isSubreply ? SUBREPLY_BODY_INSET_PX : REPLY_BODY_INSET_PX}
                 blocks={reply.integrationBlocks}
+                mirrors={threadBlocks?.integrationBlockMirrors}
               >
                 <TextReactionBody
                   content={reply.content as JSONContent}

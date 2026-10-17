@@ -6,12 +6,25 @@ import type {
   ClassifiedConnectionItem,
   FinishedActionOutcome,
   LedgerMemoryKind,
+  SlowCallHandoff,
+  SlowConnectionItem,
   StartedConnectionItem,
 } from "./ledgerTypes";
 import type { CommittedStartedActionId } from "./turnTypes";
 import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
 import { ConnectedToolExecuteCatalog, isWriteItem } from "@reintersect/effect/services";
-import { Array, Effect, Either, identity, Match, Option, Record, Runtime, Schema } from "effect";
+import {
+  Array,
+  Effect,
+  Either,
+  identity,
+  Match,
+  Option,
+  Record,
+  Ref,
+  Runtime,
+  Schema,
+} from "effect";
 import { ExecuteConnectorToolsInput } from "#ai/connectedTools/toolsSchemas";
 import {
   failedOutcome,
@@ -30,6 +43,7 @@ import {
   type ToolExecuteOptions,
   type ToolExecuteParams,
 } from "./ledgerRun";
+import { slowConnectionItems } from "./slowCalls";
 
 export { TOOL_TIMEOUT } from "./ledgerRun";
 
@@ -53,6 +67,12 @@ const UNREADABLE_REQUEST_MESSAGE =
 const CONNECTION_TIMEOUT_MESSAGE =
   "The connected app did not answer within 20 seconds. A change in this request may or may not have gone through, so do not try it again; say the result is unconfirmed.";
 
+const CONTINUING_IN_RUN_MESSAGE =
+  "The connected app did not answer within 20 seconds, so this request continues in a run. Do not call it again here. Call StartRun now with an acknowledgement that says you are continuing in a run and a brief that says what the request wants. The run gets this call, and it checks whether a change already went through before it tries the change again.";
+
+const CONTINUED_IN_RUN_MESSAGE =
+  "This request already continues in a run, so nothing ran. Call StartRun now.";
+
 const MEMORY_TIMEOUT_MESSAGE =
   "Memory did not answer within 20 seconds. The change may or may not have been saved, so do not try it again; say the result is unconfirmed.";
 
@@ -65,6 +85,7 @@ export interface WithActionLedgerOptions<T extends ToolSet> {
   readonly actor: ConnectedToolsSearchActor;
   readonly tools: T;
   readonly onLimitReached: Effect.Effect<void>;
+  readonly onSlowCall: SlowCallHandoff;
   readonly store: AgentActionStore;
 }
 
@@ -120,7 +141,7 @@ const connectionOutcomes = (
 
 export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(function* <
   T extends ToolSet,
->({ turnId, actor, tools, onLimitReached, store }: WithActionLedgerOptions<T>) {
+>({ turnId, actor, tools, onLimitReached, onSlowCall, store }: WithActionLedgerOptions<T>) {
   const runtime = yield* Effect.runtime<PrismaService>();
   const catalog = yield* ConnectedToolExecuteCatalog;
 
@@ -136,6 +157,8 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
     });
 
   const admission = yield* Effect.makeSemaphore(1);
+  const continuing = yield* Ref.make(false);
+
   const runPromise = Runtime.runPromise(runtime);
   const toolSet: ToolSet = tools;
 
@@ -207,9 +230,30 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
       }),
     );
 
+  const continueInRun = Effect.fn("circleAgent.ledger.continueInRun")(function* (
+    items: ReadonlyArray<SlowConnectionItem>,
+  ) {
+    const handedOff = yield* onSlowCall(items);
+
+    yield* Effect.when(Ref.set(continuing, true), () => handedOff);
+    yield* Effect.annotateCurrentSpan({
+      "circle_agent.turn_id": turnId,
+      "circle_agent.slow_call_items": items.length,
+      "circle_agent.slow_call_handed_off": handedOff,
+    });
+
+    return Either.right<unknown>(
+      connectionRejection(handedOff ? CONTINUING_IN_RUN_MESSAGE : CONNECTION_TIMEOUT_MESSAGE),
+    );
+  });
+
   const runConnectionCall = Effect.fn("circleAgent.ledger.connectionCall")(function* (
     call: RunToolOptions,
   ) {
+    const continued = yield* Ref.get(continuing);
+
+    if (continued) return Either.right<unknown>(connectionRejection(CONTINUED_IN_RUN_MESSAGE));
+
     const decoded = Schema.decodeUnknownOption(ExecuteConnectorToolsInput)(call.params);
 
     if (Option.isNone(decoded)) {
@@ -243,14 +287,14 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
       { discard: true },
     ).pipe(logUnfinished);
 
-    return Either.match(outcome, {
-      onRight: (result) => Either.right<unknown>(result),
+    return yield* Either.match(outcome, {
+      onRight: (result) => Effect.succeed(Either.right<unknown>(result)),
       onLeft: (error) =>
         Match.value(error).pipe(
           Match.tagsExhaustive({
             TimeoutException: () =>
-              Either.right<unknown>(connectionRejection(CONNECTION_TIMEOUT_MESSAGE)),
-            LedgerToolCallError: ({ cause }) => Either.left(cause),
+              continueInRun(slowConnectionItems(decoded.value.tools, admitted.value)),
+            LedgerToolCallError: ({ cause }) => Effect.succeed(Either.left(cause)),
           }),
         ),
     });

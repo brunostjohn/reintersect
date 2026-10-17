@@ -5,7 +5,7 @@ import type { Effect, Option } from "effect";
 import type { Audience, PairAudience } from "#ai/tools/audience";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import type { CircleAgentReplyTarget } from "./contextTypes";
-import type { AgentActionStore } from "./ledgerTypes";
+import type { AgentActionStore, SlowCallHandoff } from "./ledgerTypes";
 import { Context, Data } from "effect";
 
 export interface CircleAgentToolCapabilities {
@@ -70,6 +70,7 @@ export interface BuildCircleAgentToolsOptions {
   readonly timeZone: string | null;
   readonly inputModalities: ReadonlyArray<string>;
   readonly onLimitReached: Effect.Effect<void>;
+  readonly onSlowCall: SlowCallHandoff;
 }
 
 export interface CircleAgentToolTurnValue {

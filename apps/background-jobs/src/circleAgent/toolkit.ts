@@ -106,6 +106,7 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
   timeZone,
   inputModalities,
   onLimitReached,
+  onSlowCall,
 }: BuildCircleAgentToolsOptions) {
   const runtime = yield* Effect.runtime<CircleAgentToolServices>();
 
@@ -247,6 +248,7 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
     },
     tools: { ...offered, ...timed },
     onLimitReached,
+    onSlowCall,
     store: CircleAgentToolPlace.$match(place, {
       Circle: () => CIRCLE_AGENT_ACTION_STORE,
       Direct: (direct) => direct.store,

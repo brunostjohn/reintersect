@@ -1,8 +1,10 @@
 import type { ConversationType } from "@reintersect/database/browser";
+import type { ToolApprovalRowState } from "$lib/components/agents/approvals/types";
 
 export interface ConversationFixture {
   id: string;
   title: string | null;
+  toolApprovals: ReadonlyArray<ToolApprovalRowState>;
   conversationType?: ConversationType;
   memberId?: string;
   ongoingStreamId?: string | null;
@@ -53,6 +55,7 @@ export const makeConversations = (count: number): ConversationFixture[] =>
     title: `Conversation ${index}`,
     memberId: "member-me",
     ongoingStreamId: null,
+    toolApprovals: [],
   }));
 
 export const resetConversationsQuery = (overrides: Partial<typeof conversationsQuery> = {}) => {

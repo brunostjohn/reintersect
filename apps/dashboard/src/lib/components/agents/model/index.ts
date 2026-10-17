@@ -50,6 +50,7 @@ export { kickoffStartedWith } from "./executeKickoffRow";
 export {
   isCompactionInFlight,
   isCompactionPending,
+  isConversationAwaitingApproval,
   isConversationGenerating,
   isConversationPendingGeneration,
 } from "./generationStatus.svelte";

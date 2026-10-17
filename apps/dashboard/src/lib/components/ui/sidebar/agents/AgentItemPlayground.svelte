@@ -14,7 +14,34 @@
 
   const AGENT_INITIATION = { id: "system-event-story", kind: "agent_initiation" };
 
-  const ROWS = [
+  const APPROVAL_WINDOW_MS = 10 * 60_000;
+
+  interface StoryRow {
+    readonly id: string;
+    readonly title: string;
+    readonly systemEvents: typeof AGENT_INITIATION | undefined;
+    readonly lastRespondedById: string;
+    readonly read?: boolean;
+    readonly archived?: boolean;
+    readonly awaitingApproval?: boolean;
+  }
+
+  interface Props {
+    awaitingApproval?: boolean;
+  }
+
+  const { awaitingApproval = false }: Props = $props();
+
+  const AWAITING_ROW: StoryRow = {
+    id: "conversation-awaiting",
+    title: "File the follow-ups in Linear",
+    systemEvents: undefined,
+    lastRespondedById: SESSION.memberId,
+    read: true,
+    awaitingApproval: true,
+  };
+
+  const ROWS: ReadonlyArray<StoryRow> = [
     {
       id: "conversation-initiated",
       title: "From your agent: a commitment is due today",
@@ -50,25 +77,34 @@
     },
   ];
 
-  const conversations = ROWS.map((row) => ({
-    id: row.id,
-    title: row.title,
-    conversationType: "reintersect",
-    memberId: SESSION.memberId,
-    organizationId: SESSION.orgId,
-    hasError: false,
-    ongoingStreamId: null,
-    generationRequestedAt: null,
-    lastMessageAt: RESPONDED_AT,
-    lastRespondedAt: RESPONDED_AT,
-    lastRespondedById: row.lastRespondedById,
-    systemEvents: row.systemEvents,
-    readStates: row.read ? { lastReadAt: RESPONDED_AT, markedUnreadAt: null } : undefined,
-    mutes: undefined,
-    archivedAt: row.archived ? RESPONDED_AT : null,
-    sharedWithMembers: [],
-    sharedWithCircles: [],
-  }));
+  const pendingApproval = () => ({
+    id: "approval-awaiting",
+    status: "Pending",
+    expiresAt: Date.now() + APPROVAL_WINDOW_MS,
+  });
+
+  const conversations = $derived(
+    (awaitingApproval ? [AWAITING_ROW, ...ROWS] : ROWS).map((row) => ({
+      id: row.id,
+      title: row.title,
+      conversationType: "reintersect",
+      memberId: SESSION.memberId,
+      organizationId: SESSION.orgId,
+      hasError: false,
+      ongoingStreamId: row.awaitingApproval ? "stream-awaiting" : null,
+      generationRequestedAt: null,
+      lastMessageAt: RESPONDED_AT,
+      lastRespondedAt: RESPONDED_AT,
+      lastRespondedById: row.lastRespondedById,
+      systemEvents: row.systemEvents,
+      readStates: row.read ? { lastReadAt: RESPONDED_AT, markedUnreadAt: null } : undefined,
+      mutes: undefined,
+      archivedAt: row.archived ? RESPONDED_AT : null,
+      sharedWithMembers: [],
+      sharedWithCircles: [],
+      toolApprovals: row.awaitingApproval ? [pendingApproval()] : [],
+    })),
+  );
 
   setContext(AUTH_CTX_KEY, SESSION);
   setIsPhoneContext();

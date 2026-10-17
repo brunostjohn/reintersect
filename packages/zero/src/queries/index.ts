@@ -30,6 +30,7 @@ import { eventQueries } from "#queries/events";
 import { favouriteQueries } from "#queries/favourites";
 import { fileQueries } from "#queries/files";
 import { homeQueries } from "#queries/home";
+import { hostedBlockQueries } from "#queries/hostedBlocks";
 import { integrationBlockMirrorQueries } from "#queries/integrationBlockMirrors";
 import { integrationBlockQueries } from "#queries/integrationBlocks";
 import { integrationQueries } from "#queries/integrations";
@@ -188,6 +189,7 @@ type QueryDefinitionTree = {
   files: typeof fileQueries;
   home: typeof homeQueries;
   developer: typeof developerQueries;
+  hostedBlocks: typeof hostedBlockQueries;
   integrationBlocks: typeof integrationBlockQueries;
   integrationBlockMirrors: typeof integrationBlockMirrorQueries;
   integrations: typeof integrationQueries;
@@ -243,6 +245,7 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   files: fileQueries,
   home: homeQueries,
   developer: developerQueries,
+  hostedBlocks: hostedBlockQueries,
   integrationBlocks: integrationBlockQueries,
   integrationBlockMirrors: integrationBlockMirrorQueries,
   integrations: integrationQueries,
@@ -508,6 +511,14 @@ export const getCircleFeedPageQuery = ({
   start,
 }: Omit<Parameters<typeof queries.events.circleFeed>[0], "afterActivityId">) =>
   queries.events.circleFeed({ teamId, sort, dir, limit, start });
+
+export const getHostedCircleFeedPageQuery = ({
+  teamId,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.hostedBlocks.circleFeed>[0]) =>
+  queries.hostedBlocks.circleFeed({ teamId, dir, limit, start });
 
 export const getAppConversationPageQuery = ({
   teamId,

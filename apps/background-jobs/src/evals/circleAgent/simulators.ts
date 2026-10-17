@@ -240,6 +240,7 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
     decisions: input.capabilities.decisions,
     handoff: EVAL_CHAT_OFFER,
     emoji: { cap: emojiCapFor(input), usable: usableCustomEmoji(input) },
+    request: input.message,
     requestAsks: input.message.includes("?"),
     requestNamesAgents: namedRunAgents(input.message),
     limitReached: Effect.map(Ref.get(state), ({ calls }) =>

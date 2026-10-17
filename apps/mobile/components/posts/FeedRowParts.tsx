@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ReactNode } from "react";
+import type { HostedBlock, HostedMirror } from "@/components/blocks/host/types";
 import { m } from "@reintersect/copy/messages";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
 import {
@@ -122,12 +123,18 @@ const DecisionPreview = ({ decision }: { decision: FeedDecision }) => {
   );
 };
 
-const PreviewContent = ({ content }: { content: JSONContent | null | undefined }) => {
+interface PreviewContentProps {
+  content: JSONContent | null | undefined;
+  blocks: ReadonlyArray<HostedBlock> | undefined;
+  mirrors: ReadonlyArray<HostedMirror> | undefined;
+}
+
+const PreviewContent = ({ content, blocks, mirrors }: PreviewContentProps) => {
   const options = useTiptapContentOptions();
 
   return (
     <TiptapContentProvider {...options} renderIntegrationBlock={renderIntegrationBlockPreview}>
-      <BlockRow inset={PREVIEW_BODY_INSET_PX}>
+      <BlockRow inset={PREVIEW_BODY_INSET_PX} blocks={blocks} mirrors={mirrors}>
         <TiptapContent content={content} textClassName="text-base text-foreground" />
       </BlockRow>
     </TiptapContentProvider>
@@ -138,9 +145,11 @@ export interface ClampedContentProps {
   id: string;
   content: JSONContent | null | undefined;
   decision?: FeedDecision | null;
+  blocks?: ReadonlyArray<HostedBlock>;
+  mirrors?: ReadonlyArray<HostedMirror>;
 }
 
-export const ClampedContent = ({ id, content, decision }: ClampedContentProps) => {
+export const ClampedContent = ({ id, content, decision, blocks, mirrors }: ClampedContentProps) => {
   const theme = useTheme();
   const fadeSurface = useContextMenuLifted() ? theme.elevated : theme.background;
   const [measured, setMeasured] = useState<{ id: string; overflows: boolean } | null>(null);
@@ -161,7 +170,11 @@ export const ClampedContent = ({ id, content, decision }: ClampedContentProps) =
             setMeasured({ id, overflows: next });
         }}
       >
-        {decision ? <DecisionPreview decision={decision} /> : <PreviewContent content={content} />}
+        {decision ? (
+          <DecisionPreview decision={decision} />
+        ) : (
+          <PreviewContent content={content} blocks={blocks} mirrors={mirrors} />
+        )}
       </View>
       {overflows ? (
         <LinearGradient

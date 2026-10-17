@@ -10,6 +10,7 @@ export interface ContinuityReasonLine {
 
 export interface ContinuityReasonOptions {
   readonly row: ContinuityRow;
+  readonly waiting: boolean;
   readonly now: number;
 }
 
@@ -31,7 +32,18 @@ export const pullRequestBadgeLabel = (row: ContinuityRow) => {
     : m.agents_continuity_open_pr();
 };
 
-export const continuityReason = ({ row, now }: ContinuityReasonOptions): ContinuityReasonLine => {
+export const continuityReason = ({
+  row,
+  waiting,
+  now,
+}: ContinuityReasonOptions): ContinuityReasonLine => {
+  if (waiting) {
+    return {
+      label: m.common_status_waiting_for_approval(),
+      mono: pullRequestRef(row),
+      shimmer: false,
+    };
+  }
   if (row.reason === "running") {
     return { label: m.agents_continuity_working_now(), mono: pullRequestRef(row), shimmer: true };
   }

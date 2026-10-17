@@ -34,6 +34,12 @@ export interface StartedConnectionItem extends ClassifiedConnectionItem {
   readonly actionId: CommittedStartedActionId;
 }
 
+export interface SlowConnectionItem extends ClassifiedConnectionItem {
+  readonly input: string;
+}
+
+export type SlowCallHandoff = (items: ReadonlyArray<SlowConnectionItem>) => Effect.Effect<boolean>;
+
 export type LedgerMemoryKind = "remember" | "forget";
 
 export type LedgerCircleWriteKind = "bookmark" | "checkBack";

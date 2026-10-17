@@ -135,6 +135,7 @@ const CONVERSATION_ROW = {
     member: undefined,
     sharedWithMembers: [],
     sharedWithCircles: [],
+    toolApprovals: [],
   },
 } as never as FavouriteRow;
 

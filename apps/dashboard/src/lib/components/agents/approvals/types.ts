@@ -10,3 +10,5 @@ export type ToolApprovalRow = Pick<
   AgentToolApprovalsResult[number],
   "id" | "toolCallId" | "itemIndex" | "memberId" | "status" | "expiresAt"
 >;
+
+export type ToolApprovalRowState = Pick<ToolApprovalRow, "status" | "expiresAt">;

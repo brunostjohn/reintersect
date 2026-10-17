@@ -4,10 +4,10 @@
   import { AgentBlockFrame } from "@reintersect/tiptap-svelte";
   import { cn, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { setContext } from "svelte";
-  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { setStoryZero } from "$lib/components/agents/storyZero";
   import AgentReplyRunBlock from "./AgentReplyRunBlock.svelte";
   import { RUN_STORY_ID, runStoryView } from "./runStoryFixtures";
+  import { RUN_WAITING_STORY_CONNECTIONS_VIEW } from "./runWaitingStoryFixtures";
 
   interface Props {
     state: RunStoryState;
@@ -22,28 +22,12 @@
 
   const now = Date.now();
   const queryClient = new QueryClient();
-  const noOp = () => undefined;
-  const view = () => runStoryView({ state, now, agent, origin, asker });
 
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "storybook",
-    context: { memberId: "member-story", orgId: "organization-story", userId: "user-story" },
-    current: {
-      preload: () => ({ complete: Promise.resolve(), cleanup: noOp }),
-    },
-    destroyView: noOp,
-    materialize: () => ({
-      get current() {
-        return view().current;
-      },
-      get details() {
-        return view().details;
-      },
-      destroy: noOp,
-      updateTTL: noOp,
-    }),
-    mutate: noOp,
-  });
+  setStoryZero((queryName) =>
+    queryName === "mcpConnections.mine"
+      ? RUN_WAITING_STORY_CONNECTIONS_VIEW
+      : runStoryView({ state, now, agent, origin, asker }),
+  );
 </script>
 
 <QueryClientProvider client={queryClient}>

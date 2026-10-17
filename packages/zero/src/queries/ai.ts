@@ -17,6 +17,7 @@ import {
   hasAccess,
   hasAccessToTeam,
   paginateOptional,
+  pendingToolApprovals,
   readableCodingCommandById,
   WithPagination,
   withAgentInitiation,
@@ -119,6 +120,7 @@ export const aiQueries = {
         .related("member", (member) => member.related("user"))
         .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
         .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
+        .related("toolApprovals", pendingToolApprovals)
         .limit(EXECUTE_CONVERSATIONS_FOR_POST_LIMIT),
   ),
   executionPreview: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
@@ -126,6 +128,7 @@ export const aiQueries = {
       .related("member", (member) => member.related("user"))
       .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
       .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
+      .related("toolApprovals", pendingToolApprovals)
       .related("initiatedFromPost", (post) => post.whereExists("team", hasAccess(ctx)).one())
       .one(),
   ),
@@ -225,6 +228,7 @@ export const aiQueries = {
           )
           .related("conversation", (conversation) =>
             withAgentInitiation(conversation)
+              .related("toolApprovals", pendingToolApprovals)
               .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
               .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
               .related("sharedWithMembers", (share) => share.limit(1))
@@ -254,9 +258,9 @@ export const aiQueries = {
         )
         .related("conversation", (conversation) =>
           withCodingRelated(
-            conversation.related("readStates", (read) =>
-              read.where("memberId", "=", ctx.memberId).one(),
-            ),
+            conversation
+              .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
+              .related("toolApprovals", pendingToolApprovals),
           ),
         )
         .orderBy("lastParticipatedAt", "desc")

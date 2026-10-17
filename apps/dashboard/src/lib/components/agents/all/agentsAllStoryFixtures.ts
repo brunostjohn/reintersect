@@ -44,6 +44,7 @@ interface StoryRowOptions {
   readonly effort?: string | null;
   readonly messages?: number;
   readonly running?: boolean;
+  readonly awaitingApproval?: boolean;
   readonly failed?: boolean;
   readonly unread?: "self" | "teammate";
   readonly muted?: boolean;
@@ -81,6 +82,7 @@ export const storyAgentConversation = ({
   effort = null,
   messages = 6,
   running = false,
+  awaitingApproval = false,
   failed = false,
   unread,
   muted = false,
@@ -133,6 +135,9 @@ export const storyAgentConversation = ({
     })),
     codingSandbox: pullRequest ? { repositories: [pullRequest] } : undefined,
     summaries: summary ? [{ id: `summary-${id}`, summary }] : [],
+    toolApprovals: awaitingApproval
+      ? [{ id: `approval-${id}`, status: "Pending", expiresAt: STORY_NOW + 10 * MINUTE }]
+      : [],
   } as unknown as AgentConversationRow;
 };
 
@@ -153,7 +158,19 @@ const storyPullRequest = (
   pullRequestUrl: `https://github.com/reintersect/reintersect/pull/${number}`,
 });
 
+const AWAITING_APPROVAL_ROW = storyAgentConversation({
+  id: "chat-linear",
+  title: "File the replication-lag follow-ups in Linear",
+  minutesAgo: 0,
+  messages: 4,
+  running: true,
+  awaitingApproval: true,
+});
+
+export const AWAITING_APPROVAL_ROWS = [AWAITING_APPROVAL_ROW];
+
 export const POPULATED_ROWS = [
+  AWAITING_APPROVAL_ROW,
   storyAgentConversation({
     id: "chat-retry",
     title: "Fix the flaky retry test in the ingest worker",

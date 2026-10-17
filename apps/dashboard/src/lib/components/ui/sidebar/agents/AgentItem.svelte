@@ -19,6 +19,7 @@
   } from "$lib/components/agents/hooks";
   import {
     conversationTitle,
+    isConversationAwaitingApproval,
     isConversationGenerating,
     isUntitledConversation,
   } from "$lib/components/agents/model";
@@ -63,6 +64,7 @@
   const isOwner = $derived(agent.memberId === auth.memberId);
   const isShared = $derived(!isOwner || conversationHasShares(agent));
   const canRename = $derived(!isUntitledConversation(agent.title));
+  const isWaiting = $derived(isConversationAwaitingApproval(agent));
   const isGenerating = $derived(isConversationGenerating(agent));
   const isAgentInitiated = $derived(conversationIsAgentInitiated(agent));
 
@@ -141,7 +143,7 @@
             </a>
           {/snippet}
         </Sidebar.MenuButton>
-        {#if readState.hasUnread || isGenerating || agent.hasError || muteState.isMuted}
+        {#if readState.hasUnread || isWaiting || isGenerating || agent.hasError || muteState.isMuted}
           <Sidebar.MenuBadge class="gap-1">
             {#if muteState.isMuted}
               <BellOff
@@ -150,7 +152,12 @@
               />
             {/if}
 
-            <ConversationStatusIcon {isGenerating} hasError={agent.hasError} class="size-3.5" />
+            <ConversationStatusIcon
+              {isWaiting}
+              {isGenerating}
+              hasError={agent.hasError}
+              class="size-3.5"
+            />
             {#if readState.hasUnread}
               <UnreadDot
                 {readState}

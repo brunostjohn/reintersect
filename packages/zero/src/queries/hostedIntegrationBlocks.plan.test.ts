@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { queryJoins, queryRelations } from "#__test__/index";
 import { circleChatQueries } from "#queries/circleChat";
 import { eventQueries } from "#queries/events";
+import { hostedBlockQueries } from "#queries/hostedBlocks";
 import { personQueries } from "#queries/people";
 
 const ctx = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
@@ -86,6 +87,16 @@ const surfaces = [
     ),
     "teamMessageBoardPostEvent.reply",
   ],
+  [
+    "the mobile circle feed",
+    planOf(hostedBlockQueries.circleFeed.fn({ args: { teamId: TEAM_ID, ...PAGE }, ctx })),
+    "teamMessageBoardEvent.post",
+  ],
+  [
+    "a mobile thread's post",
+    planOf(hostedBlockQueries.thread.fn({ args: { postId: POST_ID }, ctx })),
+    "teamMessageBoardPost",
+  ],
 ] as const;
 
 describe("hosted integration blocks", () => {
@@ -116,5 +127,14 @@ describe("hosted integration blocks", () => {
         }),
       ),
     ).toContain("teamMessageBoardPostEvent.reply.integrationBlockMirrors");
+  });
+
+  it("carries Connect mirrors with mobile feed rows and thread posts", () => {
+    expect(
+      queryRelations(hostedBlockQueries.circleFeed.fn({ args: { teamId: TEAM_ID, ...PAGE }, ctx })),
+    ).toContain("teamMessageBoardEvent.post.integrationBlockMirrors");
+    expect(
+      queryRelations(hostedBlockQueries.thread.fn({ args: { postId: POST_ID }, ctx })),
+    ).toContain("teamMessageBoardPost.integrationBlockMirrors");
   });
 });

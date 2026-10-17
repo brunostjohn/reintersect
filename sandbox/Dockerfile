@@ -591,6 +591,20 @@ rm -f "$bundle"
 node --check /opt/reintersect/agent-plugin/reintersect-agent.mjs
 EOF
 
+ARG NPM_ALLOW_SCRIPTS=esbuild,workerd
+RUN <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+npmrc=/reintersect/.npmrc
+touch "$npmrc"
+sed -i '/^allow-scripts=/d' "$npmrc"
+printf 'allow-scripts=%s\n' "${NPM_ALLOW_SCRIPTS:?}" >>"$npmrc"
+chown reintersect:reintersect "$npmrc"
+
+test "$(HOME=/reintersect npm config get allow-scripts)" = "$NPM_ALLOW_SCRIPTS"
+EOF
+
 ENV HOME=/reintersect
 ENV PATH=/opt/reintersect/bin:/reintersect/.local/bin:/reintersect/.global/pnpm/bin:/reintersect/.global/npm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright/browsers
@@ -628,6 +642,7 @@ RUN install -d -m 755 /etc/claude-code /etc/codex
 COPY --chmod=644 runtime/claude-code-managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chmod=644 runtime/codex-hooks.json /etc/codex/hooks.json
 COPY --chmod=644 runtime/codex-config.toml /etc/codex/config.toml
+COPY skills/ /opt/reintersect/skills/
 COPY --from=apple-fonts /out/emoji/ /usr/share/fonts/apple/
 COPY --from=apple-fonts /out/sf/ /usr/share/fonts/apple/
 COPY --chmod=644 fonts/local.conf /etc/fonts/local.conf
@@ -768,6 +783,9 @@ jq -n \
       claudeCode: $claudeCode,
       codex: $codex,
       agentPlugin: $agentPlugin
+    },
+    appBuilder: {
+      skill: "/opt/reintersect/skills/reintersect-app-builder/SKILL.md"
     },
     fonts: $fonts
   }' >/etc/reintersect/image.json

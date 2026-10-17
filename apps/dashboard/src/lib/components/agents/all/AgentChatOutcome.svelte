@@ -8,13 +8,14 @@
 
   interface Props {
     conversation: AgentConversationRow;
+    waiting: boolean;
     generating: boolean;
     class?: string;
   }
 
-  const { conversation, generating, class: className }: Props = $props();
+  const { conversation, waiting, generating, class: className }: Props = $props();
 
-  const outcome = $derived(agentOutcome({ conversation, generating }));
+  const outcome = $derived(agentOutcome({ conversation, waiting, generating }));
 </script>
 
 <div class={cn("flex min-w-0 items-start gap-1", className)}>

@@ -92,6 +92,7 @@ vi.mock("@reintersect/zero", () => ({
 interface ConversationFixture {
   id: string;
   title: string | null;
+  toolApprovals: ReadonlyArray<{ status: string; expiresAt: number }>;
   conversationType?: ConversationType;
   memberId?: string;
   lastMessageAt: number;
@@ -114,6 +115,7 @@ interface ConversationFixture {
 const CONVERSATION: ConversationFixture = {
   id: "conversation-1",
   title: "Ship the thing",
+  toolApprovals: [],
   conversationType: "reintersect",
   memberId: "member-me",
   lastMessageAt: new Date(2026, 0, 1).getTime(),

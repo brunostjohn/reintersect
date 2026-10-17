@@ -51,6 +51,8 @@ runtime/                sandbox-side scripts baked to /opt/reintersect/runtime, 
 harness/                the pinned harness bootstraps and their markers, prebaked into
                         /reintersect/.ai-sdk-harness; generated, rerun harness:bootstrap in
                         packages/effect after any adapter or pin change
+skills/                 skills baked to /opt/reintersect/skills; the app builder skill the worker
+                        points every agent at when the app builder is on
 boot.sh                 idempotent per-session start of dbus, avahi, and dockerd, then the runtime lock
 verify.sh               the acceptance suite and the manifest writer
 scripts/                the local build, verify, shell, and hash entry points

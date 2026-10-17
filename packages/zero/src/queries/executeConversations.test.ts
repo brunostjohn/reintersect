@@ -414,3 +414,52 @@ describe("ai.executionPreview", () => {
     }).pipe(Effect.provide(layer())),
   );
 });
+
+describe("run rows' pending tool approvals", () => {
+  it.effect(
+    "carries a run's pending approvals to the post's rows and the preview, without decided ones",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(0),
+          shareWithTeamId: ALL_HANDS_TEAM_ID,
+        });
+        const approval = (itemIndex: number, status: "Pending" | "Approved") =>
+          db.agentToolApproval.create({
+            data: {
+              id: createId(),
+              conversationId,
+              toolCallId: "call-execute",
+              itemIndex,
+              memberId: BRUNO_MEMBER_ID,
+              toolName: "mcp_linear__create_issue",
+              argumentsDigest: `digest-${itemIndex}`,
+              status,
+              expiresAt: at(30),
+            },
+          });
+
+        const pending = yield* approval(0, "Pending");
+        yield* approval(1, "Approved");
+
+        const forPost = yield* runZQL(
+          aiQueries.conversationsForPost.fn({
+            args: { postId: DECISION_DEMO_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: fabiaContext,
+          }),
+        );
+        const preview = yield* runZQL(
+          aiQueries.executionPreview.fn({ args: { id: conversationId }, ctx: fabiaContext }),
+        );
+
+        expect(
+          forPost.find(({ id }) => id === conversationId)?.toolApprovals.map(({ id }) => id),
+        ).toStrictEqual([pending.id]);
+        expect(preview?.toolApprovals.map(({ id }) => id)).toStrictEqual([pending.id]);
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+});

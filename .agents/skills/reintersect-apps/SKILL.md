@@ -32,7 +32,7 @@ them. Everything is behind the `integrations` PostHog flag.
 | Dashboard | `routes/(app)/settings/developer/apps/**`, `routes/(app)/dev/[appId]` (playground), `routes/(app)/apps/install`, `settings/workspace/integrations/**`, `lib/components/editor/adapters/integration*`, `lib/components/agents/{approvals,appBuilder}`, `lib/components/apps` |
 | Data | `packages/database/prisma/{apps,appPublishRequests,mcp}.prisma`, `src/dbObjects/{appsShape,connectCapture}.ts`; Zero queries in `packages/zero/src/queries/{apps,appInstalls,integrationBlocks,integrationBlockMirrors,connectorResources}.ts` |
 | Hosted runtime | `apps/app-runtime` (dispatcher + gateway Workers) |
-| Deploy tooling | `packages/deploy-action`, `packages/create-reintersect` |
+| Deploy tooling | `packages/deploy-action`, `packages/create-reintersect`, `sandbox/skills/reintersect-app-builder` |
 | Customer docs | `docs-public/` (Mintlify) |
 
 ## Rules

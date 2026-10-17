@@ -22,8 +22,8 @@ and whether the turn has a coding sandbox as explicit inputs:
 
 | Piece | Where |
 | --- | --- |
-| Scaffolder and skill | `create-reintersect` writes `AGENTS.md` and `.agents/skills/reintersect-app/SKILL.md`, both with an agent sandbox section (skip `login` and `dev` when `REINTERSECT_API_KEY` is set; run `check --json`, `build`, `deploy --preview --json`) and links to `https://developers.reintersect.com` and its `llms.txt`. The sandbox image will also carry `sandbox/skills/reintersect-app-builder/SKILL.md`; see [Sandbox image: App builder](/operations/sandbox-image#app-builder). |
-| Instructions | `APP_BUILDER_INSTRUCTIONS`: appended to new harness sessions, and to the own agent's system instructions in `runAgent` on every coding turn where the builder is on. They point at the skill path, fall back to `npm create reintersect@latest` and `llms.txt` when the skill is missing, and cover `TryAppPreview`, the approval rule and the sandbox browser. |
+| Scaffolder and skill | `create-reintersect` writes `AGENTS.md` and `.agents/skills/reintersect-app/SKILL.md`, both with an agent sandbox section (skip `login` and `dev` when `REINTERSECT_API_KEY` is set; run `check --json`, `build`, `deploy --preview --json`) and links to `https://developers.reintersect.com` and its `llms.txt`. Agents scaffold with `npm create reintersect@latest` inside the sandbox. The sandbox image carries only the builder skill, `sandbox/skills/reintersect-app-builder/SKILL.md`, at `/opt/reintersect/skills/reintersect-app-builder/SKILL.md`; see [Sandbox image: App builder](/operations/sandbox-image#app-builder). The skill and the scaffold's sandbox section agree: no `login` or `dev`, the brokered `REINTERSECT_API_KEY`, `deploy --preview`, `TryAppPreview`, `ShowAppPreview` with the playground opened in the sandbox browser, and never signing in there. |
+| Instructions | `APP_BUILDER_INSTRUCTIONS`: appended to new harness sessions, and to the own agent's system instructions in `runAgent` on every coding turn where the builder is on. They point at the skill path the image installs (`APP_BUILDER_SKILL_PATH`), name `npm create reintersect@latest` for scaffolding and `llms.txt` for SDK and API detail, and cover `TryAppPreview`, the approval rule and the sandbox browser. |
 | Credential (harness) | `brokerAppBuilderAccess` (`appBuilder/broker.ts`) issues a `reibld_` token at turn open, bound to member, user, workspace and conversation, hashed in Redis, living for the harness turn cap plus 10 minutes and revoked when the turn's scope closes. A sandbox request transformation swaps the `REINTERSECT_API_KEY` placeholder for it on `<backend>/v0/apps…` only. |
 | Credential (own agent) | `loadOwnAgentAppBuilder` (`appBuilder/ownAgent.ts`) runs in `runAgent` and puts an `AppBuilderSandboxAccess` on the turn's `CodingConversationContext`. The first sandbox lease of the turn (`codingWorkspaceSandbox.sandbox`) calls its `install`, which opens one request-transformation session on the sandbox, stores it as the turn's `pushRules` (so GitHub pushes merge into it instead of colliding), and runs the same `brokerAppBuilderAccess` core. The placeholder is `appBuilderPlaceholder(conversationId)`. `startCommand` adds `REINTERSECT_BASE_URL` and `REINTERSECT_API_KEY` to every command. The token's lifetime, budget and revocation match the harness; the rule is withdrawn when the turn ends. |
 | Developer API | `ReintersectAppDeveloperMiddleware` accepts the token as an `agent` principal (`apps/backend/src/apps/builder/agentToken.ts`). It may sync and deploy previews of apps the member owns; production targets fail with `ReintersectAppDeployTargetForbiddenError`. A development app it creates is recorded with `createdVia: "agent_builder"`. Each preview it deploys is remembered for its conversation for 30 days (`rememberAgentDeploy` → `rememberAgentPreview`). |
@@ -32,14 +32,17 @@ and whether the turn has a coding sandbox as explicit inputs:
 
 ## Flow
 
-1. The agent scaffolds with `create-reintersect`, writes the app, runs the project's tests and
+1. The agent reads the builder skill, scaffolds with `npm create reintersect@latest`, reads the project's
+   `AGENTS.md`, its SDK skill and `llms.txt`, writes the app, runs the project's tests, typecheck and
    `reintersect check --json`, then `reintersect build` and `reintersect deploy --preview --json`. The
    preview reaches only the member's dev install.
 2. `TryAppPreview` runs one of the preview's commands or message actions and returns what came back
    (see below). The agent fixes what's wrong and deploys again.
 3. `ShowAppPreview({ appId, versionId })` checks the member owns the version and returns the
    playground url (`/dev/<appId>?version=<versionId>`) and, when the app needs secrets, the
-   environment page. The chat renders it as a preview card.
+   environment page. The chat renders it as a preview card. An agent with a browser tool also opens
+   the playground in the sandbox browser to look at the blocks; that page needs a signed-in member,
+   so the agent stops at a sign-in page rather than signing in.
 4. When the member wants the workspace to use it, `ProposeAppPublish` creates an `AppPublishRequest`
    for the preview version (`not-preview` fails anything else), supersedes older pending requests for
    the app, and notifies the workspace's owners and admins other than the requester

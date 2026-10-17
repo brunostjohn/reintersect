@@ -1,5 +1,6 @@
 import type { AgentRunActivityInput } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { Option } from "effect";
 import { untrack } from "svelte";
 import {
   getPendingConnectionSlug,
@@ -23,6 +24,8 @@ import {
 } from "./runActivity";
 import { getLastAssistantMessage, getLastTranscriptSummary, getRunPhase } from "./runPhase";
 import { useRunStreamWatch } from "./runStreamWatcher.svelte";
+import { getRunWaitingLine } from "./runWaitingLine";
+import { useRunWaiting } from "./useRunWaiting.svelte";
 
 const STARTING_LINE = { text: m.circles_run_starting(), key: "starting" };
 
@@ -43,11 +46,17 @@ export const useAgentRunActivity = (
     seed: () => zeroMessage,
   });
   const message = $derived(watch.message ?? zeroMessage);
+  const waiting = useRunWaiting({
+    message: () => message,
+    approvals: () => getRun().toolApprovals,
+  });
 
   let nowMs = $state(Date.now());
   let latchedMs = $state(0);
 
-  const phase = $derived(getRunPhase({ run, summary, nowMs }));
+  const phase = $derived(
+    getRunPhase({ run, summary, nowMs, waitsOnMember: Option.isSome(waiting.wait) }),
+  );
   const turnActive = $derived(phase === "queued" || phase === "running");
   const outcome = $derived(turnActive ? undefined : (summary?.outcome ?? undefined));
 
@@ -98,6 +107,13 @@ export const useAgentRunActivity = (
             : { connectorName: integrations?.connectorNameOf(pendingConnector.connectorId) }),
         }),
   );
+  const waitingLine = $derived(
+    Option.getOrUndefined(
+      Option.map(waiting.wait, (wait) =>
+        getRunWaitingLine({ wait, connectorName: integrations?.connectorNameOf }),
+      ),
+    ),
+  );
   const runningLine = $derived.by(() => {
     const text = getRunningLine({
       message,
@@ -122,7 +138,9 @@ export const useAgentRunActivity = (
       case "running":
         return runningLine;
       case "awaiting":
-        return blockedLine ?? { text: m.circles_run_needs_answer(), key: "awaiting" };
+        return (
+          waitingLine ?? blockedLine ?? { text: m.circles_run_needs_answer(), key: "awaiting" }
+        );
       case "failed":
         return { text: getFailedSummary(displayedMs), key: "failed" };
       case "settled": {

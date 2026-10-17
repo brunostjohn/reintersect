@@ -1,10 +1,10 @@
-import type { ToolApprovalRow, ToolApprovalStatus } from "./types";
+import type { ToolApprovalRow, ToolApprovalRowState, ToolApprovalStatus } from "./types";
 import {
   ToolApprovalRefusedOutput,
   ToolApprovalRequestedOutput,
 } from "@reintersect/background-jobs/ai/approvals";
 import { m } from "@reintersect/copy/messages";
-import { Match, Option, Schema } from "effect";
+import { Array, Match, Option, Schema } from "effect";
 
 const SECOND_MS = 1000;
 
@@ -49,6 +49,12 @@ export const approvalStatusOf = ({ row, expiresAt, finalOutput, nowMs }: Approva
         Match.orElse((): ToolApprovalStatus => (rowExpiresAt <= nowMs ? "expired" : "pending")),
       ),
   });
+
+export const isPendingApprovalRow = ({ status, expiresAt }: ToolApprovalRowState, nowMs: number) =>
+  status === "Pending" && expiresAt > nowMs;
+
+export const hasPendingApprovalRow = (rows: ReadonlyArray<ToolApprovalRowState>, nowMs: number) =>
+  Array.some(rows, (row) => isPendingApprovalRow(row, nowMs));
 
 export const approvalRemainingLabel = (remainingMs: number) => {
   const remaining = Math.max(0, remainingMs);

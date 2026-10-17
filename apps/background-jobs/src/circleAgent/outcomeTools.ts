@@ -1,16 +1,28 @@
+import type { Tool, Toolkit } from "@effect/ai";
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { StagedCall } from "./callTypes";
 import type { CircleAgentEmoji } from "./contextTypes";
+import type { SlowConnectionItem } from "./ledgerTypes";
+import type { OutcomeRecorded } from "./outcomeToolkit";
 import type { CircleRunAgent } from "./writeTypes";
-import { Tool, Toolkit } from "@effect/ai";
 import { ConversationType } from "@reintersect/database";
-import { effectToolkitToAiSdkToolset, InvocationStatus } from "@reintersect/effect/ai";
-import { Array, Data, Effect, identity, Match, Option, Record, Ref, Schema } from "effect";
+import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
+import { Array, Data, Effect, identity, Match, Option, Record, Ref } from "effect";
 import { proseFeedback, proseViolations } from "#voice/check";
+import { SLOW_APP_ACKNOWLEDGEMENT } from "./copy";
 import { isLongReply } from "./longReply";
 import { unnamedRunAgentMessage } from "./namedRunAgents";
+import {
+  OutcomeToolkit,
+  React,
+  Reply,
+  StartChat,
+  StartDecision,
+  StartRun,
+  StayQuiet,
+} from "./outcomeToolkit";
 import { reactionKeyFor } from "./reactionKey";
-import { CircleRunAgentSchema } from "./writeTypes";
+import { continuedBrief } from "./slowCalls";
 
 export type CircleAgentChatOrigin = "requested" | "converted";
 
@@ -41,6 +53,7 @@ export interface OutcomeToolNamesOptions {
 export interface MakeOutcomeToolsOptions extends OutcomeToolNamesOptions {
   readonly emoji: Pick<CircleAgentEmoji, "cap" | "usable">;
   readonly limitReached: Effect.Effect<boolean>;
+  readonly request: string;
   readonly requestAsks: boolean;
   readonly requestNamesAgents: ReadonlyArray<CircleRunAgent>;
 }
@@ -77,129 +90,11 @@ const CONVERTED_MESSAGE =
 const ALREADY_ENDED_MESSAGE =
   "This turn already ended with an earlier outcome, so this call changed nothing. Call no more tools.";
 
+const CONTINUES_IN_RUN_MESSAGE =
+  "A connected app is still working on this request, so it continues in a run and nothing was posted. Call StartRun with an acknowledgement that says you are continuing in a run.";
+
 const UNKNOWN_EMOJI_MESSAGE =
   "That emoji is not available here, so nothing was recorded. Use a unicode emoji, a standard shortcode such as :thumbsup:, or a custom emoji this circle can use.";
-
-const OutcomeRecorded = Schema.Struct({ recorded: Schema.Boolean, message: Schema.String });
-
-type OutcomeRecorded = typeof OutcomeRecorded.Type;
-
-const boundedText = (maxLength: number, description: string) =>
-  Schema.String.pipe(
-    Schema.minLength(1),
-    Schema.maxLength(maxLength),
-    Schema.annotations({ description, jsonSchema: {} }),
-  );
-
-const Reply = Tool.make("Reply", {
-  description:
-    "Post your answer in the conversation and end the turn. Use it for a short answer, including after one small action or a memory change, and state only what tool results confirmed.",
-  parameters: {
-    message: boundedText(
-      2000,
-      "The answer to post, in 2 to 5 sentences of markdown, written for everyone in the circle.",
-    ),
-  },
-  success: OutcomeRecorded,
-})
-  .annotate(Tool.Title, "Reply")
-  .annotate(InvocationStatus, { invoking: "Writing a reply", invoked: "Wrote a reply" })
-  .annotate(Tool.Readonly, false)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
-
-const React = Tool.make("React", {
-  description:
-    "React with one emoji to the message that started this turn, post nothing, and end the turn. Use it only when a reply in your thread thanks or praises you, or a mention is pure thanks or acknowledgement, never instead of an answer.",
-  parameters: {
-    emoji: boundedText(
-      64,
-      "One emoji: a unicode emoji character, a standard shortcode such as :thumbsup:, or the name of a custom emoji this circle can use.",
-    ),
-  },
-  success: OutcomeRecorded,
-})
-  .annotate(Tool.Title, "React")
-  .annotate(InvocationStatus, { invoking: "Reacting", invoked: "Reacted" })
-  .annotate(Tool.Readonly, false)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
-
-const StartChat = Tool.make("StartChat", {
-  description:
-    "Move this thread into a new chat with you, put your answer there, and end the turn. The thread gets one short line with a link to the chat. Use it only when someone asks to continue in a chat.",
-  parameters: {
-    message: boundedText(
-      4000,
-      "Your answer to the request in markdown. It becomes your first message in the new chat.",
-    ),
-  },
-  success: OutcomeRecorded,
-})
-  .annotate(Tool.Title, "Start Chat")
-  .annotate(InvocationStatus, { invoking: "Starting a chat", invoked: "Started a chat" })
-  .annotate(Tool.Readonly, false)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
-
-const StartRun = Tool.make("StartRun", {
-  description:
-    "Hand the request to a run that does the work, and end the turn. Use it when the request needs more than one change in a connected app, more than two memory changes, anything touching code or a repository, or more than a short answer. Use it as well whenever the member asks for Claude Code or Codex to do the work.",
-  parameters: {
-    acknowledgement: boundedText(
-      200,
-      'One short sentence posted above the run, saying what it will do, for example "Starting a run to draft the incident timeline."',
-    ),
-    brief: boundedText(
-      4000,
-      "Everything the run needs to do the work: the goal, the specifics from the request and the conversation, and what finished looks like.",
-    ),
-    agent: Schema.optional(
-      CircleRunAgentSchema.pipe(
-        Schema.annotations({
-          description:
-            "Who does the run. Set it only when the member explicitly asks for Claude Code (claudeCode) or Codex (codex) to do this work. Leave it out otherwise, and Reintersect does the run.",
-        }),
-      ),
-    ),
-  },
-  success: OutcomeRecorded,
-})
-  .annotate(Tool.Title, "Start Run")
-  .annotate(InvocationStatus, { invoking: "Starting a run", invoked: "Started a run" })
-  .annotate(Tool.Readonly, false)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
-
-const StartDecision = Tool.make("StartDecision", {
-  description:
-    "Start a Decision for this conversation and end the turn. Use it only when someone asks to decide, resolve or settle what the conversation has agreed.",
-  success: OutcomeRecorded,
-})
-  .annotate(Tool.Title, "Start Decision")
-  .annotate(InvocationStatus, { invoking: "Starting a decision", invoked: "Started a decision" })
-  .annotate(Tool.Readonly, false)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
-
-const StayQuiet = Tool.make("StayQuiet", {
-  description:
-    "Post nothing and end the turn. Use it only when the latest reply in your thread is plainly meant for a teammate rather than for you.",
-  success: OutcomeRecorded,
-})
-  .annotate(Tool.Title, "Stay Quiet")
-  .annotate(InvocationStatus, { invoking: "Staying quiet", invoked: "Stayed quiet" })
-  .annotate(Tool.Readonly, false)
-  .annotate(Tool.Destructive, false)
-  .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
-
-const OutcomeToolkit = Toolkit.make(Reply, React, StartChat, StartRun, StartDecision, StayQuiet);
 
 export const outcomeToolNames = ({ mode, decisions, handoff }: OutcomeToolNamesOptions) =>
   Match.value(mode).pipe(
@@ -219,15 +114,21 @@ interface OutcomeState {
   readonly recorded: Option.Option<CircleAgentChoice>;
   readonly pending: Option.Option<CircleAgentChoice>;
   readonly agentNudged: boolean;
+  readonly slowCalls: ReadonlyArray<SlowConnectionItem>;
 }
 
 const INITIAL_STATE: OutcomeState = {
   recorded: Option.none(),
   pending: Option.none(),
   agentNudged: false,
+  slowCalls: [],
 };
 
+type OutcomeDecision = (current: OutcomeState) => readonly [OutcomeRecorded, OutcomeState];
+
 const ALREADY_ENDED: OutcomeRecorded = { recorded: false, message: ALREADY_ENDED_MESSAGE };
+
+const CONTINUES_IN_RUN: OutcomeRecorded = { recorded: false, message: CONTINUES_IN_RUN_MESSAGE };
 
 interface DraftOptions {
   readonly choice: CircleAgentChoice;
@@ -249,9 +150,16 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
   const converts = options.handoff === "ready" && Array.contains(included, StartChat.name);
   const runsOffered = Array.contains(included, StartRun.name);
 
-  const settle = (decide: (current: OutcomeState) => readonly [OutcomeRecorded, OutcomeState]) =>
+  const settleOutcome = (decide: OutcomeDecision) =>
     Ref.modify(state, (current) =>
       Option.isSome(current.recorded) ? ([ALREADY_ENDED, current] as const) : decide(current),
+    );
+
+  const settle = (decide: OutcomeDecision) =>
+    settleOutcome((current) =>
+      Array.isNonEmptyReadonlyArray(current.slowCalls)
+        ? ([CONTINUES_IN_RUN, current] as const)
+        : decide(current),
     );
 
   const record = (choice: CircleAgentChoice) =>
@@ -328,17 +236,17 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
         )
       : reactWith(emoji);
 
-  const startRun = ({ acknowledgement, brief, agent }: Tool.Parameters<typeof StartRun>) => {
-    const choice = CircleAgentChoice.StartRun({
-      acknowledgement,
-      brief,
-      agent: agent ?? ConversationType.reintersect,
-    });
+  const startRun = ({ acknowledgement, brief, agent }: Tool.Parameters<typeof StartRun>) =>
+    settleOutcome((current) => {
+      const choice = CircleAgentChoice.StartRun({
+        acknowledgement,
+        brief: continuedBrief(brief, current.slowCalls),
+        agent: agent ?? ConversationType.reintersect,
+      });
 
-    return settle((current) =>
-      agent === undefined &&
-      Array.isNonEmptyReadonlyArray(options.requestNamesAgents) &&
-      !current.agentNudged
+      return agent === undefined &&
+        Array.isNonEmptyReadonlyArray(options.requestNamesAgents) &&
+        !current.agentNudged
         ? ([
             { recorded: false, message: unnamedRunAgentMessage(options.requestNamesAgents) },
             { ...current, pending: Option.some(choice), agentNudged: true },
@@ -346,9 +254,15 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
         : ([
             { recorded: true, message: RECORDED_MESSAGE },
             { ...current, recorded: Option.some(choice) },
-          ] as const),
+          ] as const);
+    });
+
+  const handOffSlowCall = (items: ReadonlyArray<SlowConnectionItem>) =>
+    Ref.modify(state, (current) =>
+      runsOffered && Option.isNone(current.recorded)
+        ? ([true, { ...current, slowCalls: Array.appendAll(current.slowCalls, items) }] as const)
+        : ([false, current] as const),
     );
-  };
 
   const tools = yield* effectToolkitToAiSdkToolset({
     toolkit: OutcomeToolkit,
@@ -378,7 +292,22 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
   return {
     tools: Record.filter(tools, (_, name) => Array.contains(included, name)),
     choice: Ref.get(state).pipe(
-      Effect.map(({ recorded, pending }) => Option.orElse(recorded, () => pending)),
+      Effect.map(({ recorded, pending, slowCalls }) =>
+        Option.orElse(recorded, () =>
+          Array.match(slowCalls, {
+            onEmpty: () => pending,
+            onNonEmpty: (calls) =>
+              Option.some(
+                CircleAgentChoice.StartRun({
+                  acknowledgement: SLOW_APP_ACKNOWLEDGEMENT,
+                  brief: continuedBrief(options.request, calls),
+                  agent: ConversationType.reintersect,
+                }),
+              ),
+          }),
+        ),
+      ),
     ),
+    handOffSlowCall,
   };
 });

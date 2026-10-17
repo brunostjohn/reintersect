@@ -56,6 +56,7 @@
       sharedWithCircles: [],
       readStates: undefined,
       mutes: undefined,
+      toolApprovals: [],
     })),
   );
   const details = $derived.by(() => {

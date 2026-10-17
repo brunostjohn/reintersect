@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 
-import type { HostedBlock } from "./types";
+import type { HostedBlock, HostedMirror } from "./types";
 import { renderHook } from "@testing-library/react-native";
 import { useIntegrationBlockData } from "./useIntegrationBlockData";
 
@@ -54,6 +54,28 @@ const ORIGIN = {
   audienceSlots: [],
   install: { kind: "Workspace", memberId: null },
 };
+
+const MIRROR = {
+  id: "mirror_1",
+  originBlockId: "block_1",
+  peerId: "peer_1",
+  organizationId: "org_peer",
+  teamId: "circle_peer",
+  postId: "post_1",
+  commentId: null,
+  appId: "app_1",
+  appName: "Acme Polls",
+  appIconKey: null,
+  originWorkspaceName: "Acme",
+  blockType: "poll",
+  title: "Lunch",
+  summary: "Mirrored poll",
+  tree: {},
+  revision: 2,
+  final: false,
+  createdAt: 0,
+  updatedAt: 0,
+} as unknown as HostedMirror;
 
 const read = (blockId: string) => renderHook(() => useIntegrationBlockData(blockId)).result.current;
 
@@ -114,7 +136,9 @@ describe("useIntegrationBlockData", () => {
       viewerValues: [{ input: "i:venue", value: ["porto"] }],
       tallies: [],
     } as unknown as HostedBlock;
-    const result = renderHook(() => useIntegrationBlockData("block_1", hosted)).result.current;
+    const result = renderHook(() =>
+      useIntegrationBlockData("block_1", { block: hosted, mirror: undefined }),
+    ).result.current;
 
     expect(result).toMatchObject({
       row: { id: "block_1", summary: "Hosted poll" },
@@ -123,6 +147,37 @@ describe("useIntegrationBlockData", () => {
       failed: false,
     });
     expect(mockQueried.current).not.toContain("byId");
+    expect(mockQueried.current).not.toContain("viewerValues");
+    expect(mockQueried.current).not.toContain("tallies");
+  });
+
+  it("reads a Connect mirror its page row preloaded without querying it again", () => {
+    const result = renderHook(() =>
+      useIntegrationBlockData("mirror_1", { block: undefined, mirror: MIRROR }),
+    ).result.current;
+
+    expect(result).toMatchObject({
+      row: {
+        id: "mirror_1",
+        summary: "Mirrored poll",
+        readOnly: true,
+        attribution: { name: "Acme Polls", workspace: "Acme" },
+      },
+      viewerValues: [],
+      tallies: [],
+      failed: false,
+    });
+    expect(mockQueried.current).not.toContain("mirrorById");
+    expect(mockQueried.current).not.toContain("byId");
+    expect(mockQueried.current).not.toContain("viewerValues");
+    expect(mockQueried.current).not.toContain("tallies");
+  });
+
+  it("reads a mirror with no votes to wait for", () => {
+    mockResults.current.mirrorById = [MIRROR, { type: "complete" }];
+
+    expect(read("mirror_1")).toMatchObject({ row: { id: "mirror_1" }, tallies: [] });
+    expect(mockQueried.current).toContain("mirrorById");
     expect(mockQueried.current).not.toContain("viewerValues");
     expect(mockQueried.current).not.toContain("tallies");
   });

@@ -88,8 +88,13 @@ const inlineLimits = (options: CircleAgentInstructionsOptions) => [
   "the result fits in 2 to 5 sentences plus a result line",
 ];
 
+const SLOW_APP_RULE =
+  "A connected app that does not answer within 20 seconds hands its work to a run. When a tool result says the request continues in a run, call StartRun next, with an acknowledgement that says you are continuing in a run, and do not call that app again yourself.";
+
 const runSection = (options: CircleAgentInstructionsOptions) =>
-  runRules(inlineLimits(options)).join(" ");
+  [...runRules(inlineLimits(options)), ...when(writesConnections(options), SLOW_APP_RULE)].join(
+    " ",
+  );
 
 const decisionSection = ({ memberName }: CircleAgentInstructionsOptions) =>
   `Call StartDecision when ${memberName} asks you to decide or resolve the conversation, or to record a decision. Asking what was decided is a question, so answer it instead. What a call agreed is not a Decision; StartDecision records one, and only when ${memberName} asks for it.`;

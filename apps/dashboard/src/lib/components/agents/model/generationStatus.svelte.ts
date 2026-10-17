@@ -1,7 +1,13 @@
 import type { GenerationLifecycleFields } from "@reintersect/zero/mutations";
+import type { ToolApprovalRowState } from "$lib/components/agents/approvals/types";
 import type { CompactionRow } from "./compactionRow";
 import { isGenerationActive, MANUAL_COMPACTION_STALE_MS } from "@reintersect/zero/mutations";
 import { browser } from "$app/environment";
+import { hasPendingApprovalRow } from "$lib/components/agents/approvals/approvalRequest";
+
+interface ConversationApprovalFields {
+  readonly toolApprovals: ReadonlyArray<ToolApprovalRowState>;
+}
 
 const GENERATION_CLOCK_TICK_MS = 5000;
 
@@ -27,6 +33,9 @@ export const isConversationGenerating = (conversation: GenerationLifecycleFields
 
 export const isConversationPendingGeneration = (conversation: GenerationLifecycleFields) =>
   conversation.ongoingStreamId === null && isGenerationActive(conversation, clock.now);
+
+export const isConversationAwaitingApproval = ({ toolApprovals }: ConversationApprovalFields) =>
+  hasPendingApprovalRow(toolApprovals, clock.now);
 
 export const isCompactionPending = (row: CompactionRow | null) =>
   row !== null &&

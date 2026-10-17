@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "71de3b842151",
+  "manifestHash": "8df9ffe2a947",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
@@ -42,6 +42,9 @@
     "claudeCode": "2.1.284",
     "codex": "0.159.0",
     "agentPlugin": "0.4.0"
+  },
+  "appBuilder": {
+    "skill": "/opt/reintersect/skills/reintersect-app-builder/SKILL.md"
   },
   "fonts": ["DejaVu Sans", "Noto Sans", "Inter", "Noto Color Emoji"]
 }

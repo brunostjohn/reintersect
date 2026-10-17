@@ -17,6 +17,7 @@
   } from "$lib/components/agents/hooks";
   import {
     conversationTitle,
+    isConversationAwaitingApproval,
     isConversationGenerating,
     isUntitledConversation,
   } from "$lib/components/agents/model";
@@ -79,6 +80,7 @@
   const title = $derived(conversationTitle(conversation.title));
   const untitled = $derived(isUntitledConversation(conversation.title));
   const group = $derived(recencyGroupStart(conversation, previousConversation, now));
+  const waiting = $derived(isConversationAwaitingApproval(conversation));
   const generating = $derived(isConversationGenerating(conversation));
   const menuOpen = $derived(dropdownOpen || contextMenuOpen);
 
@@ -128,6 +130,7 @@
           >
             <RowStatusGlyph
               kind={conversation.conversationType}
+              {waiting}
               {generating}
               failed={conversation.hasError}
               class="mr-1.5"
@@ -162,7 +165,7 @@
             />
           </p>
 
-          <AgentChatOutcome {conversation} {generating} class="col-start-1 row-start-2" />
+          <AgentChatOutcome {conversation} {waiting} {generating} class="col-start-1 row-start-2" />
 
           <div
             class="col-start-2 row-span-2 row-start-1 flex items-center justify-end gap-2 text-xs leading-5 text-muted-foreground"

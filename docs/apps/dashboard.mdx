@@ -4881,8 +4881,9 @@ line: while a run is live it sits right-aligned inside the pill, muted and unpar
 so it survives the first streamed part instead of vanishing with the working line, and so it can
 tick without disturbing the label's animation.
 
-A run blocked on the human names what it is blocked on. `getRunPhase` returns `awaiting` for exactly
-one condition (a **client** tool part in `input-available`), and `clientTools` is a closed two-entry
+A run blocked on the human names what it is blocked on. `getRunPhase` returns `awaiting` in two
+cases: the run waits on the member mid-turn (below), which wins over every other phase, or the last
+turn ended on a **client** tool part in `input-available`. `clientTools` is a closed two-entry
 registry, so `getBlockedLine` has two cases: `multiChoice` shows `input.questions[0].title` (falling
 back to `Has a question` when the tool sent none) and `createConnection` shows
 `Needs access to {toolkit}`, the same wording `describePendingTool` uses for the attention
@@ -4892,6 +4893,36 @@ connected when it was not) and falls back to the raw slug until it resolves. The
 keys on that slug rather than its text, so the name arriving late does not read as a new thing to
 say. The awaiting dot is `aria-hidden`: the pill is already `role="status" aria-live="polite"` and
 now announces the specific reason.
+
+A run also waits on the member while its stream is still open, with the same rule as mobile's
+`lib/agents/runWaiting.ts`. `agentRuns/runWaiting.ts` holds it: the run waits while the conversation
+has a `Pending` approval row whose `expiresAt` is still ahead, or while an `ExecuteConnectorTools`
+item waits for approval (matched to its row by `approval.approvalId`, or on the item's own
+`expiresAt` until the row syncs), for input, or for a connection the member does not hold (any
+connection with a `requiredScope`, or a connector missing from the member's working
+`mcpConnections.mine` rows). The rows come from `toolApprovals`, which `conversationsForPost` and
+`executionPreview` relate filtered to `Pending` (`pendingToolApprovals` in `@reintersect/zero`), so
+no card fetches per row. The items come from the message the card already reads: the stream
+watcher's while it is attached, Zero's otherwise. `useRunWaiting.svelte.ts` subscribes to
+`mcpConnections.mine` only while an item needs a connection, and ticks `useApprovalClock` only while
+an item or a pending row could expire. `runWaitingLine.ts` names the reason with the chat's own copy:
+`Waiting for approval to run {tool}`, `Waiting for an answer to {app}`, `Needs access to {app}` or
+`Needs more access to {connector}`, and a plain `Waiting for approval` for a row whose item the card
+has not seen, such as a single MCP tool's. While a run waits, the beam, shimmer and timer stop, the
+awaiting dot shows, and Stop stays in the menu. `AgentRunPreviewCard`, the hover preview on a
+conversation's agent activity row, labels the status `Needs input` and shows the same line in place
+of the excerpt. `AgentRunsBlock` is unchanged: a member wait only happens mid-turn, so the run
+already counts as live and opens the block.
+
+Conversation lists show the approval half of that rule, because their rows carry no transcript.
+`withConversationRelated` (the agents list, `ai.conversation` and favourites),
+`ai.sidebarConversations` and `ai.unfinishedConversations` relate the same `Pending` `toolApprovals`,
+and `isConversationAwaitingApproval` checks them against the 5 second generation clock. While one is
+pending, the sidebar's `ConversationStatusIcon`, the agents list's `RowStatusGlyph` and the new
+conversation page's continuity row show the chat's approval mark (`ShieldQuestion`, brand tinted,
+labelled `Waiting for approval`) ahead of the spinner, and the agents list outcome line and the
+continuity reason say `Waiting for approval`. An execute item waiting for input or a connection
+exists only in the turn's stream, so those rows keep the spinner for it.
 
 Vertical rhythm between an assistant turn's segments is owned by each segment row, as padding,
 because every segment is its own virtual row and a margin would collapse through the unstyled row

@@ -20,6 +20,7 @@ import {
   getCircleChatLinksPageQuery,
   getCircleFeedPageQuery,
   getConversationEventPageQuery,
+  getHostedCircleFeedPageQuery,
   getInitialActivityNeedsYouQuery,
   getInitialAgentConversationEventPageQuery,
   getInitialAgentConversationMessagesQuery,
@@ -56,6 +57,21 @@ describe("getInitialCircleFeedQuery", () => {
       );
     },
   );
+});
+
+describe("getHostedCircleFeedPageQuery", () => {
+  it("keys the mobile feed page by one argument order for the screen and its preload", () => {
+    const page = getHostedCircleFeedPageQuery({
+      start: null,
+      limit: 20,
+      dir: "backward",
+      teamId: "team-1",
+    });
+
+    expect(JSON.stringify(page.args)).toBe(
+      JSON.stringify({ teamId: "team-1", dir: "backward", limit: 20, start: null }),
+    );
+  });
 });
 
 describe("getInitialAppConversationPageQuery", () => {

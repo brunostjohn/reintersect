@@ -190,6 +190,7 @@ export {
   getConversationEventPageQuery,
   getCustomEmojiPageQuery,
   getDmMessagesPageQuery,
+  getHostedCircleFeedPageQuery,
   getInitialActivityNeedsYouQuery,
   getInitialAgentConversationEventPageQuery,
   getInitialAgentConversationMessagesQuery,

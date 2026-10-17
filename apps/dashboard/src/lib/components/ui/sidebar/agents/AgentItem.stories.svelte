@@ -10,6 +10,14 @@
 
 <Story name="Agent started, teammate replied, and read" />
 
+<Story name="Waiting for approval" args={{ awaitingApproval: true }} />
+
+<Story
+  name="Waiting for approval, light mode"
+  args={{ awaitingApproval: true }}
+  parameters={{ darkMode: { current: "light" } }}
+/>
+
 <Story
   name="Mobile action drawers"
   globals={{ viewport: { value: "mobile1", isRotated: false } }}

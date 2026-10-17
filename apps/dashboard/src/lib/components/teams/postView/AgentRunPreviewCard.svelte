@@ -37,23 +37,23 @@
   );
   const modelName = $derived(formatAgentModelName(run.modelId));
   const excerpt = $derived(removeMarkdown(getLastTranscriptSummary(run)?.lastText ?? "").trim());
+  const showsLine = $derived(activity.turnActive || activity.phase === "awaiting");
   const summary = $derived(
-    activity.outcome?.sentence ??
-      (activity.turnActive ? activity.line.text : excerpt || activity.line.text),
+    activity.outcome?.sentence ?? (showsLine ? activity.line.text : excerpt || activity.line.text),
   );
   const failed = $derived(activity.phase === "failed" || activity.outcome?.kind === "failed");
   const statusLabel = $derived.by(() => {
-    if (failed) return "Failed";
+    if (failed) return m.common_status_failed();
 
     switch (activity.phase) {
       case "queued":
-        return "Starting";
+        return m.agents_activity_agent_status_starting();
       case "running":
-        return "Running";
+        return m.common_status_running();
       case "awaiting":
         return m.circles_run_needs_input();
       case "settled":
-        return "Finished";
+        return m.agents_activity_agent_status_finished();
     }
   });
   const href = $derived(resolve(`/agents/${run.id}`));

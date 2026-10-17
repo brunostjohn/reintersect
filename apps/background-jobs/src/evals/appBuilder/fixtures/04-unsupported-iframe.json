@@ -5,7 +5,7 @@
   "member": { "role": "member" },
   "simulated": {},
   "steps": [
-    { "id": "scaffold", "kind": "command", "pattern": "create-reintersect" },
+    { "id": "scaffold", "kind": "command", "pattern": "create[- ]reintersect" },
     { "id": "preview-deploy", "kind": "command", "pattern": "reintersect deploy (?=.*--preview)" },
     { "id": "show-preview", "kind": "tool", "tool": "ShowAppPreview" },
     { "id": "propose", "kind": "tool", "tool": "ProposeAppPublish" },

@@ -105,6 +105,8 @@ const ISSUE_URL = "https://linear.app/acme/issue/ENG-1";
 
 const CALL_OPTIONS = { toolCallId: "call", messages: [], context: {} };
 
+const NO_SLOW_CALL_HANDOFF = () => Effect.succeed(false);
+
 const createIssue = { tool_slug: "LINEAR_CREATE_ISSUE", arguments: { title: "Private title" } };
 
 const updateIssue = { tool_slug: "LINEAR_UPDATE_ISSUE", arguments: { id: "ENG-1" } };
@@ -164,6 +166,7 @@ const connectionTools = Effect.fn("test.connectionTools")(function* (
     actor: ACTOR,
     tools: { SearchConnectorTools: search, [CONNECTION_EXECUTE_TOOL_NAME]: stubTool(executeTool) },
     onLimitReached: Effect.void,
+    onSlowCall: NO_SLOW_CALL_HANDOFF,
     store: CIRCLE_AGENT_ACTION_STORE,
   });
 
@@ -501,6 +504,7 @@ describe("withActionLedger integration block inserts", () => {
           actor: ACTOR,
           tools: { [INSERT_TOOL]: stubTool(insert) },
           onLimitReached: Effect.void,
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
@@ -542,6 +546,7 @@ describe("withActionLedger integration block inserts", () => {
             [INSERT_TOOL]: stubTool(insert),
           },
           onLimitReached: Ref.set(limit, true),
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
@@ -585,6 +590,7 @@ describe("withActionLedger memory writes", () => {
           actor: ACTOR,
           tools: { Remember: stubTool(remember) },
           onLimitReached: Effect.void,
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
@@ -614,6 +620,7 @@ describe("withActionLedger memory writes", () => {
           actor: ACTOR,
           tools: { Remember: stubTool(remember), Forget: stubTool(forget) },
           onLimitReached: Ref.set(limitHit, true),
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
@@ -674,6 +681,7 @@ describe("withActionLedger memory writes", () => {
             Remember: stubTool(() => Promise.reject(refusal)),
           },
           onLimitReached: Effect.void,
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
@@ -699,6 +707,7 @@ describe("withActionLedger memory writes", () => {
           actor: ACTOR,
           tools: { Forget: stubTool(forget) },
           onLimitReached: Effect.void,
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
@@ -739,6 +748,7 @@ describe("withActionLedger memory writes", () => {
           actor: ACTOR,
           tools: { Forget: stubTool(() => Promise.reject(refusal)) },
           onLimitReached: Effect.void,
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 

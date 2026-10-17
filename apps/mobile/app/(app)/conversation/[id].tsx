@@ -84,6 +84,9 @@ const ConversationContent = () => {
   const [post, postDetails] = useQuery(
     typeof id === "string" && queries.posts.thisPost({ postId: id }),
   );
+  const [threadBlocks] = useQuery(
+    typeof id === "string" && queries.hostedBlocks.thread({ postId: id }),
+  );
   const conversation = useConversationEvents({ post, replyId });
   const replies = conversation.later;
   const { events } = conversation;
@@ -154,7 +157,7 @@ const ConversationContent = () => {
   return (
     <View className="flex-1 bg-background">
       {post ? null : <Stack.Screen options={{ title: "" }} />}
-      <PostProvider post={post} thread={thread}>
+      <PostProvider post={post} threadBlocks={threadBlocks} thread={thread}>
         <PostExecuteProvider>
           <PostDecisionProvider>
             <ConversationQuoteNavigation

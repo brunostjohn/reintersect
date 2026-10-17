@@ -52,8 +52,13 @@ export const withAgentInitiation = <TReturn>(
     event.where("kind", "=", AGENT_INITIATION_SYSTEM_EVENT_KIND).one(),
   );
 
+export const pendingToolApprovals = <TReturn, TPinned extends string = never>(
+  q: Query<"agentToolApproval", LiveSchema, TReturn, TPinned>,
+) => q.where("status", "=", "Pending");
+
 const relateConversation = (ctx: WithMemberId, q: Query<"memberAgentConversation", LiveSchema>) =>
   withAgentInitiation(q)
+    .related("toolApprovals", pendingToolApprovals)
     .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
     .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
     .related("member", (member) => member.related("user"))

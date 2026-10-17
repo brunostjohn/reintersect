@@ -7,6 +7,7 @@
   import { Button, cn, DropdownContextMenu, Shimmer, Timestamp } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import { useConversationReadState } from "$lib/components/agents/hooks";
+  import { isConversationAwaitingApproval } from "$lib/components/agents/model";
   import { AgentAvatar, ConversationStatusIcon, UnreadDot } from "$lib/components/agents/rows";
   import { useRowInteractive } from "$lib/hooks";
   import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
@@ -34,7 +35,8 @@
   const readState = useConversationReadState(() => conversation);
 
   const mountedAt = Date.now();
-  const reason = $derived(continuityReason({ row, now: mountedAt }));
+  const isWaiting = $derived(isConversationAwaitingApproval(conversation));
+  const reason = $derived(continuityReason({ row, waiting: isWaiting, now: mountedAt }));
   const pullRequestBadge = $derived(pullRequestBadgeLabel(row));
 </script>
 
@@ -96,7 +98,7 @@
                 {pullRequestBadge}
               </span>
             {/if}
-            {#if row.isRunning}
+            {#if row.isRunning && !isWaiting}
               <span class="sr-only">{m.agents_row_responding()}</span>
             {/if}
             {#if readState.hasUnread}
@@ -107,6 +109,7 @@
             {/if}
             <span class="grid size-4 shrink-0 place-items-center">
               <ConversationStatusIcon
+                {isWaiting}
                 isGenerating={row.isRunning}
                 hasError={row.hasError}
                 class={cn("size-3.5", row.isRunning && "text-brand-600 dark:text-brand-300")}

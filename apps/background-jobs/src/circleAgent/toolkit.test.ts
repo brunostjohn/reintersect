@@ -1,6 +1,7 @@
 import type { MemoryScope, RetrievedMemory } from "@reintersect/agent-memory";
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { Tool } from "ai";
+import type { SlowCallHandoff } from "./ledgerTypes";
 import type {
   CircleAgentToolCapabilities,
   CircleAudience,
@@ -64,6 +65,8 @@ import { CIRCLE_AGENT_ACTION_STORE } from "./turnState";
 const TEST_TIMEOUT = { timeout: 30_000 };
 
 const CALL_OPTIONS = { toolCallId: "call", messages: [], context: {} };
+
+const NO_SLOW_CALL_HANDOFF = () => Effect.succeed(false);
 
 const BRUNO = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 
@@ -252,6 +255,7 @@ interface BuildToolsOptions {
   readonly connectedCircle?: boolean;
   readonly inputModalities?: ReadonlyArray<string>;
   readonly integrationTools?: Record<string, Tool>;
+  readonly onSlowCall?: SlowCallHandoff;
 }
 
 const buildTools = Effect.fn("test.buildTools")(function* ({
@@ -263,6 +267,7 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
   connectedCircle = false,
   inputModalities = ["text"],
   integrationTools,
+  onSlowCall = NO_SLOW_CALL_HANDOFF,
 }: BuildToolsOptions) {
   return yield* buildCircleAgentTools({
     turnId: "turn-1",
@@ -277,6 +282,7 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
     timeZone: null,
     inputModalities,
     onLimitReached: Effect.void,
+    onSlowCall,
   });
 });
 
@@ -526,6 +532,7 @@ describe("buildCircleAgentTools tool names", () => {
         timeZone: null,
         inputModalities: [],
         onLimitReached: Effect.void,
+        onSlowCall: NO_SLOW_CALL_HANDOFF,
       });
 
       expect(sortedNames(tools)).toStrictEqual(
@@ -827,9 +834,10 @@ describe("buildCircleAgentTools tool timeout", () => {
     }),
   );
 
-  it.effect("times out the connection search tool", () =>
+  it.effect("keeps the 20 second cap on the connection search tool when slow calls hand off", () =>
     Effect.gen(function* () {
       const invoked = yield* Deferred.make<void>();
+      const onSlowCall = vi.fn(() => Effect.succeed(true));
       const search = tool({
         inputSchema: jsonSchema({ type: "object" }),
         execute: () => {
@@ -845,6 +853,7 @@ describe("buildCircleAgentTools tool timeout", () => {
           SearchConnectorTools: search,
           ExecuteConnectorTools: stubTool(),
         }),
+        onSlowCall,
       });
 
       const fiber = yield* Effect.fork(Effect.flip(callTool(tools.SearchConnectorTools, {})));
@@ -854,6 +863,7 @@ describe("buildCircleAgentTools tool timeout", () => {
       yield* TestClock.adjust(Duration.sum(TOOL_TIMEOUT, Duration.seconds(1)));
 
       expect(yield* Fiber.join(fiber)).toContain("within 20 seconds");
+      expect(onSlowCall).not.toHaveBeenCalled();
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
 
@@ -877,6 +887,7 @@ describe("buildCircleAgentTools tool timeout", () => {
         timeZone: null,
         inputModalities: [],
         onLimitReached: Effect.void,
+        onSlowCall: NO_SLOW_CALL_HANDOFF,
       });
 
       expect(tools.ScheduleCall).toBe(CALL_TOOLS.ScheduleCall);
@@ -941,6 +952,7 @@ const buildDirectTools = Effect.fn("test.buildDirectTools")(function* ({
     timeZone: null,
     inputModalities,
     onLimitReached: Effect.void,
+    onSlowCall: NO_SLOW_CALL_HANDOFF,
   });
 });
 

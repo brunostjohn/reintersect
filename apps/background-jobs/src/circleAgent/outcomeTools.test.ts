@@ -33,6 +33,7 @@ const optionsFor = (overrides: Partial<MakeOutcomeToolsOptions> = {}): MakeOutco
   handoff: "none",
   emoji: EMOJI,
   limitReached: Effect.succeed(false),
+  request: "@Reintersect what did Granola say about the launch?",
   requestAsks: false,
   requestNamesAgents: [],
   ...overrides,

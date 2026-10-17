@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { BlockRowHost, HostedBlock } from "./types";
+import type { BlockRowHost, HostedBlock, HostedMirror, HostedRow } from "./types";
 import { INTEGRATION_BLOCK } from "@reintersect/tiptap/isomorphic";
 import { Array, Option, Schema } from "effect";
 import { createContext, useContext, useMemo } from "react";
@@ -19,18 +19,24 @@ export const holdsIntegrationBlock = (content: unknown) =>
   isTopLevelContent(content) &&
   Array.some(content.content, (node) => node.type === INTEGRATION_BLOCK);
 
+const hostedById = <Row extends { readonly id: string }>(
+  rows: ReadonlyArray<Row> | undefined,
+  id: string,
+) => Option.getOrUndefined(Array.findFirst(rows ?? [], (row) => row.id === id));
+
 export interface BlockRowProps {
   readonly rowKey?: string;
   readonly inset: number;
   readonly blocks?: ReadonlyArray<HostedBlock>;
+  readonly mirrors?: ReadonlyArray<HostedMirror>;
   readonly children: ReactNode;
 }
 
-export const BlockRow = ({ rowKey, inset, blocks, children }: BlockRowProps) => {
+export const BlockRow = ({ rowKey, inset, blocks, mirrors, children }: BlockRowProps) => {
   const { width } = useWindowDimensions();
   const host = useMemo(
-    (): BlockRowHost => ({ rowKey, width: Math.max(0, width - inset), blocks }),
-    [rowKey, width, inset, blocks],
+    (): BlockRowHost => ({ rowKey, width: Math.max(0, width - inset), blocks, mirrors }),
+    [rowKey, width, inset, blocks, mirrors],
   );
 
   return <BlockRowHostContext value={host}>{children}</BlockRowHostContext>;
@@ -42,9 +48,11 @@ export const useBlockRowHost = (blockId: string, interactive: boolean) => {
   const live = interactive && visibility.live;
   const seedWidth = useBlockWidth();
   const hosted = useMemo(
-    () =>
-      Option.getOrUndefined(Array.findFirst(host?.blocks ?? [], (block) => block.id === blockId)),
-    [host?.blocks, blockId],
+    (): HostedRow => ({
+      block: hostedById(host?.blocks, blockId),
+      mirror: hostedById(host?.mirrors, blockId),
+    }),
+    [host?.blocks, host?.mirrors, blockId],
   );
 
   return {

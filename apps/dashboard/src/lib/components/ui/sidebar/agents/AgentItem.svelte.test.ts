@@ -118,6 +118,7 @@ const AGENT: ConversationFixture = {
   ongoingStreamId: null,
   hasError: false,
   archivedAt: null,
+  toolApprovals: [],
 };
 
 const ARCHIVED_AGENT: ConversationFixture = { ...AGENT, archivedAt: 1000 };
@@ -226,6 +227,25 @@ describe("AgentItem", () => {
     renderItem({ ...AGENT, hasError: true, ongoingStreamId: "stream-1" });
 
     expect(screen.queryByLabelText("Last reply failed")).toBeNull();
+  });
+
+  it("shows the approval mark while the conversation waits for an approval", () => {
+    renderItem({
+      ...AGENT,
+      ongoingStreamId: "stream-1",
+      toolApprovals: [{ status: "Pending", expiresAt: Date.now() + 60_000 }],
+    });
+
+    expect(screen.getByLabelText("Waiting for approval")).toBeTruthy();
+  });
+
+  it("drops the approval mark once the approval is answered", () => {
+    renderItem({
+      ...AGENT,
+      toolApprovals: [{ status: "Approved", expiresAt: Date.now() + 60_000 }],
+    });
+
+    expect(screen.queryByLabelText("Waiting for approval")).toBeNull();
   });
 
   it("marks an unread agent started conversation with the accent dot", () => {

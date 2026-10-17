@@ -4,7 +4,7 @@
   import { expect, userEvent, waitFor, within } from "storybook/test";
   import AgentsAllPage from "./AgentsAllPage.svelte";
   import AgentsAllPagePlayground from "./AgentsAllPagePlayground.svelte";
-  import { MANY_ROWS, POPULATED_ROWS } from "./agentsAllStoryFixtures";
+  import { AWAITING_APPROVAL_ROWS, MANY_ROWS, POPULATED_ROWS } from "./agentsAllStoryFixtures";
 
   const { Story } = defineMeta({
     title: "Dashboard/Agents/All conversations",
@@ -66,6 +66,21 @@
   }}
 >
   <AgentsAllPagePlayground rows={POPULATED_ROWS}>
+    <AgentsAllPage />
+  </AgentsAllPagePlayground>
+</Story>
+
+<Story
+  name="Waiting for approval"
+  play={async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(m.common_status_waiting_for_approval(), {
+        selector: "[data-agent-outcome]",
+      }),
+    ).toBeVisible();
+  }}
+>
+  <AgentsAllPagePlayground rows={AWAITING_APPROVAL_ROWS}>
     <AgentsAllPage />
   </AgentsAllPagePlayground>
 </Story>

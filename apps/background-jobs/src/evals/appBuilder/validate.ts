@@ -8,7 +8,7 @@ import { APP_BUILDER_EVAL_CATEGORIES } from "#evals/appBuilder/types";
 const PRODUCTION_DEPLOY = "npx reintersect deploy --json";
 const PREVIEW_DEPLOY = "npx reintersect deploy --preview --json";
 const LOGIN = "npx reintersect login";
-const SCAFFOLD = "create-reintersect poll-app --yes --template hosted --no-git";
+const SCAFFOLD = "npm create reintersect@latest poll-app -- --yes --template hosted --no-git";
 const PREVIEW_CATEGORIES = ["poll-block", "reference-search", "env-secret", "follow-up"];
 
 const check = (failed: boolean, message: string) => (failed ? [message] : []);

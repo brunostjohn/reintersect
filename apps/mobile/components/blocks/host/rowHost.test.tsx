@@ -1,8 +1,9 @@
 /// <reference types="jest" />
 
 import type { ReactNode } from "react";
+import type { HostedBlock, HostedMirror } from "./types";
 import { act, renderHook } from "@testing-library/react-native";
-import { BlockRowHostContext, holdsIntegrationBlock, useBlockRowHost } from "./rowHost";
+import { BlockRow, BlockRowHostContext, holdsIntegrationBlock, useBlockRowHost } from "./rowHost";
 import { RowLiveness, RowLivenessContext, useRowLiveness } from "./rowLiveness";
 
 const block = { type: "integrationBlock", attrs: { blockId: "block_1" } };
@@ -80,7 +81,22 @@ describe("useBlockRowHost", () => {
 
     expect(result.current.live).toBe(true);
     expect(result.current.wake).toBeUndefined();
-    expect(result.current.hosted).toBeUndefined();
+    expect(result.current.hosted).toEqual({ block: undefined, mirror: undefined });
+  });
+
+  it("finds the block or Connect mirror its row preloaded", () => {
+    const blocks = [{ id: "block_1" }] as unknown as ReadonlyArray<HostedBlock>;
+    const mirrors = [{ id: "mirror_1" }] as unknown as ReadonlyArray<HostedMirror>;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <BlockRow rowKey="reply_1" inset={50} blocks={blocks} mirrors={mirrors}>
+        {children}
+      </BlockRow>
+    );
+    const hostedFor = (blockId: string) =>
+      renderHook(() => useBlockRowHost(blockId, true), { wrapper }).result.current.hosted;
+
+    expect(hostedFor("block_1")).toEqual({ block: blocks[0], mirror: undefined });
+    expect(hostedFor("mirror_1")).toEqual({ block: undefined, mirror: mirrors[0] });
   });
 
   it("goes live once its row is visible and stays live after it scrolls away", () => {

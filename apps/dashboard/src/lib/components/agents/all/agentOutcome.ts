@@ -4,6 +4,7 @@ import { todosFromConversationRow } from "$lib/components/agents/model/conversat
 export type PullRequestState = "open" | "merged" | "closed";
 
 export type AgentOutcome =
+  | { readonly kind: "waiting" }
   | { readonly kind: "running"; readonly step: string | null }
   | { readonly kind: "failed"; readonly detail: string | null }
   | {
@@ -35,6 +36,7 @@ interface OutcomeFacts {
 
 interface OutcomeOptions {
   readonly conversation: OutcomeFacts;
+  readonly waiting: boolean;
   readonly generating: boolean;
 }
 
@@ -64,9 +66,15 @@ const latestPullRequest = (conversation: OutcomeFacts) =>
 const latestSummary = (conversation: OutcomeFacts) =>
   Array.head(conversation.summaries ?? []).pipe(Option.map(({ summary }) => summary));
 
-export const agentOutcome = ({ conversation, generating }: OutcomeOptions): AgentOutcome => {
+export const agentOutcome = ({
+  conversation,
+  waiting,
+  generating,
+}: OutcomeOptions): AgentOutcome => {
   const todos = todosFromConversationRow(conversation);
   const done = todos.filter((todo) => todo.status === "completed").length;
+
+  if (waiting) return { kind: "waiting" };
 
   if (generating) {
     const step = Array.findFirst(todos, (todo) => todo.status === "in_progress");

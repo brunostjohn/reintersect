@@ -172,6 +172,7 @@ describe("Agents sidebar", () => {
       id: "conversation-10",
       title: "Conversation 10",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents/conversation-10");
 
@@ -187,6 +188,7 @@ describe("Agents sidebar", () => {
       id: "conversation-10",
       title: "Conversation 10",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents/conversation-10");
 
@@ -212,6 +214,7 @@ describe("Agents sidebar", () => {
       id: "conversation-15",
       title: "Conversation 15",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents/conversation-15");
 
@@ -231,6 +234,7 @@ describe("Agents sidebar", () => {
       id: "conversation-15",
       title: "Conversation 15",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents", "conversation-15");
 
@@ -249,6 +253,7 @@ describe("Agents sidebar", () => {
       id: "conversation-15",
       title: "Conversation 15",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents/conversation-15");
 
@@ -257,7 +262,12 @@ describe("Agents sidebar", () => {
     expect(screen.getAllByTestId("agentButton")).toHaveLength(11);
 
     conversationsQuery.current = [
-      { id: "conversation-15", title: "Conversation 15", ongoingStreamId: null },
+      {
+        id: "conversation-15",
+        title: "Conversation 15",
+        ongoingStreamId: null,
+        toolApprovals: [],
+      },
       ...makeConversations(20).filter(({ id }) => id !== "conversation-15"),
     ];
     await tick();
@@ -275,6 +285,7 @@ describe("Agents sidebar", () => {
       id: "conversation-3",
       title: "Conversation 3",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents/conversation-3");
 
@@ -294,6 +305,7 @@ describe("Agents sidebar", () => {
       id: "conversation-15",
       title: "Conversation 15",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents/conversation-15");
 
@@ -312,6 +324,7 @@ describe("Agents sidebar", () => {
       id: "conversation-15",
       title: "Conversation 15",
       ongoingStreamId: null,
+      toolApprovals: [],
     };
     visitConversation("/agents/conversation-15");
 

@@ -20,7 +20,7 @@ import { useMyMemberId } from "@/lib/member";
 import { memberDisplayName } from "@/lib/people";
 
 export type FeedPost = NonNullable<
-  QueryResultType<typeof queries.events.circleFeed>[number]["post"]
+  QueryResultType<typeof queries.hostedBlocks.circleFeed>[number]["post"]
 >;
 
 export interface PostPreviewProps {
@@ -122,6 +122,8 @@ export const PostPreview = ({ post, currentActivityId }: PostPreviewProps) => {
             id={post.id}
             content={post.content as JSONContent}
             decision={post.currentDecision}
+            blocks={post.integrationBlocks}
+            mirrors={post.integrationBlockMirrors}
           />
         </View>
       </NativeContextMenu>

@@ -78,6 +78,17 @@ describe("getRunPhase", () => {
     expect(getRunPhase({ run: run(), summary: pendingQuestion, nowMs: NOW })).toBe("awaiting");
     expect(getRunPhase({ run: run(), summary: summary(), nowMs: NOW })).toBe("settled");
   });
+
+  it("is awaiting while the run waits on the member, even mid-stream", () => {
+    expect(
+      getRunPhase({
+        run: run({ ongoingStreamId: "stream-1" }),
+        summary: summary(),
+        nowMs: NOW,
+        waitsOnMember: true,
+      }),
+    ).toBe("awaiting");
+  });
 });
 
 describe("getLastAssistantMessage", () => {

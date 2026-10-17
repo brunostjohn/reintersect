@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { queries } from "@reintersect/zero";
+import { getHostedCircleFeedPageQuery, queries } from "@reintersect/zero";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useFeatureFlagResult } from "posthog-react-native";
 import { useState } from "react";
@@ -32,7 +32,7 @@ import { useNotificationRead } from "@/hooks/useNotificationRead";
 import { dev } from "@/lib/constants";
 import { posthog } from "@/lib/posthog";
 
-type FeedEvent = QueryResultType<typeof queries.events.circleFeed>[number];
+type FeedEvent = QueryResultType<typeof queries.hostedBlocks.circleFeed>[number];
 
 const SKELETON_ROWS = [0, 1, 2];
 const FEED_BOTTOM_CLEARANCE = 96;
@@ -110,9 +110,8 @@ const CircleFeedContent = ({ slug, onRetry }: CircleFeedContentProps) => {
         renderScrollComponent={ScrollComponent}
         onScroll={onScroll}
         getPageQuery={(limit, start, dir) =>
-          queries.events.circleFeed({
+          getHostedCircleFeedPageQuery({
             teamId: circle.id,
-            sort: "activity",
             dir,
             limit,
             start: start ? { id: start.id, sortPath: start.sortPath } : null,

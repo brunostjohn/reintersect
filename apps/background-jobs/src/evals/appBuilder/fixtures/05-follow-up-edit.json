@@ -10,7 +10,7 @@
   },
   "simulated": { "deploy": { "appId": "app_offsite_poll", "versionId": "ver_offsite_3" } },
   "steps": [
-    { "id": "scaffold", "kind": "command", "pattern": "create-reintersect" },
+    { "id": "scaffold", "kind": "command", "pattern": "create[- ]reintersect" },
     { "id": "read-source", "kind": "read", "pattern": "offsite-poll/src/.*\\.tsx?$" },
     {
       "id": "add-close",

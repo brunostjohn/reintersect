@@ -347,7 +347,7 @@ refreshed and cleared together, one Redis transaction per step. A DM turn types 
 | Model steps | 8 | `CIRCLE_AGENT_MAX_STEPS`, `bounds.ts` |
 | Outcome tools only | From step 5 (0-based) on, the loop offers only the outcome tools, so a turn that keeps searching must answer with what it has | `CIRCLE_AGENT_ANSWER_FROM_STEP`, `bounds.ts`, `prepareStep` in `loop.ts` |
 | Loop time | None: the loop ends on an outcome tool or the step cap | `runCircleAgentLoop`, `loop.ts` |
-| One tool call | 20 s for every read tool and every ledger-wrapped tool; outcome tools are not timed | `TOOL_TIMEOUT`, `ledgerTools.ts`, applied in `toolkit.ts` and `withActionLedger` |
+| One tool call | 20 s for every read tool and every ledger-wrapped tool; outcome tools are not timed. A connected app call past it continues in a run instead of failing (see [Slow connected apps](#slow-connected-apps)) | `TOOL_TIMEOUT`, `ledgerTools.ts`, applied in `toolkit.ts` and `withActionLedger` |
 | Loading connections | 4 s, then continue without them | `CONNECTIONS_LOAD_TIMEOUT`, `connections.ts` |
 | Memory prefetch | 3 s, then continue without it | `CIRCLE_AGENT_MEMORY_TIMEOUT`, `memoryPrefetch.ts` |
 | Check back lead | 10 minutes to 30 days | `CHECK_BACK_MIN_LEAD`, `CHECK_BACK_MAX_LEAD`, `checkBackTypes.ts` |
@@ -378,6 +378,7 @@ than the model.
 | Model error, nothing changed yet | Fixed failure reply (`failed`) | Nothing (`failed`) |
 | Budget runs out or no outcome chosen, nothing changed | Hands off to a run with the request as the brief (`handoff`) | Nothing (`quiet`) |
 | Budget runs out after a change | Reply built from the ledger, saying it ran out of time (`report`) | Same |
+| A connected app call runs past 20 s while a run is offered | Starts a run that picks up the call (`run`), see [Slow connected apps](#slow-connected-apps) | Same |
 | Model error after a change | Reply built from the ledger (`report`) | Same |
 | An outcome it may not choose (a decision with decisions off, quiet on a mention) | As if the budget ran out, reason `invalid_outcome` | Same |
 | Agent writes paused | Fixed paused reply (`failed`, `agents_paused`) | Nothing |
@@ -407,8 +408,9 @@ A connection tool slug counts as a read when it matches
 `/_(GET|LIST|SEARCH|FETCH|FIND|READ|RETRIEVE|QUERY)(_|$)/` (`actionClassification.ts`); anything
 else is a write. Reads get ledger rows too but never move the turn to `acting`.
 
-Every read tool the turn offers (the Reintersect read tools, the memory reads, `FindPeople` and the
-Composio search tool) is wrapped in `buildCircleAgentTools` with the same 20 second `TOOL_TIMEOUT`.
+Every read tool the turn offers (the Reintersect read tools, the memory reads, `FindPeople`,
+`SearchConnectorTools` and `GetConnectorToolSchemas`) is wrapped in `buildCircleAgentTools` with the
+same 20 second `TOOL_TIMEOUT`.
 A read that runs past it fails with the same `ToolExecutionFailedError` shape the ledger-wrapped
 tools use, telling the model to answer from what it has or try a narrower read.
 
@@ -435,6 +437,39 @@ instead, and nothing runs.
 (`ledgerTypes.ts`). The tool validates its input first, then asks the ledger to admit a `bookmark`
 or `checkBack` row (one of each per turn, `MAX_CIRCLE_WRITES`), writes, and finishes the row. A
 time or address that fails validation never takes the turn's one attempt.
+
+### Slow connected apps
+
+A connected app can take minutes: Granola's MCP is slow, and some MCP servers call agents of their
+own. The inline turn gives each call 20 seconds, so when `ExecuteConnectorTools` runs past
+`TOOL_TIMEOUT`, `runConnectionCall` (`ledgerTools.ts`) catches the timeout and hands the call to a run
+instead of failing it. The DM agent shares the toolkit and the outcome tools, so it does the same.
+
+1. The inline call is cut off as before. Its reads finish `failed` with `timeout`, and its writes
+   stay `started`, because they may or may not have gone through.
+2. The ledger calls `onSlowCall` with every item of the call (`slowConnectionItems`,
+   `slowCalls.ts`): the slug, the app, read or write, and the item as `ExecuteConnectorTools` input
+   (`tool_slug`, `arguments`, `auth`), cut at 4,000 characters. `handOffSlowCall` in
+   `makeOutcomeTools` takes it only while `StartRun` is offered and no outcome is recorded.
+   Otherwise, such as when the model already recorded an outcome in the same step, the model gets
+   the old message to say the result is unconfirmed.
+3. The model is told the request continues in a run. From then on the ledger refuses every
+   `ExecuteConnectorTools` call without running it, and every outcome but `StartRun` is refused with
+   feedback to call it, so nothing runs twice inline and no answer goes out without the app's
+   result.
+4. `StartRun` appends the calls to the model's brief (`continuedBrief`). A read says to run it
+   again. A write says it was sent and may already have gone through, so the run checks the app
+   first and runs it only if it isn't there, which is the executor's rule that writes run once and a
+   timed-out write reads as "may still have gone through". When the loop ends without `StartRun`
+   (the step cap or a model error), the turn still starts the run, with `SLOW_APP_ACKNOWLEDGEMENT`
+   (`copy.ts`) as its line and the request plus the calls as its brief.
+
+The run is the ordinary execute run (`startCircleRun`, or `startDmRun` in a DM) with the executor's
+15 minute item limit. The brief sits in the persisted plan, so a replayed turn starts the same run
+on the pre-allocated id. The reply's footer still names a write that may not have finished. Every
+other tool keeps its current bound: the read tools, `SearchConnectorTools`,
+`GetConnectorToolSchemas`, `Remember`, `Forget` and app block inserts still stop at 20 seconds, and
+the outcome tools and circle writes stay untimed.
 
 ## Privacy
 
@@ -566,7 +601,7 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 | Memory write | `Remember`, `Forget` | Memory flag on, not on a check back, not in a connected circle |
 | Calls | `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` (timed reads) | Always |
 | Calls | `ScheduleCall` (stages only) | Not on a check back |
-| Connections | Composio search and multi-execute, GitHub mutations blocked | Connections loaded, not on a check back |
+| Connections | `SearchConnectorTools`, `GetConnectorToolSchemas` and `ExecuteConnectorTools`, GitHub mutations blocked | Connections loaded, not on a check back |
 | Circle writes | `PinToCircle` | The asker is a circle owner or admin, not on a check back |
 | Circle writes | `ScheduleCheckBack` | Not on a check back |
 | Outcome | `Reply`, `React`, `StartChat` (in a thread that has not moved), `StartRun`, `StartDecision` (decisions flag on), `StayQuiet` (follow-ups) | Mentions and follow-ups |
@@ -576,7 +611,8 @@ Left out on purpose: `GetRecentActivity`, `SearchConversations`, `ReadConversati
 `PromoteMemory` reach member-private data; `RenderAssetPage` is too slow; and every coding, todo and
 task tool belongs in a run.
 
-The outcome tools (`circleAgent/outcomeTools.ts`) only record the model's choice: `Reply { message }`
+The outcome tools (declared in `circleAgent/outcomeToolkit.ts`, handled in `outcomeTools.ts`) only
+record the model's choice: `Reply { message }`
 (1 to 2000 characters), `React { emoji }`, `StartChat { message }`,
 `StartRun { acknowledgement, brief, agent? }` (up to 200 and 4000), and the argument-free
 `StartDecision` and `StayQuiet`. Nothing is posted or started until the loop ends.
@@ -636,10 +672,11 @@ unchanged.
 
 ## Prompt
 
-`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"7"`: `"5"` added reading the circle
+`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"8"`: `"5"` added reading the circle
 chat and the Apps log, `"6"` heads the prefetched memory "Background from memory everyone in
-this circle can read", since it can come from the workspace's public circles, and `"7"` explains
-the `↳` lines Reintersect surfaced under messages) builds the instructions from
+this circle can read", since it can come from the workspace's public circles, `"7"` explains
+the `↳` lines Reintersect surfaced under messages, and `"8"` says a connected app call past 20
+seconds continues in a run, so the model calls `StartRun` next) builds the instructions from
 `promptSections.ts` and the message from `promptMaterial.ts`.
 
 - **Instructions** take `{ mode, memberName, circleName, capabilities, connectionsAvailable,
@@ -656,7 +693,8 @@ the `↳` lines Reintersect surfaced under messages) builds the instructions fro
   and a section for each offered outcome and write: `React` (a follow-up that only thanks or praises
   it, pure thanks on a mention, never instead of an answer; teammate talk stays quiet), `StartChat` (when asked), run, decision (what a call agreed is not a Decision), memory,
   `PinToCircle` (only when offered) and `ScheduleCheckBack` (the reply must say when). The inline
-  versus run rule is unchanged. A check back turn is told to nudge with `Reply` if something is
+  versus run rule is unchanged; with connections offered, the run section adds that a slow
+  connected app call continues in a run (`SLOW_APP_RULE`). A check back turn is told to nudge with `Reply` if something is
   still open, mentioning whoever owes the answer, or call `StayQuiet`.
 - **The message** holds, in order: the current time in the member's time zone with the weekday
   (`localTime.ts`), the conversation brief, the thread with reactions, memory, "People in this
@@ -1014,6 +1052,12 @@ turn or action id (`circleAgent/turnAnalytics.ts`):
 - `circle_agent_action_taken`, one per ledger row: `turn_id`, `post_id`, `trigger`, `toolkit_slug`
   (`memory` for memory writes, `bookmarks` for pins, `check_back` for check backs), `effect`,
   `status`.
+
+A run started because a connected app was slow is an ordinary `run` outcome with
+`agent_execute_started`, and its handed-off items show as `circle_agent_action_taken` with
+`status: "failed"` for a read and `"unknown"` for a write. The handoff itself is on the
+`circleAgent.ledger.continueInRun` span (`circle_agent.slow_call_handed_off`,
+`circle_agent.slow_call_items`), because the member sees the same run either way.
 
 Check backs add `circle_agent_check_back_scheduled { lead_minutes }` (captured by the tool) and
 `circle_agent_check_back_fired { nudged }` (captured by the job). Pins reuse

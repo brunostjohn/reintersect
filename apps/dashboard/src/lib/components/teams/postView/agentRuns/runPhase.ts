@@ -8,9 +8,16 @@ interface RunPhaseOptions {
   readonly run: Pick<ExecuteRun, "ongoingStreamId" | "generationRequestedAt" | "hasError">;
   readonly summary: TranscriptSummary | undefined;
   readonly nowMs: number;
+  readonly waitsOnMember?: boolean;
 }
 
-export const getRunPhase = ({ run, summary, nowMs }: RunPhaseOptions): RunPhase => {
+export const getRunPhase = ({
+  run,
+  summary,
+  nowMs,
+  waitsOnMember = false,
+}: RunPhaseOptions): RunPhase => {
+  if (waitsOnMember) return "awaiting";
   if (run.ongoingStreamId !== null) return "running";
   if (isGenerationActive(run, nowMs)) return "queued";
   if (run.hasError) return "failed";

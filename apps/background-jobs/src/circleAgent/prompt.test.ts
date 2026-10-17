@@ -305,6 +305,21 @@ describe("circleAgentInstructions", () => {
     expectHouseRules(instructions);
   });
 
+  it("sends a slow connected app call to a run only when apps and runs are both offered", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+    const withoutApps = circleAgentInstructions({ ...ALL_ON, connectionsAvailable: false });
+    const withoutRuns = circleAgentInstructions({
+      ...ALL_ON,
+      outcomeToolNames: ["Reply", "React", "StartDecision"],
+    });
+
+    expect(instructions).toContain("When a tool result says the request continues in a run");
+    expect(instructions).toContain("do not call that app again yourself");
+    expect(withoutApps).not.toContain("continues in a run");
+    expect(withoutRuns).not.toContain("continues in a run");
+    expectHouseRules(instructions);
+  });
+
   it("names every material delimiter the message uses", () => {
     const instructions = circleAgentInstructions(ALL_ON);
 

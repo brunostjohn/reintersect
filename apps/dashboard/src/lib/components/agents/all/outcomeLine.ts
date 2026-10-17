@@ -10,6 +10,7 @@ const PULL_REQUEST_LINES = {
 
 export const outcomeLine = Match.type<AgentOutcome>().pipe(
   Match.discriminatorsExhaustive("kind")({
+    waiting: () => m.common_status_waiting_for_approval(),
     running: ({ step }) =>
       step === null ? m.agents_all_status_working() : m.agents_all_status_working_on({ step }),
     failed: ({ detail }) => detail ?? m.agents_status_last_reply_failed(),

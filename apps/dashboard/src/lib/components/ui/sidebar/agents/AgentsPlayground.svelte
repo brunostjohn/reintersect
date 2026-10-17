@@ -52,6 +52,7 @@
       archivedAt: null,
       sharedWithMembers: [],
       sharedWithCircles: [],
+      toolApprovals: [],
     })),
   );
   const queryDetails = $derived(QUERY_DETAILS[state]);

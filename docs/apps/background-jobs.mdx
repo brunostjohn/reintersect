@@ -964,7 +964,9 @@ outside the memory and decision job groups, so the default dev worker consumes i
 per-thread Redis lock, shows Reintersect in the typing row, runs a bounded tool loop on the asking
 member's own model (8 steps and 20 seconds per read or ledger-wrapped tool, with no time limit on
 the model, the loop, or the job), and ends with exactly one outcome: a reply, a reaction, a run, a decision, a move
-into a chat, a pointer to that chat, or nothing. A follow-up
+into a chat, a pointer to that chat, or nothing. A connected app call that runs past its 20 seconds
+continues in a run instead of failing (see
+[Circle agent: slow connected apps](/architecture/circle-agent#slow-connected-apps)). A follow-up
 is superseded only by a newer turn from the same member in the same thread; follow-ups from
 different members run in order under the thread lock.
 

@@ -31,6 +31,7 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 | runtime modules | `es-module-lexer` at `ES_MODULE_LEXER_VERSION`, installed with npm into `/opt/reintersect/runtime/node_modules`, root-owned and world-readable, asserting the installed version. It runs before the runtime scripts are copied, so editing a script does not reinstall it, and that `COPY` excludes every `node_modules`, so nothing from a developer checkout replaces the baked install |
 | harness | the Claude Code and Codex bootstraps, installed as `reintersect` from `sandbox/harness/` with their bootstrap markers, so a harness session never installs a CLI. See [Harness CLIs and memory hooks](#harness-clis-and-memory-hooks) |
 | agent plugin | the Reintersect agent plugin bundle at `/opt/reintersect/agent-plugin/reintersect-agent.mjs`, pinned by `AGENT_PLUGIN_VERSION` and checksum-verified against `AGENT_PLUGIN_SHA256` |
+| npm install scripts | writes `allow-scripts=<NPM_ALLOW_SCRIPTS>` (`esbuild,workerd`) to `/reintersect/.npmrc` and asserts `npm config get allow-scripts` returns it. See [App builder](#app-builder) |
 | apple fonts | copies SF Pro, SF Mono and Apple Color Emoji from the `apple-fonts` build stage into `/usr/share/fonts/apple/`, installs `fonts/local.conf`, runs `fc-cache`, and asserts SF Pro Text, SF Pro Display, SF Mono and Apple Color Emoji are installed. See [Apple fonts](#apple-fonts) |
 | manifest | writes `/etc/reintersect/image.json` |
 
@@ -193,6 +194,7 @@ repoints the account, and deletes the directory.
 | `/opt/reintersect/bin` | `yq`, the memory hook wrapper, and any other vendored binaries, first on `PATH` |
 | `/opt/reintersect/harness/bootstraps.json` | the bootstrap index the harness block installed from, read by `verify.sh` and the manifest block |
 | `/opt/reintersect/agent-plugin` | the agent plugin bundle and its `.sha256` file |
+| `/opt/reintersect/skills/reintersect-app-builder/SKILL.md` | the app builder skill, copied from `sandbox/skills/` |
 | `/opt/playwright` | Playwright package and browsers |
 | `/etc/claude-code/managed-settings.json` | Claude Code's managed policy settings, holding the memory hooks |
 | `/etc/codex/hooks.json` and `/etc/codex/config.toml` | Codex's system config layer, holding the memory hooks |
@@ -586,6 +588,50 @@ the build when the downloaded bundle does not match.
 Nothing is installed as a Claude Code or Codex plugin: no MCP server, no skills, no commands. Only
 the bundle's hook entry point runs.
 
+### App builder
+
+Reintersect's own agent, Claude Code and Codex build Reintersect apps for a member inside the
+sandbox ("build me a poll block"). The image carries the skill and one npm setting; nothing app
+specific is installed:
+
+- **Scaffolding** runs `npm create reintersect@latest <project> -- --yes --template hosted --pm npm
+  --no-git` in the sandbox, so every new project starts on the newest published scaffolder and SDK
+  without an image rebuild. Every scaffolded project depends on `@reintersect/sdk`, so the agent
+  runs the `reintersect` CLI its project pins with `npx reintersect`.
+- **The skill** at `/opt/reintersect/skills/reintersect-app-builder/SKILL.md`, copied from
+  `sandbox/skills/reintersect-app-builder/SKILL.md`. It teaches the loop: scope the request,
+  scaffold, read the project's own `AGENTS.md` and `.agents/skills/reintersect-app/SKILL.md` plus
+  `https://developers.reintersect.com/llms.txt` for API detail, test and typecheck,
+  `reintersect check --json`, `reintersect build`, `reintersect deploy --preview --json`,
+  `TryAppPreview`, `ShowAppPreview` (opening the playground link in the sandbox browser when the
+  agent has one), and `ProposeAppPublish`. The SDK rules themselves stay in the skill
+  create-reintersect writes into each project, and the scaffold's "In a Reintersect sandbox"
+  section says the same about `login`, `dev`, `--preview` and the sandbox browser, so the two
+  never drift. Nothing installs it as a native Claude Code or Codex skill:
+  `APP_BUILDER_INSTRUCTIONS` points at this path, and the worker appends them to new Claude Code
+  and Codex sessions and to Reintersect's own agent on coding turns whenever the builder is on.
+  See [Agent app builder](/architecture/app-agent-builder).
+- **Install scripts.** npm 11 warns about every dependency install script that no `allowScripts`
+  policy covers, and a later npm release blocks them. A scaffolded app needs two: `esbuild` and
+  `workerd` (Wrangler's runtime). The image appends `allow-scripts=esbuild,workerd`
+  (`NPM_ALLOW_SCRIPTS`) to the reintersect user's `/reintersect/.npmrc`. It has to be the user
+  file: that file sets `prefix`, which moves npm's global config to `<prefix>/etc/npmrc`, and an
+  `npm_config_allow_scripts` environment variable counts as a command-line flag, which npm rejects
+  in project installs. A project's own `allowScripts` field or `.npmrc` value replaces this list.
+
+The manifest records the skill's path under `appBuilder.skill`, and `verify.sh` checks it as
+`app-builder-skill` and the npm setting as `npm-allow-scripts`.
+
+The CLI in the sandbox never holds a real credential. When the builder is on, the worker sets
+`REINTERSECT_BASE_URL` to the backend origin and, at turn open, issues a `reibld_` app builder
+token (Redis, hashed, member and conversation bound, revoked when the turn's scope closes). A
+request transformation swaps the sandbox's `REINTERSECT_API_KEY` placeholder for that token, but
+only on requests to `<backend>/v0/apps…`. In a harness turn that is the existing placeholder,
+which still becomes the recall token on `/mcp`; Reintersect's own agent gets a placeholder of its
+own on every command. The developer API treats the token as an `agent` principal: it can sync and
+deploy previews of apps the member owns and set their preview environment values, and never
+production, other members' apps, or the dev app signing secret.
+
 ### Memory hooks
 
 `/opt/reintersect/bin/reintersect-memory-hook` (from `sandbox/runtime/reintersect-memory-hook`,
@@ -675,8 +721,8 @@ proves it.
 `ok <name>` or `FAIL <name>` per check, and exits non-zero on any failure. It covers identity and
 the absence of `/vercel`, every tool version the manifest records, the presence of the extra
 command-line tools, a Pillow TrueType render, the font aliases and render settings, the document libraries and a docx to PDF round trip, the login banner, the five baked-runtime checks
-above, the prebaked harness CLIs and their markers, the agent plugin bundle, the memory hook
-wrapper and its hook configs, one boot status line, the runtime lock, the Docker engine, an mDNS
+above, the prebaked harness CLIs and their markers, the agent plugin bundle, the app builder
+skill and npm's install script allowances, the memory hook wrapper and its hook configs, one boot status line, the runtime lock, the Docker engine, an mDNS
 publish and resolve, and a Unix socket round trip under the workspace state directory. The
 build-time assertions in the provisioning blocks own what they already prove, so verify does not
 repeat them.
@@ -687,7 +733,7 @@ attribute, which is the Docker case above, the check prints `warn runtime-immuta
 failing, so the local loop and CI stay green while the smoke step on a real sandbox proves the
 lock.
 
-Thirty-four of those checks belong to the account, the baked directories, and the toolchain this
+Thirty-six of those checks belong to the account, the baked directories, and the toolchain this
 image adds:
 
 | Check | What it proves |
@@ -723,6 +769,8 @@ image adds:
 | `harness-codex` | the prebaked `codex --version` matches the pin in the Codex bootstrap's `package.json` and `harness.codex` |
 | `harness-markers` | both bootstrap markers named in `/opt/reintersect/harness/bootstraps.json` exist, empty and owned by `reintersect` |
 | `agent-plugin` | the plugin bundle matches the baked `AGENT_PLUGIN_SHA256` |
+| `app-builder-skill` | the skill sits at the path the manifest records under `appBuilder.skill` and names itself `reintersect-app-builder` |
+| `npm-allow-scripts` | `npm config get allow-scripts` lists `esbuild` and `workerd` for the reintersect user |
 | `agent-memory-hook` | the wrapper is executable and exits 0 with no output when the recall variables are unset |
 | `agent-hook-configs` | both hook files parse and every hook command is the wrapper, and `/etc/codex/config.toml` parses |
 | `runtime-immutable` | `sudo rm -f` cannot delete a baked runtime script while the lock holds |
@@ -751,7 +799,7 @@ The local runs mount an anonymous volume at `/var/lib/docker` so the nested Dock
 overlay2; without it a Docker-in-Docker `docker run` fails to mount its snapshot.
 
 Editing a provisioning block invalidates that block and every block after it, so a change high in
-the order still rebuilds Playwright. Changing only `boot.sh`, `verify.sh`, `fonts/local.conf`, or a `scripts/` entry
+the order still rebuilds Playwright. Changing only `boot.sh`, `verify.sh`, `fonts/local.conf`, a `skills/` file, or a `scripts/` entry
 rebuilds just the final layers. A regenerated `sandbox/harness/` or an agent plugin bump rebuilds
 from the harness or agent plugin block onwards, all of which sit after Playwright.
 

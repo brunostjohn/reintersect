@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 
 import type { ReactNode } from "react";
-import type { BlockRowHost, HostedBlock } from "./types";
+import type { BlockRowHost, HostedBlock, HostedMirror } from "./types";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { IntegrationBlockView } from "./IntegrationBlockView";
@@ -302,7 +302,22 @@ describe("IntegrationBlockView", () => {
     const hosted = [{ id: "block_9" }, { id: "block_1" }] as unknown as ReadonlyArray<HostedBlock>;
     hostedIn(new RowLiveness(), { rowKey: "message_1", width: 314, blocks: hosted });
 
-    expect(mockHosted.current).toBe(hosted[1]);
+    expect(mockHosted.current).toEqual({ block: hosted[1], mirror: undefined });
+  });
+
+  it("reads the Connect mirror its row preloaded", () => {
+    const mirrors = [
+      { id: "mirror_9" },
+      { id: "mirror_1" },
+    ] as unknown as ReadonlyArray<HostedMirror>;
+
+    render(
+      <BlockRowHostContext value={{ rowKey: "reply_1", width: 314, mirrors }}>
+        <IntegrationBlockView attrs={{ ...ATTRS, blockId: "mirror_1" }} interactive />
+      </BlockRowHostContext>,
+    );
+
+    expect(mockHosted.current).toEqual({ block: undefined, mirror: mirrors[1] });
   });
 
   it("reserves a remembered height while a block it has shown reloads", () => {

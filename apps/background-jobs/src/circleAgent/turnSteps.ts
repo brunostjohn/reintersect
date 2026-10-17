@@ -94,6 +94,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     handoff: circleAgentChatOffer(mode, context),
     emoji: context.emoji,
     limitReached: Ref.get(limitReached),
+    request: context.source.text,
     requestAsks: context.source.text.includes("?"),
     requestNamesAgents: namedRunAgents(context.source.text),
   };
@@ -134,6 +135,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     timeZone: member.timeZone,
     inputModalities: route.model.inputModalities ?? [],
     onLimitReached: Ref.set(limitReached, true),
+    onSlowCall: outcome.handOffSlowCall,
   });
 
   return yield* runCircleAgentOutcomeLoop({

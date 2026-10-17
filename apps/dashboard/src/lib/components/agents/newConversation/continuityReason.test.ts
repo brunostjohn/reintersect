@@ -31,9 +31,19 @@ const openPullRequest = {
 } as const;
 
 const line = (overrides: Partial<ContinuityRow>) =>
-  continuityReason({ row: row(overrides), now: NOW });
+  continuityReason({ row: row(overrides), waiting: false, now: NOW });
 
 describe("continuityReason", () => {
+  it("says a conversation waits for approval ahead of working", () => {
+    expect(
+      continuityReason({
+        row: row({ reason: "running", isRunning: true, pullRequest: openPullRequest }),
+        waiting: true,
+        now: NOW,
+      }),
+    ).toEqual({ label: "Waiting for approval", mono: "acme/api #42", shimmer: false });
+  });
+
   it("shimmers a running conversation", () => {
     expect(line({ reason: "running", isRunning: true })).toEqual({
       label: "Working now",

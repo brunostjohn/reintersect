@@ -112,6 +112,11 @@ and the last is final. The envelope keeps the stored shape
 - **Limits.** At most 25 items, five at a time, each with a 15 minute timeout
   (`EXECUTE_ITEM_TIMEOUT`). Stopping the turn ends the wait sooner. A write that times out reads as
   "may still have gone through", never as failed.
+- **Inline circle and DM agents.** These answer inside a chat, so their ledger cuts a call off after
+  20 seconds (`TOOL_TIMEOUT`). A call that runs past it continues in a run: the turn starts the
+  ordinary execute run with the call's items in its brief, a read to run again and a write marked as
+  sent and maybe done, so the run checks the app before it repeats it and gets the full 15 minutes.
+  See [Circle agent: slow connected apps](/architecture/circle-agent#slow-connected-apps).
 - **Composio items** run through `executeComposioItem` with the catalog's pinned version and an
   explicit connected account, routed to the member or the workspace per item. Read-only items retry
   twice with jittered backoff; writes run once. A 401 or 403 writes the health record. Each item
@@ -231,9 +236,19 @@ and the connect suggestions; a suggestion connects through the catalog when its 
 `toolkitName` and fall back to the catalog and connector lookups only for old parts.
 
 On web, collapsed chains show waiting approval and input cards (`PendingExecuteRequests.svelte`).
-On mobile, the post's agent runs and the agent block card read as waiting on the member when the
-conversation has a pending approval row or an execute item is waiting for approval, input or a
-connection the member does not have yet (`lib/agents/runWaiting.ts`).
+On both clients, an agent run reads as waiting on the member when the conversation has a pending
+approval row that has not expired, or an execute item is waiting for approval, input or a
+connection the member does not have yet. Mobile applies it to the post's agent runs and the agent
+block card (`lib/agents/runWaiting.ts`). The dashboard applies the same rule
+(`teams/postView/agentRuns/runWaiting.ts`) to every run card: the post's agent runs, the agent block
+in posts, replies, DMs and circle chat, and the hover preview on a conversation's agent activity
+row. The card names the reason with the chain's waiting copy and drops its live motion while it
+waits. The approval rows ride on the run queries (`toolApprovals`, filtered to `Pending`), and the
+items come from the message the card already reads, the live stream while it is attached. The
+sidebar, the agents list and the new conversation page's continuity rows carry the approval rows
+only, so they mark a conversation waiting on an approval but not on execute input or a connection,
+which exist only in the turn's stream. See
+[the dashboard's run cards](/apps/dashboard) for the details.
 
 ## Connecting an MCP server from the mobile app
 

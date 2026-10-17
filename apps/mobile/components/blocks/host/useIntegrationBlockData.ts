@@ -1,4 +1,4 @@
-import type { HostedBlock } from "./types";
+import type { HostedRow } from "./types";
 import { useQuery } from "@reintersect/database/zero/react";
 import { isIntegrationBlockMirrorId } from "@reintersect/tiptap/isomorphic";
 import { queries } from "@reintersect/zero";
@@ -14,26 +14,33 @@ import {
   voterOf,
 } from "./rows";
 
-export const useIntegrationBlockData = (blockId: string, hosted?: HostedBlock) => {
-  const fetched = hosted === undefined;
-  const mirror = fetched && isIntegrationBlockMirrorId(blockId);
+const NOT_HOSTED: HostedRow = { block: undefined, mirror: undefined };
+
+export const useIntegrationBlockData = (blockId: string, hosted: HostedRow = NOT_HOSTED) => {
+  const mirror = isIntegrationBlockMirrorId(blockId);
+  const fetched = (mirror ? hosted.mirror : hosted.block) === undefined;
+  const fetchOrigin = fetched && !mirror;
   const memberId = useMyMemberId();
   const { me, isAdminOrOwner } = useMe();
   const [fetchedOrigin, originDetails] = useQuery(
-    fetched && !mirror && queries.integrationBlocks.byId({ blockId }),
+    fetchOrigin && queries.integrationBlocks.byId({ blockId }),
   );
-  const [mirrored, mirrorDetails] = useQuery(
-    mirror && queries.integrationBlockMirrors.byId({ mirrorId: blockId }),
+  const [fetchedMirror, mirrorDetails] = useQuery(
+    fetched && mirror && queries.integrationBlockMirrors.byId({ mirrorId: blockId }),
   );
   const [circles] = useQuery(queries.circles.myCircles());
-  const [fetchedValues] = useQuery(fetched && queries.integrationBlocks.viewerValues({ blockId }));
-  const [fetchedTallies, tallyDetails] = useQuery(
-    fetched && queries.integrationBlocks.tallies({ blockId }),
+  const [fetchedValues] = useQuery(
+    fetchOrigin && queries.integrationBlocks.viewerValues({ blockId }),
   );
-  const origin = hosted ?? fetchedOrigin;
-  const values = hosted?.viewerValues ?? fetchedValues;
-  const tallyRows = hosted?.tallies ?? fetchedTallies;
-  const talliesKnown = !fetched || tallyDetails.type !== "unknown" || (tallyRows?.length ?? 0) > 0;
+  const [fetchedTallies, tallyDetails] = useQuery(
+    fetchOrigin && queries.integrationBlocks.tallies({ blockId }),
+  );
+  const origin = hosted.block ?? fetchedOrigin;
+  const mirrored = hosted.mirror ?? fetchedMirror;
+  const values = hosted.block?.viewerValues ?? fetchedValues;
+  const tallyRows = hosted.block?.tallies ?? fetchedTallies;
+  const talliesKnown =
+    !fetchOrigin || tallyDetails.type !== "unknown" || (tallyRows?.length ?? 0) > 0;
   const voterIds = useMemo(() => voterIdsOf(tallyRows ?? []), [tallyRows]);
   const [members] = useQuery(
     voterIds.length > 0 && queries.people.typersMembers({ typers: voterIds }),
@@ -49,7 +56,7 @@ export const useIntegrationBlockData = (blockId: string, hosted?: HostedBlock) =
   const viewer = useMemo(() => (me ? voterOf(me) : undefined), [me]);
   const viewerValues = useMemo(() => viewerValuesOf(values ?? []), [values]);
   const tallies = useMemo(
-    () => (talliesKnown && tallyRows ? talliesOf(tallyRows, members ?? []) : undefined),
+    () => (talliesKnown ? talliesOf(tallyRows ?? [], members ?? []) : undefined),
     [talliesKnown, tallyRows, members],
   );
 

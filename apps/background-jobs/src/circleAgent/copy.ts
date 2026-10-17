@@ -36,6 +36,9 @@ export const RUN_ACKNOWLEDGEMENT_FALLBACK = "Starting a run for this.";
 export const HANDOFF_ACKNOWLEDGEMENT =
   "This needs more than a quick answer, so I've started a run.";
 
+export const SLOW_APP_ACKNOWLEDGEMENT =
+  "The app is taking a while to answer, so I'm finishing this in a run.";
+
 export const OUT_OF_TIME_LINE = "Ran out of time before finishing. Here's what happened.";
 
 export const CHAT_HANDOFF_LINE = "This is getting long, so let's keep going here.";

@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 import { CircleConnectionProvider } from "@/components/connect/CircleConnectionProvider";
 
 export type Post = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
+export type ThreadBlocks = QueryResultType<typeof queries.hostedBlocks.thread>;
 export type Reply = NonNullable<
   QueryResultType<typeof queries.events.conversationEvents>[number]["reply"]
 >;
@@ -26,6 +27,7 @@ export interface QuoteDraft {
 
 export interface PostContextValue {
   post: Post;
+  threadBlocks: ThreadBlocks;
   threadTarget: ThreadTarget | null;
   setThreadTarget: (target: ThreadTarget | null) => void;
   quoteDraft: QuoteDraft | null;
@@ -54,11 +56,12 @@ export const useThreadTargetState = (): ThreadTargetState => {
 
 export interface PostProviderProps {
   post: Post | undefined;
+  threadBlocks: ThreadBlocks;
   thread: ThreadTargetState;
   children: ReactNode;
 }
 
-export const PostProvider = ({ post, thread, children }: PostProviderProps) => {
+export const PostProvider = ({ post, threadBlocks, thread, children }: PostProviderProps) => {
   const snapshots = useRef(new Map<string, number | null>());
   const { threadTarget, setThreadTarget } = thread;
   const [quoteDraft, setQuoteDraft] = useState<QuoteDraft | null>(null);
@@ -76,6 +79,7 @@ export const PostProvider = ({ post, thread, children }: PostProviderProps) => {
     quoteDraft,
     setQuoteDraft,
     setThreadTarget,
+    threadBlocks,
     threadTarget,
   };
 

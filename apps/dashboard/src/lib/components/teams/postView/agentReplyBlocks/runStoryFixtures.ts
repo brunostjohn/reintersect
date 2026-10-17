@@ -1,9 +1,12 @@
 // i18n-ignore-file: story fixture content standing in for agent-authored run data
 import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import type { ConversationType } from "@reintersect/database/browser";
+import type { RunWaitingStoryState } from "./runWaitingStoryFixtures";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
+import { runWaitingStoryFields } from "./runWaitingStoryFixtures";
 
 export type RunStoryState =
+  | RunWaitingStoryState
   | "loading"
   | "error"
   | "unavailable"
@@ -115,6 +118,7 @@ const row = (now: number, overrides: Record<string, unknown>) => ({
   ongoingStreamId: null,
   generationRequestedAt: null,
   hasError: false,
+  toolApprovals: [],
   assistantMessages: [message({ summary: outcome(RUN_STORY_OUTCOME), now })],
   ...overrides,
 });
@@ -155,6 +159,11 @@ const runRow = (state: RunStoryState, now: number) => {
           }),
         ],
       });
+    case "waitingApproval":
+    case "waitingInput":
+    case "waitingConnection":
+    case "notWaiting":
+      return row(now, runWaitingStoryFields(state, now));
     case "settled":
       return row(now, {});
     case "failed":

@@ -1,4 +1,5 @@
 import type {
+  IntegrationBlockMirrorResult,
   IntegrationBlockResult,
   IntegrationBlockTalliesResult,
   IntegrationBlockViewerValuesResult,
@@ -15,8 +16,16 @@ export interface HostedBlock extends OriginBlockSource {
   readonly tallies: TallyRows;
 }
 
+export type HostedMirror = NonNullable<IntegrationBlockMirrorResult>;
+
+export interface HostedRow {
+  readonly block: HostedBlock | undefined;
+  readonly mirror: HostedMirror | undefined;
+}
+
 export interface BlockRowHost {
   readonly rowKey?: string;
   readonly width: number;
   readonly blocks?: ReadonlyArray<HostedBlock>;
+  readonly mirrors?: ReadonlyArray<HostedMirror>;
 }

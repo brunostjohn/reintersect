@@ -550,6 +550,7 @@ const OUTCOME_OPTIONS = {
   handoff: "none",
   emoji: { cap: 0, usable: [] },
   limitReached: Effect.succeed(false),
+  request: "When does the rollout ship?",
   requestAsks: false,
   requestNamesAgents: [],
 } as const;

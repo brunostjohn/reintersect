@@ -1,6 +1,6 @@
 import type { TTL } from "@reintersect/database/zero";
 import { useQuery, useZero } from "@reintersect/database/zero/react";
-import { queries } from "@reintersect/zero";
+import { getHostedCircleFeedPageQuery, queries } from "@reintersect/zero";
 import { Array } from "effect";
 import { Image } from "expo-image";
 import { useEffect } from "react";
@@ -74,11 +74,11 @@ const useZeroPreloads = () => {
           z.preload(queries.circles.thisCircle({ circleSlug: slug }), { ttl: PRELOAD_TTL }),
           z.preload(queries.circles.meMember({ teamSlug: slug }), { ttl: PRELOAD_TTL }),
           z.preload(
-            queries.events.circleFeed({
+            getHostedCircleFeedPageQuery({
               teamId,
-              sort: "activity",
               dir: "backward",
               limit: ZERO_LIST_PAGE_SIZE,
+              start: null,
             }),
             { ttl: PRELOAD_TTL },
           ),
