@@ -23,10 +23,8 @@ export const pollQueries = {
     ({ args: { postId, commentId }, ctx }) =>
       withPollDetails(
         builder.poll
-          .whereExists(
-            "post",
-            (post) => inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
-            { scalar: true },
+          .whereExists("post", (post) =>
+            inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
           )
           .where("postId", "=", postId)
           .where("commentId", commentId === undefined ? "IS" : "=", commentId ?? null),

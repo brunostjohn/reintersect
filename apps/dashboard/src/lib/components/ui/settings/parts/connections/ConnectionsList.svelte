@@ -123,9 +123,6 @@
       if (outcome.kind === "connected") {
         void queryClient.invalidateQueries({ queryKey: listKey });
         reconnectError = null;
-        toast.success(
-          m.settings_agents_connectors_reconnected_toast({ toolkit: target.toolkitName }),
-        );
 
         return;
       }

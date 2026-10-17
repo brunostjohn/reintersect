@@ -2,6 +2,12 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { createId } from "@paralleldrive/cuid2";
 import { expect } from "@playwright/test";
 import { PrismaService } from "@reintersect/database";
+import {
+  teamHead,
+  teamHeadSelect,
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+} from "@reintersect/database/turnState";
 import { Array, Duration, Effect } from "effect";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
@@ -199,6 +205,9 @@ export const seedPeekCircles = async ({
             createdAt: seed.createdAt,
           })),
         });
+        yield* db.teamHead.createMany({
+          data: Array.map(seeds, ({ id, createdAt }) => ({ id, createdAt })),
+        });
         yield* db.teamMember.createMany({
           data: Array.flatMap(seeds, (seed) => [
             {
@@ -248,17 +257,18 @@ export const getCircleMembershipState = async ({
     const membership = yield* db.teamMember.findUniqueOrThrow({
       where: { teamId_memberId: { teamId: circle.id, memberId } },
       select: {
-        chatReadEntryId: true,
+        ...teamMemberReadStateSelect,
         joinedAt: true,
         pinPosition: true,
-        team: { select: { latestStreamEntryId: true } },
+        team: { select: teamHeadSelect },
       },
     });
+    const { chatReadEntryId } = teamMemberReadState(membership);
 
     return {
       chatCaughtUp:
-        membership.chatReadEntryId !== null &&
-        membership.chatReadEntryId === membership.team.latestStreamEntryId,
+        chatReadEntryId !== null &&
+        chatReadEntryId === teamHead(membership.team).latestStreamEntryId,
       joined: membership.joinedAt !== null,
       pinned: membership.pinPosition !== null,
     };

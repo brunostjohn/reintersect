@@ -29,12 +29,12 @@ const storyTeam = (groupId: string, name: string): StoryTeam => ({
   visibility: "public",
   joinPolicy: "open",
   external: false,
-  postCount: 0,
-  eventCount: 0,
+  legacyPostCount: 0,
+  legacyEventCount: 0,
   orgId: "organization-story",
-  latestActivityId: null,
+  legacyLatestActivityId: null,
   kind: "chat",
-  latestStreamEntryId: null,
+  legacyLatestStreamEntryId: null,
 });
 
 export const storyLatestRow = (overrides: Partial<ChatImportRow> = {}): ChatImportLatestRow => {

@@ -1,8 +1,7 @@
-import { m } from "@reintersect/copy/messages";
 import { toast } from "svelte-sonner";
 import { afterNavigate, replaceState } from "$app/navigation";
 import { page } from "$app/state";
-import { callbackFailureMessage, connectionLabelForSlug } from "./connectionCallback";
+import { callbackFailureMessage } from "./connectionCallback";
 
 export interface ConnectionCallbackHooks {
   readonly onConnected?: (slug: string) => void;
@@ -23,10 +22,7 @@ export const useConnectionCallbackToasts = ({
 
     if (connected === null && reason === null) return;
 
-    if (connected !== null) {
-      toast.success(m.connections_callback_connected({ app: connectionLabelForSlug(connected) }));
-      onConnected?.(connected);
-    }
+    if (connected !== null) onConnected?.(connected);
 
     if (reason !== null) {
       const message = callbackFailureMessage(reason, provider);

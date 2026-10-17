@@ -6,6 +6,7 @@ import type {
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { bumpLatestStreamEntryId } from "@reintersect/database/circleChat/prisma";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { Clock, Effect, Option } from "effect";
 import { CircleTimelineTeamNotFoundError } from "#circleTimeline/errors";
 import { mintEventId } from "#circleTimeline/eventId";
@@ -26,20 +27,18 @@ export const makeAppendChatMessage = <E, R>(db: PrismaService, appendReply: Appe
   }: AppendChatMessageOptions) {
     yield* Effect.annotateCurrentSpan({ "circle.id": teamId });
 
-    const team = yield* db.team
-      .findUnique({ where: { id: teamId }, select: { latestStreamEntryId: true } })
-      .pipe(
-        Effect.andThen(Option.fromNullable),
-        Effect.catchTag(
-          "NoSuchElementException",
-          () => new CircleTimelineTeamNotFoundError({ teamId }),
-        ),
-      );
+    const team = yield* db.team.findUnique({ where: { id: teamId }, select: teamHeadSelect }).pipe(
+      Effect.andThen(Option.fromNullable),
+      Effect.catchTag(
+        "NoSuchElementException",
+        () => new CircleTimelineTeamNotFoundError({ teamId }),
+      ),
+    );
     const nowMs = yield* Clock.currentTimeMillis;
     const entry = yield* mintEventId({
       createdAt: requestedAt,
       eventId: Option.some(requestedEventId),
-      floor: [team.latestStreamEntryId],
+      floor: [teamHead(team).latestStreamEntryId],
       nowMs,
     });
 

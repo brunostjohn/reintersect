@@ -1,0 +1,78 @@
+diff --git a/react-native.d.ts b/react-native.d.ts
+index 32a4fd883c5090a156ebe6cf39c5830d790f3b67..5f0dc237b30cf902835492b358fb14e248d97c1b 100644
+--- a/react-native.d.ts
++++ b/react-native.d.ts
+@@ -201,6 +201,7 @@ interface LegendListSpecificProps<ItemT, TItemType extends string | undefined> {
+      * In case items always have a fixed size, you can provide a function to return it.
+      */
+     getFixedItemSize?: (item: ItemT, index: number, type: TItemType) => number | undefined;
++    getEstimatedItemSize?: (item: ItemT, index: number, type: TItemType) => number | undefined;
+     /**
+      * Returns a stable item type used for pooling and size estimation.
+      */
+diff --git a/react-native.js b/react-native.js
+index 0b730ecae1086eae294f5fad7938502557f9569e..d9d4117bed947686eab32098d36549b928636b24 100644
+--- a/react-native.js
++++ b/react-native.js
+@@ -1291,7 +1291,11 @@ function getItemSize(ctx, key, index, data, useAverageSize, preferCachedSize, no
+     return size;
+   }
+   const itemType = (_b = resolved == null ? void 0 : resolved.itemType) != null ? _b : getItemType ? (_a3 = getItemType(data, index)) != null ? _a3 : "" : "";
+-  if (useAverageSize && !scrollingTo) {
++  const estimatedSize = state.props.getEstimatedItemSize ? state.props.getEstimatedItemSize(data, index, itemType) : void 0;
++  if (estimatedSize !== void 0) {
++    size = roundSize(estimatedSize) + ctx.scrollAxisGap;
++  }
++  if (size === void 0 && useAverageSize && !scrollingTo) {
+     const averageSizeForType = (_c = averageSizes[itemType]) == null ? void 0 : _c.avg;
+     if (averageSizeForType !== void 0) {
+       size = roundSize(averageSizeForType);
+@@ -7492,6 +7496,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     estimatedListSize,
+     extraData,
+     getFixedItemSize,
++    getEstimatedItemSize,
+     getItemType,
+     horizontal,
+     rtl,
+@@ -7776,6 +7781,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     drawDistance,
+     estimatedItemSize,
+     getFixedItemSize: useWrapIfItem(getFixedItemSize),
++    getEstimatedItemSize: useWrapIfItem(getEstimatedItemSize),
+     getItemType: useWrapIfItem(getItemType),
+     hasExternalScroll,
+     hideItemsUntilMeasured: experimental_hideItemsUntilMeasured,
+diff --git a/react-native.mjs b/react-native.mjs
+index a3d8d9a3939b11d410dbc04d5bc54df820a90534..875c2fb206f65e0ab39b6495696f1ff1df874a55 100644
+--- a/react-native.mjs
++++ b/react-native.mjs
+@@ -1270,7 +1270,11 @@ function getItemSize(ctx, key, index, data, useAverageSize, preferCachedSize, no
+     return size;
+   }
+   const itemType = (_b = resolved == null ? void 0 : resolved.itemType) != null ? _b : getItemType ? (_a3 = getItemType(data, index)) != null ? _a3 : "" : "";
+-  if (useAverageSize && !scrollingTo) {
++  const estimatedSize = state.props.getEstimatedItemSize ? state.props.getEstimatedItemSize(data, index, itemType) : void 0;
++  if (estimatedSize !== void 0) {
++    size = roundSize(estimatedSize) + ctx.scrollAxisGap;
++  }
++  if (size === void 0 && useAverageSize && !scrollingTo) {
+     const averageSizeForType = (_c = averageSizes[itemType]) == null ? void 0 : _c.avg;
+     if (averageSizeForType !== void 0) {
+       size = roundSize(averageSizeForType);
+@@ -7471,6 +7475,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     estimatedListSize,
+     extraData,
+     getFixedItemSize,
++    getEstimatedItemSize,
+     getItemType,
+     horizontal,
+     rtl,
+@@ -7755,6 +7760,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+     drawDistance,
+     estimatedItemSize,
+     getFixedItemSize: useWrapIfItem(getFixedItemSize),
++    getEstimatedItemSize: useWrapIfItem(getEstimatedItemSize),
+     getItemType: useWrapIfItem(getItemType),
+     hasExternalScroll,
+     hideItemsUntilMeasured: experimental_hideItemsUntilMeasured,

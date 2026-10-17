@@ -38,7 +38,6 @@ export interface DecisionResolveSheetProps {
   open: boolean;
   mode: DecisionSheetMode;
   note: string;
-  pending: boolean;
   onChangeNote: (note: string) => void;
   onClose: () => void;
   onConfirm: () => void;
@@ -48,7 +47,6 @@ export const DecisionResolveSheet = ({
   open,
   mode,
   note,
-  pending,
   onChangeNote,
   onClose,
   onConfirm,
@@ -59,13 +57,11 @@ export const DecisionResolveSheet = ({
     <NativeSheet
       visible={open}
       title={copy.title()}
-      dismissible={!pending}
       onClose={onClose}
-      cancel={{ label: m.common_actions_cancel(), onPress: onClose, disabled: pending }}
+      cancel={{ label: m.common_actions_cancel(), onPress: onClose }}
       confirm={{
         label: copy.confirm(),
         onPress: onConfirm,
-        disabled: pending,
         testID: "decisionConfirmButton",
       }}
     >
@@ -84,7 +80,6 @@ export const DecisionResolveSheet = ({
             multiline
             value={note}
             onChangeText={onChangeNote}
-            editable={!pending}
             placeholder={m.circles_update_decision_note_placeholder()}
             accessibilityLabel={m.circles_update_decision_note_placeholder()}
           />

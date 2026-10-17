@@ -5,6 +5,7 @@ import type { CreateAgentOptions } from "#ai/index";
 import type { AgentTurnMemoryRecord } from "#ai/tools/conversationContext";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
+import { updateConversationState } from "@reintersect/database/turnState";
 import {
   ConversationTypeSchema,
   Cuid2Schema,
@@ -164,14 +165,23 @@ const releaseGenerationRow = Effect.fn("jobs.runGeneration.releaseRow")(function
 }: ReleaseGenerationRowOptions) {
   const db = yield* PrismaService;
 
+  const released = yield* updateConversationState({
+    conversationId: chatId,
+    where: { ongoingStreamId: streamId },
+    data: {
+      ongoingStreamId: null,
+      generationRequestedAt: null,
+      queuePausedAt: cancelled || failed ? new Date(at) : null,
+      ...(failed && { hasError: true }),
+    },
+  }).pipe(Effect.timeout(LIFECYCLE_RELEASE_TIMEOUT));
+
   yield* db.memberAgentConversation
-    .updateMany({
-      where: { id: chatId, ongoingStreamId: streamId },
+    .update({
+      select: { id: true },
+      where: { id: chatId },
       data: {
-        ongoingStreamId: null,
-        generationRequestedAt: null,
-        queuePausedAt: cancelled || failed ? new Date(at) : null,
-        ...(failed && { hasError: true }),
+        ...((cancelled || failed) && { lastMessageAt: new Date(at) }),
         ...(!cancelled &&
           respondedById !== undefined && {
             lastRespondedAt: new Date(at),
@@ -179,7 +189,10 @@ const releaseGenerationRow = Effect.fn("jobs.runGeneration.releaseRow")(function
           }),
       },
     })
-    .pipe(Effect.timeout(LIFECYCLE_RELEASE_TIMEOUT));
+    .pipe(
+      Effect.timeout(LIFECYCLE_RELEASE_TIMEOUT),
+      Effect.when(() => released === 1 && (cancelled || failed || respondedById !== undefined)),
+    );
 });
 
 export const RunGeneration = createJob({
@@ -306,22 +319,20 @@ export const RunGeneration = createJob({
     yield* mutex.adopt.pipe(
       Effect.catchTag("MutexLockNotOwnedError", () => mutex.awaitLock),
       Effect.tapError(() =>
-        db.memberAgentConversation
-          .updateMany({
-            where: {
-              id: chatId,
-              OR: [
-                { ongoingStreamId: streamId },
-                { ongoingStreamId: null, generationRequestedAt: { not: null } },
-              ],
-            },
-            data: { ongoingStreamId: null, generationRequestedAt: null, hasError: true },
-          })
-          .pipe(
-            Effect.catchAllCause((cause) =>
-              Effect.logError("Failed to clear the generation state after losing the lock", cause),
-            ),
+        updateConversationState({
+          conversationId: chatId,
+          where: {
+            OR: [
+              { ongoingStreamId: streamId },
+              { ongoingStreamId: null, generationRequestedAt: { not: null } },
+            ],
+          },
+          data: { ongoingStreamId: null, generationRequestedAt: null, hasError: true },
+        }).pipe(
+          Effect.catchAllCause((cause) =>
+            Effect.logError("Failed to clear the generation state after losing the lock", cause),
           ),
+        ),
       ),
     );
 
@@ -351,18 +362,16 @@ export const RunGeneration = createJob({
       .findUnique({ where: { id: chatId }, select: { id: true } })
       .pipe(Effect.map(Option.fromNullable));
     const claimed = yield* Option.match(existingChat, {
-      onNone: () => Effect.succeed({ count: 1 }),
+      onNone: () => Effect.succeed(1),
       onSome: () =>
-        db.memberAgentConversation.updateMany({
-          where: {
-            id: chatId,
-            OR: [{ ongoingStreamId: streamId }, { generationRequestedAt: { not: null } }],
-          },
-          data: { ongoingStreamId: streamId, generationRequestedAt: null },
+        updateConversationState({
+          conversationId: chatId,
+          where: { OR: [{ ongoingStreamId: streamId }, { generationRequestedAt: { not: null } }] },
+          data: { ongoingStreamId: streamId, generationRequestedAt: null, hasError: false },
         }),
     });
 
-    if (claimed.count === 0) {
+    if (claimed === 0) {
       yield* Effect.annotateCurrentSpan({ "chat.generation_withdrawn": true });
       yield* Effect.logInfo("Skipped a generation whose request was withdrawn", {
         chatId,
@@ -407,12 +416,11 @@ export const RunGeneration = createJob({
 
         const pausedAt = new Date(yield* Clock.currentTimeMillis);
 
-        yield* db.memberAgentConversation
-          .updateMany({
-            where: { id: chatId, ongoingStreamId: null },
-            data: { generationRequestedAt: null, hasError: true, queuePausedAt: pausedAt },
-          })
-          .pipe(Effect.timeout(LIFECYCLE_RELEASE_TIMEOUT));
+        yield* updateConversationState({
+          conversationId: chatId,
+          where: { ongoingStreamId: null },
+          data: { generationRequestedAt: null, hasError: true, queuePausedAt: pausedAt },
+        }).pipe(Effect.timeout(LIFECYCLE_RELEASE_TIMEOUT));
       }).pipe(
         Effect.catchAllCause((cause) =>
           Effect.logError("Failed to clear the pending generation marker", cause),
@@ -551,6 +559,7 @@ export const RunGeneration = createJob({
       organizationId: userData.orgId,
       userId: userData.userId,
       clientToolResult,
+      claimStream: Option.isNone(existingChat),
     }).pipe(
       Effect.tapErrorTag("AiGenerationError", (error) =>
         Effect.gen(function* () {

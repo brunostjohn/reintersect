@@ -49,31 +49,22 @@ const rosterMembers = (ctx: SessionCtx, { teamId, peerId, search }: RosterFilter
     .where("state", "=", "present")
     .where("isBot", "=", false)
     .where("forgottenAt", "IS", null)
-    .whereExists(
-      "peer",
-      (peer) =>
-        peer
-          .where("id", "=", peerId)
-          .where(({ or, cmp }) =>
-            or(
-              cmp("status", "IN", CONNECT_RECEIVING_PEER_STATUSES),
-              cmp("rosterFrozenAt", "IS NOT", null),
-            ),
-          )
-          .whereExists(
-            "connection",
-            (connection) =>
-              connection.whereExists(
-                "peers",
-                (own) =>
-                  peerForTeam(teamId)(own)
-                    .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
-                    .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-                { scalar: true },
-              ),
-            { scalar: true },
+    .whereExists("peer", (peer) =>
+      peer
+        .where("id", "=", peerId)
+        .where(({ or, cmp }) =>
+          or(
+            cmp("status", "IN", CONNECT_RECEIVING_PEER_STATUSES),
+            cmp("rosterFrozenAt", "IS NOT", null),
           ),
-      { scalar: true },
+        )
+        .whereExists("connection", (connection) =>
+          connection.whereExists("peers", (own) =>
+            peerForTeam(teamId)(own)
+              .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+              .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+          ),
+        ),
     );
 
   return search === undefined

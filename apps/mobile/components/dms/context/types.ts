@@ -1,0 +1,85 @@
+import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIdentity";
+import type { PromiseMachineChange, PromiseState } from "@/components/chat/model/promises";
+import type { ChatAuthor } from "@/components/chat/model/types";
+
+export type DmContextStatus = "loading" | "error" | "ready";
+
+export type DmWaitingSide = "viewer" | "partner" | "both";
+
+export interface ContextCircleRef {
+  readonly name: string;
+  readonly emoji: string;
+}
+
+export interface ContextCall {
+  readonly id: string;
+  readonly title: string | null;
+  readonly live: boolean;
+  readonly scheduledFor: number | null;
+  readonly circle: ContextCircleRef | null;
+  readonly href: string;
+}
+
+export interface ContextPromise {
+  readonly id: string;
+  readonly text: string;
+  readonly owner: ChatAuthor;
+  readonly mine: boolean;
+  readonly dueAt: number | null;
+  readonly href: string | null;
+  readonly state: PromiseState;
+  readonly machine: PromiseMachineChange | null;
+  readonly citedHref: string | null;
+  readonly canReopen: boolean;
+}
+
+export interface ContextWaiting {
+  readonly id: string;
+  readonly title: string;
+  readonly machineTitle: boolean;
+  readonly side: DmWaitingSide;
+  readonly circle: ContextCircleRef | null;
+  readonly lastMessageAt: number;
+  readonly href: string;
+}
+
+export interface ContextDecision {
+  readonly id: string;
+  readonly title: string;
+  readonly circle: ContextCircleRef;
+  readonly decidedAt: number;
+  readonly href: string;
+}
+
+export interface ContextAgentChat {
+  readonly id: string;
+  readonly title: string | null;
+  readonly mine: boolean;
+  readonly lastMessageAt: number;
+  readonly href: string;
+}
+
+export interface ContextCircle {
+  readonly id: string;
+  readonly name: string;
+  readonly emoji: string;
+  readonly counterpart: ConnectPeerIdentity | null;
+  readonly href: string;
+}
+
+export interface ContextMemory {
+  readonly id: string;
+  readonly text: string;
+}
+
+export interface DmContextSections {
+  readonly call: ContextCall | null;
+  readonly promises: ReadonlyArray<ContextPromise>;
+  readonly waiting: ReadonlyArray<ContextWaiting>;
+  readonly decisions: ReadonlyArray<ContextDecision>;
+  readonly agentChats: ReadonlyArray<ContextAgentChat>;
+  readonly circles: ReadonlyArray<ContextCircle>;
+  readonly memories: ReadonlyArray<ContextMemory>;
+}
+
+export type ContextOpen = (href: string) => void;

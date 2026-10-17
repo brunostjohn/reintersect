@@ -1,5 +1,5 @@
 import type { VisibleRange } from "./parkPager.svelte";
-import type { RowRun } from "./run.svelte";
+import type { RowRun, RunEdge } from "./run.svelte";
 import type { RowKey } from "./types";
 
 const TAIL_SIGNATURE_SEPARATOR = "\0";
@@ -204,6 +204,17 @@ export class CompositeRows<TRow> {
 
   isTailIndex(index: number) {
     return this.#tailIndices.includes(index);
+  }
+
+  hiddenBeyond(edge: RunEdge) {
+    const { runIndices } = this.#visible;
+    if (runIndices === null) return 0;
+
+    const [first] = runIndices;
+    const last = runIndices.at(-1);
+    if (first === undefined || last === undefined) return this.#run.length;
+
+    return edge === "start" ? first : this.#run.length - 1 - last;
   }
 
   runRange(range: VisibleRange | null): VisibleRange | null {

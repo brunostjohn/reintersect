@@ -1,18 +1,18 @@
 import type { ReintersectStreamErrorResponse } from "@reintersect/api";
 import type { AppStreamFailureReason } from "@reintersect/database/generatedClient";
+import type { AppStreamActivityRow } from "@reintersect/database/turnState";
 import type { AppStreamHookStream } from "./afterIngest";
 import type { AppStreamHookRejection } from "./rejection";
 import { HttpServerResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import { appStreamActivity } from "@reintersect/database/turnState";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Clock, Effect, Option } from "effect";
 import { streamCreatorSubject } from "./afterIngest";
 import { appStreamErrorStatus } from "./errors";
 import { rejectionDetails } from "./rejection";
 
-interface HookRejectionStream extends AppStreamHookStream {
-  readonly lastEventAt: Date | null;
-}
+type HookRejectionStream = AppStreamHookStream & AppStreamActivityRow;
 
 interface RecordHookFailureOptions {
   readonly verified: Option.Option<HookRejectionStream>;
@@ -27,7 +27,8 @@ const recordHookFailure = ({ verified, failureReason }: RecordHookFailureOptions
         const db = yield* PrismaService;
 
         const now = yield* Clock.currentTimeMillis;
-        const lastFailureAt = Math.max(now, (stream.lastEventAt?.getTime() ?? 0) + 1);
+        const { lastEventAt } = appStreamActivity(stream);
+        const lastFailureAt = Math.max(now, (lastEventAt?.getTime() ?? 0) + 1);
 
         yield* db.appStream.updateMany({
           where: { id: stream.id },

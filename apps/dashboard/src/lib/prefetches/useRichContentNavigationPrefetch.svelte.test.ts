@@ -205,6 +205,7 @@ describe("navigation intent query contracts", () => {
           limit: CIRCLE_CHAT_PAGE_SIZE,
           start: null,
         }),
+        queries.circleChat.recentCards({ teamId: "circle-1" }),
         queries.circles.findBySlug({ teamSlug: "engineering" }),
         queries.circles.meMember({ teamSlug: "engineering" }),
       ].map(queryIdentity),
@@ -262,6 +263,7 @@ describe("navigation intent query contracts", () => {
           limit: CIRCLE_CHAT_PAGE_SIZE,
           start: null,
         }),
+        queries.circleChat.recentCards({ teamId: "circle-1" }),
       ].map(queryIdentity),
     );
   });

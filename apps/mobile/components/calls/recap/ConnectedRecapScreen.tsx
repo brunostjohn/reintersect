@@ -13,11 +13,11 @@ import { mirrorRecap } from "@/components/calls/recap/mirrorRecap";
 import { RecapHeader } from "@/components/calls/recap/RecapHeader";
 import { RecapProgress } from "@/components/calls/recap/RecapProgress";
 import { RecapSummarySections } from "@/components/calls/recap/RecapSummarySections";
-import { useRecapScrollTitle } from "@/components/calls/recap/useRecapScrollTitle";
+import { HeaderEdgeDepth } from "@/components/native/HeaderEdgeDepth";
+import { useHeaderEdgeScroll } from "@/components/native/useHeaderEdgeScroll";
+import { useScrollRevealHeader } from "@/components/native/useScrollRevealHeader";
 import { useNavTitleFit } from "@/hooks/useNavTitleFit";
-import { useScrollEdgeTitle } from "@/hooks/useScrollEdgeTitle";
 import { captureMobileEvent } from "@/lib/analytics";
-import { ScrollEdgeEffect } from "@/modules/scroll-edge-effect";
 
 const SUMMARY_PANE = ["summary"] as const;
 
@@ -31,7 +31,7 @@ export interface ConnectedRecapScreenProps {
 }
 
 export const ConnectedRecapScreen = ({ mirror, source }: ConnectedRecapScreenProps) => {
-  const scrollTitle = useRecapScrollTitle();
+  const edge = useHeaderEdgeScroll();
   const opened = useRef(false);
   const recap = mirrorRecap(mirror);
   const { summary, status } = recap;
@@ -40,7 +40,7 @@ export const ConnectedRecapScreen = ({ mirror, source }: ConnectedRecapScreenPro
     m.common_labels_untitled_conversation();
   const title = callDisplayTitle(mirror.title, conversationTitle);
   const navTitle = useNavTitleFit(title);
-  const headerTitle = useScrollEdgeTitle(navTitle.title, scrollTitle.pastHeading);
+  const reveal = useScrollRevealHeader({ title: navTitle.title, offset: edge.offset });
   const circle = mirror.team ? `${mirror.team.emoji ?? ""} ${mirror.team.name}`.trim() : "";
 
   useEffect(() => {
@@ -57,13 +57,13 @@ export const ConnectedRecapScreen = ({ mirror, source }: ConnectedRecapScreenPro
 
   return (
     <>
-      <Stack.Screen options={headerTitle} />
+      <Stack.Screen options={reveal.headerOptions} />
       <ScrollView
+        ref={edge.ref}
         testID="connectedRecap"
         className="flex-1 bg-background"
         contentInsetAdjustmentBehavior="automatic"
         scrollEventThrottle={16}
-        onScroll={scrollTitle.onScroll}
         contentContainerClassName="pb-12"
       >
         <RecapHeader
@@ -74,7 +74,7 @@ export const ConnectedRecapScreen = ({ mirror, source }: ConnectedRecapScreenPro
           panes={SUMMARY_PANE}
           pane="summary"
           onPaneChange={() => undefined}
-          onHeadingLayout={scrollTitle.onHeadingLayout}
+          onHeadingLayout={reveal.onHeadingLayout}
         />
         {status === "ready" ? null : (
           <View className="px-4 pt-5">
@@ -110,12 +110,7 @@ export const ConnectedRecapScreen = ({ mirror, source }: ConnectedRecapScreenPro
           {m.connect_calls_recap_hosted({ workspace: mirror.originWorkspaceName })}
         </Text>
       </ScrollView>
-      <ScrollEdgeEffect
-        edge="top"
-        effect="hard"
-        pointerEvents="none"
-        style={{ position: "absolute" }}
-      />
+      <HeaderEdgeDepth depth={edge.depth} />
       {navTitle.probe}
     </>
   );

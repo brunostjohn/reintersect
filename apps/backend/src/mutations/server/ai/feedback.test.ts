@@ -50,8 +50,7 @@ const seedTurn = Effect.fn("test.seedTurn")(function* ({ traceId }: SeedTurnOpti
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
       title: "New Chat",
-      eventCount: 2,
-      messageCount: 2,
+      state: { create: { eventCount: 2, messageCount: 2 } },
     },
   });
 

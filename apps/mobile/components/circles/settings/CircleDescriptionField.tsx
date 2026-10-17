@@ -7,7 +7,6 @@ import { View } from "react-native";
 import { FormField } from "@/components/native/FormField";
 import { TextField } from "@/components/native/TextField";
 import { runMutation } from "@/lib/runMutation";
-import { showToast } from "@/lib/toast";
 
 const AUTOSAVE_DELAY_MS = 500;
 
@@ -31,13 +30,9 @@ export const CircleDescriptionField = ({
       const next = value.trim() || null;
       if (next === saved.current) return;
       saved.current = next;
-      const reportFailure = () =>
-        showToast({ kind: "error", title: m.settings_circle_description_update_failed() });
-      const result = z.mutate(mutators.team.updateDescription({ description: next, id: circleId }));
-      runMutation(result, { silent: true });
-      void result.server.then((settled) => {
-        if (settled.type === "error") reportFailure();
-      }, reportFailure);
+      runMutation(z.mutate(mutators.team.updateDescription({ description: next, id: circleId })), {
+        title: m.settings_circle_description_update_failed(),
+      });
     },
     [circleId, z],
   );

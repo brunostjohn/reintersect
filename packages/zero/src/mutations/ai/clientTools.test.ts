@@ -111,9 +111,9 @@ const seedPendingConversation = Effect.fn("test.seedPendingConversation")(functi
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
       title: "Pending tool",
-      eventCount: 1,
-      messageCount: 1,
-      ongoingStreamId: ongoingStreamId ?? null,
+      state: {
+        create: { eventCount: 1, messageCount: 1, ongoingStreamId: ongoingStreamId ?? null },
+      },
     },
   });
   yield* db.memberAgentConversationAssistantMessage.create({

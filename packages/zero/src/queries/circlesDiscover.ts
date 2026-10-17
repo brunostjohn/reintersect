@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/zero";
 import type { SessionCtx } from "#helpers/index";
 import { Array, Schema } from "effect";
 import { builder } from "#builder";
@@ -9,6 +9,7 @@ import {
   PaginationDir,
   paginate,
   SEARCH_TERM_MAX_LENGTH,
+  withReadState,
 } from "#helpers/index";
 import { ilikeContains } from "#helpers/search";
 
@@ -42,52 +43,60 @@ const DiscoverRowArgs = Schema.extend(DiscoverFilterArgs, Schema.Struct({ teamId
 
 type DiscoverFilter = typeof DiscoverFilterArgs.Type;
 
-const discoverableCircles = (
+const DISCOVER_ORDER = ["latestActivityId", "createdAt", "id"] as const;
+
+const discoverFilter =
+  (ctx: SessionCtx, search: string | undefined) =>
+  <TReturn, TPinned extends string = never>(team: Query<"team", LiveSchema, TReturn, TPinned>) =>
+    Array.reduce(
+      Array.filter((search ?? "").trim().split(/\s+/), (term) => term.length > 0),
+      team
+        .where("orgId", "=", ctx.orgId)
+        .where("visibility", "=", "public")
+        .where("external", "=", false)
+        .whereExists("teamMembers", (membership) =>
+          isTeamMember(ctx)(membership).where("joinedAt", "IS", null),
+        ),
+      (query, term) => query.where("name", "ILIKE", ilikeContains(term)),
+    );
+
+const discoverPayload =
+  (ctx: SessionCtx, since: number) =>
+  <TReturn, TPinned extends string = never>(team: Query<"team", LiveSchema, TReturn, TPinned>) =>
+    team
+      .related("teamMembers", (membership) => withReadState(isTeamMember(ctx)(membership)).one())
+      .related("messageBoardActivity", (activity) =>
+        activity.where("actorId", "!=", ctx.memberId).orderBy("id", "desc").one(),
+      )
+      .related("conversationMembers", (participant) =>
+        participant
+          .where("memberId", "!=", ctx.memberId)
+          .where("lastMessageAt", ">=", since)
+          .whereExists("member", isActive)
+          .related("member", (member) => member.related("user"))
+          .orderBy("lastMessageAt", "desc")
+          .limit(CIRCLE_DISCOVER_PARTICIPANTS_LIMIT),
+      );
+
+const discoverableHeads = (
   ctx: SessionCtx,
   { search, since, excludeTeamIds = [] }: DiscoverFilter,
 ) => {
-  const peeking = builder.team
-    .where("orgId", "=", ctx.orgId)
-    .where("visibility", "=", "public")
-    .where("external", "=", false)
-    .whereExists("teamMembers", (membership) =>
-      isTeamMember(ctx)(membership).where("joinedAt", "IS", null),
-    )
-    .related("teamMembers", (membership) => isTeamMember(ctx)(membership).one())
-    .related("messageBoardActivity", (activity) =>
-      activity.where("actorId", "!=", ctx.memberId).orderBy("id", "desc").one(),
-    )
-    .related("conversationMembers", (participant) =>
-      participant
-        .where("memberId", "!=", ctx.memberId)
-        .where("lastMessageAt", ">=", since)
-        .whereExists("member", isActive)
-        .related("member", (member) => member.related("user"))
-        .orderBy("lastMessageAt", "desc")
-        .limit(CIRCLE_DISCOVER_PARTICIPANTS_LIMIT),
-    );
-  const unexcluded = Array.isNonEmptyReadonlyArray(excludeTeamIds)
-    ? peeking.where("id", "NOT IN", [...excludeTeamIds])
-    : peeking;
+  const heads = builder.teamHead
+    .whereExists("team", discoverFilter(ctx, search), { flip: true })
+    .related("team", discoverPayload(ctx, since));
 
-  return Array.reduce(
-    Array.filter((search ?? "").trim().split(/\s+/), (term) => term.length > 0),
-    unexcluded,
-    (query, term) => query.where("name", "ILIKE", ilikeContains(term)),
-  );
+  return Array.isNonEmptyReadonlyArray(excludeTeamIds)
+    ? heads.where("id", "NOT IN", [...excludeTeamIds])
+    : heads;
 };
 
 export const circleDiscoverQueries = {
   discoverPage: defineQuery(DiscoverPageArgs, ({ args: { limit, dir, start, ...filter }, ctx }) =>
-    paginate(discoverableCircles(ctx, filter), {
-      limit,
-      dir,
-      start,
-      orderBy: ["latestActivityId", "createdAt", "id"],
-    }),
+    paginate(discoverableHeads(ctx, filter), { limit, dir, start, orderBy: DISCOVER_ORDER }),
   ),
   discoverRow: defineQuery(DiscoverRowArgs, ({ args: { teamId, ...filter }, ctx }) =>
-    discoverableCircles(ctx, filter).where("id", "=", teamId).one(),
+    discoverableHeads(ctx, filter).where("id", "=", teamId).one(),
   ),
 };
 

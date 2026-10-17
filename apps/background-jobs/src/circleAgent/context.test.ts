@@ -76,6 +76,7 @@ const createCircle = ({ id, orgId, visibility }: CircleOptions) =>
             contentHash: `${id}-memory`,
           },
         },
+        head: { create: { createdAt: new Date() } },
       },
     }),
   );

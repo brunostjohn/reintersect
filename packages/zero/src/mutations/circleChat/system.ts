@@ -5,6 +5,7 @@ import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import { teamHead } from "#helpers/index";
 import { lockCirclePost, lockCirclePosts, lockSystemCircle } from "#mutations/circleChat/access";
 import { applyCardUpdate, recordAgreement } from "#mutations/circleChat/cards";
 import { circleMessages } from "#mutations/circleChat/groups";
@@ -23,11 +24,8 @@ import {
   selectCurrentPlacements,
 } from "#mutations/circleChat/structuring";
 import { insertStreamEntry } from "#mutations/circleChat/surface";
-import {
-  adjustLockedPostCounters,
-  advanceReplyActivity,
-  insertReplyEventRows,
-} from "#mutations/comment.utils";
+import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
+import { adjustPostCounts } from "#mutations/turnState";
 
 export const circleChatSystemMutators = {
   applyStructuring: defineEffectMutator(
@@ -223,8 +221,7 @@ export const circleChatSystemMutators = {
             callId,
             callTopicIndex: index,
           });
-          yield* adjustLockedPostCounters({ postId, commentDelta: 0, eventDelta: 1 });
-          yield* tx.mutate.teamMessageBoardPost.update({ id: postId, updatedAt: now });
+          yield* adjustPostCounts({ postId, commentDelta: 0, eventDelta: 1 });
 
           return Option.some(postId);
         }),
@@ -261,7 +258,7 @@ export const circleChatSystemMutators = {
       );
       const stampedEntryId = clampSortPath({
         candidate: entryId,
-        lastSortPath: team.latestStreamEntryId ?? null,
+        lastSortPath: teamHead(team).latestStreamEntryId ?? null,
         nowMs: createdAt,
       });
 
@@ -294,7 +291,7 @@ export const circleChatSystemMutators = {
             Effect.andThen((placement) =>
               advanceReplyActivity({
                 postId: filedPost.id,
-                team,
+                teamId: team.id,
                 eventId: stampedEntryId,
                 mintedParent: placement.mintedParent,
               }),

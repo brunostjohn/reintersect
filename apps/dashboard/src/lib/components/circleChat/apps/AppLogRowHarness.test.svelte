@@ -14,12 +14,14 @@
   }
 
   const { rows, now }: Props = $props();
+
+  const TEAM_ID = "team-product";
 </script>
 
 <Tooltip.Provider>
   <DropdownContextMenu.Root>
     {#each rows as { event, previous } (event.key)}
-      <AppLogRow {event} {previous} {now} />
+      <AppLogRow teamId={TEAM_ID} {event} {previous} {now} />
     {/each}
   </DropdownContextMenu.Root>
 </Tooltip.Provider>

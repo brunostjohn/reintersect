@@ -13,16 +13,18 @@ import { RecapTranscriptPane } from "@/components/calls/recap/RecapTranscriptPan
 import { useRecapCall } from "@/components/calls/recap/useRecapCall";
 import { useRecapDebrief } from "@/components/calls/recap/useRecapDebrief";
 import { useRecapMenu } from "@/components/calls/recap/useRecapMenu";
-import { useRecapScrollTitle } from "@/components/calls/recap/useRecapScrollTitle";
 import { NotFoundState } from "@/components/NotFoundState";
+import { HeaderEdgeDepth } from "@/components/native/HeaderEdgeDepth";
+import { ReadyVeil } from "@/components/native/ReadyVeil";
+import { useHeaderEdgeScroll } from "@/components/native/useHeaderEdgeScroll";
+import { useScrollRevealHeader } from "@/components/native/useScrollRevealHeader";
 import { useNavTitleFit } from "@/hooks/useNavTitleFit";
-import { useScrollEdgeTitle } from "@/hooks/useScrollEdgeTitle";
 import { captureMobileEvent } from "@/lib/analytics";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
-import { ScrollEdgeEffect } from "@/modules/scroll-edge-effect";
 
 const ALL_PANES: readonly RecapPane[] = ["summary", "transcript", "chat"];
 const SUMMARY_ONLY: readonly RecapPane[] = ["summary"];
+const MENU_ACTIONS = 1;
 
 export interface RecapScreenProps {
   callId: string;
@@ -46,7 +48,7 @@ export const RecapScreen = ({
   const [search, setSearch] = useState("");
   const [retrying, setRetrying] = useState(false);
   const opened = useRef(false);
-  const scrollTitle = useRecapScrollTitle();
+  const edge = useHeaderEdgeScroll();
   const debriefSeen = useRef(false);
   const debrief = useRecapDebrief({
     callId,
@@ -68,8 +70,12 @@ export const RecapScreen = ({
     onRetry: () => void retry(),
     onDeleted: () => setPane("summary"),
   });
-  const navTitle = useNavTitleFit(recap.title, menu.length > 0 ? 1 : 0);
-  const headerTitle = useScrollEdgeTitle(navTitle.title, scrollTitle.pastHeading);
+  const navTitle = useNavTitleFit(recap.title, MENU_ACTIONS);
+  const reveal = useScrollRevealHeader({
+    title: navTitle.title,
+    offset: edge.offset,
+    trailingActions: MENU_ACTIONS,
+  });
 
   useEffect(() => {
     if (call === undefined || opened.current) return;
@@ -99,12 +105,10 @@ export const RecapScreen = ({
   }, [debrief, callId]);
 
   if (!recap.enabled || recap.missing) return <NotFoundState message={m.calls_recap_missing()} />;
-  if (call === undefined) return <View className="flex-1 bg-background" />;
 
   const changePane = (next: RecapPane, via: "button" | "timestamp") => {
     setPane(next);
     setSearch("");
-    scrollTitle.reset();
     if (next !== "summary") {
       captureMobileEvent("call_recap_panel_opened", {
         call_id: callId,
@@ -115,95 +119,98 @@ export const RecapScreen = ({
     }
   };
 
-  const header = (
-    <RecapHeader
-      facts={{
-        startedAt: call.startedAt,
-        durationSeconds: call.durationSeconds,
-        degradedGapMinutes: call.degraded ? call.degradedGapMinutes : null,
-        people: joinedParticipants(call.participants).map(toCallPerson),
-      }}
-      title={recap.title}
-      status={recap.status}
-      circle={recap.circle}
-      panes={panes}
-      pane={activePane}
-      onPaneChange={(next) => {
-        if (next === "transcript") setFocusSeq(undefined);
-        changePane(next, "button");
-      }}
-      onHeadingLayout={scrollTitle.onHeadingLayout}
-    />
-  );
+  const renderPanes = (loaded: NonNullable<typeof call>) => {
+    const header = (
+      <RecapHeader
+        facts={{
+          startedAt: loaded.startedAt,
+          durationSeconds: loaded.durationSeconds,
+          degradedGapMinutes: loaded.degraded ? loaded.degradedGapMinutes : null,
+          people: joinedParticipants(loaded.participants).map(toCallPerson),
+        }}
+        title={recap.title}
+        status={recap.status}
+        circle={recap.circle}
+        panes={panes}
+        pane={activePane}
+        onPaneChange={(next) => {
+          if (next === "transcript") setFocusSeq(undefined);
+          changePane(next, "button");
+        }}
+        onHeadingLayout={reveal.onHeadingLayout}
+      />
+    );
+
+    return (
+      <>
+        {activePane === "summary" ? (
+          <RecapSummaryPane
+            recap={recap}
+            header={header}
+            debrief={debrief}
+            retrying={retrying}
+            onRetry={() => void retry()}
+            scrollRef={edge.ref}
+            onCite={(seq) => {
+              setFocusSeq(seq);
+              changePane("transcript", "timestamp");
+            }}
+          />
+        ) : null}
+        {activePane === "transcript" ? (
+          <RecapTranscriptPane
+            callId={callId}
+            teamId={loaded.teamId}
+            transcriptVersion={recap.transcriptVersion}
+            transcribing={recap.status === "transcribing" || recap.status === "open"}
+            people={recap.people}
+            header={header}
+            search={search}
+            onSearchChange={setSearch}
+            focusSeq={focusSeq}
+            scrollRef={edge.ref}
+          />
+        ) : null}
+        {activePane === "chat" ? (
+          <RecapChatPane
+            callId={callId}
+            teamId={loaded.teamId}
+            people={recap.people}
+            header={header}
+            focusMessageId={focusMessageId}
+            scrollRef={edge.ref}
+          />
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <>
-      <Stack.Screen options={headerTitle} />
-      {menu.length > 0 ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Menu
-            icon={NATIVE_ICONS.ellipsis}
-            iconRenderingMode="template"
-            accessibilityLabel={m.calls_recap_menu_actions_label()}
-          >
-            {menu.map((item) => (
-              <Stack.Toolbar.MenuAction
-                key={item.key}
-                icon={NATIVE_ICONS[item.icon]}
-                iconRenderingMode="template"
-                destructive={item.destructive}
-                onPress={item.onPress}
-              >
-                {item.label}
-              </Stack.Toolbar.MenuAction>
-            ))}
-          </Stack.Toolbar.Menu>
-        </Stack.Toolbar>
-      ) : null}
-      {activePane === "summary" ? (
-        <RecapSummaryPane
-          recap={recap}
-          header={header}
-          debrief={debrief}
-          retrying={retrying}
-          onRetry={() => void retry()}
-          onScroll={scrollTitle.onScroll}
-          onCite={(seq) => {
-            setFocusSeq(seq);
-            changePane("transcript", "timestamp");
-          }}
-        />
-      ) : null}
-      {activePane === "transcript" ? (
-        <RecapTranscriptPane
-          callId={callId}
-          teamId={call.teamId}
-          transcriptVersion={recap.transcriptVersion}
-          transcribing={recap.status === "transcribing" || recap.status === "open"}
-          people={recap.people}
-          header={header}
-          search={search}
-          onSearchChange={setSearch}
-          focusSeq={focusSeq}
-          onScroll={scrollTitle.onScroll}
-        />
-      ) : null}
-      {activePane === "chat" ? (
-        <RecapChatPane
-          callId={callId}
-          teamId={call.teamId}
-          people={recap.people}
-          header={header}
-          focusMessageId={focusMessageId}
-          onScroll={scrollTitle.onScroll}
-        />
-      ) : null}
-      <ScrollEdgeEffect
-        edge="top"
-        effect="hard"
-        pointerEvents="none"
-        style={{ position: "absolute" }}
-      />
+      <Stack.Screen options={reveal.headerOptions} />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          icon={NATIVE_ICONS.ellipsis}
+          iconRenderingMode="template"
+          accessibilityLabel={m.calls_recap_menu_actions_label()}
+          disabled={menu.length === 0}
+        >
+          {menu.map((item) => (
+            <Stack.Toolbar.MenuAction
+              key={item.key}
+              icon={NATIVE_ICONS[item.icon]}
+              iconRenderingMode="template"
+              destructive={item.destructive}
+              onPress={item.onPress}
+            >
+              {item.label}
+            </Stack.Toolbar.MenuAction>
+          ))}
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+      {call === undefined ? <View className="flex-1 bg-background" /> : renderPanes(call)}
+      <ReadyVeil ready={call !== undefined} />
+      <HeaderEdgeDepth depth={edge.depth} />
       {navTitle.probe}
     </>
   );

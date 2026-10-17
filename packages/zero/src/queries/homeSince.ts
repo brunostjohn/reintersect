@@ -6,6 +6,7 @@ import type {
 import { decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import { homeBriefMessageSourcesOf, selectHomeSinceEvents } from "@reintersect/effect/schema";
 import { Array, Match, Option, Order, pipe } from "effect";
+import { type ConversationTurnStateSource, conversationTurnState } from "#helpers/turnState";
 
 export const HOME_SINCE_LAST_EXCHANGE_EVENTS = 2;
 
@@ -62,11 +63,10 @@ interface HomeSinceAgentEvent {
   readonly userMessage?: HomeSinceUserMessage | null | undefined;
 }
 
-export interface HomeSinceAgentRun {
+export interface HomeSinceAgentRun extends ConversationTurnStateSource {
   readonly id: string;
   readonly memberId?: string | undefined;
   readonly title?: string | null | undefined;
-  readonly hasError: boolean;
   readonly conversationType: HomeBriefAgentKind;
   readonly lastRespondedAt?: number | null | undefined;
   readonly events?: ReadonlyArray<HomeSinceAgentEvent> | undefined;
@@ -165,7 +165,7 @@ const runEvent = (run: HomeSinceAgentRun, since: number): HomeBriefEvent => ({
   circleId: null,
   circleName: null,
   at: run.lastRespondedAt ?? 0,
-  outcome: run.hasError ? "failed" : "finished",
+  outcome: conversationTurnState(run).hasError ? "failed" : "finished",
   outcomeLine: null,
   ...runSources(run, since),
   agentKind: run.conversationType,

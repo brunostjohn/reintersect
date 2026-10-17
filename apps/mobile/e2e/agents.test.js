@@ -1,13 +1,19 @@
 const { by, device, element, expect, waitFor } = require("detox");
-const { becomesVisible, ensureLoggedIn, HYDRATION_TIMEOUT, tapNative } = require("./helpers");
+const {
+  becomesVisible,
+  ensureLoggedIn,
+  HYDRATION_TIMEOUT,
+  openTab,
+  tapNative,
+} = require("./helpers");
 
 describe("agents", () => {
   beforeAll(async () => {
     await ensureLoggedIn();
   });
 
-  it("opens the Agents native tab and its available state", async () => {
-    await tapNative(by.label(/^(Agents|Clankers|Meeseeks)$/));
+  it("opens the Agents tab and its available state", async () => {
+    await openTab("agents");
 
     if (await becomesVisible(by.text("Agents are not available in this workspace."), 5000)) {
       await expect(element(by.text("Agents are not available in this workspace."))).toBeVisible();

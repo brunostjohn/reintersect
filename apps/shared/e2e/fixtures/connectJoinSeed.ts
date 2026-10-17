@@ -46,6 +46,7 @@ const createCircle = Effect.gen(function* () {
       external: true,
       visibility: "private",
       createdAt: SEEDED_AT,
+      head: { create: { createdAt: SEEDED_AT } },
       teamMembers: {
         create: [{ memberId: BRUNO_MEMBER_ID, role: "owner", notificationMode: "relevant" }],
       },

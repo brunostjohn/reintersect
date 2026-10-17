@@ -1,13 +1,12 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { Array, Effect, Option, Schema } from "effect";
-
-const HeadRows = Schema.Array(
-  Schema.Struct({
-    latestStreamEntryId: Schema.NullOr(Schema.String),
-    newestEntryId: Schema.NullOr(Schema.String),
-  }),
-);
+import {
+  teamHead,
+  teamHeadSelect,
+  updateTeamHead,
+  updateTeamMemberReadStateMany,
+} from "@reintersect/database/turnState";
+import { Array, Effect, Option } from "effect";
 
 export const settleEmptyStreamHead = Effect.fn("chatImport.chat.settleEmptyStreamHead")(function* (
   teamId: string,
@@ -16,29 +15,42 @@ export const settleEmptyStreamHead = Effect.fn("chatImport.chat.settleEmptyStrea
 
   return yield* db.$transaction(
     Effect.gen(function* () {
-      const rows = yield* db
-        .$queryRaw(
-          Prisma.sql`
-            SELECT t."latestStreamEntryId",
-              (SELECT max(e."id") FROM "CircleStreamEntry" e WHERE e."teamId" = t."id") AS "newestEntryId"
-            FROM "Team" t
-            WHERE t."id" = ${teamId}
-            FOR NO KEY UPDATE OF t
-          `,
-        )
-        .pipe(Effect.flatMap((found) => Schema.decodeUnknown(HeadRows)(found).pipe(Effect.orDie)));
-      const head = Option.flatMap(Array.head(rows), ({ latestStreamEntryId, newestEntryId }) =>
-        Option.filter(Option.fromNullable(newestEntryId), () => latestStreamEntryId === null),
+      yield* db.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR NO KEY UPDATE`,
+      );
+
+      const team = yield* db.team.findUnique({ where: { id: teamId }, select: teamHeadSelect });
+      const newest = yield* db.circleStreamEntry.findFirst({
+        where: { teamId },
+        orderBy: { id: "desc" },
+        select: { id: true },
+      });
+      const head = Option.filter(
+        Option.fromNullable(newest?.id),
+        () => team !== null && teamHead(team).latestStreamEntryId === null,
       );
 
       if (Option.isNone(head)) return false;
 
-      yield* db.team.update({
-        where: { id: teamId },
+      const unread = yield* db.teamMember.findMany({
+        where: {
+          teamId,
+          OR: [
+            { readState: { is: { chatReadEntryId: null } } },
+            { readState: { is: null }, legacyChatReadEntryId: null },
+          ],
+        },
+        select: { id: true },
+      });
+
+      yield* updateTeamHead({
+        teamId,
+        where: { latestStreamEntryId: null },
         data: { latestStreamEntryId: head.value },
       });
-      yield* db.teamMember.updateMany({
-        where: { teamId, chatReadEntryId: null },
+      yield* updateTeamMemberReadStateMany({
+        teamMemberIds: Array.map(unread, ({ id }) => id),
+        where: { chatReadEntryId: null },
         data: { chatReadEntryId: head.value },
       });
 

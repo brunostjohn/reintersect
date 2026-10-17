@@ -1,5 +1,6 @@
 import type { ActivitySnoozePreset } from "./activity";
 import { Array, DateTime, Duration, Match, Option, Order, pipe } from "effect";
+import { instantOfWallClock, wallClockOf } from "#utils/zonedWallClock";
 
 export const AWAY_AFTER = Duration.hours(8);
 
@@ -153,10 +154,13 @@ const zonedNow = (now: number, timeZone: string | null) =>
   );
 
 const morningAfter = (zoned: DateTime.Zoned, days: number) =>
-  pipe(
-    DateTime.startOf(zoned, "day"),
-    DateTime.add({ days, hours: SNOOZE_MORNING_HOUR }),
-    DateTime.toEpochMillis,
+  instantOfWallClock(
+    zoned,
+    pipe(
+      wallClockOf(zoned),
+      DateTime.startOf("day"),
+      DateTime.add({ days, hours: SNOOZE_MORNING_HOUR }),
+    ),
   );
 
 const daysUntilNextMonday = (weekDay: number) => (8 - weekDay) % 7 || 7;

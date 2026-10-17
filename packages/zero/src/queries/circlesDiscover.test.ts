@@ -12,8 +12,9 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { Array, Duration, Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, queryRelations, runZQL } from "#__test__/index";
 import { type CircleDiscoverRow, circleDiscoverQueries } from "#queries/circlesDiscover";
 import { getCirclesDiscoverPageQuery } from "#queries/index";
 
@@ -60,8 +61,13 @@ const createCircle = ({
         orgId,
         visibility,
         external,
-        latestActivityId: activeAt === undefined ? null : deterministicUlid(activeAt, id),
         createdAt: new Date(createdAt),
+        head: {
+          create: {
+            latestActivityId: activeAt === undefined ? null : deterministicUlid(activeAt, id),
+            createdAt: new Date(createdAt),
+          },
+        },
         teamMembers: {
           create: Array.map(memberships, ({ memberId, joinedAt = null, disabled = false }) => ({
             memberId,
@@ -154,7 +160,10 @@ describe("circles.discoverPage", () => {
         expect(ids(second)).toEqual(["orbit-delta", "orbit-beta"]);
         expect(ids(back)).toEqual(["orbit-alpha"]);
         expect(
-          Array.map(first, ({ teamMembers }) => [teamMembers?.memberId, teamMembers?.joinedAt]),
+          Array.map(first, ({ team }) => [
+            team?.teamMembers?.memberId,
+            team?.teamMembers?.joinedAt,
+          ]),
         ).toEqual([
           [BRUNO_MEMBER_ID, null],
           [BRUNO_MEMBER_ID, null],
@@ -280,10 +289,10 @@ describe("circles.discoverPage", () => {
         );
 
         expect(allHands?.id).toBe(ALL_HANDS_TEAM_ID);
-        expect(Array.map(allHands?.conversationMembers ?? [], ({ memberId }) => memberId)).toEqual([
-          FABIA_MEMBER_ID,
-        ]);
-        expect(allHands?.conversationMembers[0]?.member?.user?.firstName).toBeTruthy();
+        expect(
+          Array.map(allHands?.team?.conversationMembers ?? [], ({ memberId }) => memberId),
+        ).toEqual([FABIA_MEMBER_ID]);
+        expect(allHands?.team?.conversationMembers[0]?.member?.user?.firstName).toBeTruthy();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -303,7 +312,7 @@ describe("circles.discoverRow", () => {
             circleDiscoverQueries.discoverRow.fn({ args: { since: SINCE, ...args }, ctx: bruno }),
           );
 
-        expect((yield* row({ teamId: "orbit-alpha" }))?.name).toBe("Orbit Alpha");
+        expect((yield* row({ teamId: "orbit-alpha" }))?.team?.name).toBe("Orbit Alpha");
         expect(yield* row({ teamId: "orbit-alpha", search: "bet" })).toBeUndefined();
         expect(
           yield* row({ teamId: "orbit-alpha", excludeTeamIds: ["orbit-alpha"] }),
@@ -313,6 +322,29 @@ describe("circles.discoverRow", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+});
+
+describe("circles.discover plan", () => {
+  it("roots on the team head, filters through a flipped team gate and carries the caller's read state", () => {
+    const query = circleDiscoverQueries.discoverPage.fn({
+      args: { since: SINCE, search: "orbit", limit: 30, dir: "forward", start: null },
+      ctx: bruno,
+    });
+    const { ast } = asQueryInternals(query);
+
+    expect(ast.table).toBe("teamHead");
+    expect(ast.orderBy).toStrictEqual([
+      ["latestActivityId", "asc"],
+      ["createdAt", "asc"],
+      ["id", "asc"],
+    ]);
+    expect(queryJoins(query).find(({ path }) => path === "teamHead>team")).toMatchObject({
+      flip: true,
+      scalar: undefined,
+    });
+    expect(queryRelations(query)).toContain("teamHead.team.teamMembers.readState");
+    expect(queryRelations(query)).not.toContain("teamHead.team.head");
+  });
 });
 
 describe("getCirclesDiscoverPageQuery", () => {

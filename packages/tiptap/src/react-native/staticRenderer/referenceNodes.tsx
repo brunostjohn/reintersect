@@ -2,7 +2,7 @@ import type { NodeRendererProps } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { LINK_IMAGE_WIDTHS } from "@reintersect/effect/imageVariants";
 import { linkHostname } from "@reintersect/effect/links";
-import { RemoteImage, Text } from "@reintersect/ui-react-native";
+import { cn, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Option, Schema } from "effect";
 import { Globe } from "lucide-react-native";
 import { useState } from "react";
@@ -15,7 +15,7 @@ import {
 import { blockGapClass } from "./blockSpacing";
 import { ContentCard } from "./card";
 import { ChipTrail } from "./chipTrail";
-import { useTiptapContentOptions } from "./context";
+import { useBlockFrame, usePressGuard, useTiptapContentOptions } from "./context";
 import { resolveImageSource } from "./imageSource";
 import { imageVariantWidth } from "./imageVariantWidth";
 import { openReference, ReferenceChip, ReferenceGlyph } from "./referenceChip";
@@ -56,7 +56,7 @@ export interface ReferenceCardImage {
 const ReferenceCardCover = ({ image }: { image: ReferenceCardImage }) => {
   const { assetBaseUrl, assetHeaders } = useTiptapContentOptions();
   const { width } = useWindowDimensions();
-  const [failed, setFailed] = useState(false);
+  const [failedPath, setFailedPath] = useState<string | null>(null);
   const variantWidth = imageVariantWidth({ layoutWidth: width, widths: LINK_IMAGE_WIDTHS });
   const path = `/link/image/${encodeURIComponent(image.webPageId)}/${encodeURIComponent(image.key)}`;
   const source = assetBaseUrl
@@ -68,7 +68,7 @@ const ReferenceCardCover = ({ image }: { image: ReferenceCardImage }) => {
       })
     : undefined;
 
-  if (!source || failed) return null;
+  if (!source || failedPath === path) return null;
 
   return (
     <RemoteImage
@@ -76,7 +76,7 @@ const ReferenceCardCover = ({ image }: { image: ReferenceCardImage }) => {
       recyclingKey={image.key}
       contentFit="cover"
       transition={150}
-      onError={() => setFailed(true)}
+      onError={() => setFailedPath(path)}
       style={{ width: "100%", aspectRatio: image.width / image.height }}
     />
   );
@@ -98,12 +98,14 @@ export const ReferenceCard = ({
   removedNote,
 }: ReferenceCardProps) => {
   const { onOpenLink } = useTiptapContentOptions();
+  const guard = usePressGuard();
+  const frame = useBlockFrame();
   const title = liveTitle || referenceLabel(attrs);
 
   if (removedNote !== undefined) {
     return (
       <View
-        className="gap-1 rounded-xl border border-border/70 bg-background px-4 py-3.5"
+        className={cn("gap-1 rounded-xl border px-4 py-3.5", frame.edge, frame.fill)}
         style={FRAME_STYLE}
       >
         <View className="flex-row items-start gap-2">
@@ -124,10 +126,10 @@ export const ReferenceCard = ({
 
   return (
     <Pressable
-      className="overflow-hidden rounded-xl border border-border/70 bg-background active:bg-muted/40"
+      className={cn("overflow-hidden rounded-xl border active:bg-muted/40", frame.edge, frame.fill)}
       style={FRAME_STYLE}
       accessibilityRole="link"
-      onPress={() => openReference(attrs.url, onOpenLink)}
+      onPress={guard(() => openReference(attrs.url, onOpenLink))}
     >
       {image ? <ReferenceCardCover image={image} /> : null}
       <View className="px-4 pt-3.5 pb-4">

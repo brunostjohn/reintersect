@@ -3,9 +3,13 @@ import type { SelectableCircle } from "@/hooks/useCircleSelection";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { ChevronDown } from "lucide-react-native";
+import { useEffect } from "react";
 import { useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
+import { Presence } from "@/components/native/Presence";
+import { PRESENCE_EASE, PRESENCE_MS } from "@/components/native/presenceMotion";
 import { haptics } from "@/lib/haptics";
 
 const HEADER_SIDE_RESERVE = 136;
@@ -65,16 +69,42 @@ export const ComposerCircleChip = ({
 
 export interface ComposerCircleNoticeProps {
   readonly hasCircles: boolean;
-  readonly hint?: string;
+  readonly circlesSettled: boolean;
+  readonly awaitingCircle: boolean;
+  readonly hinted: boolean;
 }
 
-export const ComposerCircleNotice = ({ hasCircles, hint }: ComposerCircleNoticeProps) => {
-  const message = hasCircles ? hint : m.mobile_composer_composerform_you_aren_t_in_any();
-  if (message === undefined) return null;
+export const ComposerCircleNotice = ({
+  hasCircles,
+  circlesSettled,
+  awaitingCircle,
+  hinted,
+}: ComposerCircleNoticeProps) => {
+  const visible = !hasCircles || hinted;
+  const shown = useSharedValue(visible ? 1 : 0);
+  const textStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  const reserved = circlesSettled && (!hasCircles || awaitingCircle);
+  const copy = hasCircles
+    ? m.mobile_composer_pick_circle_hint()
+    : m.mobile_composer_composerform_you_aren_t_in_any();
+
+  useEffect(() => {
+    shown.set(withTiming(visible ? 1 : 0, { duration: PRESENCE_MS, easing: PRESENCE_EASE }));
+  }, [shown, visible]);
 
   return (
-    <Text testID="composerCircleHint" className="px-4 pt-2 text-[13px] text-muted-foreground">
-      {message}
-    </Text>
+    <Presence value={reserved ? copy : null}>
+      {(message) => (
+        <Animated.View
+          style={textStyle}
+          accessibilityElementsHidden={!visible}
+          importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+        >
+          <Text testID="composerCircleHint" className="px-4 pt-2 text-[13px] text-muted-foreground">
+            {message}
+          </Text>
+        </Animated.View>
+      )}
+    </Presence>
   );
 };

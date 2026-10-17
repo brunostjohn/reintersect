@@ -16,18 +16,42 @@ import {
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
+  queryRelations,
+  runTransaction,
   runZQL,
   seedAppConversation,
   seedAppStream,
   seedAppStreamSubscription,
 } from "#__test__/index";
-import { appStreamQueries } from "#queries/appStreams";
+import { appActivityAt } from "#helpers/appStream";
+import { postCounts } from "#helpers/turnState";
+import { adjustPostCounts } from "#mutations/turnState";
+import { appStreamQueries, type MyAppStreamsResult } from "#queries/appStreams";
 import { postQueries } from "#queries/posts";
 
 const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
 
 const at = (minute: number) => new Date(Date.UTC(2030, 0, 1, 0, minute));
+
+interface PostCountsSeed {
+  readonly commentCount: number;
+  readonly appEventCount?: number;
+  readonly lastAppEventAt?: Date | null;
+}
+
+const setPostCounts = Effect.fn("test.setPostCounts")(function* (
+  postId: string,
+  counts: PostCountsSeed,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostCounts.upsert({
+    where: { id: postId },
+    create: { id: postId, ...counts },
+    update: counts,
+  });
+});
 
 const sandboxBrunoCtx = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -148,6 +172,78 @@ describe("appStreams.forCircle", () => {
   );
 });
 
+const myStreams = (ctx: typeof brunoCtx) =>
+  runZQL(appStreamQueries.mine.fn({ args: undefined, ctx }));
+
+const idsOf = (streams: MyAppStreamsResult) => streams.map(({ id }) => id);
+
+describe("appStreams.mine", () => {
+  it.effect(
+    "returns the live streams of every circle the caller belongs to, each with only the caller's subscription row",
+    () =>
+      Effect.gen(function* () {
+        const allHandsId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const revokedId = yield* seedAppStream({
+          teamId: ALL_HANDS_TEAM_ID,
+          revokedAt: new Date("2030-01-03T00:00:00.000Z"),
+        });
+        const frensId = yield* seedAppStream({ teamId: FRENS_TEAM_ID });
+        const brunoRowId = yield* seedAppStreamSubscription({
+          appStreamId: allHandsId,
+          teamMemberId: ALL_HANDS_OWNER_TEAM_MEMBER_ID,
+          subscribed: true,
+        });
+        const fabiaRowId = yield* seedAppStreamSubscription({
+          appStreamId: allHandsId,
+          teamMemberId: ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
+          subscribed: false,
+        });
+
+        const fabiaStreams = yield* myStreams(fabiaCtx);
+        const brunoStreams = yield* myStreams(brunoCtx);
+        const fabiaAllHands = fabiaStreams.find(({ id }) => id === allHandsId);
+        const brunoAllHands = brunoStreams.find(({ id }) => id === allHandsId);
+        const brunoFrens = brunoStreams.find(({ id }) => id === frensId);
+
+        expect(idsOf(fabiaStreams)).toContain(allHandsId);
+        expect(idsOf(fabiaStreams)).not.toContain(frensId);
+        expect(idsOf(fabiaStreams)).not.toContain(revokedId);
+        expect(idsOf(brunoStreams)).toEqual(expect.arrayContaining([allHandsId, frensId]));
+        expect(idsOf(brunoStreams)).not.toContain(revokedId);
+        expect(fabiaAllHands?.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(fabiaAllHands?.subscriptions).toMatchObject({ id: fabiaRowId, subscribed: false });
+        expect(brunoAllHands?.subscriptions).toMatchObject({ id: brunoRowId, subscribed: true });
+        expect(brunoFrens?.subscriptions ?? null).toBeNull();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "leaves out circles the caller left, other workspaces and deactivated members",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const streamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const outsiderCtx = yield* sandboxBrunoCtx;
+
+        expect(idsOf(yield* myStreams(outsiderCtx))).not.toContain(streamId);
+
+        yield* db.teamMember.update({
+          where: { id: ALL_HANDS_MEMBER_TEAM_MEMBER_ID },
+          data: { disabled: true },
+        });
+
+        expect(idsOf(yield* myStreams(fabiaCtx))).not.toContain(streamId);
+        expect(idsOf(yield* myStreams(brunoCtx))).toContain(streamId);
+
+        yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: true } });
+
+        expect(yield* myStreams(brunoCtx)).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("appStreams.conversations", () => {
   it.effect(
     "excludes the streams the caller unsubscribed from, as derived from forCircle",
@@ -256,6 +352,7 @@ describe("appStreams.conversations", () => {
           appStreamId: streamId,
           lastAppActivityAt: at(9),
         });
+        yield* setPostCounts(newest, { commentCount: 3 });
         const tied = yield* Effect.forEach(["tie-a", "tie-b", "tie-c"], (id) =>
           seedAppConversation({
             teamId: ALL_HANDS_TEAM_ID,
@@ -287,8 +384,8 @@ describe("appStreams.conversations", () => {
         expect(firstPage[0]).toMatchObject({
           author: { kind: "app", appStream: { id: streamId } },
           appStream: { id: streamId },
-          commentCount: 0,
         });
+        expect(firstPage[0] && postCounts(firstPage[0]).commentCount).toBe(3);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -303,6 +400,7 @@ describe("appStreams.conversations", () => {
           appStreamId: streamId,
           lastAppActivityAt: at(1),
         });
+        yield* setPostCounts(postId, { commentCount: 2, appEventCount: 4 });
 
         const conversation = yield* runZQL(
           appStreamQueries.conversationByPostId.fn({
@@ -318,6 +416,10 @@ describe("appStreams.conversations", () => {
         );
 
         expect(conversation).toMatchObject({ id: postId, appStreamId: streamId, promotedAt: null });
+        expect(conversation && postCounts(conversation)).toMatchObject({
+          commentCount: 2,
+          appEventCount: 4,
+        });
         expect(memberPost).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
@@ -393,6 +495,27 @@ describe("appStreams.conversations", () => {
   );
 });
 
+const unseenIn = (appStreamId: string, after: number) =>
+  runZQL(
+    appStreamQueries.unseenConversations.fn({
+      args: { teamId: ALL_HANDS_TEAM_ID, appStreamId, after, limit: 10 },
+      ctx: brunoCtx,
+    }),
+  ).pipe(Effect.map((rows) => rows.map(({ id }) => id)));
+
+const conversationOf = (postId: string) =>
+  runZQL(
+    appStreamQueries.conversationByPostId.fn({
+      args: { teamId: ALL_HANDS_TEAM_ID, postId },
+      ctx: brunoCtx,
+    }),
+  );
+
+const seenThroughOf = (postId: string) =>
+  conversationOf(postId).pipe(
+    Effect.map((conversation) => (conversation === undefined ? null : appActivityAt(conversation))),
+  );
+
 describe("appStreams.unseenConversations", () => {
   it.effect(
     "respects after, stream, limit, and the circle",
@@ -437,6 +560,103 @@ describe("appStreams.unseenConversations", () => {
         expect(yield* unseen({ limit: 100 })).toEqual([otherStream, third, second]);
         expect(yield* unseen({ appStreamId: streamId, limit: 100 })).toEqual([third, second]);
         expect(yield* unseen({ limit: 2 })).toEqual([otherStream, third]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps a thread unseen when a second app event lands inside the activity-sort throttle",
+    () =>
+      Effect.gen(function* () {
+        const streamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const firstEvent = at(10);
+        const secondEvent = new Date(firstEvent.getTime() + 10_000);
+        const postId = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId: streamId,
+          lastAppActivityAt: firstEvent,
+        });
+
+        yield* setPostCounts(postId, { commentCount: 1, lastAppEventAt: firstEvent });
+        const seenThrough = yield* seenThroughOf(postId);
+
+        expect(seenThrough).toBe(firstEvent.getTime());
+        expect(yield* unseenIn(streamId, firstEvent.getTime())).toEqual([]);
+
+        yield* setPostCounts(postId, { commentCount: 2, lastAppEventAt: secondEvent });
+
+        expect(yield* unseenIn(streamId, firstEvent.getTime())).toEqual([postId]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps a thread seen when a person replies after the read",
+    () =>
+      Effect.gen(function* () {
+        const streamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const appEvent = at(10);
+        const reply = new Date(appEvent.getTime() + 10_000);
+        const postId = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId: streamId,
+          lastAppActivityAt: appEvent,
+        });
+
+        yield* setPostCounts(postId, { commentCount: 1, lastAppEventAt: appEvent });
+        const seenThrough = yield* seenThroughOf(postId);
+
+        yield* runTransaction(
+          adjustPostCounts({ postId, commentDelta: 1, eventDelta: 1, activityAt: reply.getTime() }),
+        );
+        const afterReply = yield* conversationOf(postId);
+
+        expect(afterReply?.counts?.updatedAt).toBe(reply.getTime());
+        expect(afterReply === undefined ? null : appActivityAt(afterReply)).toBe(seenThrough);
+        expect(yield* unseenIn(streamId, appEvent.getTime())).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "falls back to the activity column, which never runs ahead of the app event stamp",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const streamId = yield* seedAppStream({ teamId: ALL_HANDS_TEAM_ID });
+        const withoutCounts = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId: streamId,
+          lastAppActivityAt: at(20),
+        });
+        const unstamped = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId: streamId,
+          lastAppActivityAt: at(21),
+        });
+        const seen = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId: streamId,
+          lastAppActivityAt: at(5),
+        });
+        const throttled = yield* seedAppConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          appStreamId: streamId,
+          lastAppActivityAt: at(9),
+        });
+
+        yield* db.teamMessageBoardPostCounts.deleteMany({ where: { id: withoutCounts } });
+        yield* setPostCounts(unstamped, { commentCount: 1, lastAppEventAt: null });
+        yield* setPostCounts(seen, { commentCount: 1, lastAppEventAt: at(8) });
+        yield* setPostCounts(throttled, { commentCount: 1, lastAppEventAt: at(15) });
+
+        expect(yield* unseenIn(streamId, at(10).getTime())).toEqual([
+          unstamped,
+          withoutCounts,
+          throttled,
+        ]);
+        expect(yield* seenThroughOf(unstamped)).toBe(at(21).getTime());
+        expect(yield* seenThroughOf(seen)).toBe(at(8).getTime());
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -493,4 +713,30 @@ describe("posts.thisPost app stream", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+});
+
+describe("appStreams activity and counts relations", () => {
+  it("relates activity on stream roots and counts on thread roots, never through many-to-one hops", () => {
+    const page = { dir: "backward", limit: 50, start: null } as const;
+    const forCircle = queryRelations(
+      appStreamQueries.forCircle.fn({ args: { teamId: ALL_HANDS_TEAM_ID }, ctx: brunoCtx }),
+    );
+    const mine = queryRelations(appStreamQueries.mine.fn({ args: undefined, ctx: brunoCtx }));
+    const conversations = queryRelations(
+      appStreamQueries.conversations.fn({
+        args: { teamId: ALL_HANDS_TEAM_ID, excludedStreamIds: [], ...page },
+        ctx: brunoCtx,
+      }),
+    );
+    const log = queryRelations(
+      appStreamQueries.log.fn({ args: { teamId: ALL_HANDS_TEAM_ID, ...page }, ctx: brunoCtx }),
+    );
+
+    expect(forCircle).toContain("appStream.activity");
+    expect(mine).toContain("appStream.activity");
+    expect(conversations).toContain("teamMessageBoardPost.counts");
+    expect(conversations).not.toContain("teamMessageBoardPost.appStream.activity");
+    expect(log).not.toContain("appStreamLogEntry.post.counts");
+    expect(log).not.toContain("appStreamLogEntry.appStream.activity");
+  });
 });

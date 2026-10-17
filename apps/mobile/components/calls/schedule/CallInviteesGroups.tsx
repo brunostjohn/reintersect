@@ -40,7 +40,6 @@ export interface CallMembersGroupProps {
   teamSlug: string;
   memberIds: ReadonlyArray<string>;
   excludedMemberIds: ReadonlySet<string>;
-  disabled: boolean;
   onChange: (memberIds: ReadonlyArray<string>) => void;
 }
 
@@ -50,19 +49,9 @@ export const CallMembersGroup = ({
   teamSlug,
   memberIds,
   excludedMemberIds,
-  disabled,
   onChange,
 }: CallMembersGroupProps) => {
   const [picking, setPicking] = useState(false);
-  const [orgMembers] = useQuery(queries.orgs.orgMembers({ search: undefined }));
-  const [circleMembers] = useQuery(
-    queries.circles.members({ circleSlug: teamSlug, searchValue: undefined }),
-  );
-  const inCircle = new Set((circleMembers ?? []).map(({ memberId }) => memberId));
-  const excluded = new Set([
-    ...excludedMemberIds,
-    ...(orgMembers ?? []).flatMap(({ id }) => (inCircle.has(id) ? [] : [id])),
-  ]);
 
   return (
     <FormField label={header}>
@@ -71,9 +60,8 @@ export const CallMembersGroup = ({
         accessibilityRole="button"
         accessibilityLabel={header}
         accessibilityHint={m.circles_actions_add_members()}
-        disabled={disabled}
         onPress={() => setPicking(true)}
-        className={cn(FIELD_CLASS, "border-input active:opacity-70", disabled && "opacity-50")}
+        className={cn(FIELD_CLASS, "border-input active:opacity-70")}
       >
         {memberIds.map((memberId) => (
           <MemberChip key={memberId} memberId={memberId} />
@@ -91,7 +79,8 @@ export const CallMembersGroup = ({
         visible={picking}
         title={m.circles_actions_add_members()}
         emptyMessage={emptyMessage}
-        excludedMemberIds={excluded}
+        memberOfCircleSlug={teamSlug}
+        excludedMemberIds={excludedMemberIds}
         initialSelection={memberIds}
         onConfirm={(next) => {
           setPicking(false);
@@ -139,7 +128,6 @@ export interface CallGuestEmailsGroupProps {
   header: string;
   note?: string;
   guests: GuestEmails;
-  disabled: boolean;
   tooManyError?: string;
   scrollRef?: RefObject<ScrollView | null>;
   scrollTopClearance?: number;
@@ -150,7 +138,6 @@ export const CallGuestEmailsGroup = ({
   header,
   note,
   guests,
-  disabled,
   tooManyError,
   scrollRef,
   scrollTopClearance = ERROR_SCROLL_MARGIN,
@@ -178,13 +165,7 @@ export const CallGuestEmailsGroup = ({
         error={invalid ? errorText : undefined}
         testID="callInviteEmails"
       >
-        <View
-          className={cn(
-            FIELD_CLASS,
-            invalid ? "border-destructive" : "border-input",
-            disabled && "opacity-50",
-          )}
-        >
+        <View className={cn(FIELD_CLASS, invalid ? "border-destructive" : "border-input")}>
           {guests.chips.map((chip) => (
             <EmailChip
               key={`${chip.status}-${chip.email}`}
@@ -202,7 +183,6 @@ export const CallGuestEmailsGroup = ({
             onSubmitEditing={() => {
               guests.commit();
             }}
-            editable={!disabled}
             placeholder={
               guests.chips.length === 0 ? m.mobile_settings_invites_email_placeholder() : undefined
             }

@@ -19,12 +19,16 @@ const todo = (id: string, status: "pending" | "in_progress" | "completed") => ({
 const prismaFixture = (todos: TodoList | null) => {
   const writes: Array<Record<string, unknown>> = [];
   const layer = Layer.succeed(PrismaService, {
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
     memberAgentConversation: {
-      findUnique: () => Effect.succeed({ todos }),
-      update: (args: Record<string, unknown>) => {
+      findUnique: () =>
+        Effect.succeed({ state: { todos, todoListVersion: null, todoListCompletedAt: null } }),
+    },
+    memberAgentConversationState: {
+      updateMany: (args: Record<string, unknown>) => {
         writes.push(args);
 
-        return Effect.succeed({});
+        return Effect.succeed({ count: 1 });
       },
     },
   } as unknown as PrismaService);
@@ -110,26 +114,25 @@ describe("completed todo analytics", () => {
       const layer = Layer.mergeAll(
         Layer.succeed(CurrentUser, { memberId: "member", orgId: "workspace", userId: "user" }),
         Layer.succeed(PrismaService, {
+          $queryRaw: () => Effect.succeed([{ created: 0 }]),
           memberAgentConversation: {
-            findUnique: () => Effect.sync(() => rows.get("conversation")),
-            update: ({ data }: { data: Record<string, unknown> }) =>
-              Effect.sync(() => {
-                const current = rows.get("conversation");
-                if (!current) throw new Error("Fixture row missing");
-                Object.assign(current, data);
-                return rows.get("conversation");
-              }),
+            findUnique: () => Effect.sync(() => ({ state: rows.get("conversation") })),
+          },
+          memberAgentConversationState: {
             updateMany: ({
               where,
               data,
             }: {
-              where: { todoListVersion: string };
-              data: { todoListCompletedAt: Date };
+              where: { todoListVersion?: string };
+              data: Record<string, unknown>;
             }) =>
               Effect.sync(() => {
                 const row = rows.get("conversation");
                 if (!row) throw new Error("Fixture row missing");
-                if (row.todoListCompletedAt || row.todoListVersion !== where.todoListVersion)
+                if (
+                  where.todoListVersion !== undefined &&
+                  (row.todoListCompletedAt || row.todoListVersion !== where.todoListVersion)
+                )
                   return { count: 0 };
                 Object.assign(row, data);
                 return { count: 1 };

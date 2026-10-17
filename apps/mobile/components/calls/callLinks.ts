@@ -5,6 +5,7 @@ import { captureException } from "@sentry/react-native";
 import { Platform, Share } from "react-native";
 import { Clipboard } from "@/components/posts/PostHeader";
 import { DASHBOARD_URL, SHARE_URL } from "@/lib/constants";
+import { haptics } from "@/lib/haptics";
 import { showToast } from "@/lib/toast";
 
 export interface CallLocation {
@@ -33,7 +34,7 @@ export const copyCallLink = async (url: string) => {
   if (Clipboard) {
     try {
       await Clipboard.setStringAsync(url);
-      showToast({ kind: "success", title: m.common_status_link_copied() });
+      haptics.success();
       return true;
     } catch (error) {
       captureException(error);

@@ -39,14 +39,15 @@ const UI_MESSAGES: UIMessage[] = [
   },
 ];
 
-const makeLayer = () => {
+const makeLayer = (storedTitle = "New Chat") => {
   const update = vi.fn(() => Effect.void);
+  const findUnique = () => Effect.succeed({ title: storedTitle });
 
   return {
     update,
     layer: Layer.merge(
       AiObservabilityTestLayer,
-      Layer.succeed(PrismaService, { memberAgentConversation: { update } } as never),
+      Layer.succeed(PrismaService, { memberAgentConversation: { findUnique, update } } as never),
     ),
   };
 };
@@ -104,6 +105,18 @@ describe("createTitle", () => {
         where: { id: CHAT_ID },
         data: { title: "WHERE DID THE LAUNCH PLAN LAND?" },
       });
+    }).pipe(Effect.provide(prisma.layer));
+  });
+
+  it.effect("leaves the conversation alone when the stored title already matches", () => {
+    const prisma = makeLayer("Launch plan status");
+
+    stub.generated = "Launch plan status";
+
+    return Effect.gen(function* () {
+      yield* runCreateTitle();
+
+      expect(prisma.update).not.toHaveBeenCalled();
     }).pipe(Effect.provide(prisma.layer));
   });
 });

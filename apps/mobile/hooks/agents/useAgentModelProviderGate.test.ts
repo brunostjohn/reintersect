@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 
-import { resolveAgentModelProviderGate } from "./useAgentModelProviderGate";
+import { displayGateStatus, resolveAgentModelProviderGate } from "./useAgentModelProviderGate";
 
 jest.mock("@reintersect/database/zero/react", () => ({ useQuery: jest.fn() }));
 jest.mock("@reintersect/zero", () => ({ queries: { ai: { modelProviders: jest.fn() } } }));
@@ -84,4 +84,13 @@ it("gates a harness conversation on its own provider", () => {
       lockedProvider: "OpenAICodex",
     }),
   ).toBeNull();
+});
+
+it("settles the display gate from cached rows but never from an empty cache", () => {
+  const connected = { provider: "AnthropicClaudeCode" as const, refreshFailedAt: null };
+
+  expect(displayGateStatus([connected], "unknown")).toBe("complete");
+  expect(displayGateStatus([], "unknown")).toBe("unknown");
+  expect(displayGateStatus(undefined, "unknown")).toBe("unknown");
+  expect(displayGateStatus([connected], "error")).toBe("error");
 });

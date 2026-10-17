@@ -47,6 +47,7 @@ const seedCircle = Effect.fn("test.searchObjects.seedCircle")(function* ({
   const db = yield* PrismaService;
 
   const id = createId();
+  const createdAt = new Date();
 
   yield* db.team.create({
     data: {
@@ -57,6 +58,8 @@ const seedCircle = Effect.fn("test.searchObjects.seedCircle")(function* ({
       orgId: REINTERSECT_ORG_ID,
       visibility,
       external,
+      createdAt,
+      head: { create: { createdAt } },
     },
   });
 

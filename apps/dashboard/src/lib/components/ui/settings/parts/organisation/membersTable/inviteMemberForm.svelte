@@ -84,7 +84,7 @@
     return failures.length === 0;
   };
 
-  const sendInvites = async (emailsToInvite: string[], withAdditions: boolean) => {
+  const sendInvites = async (emailsToInvite: string[]) => {
     const result = await bulkInviteMembersMutation
       .mutateAsync(emailsToInvite)
       .catch(() => undefined);
@@ -93,14 +93,7 @@
     const invitedCount = result.invitations.length;
     const failedCount = result.failures.length;
 
-    if (invitedCount > 0 && failedCount === 0) {
-      toast.success(
-        withAdditions || invitedCount > 1
-          ? m.settings_workspace_invite_sent_many()
-          : m.settings_workspace_invite_sent_one(),
-      );
-      return true;
-    }
+    if (invitedCount > 0 && failedCount === 0) return true;
 
     toast.error(
       invitedCount > 0
@@ -125,8 +118,7 @@
         circle && memberIds.length > 0 ? await addMembersToCircle(circle, memberIds) : true;
       if (!added) return;
 
-      const invited =
-        emailsToInvite.length > 0 ? await sendInvites(emailsToInvite, memberIds.length > 0) : true;
+      const invited = emailsToInvite.length > 0 ? await sendInvites(emailsToInvite) : true;
       if (!invited) return;
 
       if (emailsToInvite.length === 0) toast.success(m.settings_workspace_invite_added_to_circle());

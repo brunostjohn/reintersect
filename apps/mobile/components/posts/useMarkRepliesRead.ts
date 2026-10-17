@@ -1,4 +1,4 @@
-import type { ViewToken } from "@shopify/flash-list";
+import type { ViewToken } from "@legendapp/list/react-native";
 import type { Post } from "@/components/posts/postContext";
 import type { ConversationEvent } from "@/components/posts/TimelineRow";
 import { createId } from "@paralleldrive/cuid2";

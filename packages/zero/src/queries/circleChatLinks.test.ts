@@ -13,6 +13,7 @@ import {
 import { connectorResourceRefDetails } from "@reintersect/effect/schema";
 import { Array, Effect } from "effect";
 import { createAllDbsLayer, runZQL, validParagraphContent } from "#__test__/index";
+import { circleChatQueries } from "#queries/circleChat";
 import { circleChatLinkQueries } from "#queries/circleChatLinks";
 
 interface LinkCtx {
@@ -208,7 +209,16 @@ describe("circleChatLinks.links", () => {
         const earlier = links[0]?.resource?.occurrences.find(({ replyId }) => replyId === unfiled);
 
         expect(Array.map(links, ({ replyId }) => replyId)).toStrictEqual([filed]);
-        expect(links[0]?.post?.card?.titleText).toBe("Launch brief");
+        expect(links[0]?.postId).toBe(POST_ID);
+        expect(links[0]?.post).not.toHaveProperty("card");
+        expect(
+          (yield* runZQL(
+            circleChatQueries.streamCard.fn({
+              args: { teamId: ALL_HANDS_TEAM_ID, postId: POST_ID },
+              ctx: fabiaCtx,
+            }),
+          ))?.titleText,
+        ).toBe("Launch brief");
         expect(links[0]?.reply?.referenceContexts.map(({ line }) => line)).toStrictEqual([
           "The launch date moved, so the brief needs the new timeline.",
         ]);

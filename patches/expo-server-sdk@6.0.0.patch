@@ -1,0 +1,13 @@
+diff --git a/build/ExpoClient.js b/build/ExpoClient.js
+index 0754d32..0bc8e2f 100644
+--- a/build/ExpoClient.js
++++ b/build/ExpoClient.js
+@@ -162,7 +162,7 @@ export class Expo {
+         // NOTE: This can be replaced with an import with the `{ type: "json" }`
+         // attribute when we drop support for node versions below v20.10.0, when
+         // import attributes were stabilized
+-        const sdkVersion = require('../package.json').version;
++        const sdkVersion = '6.0.0';
+         const requestHeaders = new Headers({
+             Accept: 'application/json',
+             'Accept-Encoding': 'gzip, deflate',

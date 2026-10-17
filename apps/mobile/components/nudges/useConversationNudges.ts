@@ -3,6 +3,7 @@ import { useQuery, useZero } from "@reintersect/database/zero/react";
 import { isActiveDecisionRunStatus } from "@reintersect/decisions/utils";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { mutators, queries } from "@reintersect/zero";
+import { postCounts } from "@reintersect/zero/helpers";
 import { decideNudgeBody, resolveNudge } from "@/components/nudges/nudgeTriggers";
 import { usePostExecute } from "@/components/posts/PostExecuteSheet";
 import { usePost } from "@/components/posts/postContext";
@@ -32,6 +33,7 @@ export const useConversationNudges = () => {
   const [me, meDetails] = useQuery(queries.people.meMember());
 
   const run = post.latestDecisionRun;
+  const { commentCount } = postCounts(post);
   const others = post.topCommenters
     .filter((commenter) => commenter.memberId !== myMemberId)
     .map((commenter) => userDisplayName(commenter.member?.user, ""))
@@ -45,7 +47,7 @@ export const useConversationNudges = () => {
     pending: run ? isActiveDecisionRunStatus(run.status) : false,
     failed: run?.status === "failed" || run?.status === "insufficient",
     hasLatestRun: run != null,
-    commentCount: post.commentCount,
+    commentCount,
     topCommenterCount: post.topCommenters.length,
     executeEnabled: execute.available,
     hasExecutionOnPost: post.memberAgentConversations.length > 0,
@@ -71,7 +73,7 @@ export const useConversationNudges = () => {
     nudge: kind,
     post_id: post.id,
     target_circle_id: post.teamId,
-    reply_count: post.commentCount,
+    reply_count: commentCount,
     top_commenter_count: post.topCommenters.length,
   });
 

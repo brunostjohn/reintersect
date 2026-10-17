@@ -29,7 +29,7 @@ const seedConversation = Effect.fn("test.seedConversation")(function* (
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
       title: "New Chat",
-      generationRequestedAt,
+      state: { create: { generationRequestedAt } },
     },
   });
 
@@ -83,12 +83,12 @@ describe("[zero.server] ai conversation mutators", () => {
           ctx: brunoContext,
         });
 
-        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        const state = yield* db.memberAgentConversationState.findUniqueOrThrow({
           where: { id: conversationId },
         });
 
-        expect(conversation.generationRequestedAt).toBeNull();
-        expect(conversation.queuePausedAt).not.toBeNull();
+        expect(state.generationRequestedAt).toBeNull();
+        expect(state.queuePausedAt).not.toBeNull();
         expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
           expect.objectContaining({
             jobId: "teardown-coding-sandbox",

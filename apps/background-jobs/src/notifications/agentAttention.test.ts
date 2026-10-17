@@ -31,7 +31,12 @@ const makePrismaLayer = ({ connector = { name: "Linear" }, part }: PrismaLayerOp
   Layer.succeed(PrismaService, {
     memberAgentConversation: {
       findFirst: () =>
-        Effect.succeed({ memberId: "owner-1", organizationId: "org-1", title: "Triage" }),
+        Effect.succeed({
+          memberId: "owner-1",
+          organizationId: "org-1",
+          title: "Triage",
+          state: { ongoingStreamId: null },
+        }),
     },
     memberAgentConversationEvent: {
       findFirst: () =>

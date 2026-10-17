@@ -9,14 +9,20 @@ import { haptics } from "@/lib/haptics";
 
 export type CircleVisibilityChoice = "public" | "private";
 
+export interface VisibilityTitles {
+  public: string;
+  private: string;
+}
+
 export interface VisibilityOptionsProps {
   value: CircleVisibilityChoice;
   onChange: (value: CircleVisibilityChoice) => void;
   disabled?: boolean;
   testID?: string;
+  titles?: VisibilityTitles;
 }
 
-interface VisibilityTileProps {
+export interface ChoiceTileProps {
   testID: string;
   icon: LucideIcon;
   title: string;
@@ -26,7 +32,7 @@ interface VisibilityTileProps {
   onPress: () => void;
 }
 
-const VisibilityTile = ({
+export const ChoiceTile = ({
   testID,
   icon,
   title,
@@ -34,7 +40,7 @@ const VisibilityTile = ({
   selected,
   disabled,
   onPress,
-}: VisibilityTileProps) => (
+}: ChoiceTileProps) => (
   <Pressable
     testID={testID}
     disabled={disabled}
@@ -74,6 +80,10 @@ export const VisibilityOptions = ({
   onChange,
   disabled = false,
   testID,
+  titles = {
+    public: m.mentions_circle_card_open(),
+    private: m.mobile_settings_access_closed_circle(),
+  },
 }: VisibilityOptionsProps) => (
   <FormField
     testID={testID}
@@ -84,20 +94,24 @@ export const VisibilityOptions = ({
         : m.sidebar_circles_form_closed_description()
     }
   >
-    <View accessibilityRole="radiogroup" className="flex-row gap-3">
-      <VisibilityTile
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={m.sidebar_circles_form_visibility_label()}
+      className="flex-row gap-3"
+    >
+      <ChoiceTile
         testID="visibilityOptionPublic"
         icon={Globe}
-        title={m.mentions_circle_card_open()}
+        title={titles.public}
         description={m.sidebar_circles_form_open_description()}
         selected={value === "public"}
         disabled={disabled}
         onPress={() => onChange("public")}
       />
-      <VisibilityTile
+      <ChoiceTile
         testID="visibilityOptionPrivate"
         icon={Lock}
-        title={m.mobile_settings_access_closed_circle()}
+        title={titles.private}
         description={m.sidebar_circles_form_closed_description()}
         selected={value === "private"}
         disabled={disabled}

@@ -71,6 +71,7 @@ const seedDesign = Effect.fn("test.liveReach.seedDesign")(function* () {
       emoji: "🎨",
       orgId: REINTERSECT_ORG_ID,
       visibility: "public",
+      head: { create: { createdAt: new Date() } },
     },
   });
   yield* db.teamMessageBoardPost.create({

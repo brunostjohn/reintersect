@@ -101,6 +101,7 @@ describe("app memories API", () => {
         kind: "DevMember",
         slug: "dev-memories",
       });
+      const createdAt = new Date();
       const connected = yield* db.team.create({
         data: {
           name: "Shared with Acme",
@@ -109,6 +110,8 @@ describe("app memories API", () => {
           orgId: REINTERSECT_ORG_ID,
           visibility: "public",
           external: true,
+          createdAt,
+          head: { create: { createdAt } },
         },
         select: { id: true },
       });
@@ -119,6 +122,8 @@ describe("app memories API", () => {
           emoji: "🌱",
           orgId: REINTERSECT_ORG_ID,
           visibility: "public",
+          createdAt,
+          head: { create: { createdAt } },
           teamMembers: { create: { memberId: FABIA_MEMBER_ID, role: "owner" } },
         },
         select: { id: true },

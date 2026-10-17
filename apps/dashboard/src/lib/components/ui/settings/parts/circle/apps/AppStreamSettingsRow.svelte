@@ -8,6 +8,7 @@
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Dropdown, Timestamp } from "@reintersect/ui";
+  import { appStreamActivity } from "@reintersect/zero/helpers";
   import { AppStreamAvatar } from "$lib/components/identity";
   import { actorIdentity } from "$lib/identity/actorIdentity";
   import { appStreamFailureLabel, isAppStreamFailing } from "./appStreamFailure";
@@ -28,7 +29,10 @@
   );
   const avatar = $derived(identity.kind === "app" ? identity.avatar : GLYPH_AVATAR);
   const revoked = $derived(stream.revokedAt !== null);
-  const failing = $derived(isAppStreamFailing(stream));
+  const lastEventAt = $derived(appStreamActivity(stream).lastEventAt);
+  const failing = $derived(
+    isAppStreamFailing({ lastEventAt, lastFailureAt: stream.lastFailureAt }),
+  );
   const status = $derived.by(() => {
     if (revoked) return { label: m.common_status_revoked(), dot: "bg-destructive" };
     if (failing) return { label: m.settings_circle_apps_status_failing(), dot: "bg-amber-500" };
@@ -46,11 +50,11 @@
     </span>
     {#if !failing}
       <span aria-hidden="true">·</span>
-      {#if stream.lastEventAt === null}
+      {#if lastEventAt === null}
         <span>{m.settings_circle_apps_no_events()}</span>
       {:else}
         <Timestamp
-          time={stream.lastEventAt}
+          time={lastEventAt}
           format="compact"
           size="xs"
           tooltipPrefix={m.settings_circle_apps_last_event_tooltip()}

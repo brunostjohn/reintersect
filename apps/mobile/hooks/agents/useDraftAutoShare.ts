@@ -5,8 +5,9 @@ import { useState } from "react";
 
 export const useDraftAutoShare = () => {
   const [organization] = useQuery(queries.orgs.agentChatAutoShare());
+  const [circles] = useQuery(queries.orgs.agentChatAutoShareCircles());
   const [keepsPrivate, setKeepsPrivate] = useState(false);
-  const target = organization?.agentChatAutoShareTeam;
+  const target = circles.find(({ id }) => id === organization?.agentChatAutoShareTeamId);
   const circle = target && isUnconnectedCircle(target) ? target : undefined;
 
   return {

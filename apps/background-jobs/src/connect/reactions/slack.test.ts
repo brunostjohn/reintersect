@@ -160,6 +160,7 @@ const seedSlackConnection = Effect.gen(function* () {
       emoji: "🚀",
       slug: HOST_TEAM_ID,
       orgId: REINTERSECT_ORG_ID,
+      head: { create: { createdAt: new Date() } },
     },
   });
 

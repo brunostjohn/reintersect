@@ -7,6 +7,7 @@
     WorkspaceIntegrationWorkspaceLinkRow,
   } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { presenceFixture } from "$lib/story/turnStateFixtures";
   import WorkspaceIntegrationPage from "./WorkspaceIntegrationPage.svelte";
   import WorkspaceIntegrationsPlayground from "./WorkspaceIntegrationsPlayground.svelte";
 
@@ -57,13 +58,8 @@
     setupChecklistDismissedAt: null,
     setupChecklistCompletedAt: null,
     setupSkippedItems: [],
-    presenceOverride: null,
-    presenceOverrideUntil: null,
-    customStatusEmoji: null,
-    customStatusText: null,
-    customStatusUntil: null,
+    ...presenceFixture({ id: "member-bruno" }),
     dndCallsRing: true,
-    inCallSince: null,
     sortName: "bruno st john",
     createdAt: CONNECTED_AT,
     updatedAt: CONNECTED_AT,
@@ -118,12 +114,12 @@
     visibility: "public",
     joinPolicy: "open",
     external: false,
-    postCount: 12,
-    eventCount: 3,
+    legacyPostCount: 12,
+    legacyEventCount: 3,
     orgId: ORGANIZATION_ID,
-    latestActivityId: null,
+    legacyLatestActivityId: null,
     kind: "chat",
-    latestStreamEntryId: null,
+    legacyLatestStreamEntryId: null,
   } as const;
 
   const DESIGN_TEAM = { ...TEAM, id: "team-design", name: "Design", emoji: "🎨", slug: "design" };

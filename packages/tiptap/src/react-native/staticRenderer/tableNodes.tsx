@@ -5,6 +5,7 @@ import { Option } from "effect";
 import { useContext, useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { blockGapClass } from "./blockSpacing";
+import { useBlockFrame } from "./context";
 import { tableLayout } from "./tableLayout";
 
 const ALIGN_CLASSES = {
@@ -29,6 +30,7 @@ const TableSegment = ({
   renderElement,
 }: TableSegmentProps) => {
   const textClass = useContext(TextClassContext);
+  const frame = useBlockFrame();
   const content = useMemo(
     () =>
       segment.kind === "cell"
@@ -39,7 +41,7 @@ const TableSegment = ({
     [segment, renderElement],
   );
   const separators = cn(
-    "border-border",
+    frame.rule,
     !firstRow && segment.kind !== "covered" && "border-t-hairline",
     !lastSegment && "border-r-hairline",
   );
@@ -67,6 +69,7 @@ const TableSegment = ({
 
 export const TableNode = ({ node, parent, renderElement }: NodeRendererProps) => {
   const layout = useMemo(() => tableLayout(node), [node]);
+  const frame = useBlockFrame();
   const [available, setAvailable] = useState(0);
   const scale = layout.width > 0 && available > layout.width ? available / layout.width : 1;
 
@@ -75,7 +78,8 @@ export const TableNode = ({ node, parent, renderElement }: NodeRendererProps) =>
   return (
     <View
       className={cn(
-        "overflow-hidden rounded-xl border-hairline border-border",
+        "overflow-hidden rounded-xl border-hairline",
+        frame.edge,
         blockGapClass(parent, node),
       )}
       onLayout={(event) =>

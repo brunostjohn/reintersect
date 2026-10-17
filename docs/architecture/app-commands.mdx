@@ -244,8 +244,9 @@ never creates conversations for apps), and a command run without a conversation 
 `unavailable`. In a chat circle, `replyTo` a message is an
 inline reply, and a conversation target files the message `explicit`. The chat writer locks the
 team, mints the entry id above the stream, activity and conversation tails, writes the comment with
-`teamId`, the event and activity rows when filed, the `CircleStreamEntry`, and bumps
-`latestStreamEntryId`. After commit it runs the chat send effects that apply to an app author: search
+`teamId`, the event and activity rows when filed, the `CircleStreamEntry`, and advances the circle
+head's `latestStreamEntryId` (`bumpLatestStreamEntryId`, which calls `advanceTeamHead` on
+`TeamHead`). After commit it runs the chat send effects that apply to an app author: search
 sync, comment notifications, structuring (placement for unfiled messages), reference binding and
 reference contexts. `/v0/replies` answers `ReintersectAppReplySchema` with `circleId` and a nullable
 `conversationId`; blocks carry `circleId`. Events about chat messages carry `circleId` with

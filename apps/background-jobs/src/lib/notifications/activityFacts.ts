@@ -1,6 +1,10 @@
 import type { ActivityDataFields } from "./activityFields";
 import type { ActivityFactSource, ActivityFacts } from "./types";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { Array, Clock, Config, Effect, Match, Option, pipe } from "effect";
 import { actorOf, EMPTY_ACTIVITY_FACTS, fieldOf } from "./activityFields";
 import { activeNotificationMuteWhere } from "./notificationMute";
@@ -111,10 +115,10 @@ const agentFacts = Effect.fn("activity.facts.agent")(function* (conversationId: 
   const conversation = yield* db.memberAgentConversation.findUnique({
     where: { id: conversationId },
     select: {
+      ...conversationTurnStateSelect,
       memberId: true,
       title: true,
       conversationType: true,
-      generationRequestedById: true,
     },
   });
   if (conversation === null) return Option.none<ActivityFacts>();
@@ -132,7 +136,9 @@ const agentFacts = Effect.fn("activity.facts.agent")(function* (conversationId: 
     agentKind: Option.some(conversation.conversationType),
     turnStarterId: pipe(
       Option.fromNullable(latest?.triggeredById),
-      Option.orElse(() => Option.fromNullable(conversation.generationRequestedById)),
+      Option.orElse(() =>
+        Option.fromNullable(conversationTurnState(conversation).generationRequestedById),
+      ),
       Option.orElse(() => Option.some(conversation.memberId)),
     ),
   });

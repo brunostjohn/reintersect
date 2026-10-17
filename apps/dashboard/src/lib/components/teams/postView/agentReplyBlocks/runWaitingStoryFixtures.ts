@@ -1,6 +1,7 @@
 // i18n-ignore-file: story fixture content standing in for agent-authored run data
 import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import { COMPLETE } from "$lib/components/agents/storyZero";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
 export type RunWaitingStoryState =
   | "waitingApproval"
@@ -36,6 +37,8 @@ const REQUESTER_MEMBER_ID = "member-story";
 const WAIT_WINDOW_MS = 10 * 60_000;
 
 const STARTED_AGO_MS = 41_000;
+
+const MESSAGE_COUNT = 2;
 
 const APPROVAL_SUMMARY = {
   appName: CONNECTOR_NAME,
@@ -156,10 +159,14 @@ const pendingApproval = (now: number) => ({
 export const isRunWaitingStoryState = (state: string): state is RunWaitingStoryState =>
   RUN_WAITING_STORY_STATES.includes(state);
 
-export const runWaitingStoryFields = (state: RunWaitingStoryState, now: number) => ({
-  ongoingStreamId: STREAM_ID,
-  generationRequestedAt: null,
-  hasError: false,
+interface RunWaitingStoryFieldsOptions {
+  readonly id: string;
+  readonly state: RunWaitingStoryState;
+  readonly now: number;
+}
+
+export const runWaitingStoryFields = ({ id, state, now }: RunWaitingStoryFieldsOptions) => ({
+  ...turnStateFixture({ id, messageCount: MESSAGE_COUNT, ongoingStreamId: STREAM_ID }),
   toolApprovals: state === "waitingApproval" ? [pendingApproval(now)] : [],
   assistantMessages: [
     {

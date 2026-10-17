@@ -1,12 +1,13 @@
+import type { TeamHeadSource } from "@reintersect/zero/helpers";
 import { mutators, queries } from "@reintersect/zero";
+import { teamHead, teamMemberReadState } from "@reintersect/zero/helpers";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 import { useAppStartup } from "$lib/stores/appStartup.svelte";
 import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 
-interface ActivityCircle {
-  id: string;
-  latestActivityId: string | null;
-  slug: string;
+interface ActivityCircle extends TeamHeadSource {
+  readonly id: string;
+  readonly slug: string;
 }
 
 export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined) => {
@@ -23,12 +24,15 @@ export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined)
     const member = memberQuery.current;
     if (currentCircle === undefined || member?.teamId !== currentCircle.id) return;
 
+    const { lastSeenActivityId } = teamMemberReadState(member);
+
     return {
-      circle: currentCircle,
-      member,
+      teamId: currentCircle.id,
+      latestActivityId: teamHead(currentCircle).latestActivityId,
+      lastSeenActivityId,
       lastLookActivityId: visit.baseline({
         circleSlug: currentCircle.slug,
-        persistedActivityId: member.lastSeenActivityId,
+        persistedActivityId: lastSeenActivityId,
         teamId: currentCircle.id,
       }),
     };
@@ -37,11 +41,10 @@ export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined)
   const pendingAdvance = $derived.by(() => {
     if (currentVisit === undefined) return;
 
-    const { id: teamId, latestActivityId } = currentVisit.circle;
+    const { teamId, latestActivityId, lastSeenActivityId } = currentVisit;
     if (
       latestActivityId === null ||
-      (currentVisit.member.lastSeenActivityId !== null &&
-        currentVisit.member.lastSeenActivityId >= latestActivityId)
+      (lastSeenActivityId !== null && lastSeenActivityId >= latestActivityId)
     ) {
       return;
     }

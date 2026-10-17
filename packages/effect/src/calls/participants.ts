@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import type { PresenceCounts } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { updateMemberPresenceMany } from "@reintersect/database/turnState";
 import { Array, Effect, Match, Option } from "effect";
 import { LiveKit } from "#services/livekit/index";
 import { isCircleSideKind, loadLiveExternal } from "./connected";
@@ -166,19 +167,16 @@ export const syncMembersInCall = Effect.fn("calls.syncMembersInCall")(function* 
 
   if (!Array.isNonEmptyReadonlyArray(memberIds)) return;
 
-  yield* db.member.updateMany({
-    where: {
-      id: { in: memberIds },
-      inCallSince: null,
-      callParticipants: { some: PRESENT_IN_AN_OPEN_CALL },
-    },
+  yield* updateMemberPresenceMany({
+    memberIds,
+    where: { inCallSince: null, member: { callParticipants: { some: PRESENT_IN_AN_OPEN_CALL } } },
     data: { inCallSince: new Date(nowMs) },
   });
-  yield* db.member.updateMany({
+  yield* updateMemberPresenceMany({
+    memberIds,
     where: {
-      id: { in: memberIds },
       inCallSince: { not: null },
-      callParticipants: { none: PRESENT_IN_AN_OPEN_CALL },
+      member: { callParticipants: { none: PRESENT_IN_AN_OPEN_CALL } },
     },
     data: { inCallSince: null },
   });
@@ -215,7 +213,16 @@ export const recountPresence = Effect.fn("calls.recountPresence")(function* ({
     where: { callId, id: { notIn: presentIds }, present: true },
     data: { present: false },
   });
-  yield* db.call.update({ where: { id: callId }, data: counts });
+  yield* db.call.updateMany({
+    where: {
+      id: callId,
+      OR: [
+        { presentCount: { not: counts.presentCount } },
+        { presentMemberCount: { not: counts.presentMemberCount } },
+      ],
+    },
+    data: counts,
+  });
   yield* syncMembersInCall({ callId, nowMs });
 
   return counts;

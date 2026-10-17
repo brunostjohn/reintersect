@@ -1,45 +1,39 @@
-import type { WebViewMessageEvent } from "react-native-webview";
-import type { MermaidMessage } from "./mermaidDocument";
+import type { MermaidScheme } from "./mermaidDocument";
+import type { HeldMermaidRaster } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { WebView } from "react-native-webview";
 import { useResolvedScheme } from "@/hooks/useTheme";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
-import { mermaidDocument, redrawMermaidScript } from "./mermaidDocument";
+import { MermaidRasterImage } from "./MermaidRasterImage";
+import { MermaidWebView } from "./MermaidWebView";
+import { peekMermaid, touchMermaid } from "./mermaidCache";
 
-const RENDER_TIMEOUT_MS = 12_000;
 const SETTLE_MS = 600;
-const PLACEHOLDER_HEIGHT = 160;
 
-type DiagramState = { kind: "loading" } | { kind: "ready"; height: number } | { kind: "failed" };
+const FRAME_STYLE = { borderCurve: "continuous" } as const;
 
-const parseMessage = (event: WebViewMessageEvent): MermaidMessage | undefined => {
-  try {
-    return JSON.parse(event.nativeEvent.data) as MermaidMessage;
-  } catch {
-    return undefined;
-  }
+const heldFromCache = (code: string, scheme: MermaidScheme) => {
+  const raster = peekMermaid(code, scheme)?.raster;
+
+  return raster === undefined ? undefined : { scheme, raster };
 };
 
 const RenderedDiagram = ({ code }: { code: string }) => {
   const scheme = useResolvedScheme();
-  const webView = useRef<WebView>(null);
-  const [initialScheme] = useState(scheme);
-  const [state, setState] = useState<DiagramState>({ kind: "loading" });
-  const html = useMemo(() => mermaidDocument(code, initialScheme), [code, initialScheme]);
+  const [held, setHeld] = useState<HeldMermaidRaster | undefined>(() =>
+    heldFromCache(code, scheme),
+  );
+  const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
+  const raster = held?.scheme === scheme ? held.raster : peekMermaid(code, scheme)?.raster;
 
   useEffect(() => {
-    webView.current?.injectJavaScript(redrawMermaidScript(scheme));
-  }, [scheme]);
+    touchMermaid(code, scheme);
+  }, [code, scheme]);
 
-  useEffect(() => {
-    if (state.kind !== "loading") return;
-    const timeout = setTimeout(() => setState({ kind: "failed" }), RENDER_TIMEOUT_MS);
-    return () => clearTimeout(timeout);
-  }, [state.kind]);
-
-  if (state.kind === "failed") return <MarkdownCodeBlock language="mermaid" code={code} />;
+  if (failed) return <MarkdownCodeBlock language="mermaid" code={code} />;
 
   return (
     <View
@@ -47,45 +41,31 @@ const RenderedDiagram = ({ code }: { code: string }) => {
       accessibilityRole="image"
       accessibilityLabel={m.mobile_agents_markdown_diagram()}
       className="overflow-hidden rounded-xl border border-border px-2 py-4"
-      style={{ borderCurve: "continuous" }}
+      style={FRAME_STYLE}
     >
-      <WebView
-        ref={webView}
-        source={{ html }}
-        originWhitelist={["about:blank", "https://cdn.jsdelivr.net"]}
-        onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
-        onMessage={(event) => {
-          const message = parseMessage(event);
-          if (message?.type === "error") setState({ kind: "failed" });
-          if (message?.type === "size" && message.height > 0)
-            setState({ kind: "ready", height: message.height });
-        }}
-        onError={() => setState({ kind: "failed" })}
-        bounces={false}
-        showsHorizontalScrollIndicator={false}
-        showsVerticalScrollIndicator={false}
-        javaScriptEnabled
-        allowsLinkPreview={false}
-        dataDetectorTypes="none"
-        style={{
-          height: state.kind === "ready" ? state.height : PLACEHOLDER_HEIGHT,
-          backgroundColor: "transparent",
-          opacity: state.kind === "ready" ? 1 : 0,
-        }}
-        containerStyle={{ backgroundColor: "transparent" }}
-      />
+      {raster === undefined ? (
+        <MermaidWebView
+          code={code}
+          scheme={scheme}
+          cover={held?.raster}
+          onRaster={setHeld}
+          onFailed={fail}
+        />
+      ) : (
+        <MermaidRasterImage raster={raster} />
+      )}
     </View>
   );
 };
 
 export const MermaidDiagram = ({ code }: { code: string }) => {
-  const [settled, setSettled] = useState(code);
+  const [settled, setSettled] = useRowOwnedState(code);
 
   useEffect(() => {
     if (code === settled) return;
     const timeout = setTimeout(() => setSettled(code), SETTLE_MS);
     return () => clearTimeout(timeout);
-  }, [code, settled]);
+  }, [code, settled, setSettled]);
 
   if (code !== settled) return <MarkdownCodeBlock language="mermaid" code={code} />;
   return <RenderedDiagram key={settled} code={settled} />;

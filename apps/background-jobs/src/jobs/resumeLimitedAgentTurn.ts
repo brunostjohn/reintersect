@@ -1,5 +1,10 @@
 import { createId } from "@paralleldrive/cuid2";
 import { agentConversationWritableBy, PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
@@ -38,8 +43,6 @@ const loadResumableConversation = Effect.fn("jobs.resumeLimitedAgentTurn.load")(
     where: {
       id: conversationId,
       organizationId: member.organizationId,
-      ongoingStreamId: null,
-      generationRequestedAt: null,
       AND: [
         agentConversationWritableBy({
           memberId,
@@ -49,11 +52,17 @@ const loadResumableConversation = Effect.fn("jobs.resumeLimitedAgentTurn.load")(
       ],
     },
     select: {
+      ...conversationTurnStateSelect,
       conversationType: true,
       modelProvider: true,
       modelId: true,
       reasoningEffort: true,
     },
+  });
+  const idle = Option.filter(Option.fromNullable(conversation), (row) => {
+    const { ongoingStreamId, generationRequestedAt } = conversationTurnState(row);
+
+    return ongoingStreamId === null && generationRequestedAt === null;
   });
   const latest = yield* db.memberAgentConversationEvent.findFirst({
     where: { conversationId, parentId: null },
@@ -69,7 +78,7 @@ const loadResumableConversation = Effect.fn("jobs.resumeLimitedAgentTurn.load")(
     Option.isSome(Schema.decodeUnknownOption(LimitedReplyCard)(part)),
   );
 
-  return Option.fromNullable(conversation).pipe(
+  return idle.pipe(
     Option.filter(() => stillLimited && latest?.assistantMessageId === assistantMessageId),
     Option.flatMap((row) =>
       Option.all({
@@ -86,7 +95,6 @@ export const ResumeLimitedAgentTurn = createJob({
   id: "resume-limited-agent-turn",
   payload: LimitedAgentTurnResumePayload,
   run: Effect.fn("jobs.resumeLimitedAgentTurn")(function* (payload) {
-    const db = yield* PrismaService;
     const redis = yield* RedisClientService;
     const generations = yield* GenerationScheduler;
 
@@ -117,9 +125,8 @@ export const ResumeLimitedAgentTurn = createJob({
 
     yield* Effect.gen(function* () {
       yield* mutex.passLock(unlockId);
-      yield* db.memberAgentConversation.update({
-        select: { id: true },
-        where: { id: conversationId },
+      yield* updateConversationState({
+        conversationId,
         data: {
           generationRequestedAt: requestedAt,
           generationRequestedById: memberId,
@@ -136,12 +143,11 @@ export const ResumeLimitedAgentTurn = createJob({
     }).pipe(
       Effect.onError(() =>
         Effect.all([
-          db.memberAgentConversation
-            .updateMany({
-              where: { id: conversationId, ongoingStreamId: null },
-              data: { generationRequestedAt: null },
-            })
-            .pipe(Effect.ignore),
+          updateConversationState({
+            conversationId,
+            where: { ongoingStreamId: null },
+            data: { generationRequestedAt: null },
+          }).pipe(Effect.ignore),
           mutex.unlock.pipe(Effect.ignore),
           redis.synchronizedMutex(conversationId, { unlockId }).unlock.pipe(Effect.ignore),
         ]),

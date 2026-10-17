@@ -2,9 +2,9 @@ import type { Token, Tokens } from "marked";
 import type { ReactNode } from "react";
 import { LineStrut, useInlineBoxAlignment } from "@reintersect/tiptap/react-native";
 import { Text as ContentText, cn } from "@reintersect/ui-react-native";
-import { useState } from "react";
 import { Text, View } from "react-native";
 import { safeAgentLink, useOpenAgentLink } from "@/components/agents/AgentLink";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 import { FadeText } from "./FadeText";
 import { isMathToken, isMdxToken } from "./lexer";
 import { MdxInline } from "./MdxInline";
@@ -33,7 +33,7 @@ interface InlineCodeProps {
 
 const InlineCode = ({ code, trail }: InlineCodeProps) => {
   const alignment = useInlineBoxAlignment();
-  const [wraps, setWraps] = useState(false);
+  const [wraps, setWraps] = useRowOwnedState(false);
 
   if (wraps || code.length > CODE_CHIP_MAX_LENGTH)
     return (

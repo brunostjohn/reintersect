@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PinnedCircleDnd } from "./pinnedCircleDnd.svelte";
+  import { teamMemberReadState } from "@reintersect/zero/helpers";
   import { createRowMotion } from "$lib/dnd/rowMotion.svelte";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
 
@@ -21,8 +22,7 @@
   <TeamsCollapsible
     isOwner={membership.role === "owner"}
     {team}
-    lastSeenActivityId={membership.lastSeenActivityId}
-    chatReadEntryId={membership.chatReadEntryId}
+    {...teamMemberReadState(membership)}
     notificationMode={membership.notificationMode}
     notificationsMutedAt={membership.notificationsMutedAt}
     notificationsMutedUntil={membership.notificationsMutedUntil}

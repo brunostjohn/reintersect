@@ -3,6 +3,7 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import { agentOutcome } from "./agentOutcome";
   import { outcomeLine } from "./outcomeLine";
 
@@ -15,7 +16,17 @@
 
   const { conversation, waiting, generating, class: className }: Props = $props();
 
-  const outcome = $derived(agentOutcome({ conversation, waiting, generating }));
+  const outcome = $derived(
+    agentOutcome({
+      conversation: {
+        ...conversationTurnState(conversation),
+        codingSandbox: conversation.codingSandbox,
+        summaries: conversation.summaries,
+      },
+      waiting,
+      generating,
+    }),
+  );
 </script>
 
 <div class={cn("flex min-w-0 items-start gap-1", className)}>

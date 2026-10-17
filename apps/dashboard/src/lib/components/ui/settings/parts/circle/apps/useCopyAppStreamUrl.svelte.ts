@@ -10,9 +10,6 @@ export const useCopyAppStreamUrl = (getSlug: () => string) => {
   const mutation = createMutation(() =>
     eq.mutationOptions({
       mutationFn: (copying: Promise<void>) => Effect.tryPromise(() => copying),
-      onSuccess: () => {
-        toast.success(m.settings_circle_apps_url_copied());
-      },
       onError: () => {
         toast.error(m.settings_circle_apps_copy_url_failed());
       },

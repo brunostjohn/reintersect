@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { ALL_HANDS_TEAM_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { CircleChatUnavailableError } from "@reintersect/effect/errors";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
@@ -159,13 +160,22 @@ describe("[zero.server] comment.delete on an unfiled chat message", () => {
         });
 
         expect(
-          (yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } }))
-            .latestStreamEntryId,
+          teamHead(
+            yield* db.team.findUniqueOrThrow({
+              where: { id: ALL_HANDS_TEAM_ID },
+              select: teamHeadSelect,
+            }),
+          ).latestStreamEntryId,
         ).toBe(removedEntry.id);
 
         yield* runMutator(commentServerMutators.delete, { args: { id: removed }, ctx: BRUNO_CTX });
 
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const jobs = yield* bgJobs.getScheduledJobs;
         const events = yield* posthog.getCapturedEvents;
 

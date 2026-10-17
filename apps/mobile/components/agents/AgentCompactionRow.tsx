@@ -24,13 +24,22 @@ const durationLabel = (durationMs: number) => {
 };
 
 export const AgentCompactionRow = ({ data, createdAt, working }: AgentCompactionRowProps) => {
-  const [now, setNow] = useState(Date.now());
+  const [clock, setClock] = useState(() => ({ createdAt, nowMs: Date.now() }));
   const state = Option.getOrNull(Schema.decodeUnknownOption(CompactionSystemEventDataSchema)(data));
   const pending = state?.status === "pending";
 
+  if (clock.createdAt !== createdAt) {
+    setClock({ createdAt, nowMs: Date.now() });
+  }
+
+  const now = clock.nowMs;
+
   useEffect(() => {
     if (!(pending && working)) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(
+      () => setClock((current) => ({ ...current, nowMs: Date.now() })),
+      1000,
+    );
     return () => clearInterval(timer);
   }, [pending, working]);
 

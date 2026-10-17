@@ -8,6 +8,7 @@ import {
   conversationSurfaceRows,
   isVisibleConversation,
 } from "#circleChat/rows";
+import { advanceTeamHead } from "#turnState/circleState";
 
 export const CHAT_CAPABLE_PEER_SELECT = {
   id: true,
@@ -55,15 +56,7 @@ export const bumpLatestStreamEntryId = Effect.fn("circleChat.bumpLatestStreamEnt
   teamId,
   entryId,
 }: BumpLatestStreamEntryIdOptions) {
-  const db = yield* PrismaService;
-
-  yield* db.team.updateMany({
-    where: {
-      id: teamId,
-      OR: [{ latestStreamEntryId: null }, { latestStreamEntryId: { lt: entryId } }],
-    },
-    data: { latestStreamEntryId: entryId },
-  });
+  yield* advanceTeamHead({ teamId, streamEntryId: entryId });
 });
 
 const loadReplyParticipants = Effect.fn("circleChat.loadReplyParticipants")(function* (

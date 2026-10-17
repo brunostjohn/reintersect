@@ -4,6 +4,7 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { HoverCard } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { INTENT_PREFETCH_TTL } from "$lib/prefetches/usePrefetchIntent.svelte";
   import MemberCard from "./MemberCard.svelte";
@@ -26,7 +27,11 @@
   const profileKnown = $derived(
     profileQuery.current !== undefined || profileQuery.complete || profileQuery.error !== undefined,
   );
-  const person = $derived(profileKnown ? personQuery.current : undefined);
+  const person = $derived(
+    profileKnown && personQuery.current !== undefined
+      ? { ...personQuery.current, ...memberPresence(personQuery.current) }
+      : undefined,
+  );
   const profile = $derived(profileQuery.current ?? null);
   const unavailable = $derived(personQuery.notFound || personQuery.error !== undefined);
   const open = $derived(hover.open && !unavailable);

@@ -76,16 +76,18 @@ is recorded once more and the read side collapses the repeat.
 
 ## Member presence
 
-The green dot on a member's avatar means they have Reintersect open on the web or the desktop app
-and have looked at it recently. It rides the same `/wsrpc/activity` connection as typing and
-viewing; there is no separate socket, table, or job.
+The green dot on a member's avatar means they have Reintersect open on the web, in the desktop
+app or in the foreground of the mobile app, and have looked at it recently. It rides the same
+`/wsrpc/activity` connection as typing and viewing; there is no separate socket, table, or job.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | `OnlinePresence` | `apps/dashboard/src/lib/realtimeActivity/onlinePresence.svelte.ts` | Claims online while the app is open, reports idle after ten quiet minutes, and holds the org's online and idle member ids. Composed by `RealtimeActivityStore`. |
+| `OnlinePresence`, `TouchActivityTracker` | `apps/mobile/lib/realtimeActivity` | The mobile claims: online while foregrounded, idle after ten minutes without a touch, offline on background. |
 | `providePresence`, `usePresence`, `PresenceDirectory` | `apps/dashboard/src/lib/presence` | The (app) layout starts tracking and provides the reader; `PresenceStatusSync` (inside `ZeroInit`) feeds it the viewer's own status row from `people.meMember` at once and everyone else's from `people.memberStatuses` once startup has revealed and the app is idle (`useStartupIdle`). Avatars read `presenceOf(memberId)` or `isOnline(memberId)`. Without a provider there are no dots. |
+| `PresenceProvider`, `usePresence`, `PresenceDirectory` | `apps/mobile/lib/presence` | The mobile reader, mounted in `AppProviders` and fed by `queries.people.memberStatuses()`. Without a provider every member reads offline. |
 | `presence` prop | `AvatarWrapper`, `RowAvatar`, `ActorAvatar` | Opts one avatar into the dot. Member identities only. |
-| `ActivityState.online`, `ActivityState.idle` | `@reintersect/effect/schema` | The client's claims. Optional, so clients that never report presence (mobile) never receive it. |
+| `ActivityState.online`, `ActivityState.idle` | `@reintersect/effect/schema` | The client's claims. Optional, so older mobile builds that never report presence never receive it. |
 | `pulseOnline`, `releaseOnline`, `hideOnline`, `onlinePresence` | `RealtimeActivityService` | The Redis online and idle leases, their release, the immediate withdrawal for appear offline, and the read (prune expired, then `ZRANGE`). |
 | `onlineAccess`, `forgetOnlineAccess` | `RealtimeActivityAccessCache` | The member check behind every online claim and lease refresh (`denied`, `hidden` or `visible`), cached 30 s like the other activity checks. |
 | `online.ts`, broker `online` scope | `apps/backend/src/routes/realtimeActivity` | Per-connection snapshot then deltas, fanned out by the org broker. |
@@ -95,7 +97,9 @@ How it flows:
 1. A tab is online for as long as the app is open, hidden or not, so the activity socket stays
    up and the member only goes offline when the socket or its lease is gone. After ten minutes
    without input (`useIsIdle(600_000)`, which also covers a hidden tab) it reports `idle: true`,
-   and any input or the tab becoming visible again reports active.
+   and any input or the tab becoming visible again reports active. The mobile app is online only
+   while foregrounded: it reports idle after ten minutes without a touch, and backgrounding closes
+   the socket, so its lease goes through step 4.
 2. The backend writes `memberId:connectionId` into the org sorted set
    `reintersect::presence::org::{orgId}::online`, scored by the last pulse, and publishes the
    `online` scope on the org activity channel. The existing 15 s connection refresh renews the
@@ -124,7 +128,7 @@ How it flows:
 
 ### Member status
 
-A member can also choose a status (`Member.presenceOverride`: idle, do not disturb, appear offline,
+A member can also choose a status (`presenceOverride` on the member's `MemberPresence` row: idle, do not disturb, appear offline,
 each until a time or forever). Automatic idle and appear offline travel over this channel; manual
 idle and do not disturb reach other people through Zero member rows, and the dashboard combines
 both in `resolveMemberPresence`.

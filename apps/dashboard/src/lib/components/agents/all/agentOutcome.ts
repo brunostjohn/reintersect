@@ -29,7 +29,7 @@ interface PullRequestFacts {
 interface OutcomeFacts {
   readonly hasError: boolean;
   readonly messageCount: number;
-  readonly todos?: unknown;
+  readonly todos: unknown;
   readonly codingSandbox?: { readonly repositories: ReadonlyArray<PullRequestFacts> } | null;
   readonly summaries?: ReadonlyArray<{ readonly summary: string }>;
 }

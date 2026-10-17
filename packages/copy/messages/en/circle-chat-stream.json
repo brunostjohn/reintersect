@@ -11,7 +11,6 @@
   "circle_chat_stream_action_open_conversation": "Open conversation",
   "circle_chat_stream_action_show_in_chat": "Show in chat",
   "circle_chat_stream_actions_label": "Message actions",
-  "circle_chat_stream_link_copied": "Link copied",
   "circle_chat_stream_delete_title": "Delete this message?",
   "circle_chat_stream_delete_description_own": "It's removed for everyone in this circle.",
   "circle_chat_stream_delete_description_other": "{name}'s message is removed for everyone in this circle.",

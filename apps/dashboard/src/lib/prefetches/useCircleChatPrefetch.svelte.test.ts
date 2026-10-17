@@ -149,6 +149,7 @@ test("lands on a message with its entry and the half-page windows around it", ()
   );
   expect(warmed()).toEqual([
     identity(queries.circleChat.membership({ teamId: "team-1" })),
+    identity(queries.circleChat.recentCards({ teamId: "team-1" })),
     identity(
       getCircleChatStreamPageQuery({
         teamId: "team-1",
@@ -219,7 +220,29 @@ test("warms the app streams view with its streams and the first log page its lis
     expect.arrayContaining([
       identity(queries.appStreams.forCircle({ teamId: "team-1" })),
       identity(firstPage),
+      identity(queries.circleChat.recentCards({ teamId: "team-1" })),
     ]),
+  );
+});
+
+test("warms the circle's recent cards beside its newest stream page, at the same TTL", () => {
+  useCircleChatStreamPrefetch(() => ({ teamId: "team-1", ttl: "2m" }));
+
+  const cards = mocks.prefetches
+    .map((getOptions) => getOptions())
+    .filter(({ queries: query }) => query !== undefined)
+    .find(({ queries: query }) => identity(query).startsWith("circleChat.recentCards:"));
+
+  expect(cards?.ttl).toBe("2m");
+  expect(warmed()).toContain(
+    identity(
+      getCircleChatStreamPageQuery({
+        teamId: "team-1",
+        dir: "backward",
+        limit: CIRCLE_CHAT_PAGE_SIZE,
+        start: null,
+      }),
+    ),
   );
 });
 

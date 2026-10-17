@@ -11,6 +11,7 @@ import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
 import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
 import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 import ConversationEventRow from "./ConversationEventRow.svelte";
 
 const prefetch = vi.hoisted(() => vi.fn());
@@ -229,7 +230,7 @@ test.each([
     {
       id: "agent-run",
       title: "Release helper",
-      messageCount: 3,
+      ...turnStateFixture({ id: "agent-run", messageCount: 3 }),
       lastMessageAt: 2000,
     },
     "/agents/agent-run",

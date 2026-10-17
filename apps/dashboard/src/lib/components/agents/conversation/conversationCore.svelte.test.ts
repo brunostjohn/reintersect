@@ -7,6 +7,7 @@ import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, assert, expect, it, vi } from "vitest";
 import { hasUncompactedHistory } from "$lib/components/agents/model";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 import ConversationCoreFixture from "./ConversationCoreFixture.svelte";
 
 interface RootAssistantRow {
@@ -413,7 +414,10 @@ it("hands the turns the root events and the live turns of the current session", 
 });
 
 it("resumes an in-flight reply from its persisted step, recording that state before resuming", async () => {
-  controls.conversation = () => ({ id: "conversation-a", ongoingStreamId: "stream-1" });
+  controls.conversation = () => ({
+    id: "conversation-a",
+    ...turnStateFixture({ id: "conversation-a", ongoingStreamId: "stream-1" }),
+  });
   controls.events = () => [assistantEvent(), userEvent];
   controls.replay = [
     { type: "start", messageId: "assistant-message" },
@@ -454,7 +458,10 @@ it("resumes an in-flight reply from its persisted step, recording that state bef
 
 it("treats a trailing reply as landed once its root row completes", async () => {
   const state = $state<{ events: RootEventRow[] }>({ events: [assistantEvent(), userEvent] });
-  controls.conversation = () => ({ id: "conversation-a", ongoingStreamId: null });
+  controls.conversation = () => ({
+    id: "conversation-a",
+    ...turnStateFixture({ id: "conversation-a" }),
+  });
   controls.events = () => state.events;
   const { core, view } = mountCore();
 

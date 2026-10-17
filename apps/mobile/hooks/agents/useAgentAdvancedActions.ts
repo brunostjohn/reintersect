@@ -12,10 +12,11 @@ import { nextQueuePosition } from "@reintersect/zero/mutations";
 import { captureException } from "@sentry/react-native";
 import { Effect } from "effect";
 import { useState } from "react";
+import { useAgentPromptMutation } from "@/hooks/agents/useAgentPromptMutation";
 import { buildGenerationArgs } from "@/lib/agents/generation";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { APIClient } from "@/lib/effect/api";
 import { ReintersectClientRuntime } from "@/lib/effect/client";
+import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
 interface AgentAdvancedActionOptions {
@@ -44,6 +45,10 @@ export const useAgentAdvancedActions = ({
   models,
 }: AgentAdvancedActionOptions) => {
   const zero = useZero();
+  const commitPrompt = useAgentPromptMutation({
+    conversationId,
+    organizationId: conversation?.organizationId,
+  });
   const [stopping, setStopping] = useState(false);
 
   const stopGeneration = async () => {
@@ -68,46 +73,49 @@ export const useAgentAdvancedActions = ({
     }
   };
 
-  const steerMessage = async (
+  const steerMessage = (
     text: string,
     attachmentIds: string[],
     blocks?: ReadonlyArray<JSONContent>,
   ) => {
     if (!(canWrite && providerReady && isGenerating) || stopping)
-      throw new Error("This response is not active");
+      return Promise.reject(new Error("This response is not active"));
     const model = models?.models.find(
       (candidate) =>
         candidate.id === conversation?.modelId &&
         candidate.provider === conversation?.modelProvider,
     );
-    if (!model) throw new Error("Agent model unavailable");
-    await awaitAgentMutation(
-      zero.mutate(
-        mutators.ai.steerGeneration({
-          ...buildGenerationArgs({
-            conversationId,
-            model,
-            reasoningEffort: conversation?.reasoningEffort ?? undefined,
-            text,
-            attachmentIds,
-            blocks,
+    if (!model) return Promise.reject(new Error("Agent model unavailable"));
+    commitPrompt(
+      () =>
+        zero.mutate(
+          mutators.ai.steerGeneration({
+            ...buildGenerationArgs({
+              conversationId,
+              model,
+              reasoningEffort: conversation?.reasoningEffort ?? undefined,
+              text,
+              attachmentIds,
+              blocks,
+            }),
+            queueRowId: createId(),
           }),
-          queueRowId: createId(),
-        }),
-      ),
+        ),
+      text,
     );
+    return Promise.resolve();
   };
 
-  const compact = async () => {
-    if (!(canWrite && providerReady && conversation && hasHistory)) return;
+  const compact = () => {
+    if (!(canWrite && providerReady && conversation && hasHistory)) return Promise.resolve();
     if (pendingClientTool) {
       showToast({ title: m.agents_compact_pending_question(), kind: "error" });
-      return;
+      return Promise.resolve();
     }
     if (!(conversation.modelId && conversation.modelProvider))
-      throw new Error("Agent model unavailable");
+      return Promise.reject(new Error("Agent model unavailable"));
     if (isGenerating) {
-      await awaitAgentMutation(
+      runMutation(
         zero.mutate(
           mutators.ai.enqueueCompaction({
             conversationId,
@@ -116,10 +124,11 @@ export const useAgentAdvancedActions = ({
             participantId: createId(),
           }),
         ),
+        { title: m.agents_compact_queue_failed() },
       );
-      return;
+      return Promise.resolve();
     }
-    await awaitAgentMutation(
+    runMutation(
       zero.mutate(
         mutators.ai.compactConversation({
           conversationId,
@@ -131,7 +140,9 @@ export const useAgentAdvancedActions = ({
           reasoningEffort: conversation.reasoningEffort ?? undefined,
         }),
       ),
+      { title: m.agents_compact_failed() },
     );
+    return Promise.resolve();
   };
 
   return { steerMessage, compact, stopGeneration, stopping };

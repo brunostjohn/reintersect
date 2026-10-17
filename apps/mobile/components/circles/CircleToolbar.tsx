@@ -27,7 +27,7 @@ export const CircleToolbar = ({ slug, circle, onBookmarkEditor }: CircleToolbarP
         icon={NATIVE_ICONS[notifications.icon]}
         iconRenderingMode="template"
         accessibilityLabel={m.circles_notification_settings()}
-        hidden={!(circle && notifications.ready)}
+        disabled={!(circle && notifications.ready)}
       >
         {notificationModesSection(notifications, m.common_labels_notifications())}
         {notificationMuteToolbarMenu(notifications)}
@@ -37,7 +37,7 @@ export const CircleToolbar = ({ slug, circle, onBookmarkEditor }: CircleToolbarP
         icon={NATIVE_ICONS.ellipsis}
         iconRenderingMode="template"
         accessibilityLabel={m.circles_actions_more()}
-        hidden={!actions.ready}
+        disabled={!actions.ready}
       >
         <Stack.Toolbar.Menu inline hidden={!actions.canFavourite}>
           <Stack.Toolbar.MenuAction
@@ -112,7 +112,7 @@ export const CircleToolbar = ({ slug, circle, onBookmarkEditor }: CircleToolbarP
           <Stack.Toolbar.MenuAction
             icon={NATIVE_ICONS["log-out"]}
             iconRenderingMode="template"
-            destructive
+            destructive={actions.leaveDestructive}
             onPress={actions.leave}
           >
             {m.circles_actions_leave_circle()}

@@ -1,75 +1,83 @@
-import type { ModelProvider } from "@reintersect/database";
-import type { ConversationType } from "@reintersect/database/browser";
-import type { ReasoningEffort } from "@reintersect/effect/schema";
-import type { ReactNode } from "react";
+/** @jsxImportSource react */
+import type { PressableStateCallbackType } from "react-native";
+import type { AgentOutcome } from "@/components/agents/list/agentOutcome";
+import type { ThemeScheme } from "@/lib/theme";
 import { m } from "@reintersect/copy/messages";
-import { cn, Text } from "@reintersect/ui-react-native";
-import { View } from "react-native";
-import { AgentKindChip } from "@/components/agents/AgentKindChip";
-import {
-  formatAgentModelName,
-  reasoningEffortLabel,
-} from "@/components/agents/agentConversationMeta";
-import { BrandLogo, MODEL_PROVIDER_BRANDS } from "@/components/brand/BrandLogo";
+import { captureException } from "@sentry/react-native";
+import { ArrowUpRight } from "lucide-react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { outcomeLine } from "@/components/agents/list/outcomeLine";
+import { byScheme, ROW_FONT } from "@/components/chat/rows/rowStyles";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
+import { Icon } from "@/components/native/Icon";
+import { showToast } from "@/lib/toast";
 
-interface MetaChipProps {
-  shrink?: boolean;
-  children: ReactNode;
-}
+const RADIUS_MD = 8;
 
-const MetaChip = ({ shrink = false, children }: MetaChipProps) => (
-  <View
-    className={cn(
-      "flex-row items-center gap-1 rounded border border-muted-foreground/20 px-1.5 py-0.5",
-      shrink ? "min-w-0 shrink" : "shrink-0",
-    )}
-  >
-    {children}
-  </View>
+const styles = StyleSheet.create({
+  line: { alignItems: "flex-start", columnGap: 4, flexDirection: "row", minWidth: 0, rowGap: 4 },
+  link: {
+    alignItems: "center",
+    borderRadius: RADIUS_MD,
+    height: 32,
+    justifyContent: "center",
+    marginVertical: -6,
+    width: 32,
+  },
+});
+
+const SCHEMED = byScheme((theme) =>
+  StyleSheet.create({
+    linkPressed: { ...styles.link, backgroundColor: theme.muted },
+    outcome: {
+      ...ROW_FONT,
+      color: theme.mutedForeground,
+      flexShrink: 1,
+      fontSize: 13,
+      lineHeight: 20,
+    },
+  }),
 );
 
-const MetaChipText = ({ children }: { children: string }) => (
-  <Text numberOfLines={1} className="shrink text-[11px] text-muted-foreground leading-[13px]">
-    {children}
-  </Text>
-);
+const openPullRequest = (url: string) =>
+  void Linking.openURL(url).catch((error: unknown) => {
+    captureException(error);
+    showToast({ kind: "error", title: m.common_feedback_please_try_again() });
+  });
 
-interface RowMetaFacts {
-  conversationType: ConversationType;
-  modelProvider: ModelProvider | null;
-  modelId: string | null;
-  reasoningEffort: ReasoningEffort | null;
-  messageCount: number;
+interface PullRequestLinkProps {
+  url: string;
+  scheme: ThemeScheme;
 }
 
-export const AgentConversationRowMeta = ({ conversation }: { conversation: RowMetaFacts }) => {
-  const brand =
-    conversation.conversationType === "reintersect" && conversation.modelProvider !== null
-      ? MODEL_PROVIDER_BRANDS[conversation.modelProvider]
-      : undefined;
-  const modelName = formatAgentModelName(conversation.modelId);
+const PullRequestLink = ({ url, scheme }: PullRequestLinkProps) => {
+  const linkStyle = ({ pressed }: PressableStateCallbackType) =>
+    pressed ? SCHEMED[scheme].linkPressed : styles.link;
 
   return (
-    <View className="min-w-0 flex-1 flex-row items-center gap-1 overflow-hidden">
-      <AgentKindChip agent={conversation.conversationType} />
-      {brand || modelName ? (
-        <MetaChip shrink>
-          {brand ? <BrandLogo name={brand} size={12} tone="secondary" /> : null}
-          {modelName ? <MetaChipText>{modelName}</MetaChipText> : null}
-        </MetaChip>
-      ) : null}
-      {conversation.reasoningEffort ? (
-        <MetaChip>
-          <MetaChipText>{reasoningEffortLabel(conversation.reasoningEffort)}</MetaChipText>
-        </MetaChip>
-      ) : null}
-      {conversation.messageCount > 0 ? (
-        <MetaChip shrink>
-          <MetaChipText>
-            {m.common_counts_messages({ count: conversation.messageCount })}
-          </MetaChipText>
-        </MetaChip>
-      ) : null}
-    </View>
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={m.agents_all_outcome_open_pr()}
+      onPress={guardMenuPress(() => openPullRequest(url))}
+      style={linkStyle}
+    >
+      <Icon icon={ArrowUpRight} size={14} tone="secondary" />
+    </Pressable>
   );
 };
+
+export interface AgentConversationRowMetaProps {
+  outcome: AgentOutcome;
+  scheme: ThemeScheme;
+}
+
+export const AgentConversationRowMeta = ({ outcome, scheme }: AgentConversationRowMetaProps) => (
+  <View style={styles.line}>
+    <Text numberOfLines={2} lineBreakStrategyIOS="push-out" style={SCHEMED[scheme].outcome}>
+      {outcomeLine(outcome)}
+    </Text>
+    {outcome.kind === "pullRequest" && outcome.url ? (
+      <PullRequestLink url={outcome.url} scheme={scheme} />
+    ) : null}
+  </View>
+);

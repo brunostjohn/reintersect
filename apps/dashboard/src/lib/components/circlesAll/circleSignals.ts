@@ -1,10 +1,12 @@
 import type { CircleJoinPolicy, TeamKind } from "@reintersect/effect/schema";
+import type { TeamHeadSource, TeamMemberReadStateSource } from "@reintersect/zero/helpers";
 import { decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import { isNotificationMuteActive } from "@reintersect/effect/schema";
+import { teamHead, teamMemberReadState } from "@reintersect/zero/helpers";
 import { Array, Option, Order, pipe, Record } from "effect";
 import { hasUnreadChat } from "$lib/components/circleChat/chatUnread";
 
-export interface CircleTeamInput {
+export interface CircleTeamInput extends TeamHeadSource {
   readonly id: string;
   readonly slug: string;
   readonly name: string;
@@ -14,12 +16,10 @@ export interface CircleTeamInput {
   readonly joinPolicy?: CircleJoinPolicy;
   readonly external: boolean;
   readonly kind?: TeamKind;
-  readonly latestActivityId?: string | null;
-  readonly latestStreamEntryId?: string | null;
   readonly messageBoardActivity?: { readonly id: string } | null;
 }
 
-export interface CircleMembershipInput {
+export interface CircleMembershipInput extends TeamMemberReadStateSource {
   readonly id: string;
   readonly role: "owner" | "admin" | "member";
   readonly createdAt: number;
@@ -28,8 +28,6 @@ export interface CircleMembershipInput {
   readonly pinPosition?: string | null;
   readonly notificationsMutedAt: number | null;
   readonly notificationsMutedUntil: number | null;
-  readonly lastSeenActivityId: string | null;
-  readonly chatReadEntryId?: string | null;
   readonly team?: CircleTeamInput | null;
 }
 
@@ -120,12 +118,14 @@ export const buildCircleSignals = <M extends CircleMembershipInput>({
       const latestWaiting = Array.head(Array.sort(teamWaiting, NEWEST_WAITING));
       const unreadCount = unreadCounts[team.id] ?? 0;
       const chatSurface = chatEnabled && team.kind === "chat";
+      const head = teamHead(team);
+      const readState = teamMemberReadState(membership);
       const news = chatSurface
         ? hasUnreadChat({
-            latestStreamEntryId: team.latestStreamEntryId,
-            chatReadEntryId: membership.chatReadEntryId,
+            latestStreamEntryId: head.latestStreamEntryId,
+            chatReadEntryId: readState.chatReadEntryId,
           })
-        : isAfter(team.messageBoardActivity?.id, membership.lastSeenActivityId);
+        : isAfter(team.messageBoardActivity?.id, readState.lastSeenActivityId);
 
       return {
         membership,
@@ -146,8 +146,8 @@ export const buildCircleSignals = <M extends CircleMembershipInput>({
         unreadCount,
         hasNew: unreadCount > 0 || news,
         lastActivityAt: latestTime([
-          Option.getOrNull(ulidTime(team.latestStreamEntryId)),
-          Option.getOrNull(ulidTime(team.latestActivityId)),
+          Option.getOrNull(ulidTime(head.latestStreamEntryId)),
+          Option.getOrNull(ulidTime(head.latestActivityId)),
           Option.getOrNull(ulidTime(team.messageBoardActivity?.id)),
         ]),
         lastVisitedAt: membership.lastVisitedAt ?? null,

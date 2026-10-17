@@ -23,6 +23,7 @@ const entry = (id: string, lastEventAt: number): ActivityEntry => ({
   agentKind: null,
   circle: null,
   postId: `post-${id}`,
+  refiledPostId: null,
   phase: "discussing",
   title: id,
   titleByMachine: false,

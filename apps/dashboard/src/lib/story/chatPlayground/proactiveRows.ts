@@ -117,7 +117,6 @@ const rowFor = (input: ProactiveInput, spoken: Spoken): FakeStreamRow => {
     createdAt,
     postId: postIdOf(expectation.conversation),
     filing: "machine",
-    card,
   });
 
   return messageEntry(entryIdOf(createdAt, id), {
@@ -129,19 +128,29 @@ const rowFor = (input: ProactiveInput, spoken: Spoken): FakeStreamRow => {
       dismissedAt: state?.dismissedAt ?? null,
       feedback: state?.feedback ?? null,
       decision,
-      relatedConversation: related,
+      relatedPostId: related?.id ?? null,
     },
   });
 };
 
-export const proactiveRows = (input: ProactiveInput) => {
+const spokenMoments = (input: ProactiveInput) => {
   const home = Array.headNonEmpty(input.script.circles).id;
   const inHome = (conversation: string) =>
     input.script.conversations.find(({ key }) => key === conversation)?.circleId === home;
 
   return Array.filterMap(input.script.expectations.proactive, (expectation, index) =>
     expectation.speak && expectation.atMs <= input.atMs && inHome(expectation.conversation)
-      ? Option.some(rowFor(input, { expectation, index }))
+      ? Option.some<Spoken>({ expectation, index })
       : Option.none(),
   );
 };
+
+export const proactiveRows = (input: ProactiveInput) =>
+  Array.map(spokenMoments(input), (spoken) => rowFor(input, spoken));
+
+export const proactiveRelatedCards = (input: ProactiveInput) =>
+  Array.filterMap(spokenMoments(input), (spoken) =>
+    spoken.expectation.case === "same_topic"
+      ? Option.fromNullable(relatedFor(input, spoken))
+      : Option.none(),
+  );

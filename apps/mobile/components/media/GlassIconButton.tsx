@@ -1,8 +1,9 @@
-import type { LucideIcon } from "lucide-react-native";
-import { cn } from "@reintersect/ui-react-native";
+import type { ReactNode } from "react";
+import type { NativeIconName } from "@/lib/nativeIcons.generated";
 import { useColorScheme } from "nativewind";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "@/components/native/Icon";
+import { Image, Platform, Pressable, StyleSheet, View } from "react-native";
+import { useResolvedScheme, useTheme } from "@/hooks/useTheme";
+import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 import { loadOptionalModule } from "@/lib/optionalNativeModule";
 
 type GlassModule = typeof import("expo-glass-effect");
@@ -15,59 +16,102 @@ const LiquidGlassView =
       })
     : null;
 
-const CONTROL_SIZE = 44;
+export const GLASS_CONTROL_SIZE = 44;
 const ICON_SIZE = 20;
 
 const styles = StyleSheet.create({
-  control: { height: CONTROL_SIZE, width: CONTROL_SIZE },
-  shape: { borderRadius: CONTROL_SIZE / 2, overflow: "hidden" },
+  face: { alignItems: "center", height: GLASS_CONTROL_SIZE, justifyContent: "center" },
+  fallback: { borderWidth: StyleSheet.hairlineWidth },
+  icon: { height: ICON_SIZE, width: ICON_SIZE },
+  lightEdge: {
+    boxShadow: "0 0 0 0.5px rgba(9, 9, 11, 0.1), 0 4px 16px rgba(9, 9, 11, 0.08)",
+  },
+  outline: { borderCurve: "continuous", borderRadius: GLASS_CONTROL_SIZE / 2 },
+  row: { flexDirection: "row" },
+  shape: { borderCurve: "continuous", borderRadius: GLASS_CONTROL_SIZE / 2, overflow: "hidden" },
 });
 
-export interface GlassIconButtonProps {
-  icon: LucideIcon;
-  accessibilityLabel: string;
-  onPress: () => void;
+export interface GlassControlProps {
+  children: ReactNode;
+  interactive?: boolean;
+}
+
+export const GlassControl = ({ children, interactive = true }: GlassControlProps) => {
+  const { colorScheme } = useColorScheme();
+  const scheme = useResolvedScheme();
+
+  return (
+    <View style={[styles.outline, scheme === "light" && styles.lightEdge]}>
+      {LiquidGlassView ? (
+        <LiquidGlassView
+          style={[styles.shape, styles.row]}
+          glassEffectStyle="regular"
+          colorScheme={colorScheme ?? "auto"}
+          isInteractive={interactive}
+        >
+          {children}
+        </LiquidGlassView>
+      ) : (
+        <View
+          className="border-border/60 bg-card/85"
+          style={[styles.shape, styles.row, styles.fallback]}
+        >
+          {children}
+        </View>
+      )}
+    </View>
+  );
+};
+
+export interface GlassIconGlyphProps {
+  icon: NativeIconName;
   disabled?: boolean;
 }
 
-export const GlassIconButton = ({
+export const GlassIconGlyph = ({ icon, disabled = false }: GlassIconGlyphProps) => {
+  const theme = useTheme();
+
+  return (
+    <View pointerEvents="none" style={[styles.face, { width: GLASS_CONTROL_SIZE }]}>
+      <Image
+        source={NATIVE_ICONS[icon]}
+        style={[styles.icon, { tintColor: disabled ? theme.tertiary : theme.foreground }]}
+      />
+    </View>
+  );
+};
+
+export interface GlassIconPressableProps {
+  icon: NativeIconName;
+  accessibilityLabel: string;
+  onPress: () => void;
+  disabled?: boolean;
+  testID?: string;
+}
+
+export const GlassIconPressable = ({
   icon,
   accessibilityLabel,
   onPress,
   disabled = false,
-}: GlassIconButtonProps) => {
-  const { colorScheme } = useColorScheme();
+  testID,
+}: GlassIconPressableProps) => (
+  <Pressable
+    testID={testID}
+    onPress={onPress}
+    disabled={disabled}
+    hitSlop={4}
+    accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel}
+    accessibilityState={{ disabled }}
+    className="active:opacity-60"
+  >
+    <GlassIconGlyph icon={icon} disabled={disabled} />
+  </Pressable>
+);
 
-  const control = (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      className={cn("items-center justify-center active:opacity-60", disabled && "opacity-40")}
-      style={styles.control}
-    >
-      <Icon icon={icon} size={ICON_SIZE} tone="label" />
-    </Pressable>
-  );
-
-  if (LiquidGlassView) {
-    return (
-      <LiquidGlassView
-        style={styles.shape}
-        glassEffectStyle="regular"
-        colorScheme={colorScheme ?? "auto"}
-        isInteractive
-      >
-        {control}
-      </LiquidGlassView>
-    );
-  }
-
-  return (
-    <View className="bg-muted" style={styles.shape}>
-      {control}
-    </View>
-  );
-};
+export const GlassIconButton = (props: GlassIconPressableProps) => (
+  <GlassControl interactive={props.disabled !== true}>
+    <GlassIconPressable {...props} />
+  </GlassControl>
+);

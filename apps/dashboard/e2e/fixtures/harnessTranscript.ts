@@ -88,13 +88,12 @@ export const createSeededHarnessConversation = async ({
       organizationId,
       title,
       conversationType,
-      hasError: false,
-      ongoingStreamId: null,
       modelProvider,
       modelId,
       lastRespondedAt: respondedAt,
       lastMessageAt: respondedAt,
       participants: { create: { memberId, lastParticipatedAt: respondedAt } },
+      state: { create: { eventCount: 2, messageCount: 2 } },
     },
     select: { id: true },
   });
@@ -149,11 +148,6 @@ export const createSeededHarnessConversation = async ({
     ],
   });
   await insertTranscriptRows({ tx: prisma, rows: [rows] });
-
-  await prisma.memberAgentConversation.update({
-    where: { id: conversation.id },
-    data: { eventCount: 2, messageCount: 2, lastMessageAt: respondedAt },
-  });
 
   return {
     id: conversation.id,

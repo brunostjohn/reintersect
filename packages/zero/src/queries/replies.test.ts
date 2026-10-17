@@ -17,7 +17,7 @@ import {
 } from "@reintersect/database";
 import { buildSortPath, deterministicUlid } from "@reintersect/database/ulid";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL, validParagraphContent } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, runZQL, validParagraphContent } from "#__test__/index";
 import { repliesQueries } from "#queries/replies";
 
 interface ReplyQueryContext {
@@ -539,4 +539,23 @@ describe("replies.authoredInGeneralByMe", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+});
+
+describe("[zero.queries] replies.threadNotificationMute plan", () => {
+  it("drives the thread's post access from the pinned root reply", () => {
+    const joins = queryJoins(
+      repliesQueries.threadNotificationMute.fn({
+        args: { rootReplyId: "reply-1" },
+        ctx: { memberId: "member-1", orgId: "org-1", userId: "user-1" },
+      }),
+    );
+    const flipAt = (path: string) => joins.find((join) => join.path === path)?.flip;
+
+    expect(flipAt("teamMessageBoardPostCommentThreadSubscriber>comment")).toBe(false);
+    expect(flipAt("teamMessageBoardPostCommentThreadSubscriber>comment>post")).toBe(false);
+    expect(flipAt("teamMessageBoardPostCommentThreadSubscriber>comment>post>team")).toBe(false);
+    expect(
+      flipAt("teamMessageBoardPostCommentThreadSubscriber>comment>post>team>teamMembers"),
+    ).toBe(false);
+  });
 });

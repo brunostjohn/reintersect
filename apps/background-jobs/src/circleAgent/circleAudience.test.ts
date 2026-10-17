@@ -11,6 +11,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect } from "effect";
 import { CIRCLE_AUDIENCE_LIMIT, loadCircleAudience } from "./circleAudience";
@@ -146,6 +147,7 @@ describe("loadCircleAudience", () => {
             slug: id,
           })),
         });
+        yield* ensureTeamHeadMany(extraIds);
         yield* db.teamMember.createMany({
           data: Array.map(extraIds, (teamId) => ({
             memberId: BRUNO_MEMBER_ID,

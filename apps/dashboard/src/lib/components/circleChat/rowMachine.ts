@@ -20,6 +20,7 @@ import {
   formatDecisionPermalinkHash,
   PostReplyHintCitationsSchema,
 } from "@reintersect/effect/schema";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { Array, Option, pipe, Schema } from "effect";
 import { conversationTitle, memberAuthor } from "./rowLabels";
 
@@ -33,7 +34,7 @@ const decisionRecord = (decision: ProactiveDecisionSource, context: RowContext):
   })}${formatDecisionPermalinkHash(decision.id)}`,
 });
 
-const relatedConversation = (
+export const relatedConversation = (
   related: ProactiveRelatedSource,
   context: RowContext,
 ): RelatedConversation => ({
@@ -56,11 +57,7 @@ export const proactiveMessage = (
     Option.map((decision) => decisionRecord(decision, context)),
     Option.getOrNull,
   ),
-  related: pipe(
-    Option.fromNullable(proactive.relatedConversation),
-    Option.map((related) => relatedConversation(related, context)),
-    Option.getOrNull,
-  ),
+  related: null,
   dismissed: proactive.dismissedAt !== null,
   feedback: proactive.feedback,
 });
@@ -80,8 +77,10 @@ export const replyHint = (hint: HintSource | undefined) =>
   );
 
 const runState = (run: RunSource): RunCardState => {
-  if (run.hasError) return "failed";
-  if (run.ongoingStreamId !== null || run.generationRequestedAt !== null) return "running";
+  const { hasError, ongoingStreamId, generationRequestedAt } = conversationTurnState(run);
+
+  if (hasError) return "failed";
+  if (ongoingStreamId !== null || generationRequestedAt !== null) return "running";
 
   return "succeeded";
 };

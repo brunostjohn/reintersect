@@ -86,6 +86,7 @@ interface QueueFixtureOptions {
   readonly authorDeactivated?: boolean;
   readonly messageDelivered?: boolean;
   readonly conversationOwnerId?: string;
+  readonly hasMultipleParticipants?: boolean;
   readonly runGenerationScheduleFails?: boolean;
 }
 
@@ -94,6 +95,7 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
   const updates: Array<Record<string, unknown>> = [];
   const deletes: Array<Record<string, unknown>> = [];
   const conversationUpdates: Array<Record<string, unknown>> = [];
+  const participantUpdates: Array<Record<string, unknown>> = [];
   const systemEventCreates: Array<Record<string, unknown>> = [];
   const placeholderDeletes: Array<Record<string, unknown>> = [];
   const pendingSegmentCreates: Array<Record<string, unknown>> = [];
@@ -123,6 +125,7 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
     conversation: {
       id: CONVERSATION_ID,
       memberId: options.conversationOwnerId ?? "member-1",
+      hasMultipleParticipants: options.hasMultipleParticipants ?? false,
       organizationId: "organization-1",
       conversationType: "codex",
       modelProvider: "openai.responses",
@@ -167,18 +170,23 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
             },
             deleteMany: () => Effect.succeed({ count: 1 }),
           },
+          $queryRaw: () => Effect.succeed([{ created: 0 }]),
           memberAgentConversation: {
             findUnique: () =>
               Effect.succeed({
-                ongoingStreamId: options.ongoingStreamId ?? null,
-                generationRequestedAt: null,
-                queuePausedAt: options.queuePausedAt ?? null,
+                state: {
+                  ongoingStreamId: options.ongoingStreamId ?? null,
+                  generationRequestedAt: null,
+                  queuePausedAt: options.queuePausedAt ?? null,
+                },
               }),
-            update: (args: Record<string, unknown>) => {
-              conversationUpdates.push(args);
+            updateMany: (args: Record<string, unknown>) => {
+              participantUpdates.push(args);
 
-              return Effect.succeed({});
+              return Effect.succeed({ count: 1 });
             },
+          },
+          memberAgentConversationState: {
             updateMany: (args: Record<string, unknown>) => {
               conversationUpdates.push(args);
 
@@ -266,6 +274,7 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
     updates,
     deletes,
     conversationUpdates,
+    participantUpdates,
     systemEventCreates,
     placeholderDeletes,
     pendingSegmentCreates,
@@ -336,12 +345,45 @@ describe("QueuedMessageScheduler", () => {
       expect(payload.eventId).toBeDefined();
       expect(payload.assistantMessageId).toBeDefined();
       expect(scheduled[0]?.idempotencyKey).toBe(`queued-message-${ROW_ID}-${payload.streamId}`);
-      expect(fixture.conversationUpdates[0]).toMatchObject({
-        data: { generationRequestedById: "member-2", hasMultipleParticipants: true },
+      expect(fixture.conversationUpdates[0]).toStrictEqual({
+        where: { id: CONVERSATION_ID },
+        data: { generationRequestedAt: expect.any(Date), generationRequestedById: "member-2" },
       });
+      expect(fixture.participantUpdates).toStrictEqual([
+        {
+          where: { id: CONVERSATION_ID, hasMultipleParticipants: false },
+          data: { hasMultipleParticipants: true },
+        },
+      ]);
       expect(fixture.pendingSegmentCreates).toStrictEqual([
         expect.objectContaining({ skipDuplicates: true }),
       ]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves the parent alone when a shared conversation already has participants", () => {
+    const fixture = queueFixture({ hasMultipleParticipants: true });
+
+    return Effect.gen(function* () {
+      const scheduling = yield* QueuedMessageScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleQueueDrain(CONVERSATION_ID);
+
+      expect(yield* jobs.getScheduledJobs).toHaveLength(1);
+      expect(fixture.participantUpdates).toStrictEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves the parent alone when the owner's own queued message drains", () => {
+    const fixture = queueFixture({ conversationOwnerId: "member-2" });
+
+    return Effect.gen(function* () {
+      const scheduling = yield* QueuedMessageScheduling;
+
+      yield* scheduling.scheduleQueueDrain(CONVERSATION_ID);
+
+      expect(fixture.participantUpdates).toStrictEqual([]);
     }).pipe(Effect.provide(fixture.layer));
   });
 
@@ -603,9 +645,9 @@ describe("QueuedMessageScheduler", () => {
       };
       expect(fixture.conversationUpdates.at(-1)).toStrictEqual({
         where: {
-          id: CONVERSATION_ID,
           ongoingStreamId: null,
           generationRequestedAt: requested.data.generationRequestedAt,
+          id: CONVERSATION_ID,
         },
         data: { generationRequestedAt: null, generationRequestedById: null },
       });

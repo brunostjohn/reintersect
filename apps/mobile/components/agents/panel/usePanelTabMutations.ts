@@ -4,18 +4,12 @@ import type { ReorderIntent } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
 import { mutators } from "@reintersect/zero";
-import { captureException } from "@sentry/react-native";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
-import { showToast } from "@/lib/toast";
+import { runMutation } from "@/lib/runMutation";
 
 type AddPanelTabArgs = typeof AddPanelTabArgsSchema.Type;
 
-const settle = (mutation: MutatorResult, failure: string) => {
-  awaitAgentMutation(mutation).catch((error: unknown) => {
-    captureException(error);
-    showToast({ title: failure, kind: "error" });
-  });
-};
+const settle = (mutation: MutatorResult, failure: string) =>
+  runMutation(mutation, { title: failure });
 
 export const usePanelTabMutations = () => {
   const zero = useZero();

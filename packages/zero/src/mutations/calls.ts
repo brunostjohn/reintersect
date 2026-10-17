@@ -12,14 +12,16 @@ import {
   isActiveTeamMemberBySession,
   isTeamAdminOrOwner,
 } from "#helpers/index";
-import { maxActivityId } from "#mutations/activity";
+import { advancesActivity } from "#mutations/activity";
 import { findPairCall } from "#mutations/calls.dm";
+import { advanceTeamHead } from "#mutations/circleState";
 import {
   assertCircleWritable,
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
 } from "#mutations/lockedEntities";
 import { TimeZoneSchema } from "#mutations/member";
+import { adjustPostCounts } from "#mutations/turnState";
 
 export const CALL_NOTE_MAX_LENGTH = 500;
 export const CALL_TITLE_MAX_LENGTH = 120;
@@ -540,10 +542,7 @@ export const callClientMutators = {
         callId,
         callScheduledFor: scheduledFor,
       });
-      yield* tx.mutate.teamMessageBoardPost.update({
-        id: post.id,
-        eventCount: post.eventCount + 1,
-      });
+      yield* adjustPostCounts({ postId: post.id, commentDelta: 0, eventDelta: 1 });
       yield* tx.mutate.teamMessageBoardActivity.insert({
         id: eventId,
         createdAt: now,
@@ -551,16 +550,14 @@ export const callClientMutators = {
         postId: post.id,
         actorId: ctx.memberId,
       });
-      yield* Effect.transposeMapOption(Option.fromNullable(feedEvent), (event) =>
-        tx.mutate.teamMessageBoardEvent.update({
-          id: event.id,
-          activitySortPath: maxActivityId(event.activitySortPath, eventId),
-        }),
+      yield* Effect.transposeMapOption(
+        Option.filter(Option.fromNullable(feedEvent), (event) =>
+          advancesActivity(event.activitySortPath, eventId),
+        ),
+        (event) =>
+          tx.mutate.teamMessageBoardEvent.update({ id: event.id, activitySortPath: eventId }),
       );
-      yield* tx.mutate.team.update({
-        id: team.id,
-        latestActivityId: maxActivityId(team.latestActivityId, eventId),
-      });
+      yield* advanceTeamHead({ teamId: team.id, activityId: eventId });
 
       yield* tx.mutate.call.update({
         id: callId,

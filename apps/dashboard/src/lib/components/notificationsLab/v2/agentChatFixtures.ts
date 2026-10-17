@@ -10,6 +10,7 @@ import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { plainTextDoc } from "$lib/components/agents/composer/plainTextDoc";
 import { subagentStoryRows } from "$lib/components/agents/panel/activity/subagentStoryRows";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
 export const LAB_AGENT_CONVERSATION_ID = "lab-agent-chat";
 
@@ -96,9 +97,7 @@ export const labAgentChat = ({ transcript, title, viewerId }: LabAgentChatOption
     mutes: null,
     lastRespondedAt: STARTED_AT,
     lastRespondedById: null,
-    ongoingStreamId: null,
-    generationRequestedAt: null,
-    hasError: false,
+    ...turnStateFixture({ id: LAB_AGENT_CONVERSATION_ID }),
   };
   const message = rows.events.find(
     ({ assistantMessage }) => assistantMessage != null,

@@ -13,6 +13,7 @@
   } from "@reintersect/tiptap-svelte";
   import { cn, Drawer, HoverCard, useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { postCounts } from "@reintersect/zero/helpers";
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { actorAvatarUrl, actorIdentity } from "$lib/identity/actorIdentity";
@@ -201,7 +202,7 @@
       createdAt={post.createdAt}
       postTitle={title}
       content={post.content}
-      replyCount={post.commentCount}
+      replyCount={postCounts(post).commentCount}
       {href}
       {circleHref}
       authorHref={author?.kind === "member" ? author.href : undefined}

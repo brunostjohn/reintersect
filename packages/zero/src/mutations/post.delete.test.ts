@@ -12,6 +12,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit } from "effect";
 import {
@@ -58,7 +59,9 @@ const postExists = Effect.fn("test.postExists")(function* (postId: string) {
 const teamPostCount = Effect.fn("test.teamPostCount")(function* (teamId: string) {
   const db = yield* PrismaService;
 
-  const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId } });
+  const team = teamHead(
+    yield* db.team.findUniqueOrThrow({ where: { id: teamId }, select: teamHeadSelect }),
+  );
 
   return team.postCount;
 });
@@ -106,13 +109,23 @@ describe("[zero.client] post.delete moderation", () => {
       function* () {
         const db = yield* PrismaService;
         const postId = yield* seedPost({ teamId: ALL_HANDS_TEAM_ID, authorId: BRUNO_MEMBER_ID });
-        const before = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const before = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         const result = yield* runMutator(postClientMutators.delete, {
           args: { postId, teamSlug: "all-hands" },
           ctx: austin,
         }).pipe(Effect.exit);
-        const after = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const after = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
         expect(yield* postExists(postId)).toBe(false);

@@ -1,27 +1,50 @@
+import type { LegendListRef, LegendListRenderItemProps } from "@legendapp/list/react-native";
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ReactNode } from "react";
 import type { LayoutChangeEvent } from "react-native";
+import type { AgentTranscriptRow } from "@/components/agents/transcript/TranscriptRowView";
 import type { AgentEvent, AgentTurnContext } from "@/components/agents/types";
+import type { AgentTranscriptWindow } from "@/components/agents/useAgentTranscriptWindow";
 import type { TranscriptEntry } from "@/lib/agents/transcriptEntries";
-import { m } from "@reintersect/copy/messages";
-import { Text } from "@reintersect/ui-react-native";
-import { useHeaderHeight } from "expo-router/react-navigation";
-import { Fragment } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
-import { AgentConversationRecovery } from "@/components/agents/AgentConversationRecovery";
-import { AgentLiveUserMessage } from "@/components/agents/AgentMessage";
-import { AgentTranscriptEvent } from "@/components/agents/AgentTranscriptEvent";
-import { AgentTranscriptSkeleton } from "@/components/agents/AgentTranscriptSkeleton";
-import { AgentTurn } from "@/components/agents/AgentTurn";
+import { LegendList } from "@legendapp/list/react-native";
+import { useCallback, useMemo, useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import {
-  type AgentTranscriptWindow,
-  useTranscriptEdges,
-} from "@/components/agents/useTranscriptEdges";
-import { useTranscriptScroll } from "@/hooks/agents/useTranscriptScroll";
-import { turnMessageOf } from "@/lib/agents/agentTurn";
+  TranscriptLeading,
+  TranscriptNotices,
+} from "@/components/agents/transcript/TranscriptChrome";
+import {
+  sameTranscriptRow,
+  TranscriptRowView,
+} from "@/components/agents/transcript/TranscriptRowView";
+import {
+  TRANSCRIPT_EDGE_SLOT,
+  TRANSCRIPT_ROW_ESTIMATE,
+} from "@/components/agents/transcript/transcriptLayout";
+import {
+  TRANSCRIPT_FOLLOW_THRESHOLD,
+  TRANSCRIPT_MVCP,
+  transcriptDrawDistance,
+  transcriptFollow,
+} from "@/components/agents/transcript/transcriptList";
+import { transcriptEndProven } from "@/components/agents/transcript/transcriptPaging";
+import {
+  rowIndexOfEntry,
+  transcriptRows,
+  transcriptRowType,
+} from "@/components/agents/transcript/transcriptRows";
+import { stableTurnView } from "@/components/agents/transcript/turnViewCache";
+import { useRowTurn } from "@/components/agents/transcript/useRowTurn";
+import { useTranscriptLanding } from "@/components/agents/transcript/useTranscriptLanding";
+import { useTranscriptListScroll } from "@/components/agents/transcript/useTranscriptListScroll";
+import { useTranscriptRowEstimates } from "@/components/agents/transcript/useTranscriptRowEstimates";
+import { HeaderEdgeDepth } from "@/components/native/HeaderEdgeDepth";
+import { SCROLL_EDGE_CLEARANCE } from "@/components/native/scrollEdge";
+import { useSettledHeaderHeight } from "@/hooks/useSettledHeaderHeight";
 import { transcriptEntries } from "@/lib/agents/transcriptEntries";
 
-type Entry = TranscriptEntry<AgentEvent>;
+const CONTENT_GAP = 12;
 
 interface AgentTranscriptProps {
   events: readonly AgentEvent[];
@@ -38,42 +61,15 @@ interface AgentTranscriptProps {
   loading: boolean;
 }
 
-const EdgeSpinner = () => (
-  <View className="h-11 items-center justify-center">
-    <ActivityIndicator size="small" />
-  </View>
-);
-
-const isTargetEntry = (entry: Entry, messageId: string | undefined) => {
+const isTargetEntry = (entry: TranscriptEntry<AgentEvent>, messageId: string | undefined) => {
   if (messageId === undefined) return false;
   if (entry.kind === "turn") return entry.messageId === messageId;
   return entry.kind === "event" && entry.event.userMessage?.id === messageId;
 };
 
-const entryEventIds = (entry: Entry) => {
-  if (entry.kind === "turn") return entry.eventIds;
-  return entry.kind === "event" ? [entry.event.id] : [];
-};
+const rowKey = (row: AgentTranscriptRow) => row.key;
 
-interface EntryRowProps {
-  entry: Entry;
-  next: Entry | undefined;
-  turn: AgentTurnContext;
-  onLayout?: (event: LayoutChangeEvent) => void;
-}
-
-const EntryRow = ({ entry, next, turn, onLayout }: EntryRowProps) => {
-  if (entry.kind === "turn") return <AgentTurn entry={entry} turn={turn} onLayout={onLayout} />;
-  if (entry.kind === "live") return <AgentLiveUserMessage message={entry.message} />;
-  return (
-    <AgentTranscriptEvent
-      event={entry.event}
-      turn={turn}
-      nextReply={next?.kind === "turn" ? turnMessageOf(next) : undefined}
-      onLayout={onLayout}
-    />
-  );
-};
+const rowType = (row: AgentTranscriptRow) => transcriptRowType(row);
 
 export const AgentTranscript = ({
   events,
@@ -89,75 +85,143 @@ export const AgentTranscript = ({
   failedNotice,
   loading,
 }: AgentTranscriptProps) => {
-  const { ref, scrollProps, scrollToTarget } = useTranscriptScroll({
-    anchoredToMessage: messageId !== undefined,
-    streaming: turn.streaming,
-  });
-  const edges = useTranscriptEdges(window);
-  const headerHeight = useHeaderHeight();
+  const listRef = useRef<LegendListRef>(null);
+  const headerHeight = useSettledHeaderHeight();
+  const reduceMotion = useReducedMotion();
   const olderRow = window.hasOlder || window.olderPending;
-  const leadingChrome = loading || emptyState !== undefined || transcriptError || olderRow;
+  const edgeSlot = olderRow || window.olderRequested;
+  const leading = loading || emptyState !== undefined || transcriptError || edgeSlot;
+  const rowTurn = useRowTurn(turn);
+  const viewTurn = { ...rowTurn, liveById: turn.liveById, anchorsFor: turn.anchorsFor };
   const entries = transcriptEntries({ events, liveMessages });
+  const rows = transcriptRows({
+    entries,
+    viewOf: (entry) => stableTurnView({ entry, rowTurn, viewTurn }),
+    gapAfterEventId: window.gapAfterEventId,
+    leading,
+  });
+  const endProven = transcriptEndProven(window);
+  const landing = useTranscriptLanding({
+    listRef,
+    anchored: messageId !== undefined,
+    rowCount: rows.length,
+    targetIndex: rowIndexOfEntry(
+      rows,
+      entries.find((entry) => isTargetEntry(entry, messageId))?.key,
+    ),
+    targetMissing: window.targetMissing,
+    clearance: headerHeight + SCROLL_EDGE_CLEARANCE,
+  });
+  const estimates = useTranscriptRowEstimates({
+    scope: turn.conversationId,
+    readOnly: false,
+    surface: "screen",
+  });
+  const settled = landing.landed && landing.ready;
+  const scroll = useTranscriptListScroll({
+    listRef,
+    anchored: messageId !== undefined,
+    endProven,
+    landing: !settled,
+    ready: landing.ready,
+    reduceMotion,
+    paging: window,
+    topInset: headerHeight,
+    bottomInset,
+    onCalmChange: (calm) => {
+      if (calm) estimates.auditList(listRef.current?.getState());
+    },
+  });
+  const { newerPending, loadNewer } = window;
+  const latest = useRef({ rowTurn, newerPending, loadNewer });
+  latest.current = { rowTurn, newerPending, loadNewer };
+  const reachGap = useCallback(() => latest.current.loadNewer(), []);
+  const renderItem = useCallback(
+    ({ item }: LegendListRenderItemProps<AgentTranscriptRow>) => (
+      <TranscriptRowView
+        row={item}
+        turn={latest.current.rowTurn}
+        newerPending={latest.current.newerPending}
+        onReachGap={reachGap}
+      />
+    ),
+    [reachGap],
+  );
+  const extraData = useMemo(() => ({ rowTurn, newerPending }), [rowTurn, newerPending]);
+  const contentStyle = useMemo(
+    () => ({ paddingTop: headerHeight + CONTENT_GAP, paddingBottom: bottomInset + CONTENT_GAP }),
+    [headerHeight, bottomInset],
+  );
+  const indicatorInsets = useMemo(
+    () => ({ top: headerHeight, bottom: bottomInset }),
+    [headerHeight, bottomInset],
+  );
 
   return (
-    <ScrollView
-      ref={ref}
-      testID="agentTranscript"
-      contentInsetAdjustmentBehavior="never"
-      contentInset={{ top: headerHeight }}
-      contentOffset={{ x: 0, y: -headerHeight }}
-      contentContainerClassName="gap-6 px-4 pt-3"
-      contentContainerStyle={{ paddingBottom: bottomInset + 12 }}
-      scrollIndicatorInsets={{ top: headerHeight, bottom: bottomInset }}
-      keyboardDismissMode="interactive"
-      keyboardShouldPersistTaps="handled"
-      {...scrollProps}
-      onScroll={(event) => {
-        scrollProps.onScroll(event);
-        edges.onScroll(event);
-      }}
-    >
-      <View collapsable={false} className={leadingChrome ? "gap-6" : "-mb-6"}>
-        {loading ? <AgentTranscriptSkeleton /> : null}
-        {emptyState}
-        {transcriptError ? (
-          <AgentConversationRecovery message={m.agents_native_load_failed()} onRetry={onRetry} />
-        ) : null}
-        {olderRow ? <EdgeSpinner /> : null}
-      </View>
-      {entries.map((entry, index) => {
-        const target = isTargetEntry(entry, messageId);
-        const gap = entryEventIds(entry).some((id) => id === window.gapAfterEventId);
-        return (
-          <Fragment key={entry.key}>
-            <EntryRow
-              entry={entry}
-              next={entries[index + 1]}
-              turn={turn}
-              onLayout={
-                target || gap
-                  ? (layout) => {
-                      if (target) scrollToTarget(layout.nativeEvent.layout.y);
-                      if (gap) edges.measureGap(layout);
-                    }
-                  : undefined
-              }
+    <View collapsable={false} className="flex-1">
+      <LegendList
+        {...scroll.listProps}
+        {...landing.initialScroll}
+        ref={listRef}
+        testID="agentTranscript"
+        data={rows}
+        renderItem={renderItem}
+        keyExtractor={rowKey}
+        getItemType={rowType}
+        getEstimatedItemSize={estimates.estimateItem}
+        itemsAreEqual={sameTranscriptRow}
+        estimatedItemSize={TRANSCRIPT_ROW_ESTIMATE}
+        estimatedListSize={estimates.listSize}
+        estimatedHeaderSize={leading ? TRANSCRIPT_EDGE_SLOT : 0}
+        extraData={extraData}
+        recycleItems
+        alignItemsAtEnd
+        maintainVisibleContentPosition={TRANSCRIPT_MVCP}
+        maintainScrollAtEnd={transcriptFollow({
+          following: endProven && landing.landed,
+          generating: turn.isGenerating,
+          reduceMotion,
+        })}
+        maintainScrollAtEndThreshold={TRANSCRIPT_FOLLOW_THRESHOLD}
+        onReady={() => {
+          landing.onReady();
+          estimates.auditList(listRef.current?.getState());
+        }}
+        onItemSizeChanged={estimates.recordItem}
+        onLayout={(event: LayoutChangeEvent) => {
+          estimates.measureList(event.nativeEvent.layout);
+          scroll.listProps.onLayout(event);
+        }}
+        scrollsToTop={false}
+        drawDistance={transcriptDrawDistance(settled)}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={contentStyle}
+        scrollIndicatorInsets={indicatorInsets}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        ListHeaderComponent={
+          leading ? (
+            <TranscriptLeading
+              loading={loading}
+              emptyState={emptyState}
+              transcriptError={transcriptError}
+              olderRow={olderRow}
+              edgeSlot={edgeSlot}
+              onRetry={onRetry}
             />
-            {gap ? <EdgeSpinner /> : null}
-          </Fragment>
-        );
-      })}
-      {streamId && !turn.streaming ? (
-        <Text className="text-footnote text-muted-foreground">
-          {m.agents_native_response_in_progress()}
-        </Text>
-      ) : null}
-      {failedNotice}
-      {window.targetMissing ? (
-        <Text className="text-footnote text-muted-foreground">
-          {m.agents_conversation_permalink_not_found()}
-        </Text>
-      ) : null}
-    </ScrollView>
+          ) : null
+        }
+        ListFooterComponent={
+          <TranscriptNotices
+            responding={!!streamId && !turn.streaming}
+            failedNotice={failedNotice}
+            targetMissing={window.targetMissing}
+          />
+        }
+      />
+      <HeaderEdgeDepth top={headerHeight} />
+      {landing.landed ? null : <View style={StyleSheet.absoluteFill} className="bg-background" />}
+    </View>
   );
 };

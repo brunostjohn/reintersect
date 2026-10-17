@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import { Blocks, ChevronRight, Plus } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { AppStreamAvatar } from "@/components/circles/AppStreamAvatar";
 import {
   isStreamSubscribed,
@@ -14,6 +15,8 @@ import {
   useAppStreamUnseen,
 } from "@/components/circles/appStreamUnseen";
 import { Icon } from "@/components/native/Icon";
+import { Presence } from "@/components/native/Presence";
+import { PRESENCE_FAST_MS, presenceFadeIn } from "@/components/native/presenceMotion";
 
 const STACK_LIMIT = 3;
 const OVERFLOW_MAX = 99;
@@ -77,18 +80,16 @@ export interface CircleAppStreamsRowProps {
 
 export const CircleAppStreamsRow = ({ teamId, slug }: CircleAppStreamsRowProps) => {
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const [streams, streamsDetails] = useQuery(queries.appStreams.forCircle({ teamId }));
   const [membership] = useQuery(queries.circles.meMember({ teamSlug: slug }));
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const canManage = membership?.role === "owner" || membership?.role === "admin";
+  const addable = streamsDetails.type === "complete" && canManage;
 
   const onCount = useCallback((id: string, count: number) => {
     setCounts((current) => (current[id] === count ? current : { ...current, [id]: count }));
   }, []);
-
-  if (streams.length === 0) {
-    const canManage = membership?.role === "owner" || membership?.role === "admin";
-    return streamsDetails.type === "complete" && canManage ? <EmptyStreamsRow slug={slug} /> : null;
-  }
 
   const targets = streams.filter(
     (stream) => stream.revokedAt === null && isStreamSubscribed(stream),
@@ -99,7 +100,7 @@ export const CircleAppStreamsRow = ({ teamId, slug }: CircleAppStreamsRowProps) 
   const overflowCount = Math.min(streams.length - stacked.length, OVERFLOW_MAX);
   const unseen = unseenLabel(total);
 
-  return (
+  const streamsRow = () => (
     <View className="px-4 pt-2 pb-1">
       {membership
         ? targets.map((stream) => (
@@ -143,14 +144,24 @@ export const CircleAppStreamsRow = ({ teamId, slug }: CircleAppStreamsRowProps) 
           {m.circles_apps_label()}
         </Text>
         {total > 0 ? (
-          <Text className="text-footnote text-muted-foreground tabular-nums">
-            {m.circles_apps_row_unseen({ count: unseen })}
-          </Text>
+          <Animated.View entering={presenceFadeIn(reduceMotion, PRESENCE_FAST_MS)}>
+            <Text className="text-footnote text-muted-foreground tabular-nums">
+              {m.circles_apps_row_unseen({ count: unseen })}
+            </Text>
+          </Animated.View>
         ) : null}
         <View className="ml-auto">
           <Icon icon={ChevronRight} size={16} tone="secondary" />
         </View>
       </Pressable>
     </View>
+  );
+
+  const addRow = addable ? "add" : null;
+
+  return (
+    <Presence value={streams.length > 0 ? "streams" : addRow}>
+      {(shown) => (shown === "add" ? <EmptyStreamsRow slug={slug} /> : streamsRow())}
+    </Presence>
   );
 };

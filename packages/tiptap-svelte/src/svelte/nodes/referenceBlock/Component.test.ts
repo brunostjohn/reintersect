@@ -135,14 +135,14 @@ describe("reference block node view", () => {
     );
   });
 
-  it("copies the link and confirms with a toast", async () => {
+  it("copies the link without a toast", async () => {
     vi.mocked(copyTextToClipboard).mockResolvedValue(undefined);
     const { onAction } = render();
 
     onAction("copy");
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Link copied"));
+    await vi.waitFor(() => expect(copyTextToClipboard).toHaveBeenCalledWith(ATTRS.url));
 
-    expect(copyTextToClipboard).toHaveBeenCalledWith(ATTRS.url);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("says when the link did not copy", async () => {

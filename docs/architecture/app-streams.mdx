@@ -39,11 +39,13 @@ parsers in `apps/backend/src/appStreams/sources/`.
 identity: `name`, an avatar (`avatarKey` for an uploaded image, `avatarUrl` for an absolute
 `https://` URL, or `avatarToolkitSlug` for a catalogue logo), `delivery` (`digest` or `instant`),
 `remember` (parked: off by default, not exposed in the dashboard, and no longer read by memory
-extraction), and `revokedAt`. It also tracks
-`lastEventAt`, `eventCount`, and the last failed delivery in `lastFailureAt` and
-`lastFailureReason`. The same tool in two circles uses two streams with two URLs. `appInstallId` is
-set only on an installed app's stream, which has no secret and no URL; `(teamId, appInstallId)` is
-unique, so an install has at most one stream per circle.
+extraction), and `revokedAt`. Its `AppStreamActivity` row holds `lastEventAt` and `eventCount`
+(read with `appStreamActivity(stream)`; see
+[Database](/packages/database#turn-state-post-counts-and-app-stream-activity)), and the stream
+itself holds the last failed delivery in `lastFailureAt` and `lastFailureReason`. The same tool in
+two circles uses two streams with two URLs. `appInstallId` is set only on an installed app's
+stream, which has no secret and no URL; `(teamId, appInstallId)` is unique, so an install has at
+most one stream per circle.
 
 Every author of a conversation, reply, or activity row is an `Actor`. A member actor shares the
 member's id, so ownership checks compare `authorId` with the member id directly. App actors
@@ -51,6 +53,8 @@ reference their stream and are keyed by `(appStreamId, personaKey)`. An event wi
 avatar override posts as the stream's default actor (`personaKey` is the empty string). An event
 with `name` and `avatar_url`, or Slack's `username` and `icon_url`, posts as the persona actor
 whose key is a hash of that pair; the actor is created on first use and reused by later events.
+Ingest reads the persona first (`ensureStreamPersona` in `appStreams/persona.ts`) and writes only
+when it is missing or its display fields changed, so a repeat event writes no actor row.
 
 `actorIdentity` in `@reintersect/effect/utils` resolves an app actor's name as the persona's
 `displayName`, then the stream `name`. Its avatar resolves in the order persona `avatarUrl`, stream
@@ -162,10 +166,10 @@ the snake_case payload reason (`invalid_json`, `unsupported_content_type`, `unre
 `invalid_document`, `unsupported_node`, `empty`), `payload_too_large`, `rate_limited`, or
 `invalid_signature`. An invalid token or a revoked stream writes nothing, and a failed write is
 logged without changing the response. A later accepted event leaves both columns as they are; the
-dashboard compares `lastFailureAt` with `lastEventAt` to decide whether the failure is current.
-Because ingest can move `lastEventAt` slightly ahead of the wall clock, `lastFailureAt` is the later
-of now and one millisecond after the stream's `lastEventAt`, so a rejection right after an accepted
-event always reads as current.
+dashboard compares `lastFailureAt` with the activity row's `lastEventAt` to decide whether the
+failure is current. Because ingest can move `lastEventAt` slightly ahead of the wall clock,
+`lastFailureAt` is the later of now and one millisecond after that `lastEventAt`, so a rejection
+right after an accepted event always reads as current.
 
 ### Signature failures
 
@@ -245,7 +249,8 @@ events post as the stream itself, with no persona. Bodies are clipped at 4,000 c
 `{repo}` is the repository's `full_name`. Comments on a pull request arrive as `issue_comment` with
 the pull request's number, so they land in the same conversation.
 
-A `ping` returns `200 { ok: true, ignored: "ping" }` and updates the stream's `lastEventAt`. Any
+A `ping` returns `200 { ok: true, ignored: "ping" }` and moves the activity row's `lastEventAt`
+without counting an event (`recordAppStreamEvent` with `eventDelta: 0`). Any
 other event or action first tries the Reintersect and Slack parsers, so a Reintersect or Slack
 body sent with a stray `X-GitHub-Event` header is still ingested as that event. When neither
 parser accepts it, it returns `202 { ok: true, ignored: "{event}.{action}" }` (or just the event
@@ -283,7 +288,7 @@ rest of the backend uses, so ingest and member mutations can't deadlock. Inside 
 re-checks that the stream isn't revoked and converts the content again if the thread appeared or
 vanished meanwhile.
 
-Each event gets one ULID event id, clamped after the circle's `latestActivityId`, the thread's
+Each event gets one ULID event id, clamped after the circle head's `latestActivityId`, the thread's
 last event and the circle's newest app log row, and the row's `createdAt` is decoded from it. Two first events racing on one thread key
 hit the `(appStreamId, appThreadKey)` unique constraint; the transaction is retried once, and the
 second event becomes a reply.
@@ -320,19 +325,35 @@ under the install's stream id. The rest of the authenticated `/v0` API has no id
 
 | Write | New conversation | Reply, unpromoted | Reply, promoted |
 | --- | --- | --- | --- |
-| Post row (`appStreamId`, `appThreadKey`, `lastAppActivityAt`, `appEventCount: 1`) | Yes | | |
+| Post row (`appStreamId`, `appThreadKey`, `lastAppActivityAt`) and its counts row (`appEventCount: 1`, `lastAppEventAt` and `updatedAt` at the event time) | Yes | | |
 | Reply row and conversation event | | Yes | Yes |
-| Post `commentCount`, `eventCount`, `appEventCount`, `lastAppActivityAt` | | Incremented | Incremented |
+| Counts row `commentCount`, `eventCount`, `appEventCount`, `lastAppEventAt` and `updatedAt` (`adjustPostCounts` with `appEventDelta: 1`) | | Yes | Yes |
+| Post `lastAppActivityAt` | | At most once per 60 s | At most once per 60 s |
 | Circle feed event (`TeamMessageBoardEvent`) | No | No | `activitySortPath` bumped |
 | Activity row (`TeamMessageBoardActivity`) | No | No | Yes |
-| Team `latestActivityId` and post counters | No | No | `latestActivityId` bumped |
-| Stream `lastEventAt` and `eventCount` | Yes | Yes | Yes |
+| Circle head (`TeamHead`) `latestActivityId` | No | No | Advanced |
+| Stream activity row `lastEventAt` and `eventCount` (`recordAppStreamEvent`) | Yes | Yes | Yes |
 | App log row (`AppStreamLogEntry`, id = the event id) | Yes, `commentId` null | Yes | Yes |
 
 So an unpromoted app conversation has no feed event, no activity rows, and doesn't change the
 team's post or activity counters, the circle badge, or the unread dot. App conversations also get
 no AI summary (`createAISummaryAndNotify` skips them), and top commenters count only member
 authors.
+
+A reply never edits the post row for its counts, and never bumps the post's `updatedAt`: the
+counters live on `TeamMessageBoardPostCounts` and the stream's on `AppStreamActivity`, which are
+leaves reached through single-row hops. Every post edit re-pushes every row that joins the post,
+such as the pane's events and the thread's app log rows (see
+[Zero: Write fan-out](/architecture/zero#write-fan-out)). The counts row carries two stamps that
+only move forward: `updatedAt` is general activity (replies, mentions, call events), and
+`lastAppEventAt` is the time of the thread's newest app event, set only by an adjust with
+`appEventDelta > 0`.
+
+`lastAppActivityAt` stays on the post only as the sort key of the app conversation lists, because
+Zero can't order by a related column. Ingest writes it when the stored value is null or at least
+60 s older than the event, after locking the post, so app lists reorder at most once a minute per
+thread and the stored value is always less than a minute behind the newest event. Nothing reads it
+as "seen": unseen counts and Home compare `counts.lastAppEventAt` (see [Subscriptions and delivery](#subscriptions-and-delivery)).
 
 ### Toolkit autodetection
 
@@ -367,18 +388,22 @@ row by cascade.
 The dashboard reads it with `queries.appStreams.log` and `queries.appStreams.logEntry` (see
 [Zero: App streams](/packages/zero#app-streams)). Each row carries its `appStream`, its thread as
 `post` (with the first event's content, the author persona and, once the thread is in the chat,
-its `card` and `streamEntry`) and, for a later event, its `comment` with that event's content and
-persona. Moving a thread into the chat from the log is `post.promote`, the same promotion as Move
-to circle below; log rows don't change, and the move shows through `post.promotedAt`, `post.card`
-and `post.streamEntry` on every row of the thread. Both queries return a row only while its thread
+its `streamEntry`) and, for a later event, its `comment` with that event's content and persona. The
+thread's card is not related under the log rows, because every row of a thread would re-push on
+each card edit: the view reads a thread's title once per thread through
+`queries.circleChat.streamCard`. Moving a thread into the chat from the log is `post.promote`, the
+same promotion as Move to circle below; log rows don't change, and the move shows through
+`post.promotedAt` and `post.streamEntry` on every row of the thread and through the thread's card. Both queries return a row only while its thread
 still belongs to the row's circle, so a thread moved to another circle drops out of the old
 circle's log, and its single-row lookup returns nothing.
 
 In a chat circle the log is the App streams view (`circleChat/apps/`, see
 [Circle chat: Routes and permalinks](/architecture/circle-chat#routes-and-permalinks)). Its empty copy never claims an app has sent
 nothing ("Events from your app streams show up here as they arrive."), because before the backfill has run the
-log can be empty while older threads exist. A thread chip counts `post.appEventCount`, so before
-the backfill a chip can count more events than the log shows for that thread.
+log can be empty while older threads exist. A thread chip counts the thread's `appEventCount`,
+read once per thread from `appStreams.conversationByPostId` as `postCounts(row).appEventCount`,
+never under the log rows. Before the backfill a chip can count more events than the log shows for
+that thread.
 
 The view lists the newest event first and pages older events as the reader scrolls down, with day
 separators running back in time. A toolbar above it holds the app filter, a title search, the
@@ -429,8 +454,8 @@ A conversation is promoted into the circle when:
   `{first name} moved "{title}" into {circle}.`
 
 `promoteLockedAppConversation` in `packages/zero/src/mutations/appConversation.ts` inserts the
-feed event, sets `promotedAt` and `promotedByMemberId`, adds one to the team's post and event
-counters, and advances `latestActivityId`. App events and reactions don't promote. From then on the
+feed event, sets `promotedAt` and `promotedByMemberId`, adds one to the circle head's post and
+event counters and advances its `latestActivityId` (`adjustTeamHeadCounters`). App events and reactions don't promote. From then on the
 conversation behaves like any other, and later app events append replies that notify followers like
 a normal reply.
 
@@ -444,8 +469,12 @@ records an unsubscribe. Because absence means subscribed, the App streams list c
 unsubscribed streams with a Zero join (the client can't evaluate `not(exists(...))`). The dashboard
 reads the member's tombstoned rows from `appStreams.forCircle` and passes their stream ids as
 `excludedStreamIds`, applied as `appStreamId NOT IN`. `lastSeenAt` is the member's watermark. A conversation is unseen when its
-`lastAppActivityAt` is later than `lastSeenAt`, or, with no watermark, later than the stream's or
-the member's circle membership's creation time, whichever is later. Opening the App streams view runs
+newest app event is later than `lastSeenAt`, or, with no watermark, later than the stream's or
+the member's circle membership's creation time, whichever is later. The newest app event is the
+counts row's `lastAppEventAt`, or the post's `lastAppActivityAt` when there is no counts row or the
+column is null (`appActivityAt` and `appActivityAfter` in `@reintersect/zero/helpers`). Only app
+events move it, so a person's reply or a mention never makes a thread unseen, and a GitHub ping
+(which writes only `AppStreamActivity`, with `eventDelta: 0`) changes no conversation. Opening the App streams view runs
 `appStream.markSeen`, which advances `lastSeenAt` (creating the row if needed) and marks the
 stream's notifications read.
 

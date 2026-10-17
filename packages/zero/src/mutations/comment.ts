@@ -11,13 +11,13 @@ import { logTombstones } from "#mutations/circleChat/serverHooks";
 import { removeStreamEntries } from "#mutations/circleChat/surface";
 import { joinCircle } from "#mutations/circleMembership";
 import {
-  adjustLockedPostCounters,
   advanceReplyActivity,
   assertCommentDeletable,
   assertCommentOwnership,
   ensurePostFollow,
   ensureThreadWatermarkRow,
   insertReplyEventRows,
+  removeFromPostCounts,
 } from "#mutations/comment.utils";
 import { deletePollRecords, rejectUnfiledPolls, syncDocumentPolls } from "#mutations/documentPolls";
 import {
@@ -30,7 +30,7 @@ import { remapReactionAnchors } from "#mutations/reactionAnchors";
 
 interface RemoveFiledReplyRowsOptions {
   readonly id: string;
-  readonly post: { readonly id: string; readonly appEventCount: number };
+  readonly post: { readonly id: string };
 }
 
 const removeFiledReplyRows = Effect.fn("comment.removeFiledReplyRows.client")(function* ({
@@ -69,17 +69,12 @@ const removeFiledReplyRows = Effect.fn("comment.removeFiledReplyRows.client")(fu
     }),
   });
 
-  yield* adjustLockedPostCounters({
+  yield* removeFromPostCounts({
     postId: post.id,
     commentDelta: -Math.max(1, removedEventCount),
     eventDelta: -removedEventCount,
+    appEventDelta: -removedAppReplies.length,
   });
-  yield* tx.mutate.teamMessageBoardPost
-    .update({
-      id: post.id,
-      appEventCount: Math.max(0, post.appEventCount - removedAppReplies.length),
-    })
-    .pipe(Effect.when(() => removedAppReplies.length > 0));
 });
 
 interface SubtreeWalk {
@@ -191,7 +186,7 @@ export const commentCoreClientMutators = {
 
       yield* advanceReplyActivity({
         postId,
-        team,
+        teamId: team.id,
         eventId,
         mintedParent: placement.mintedParent,
       });

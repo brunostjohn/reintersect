@@ -847,6 +847,90 @@ describe("upsertChatAndGetMessages client tool writes", () => {
   );
 });
 
+describe("upsertChatAndGetMessages stream claim", () => {
+  const REQUESTED_AT = new Date(ANCHOR_MS);
+
+  const seedConversation = (ongoingStreamId: string | null) =>
+    Effect.flatMap(PrismaService, (db) =>
+      db.memberAgentConversation.create({
+        data: {
+          id: CHAT_ID,
+          memberId: BRUNO_MEMBER_ID,
+          organizationId: REINTERSECT_ORG_ID,
+          title: "Inbox triage",
+          modelProvider: ModelProvider.AnthropicClaudeCode,
+          modelId: "claude-opus-4-5",
+          state: { create: { ongoingStreamId, generationRequestedAt: REQUESTED_AT } },
+        },
+        select: { updatedAt: true },
+      }),
+    );
+
+  const runTurn = (claimStream: boolean) =>
+    upsertChatAndGetMessages({
+      chatId: CHAT_ID,
+      streamId: STREAM_ID,
+      eventId: deterministicUlid(ANCHOR_MS, "stream-claim-user"),
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      userId: BRUNO_USER_ID,
+      modelProvider: ModelProvider.AnthropicClaudeCode,
+      modelId: "claude-opus-4-5",
+      newUiMessage: userMessage,
+      claimStream,
+    });
+
+  const stored = Effect.flatMap(PrismaService, (db) =>
+    db.memberAgentConversation.findUniqueOrThrow({
+      where: { id: CHAT_ID },
+      select: {
+        updatedAt: true,
+        state: { select: { ongoingStreamId: true, generationRequestedAt: true } },
+      },
+    }),
+  );
+
+  const dbLayer = () =>
+    Layer.mergeAll(createAllDbsLayer({ seed: true }), NOOP_SERVICES, makeS3Layer().layer);
+
+  it.effect("takes the stream when the job's claim found no conversation to claim", () =>
+    Effect.gen(function* () {
+      yield* seedConversation(null);
+      yield* runTurn(true);
+
+      expect((yield* stored).state).toStrictEqual({
+        ongoingStreamId: STREAM_ID,
+        generationRequestedAt: null,
+      });
+    }).pipe(Effect.provide(dbLayer())),
+  );
+
+  it.effect("never takes over a different live stream", () =>
+    Effect.gen(function* () {
+      yield* seedConversation("stream-other");
+      yield* runTurn(true);
+
+      expect((yield* stored).state).toStrictEqual({
+        ongoingStreamId: "stream-other",
+        generationRequestedAt: REQUESTED_AT,
+      });
+    }).pipe(Effect.provide(dbLayer())),
+  );
+
+  it.effect("leaves the turn state and the unchanged parent alone after the job's claim", () =>
+    Effect.gen(function* () {
+      const seeded = yield* seedConversation(null);
+
+      yield* runTurn(false);
+
+      expect(yield* stored).toStrictEqual({
+        updatedAt: seeded.updatedAt,
+        state: { ongoingStreamId: null, generationRequestedAt: REQUESTED_AT },
+      });
+    }).pipe(Effect.provide(dbLayer())),
+  );
+});
+
 describe("upsertChatAndGetMessages for an execute run", () => {
   const AS_OF = new Date("2026-08-28T10:00:00.000Z");
   const doc = (text: string) => ({

@@ -7,9 +7,16 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { decodeUlidTime } from "@reintersect/database/ulid";
+import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
-import { interpolateTimeStartRow, interpolateUlidStartRow } from "#helpers/pagination";
+import { builder } from "#builder";
+import {
+  interpolateTimeStartRow,
+  interpolateUlidStartRow,
+  PAGINATE_OPTIONAL_DEFAULT_LIMIT,
+  paginateOptional,
+} from "#helpers/pagination";
 import { eventQueries } from "#queries/events";
 
 const brunoCtx = {
@@ -75,6 +82,34 @@ describe("paginate start cursor", () => {
       expect(page[0].reply).toBeDefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
+});
+
+describe("paginateOptional", () => {
+  const astOf = (args: Parameters<typeof paginateOptional>[1]) =>
+    asQueryInternals(paginateOptional(builder.teamMessageBoardEvent, args)).ast;
+
+  it("bounds a page whose caller omits the limit and direction, newest first", () => {
+    const ast = astOf({ orderBy: "sortPath" });
+
+    expect(ast.limit).toBe(PAGINATE_OPTIONAL_DEFAULT_LIMIT);
+    expect(ast.orderBy).toStrictEqual([["sortPath", "desc"]]);
+  });
+
+  it("keeps the caller's limit, direction and cursor when they are given", () => {
+    const ast = astOf({
+      limit: 5,
+      dir: "forward",
+      start: { id: "event-1", sortPath: "path-1" },
+      orderBy: "sortPath",
+    });
+
+    expect(ast.limit).toBe(5);
+    expect(ast.orderBy).toStrictEqual([["sortPath", "asc"]]);
+    expect(ast.start).toStrictEqual({
+      row: { id: "event-1", sortPath: "path-1" },
+      exclusive: true,
+    });
+  });
 });
 
 describe("interpolateTimeStartRow", () => {

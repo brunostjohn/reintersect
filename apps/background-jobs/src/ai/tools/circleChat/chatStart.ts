@@ -1,6 +1,7 @@
 import type { ChatEntryRow } from "./chatRows";
 import type { ChatReadFrom, ChatScope } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { teamMemberReadState, teamMemberReadStateSelect } from "@reintersect/database/turnState";
 import { Effect, Match, Option, pipe } from "effect";
 import { withSafeToolFailure } from "#ai/tools/lib";
 import {
@@ -129,10 +130,14 @@ const lastReadAnchor = Effect.fn("ai.ReadCircleChat.lastRead")(function* ({
 
   const membership = yield* db.teamMember.findUnique({
     where: { teamId_memberId: { teamId: scope.circle.id, memberId } },
-    select: { chatReadEntryId: true },
+    select: teamMemberReadStateSelect,
   });
+  const readThrough = Option.flatMapNullable(
+    Option.fromNullable(membership),
+    (row) => teamMemberReadState(row).chatReadEntryId,
+  );
 
-  return yield* Option.match(Option.fromNullable(membership?.chatReadEntryId), {
+  return yield* Option.match(readThrough, {
     onNone: () =>
       Effect.succeed({
         anchor: ChatAnchor.Latest(),

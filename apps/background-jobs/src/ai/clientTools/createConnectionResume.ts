@@ -1,6 +1,7 @@
 import type { CreateConnectionResult } from "#ai/clientTools/createConnection.client";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Option, Schedule } from "effect";
@@ -104,8 +105,8 @@ export const resumeAfterConnection = Effect.fn("ai.createConnection.resumeAfterC
 
       const requestedAt = yield* Clock.currentTimeMillis;
 
-      yield* db.memberAgentConversation.update({
-        where: { id: chatId },
+      yield* updateConversationState({
+        conversationId: chatId,
         data: { generationRequestedAt: new Date(requestedAt), generationRequestedById: memberId },
       });
 

@@ -2,6 +2,7 @@ import type { FileAttachment } from "@/hooks/useFileAttachments";
 import type { ImageAttachment } from "@/hooks/useImageAttachments";
 import { View } from "react-native";
 import { GlassSurface } from "@/components/GlassButton";
+import { Presence } from "@/components/native/Presence";
 import { AttachmentStrip } from "@/components/uploads/AttachmentStrip";
 import { FileAttachmentStrip } from "@/components/uploads/FileAttachmentStrip";
 import { UploadFailedHint } from "@/components/uploads/UploadFailedHint";
@@ -30,32 +31,48 @@ export interface UploadTrayProps {
   inline?: boolean;
 }
 
-export const UploadTray = ({ images, files, disabled, inline = false }: UploadTrayProps) => {
-  if (images.attachments.length === 0 && files.files.length === 0) return null;
+interface UploadTrayContent {
+  readonly images: UploadTrayImages;
+  readonly files: UploadTrayFiles;
+}
 
-  const strips = (
+export const UploadTray = ({ images, files, disabled, inline = false }: UploadTrayProps) => {
+  const empty = images.attachments.length === 0 && files.files.length === 0;
+  const content: UploadTrayContent | null = empty ? null : { images, files };
+
+  const strips = (shown: UploadTrayContent) => (
     <>
       <AttachmentStrip
-        attachments={images.attachments}
-        onRemove={images.removeAttachment}
-        onRetry={images.retryAttachment}
+        attachments={shown.images.attachments}
+        onRemove={shown.images.removeAttachment}
+        onRetry={shown.images.retryAttachment}
         disabled={disabled}
       />
       <FileAttachmentStrip
-        files={files.files}
-        onRemove={files.removeFile}
-        onRetry={files.retryFile}
+        files={shown.files.files}
+        onRemove={shown.files.removeFile}
+        onRetry={shown.files.retryFile}
         disabled={disabled}
       />
-      <UploadFailedHint visible={images.failed || files.failed} className="px-1 pb-2" />
+      <UploadFailedHint visible={shown.images.failed || shown.files.failed} className="px-1 pb-2" />
     </>
   );
 
-  if (inline) return <View className="px-2 pt-1">{strips}</View>;
+  if (inline) {
+    return (
+      <Presence value={content}>
+        {(shown) => <View className="px-2 pt-1">{strips(shown)}</View>}
+      </Presence>
+    );
+  }
 
   return (
-    <GlassSurface radius={TRAY_RADIUS} className="px-2" style={TRAY_STYLE}>
-      {strips}
-    </GlassSurface>
+    <Presence value={content} variant="glass">
+      {(shown) => (
+        <GlassSurface radius={TRAY_RADIUS} className="px-2" style={TRAY_STYLE}>
+          {strips(shown)}
+        </GlassSurface>
+      )}
+    </Presence>
   );
 };

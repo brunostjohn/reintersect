@@ -10,7 +10,7 @@ import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
+import { inAccessibleTeamBySession, teamHead } from "@reintersect/zero/helpers";
 import {
   assertCommentDeletable,
   CircleChatFlag,
@@ -239,6 +239,7 @@ export const commentServerMutators = {
             .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
+      const { latestActivityId } = teamHead(team);
 
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
@@ -248,7 +249,7 @@ export const commentServerMutators = {
             onNone: () => 0,
             onSome: (event) => decodeUlidTime(event.id),
           }),
-          team.latestActivityId === null ? 0 : decodeUlidTime(team.latestActivityId),
+          latestActivityId === null ? 0 : decodeUlidTime(latestActivityId),
         ),
       });
 

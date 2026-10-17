@@ -7,6 +7,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { Effect, Exit } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import {
@@ -39,7 +40,12 @@ describe("[zero.client] appConversation.engage", () => {
         const db = yield* PrismaService;
 
         const postId = yield* seedConversation();
-        const teamBefore = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamBefore = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         const result = yield* runTransaction(
           appConversationClientMutators.engage.effect({
@@ -50,7 +56,12 @@ describe("[zero.client] appConversation.engage", () => {
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
         const feedEvents = yield* db.teamMessageBoardEvent.count({ where: { postId } });
         const activities = yield* db.teamMessageBoardActivity.count({ where: { postId } });
-        const teamAfter = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamAfter = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(result).toStrictEqual({ teamId: ALL_HANDS_TEAM_ID, changed: true, signal: "dwell" });
         expect(post.engagedAt).toBeInstanceOf(Date);

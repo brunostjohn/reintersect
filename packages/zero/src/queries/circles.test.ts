@@ -203,6 +203,7 @@ describe("circle membership queries", () => {
       const db = yield* PrismaService;
       const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
       const sandboxCircleId = "duplicate-all-hands-sandbox";
+      const createdAt = new Date();
 
       yield* db.team.create({
         data: {
@@ -211,6 +212,8 @@ describe("circle membership queries", () => {
           slug: "all-hands",
           emoji: "👩‍💻",
           orgId: SANDBOX_ORG_ID,
+          createdAt,
+          head: { create: { createdAt } },
           teamMembers: {
             create: {
               memberId: sandboxContext.memberId,

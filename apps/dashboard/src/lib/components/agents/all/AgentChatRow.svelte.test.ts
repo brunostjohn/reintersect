@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { toast } from "svelte-sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 import AgentChatRowTestHost from "./AgentChatRowTestHost.svelte";
 
 const mutate = vi.fn((_mutation: unknown) => ({
@@ -132,12 +133,28 @@ const ARCHIVED_CONVERSATION: ConversationFixture = {
 
 const NOW = new Date(2026, 0, 1, 18).getTime();
 
+const conversationRow = ({
+  ongoingStreamId = null,
+  hasError = false,
+  messageCount = 0,
+  todos = null,
+  ...conversation
+}: ConversationFixture) => ({
+  ...conversation,
+  ...turnStateFixture({ id: conversation.id, ongoingStreamId, hasError, messageCount, todos }),
+});
+
 const renderRow = (
   conversation: ConversationFixture,
   previousConversation?: ConversationFixture | null,
 ) =>
   render(AgentChatRowTestHost, {
-    props: { conversation, previousConversation, now: NOW } as never,
+    props: {
+      conversation: conversationRow(conversation),
+      previousConversation:
+        previousConversation == null ? previousConversation : conversationRow(previousConversation),
+      now: NOW,
+    } as never,
     context: new Map([[AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }]]),
   });
 

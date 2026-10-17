@@ -52,3 +52,6 @@ export const dismissReplyHint = (userId: string, replyId: string) => {
 
 export const useReplyHintDismissed = (userId: string, replyId: string) =>
   useSyncExternalStore(subscribe, () => dismissedFor(userId).includes(replyId));
+
+export const useDismissedReplyHints = (userId: string) =>
+  useSyncExternalStore(subscribe, () => dismissedFor(userId));

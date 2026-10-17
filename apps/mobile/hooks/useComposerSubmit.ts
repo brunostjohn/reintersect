@@ -11,7 +11,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { mutators } from "@reintersect/zero";
 import * as Sentry from "@sentry/react-native";
-import { Option, Schema } from "effect";
+import { identity, Option, Schema } from "effect";
 import { useNavigationContainerRef, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import slugify from "slugify";
@@ -24,6 +24,7 @@ import { showToast } from "@/lib/toast";
 export interface UseComposerSubmitOptions {
   title: string;
   getBodyDoc: () => Promise<JSONContent | null>;
+  resolveContent?: (content: JSONContent) => JSONContent;
   bodyIsEmpty: boolean;
   circle: SelectableCircle | null;
   attachmentsReady: boolean;
@@ -57,6 +58,7 @@ interface CurrentRoute {
 export const useComposerSubmit = ({
   title,
   getBodyDoc,
+  resolveContent = identity,
   bodyIsEmpty,
   circle,
   attachmentsReady,
@@ -127,7 +129,7 @@ export const useComposerSubmit = ({
     const outcome = observeMutation(() =>
       z.mutate(
         mutators.post.create({
-          content,
+          content: resolveContent(content),
           id,
           teamSlug: target.slug,
           title: titleDoc,

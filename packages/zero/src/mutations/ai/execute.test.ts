@@ -14,6 +14,7 @@ import {
   transcriptChildId,
   transcriptChildSortPath,
 } from "@reintersect/database/agentTranscript";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -62,6 +63,17 @@ const executeArgs = (postId: string) => {
 
 const layer = () => createAllDbsLayer({ seed: true });
 
+const readPostCounts = Effect.fn("test.readExecutePostCounts")(function* (postId: string) {
+  const db = yield* PrismaService;
+
+  return postCounts(
+    yield* db.teamMessageBoardPost.findUniqueOrThrow({
+      where: { id: postId },
+      select: postCountsSelect,
+    }),
+  );
+});
+
 const notAllowed = (message: string) => ({ _tag: "NotAllowedException", message });
 
 describe("[zero.client] ai.executePost", () => {
@@ -70,9 +82,7 @@ describe("[zero.client] ai.executePost", () => {
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const args = executeArgs(DECISION_DEMO_POST_ID);
-      const postBefore = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-        where: { id: args.postId },
-      });
+      const postBefore = yield* readPostCounts(args.postId);
 
       const result = yield* runMutator(aiExecuteClientMutators.executePost, {
         args,
@@ -84,7 +94,7 @@ describe("[zero.client] ai.executePost", () => {
       const postEvent = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
         where: { id: args.eventId },
       });
-      const postAfter = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+      const postAfter = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
         where: { id: args.postId },
       });
 
@@ -102,7 +112,7 @@ describe("[zero.client] ai.executePost", () => {
 
       const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
         where: { id: args.conversationId },
-        include: { sharedWithCircles: true, participants: true, systemEvents: true },
+        include: { state: true, sharedWithCircles: true, participants: true, systemEvents: true },
       });
 
       expect(conversation).toMatchObject({
@@ -112,12 +122,16 @@ describe("[zero.client] ai.executePost", () => {
         conversationType: "reintersect",
         initiatedFromPostId: DECISION_DEMO_POST_ID,
         title: "Execute: Patterns from the first ten onboarding calls",
-        generationRequestedById: BRUNO_MEMBER_ID,
-        eventCount: 2,
-        messageCount: 1,
         hasMultipleParticipants: false,
+        state: {
+          generationRequestedById: BRUNO_MEMBER_ID,
+          hasError: false,
+          ongoingStreamId: null,
+          eventCount: 2,
+          messageCount: 1,
+        },
       });
-      expect(conversation.generationRequestedAt).not.toBeNull();
+      expect(conversation.state?.generationRequestedAt).not.toBeNull();
       expect(conversation.participants.map(({ memberId }) => memberId)).toStrictEqual([
         BRUNO_MEMBER_ID,
       ]);
@@ -185,9 +199,7 @@ describe("[zero.client] ai.executePost", () => {
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const args = executeArgs(DECISION_DEMO_POST_ID);
-      const postBefore = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-        where: { id: args.postId },
-      });
+      const postBefore = yield* readPostCounts(args.postId);
 
       const first = yield* runMutator(aiExecuteClientMutators.executePost, {
         args,
@@ -220,7 +232,7 @@ describe("[zero.client] ai.executePost", () => {
       const postEvents = yield* db.teamMessageBoardPostEvent.findMany({
         where: { rootPostId: args.postId, kind: "agentExecutionStarted" },
       });
-      const postAfter = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+      const postAfter = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
         where: { id: args.postId },
       });
 

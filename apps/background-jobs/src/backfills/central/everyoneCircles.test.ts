@@ -2,6 +2,11 @@ import type { BackfillScope, ProcessBackfillOptions } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+  updateTeamHead,
+} from "@reintersect/database/turnState";
 import { createAllDbsLayer, PgliteTestService } from "@reintersect/zero/test";
 import { Array, Effect, Order } from "effect";
 import { EveryoneCirclesBackfill } from "./everyoneCircles";
@@ -86,15 +91,21 @@ const readCircles = Effect.gen(function* () {
       memberId: true,
       disabled: true,
       joinedAt: true,
-      lastSeenActivityId: true,
-      chatReadEntryId: true,
+      ...teamMemberReadStateSelect,
     },
   });
 
   return {
     policies: Array.sort(policies, BY_ID),
     memberships: Array.sort(
-      Array.map(memberships, ({ joinedAt, ...row }) => ({ ...row, joined: joinedAt !== null })),
+      Array.map(memberships, (row) => ({
+        id: row.id,
+        teamId: row.teamId,
+        memberId: row.memberId,
+        disabled: row.disabled,
+        joined: row.joinedAt !== null,
+        ...teamMemberReadState(row),
+      })),
       BY_ID,
     ),
   };
@@ -205,6 +216,29 @@ describe("EveryoneCirclesBackfill", () => {
           chatReadEntryId: "entry-9",
         });
         expect(Array.map(memberships, ({ memberId }) => memberId)).not.toContain("dee");
+      }).pipe(Effect.provide(testLayer())),
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "catches a rejoined member up to the circle's head row, not its legacy columns",
+    () =>
+      Effect.gen(function* () {
+        yield* seedFixture;
+        yield* updateTeamHead({
+          teamId: "general",
+          data: { latestActivityId: "activity-12", latestStreamEntryId: "entry-12" },
+        });
+
+        yield* EveryoneCirclesBackfill.process(processRequest("acme"));
+
+        const { memberships } = yield* readCircles;
+
+        expect(memberships).toContainEqual({
+          ...joinedMembership({ id: "cy-general", teamId: "general", memberId: "cy" }),
+          lastSeenActivityId: "activity-12",
+          chatReadEntryId: "entry-12",
+        });
       }).pipe(Effect.provide(testLayer())),
     { timeout: 120_000 },
   );

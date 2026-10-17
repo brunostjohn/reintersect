@@ -47,7 +47,7 @@ jest.mock("@/components/native/GlassSheet", () => ({
   GlassSheet: ({ open, children }: { open: boolean; children: ReactNode }) =>
     open ? children : null,
 }));
-jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
+jest.mock("@/components/native/Icon", () => ({ Icon: () => null, useIconColor: () => "#000000" }));
 jest.mock("react-native-reanimated", () => ({
   __esModule: true,
   default: { View: require("react-native").View },
@@ -279,14 +279,14 @@ describe("PublicLinkSheet while the link is on", () => {
     renderSheet();
 
     const check = () =>
-      within(screen.getByTestId("publicLinkCopy")).getByTestId("copyFeedbackCheck");
+      within(screen.getByTestId("publicLinkCopy")).queryByTestId("copyFeedbackCheck");
 
-    expect(check()).toHaveStyle({ opacity: 0 });
+    expect(check()).toBeNull();
 
     fireEvent.press(screen.getByTestId("publicLinkCopy"));
     await act(() => Promise.resolve());
 
-    expect(check()).toHaveStyle({ opacity: 1 });
+    expect(check()).not.toBeNull();
     expect(haptics.success).toHaveBeenCalledTimes(1);
     expect(mockToast).not.toHaveBeenCalled();
     expect(mockCapture).toHaveBeenCalledWith("public_link_copied", {
@@ -296,7 +296,7 @@ describe("PublicLinkSheet while the link is on", () => {
     });
 
     act(() => jest.advanceTimersByTime(1200));
-    expect(check()).toHaveStyle({ opacity: 0 });
+    expect(check()).toBeNull();
     jest.useRealTimers();
   });
 
@@ -315,8 +315,8 @@ describe("PublicLinkSheet while the link is on", () => {
     expect(haptics.success).not.toHaveBeenCalled();
     expect(mockCapture).not.toHaveBeenCalledWith("public_link_copied", expect.anything());
     expect(
-      within(screen.getByTestId("publicLinkCopy")).getByTestId("copyFeedbackCheck"),
-    ).toHaveStyle({ opacity: 0 });
+      within(screen.getByTestId("publicLinkCopy")).queryByTestId("copyFeedbackCheck"),
+    ).toBeNull();
   });
 
   it("confirms inline before Update link rotates, and lets the person cancel", () => {

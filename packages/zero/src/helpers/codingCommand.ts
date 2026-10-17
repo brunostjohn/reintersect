@@ -14,34 +14,23 @@ export const readableCodingCommandById =
   ) =>
     q
       .where("id", "=", commandId)
-      .whereExists(
-        "sandbox",
-        (sandbox) =>
-          sandbox
-            .where("conversationId", "=", conversationId)
-            .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-              scalar: true,
-            }),
-        { scalar: true },
+      .whereExists("sandbox", (sandbox) =>
+        sandbox
+          .where("conversationId", "=", conversationId)
+          .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId)),
       )
       .where(({ cmp, exists, or }) =>
         or(
           cmp("personalEnvironmentIncluded", "=", false),
-          exists(
-            "sandbox",
-            (sandbox) =>
-              sandbox
-                .where("conversationId", "=", conversationId)
-                .whereExists(
-                  "conversation",
-                  (conversation) =>
-                    conversation
-                      .where("id", "=", conversationId)
-                      .where("memberId", "=", ctx.memberId)
-                      .where("hasMultipleParticipants", "=", false),
-                  { scalar: true },
-                ),
-            { scalar: true },
+          exists("sandbox", (sandbox) =>
+            sandbox
+              .where("conversationId", "=", conversationId)
+              .whereExists("conversation", (conversation) =>
+                conversation
+                  .where("id", "=", conversationId)
+                  .where("memberId", "=", ctx.memberId)
+                  .where("hasMultipleParticipants", "=", false),
+              ),
           ),
         ),
       );

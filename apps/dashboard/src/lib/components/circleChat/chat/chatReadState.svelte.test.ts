@@ -1,11 +1,16 @@
 import type { CircleChatStreamRow } from "@reintersect/zero";
+import type { TeamHeadSource, TeamMemberReadStateSource } from "@reintersect/zero/helpers";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChatReadStateHarness from "./ChatReadStateHarness.test.svelte";
 import { MARK_READ_DEBOUNCE_MS } from "./chatReadState.svelte";
 
+interface MembershipRow extends TeamMemberReadStateSource {
+  readonly team: TeamHeadSource | undefined;
+}
+
 interface MembershipView {
-  current: { readonly chatReadEntryId: string | null } | undefined;
+  current: MembershipRow | undefined;
   readonly complete: boolean;
 }
 
@@ -29,6 +34,13 @@ vi.mock("$lib/components/zero", () => ({
 vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
 
 const entry = (id: string) => ({ id }) as CircleChatStreamRow;
+
+const membershipRow = (chatReadEntryId: string): MembershipRow => ({
+  legacyChatReadEntryId: null,
+  legacyLastSeenActivityId: null,
+  readState: { id: "team-member-1", chatReadEntryId, lastSeenActivityId: null, updatedAt: 0 },
+  team: undefined,
+});
 
 const mountHarness = (initialRows: ReadonlyArray<CircleChatStreamRow>) => {
   const harness = mount(ChatReadStateHarness, {
@@ -90,7 +102,21 @@ describe("useChatReadState", () => {
   });
 
   it("schedules nothing when the latest entry is already read", async () => {
-    mocks.membership.current = { chatReadEntryId: "entry-2" };
+    mocks.membership.current = membershipRow("entry-2");
+    const harness = mountHarness([entry("entry-1"), entry("entry-2")]);
+
+    harness.markLatestRead();
+    await unmount(harness);
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it("reads the read-through point from the legacy column when the member has no read-state row", async () => {
+    mocks.membership.current = {
+      ...membershipRow("entry-1"),
+      legacyChatReadEntryId: "entry-2",
+      readState: null,
+    };
     const harness = mountHarness([entry("entry-1"), entry("entry-2")]);
 
     harness.markLatestRead();

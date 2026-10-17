@@ -4,7 +4,6 @@
   import CreditCard from "@lucide/svelte/icons/credit-card";
   import FileText from "@lucide/svelte/icons/file-text";
   import House from "@lucide/svelte/icons/house";
-  import Mail from "@lucide/svelte/icons/mail";
   import Plug from "@lucide/svelte/icons/plug";
   import Settings from "@lucide/svelte/icons/settings";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
@@ -65,10 +64,8 @@
       id: "workspace",
       name: m.common_labels_workspace(),
       rows: [
-        { id: "workspace-profile", title: m.settings_user_nav_workspace_profile(), icon: Users },
         { id: "billing", title: m.common_labels_billing(), icon: CreditCard },
         { id: "members", title: m.common_labels_members(), icon: Users },
-        { id: "invites", title: m.common_labels_invites(), icon: Mail },
       ],
     },
   ];

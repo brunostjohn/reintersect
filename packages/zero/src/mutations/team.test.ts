@@ -35,7 +35,13 @@ describe("[zero.client] team.create", () => {
 
         const otherOrg = yield* db.organization.create({ data: { name: "Other workspace" } });
         yield* db.team.create({
-          data: { name: "Elsewhere", slug: "elsewhere", emoji: "🌍", orgId: otherOrg.id },
+          data: {
+            name: "Elsewhere",
+            slug: "elsewhere",
+            emoji: "🌍",
+            orgId: otherOrg.id,
+            head: { create: { createdAt: new Date() } },
+          },
         });
 
         yield* Effect.forEach(
@@ -107,7 +113,13 @@ describe("[zero.client] team.create", () => {
         };
 
         yield* db.team.create({
-          data: { name: "Taken", slug: "bruno-only-k7", emoji: "🌍", orgId: ctx.orgId },
+          data: {
+            name: "Taken",
+            slug: "bruno-only-k7",
+            emoji: "🌍",
+            orgId: ctx.orgId,
+            head: { create: { createdAt: new Date() } },
+          },
         });
         const exhausted = yield* runMutator(teamClientMutators.create, {
           args: { ...args, slugSuffixes: ["k7"] },
@@ -444,6 +456,7 @@ describe("[zero.client] freeCircleSlug", () => {
             slug: "bruno-only-wx",
             emoji: "🌍",
             orgId: REINTERSECT_ORG_ID,
+            head: { create: { createdAt: new Date() } },
           },
         });
         const slug = yield* runTransaction(
@@ -1415,13 +1428,20 @@ describe("[zero.client] team.create chat read markers", () => {
       },
     });
 
-    const memberships = yield* db.teamMember.findMany({
+    const rows = yield* db.teamMember.findMany({
       where: { teamId },
-      select: { memberId: true, chatReadEntryId: true },
+      select: { memberId: true, readState: { select: { chatReadEntryId: true } } },
     });
+    const memberships = rows.map(({ memberId, readState }) => ({
+      memberId,
+      chatReadEntryId: readState?.chatReadEntryId,
+    }));
+    const head = yield* db.teamHead.findUnique({ where: { id: teamId } });
 
     return {
       memberships,
+      head,
+      createdAt,
       emptyCircleMarker: initialChatReadEntryId({ latestStreamEntryId: null, at: createdAt }),
     };
   });
@@ -1430,11 +1450,18 @@ describe("[zero.client] team.create chat read markers", () => {
     "starts the creator of a private circle at the moment it was created",
     Effect.fn(
       function* () {
-        const { memberships, emptyCircleMarker } = yield* createCircle("private");
+        const { memberships, head, createdAt, emptyCircleMarker } = yield* createCircle("private");
 
         expect(memberships).toStrictEqual([
           { memberId: BRUNO_MEMBER_ID, chatReadEntryId: emptyCircleMarker },
         ]);
+        expect(head).toMatchObject({
+          postCount: 0,
+          eventCount: 0,
+          latestStreamEntryId: null,
+          latestActivityId: null,
+          createdAt: new Date(createdAt),
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -1,0 +1,94 @@
+import type { BottomTabNavigationProp } from "expo-router/js-tabs";
+import type { ParamListBase } from "expo-router/react-navigation";
+import type { ActivityEntry, ActivityTab } from "./types";
+import { m } from "@reintersect/copy/messages";
+import { useQuery } from "@reintersect/database/zero/react";
+import { queries } from "@reintersect/zero";
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useEffect, useRef } from "react";
+import { captureMobileEvent } from "@/lib/analytics";
+import { showToast } from "@/lib/toast";
+import { activityEntryOf } from "./activityEntry";
+import { readActivityLocation } from "./activityLocation";
+
+const CLEARED = { item: undefined, subject: undefined, tab: undefined } as const;
+
+export interface ActivityLandingOptions {
+  readonly onTab: (tab: ActivityTab) => void;
+  readonly onLand: (entry: ActivityEntry) => void;
+}
+
+export const useActivityLanding = ({ onTab, onLand }: ActivityLandingOptions) => {
+  const router = useRouter();
+  const navigation = useNavigation();
+  const focused = useIsFocused();
+  const location = readActivityLocation(useLocalSearchParams());
+  const [itemRow, itemDetails] = useQuery(
+    location.item !== null && queries.activity.byId({ id: location.item }),
+  );
+  const [subjectRow, subjectDetails] = useQuery(
+    location.subject !== null && queries.activity.bySubject({ subjectKey: location.subject }),
+  );
+  const item = itemRow !== undefined && itemRow.id === location.item ? itemRow : undefined;
+  const subject =
+    subjectRow !== undefined && subjectRow.subjectKey === location.subject ? subjectRow : undefined;
+  const landed = location.item === null ? subject : item;
+  const latest = useRef({ onTab, onLand, landed });
+  const linkedOnMount = useRef(
+    location.from !== null || location.item !== null || location.subject !== null,
+  );
+  const landedId = landed?.id ?? null;
+  const itemMissing =
+    location.item !== null && item === undefined && itemDetails.type === "complete";
+  const subjectMissing =
+    location.item === null &&
+    location.subject !== null &&
+    subject === undefined &&
+    subjectDetails.type === "complete";
+
+  useEffect(() => {
+    latest.current = { onTab, onLand, landed };
+  });
+
+  useEffect(() => {
+    if (!focused || location.tab === null) return;
+    latest.current.onTab(location.tab);
+    router.setParams({ tab: undefined });
+  }, [focused, location.tab, router]);
+
+  useEffect(() => {
+    const row = latest.current.landed;
+
+    if (!focused || landedId === null || row === undefined) return;
+
+    const entry = activityEntryOf(row);
+
+    router.setParams(CLEARED);
+    latest.current.onTab(entry.tier);
+    latest.current.onLand(entry);
+  }, [focused, landedId, router]);
+
+  useEffect(() => {
+    if (!(focused && (itemMissing || subjectMissing))) return;
+    if (itemMissing) showToast({ kind: "error", title: m.activity_item_missing() });
+    router.setParams(CLEARED);
+  }, [focused, itemMissing, subjectMissing, router]);
+
+  useEffect(() => {
+    if (!focused || location.from === null) return;
+    captureMobileEvent("activity_opened", { from: location.from });
+    router.setParams({ from: undefined });
+  }, [focused, location.from, router]);
+
+  useEffect(() => {
+    if (!linkedOnMount.current) captureMobileEvent("activity_opened", { from: "tab_bar" });
+  }, []);
+
+  useEffect(() => {
+    const tabs = navigation.getParent<BottomTabNavigationProp<ParamListBase> | undefined>();
+
+    return tabs?.addListener("tabPress", () => {
+      if (!tabs.isFocused()) captureMobileEvent("activity_opened", { from: "tab_bar" });
+    });
+  }, [navigation]);
+};

@@ -8,6 +8,14 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import {
+  postCounts,
+  postCountsSelect,
+  teamHead,
+  teamHeadSelect,
+  teamMemberReadStateSelect,
+  updateTeamHead,
+} from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { findLockedAccessiblePostWithTeam } from "@reintersect/zero/mutations";
@@ -19,6 +27,22 @@ import {
   lockResolutionPostInTransaction,
   recordPostResolutionActivityInTransaction,
 } from "#decisions/resolutionActivity";
+
+const postEventCount = (postId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.teamMessageBoardPost
+      .findUniqueOrThrow({ where: { id: postId }, select: postCountsSelect })
+      .pipe(Effect.map((post) => postCounts(post).eventCount)),
+  );
+
+const setActivityHead = (latestActivityId: string | null) =>
+  updateTeamHead({ teamId: ALL_HANDS_TEAM_ID, data: { latestActivityId } });
+
+const activityHead = Effect.flatMap(PrismaService, (db) =>
+  db.team
+    .findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID }, select: teamHeadSelect })
+    .pipe(Effect.map((team) => teamHead(team).latestActivityId)),
+);
 
 const createDecision = Effect.fn("test.createDecision")(function* (resolvedById: string | null) {
   const db = yield* PrismaService;
@@ -94,14 +118,8 @@ describe("post resolution activity", () => {
           `post-resolved:${decision.id}`,
         );
         const newerId = deterministicUlid(new Date("2026-09-02").getTime(), "newer-reply");
-        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: decision.postId },
-          select: { eventCount: true },
-        });
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
-          data: { latestActivityId: newerId },
-        });
+        const eventsBefore = yield* postEventCount(decision.postId);
+        yield* setActivityHead(newerId);
         yield* db.teamMessageBoardEvent.update({
           where: { postId: decision.postId },
           data: { activitySortPath: newerId },
@@ -137,24 +155,14 @@ describe("post resolution activity", () => {
           postId: decision.postId,
           actorId: BRUNO_MEMBER_ID,
         });
-        expect(
-          yield* db.teamMessageBoardPost.findUniqueOrThrow({
-            where: { id: decision.postId },
-            select: { eventCount: true },
-          }),
-        ).toEqual({ eventCount: before.eventCount + 1 });
+        expect(yield* postEventCount(decision.postId)).toBe(eventsBefore + 1);
         expect(
           yield* db.teamMessageBoardEvent.findUniqueOrThrow({
             where: { postId: decision.postId },
             select: { activitySortPath: true },
           }),
         ).toEqual({ activitySortPath: newerId });
-        expect(
-          yield* db.team.findUniqueOrThrow({
-            where: { id: ALL_HANDS_TEAM_ID },
-            select: { latestActivityId: true },
-          }),
-        ).toEqual({ latestActivityId: newerId });
+        expect(yield* activityHead).toBe(newerId);
 
         yield* db.teamMessageBoardActivity.delete({ where: { id: eventId } });
         expect(yield* record).toEqual({ eventId, created: false });
@@ -171,18 +179,12 @@ describe("post resolution activity", () => {
         const db = yield* PrismaService;
 
         const decision = yield* createDecision(null);
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
-          data: { latestActivityId: null },
-        });
+        yield* setActivityHead(null);
         yield* db.teamMessageBoardEvent.update({
           where: { postId: decision.postId },
           data: { activitySortPath: null },
         });
-        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: decision.postId },
-          select: { eventCount: true },
-        });
+        const eventsBefore = yield* postEventCount(decision.postId);
         const recorded = yield* db.$transaction(
           Effect.gen(function* () {
             yield* lockResolutionPostInTransaction(ALL_HANDS_TEAM_ID, decision.postId);
@@ -202,18 +204,8 @@ describe("post resolution activity", () => {
         expect(
           yield* db.teamMessageBoardActivity.findUnique({ where: { id: recorded.eventId } }),
         ).toBeNull();
-        expect(
-          yield* db.teamMessageBoardPost.findUniqueOrThrow({
-            where: { id: decision.postId },
-            select: { eventCount: true },
-          }),
-        ).toEqual({ eventCount: before.eventCount + 1 });
-        expect(
-          yield* db.team.findUniqueOrThrow({
-            where: { id: ALL_HANDS_TEAM_ID },
-            select: { latestActivityId: true },
-          }),
-        ).toEqual({ latestActivityId: null });
+        expect(yield* postEventCount(decision.postId)).toBe(eventsBefore + 1);
+        expect(yield* activityHead).toBe(null);
         expect(
           yield* db.teamMessageBoardEvent.findUniqueOrThrow({
             where: { postId: decision.postId },
@@ -230,9 +222,7 @@ describe("post resolution activity", () => {
         const db = yield* PrismaService;
 
         const decision = yield* createDecision(BRUNO_MEMBER_ID);
-        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: decision.postId },
-        });
+        const eventsBefore = yield* postEventCount(decision.postId);
         const result = yield* db
           .$transaction(
             Effect.gen(function* () {
@@ -250,12 +240,7 @@ describe("post resolution activity", () => {
         expect(
           yield* db.teamMessageBoardPostEvent.findUnique({ where: { decisionId: decision.id } }),
         ).toBeNull();
-        expect(
-          yield* db.teamMessageBoardPost.findUniqueOrThrow({
-            where: { id: decision.postId },
-            select: { eventCount: true },
-          }),
-        ).toEqual({ eventCount: before.eventCount });
+        expect(yield* postEventCount(decision.postId)).toBe(eventsBefore);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
@@ -275,13 +260,10 @@ describe("post resolution activity", () => {
           where: { postId: currentDecision.postId },
           data: { activitySortPath: null },
         });
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
-          data: { latestActivityId: null },
-        });
+        yield* setActivityHead(null);
         const readMarkers = yield* db.teamMember.findMany({
           where: { teamId: ALL_HANDS_TEAM_ID },
-          select: { id: true, lastSeenActivityId: true },
+          select: { id: true, ...teamMemberReadStateSelect },
           orderBy: { id: "asc" },
         });
         const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
@@ -330,7 +312,7 @@ describe("post resolution activity", () => {
         expect(
           yield* db.teamMember.findMany({
             where: { teamId: ALL_HANDS_TEAM_ID },
-            select: { id: true, lastSeenActivityId: true },
+            select: { id: true, ...teamMemberReadStateSelect },
             orderBy: { id: "asc" },
           }),
         ).toEqual(readMarkers);

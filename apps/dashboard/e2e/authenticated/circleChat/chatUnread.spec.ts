@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { PrismaService } from "@reintersect/database";
+import {
+  teamHead,
+  teamHeadSelect,
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+} from "@reintersect/database/turnState";
 import { Effect } from "effect";
 import { shortId, type TestCircle, waitForCircleSidebarItem } from "$e2e/fixtures";
 import {
@@ -40,19 +46,24 @@ const chatReadState = ({ circle, memberId }: ChatReader) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    return yield* db.teamMember.findUniqueOrThrow({
+    const membership = yield* db.teamMember.findUniqueOrThrow({
       where: { teamId_memberId: { teamId: circle.id, memberId } },
-      select: { chatReadEntryId: true, team: { select: { latestStreamEntryId: true } } },
+      select: { ...teamMemberReadStateSelect, team: { select: teamHeadSelect } },
     });
+
+    return {
+      chatReadEntryId: teamMemberReadState(membership).chatReadEntryId,
+      latestStreamEntryId: teamHead(membership.team).latestStreamEntryId,
+    };
   }).pipe(TestRuntime.runPromise);
 
 const expectCaughtUp = async (reader: ChatReader) => {
   await expect
     .poll(
       async () => {
-        const { chatReadEntryId, team } = await chatReadState(reader);
+        const { chatReadEntryId, latestStreamEntryId } = await chatReadState(reader);
 
-        return chatReadEntryId !== null && chatReadEntryId === team.latestStreamEntryId;
+        return chatReadEntryId !== null && chatReadEntryId === latestStreamEntryId;
       },
       {
         message: "the reader's chat watermark reaches the newest stream entry",

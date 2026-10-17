@@ -5,6 +5,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { memberPresence, memberPresenceSelect } from "@reintersect/database/turnState";
 import { memberStatusScopeKey, orgActivityChannel } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
@@ -27,16 +28,12 @@ const UNTIL_REJECTED = new InvalidArgumentException({
 const statusOf = Effect.fn("memberStatusTest.statusOf")(function* () {
   const db = yield* PrismaService;
 
-  return yield* db.member.findUniqueOrThrow({
+  const member = yield* db.member.findUniqueOrThrow({
     where: { id: BRUNO_MEMBER_ID },
-    select: {
-      presenceOverride: true,
-      presenceOverrideUntil: true,
-      customStatusEmoji: true,
-      customStatusText: true,
-      dndCallsRing: true,
-    },
+    select: { dndCallsRing: true, ...memberPresenceSelect },
   });
+
+  return { dndCallsRing: member.dndCallsRing, ...memberPresence(member) };
 });
 
 const capturedEvents = Effect.fn("memberStatusTest.capturedEvents")(function* () {

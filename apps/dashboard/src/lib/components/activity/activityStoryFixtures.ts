@@ -76,6 +76,18 @@ export const FILED_CHAT_REPLY_MESSAGE_ID = commentIdOf(LONG_HISTORY.script, "w00
 
 export const FILED_CHAT_REPLY_TITLE = conversationTitle(LONG_HISTORY);
 
+const FILED_CHAT_REPLY_POST_ID = postIdOf(LONG_HISTORY.key);
+
+const FILED_CHAT_REPLY_CARD = {
+  id: FILED_CHAT_REPLY_POST_ID,
+  teamId: circle.id,
+  titleText: FILED_CHAT_REPLY_TITLE,
+  titleSource: "machine",
+  phase: "done",
+  circleStatus: undefined,
+  team: circle,
+};
+
 export const STORY_CIRCLE_NAME = circle.name;
 
 export const STORY_AGENT_CHAT_ID = "agent-chat-read-keys";
@@ -143,14 +155,7 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     reasonAt: at(20),
     lastEventAt: at(20),
     reasonActor: actorOf("juno"),
-    message: {
-      postId: postIdOf(LONG_HISTORY.key),
-      team: circle,
-      post: {
-        team: circle,
-        card: { titleText: FILED_CHAT_REPLY_TITLE, titleSource: "machine", phase: "done" },
-      },
-    },
+    message: { postId: FILED_CHAT_REPLY_POST_ID, team: circle, post: { team: circle } },
   },
   {
     ...base,
@@ -368,6 +373,8 @@ const ROW_VIEWS: Readonly<Record<string, (args: unknown) => StoryZeroView>> = {
   "people.person": (args) =>
     view(argOf(args, "memberId") === STORY_DM_PARTNER.id ? STORY_DM_PARTNER : undefined),
   "activity.byId": (args) => findRow((row) => row.id === argOf(args, "id")),
+  "circleChat.relatedCard": (args) =>
+    view(argOf(args, "postId") === FILED_CHAT_REPLY_POST_ID ? FILED_CHAT_REPLY_CARD : undefined),
   "activity.bySubject": (args) =>
     findRow((row) => `${row.subjectKind}:${row.subjectId}` === argOf(args, "subjectKey")),
 };

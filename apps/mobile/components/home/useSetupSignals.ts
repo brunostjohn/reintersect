@@ -1,10 +1,11 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { SetupItemSlug } from "@reintersect/zero";
-import type { LandingCircle } from "@/components/home/setupItems";
+import type { LandingCircle, SetupCircle } from "@/components/home/setupItems";
 import { m } from "@reintersect/copy/messages";
 import { useQuery as useZeroQuery } from "@reintersect/database/zero/react";
 import { integrationToolkitSlug } from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
+import { GENERAL_CIRCLE_SLUG } from "@reintersect/zero/helpers";
 import { useQuery } from "@tanstack/react-query";
 import { Array, Duration, Effect, Option } from "effect";
 import { APIClient } from "@/lib/effect/api";
@@ -20,7 +21,6 @@ export interface SetupScope {
 
 type Circles = QueryResultType<typeof queries.circles.myCircles>;
 
-const GENERAL_CIRCLE_SLUG = "general";
 const AUTH_DATA_STALE_MS = Duration.toMillis(Duration.minutes(5));
 const INTEGRATION_TOOLKIT_SLUGS: ReadonlyArray<string> = [
   integrationToolkitSlug("Github"),
@@ -47,6 +47,9 @@ const landingCircleOf = (circles: Circles): LandingCircle | null => {
 
   return landing ? { emoji: landing.emoji, name: landing.name, slug: landing.slug } : null;
 };
+
+const generalCircleOf = (landing: LandingCircle | null): SetupCircle | null =>
+  landing?.slug === GENERAL_CIRCLE_SLUG ? { emoji: landing.emoji, name: landing.name } : null;
 
 const useWorkspaceSignals = ({ active, owner, memberId, needs }: SetupScope) => {
   const needsDomain = owner && needs("domain");
@@ -98,9 +101,11 @@ const useTeamSignals = ({ owner, needs }: SetupScope) => {
 const useActivitySignals = ({ needs }: SetupScope) => {
   const needsPost = needs("first-post");
   const needsDecision = needs("decision");
-  const [posts, postsDetails] = useZeroQuery(needsPost && queries.posts.authoredByMe({ limit: 1 }));
-  const [replies, repliesDetails] = useZeroQuery(
-    needsPost && queries.replies.authoredByMe({ limit: 1 }),
+  const [generalPost, postsDetails] = useZeroQuery(
+    needsPost && queries.posts.authoredInGeneralByMe({}),
+  );
+  const [generalReply, repliesDetails] = useZeroQuery(
+    needsPost && queries.replies.authoredInGeneralByMe({}),
   );
   const [decisions, decisionsDetails] = useZeroQuery(
     needsDecision && queries.decisions.resolvedByMe({ limit: 1 }),
@@ -113,13 +118,14 @@ const useActivitySignals = ({ needs }: SetupScope) => {
     needsDecision && !isComplete(decisionsDetails),
     (needsPost || needsDecision) && !isComplete(circlesDetails),
   ];
+  const landingCircle = landingCircleOf(circles ?? []);
 
   return {
     waiting: pending.some(Boolean),
-    ownPosts: Array.length(posts ?? []),
-    ownReplies: Array.length(replies ?? []),
+    saidHiInGeneral: generalPost !== undefined || generalReply !== undefined,
     ownDecisions: Array.length(decisions ?? []),
-    landingCircle: landingCircleOf(circles ?? []),
+    generalCircle: generalCircleOf(landingCircle),
+    landingCircle,
   };
 };
 

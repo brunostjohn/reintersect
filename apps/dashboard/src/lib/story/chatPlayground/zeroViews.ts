@@ -5,6 +5,7 @@ import type { FakeStreamRow } from "./chatRowFixtures";
 import type { Projection } from "./projection";
 import { Array, Option, Order, Schema } from "effect";
 import { COMPLETE } from "$lib/components/agents/storyZero";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import { memberIdOf, PLAYGROUND_TEAM_ID, PLAYGROUND_TEAM_SLUG } from "./chatRowFixtures";
 
 export interface ViewSource {
@@ -95,7 +96,7 @@ const circleRow = (source: ViewSource) => ({
 });
 
 export const viewFor = (source: ViewSource) => (queryName: string | undefined, args: unknown) => {
-  const { stream, cards, nudges } = source.projection;
+  const { stream, cards, relatedCards, nudges } = source.projection;
   const query = Option.getOrUndefined(decodeQuery(args));
 
   switch (queryName) {
@@ -108,7 +109,10 @@ export const viewFor = (source: ViewSource) => (queryName: string | undefined, a
     case "circleChat.paneEvents":
       return view(page(paneEvents(stream, query?.postId ?? ""), args));
     case "circleChat.card":
+    case "circleChat.streamCard":
       return view(cards.find((card) => card.id === query?.postId));
+    case "circleChat.relatedCard":
+      return view(relatedCards.find((card) => card.id === query?.postId));
     case "circleChat.conversations":
       return view(page(conversations(source, query?.tab, query?.since ?? 0), args));
     case "circleChat.board":
@@ -139,9 +143,18 @@ export const viewFor = (source: ViewSource) => (queryName: string | undefined, a
         id: `team-member-${source.viewer}`,
         teamId: PLAYGROUND_TEAM_ID,
         memberId: memberIdOf(source.viewer),
-        chatReadEntryId: source.readThrough,
+        ...readStateFixture({
+          id: `team-member-${source.viewer}`,
+          chatReadEntryId: source.readThrough,
+        }),
         chatNotificationMode: "conversations",
-        team: { ...circleRow(source), latestStreamEntryId: stream.at(-1)?.id ?? null },
+        team: {
+          ...circleRow(source),
+          ...teamHeadFixture({
+            id: PLAYGROUND_TEAM_ID,
+            latestStreamEntryId: stream.at(-1)?.id ?? null,
+          }),
+        },
       });
     case "circles.thisCircle":
       return view(circleRow(source));

@@ -14,6 +14,7 @@ import {
   paginate,
   publicWorkspaceCircle,
   SEARCH_TERM_MAX_LENGTH,
+  withMemberPresence,
 } from "#helpers/index";
 import { ilikeContains } from "#helpers/search";
 
@@ -195,7 +196,7 @@ export const orgQueries = {
   memberPage: defineQuery(
     MemberPageArgs,
     ({ args: { search, role, excludeSelf, limit, dir, start }, ctx }) =>
-      paginate(workspaceMembers(ctx, { search, role, excludeSelf }), {
+      paginate(withMemberPresence(workspaceMembers(ctx, { search, role, excludeSelf })), {
         limit,
         dir,
         start,
@@ -203,7 +204,7 @@ export const orgQueries = {
       }),
   ),
   memberRow: defineQuery(MemberRowArgs, ({ args: { id, ...filter }, ctx }) =>
-    workspaceMembers(ctx, filter).where("id", "=", id).one(),
+    withMemberPresence(workspaceMembers(ctx, filter)).where("id", "=", id).one(),
   ),
   invitationPage: defineQuery(InvitationPageArgs, ({ args: { search, limit, dir, start }, ctx }) =>
     paginate(pendingInvites(ctx, search), { limit, dir, start, orderBy: CREATED_AT_ORDER }),
@@ -222,7 +223,6 @@ export const orgQueries = {
     builder.organization
       .where("id", "=", ctx.orgId)
       .whereExists("members", isMember(ctx), { scalar: true })
-      .related("agentChatAutoShareTeam", publicWorkspaceCircle)
       .one(),
   ),
   agentChatAutoShareCircles: defineQuery(Schema.Undefined, ({ ctx }) =>

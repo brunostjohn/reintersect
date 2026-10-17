@@ -150,13 +150,22 @@ describe("overriddenTasks", () => {
   });
 });
 
+const cardAt = (revision: number, whereStands: string | null = "Shipping Friday") =>
+  Option.some({
+    revision,
+    titleSource: "machine" as const,
+    titleText: "Launch",
+    whereStands,
+    openQuestions: [],
+  });
+
 describe("cardTaskOutcomes", () => {
   it("gives overridden answers their own outcome and leaves the rest applied", () => {
     expect(
       cardTaskOutcomes({
         runs: [runOf("status"), runOf("settled"), runOf("line")],
-        revision: 4,
-        card: Option.some({ revision: 4, titleSource: "machine" }),
+        update: { postId: "post-1", revision: 4, whereStands: "Shipping Friday" },
+        card: cardAt(4),
         statusApplied: true,
         overridden: ["status", "settled"],
       }),
@@ -171,8 +180,8 @@ describe("cardTaskOutcomes", () => {
     expect(
       cardTaskOutcomes({
         runs: [runOf("status"), runOf("settled")],
-        revision: 4,
-        card: Option.some({ revision: 5, titleSource: "machine" }),
+        update: { postId: "post-1", revision: 4, whereStands: "Shipping Monday" },
+        card: cardAt(5),
         statusApplied: false,
         overridden: ["status", "settled"],
       }),
@@ -180,5 +189,39 @@ describe("cardTaskOutcomes", () => {
       { task: "status", outcome: "skipped_person" },
       { task: "settled", outcome: "stale" },
     ]);
+  });
+
+  it("counts an update the card already matches as applied without a revision bump", () => {
+    expect(
+      cardTaskOutcomes({
+        runs: [runOf("line")],
+        update: {
+          postId: "post-1",
+          revision: 5,
+          whereStands: "Shipping Friday",
+          openQuestions: [],
+        },
+        card: cardAt(4),
+        statusApplied: true,
+        overridden: [],
+      }),
+    ).toEqual([{ task: "line", outcome: "applied" }]);
+  });
+
+  it("keeps an unwritten agreement stale even when the other fields match", () => {
+    expect(
+      cardTaskOutcomes({
+        runs: [runOf("settled")],
+        update: {
+          postId: "post-1",
+          revision: 5,
+          whereStands: "Shipping Friday",
+          agreedStatement: "We ship Friday.",
+        },
+        card: cardAt(4),
+        statusApplied: true,
+        overridden: [],
+      }),
+    ).toEqual([{ task: "settled", outcome: "stale" }]);
   });
 });

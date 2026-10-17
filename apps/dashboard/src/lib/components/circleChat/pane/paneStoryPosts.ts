@@ -2,6 +2,7 @@
 import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
 import type { StoryCard } from "./paneStoryFixtures";
 import { connectorResourceRefDetails } from "@reintersect/effect/schema";
+import { postCounts } from "@reintersect/zero/helpers";
 import { Array } from "effect";
 import { plainTextDoc } from "$lib/components/agents/composer/plainTextDoc";
 import { runStoryView } from "$lib/components/teams/postView/agentReplyBlocks/runStoryFixtures";
@@ -10,6 +11,7 @@ import {
   PLAYGROUND_TEAM_SLUG,
   reactionRow,
 } from "$lib/story/chatPlayground/chatRowFixtures";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 import { personIn } from "./paneStoryFixtures";
 import { BACKEND } from "./paneStorySpecs";
 
@@ -169,7 +171,7 @@ export const storyPost = ({
     author: card.post.author,
     appStreamId: null,
     promotedAt: null,
-    commentCount: card.post.commentCount,
+    ...postCountsFixture({ id: card.id, commentCount: postCounts(card.post).commentCount }),
     createdAt: card.post.createdAt,
     updatedAt: card.post.updatedAt,
     currentDecisionId: decisionId,

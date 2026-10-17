@@ -33,7 +33,11 @@ export const OrgLogo = ({ id, name, uri, size = "sm" }: OrgLogoProps) => {
       style={{ backgroundColor, borderCurve: "continuous" }}
       accessibilityLabel={name ? `${name} ${label}` : label}
     >
-      <Text className={cn("font-semibold text-white", variant.letter)}>
+      <Text
+        allowFontScaling={false}
+        numberOfLines={1}
+        className={cn("font-semibold text-white", variant.letter)}
+      >
         {name?.slice(0, 2).toUpperCase() ?? ""}
       </Text>
       {showImage ? (

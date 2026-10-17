@@ -1,3 +1,4 @@
+import type { CardUpdate } from "@reintersect/zero/mutations";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Duration, Effect, Either, Option } from "effect";
 import { applyCardChanges, readCardAfterRefresh } from "#circleChat/cards/apply";
@@ -5,6 +6,7 @@ import { isShortLine } from "#circleChat/cards/gates";
 import { loadCardContext } from "#circleChat/cards/load";
 import { settleCardTaskOutcomes, writeCardTaskLogRows } from "#circleChat/cards/log";
 import { cardTaskOutcomes, cardTaskRows } from "#circleChat/cards/logRows";
+import { cardUpdateLanded } from "#circleChat/cards/readBack";
 import { runLineTask } from "#circleChat/cards/tasks";
 import { structuringSettings } from "#circleChat/config";
 import { openCircle } from "#circleChat/place/circle";
@@ -84,11 +86,13 @@ export const runLineRetry = Effect.fn("circleChat.cards.lineRetry")(function* ({
 
   if (settings.visibility === "shadow" || Option.isNone(written)) return false;
 
+  const update = { postId, revision: next, whereStands: written.value } satisfies CardUpdate;
+
   yield* applyCardChanges({
     circle: context.circle,
     requestKey,
     authors: context.rows,
-    cardUpdates: [{ postId, revision: next, whereStands: written.value }],
+    cardUpdates: [update],
     phaseChange: Option.none(),
   });
 
@@ -99,12 +103,12 @@ export const runLineRetry = Effect.fn("circleChat.cards.lineRetry")(function* ({
     postId,
     outcomes: cardTaskOutcomes({
       runs: [line],
-      revision: next,
+      update,
       card,
       statusApplied: true,
       overridden: [],
     }),
   });
 
-  return Option.exists(card, (row) => row.revision === next);
+  return cardUpdateLanded(card, update);
 });

@@ -15,6 +15,11 @@ export const hasAccess =
   <TReturn, TPinned extends string = never>(q: Query<"team", BuilderSchema, TReturn, TPinned>) =>
     q.whereExists("teamMembers", isTeamMember(ctx));
 
+export const hasNarrowedAccess =
+  (ctx: WithMemberId) =>
+  <TReturn, TPinned extends string = never>(q: Query<"team", BuilderSchema, TReturn, TPinned>) =>
+    q.whereExists("teamMembers", isTeamMember(ctx), { flip: false });
+
 export const hasAccessToTeam =
   (ctx: WithMemberId, teamId: string) =>
   <TReturn, TPinned extends string = never>(q: Query<"team", BuilderSchema, TReturn, TPinned>) =>

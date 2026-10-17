@@ -47,6 +47,7 @@ export const seedToolCircle = Effect.gen(function* () {
           { memberId: FABIA_MEMBER_ID, role: "member" },
         ],
       },
+      head: { create: { createdAt: new Date() } },
     },
   });
 });

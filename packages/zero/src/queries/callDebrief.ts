@@ -11,10 +11,8 @@ export const callDebriefQueries = {
     builder.callDebrief
       .where("callId", "=", callId)
       .where("organizationId", "=", ctx.orgId)
-      .whereExists(
-        "call",
-        (call) => call.where("id", "=", callId).whereExists("team", hasAccess(ctx)),
-        { scalar: true },
+      .whereExists("call", (call) =>
+        call.where("id", "=", callId).whereExists("team", hasAccess(ctx)),
       )
       .one(),
   ),

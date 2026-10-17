@@ -1,6 +1,7 @@
 import type { AgentConversationFilter } from "@reintersect/zero";
 import type { StoryRows } from "$lib/components/ui/settings/parts/publicLinks/publicLinksStoryZero";
 import type { AgentConversationRow } from "./types";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { Order } from "effect";
 import { UNKNOWN } from "$lib/components/agents/storyZero";
 import { storyList } from "$lib/components/ui/settings/parts/publicLinks/publicLinksStoryZero";
@@ -20,8 +21,8 @@ export const matchesAgentConversationFilter = (
 ) => {
   if (filter === "archived") return row.archivedAt !== null;
   if (row.archivedAt !== null) return false;
-  if (filter === "running") return row.ongoingStreamId !== null;
-  if (filter === "failed") return row.hasError;
+  if (filter === "running") return conversationTurnState(row).ongoingStreamId !== null;
+  if (filter === "failed") return conversationTurnState(row).hasError;
   if (filter === "sharedWithMe") return row.memberId !== STORY_ZERO_SESSION.memberId;
   if (filter === "sharedByMe") return row.memberId === STORY_ZERO_SESSION.memberId && isShared(row);
 

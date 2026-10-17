@@ -14,6 +14,7 @@ import {
   PLAYGROUND_TEAM_ID,
   PLAYGROUND_TEAM_SLUG,
 } from "$lib/story/chatPlayground/chatRowFixtures";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import { commentIdOf, personIn, STORY_STATUSES, storyCard, storyEvents } from "./paneStoryFixtures";
 import { STORY_MODEL_PROVIDERS, storyPost } from "./paneStoryPosts";
 import { BACKEND, BACKEND_SPECS, STORY_READ_THROUGH, STORY_VIEWER } from "./paneStorySpecs";
@@ -90,7 +91,6 @@ export const STORY_STREAM = Array.map(scriptMessages(BACKEND), (message) => {
       createdAt: Date.parse(BACKEND.startAt) + message.atMs,
       postId: card?.id ?? null,
       filing: "machine",
-      card,
     }),
   );
 });
@@ -107,7 +107,10 @@ export const membershipRow = {
   id: `team-member-${STORY_VIEWER}`,
   teamId: PLAYGROUND_TEAM_ID,
   memberId: STORY_VIEWER,
-  chatReadEntryId: deterministicUlid(STORY_READ_THROUGH, "story-read"),
+  ...readStateFixture({
+    id: `team-member-${STORY_VIEWER}`,
+    chatReadEntryId: deterministicUlid(STORY_READ_THROUGH, "story-read"),
+  }),
   chatNotificationMode: "conversations",
   team: {
     id: PLAYGROUND_TEAM_ID,
@@ -115,7 +118,10 @@ export const membershipRow = {
     kind: "chat",
     external: false,
     connectPeer: undefined,
-    latestStreamEntryId: STORY_STREAM.at(-1)?.id ?? null,
+    ...teamHeadFixture({
+      id: PLAYGROUND_TEAM_ID,
+      latestStreamEntryId: STORY_STREAM.at(-1)?.id ?? null,
+    }),
   },
 };
 
@@ -126,7 +132,7 @@ export const circleRow = {
   emoji: "🛠️",
   kind: "chat",
   external: false,
-  postCount: BACKEND_SPECS.length,
+  ...teamHeadFixture({ id: PLAYGROUND_TEAM_ID, postCount: BACKEND_SPECS.length }),
   teamMembers: Array.map(BACKEND.people, (person) => ({
     id: `team-member-${person.id}`,
     memberId: memberIdOf(person.id),
@@ -149,6 +155,11 @@ const SHARED_VIEWS: Readonly<Record<string, (args: unknown) => StoryZeroView>> =
     const key = Option.getOrUndefined(decodeStoryArgs(args))?.key;
 
     return view(STORY_STREAM.find((row) => row.id === key || row.messageId === key));
+  },
+  "circleChat.streamCard": (args) => {
+    const postId = Option.getOrUndefined(decodeStoryArgs(args))?.postId;
+
+    return view(BACKEND_CARDS.get(postId ?? "")?.card);
   },
   "circleChat.membership": () => view(membershipRow),
   "circleChat.statuses": () => view(statusRows),

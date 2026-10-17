@@ -3,20 +3,29 @@ import type { queries } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
 import { m } from "@reintersect/copy/messages";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
-import { Array, Duration, Order } from "effect";
+import { Array, Duration, Option, Order } from "effect";
 import { CLOCK_HOUR_OPTIONS } from "@/lib/calendarTime";
+import { memberDisplayName } from "@/lib/people";
 
-export type UpcomingCall = QueryResultType<typeof queries.calls.upcomingForMember>[number];
+export type UpcomingCallRow = QueryResultType<typeof queries.calls.upcomingForMember>[number];
+
+export type UpcomingCall = UpcomingCallRow & { readonly postId: string };
+
+export type UpcomingPairCall = UpcomingCallRow & {
+  readonly dmMemberAId: string;
+  readonly dmMemberBId: string;
+};
 
 export type UpcomingMirror = QueryResultType<typeof queries.calls.upcomingMirrorsForMember>[number];
 
 export type UpcomingEntry =
   | { readonly kind: "call"; readonly call: UpcomingCall }
+  | { readonly kind: "pair"; readonly call: UpcomingPairCall }
   | { readonly kind: "mirror"; readonly call: UpcomingMirror };
 
 type UpcomingSource = UpcomingEntry["call"];
 
-export type CallRsvp = NonNullable<UpcomingCall["participants"][number]["rsvp"]>;
+export type CallRsvp = NonNullable<UpcomingCallRow["participants"][number]["rsvp"]>;
 
 const MINUTE_MS = Duration.toMillis(Duration.minutes(1));
 const HOUR_MS = Duration.toMillis(Duration.hours(1));
@@ -39,18 +48,35 @@ const BY_SCHEDULED = Order.mapInput(
   ({ call }: UpcomingEntry) => call.scheduledFor ?? 0,
 );
 
+const circleEntry = (call: UpcomingCallRow) =>
+  Option.map(
+    Option.fromNullable(call.postId),
+    (postId): UpcomingEntry => ({ kind: "call", call: { ...call, postId } }),
+  );
+
+const pairEntry = (call: UpcomingCallRow) =>
+  Option.map(
+    Option.all({
+      dmMemberAId: Option.fromNullable(call.dmMemberAId),
+      dmMemberBId: Option.fromNullable(call.dmMemberBId),
+    }),
+    (pair): UpcomingEntry => ({ kind: "pair", call: { ...call, ...pair } }),
+  );
+
+export const pairPartnerId = (
+  { dmMemberAId, dmMemberBId }: Pick<UpcomingPairCall, "dmMemberAId" | "dmMemberBId">,
+  viewerMemberId: string,
+) => (dmMemberAId === viewerMemberId ? dmMemberBId : dmMemberAId);
+
 export interface OrderUpcomingOptions {
-  readonly calls: ReadonlyArray<UpcomingCall>;
+  readonly calls: ReadonlyArray<UpcomingCallRow>;
   readonly mirrors: ReadonlyArray<UpcomingMirror>;
   readonly nowMs: number;
 }
 
 export const orderUpcoming = ({ calls, mirrors, nowMs }: OrderUpcomingOptions) => {
   const entries = [
-    ...Array.map(
-      Array.filter(calls, ({ postId }) => postId !== null),
-      (call): UpcomingEntry => ({ kind: "call", call }),
-    ),
+    ...Array.filterMap(calls, (call) => Option.orElse(circleEntry(call), () => pairEntry(call))),
     ...Array.map(mirrors, (call): UpcomingEntry => ({ kind: "mirror", call })),
   ];
 
@@ -131,10 +157,29 @@ const whenLabel = (call: UpcomingSource, nowMs: number) => {
   return `${formatScheduledFor(call.scheduledFor, nowMs)} · ${formatDuration(call.durationMinutes ?? DEFAULT_DURATION_MINUTES)}`;
 };
 
-export const describeCall = (call: UpcomingSource, nowMs: number) => {
+const pairTitle = (call: UpcomingPairCall, viewerMemberId: string) => {
+  const partnerId = pairPartnerId(call, viewerMemberId);
+  const partner = call.participants.find(({ memberId }) => memberId === partnerId);
+
+  return partner?.member
+    ? m.calls_dm_title({ name: memberDisplayName(partner.member.user) })
+    : m.circle_chat_stream_call_untitled();
+};
+
+const postTitle = (call: UpcomingSource) =>
+  plainTextFromContent(call.post?.title as JSONContent | undefined) ||
+  m.common_labels_untitled_conversation();
+
+export interface DescribeEntryOptions {
+  readonly entry: UpcomingEntry;
+  readonly nowMs: number;
+  readonly viewerMemberId: string;
+}
+
+export const describeEntry = ({ entry, nowMs, viewerMemberId }: DescribeEntryOptions) => {
+  const { call } = entry;
   const conversationTitle =
-    plainTextFromContent(call.post?.title as JSONContent | undefined) ||
-    m.common_labels_untitled_conversation();
+    entry.kind === "pair" ? pairTitle(entry.call, viewerMemberId) : postTitle(call);
   const ownTitle = call.title?.trim() ?? "";
   const circle = call.team ? `${call.team.emoji} ${call.team.name}`.trim() : "";
 

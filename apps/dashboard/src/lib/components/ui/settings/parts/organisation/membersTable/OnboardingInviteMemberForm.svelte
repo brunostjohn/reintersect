@@ -37,11 +37,6 @@
       analytics.capture("onboarding_invites_sent", { count: invitedCount, failed: failedCount });
 
       if (invitedCount > 0 && failedCount === 0) {
-        toast.success(
-          invitedCount === 1
-            ? m.settings_workspace_invite_sent_one()
-            : m.settings_workspace_invite_sent_many(),
-        );
         emailChips.clear();
         await onDone();
         return;

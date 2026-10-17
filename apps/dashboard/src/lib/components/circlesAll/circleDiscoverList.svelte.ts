@@ -140,21 +140,23 @@ class CircleDiscoverList {
     return { ...this.#filters, retryEpoch: this.#retryEpoch };
   }
 
-  #entry(row: CircleDiscoverRow) {
-    return Option.fromNullable(row.teamMembers).pipe(
-      Option.flatMap((mine) => {
-        const membership: CirclesAllMembership = { ...mine, team: row };
+  #entry({ team, ...head }: CircleDiscoverRow) {
+    return Option.fromNullable(team).pipe(
+      Option.flatMap(({ teamMembers, conversationMembers, ...circle }) =>
+        Option.flatMap(Option.fromNullable(teamMembers), (mine) => {
+          const membership: CirclesAllMembership = { ...mine, team: { ...circle, head } };
 
-        return Array.head(this.#options().circles.signalsOf([membership]));
-      }),
-      Option.map((signal) => ({
+          return Option.map(
+            Array.head(this.#options().circles.signalsOf([membership])),
+            (signal) => ({ signal, participants: conversationMembers }),
+          );
+        }),
+      ),
+      Option.map(({ signal, participants }) => ({
         signal,
         line: rowLine(
           signal,
-          discoverInfoByTeam({
-            participants: row.conversationMembers,
-            knownMemberIds: this.#knownMemberIds,
-          }).get(row.id),
+          discoverInfoByTeam({ participants, knownMemberIds: this.#knownMemberIds }).get(head.id),
         ),
       })),
     );

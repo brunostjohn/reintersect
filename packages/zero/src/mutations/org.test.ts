@@ -149,6 +149,7 @@ describe("[zero.client] org.removeMember", () => {
 
         yield* db.team.create({
           data: {
+            head: { create: { createdAt: new Date() } },
             id: transferableTeamId,
             name: "Transferable",
             emoji: "🔁",
@@ -169,6 +170,7 @@ describe("[zero.client] org.removeMember", () => {
         });
         yield* db.team.create({
           data: {
+            head: { create: { createdAt: new Date() } },
             id: soleOwnerTeamId,
             name: "Sole Owner",
             emoji: "🔒",

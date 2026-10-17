@@ -3,6 +3,7 @@
   import type { ShellStoryState } from "$lib/components/circleChat/shell/shellStoryFixtures";
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
+  import { teamMemberReadState } from "@reintersect/zero/helpers";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import ShellStoryProvider from "$lib/components/circleChat/shell/ShellStoryProvider.svelte";
   import {
@@ -64,8 +65,7 @@
               <TeamsCollapsible
                 isOwner={false}
                 {team}
-                lastSeenActivityId={member.lastSeenActivityId}
-                chatReadEntryId={member.chatReadEntryId}
+                {...teamMemberReadState(member)}
                 notificationMode={member.notificationMode}
                 notificationsMutedAt={muted ? 1 : null}
                 notificationsMutedUntil={null}

@@ -24,11 +24,22 @@ export interface ComposerDraftContent {
 const isBlankDraft = ({ title, content }: ComposerDraftContent) =>
   getContentStatus(title).isEmpty && getContentStatus(content).isEmpty;
 
+const reportDraftSaveFailure = (error: unknown) => {
+  Sentry.captureException(error);
+  showToast({
+    detail: m.composer_save_draft_failed_description(),
+    kind: "error",
+    title: m.composer_save_draft_failed(),
+  });
+};
+
 const settleMutation = async ({ client, server }: MutatorResult) => {
   const clientResult = await client;
   if (clientResult.type === "error") throw new Error(clientResult.error.message);
-  const serverResult = await server;
-  if (serverResult.type === "error") throw new Error(serverResult.error.message);
+  void server.then((serverResult) => {
+    if (serverResult.type === "error")
+      reportDraftSaveFailure(new Error(serverResult.error.message));
+  }, reportDraftSaveFailure);
 };
 
 export interface UseComposerDraftSaveOptions {
@@ -88,12 +99,7 @@ export const useComposerDraftSave = ({
       return await commit();
     } catch (error) {
       if (!isCurrentOwner()) return false;
-      Sentry.captureException(error);
-      showToast({
-        detail: m.composer_save_draft_failed_description(),
-        kind: "error",
-        title: m.composer_save_draft_failed(),
-      });
+      reportDraftSaveFailure(error);
       return false;
     } finally {
       savingRef.current = false;

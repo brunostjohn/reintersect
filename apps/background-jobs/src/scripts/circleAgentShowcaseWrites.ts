@@ -7,6 +7,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { transcriptRows } from "@reintersect/database/agentTranscript";
 import { transcriptMessageData } from "@reintersect/database/agentTranscript/prisma";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import {
@@ -264,9 +265,13 @@ export const markRunSettled = Effect.fn("circleAgentShowcase.markRunSettled")(fu
       yield* createTranscriptRows(rows);
     }),
   );
+  yield* updateConversationState({
+    conversationId: run.conversationId,
+    data: { generationRequestedAt: null },
+  });
   yield* db.memberAgentConversation.update({
     where: { id: run.conversationId },
-    data: { generationRequestedAt: null, lastRespondedAt: new Date(finishedAt) },
+    data: { lastRespondedAt: new Date(finishedAt) },
     select: { id: true },
   });
 });

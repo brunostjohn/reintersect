@@ -2,7 +2,6 @@ import type { SettingsValueOption } from "@/components/settings/SettingsControls
 import type { AgentNoun } from "@/hooks/useAgentNoun";
 import type { AppearancePreference } from "@/hooks/useAppearancePreference";
 import { m } from "@reintersect/copy/messages";
-import { captureException } from "@sentry/react-native";
 import { Monitor, Moon, Sun } from "lucide-react-native";
 import { InsetGroup } from "@/components/native/InsetGroup";
 import { useAgentsEnabled } from "@/components/PosthogTracker";
@@ -28,13 +27,8 @@ export default function PreferencesScreen() {
     { value: "meeseeks", label: m.settings_user_preferences_noun_meeseeks() },
   ];
 
-  const save = async (choice: () => Promise<void>) => {
-    try {
-      await choice();
-    } catch (error) {
-      captureException(error);
-      showToast({ kind: "error", title: m.common_feedback_please_try_again() });
-    }
+  const save = (saved: boolean) => {
+    if (!saved) showToast({ kind: "error", title: m.common_feedback_please_try_again() });
   };
 
   return (
@@ -46,7 +40,7 @@ export default function PreferencesScreen() {
           description={m.settings_user_preferences_theme_description()}
           value={appearance.preference}
           options={themeOptions}
-          onChange={(value) => void save(() => appearance.choose(value))}
+          onChange={(value) => save(appearance.choose(value))}
         />
         {agentsEnabled ? (
           <>
@@ -57,7 +51,7 @@ export default function PreferencesScreen() {
               description={m.settings_user_preferences_terminology_description()}
               value={agentNoun.current}
               options={nounOptions}
-              onChange={(value) => void save(() => agentNoun.choose(value))}
+              onChange={(value) => save(agentNoun.choose(value))}
             />
           </>
         ) : null}

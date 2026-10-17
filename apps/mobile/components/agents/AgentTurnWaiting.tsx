@@ -2,13 +2,14 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { Bot, Eye } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Pressable } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { runningTasks } from "@/components/agents/panel/conversationTasks";
 import { useAgentPanel } from "@/components/agents/panel/panelContext";
 import { Icon } from "@/components/native/Icon";
 import { betweenSteps, livePartOpen, waitingHolders, waitingLabel } from "@/lib/agents/turnWaiting";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 
 const WAITING_REVEAL_DELAY_MS = 3000;
 
@@ -35,7 +36,7 @@ export const AgentTurnWaiting = ({ live, working, onStop }: AgentTurnWaitingProp
   });
   const holding = holders.length > 0;
   const delay = betweenSteps(parts) ? STEP_GAP_REVEAL_DELAY_MS : WAITING_REVEAL_DELAY_MS;
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useRowOwnedState(false);
 
   useEffect(() => {
     if (!holding) return;
@@ -45,7 +46,7 @@ export const AgentTurnWaiting = ({ live, working, onStop }: AgentTurnWaitingProp
       clearTimeout(timer);
       setRevealed(false);
     };
-  }, [holding, delay]);
+  }, [holding, delay, setRevealed]);
 
   const [first] = holders;
 
@@ -53,7 +54,7 @@ export const AgentTurnWaiting = ({ live, working, onStop }: AgentTurnWaitingProp
   return (
     <Animated.View
       entering={FadeIn.duration(REVEAL_FADE_MS)}
-      className="h-8 flex-row items-center gap-2"
+      className="mt-2 h-8 flex-row items-center gap-2"
     >
       <Icon icon={first.kind === "Subagent" ? Bot : Eye} size={14} tone="secondary" />
       <Text

@@ -1,15 +1,20 @@
+/** @jsxImportSource react */
 import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
 import type { ReactNode } from "react";
+import type { PressableStateCallbackType } from "react-native";
 import type { ReactionActor } from "@/components/reactions/reactionActors";
 import { m } from "@reintersect/copy/messages";
 import { useQuery as useZeroQuery } from "@reintersect/database/zero/react";
 import { EmojiColourMapSchema } from "@reintersect/effect/emojiColours";
 import { ReactionKeyFromString } from "@reintersect/effect/schema/reactionKey";
-import { cn, EmojiText, RemoteImage, Text } from "@reintersect/ui-react-native";
+import { Text as ClassText, EmojiText, RemoteImage } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
 import { Option, Schema } from "effect";
 import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
+import { useMenuTouchClaim } from "@/components/menus/menuTouchClaim";
+import { COUNT_STYLES, chipStyles as styles } from "@/components/reactions/reactionChipStyles";
 import { reactionChipColours } from "@/components/reactions/reactionColours";
 import { useResolvedScheme, useTheme } from "@/hooks/useTheme";
 import { EMOJI_RUNG, entityImageUri } from "@/lib/apolloCdn";
@@ -52,14 +57,6 @@ const CHIP_HIT_SLOP = 8;
 
 const LONG_PRESS_DELAY_MS = 350;
 
-const styles = StyleSheet.create({
-  chip: { borderCurve: "continuous", borderRadius: 999 },
-  darkLift: { boxShadow: "0 1px 2px rgba(0, 0, 0, 0.28)" },
-  edge: { borderCurve: "continuous", borderRadius: 999, borderWidth: 1.5 },
-  layers: { borderCurve: "continuous", borderRadius: 999, overflow: "hidden" },
-  lightLift: { boxShadow: "0 1px 2px rgba(9, 9, 11, 0.05)" },
-});
-
 const useGlassStops = () => {
   const scheme = useResolvedScheme();
   const theme = useTheme();
@@ -85,6 +82,7 @@ const ReactionChipFrame = ({
 }: ReactionChipFrameProps) => {
   const scheme = useResolvedScheme();
   const glassStops = useGlassStops();
+  const touchClaim = useMenuTouchClaim();
   const { edgeColour, gradient, tintOpacity } = reactionChipColours({
     colourMap,
     isReacted,
@@ -92,6 +90,15 @@ const ReactionChipFrame = ({
   });
   const count = actors.length;
   const interactive = onPress !== undefined;
+  const lift = scheme === "dark" ? styles.darkLift : styles.lightLift;
+  const height = size === "compact" ? styles.compact : styles.regular;
+  const frameStyle = ({ pressed }: PressableStateCallbackType) => [
+    styles.frame,
+    height,
+    styles.chip,
+    lift,
+    pressed ? styles.pressed : null,
+  ];
 
   return (
     <Pressable
@@ -108,19 +115,17 @@ const ReactionChipFrame = ({
       disabled={!interactive && onLongPress === undefined}
       onPress={
         onPress &&
-        (() => {
+        guardMenuPress(() => {
           haptics.select();
           onPress();
         })
       }
+      onPressIn={onLongPress && touchClaim.onPressIn}
+      onPressOut={onLongPress && touchClaim.onPressOut}
       onLongPress={onLongPress}
       delayLongPress={LONG_PRESS_DELAY_MS}
       hitSlop={CHIP_HIT_SLOP}
-      className={cn(
-        "flex-row items-center gap-1.5 px-2.5 active:opacity-70",
-        size === "compact" ? "h-6" : "h-7",
-      )}
-      style={[styles.chip, scheme === "dark" ? styles.darkLift : styles.lightLift]}
+      style={frameStyle}
     >
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.layers]}>
         <LinearGradient
@@ -145,12 +150,7 @@ const ReactionChipFrame = ({
         />
       ) : null}
       {glyph}
-      <Text
-        className={cn(
-          "font-medium text-foreground tabular-nums",
-          size === "compact" ? "text-[11px] leading-[15px]" : "text-[12px] leading-4",
-        )}
-      >
+      <Text lineBreakStrategyIOS="push-out" style={COUNT_STYLES[scheme][size]}>
         {count}
       </Text>
     </Pressable>
@@ -199,7 +199,7 @@ const CustomReactionChip = ({ customEmojiId, ...props }: CustomReactionChipProps
             }}
           />
         ) : (
-          <Text className="text-muted-foreground text-xs">:?:</Text>
+          <ClassText className="text-muted-foreground text-xs">:?:</ClassText>
         )
       }
     />

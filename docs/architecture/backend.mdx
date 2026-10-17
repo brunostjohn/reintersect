@@ -61,10 +61,27 @@ Use `Effect.fn` with generator functions for service logic:
 ```ts
 Effect.fn("team.create.server")(function* ({ args, ctx }) {
   const tx = yield* TransactionService;
+  const createdAt = yield* Clock.currentTimeMillis;
   yield* assertCuid(args.id);
-  yield* tx.mutate.team.insert({ id: args.id, orgId: ctx.orgId });
+  yield* tx.mutate.team.insert({
+    id: args.id,
+    orgId: ctx.orgId,
+    createdAt,
+    ...LEGACY_TEAM_INSERT_DEFAULTS,
+  });
+  yield* tx.mutate.teamHead.insert({
+    id: args.id,
+    postCount: 0,
+    eventCount: 0,
+    createdAt,
+    updatedAt: createdAt,
+  });
 });
 ```
+
+A new circle also inserts its `TeamHead` row, with the circle's `createdAt`; Discover is rooted on
+heads, so a circle without one never appears there (see
+[Zero: Write fan-out](/architecture/zero#side-tables)).
 
 Wrap external async work with `Effect.tryPromise({ try, catch })`, expose dependencies through services/layers, and annotate spans where behavior crosses IO boundaries.
 

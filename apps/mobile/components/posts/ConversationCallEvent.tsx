@@ -2,10 +2,13 @@ import type { ConversationEvent, TimelineLinks } from "@/components/posts/Timeli
 import { m } from "@reintersect/copy/messages";
 import { Option } from "effect";
 import { useRouter } from "expo-router";
+import { Phone } from "lucide-react-native";
+import { View } from "react-native";
 import { mirrorFacts } from "@/components/calls/callMirror";
 import { callFacts } from "@/components/calls/callPeople";
 import { useCallsEnabled } from "@/components/calls/useCallsEnabled";
 import { externalAuthor } from "@/components/connect/externalAuthor";
+import { Icon } from "@/components/native/Icon";
 import {
   TimelineActor,
   TimelineLink,
@@ -90,6 +93,38 @@ const CallEndedEvent = ({ event, ...row }: ConversationCallEventProps) => {
   );
 };
 
+const CallTopicEvent = ({ event, linksToPrevious, linksToNext }: ConversationCallEventProps) => {
+  const router = useRouter();
+  const callsEnabled = useCallsEnabled();
+  const { call } = event;
+  const label = call?.title
+    ? m.circle_chat_pane_call_topic_titled({ title: call.title })
+    : m.circle_chat_pane_call_topic();
+  const recapId = callsEnabled && call && call.postId !== null ? call.id : null;
+
+  return (
+    <TimelineRow event={event} tall linksToPrevious={linksToPrevious} linksToNext={linksToNext}>
+      <View className="mr-1.5 size-4 items-center justify-center">
+        <Icon icon={Phone} size={14} />
+      </View>
+      {recapId === null ? (
+        <TimelineText>{label}</TimelineText>
+      ) : (
+        <TimelineLink
+          label={label}
+          role="link"
+          onPress={() =>
+            router.push({
+              pathname: "/call/[callId]/summary",
+              params: { callId: recapId, source: "timeline" },
+            })
+          }
+        />
+      )}
+    </TimelineRow>
+  );
+};
+
 export const ConversationCallEvent = (props: ConversationCallEventProps) => {
   const { event, ...row } = props;
 
@@ -116,6 +151,8 @@ export const ConversationCallEvent = (props: ConversationCallEventProps) => {
       </TimelineRow>
     );
   }
+
+  if (event.kind === "callTopic") return <CallTopicEvent {...props} />;
 
   return <CallEndedEvent {...props} />;
 };

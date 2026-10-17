@@ -38,7 +38,6 @@
       // biome-ignore lint/suspicious/noConfusingVoidType: matches the mutation's Effect<void> result
       onSuccess: (_result: void, target: McpConnectionRow) => {
         if (disconnectTarget?.clientId === target.clientId) disconnectDialogOpen = false;
-        toast.success(m.settings_user_mcp_disconnected_toast({ name: target.name }));
         onDisconnected();
       },
       onError: (_error: unknown, target: McpConnectionRow) => {

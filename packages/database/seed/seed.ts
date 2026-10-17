@@ -272,6 +272,8 @@ const seedAgentMemories = async (db: PrismaClient, organizationId: string) => {
   });
 };
 
+const teamCreatedWithHead = (createdAt: Date) => ({ createdAt, head: { create: { createdAt } } });
+
 export const seed = async (db: PrismaClient) => {
   const sandbox = await db.organization.create({
     data: {
@@ -481,6 +483,7 @@ export const seed = async (db: PrismaClient) => {
       emoji: "👨‍💻",
       visibility: "private",
       orgId: reintersect.id,
+      ...teamCreatedWithHead(new Date()),
       bookmarks: {
         create: {
           kind: "link",
@@ -509,6 +512,7 @@ export const seed = async (db: PrismaClient) => {
       id: "cmdofvr1v000jslkanldmtyyl",
       visibility: "private",
       orgId: reintersect.id,
+      ...teamCreatedWithHead(new Date()),
       teamMembers: {
         create: {
           ...defaultTeamMemberNotificationPreferences,
@@ -527,6 +531,7 @@ export const seed = async (db: PrismaClient) => {
       emoji: "👩‍💻",
       visibility: "private",
       orgId: reintersect.id,
+      ...teamCreatedWithHead(new Date()),
       teamMembers: {
         create: {
           ...defaultTeamMemberNotificationPreferences,
@@ -545,6 +550,7 @@ export const seed = async (db: PrismaClient) => {
       visibility: "private",
       orgId: reintersect.id,
       id: ALL_HANDS_TEAM_ID,
+      ...teamCreatedWithHead(new Date()),
       bookmarks: {
         createMany: {
           data: [
@@ -719,7 +725,6 @@ export const seed = async (db: PrismaClient) => {
         aiGeneratedTitle: "Launch retro: what we should keep for the next release",
         teamId: ALL_HANDS_TEAM_ID,
         authorId: fabiaMember.id,
-        commentCount: 1,
         createdAt: new Date("2026-06-18T16:20:00.000Z"),
       },
       {
@@ -734,7 +739,6 @@ export const seed = async (db: PrismaClient) => {
         aiGeneratedTitle: "Patterns from the first ten onboarding calls",
         teamId: ALL_HANDS_TEAM_ID,
         authorId: brunoMember.id,
-        commentCount: 3,
         createdAt: new Date("2026-06-20T11:40:00.000Z"),
       },
       {
@@ -806,6 +810,13 @@ export const seed = async (db: PrismaClient) => {
         authorId: austinMember.id,
         createdAt: new Date("2026-06-24T14:10:00.000Z"),
       },
+    ],
+  });
+
+  await db.teamMessageBoardPostCounts.createMany({
+    data: [
+      { id: ALL_HANDS_LAUNCH_RETRO_POST_ID, commentCount: 1 },
+      { id: DECISION_DEMO_POST_ID, commentCount: 3 },
     ],
   });
 
@@ -920,6 +931,7 @@ export const seed = async (db: PrismaClient) => {
       id: "cmdofvr28000rslkayemretc8",
       visibility: "private",
       orgId: reintersect.id,
+      ...teamCreatedWithHead(new Date()),
       bookmarks: {
         createMany: {
           data: [
@@ -1028,7 +1040,6 @@ export const seed = async (db: PrismaClient) => {
           },
         ],
       },
-      commentCount: 200,
       content: {
         type: "doc",
         content: [
@@ -1048,6 +1059,7 @@ export const seed = async (db: PrismaClient) => {
       teamId: ALL_HANDS_TEAM_ID,
       authorId: brunoMember.id,
       createdAt: baseTime,
+      counts: { create: { commentCount: 200 } },
     },
   });
 

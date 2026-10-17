@@ -53,9 +53,7 @@ export const CONVERSION_COPY: Record<ConnectChatProvider, ConversionCopy> = {
     fallback: m.connect_conversion_transition_default_discord,
     stay: m.connect_conversion_transition_stay_discord,
     stayBody: m.connect_conversion_choice_stay_body_discord,
-    stayed: m.connect_conversion_chosen_discord,
     switchBody: m.connect_conversion_choice_switch_body_discord,
-    switched: m.connect_conversion_chosen_reintersect_discord,
     title: m.connect_conversion_transition_title_discord,
   },
   slack: {
@@ -64,9 +62,7 @@ export const CONVERSION_COPY: Record<ConnectChatProvider, ConversionCopy> = {
     fallback: m.connect_conversion_transition_default,
     stay: m.connect_conversion_transition_stay,
     stayBody: m.connect_conversion_choice_stay_body,
-    stayed: m.connect_conversion_chosen_slack,
     switchBody: m.connect_conversion_choice_switch_body,
-    switched: m.connect_conversion_chosen_reintersect,
     title: m.connect_conversion_transition_title,
   },
 };

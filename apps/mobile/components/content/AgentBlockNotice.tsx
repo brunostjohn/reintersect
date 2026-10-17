@@ -15,5 +15,6 @@ export const AgentBlockNotice = ({ title, subtitle, reason }: AgentBlockNoticePr
     subtitle={subtitle}
     subtitleNumberOfLines={3}
     leading={<Icon icon={reason === "error" ? CircleAlert : Lock} size={18} />}
+    followSurface
   />
 );

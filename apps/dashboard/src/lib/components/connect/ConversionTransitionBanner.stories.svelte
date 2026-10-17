@@ -162,16 +162,13 @@
       await openChoice(canvasElement, m.connect_conversion_transition_switch()),
     );
 
+    await expect(
+      dialog.getByText(m.connect_conversion_choice_switch_body_discord({ channel })),
+    ).toBeVisible();
     await userEvent.click(
       dialog.getByRole("button", { name: m.connect_conversion_transition_switch() }),
     );
-    await expect(
-      await within(canvasElement.ownerDocument.body).findByText(
-        m.connect_conversion_chosen_reintersect_discord({ channel }),
-        {},
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
+    await waitFor(() => expectNoBanner(canvasElement), { timeout: 5000 });
   }}
 />
 

@@ -146,10 +146,8 @@ export const chatArchiveQueries = {
     ({ args: { postId }, ctx }) =>
       builder.chatArchiveMessage
         .where("postId", "=", postId)
-        .whereExists(
-          "post",
-          (post) => post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
-          { scalar: true },
+        .whereExists("post", (post) =>
+          post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
         )
         .one(),
   ),

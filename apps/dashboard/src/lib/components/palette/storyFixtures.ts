@@ -20,6 +20,7 @@ import Settings from "@lucide/svelte/icons/settings";
 import { Match } from "effect";
 import { askRow } from "$lib/search/state.svelte";
 import { resultKey } from "$lib/search/types";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -772,7 +773,7 @@ export const STORY_ZERO_MENTION_POST = {
     content: [{ type: "paragraph", content: [{ type: "text", text: STORY_POST.title }] }],
   },
   content: { type: "doc", content: [] },
-  commentCount: 6,
+  ...postCountsFixture({ id: STORY_POST.id, commentCount: 6 }),
   createdAt: STORY_NOW - HOUR_MS,
   team: PRODUCT_CIRCLE,
   author: { id: STORY_MEMBER.id, user: { id: "user-ada", name: "Ada Lovelace", image: null } },

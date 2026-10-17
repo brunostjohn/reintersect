@@ -12,6 +12,7 @@
   } from "$lib/components/connect/connectStoryFixtures";
   import { passportEligibilityQueryKey } from "$lib/components/passport/data/usePassportEligibility.svelte";
   import SettingsSidebar from "$lib/components/ui/sidebar/SettingsSidebar.svelte";
+  import { teamHeadFixture } from "$lib/story/turnStateFixtures";
   import SettingsIndex from "./SettingsIndex.svelte";
 
   interface Props {
@@ -109,10 +110,8 @@
     imageTransformedAt: null,
     visibility: circle.visibility,
     external: circle.external,
-    postCount: 1,
-    eventCount: 1,
     orgId: SESSION.orgId,
-    latestActivityId: null,
+    ...teamHeadFixture({ id: circle.id, postCount: 1, eventCount: 1, createdAt: 1 }),
   });
 
   const circles = $derived(state === "populated" ? CIRCLES : []);

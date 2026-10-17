@@ -102,6 +102,7 @@ const chatRows = Effect.fn("test.chatRows")(function* (conversationId: string) {
   return yield* db.memberAgentConversation.findUniqueOrThrow({
     where: { id: conversationId },
     include: {
+      state: true,
       participants: true,
       sharedWithCircles: true,
       events: {
@@ -152,13 +153,16 @@ describe("[zero.client] circleAgent.startChat", () => {
           modelProvider: "AnthropicClaudeCode",
           modelId: "claude-opus-4-5",
           reasoningEffort: "medium",
-          eventCount: 3,
-          messageCount: 2,
           hasMultipleParticipants: true,
           lastRespondedById: FABIA_MEMBER_ID,
           lastRespondedAt: new Date(args.createdAt),
-          generationRequestedAt: null,
-          ongoingStreamId: null,
+          state: {
+            eventCount: 3,
+            messageCount: 2,
+            hasError: false,
+            generationRequestedAt: null,
+            ongoingStreamId: null,
+          },
         });
         expect(
           chat.sharedWithCircles.map(({ teamId, permission, grantedById }) => ({

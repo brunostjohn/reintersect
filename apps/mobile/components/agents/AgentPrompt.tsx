@@ -4,20 +4,28 @@ import type { FileAttachment } from "@/hooks/useFileAttachments";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { captureException } from "@sentry/react-native";
-import { ArrowUp, ListPlus, Plus, Square } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
+import {
+  AgentPromptAttachButton,
+  AgentPromptPhotos,
+} from "@/components/agents/AgentPromptAttachButton";
 import { AgentPromptAttachments } from "@/components/agents/AgentPromptAttachments";
+import { AgentPromptSendControl } from "@/components/agents/AgentPromptSendControl";
 import { ReviewCommentChips } from "@/components/agents/review/ReviewCommentChips";
 import { hasReviewComments, useReviewComments } from "@/components/agents/review/reviewComments";
-import { SendButton } from "@/components/editor/SendButton";
+import { SEND_BUTTON_SIZE } from "@/components/editor/SendButton";
 import { GlassSurface } from "@/components/GlassButton";
-import { Icon } from "@/components/native/Icon";
+import { Presence } from "@/components/native/Presence";
 import { useEnrichedDraft } from "@/hooks/editor/useEnrichedDraft";
 import { useFileAttachments } from "@/hooks/useFileAttachments";
 import { useTheme } from "@/hooks/useTheme";
 import { reviewCommentBlocks } from "@/lib/agents/review/reviewPrompt";
 import { haptics } from "@/lib/haptics";
+
+const styles = StyleSheet.create({
+  sendSlot: { height: SEND_BUTTON_SIZE, width: SEND_BUTTON_SIZE },
+});
 
 const uploadHint = (files: readonly FileAttachment[]) =>
   files.some((file) => file.status === "error")
@@ -27,6 +35,7 @@ const uploadHint = (files: readonly FileAttachment[]) =>
 interface AgentPromptProps {
   busy?: boolean;
   queued?: boolean;
+  steerByDefault?: boolean;
   draftKey: string;
   initialText?: string;
   leading?: ReactNode;
@@ -40,6 +49,7 @@ interface AgentPromptProps {
 export const AgentPrompt = ({
   busy = false,
   queued = false,
+  steerByDefault = false,
   draftKey,
   initialText,
   leading,
@@ -50,23 +60,24 @@ export const AgentPrompt = ({
   onStop,
 }: AgentPromptProps) => {
   const theme = useTheme();
-  const [text, setText] = useState("");
+  const draft = useEnrichedDraft({
+    draftKey: `${draftKey}:text`,
+    onRestore: (html) => setText(html),
+  });
+  const [text, setText] = useState(() => initialText || (draft.restoredHtml ?? ""));
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
   const sendingRef = useRef(false);
   const mounted = useRef(true);
-  const draft = useEnrichedDraft({ draftKey: `${draftKey}:text` });
   const files = useFileAttachments({ draftKey });
   const review = useReviewComments();
   const attachmentIds = files.files.flatMap((file) => (file.uploadId ? [file.uploadId] : []));
   const hasContent =
     text.trim().length > 0 || attachmentIds.length > 0 || hasReviewComments(review);
-  const canSend = draft.hydrated && hasContent && files.ready && !busy && !sending;
+  const canSend = hasContent && files.ready && !busy && !sending;
   const showStop = !!onStop && !hasContent && files.files.length === 0;
 
-  useEffect(() => {
-    if (draft.hydrated) setText(initialText || (draft.restoredHtml ?? ""));
-  }, [draft.hydrated, draft.restoredHtml, initialText]);
   useEffect(
     () => () => {
       mounted.current = false;
@@ -113,89 +124,70 @@ export const AgentPrompt = ({
   };
 
   return (
-    <View className="gap-1.5 px-3 pt-1 pb-2">
-      {queued && onSteer && canSend ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void send(onSteer)}
-          className="min-h-9 self-end justify-center px-3 active:opacity-50"
-        >
-          <Text className="font-medium text-footnote text-foreground">
-            {m.mobile_agent_steer_response()}
-          </Text>
-        </Pressable>
-      ) : null}
-      <GlassSurface radius={26} className="px-1.5 pt-1 pb-1.5">
-        <ReviewCommentChips disabled={sending} />
-        <AgentPromptAttachments
-          files={files.files}
-          disabled={sending}
-          onRemove={files.removeFile}
-          onRetry={files.retryFile}
-        />
-        <TextInput
-          testID="agentPromptInput"
-          accessibilityLabel={m.common_forms_ask_anything_placeholder()}
-          placeholder={m.common_forms_ask_anything_placeholder()}
-          placeholderTextColor={theme.mutedForeground}
-          selectionColor={theme.foreground}
-          multiline
-          maxLength={20_000}
-          textAlignVertical="top"
-          className="max-h-40 min-h-11 px-2.5 pt-2.5 pb-2 font-sans text-[16px] text-foreground"
-          value={text}
-          onChangeText={(value) => {
-            setText(value);
-            draft.reportHtml(value);
-          }}
-          submitBehavior="newline"
-          editable={draft.hydrated && !sending}
-        />
-        <View className="flex-row items-center gap-1">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={m.agents_attachment_menu_add_attachment()}
-            accessibilityState={{ disabled: sending || !draft.hydrated }}
-            disabled={sending || !draft.hydrated}
-            hitSlop={6}
-            onPress={() => void files.pickFiles().catch(captureException)}
-            className="size-8 items-center justify-center rounded-full border border-foreground/15 active:opacity-60"
-          >
-            <Icon icon={Plus} size={18} tone="label" />
-          </Pressable>
-          {leading}
-          <View className="min-w-0 flex-1 flex-row items-center justify-end">{modelMenu}</View>
-          {showStop ? (
-            <SendButton
-              testID="agentPromptStop"
-              label={m.agents_composer_stop_generating()}
-              icon={Square}
-              iconSize={14}
-              filledIcon
-              disabled={stopping}
-              busy={stopping}
-              onPress={() => onStop?.()}
+    <View className="px-3 pt-1 pb-2">
+      <View>
+        <GlassSurface radius={26} className="px-1.5 pt-1 pb-1.5">
+          <ReviewCommentChips disabled={sending} />
+          <AgentPromptAttachments
+            files={files.files}
+            disabled={sending}
+            onRemove={files.removeFile}
+            onRetry={files.retryFile}
+          />
+          <TextInput
+            testID="agentPromptInput"
+            accessibilityLabel={m.common_forms_ask_anything_placeholder()}
+            placeholder={m.common_forms_ask_anything_placeholder()}
+            placeholderTextColor={theme.mutedForeground}
+            selectionColor={theme.foreground}
+            multiline
+            maxLength={20_000}
+            textAlignVertical="top"
+            className="max-h-40 min-h-11 px-2.5 pt-2.5 pb-2 font-sans text-[16px] text-foreground"
+            value={text}
+            onChangeText={(value) => {
+              setText(value);
+              draft.reportHtml(value);
+            }}
+            submitBehavior="newline"
+            editable={!sending}
+          />
+          <View className="flex-row items-center gap-1">
+            <AgentPromptAttachButton
+              disabled={sending}
+              onPickPhotos={() => setPhotosOpen(true)}
+              onPickFiles={() => void files.pickFiles().catch(captureException)}
             />
-          ) : (
-            <SendButton
-              testID="agentPromptSend"
-              label={queued ? m.agents_composer_queue_message() : m.common_actions_send()}
-              icon={queued ? ListPlus : ArrowUp}
-              disabled={!canSend}
-              busy={sending}
-              onPress={() => void send()}
-            />
-          )}
+            {leading}
+            <View className="min-w-0 flex-1 flex-row items-center justify-end">{modelMenu}</View>
+            <View style={styles.sendSlot} />
+          </View>
+        </GlassSurface>
+        <View className="absolute right-1.5 bottom-1.5">
+          <AgentPromptSendControl
+            canSend={canSend}
+            sending={sending}
+            queued={queued}
+            steerByDefault={steerByDefault}
+            showStop={showStop}
+            stopping={stopping}
+            onSend={() => void send()}
+            onSteer={onSteer && (() => void send(onSteer))}
+            onStop={() => onStop?.()}
+          />
         </View>
-      </GlassSurface>
-      {files.ready ? null : (
-        <Text className="px-3 text-footnote text-muted-foreground">{uploadHint(files.files)}</Text>
-      )}
-      {failed ? (
-        <Text accessibilityRole="alert" className="px-3 text-destructive text-footnote">
-          {m.agents_native_message_failed()}
-        </Text>
-      ) : null}
+      </View>
+      <Presence value={files.ready ? null : uploadHint(files.files)}>
+        {(hint) => <Text className="px-3 pt-1.5 text-footnote text-muted-foreground">{hint}</Text>}
+      </Presence>
+      <Presence value={failed ? m.agents_native_message_failed() : null}>
+        {(message) => (
+          <Text accessibilityRole="alert" className="px-3 pt-1.5 text-destructive text-footnote">
+            {message}
+          </Text>
+        )}
+      </Presence>
+      <AgentPromptPhotos open={photosOpen} files={files} onClose={() => setPhotosOpen(false)} />
     </View>
   );
 };

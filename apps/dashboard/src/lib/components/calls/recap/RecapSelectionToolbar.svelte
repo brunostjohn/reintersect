@@ -67,7 +67,6 @@
       await writeClipboardPayload(
         recapClipsClipboardPayload({ clips, call, text: range.toString(), historicalTranscript }),
       );
-      toast.success(m.calls_recap_selection_quote_copied());
     } catch {
       toast.error(m.calls_recap_copy_failed());
     }

@@ -8,6 +8,7 @@ import {
   hasActiveTeamMemberBySession,
   inAccessibleTeamBySession,
   isTeamAdminOrOwner,
+  postCounts,
   type SessionCtx,
 } from "#helpers/index";
 import { chatConversationTitle } from "#mutations/ai/executeTitle";
@@ -76,6 +77,7 @@ export const chatConversationSource = Effect.fn("publicLinks.chatConversationSou
         inAccessibleTeamBySession(ctx)(builder.teamMessageBoardPost.where("id", "=", sourceId))
           .related("team", (circle) => circle.related("connectPeer"))
           .related("card")
+          .related("counts")
           .one(),
       )
       .pipe(Effect.andThen(Option.fromNullable));
@@ -104,7 +106,7 @@ export const chatConversationSource = Effect.fn("publicLinks.chatConversationSou
       title:
         card.titleText.trim() ||
         chatConversationTitle(post.title as JSONContent, post.aiGeneratedTitle),
-      sourceCountAtSnapshot: shape === "whole" ? post.commentCount : card.revision,
+      sourceCountAtSnapshot: shape === "whole" ? postCounts(post).commentCount : card.revision,
     };
   },
 );

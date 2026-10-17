@@ -5,7 +5,7 @@ import { defineQuery } from "#effect/query";
 import {
   commentReactions,
   hasAccessToTeam,
-  inAccessiblePost,
+  hasNarrowedAccess,
   inAccessibleTeam,
   inMyGeneralCircle,
   myCommentSub,
@@ -22,8 +22,15 @@ export const repliesQueries = {
         .where("commentId", "=", rootReplyId)
         .whereExists(
           "comment",
-          (comment) => inAccessiblePost(ctx)(comment.where("id", "=", rootReplyId)),
-          { scalar: true },
+          (comment) =>
+            comment
+              .where("id", "=", rootReplyId)
+              .whereExists(
+                "post",
+                (post) => post.whereExists("team", hasNarrowedAccess(ctx), { flip: false }),
+                { flip: false },
+              ),
+          { flip: false },
         )
         .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId))
         .one(),
@@ -33,13 +40,10 @@ export const repliesQueries = {
     ({ args: { id, postId, teamId }, ctx }) =>
       builder.teamMessageBoardPostComment
         .where("id", "=", id)
-        .whereExists(
-          "post",
-          (q) =>
-            q.where("id", "=", postId).whereExists("team", hasAccessToTeam(ctx, teamId), {
-              scalar: true,
-            }),
-          { scalar: true },
+        .whereExists("post", (q) =>
+          q.where("id", "=", postId).whereExists("team", hasAccessToTeam(ctx, teamId), {
+            scalar: true,
+          }),
         )
         .one(),
   ),
@@ -94,13 +98,10 @@ export const repliesQueries = {
       builder.teamMessageBoardPostComment
         .where("postId", "=", postId)
         .where("authorId", "=", ctx.memberId)
-        .whereExists(
-          "post",
-          (post) =>
-            post.where("id", "=", postId).whereExists("team", hasAccessToTeam(ctx, teamId), {
-              scalar: true,
-            }),
-          { scalar: true },
+        .whereExists("post", (post) =>
+          post.where("id", "=", postId).whereExists("team", hasAccessToTeam(ctx, teamId), {
+            scalar: true,
+          }),
         )
         .whereExists("event")
         .related("event")

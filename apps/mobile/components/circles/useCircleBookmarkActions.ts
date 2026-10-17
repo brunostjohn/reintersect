@@ -1,4 +1,3 @@
-import type { MutatorResult } from "@reintersect/database/zero";
 import type { BookmarkValues } from "@/components/circles/bookmarkForm";
 import type { BookmarkRow } from "@/components/circles/bookmarkTypes";
 import { createId } from "@paralleldrive/cuid2";
@@ -15,18 +14,6 @@ import { showToast } from "@/lib/toast";
 
 export type BookmarkMoveDirection = "earlier" | "later";
 
-const mutationSucceeded = async (result: MutatorResult) => {
-  try {
-    const client = await result.client;
-    if (client.type === "error") return false;
-    const server = await result.server;
-    return server.type !== "error";
-  } catch (error) {
-    captureException(error);
-    return false;
-  }
-};
-
 interface CircleBookmarkActionsOptions {
   teamId: string;
   slug: string;
@@ -37,7 +24,8 @@ export const useCircleBookmarkActions = ({ teamId, slug }: CircleBookmarkActions
   const [rows, details] = useQuery(queries.teamBookmarks.forCircle({ teamId }));
   const [customEmoji] = useQuery(queries.customEmoji.workspace({}));
   const [membership] = useQuery(queries.circles.meMember({ teamSlug: slug }));
-  const canManage = membership?.role === "owner" || membership?.role === "admin";
+  const role = membership?.role;
+  const canManage = role === "owner" || role === "admin";
   const folders = rows.filter((row) => row.parentId === null && row.kind === "folder");
   const atLimit = rows.length >= TEAM_BOOKMARK_LIMIT;
 
@@ -101,11 +89,12 @@ export const useCircleBookmarkActions = ({ teamId, slug }: CircleBookmarkActions
     });
   };
 
-  const save = async (values: BookmarkValues) => {
+  const save = (values: BookmarkValues) => {
     if (values.editId) {
       const row = rows.find((item) => item.id === values.editId);
       if (!row) return false;
-      const updated = await mutationSucceeded(
+      const title = m.circles_bookmarks_save_failed();
+      runMutation(
         z.mutate(
           mutators.teamBookmark.update({
             id: values.editId,
@@ -114,13 +103,13 @@ export const useCircleBookmarkActions = ({ teamId, slug }: CircleBookmarkActions
             emoji: values.emoji,
           }),
         ),
+        { title },
       );
-      if (!updated) return false;
       if (values.kind === "folder" || row.parentId === values.parentId) return true;
       const siblings = rows.filter(
         (item) => item.parentId === values.parentId && item.id !== row.id,
       );
-      return mutationSucceeded(
+      runMutation(
         z.mutate(
           mutators.teamBookmark.move({
             id: row.id,
@@ -131,10 +120,12 @@ export const useCircleBookmarkActions = ({ teamId, slug }: CircleBookmarkActions
             method: "menu",
           }),
         ),
+        { title },
       );
+      return true;
     }
     if (atLimit) return false;
-    return mutationSucceeded(
+    runMutation(
       z.mutate(
         mutators.teamBookmark.add({
           id: createId(),
@@ -147,7 +138,9 @@ export const useCircleBookmarkActions = ({ teamId, slug }: CircleBookmarkActions
           position: "",
         }),
       ),
+      { title: m.circles_bookmarks_add_failed() },
     );
+    return true;
   };
 
   return {

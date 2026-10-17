@@ -205,11 +205,11 @@ describe("prepareReplyMessage", () => {
         modelId: "gpt-5",
       });
 
-      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+      const state = yield* db.memberAgentConversationState.findUniqueOrThrow({
         where: { id: CHAT_ID },
       });
 
-      expect(conversation).toMatchObject({ eventCount: 1, messageCount: 1 });
+      expect(state).toMatchObject({ eventCount: 1, messageCount: 1 });
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 

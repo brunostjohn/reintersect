@@ -1,5 +1,6 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
+import type { AvatarUser } from "@/components/AvatarWrapper";
 
 export type CallRecord = QueryResultType<typeof queries.calls.forPost>[number];
 
@@ -33,6 +34,7 @@ export interface CallPerson {
   id: string;
   memberId: string | null;
   name: string;
+  user?: AvatarUser | null;
   kind?: CallRecordParticipant["kind"];
   identity?: string;
 }

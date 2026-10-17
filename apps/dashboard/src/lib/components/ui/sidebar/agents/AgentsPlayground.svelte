@@ -7,6 +7,7 @@
   import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
   import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
   import { useAgentNoun, useSidebarSections } from "$lib/preferences";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
   interface Props {
     state?: "loading" | "error" | "empty" | "fits" | "overflow" | "current11" | "current12";
@@ -40,9 +41,7 @@
       title: `Conversation ${index + 1}`,
       conversationType: "reintersect",
       memberId: SESSION.memberId,
-      hasError: false,
-      ongoingStreamId: null,
-      generationRequestedAt: null,
+      ...turnStateFixture({ id: `conversation-${index}` }),
       lastMessageAt: RESPONDED_AT,
       lastRespondedAt: RESPONDED_AT,
       lastRespondedById: SESSION.memberId,

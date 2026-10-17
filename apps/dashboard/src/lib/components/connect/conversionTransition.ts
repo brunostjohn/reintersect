@@ -46,8 +46,6 @@ export const CONVERSION_COPY: Record<ConnectChatProvider, ConversionCopy> = {
     switchBody: m.connect_conversion_choice_switch_body,
     stayBody: m.connect_conversion_choice_stay_body,
     defaultNote: m.connect_conversion_choice_default_note,
-    switched: m.connect_conversion_chosen_reintersect,
-    stayed: m.connect_conversion_chosen_slack,
   },
   discord: {
     title: m.connect_conversion_transition_title_discord,
@@ -57,8 +55,6 @@ export const CONVERSION_COPY: Record<ConnectChatProvider, ConversionCopy> = {
     switchBody: m.connect_conversion_choice_switch_body_discord,
     stayBody: m.connect_conversion_choice_stay_body_discord,
     defaultNote: m.connect_conversion_choice_default_note_discord,
-    switched: m.connect_conversion_chosen_reintersect_discord,
-    stayed: m.connect_conversion_chosen_discord,
   },
 };
 

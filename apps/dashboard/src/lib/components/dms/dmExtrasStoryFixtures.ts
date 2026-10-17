@@ -14,6 +14,7 @@ import { Array, Duration, Option, Schema } from "effect";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
 import { contentText } from "$lib/components/circleChat/rowContent";
 import { memberAuthor } from "$lib/components/circleChat/rowLabels";
+import { presenceFixture } from "$lib/story/turnStateFixtures";
 import { DM_STORY_NOW, DM_STORY_PARTNER, DM_STORY_VIEWER, dmStoryMessage } from "./dmStoryFixtures";
 
 type PromiseRow = DmPromisesResult[number];
@@ -92,13 +93,8 @@ export const dmStoryMember = (person: DmStoryPerson): MemberRow => ({
   setupChecklistDismissedAt: null,
   setupChecklistCompletedAt: null,
   setupSkippedItems: [],
-  presenceOverride: null,
-  presenceOverrideUntil: null,
-  customStatusEmoji: null,
-  customStatusText: null,
-  customStatusUntil: null,
+  ...presenceFixture({ id: person.id }),
   dndCallsRing: true,
-  inCallSince: null,
   sortName: `${person.user.firstName} ${person.user.lastName}`.toLowerCase(),
   createdAt: DM_STORY_NOW - 90 * DAY,
   updatedAt: DM_STORY_NOW - 90 * DAY,
@@ -128,12 +124,12 @@ const team = ({ id, name, emoji, kind = "chat" }: TeamOptions): TeamRow => ({
   visibility: "public",
   joinPolicy: "default",
   external: false,
-  postCount: 12,
-  eventCount: 240,
+  legacyPostCount: 12,
+  legacyEventCount: 240,
   orgId: ORG,
-  latestActivityId: null,
+  legacyLatestActivityId: null,
   kind,
-  latestStreamEntryId: null,
+  legacyLatestStreamEntryId: null,
 });
 
 const OFFSITE = team({ id: "offsite", name: "Offsite", emoji: "🏕️" });

@@ -10,6 +10,7 @@ import { useFeatureFlagResult } from "posthog-react-native";
 import { useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { useOpenAgentLink } from "@/components/agents/AgentLink";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { dismissReplyHint, useReplyHintDismissed } from "@/components/posts/dismissedReplyHints";
 import { captureMobileEvent } from "@/lib/analytics";
@@ -39,7 +40,7 @@ const CitationRow = ({ citation, onOpen }: CitationRowProps) => {
       testID="replyHintCitation"
       accessibilityRole={permalink ? "link" : undefined}
       disabled={!permalink}
-      onPress={permalink ? () => onOpen(citation, permalink) : undefined}
+      onPress={permalink ? guardMenuPress(() => onOpen(citation, permalink)) : undefined}
       className="min-h-11 flex-row items-start gap-2.5 rounded-md px-2 py-1.5 active:bg-muted"
     >
       <View className="min-w-0 flex-1">
@@ -125,7 +126,7 @@ export const ReplyHint = ({ postId, replyId }: ReplyHintProps) => {
             testID="replyHintDismiss"
             accessibilityRole="button"
             accessibilityLabel={m.circles_reply_hint_dismiss()}
-            onPress={dismiss}
+            onPress={guardMenuPress(dismiss)}
             hitSlop={8}
             className="-my-1 -mr-1.5 size-7 items-center justify-center rounded-full active:bg-muted"
           >

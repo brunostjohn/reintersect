@@ -45,6 +45,7 @@ export const postQueries = {
       .related("author", withActorIdentity)
       .related("team")
       .related("currentDecision")
+      .related("counts")
       .one(),
   ),
   thisPost: defineQuery(
@@ -99,6 +100,7 @@ export const postQueries = {
         )
         .related("connectReplica")
         .related("publicLinks")
+        .related("counts")
         .one(),
   ),
   replyHint: defineQuery(
@@ -107,10 +109,8 @@ export const postQueries = {
       builder.postReplyHint
         .where("replyId", "=", replyId)
         .where("postId", "=", postId)
-        .whereExists(
-          "post",
-          (post) => post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
-          { scalar: true },
+        .whereExists("post", (post) =>
+          post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
         )
         .one(),
   ),

@@ -36,7 +36,16 @@ const circle = Effect.fn("test.publicCircleScopes.circle")(function* ({
 
   const slug = `circle-${createId()}`;
   const team = yield* db.team.create({
-    data: { id: createId(), name: slug, slug, emoji: "💬", orgId, visibility, external },
+    data: {
+      id: createId(),
+      name: slug,
+      slug,
+      emoji: "💬",
+      orgId,
+      visibility,
+      external,
+      head: { create: { createdAt: new Date() } },
+    },
     select: { id: true },
   });
 

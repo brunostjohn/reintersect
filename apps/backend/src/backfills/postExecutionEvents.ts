@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustPostCounts } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { Array, Effect, Option } from "effect";
 
@@ -82,12 +83,11 @@ export const backfillPostExecutionEvents = Effect.fn("postExecutionEventsBackfil
                   }),
                   skipDuplicates: true,
                 });
-                yield* db.teamMessageBoardPost
-                  .update({
-                    where: { id: post.id },
-                    data: { eventCount: { increment: inserted.count } },
-                  })
-                  .pipe(Effect.when(() => inserted.count > 0));
+                yield* adjustPostCounts({
+                  postId: post.id,
+                  commentDelta: 0,
+                  eventDelta: inserted.count,
+                }).pipe(Effect.when(() => inserted.count > 0));
 
                 return { missingEvents: runs.length, createdEvents: inserted.count };
               }),

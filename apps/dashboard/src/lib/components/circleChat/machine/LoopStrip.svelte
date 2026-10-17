@@ -13,6 +13,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { teamMemberReadState } from "@reintersect/zero/helpers";
   import { Array, Option } from "effect";
   import { on } from "svelte/events";
   import { prefersReducedMotion } from "svelte/motion";
@@ -55,7 +56,13 @@
   $effect(() => {
     if (since !== undefined || !membership.complete) return;
 
-    since = Option.getOrNull(loopStripSince(membership.current?.chatReadEntryId));
+    since = Option.getOrNull(
+      loopStripSince(
+        membership.current === undefined
+          ? null
+          : teamMemberReadState(membership.current).chatReadEntryId,
+      ),
+    );
   });
 
   const pressed = (kind: LoopStripKind) =>

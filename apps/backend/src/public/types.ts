@@ -6,6 +6,7 @@ import type {
 } from "@reintersect/api";
 import type { ActorIdentityRow, PrismaService } from "@reintersect/database";
 import type { UploadLocation } from "@reintersect/database/generatedClient";
+import type { PostCountsRow } from "@reintersect/database/turnState";
 import type { Option, Redacted } from "effect";
 import type { BetterAuth } from "#services/index";
 
@@ -29,9 +30,8 @@ export interface CircleRow {
   readonly slug: string;
 }
 
-export interface ConversationRow {
+interface ConversationFields {
   readonly author: AuthorRow | null;
-  readonly commentCount: number;
   readonly content: unknown;
   readonly createdAt: Date;
   readonly id: string;
@@ -40,6 +40,8 @@ export interface ConversationRow {
   readonly aiGeneratedTitle?: string | null;
   readonly updatedAt: Date;
 }
+
+export type ConversationRow = ConversationFields & PostCountsRow;
 
 export interface ReplyRow {
   readonly author: AuthorRow | null;

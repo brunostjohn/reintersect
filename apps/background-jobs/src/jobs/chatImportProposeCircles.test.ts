@@ -247,7 +247,13 @@ const seed = Effect.gen(function* () {
   const db = yield* PrismaService;
 
   const general = yield* db.team.create({
-    data: { name: "General", emoji: "💬", slug: "general", orgId: REINTERSECT_ORG_ID },
+    data: {
+      name: "General",
+      emoji: "💬",
+      slug: "general",
+      orgId: REINTERSECT_ORG_ID,
+      head: { create: { createdAt: new Date() } },
+    },
   });
 
   yield* db.chatImport.create({

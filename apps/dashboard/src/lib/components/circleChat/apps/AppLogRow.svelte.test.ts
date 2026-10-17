@@ -3,11 +3,15 @@ import { m } from "@reintersect/copy/messages";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 import AppLogRowHarness from "./AppLogRowHarness.test.svelte";
 
 const world = vi.hoisted(() => ({
   avatars: 0,
   opened: [] as Array<string>,
+  threads: new Map<string, unknown>(),
+  cards: new Map<string, unknown>(),
+  queries: [] as Array<{ readonly queryName: string; readonly postId: string }>,
 }));
 
 vi.mock("$lib/components/circleChat/chat/chatInteraction.svelte", () => ({
@@ -58,6 +62,30 @@ vi.mock("$lib/components/identity", () => ({
   },
 }));
 
+interface MockQuery {
+  readonly query: { readonly queryName: string };
+  readonly args: { readonly postId: string };
+}
+
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: (request: () => MockQuery | undefined) => {
+    const named = request();
+
+    if (named === undefined) return { current: undefined };
+
+    const { query, args } = named;
+    const rows = query.queryName === "circleChat.streamCard" ? world.cards : world.threads;
+
+    world.queries.push({ queryName: query.queryName, postId: args.postId });
+
+    return {
+      get current() {
+        return rows.get(args.postId);
+      },
+    };
+  },
+}));
+
 vi.mock("$lib/hooks", () => ({
   useHover: () => ({ current: false, attachment: () => undefined }),
   useRowInteractive: () => ({ ready: false }),
@@ -91,7 +119,7 @@ const eventOf = ({ key, postId, title, text, minutesAgo, moved }: EventSeed): Ap
   content: paragraph(text),
   memoKey: `${key}:${NOW}`,
   expandable: false,
-  thread: { id: postId, title, eventCount: 2, moved, anchorEntryId: null },
+  thread: { id: postId, title, moved, anchorEntryId: null },
   target: { kind: "post", postId },
   reactions: [],
 });
@@ -159,6 +187,9 @@ const mountRows = () => {
 beforeEach(() => {
   world.avatars = 0;
   world.opened.length = 0;
+  world.threads.clear();
+  world.cards.clear();
+  world.queries.length = 0;
 });
 
 afterEach(cleanup);
@@ -215,6 +246,51 @@ describe("AppLogRow topic slot", () => {
     expect(tag?.dataset.variant).toBe("inline");
     expect(tag?.textContent).toContain(TOPIC.thread.title);
     expect(topic.querySelector("a[data-app-log-open]")).toBeNull();
+  });
+
+  it("names a topic's event count once its thread's counts have loaded", () => {
+    world.threads.set(TOPIC.thread.id, {
+      id: TOPIC.thread.id,
+      ...postCountsFixture({ id: TOPIC.thread.id, commentCount: 3, appEventCount: 4 }),
+    });
+
+    const { topic } = mountRows();
+    const tag = topic.querySelector<HTMLElement>("[data-switch-tag]");
+
+    expect(
+      world.queries.filter(({ queryName }) => queryName === "appStreams.conversationByPostId"),
+    ).toStrictEqual([{ queryName: "appStreams.conversationByPostId", postId: "post-ci-main" }]);
+    expect(tag?.getAttribute("aria-label")).toBe(
+      m.circles_apps_log_topic_label({ title: TOPIC.thread.title, count: 4 }),
+    );
+  });
+
+  it("falls back to the plain focus label while the thread's counts are loading", () => {
+    const { topic } = mountRows();
+    const tag = topic.querySelector<HTMLElement>("[data-switch-tag]");
+
+    expect(tag?.getAttribute("aria-label")).toBe(
+      m.circle_chat_switch_tag_focus({ title: TOPIC.thread.title }),
+    );
+  });
+
+  it("names a thread after its conversation card once the card has loaded", () => {
+    world.cards.set("post-1842", { id: "post-1842", titleText: "Webhook retries" });
+
+    const { conversation, topic } = mountRows();
+    const open = conversation.querySelector<HTMLAnchorElement>("a[data-app-log-open]");
+
+    expect(open?.firstElementChild?.textContent).toBe("Webhook retries");
+    expect(topic.querySelector("[data-switch-tag]")?.textContent).toContain(TOPIC.thread.title);
+    expect(
+      world.queries.filter(({ queryName }) => queryName === "circleChat.streamCard"),
+    ).not.toContainEqual({ queryName: "circleChat.streamCard", postId: TOPIC.thread.id });
+    expect(
+      world.queries.filter(({ queryName }) => queryName === "appStreams.conversationByPostId"),
+    ).not.toContainEqual({
+      queryName: "appStreams.conversationByPostId",
+      postId: CONVERSATION.thread.id,
+    });
   });
 
   it("marks a row that continues the topic above with a rail instead of a label", () => {

@@ -1,4 +1,5 @@
 import type { CircleChatView, CircleTopbarMember } from "./types";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import { circleChatViewPath, circleChatViewRouteId } from "./circleViews";
 
 export type ShellStoryState = "loading" | "error" | "empty" | "populated";
@@ -41,11 +42,14 @@ export const storyTeam = ({
   visibility: "public" as const,
   joinPolicy: "open" as const,
   external: false,
-  postCount: 1,
-  eventCount: 1,
   orgId: STORY_SESSION.orgId,
-  latestActivityId: null,
-  latestStreamEntryId: ambient ? STORY_UNREAD_ENTRY : STORY_READ_ENTRY,
+  ...teamHeadFixture({
+    id: `team-${slug}`,
+    latestStreamEntryId: ambient ? STORY_UNREAD_ENTRY : STORY_READ_ENTRY,
+    postCount: 1,
+    eventCount: 1,
+    createdAt: 1,
+  }),
   kind,
   messageBoardActivity: ambient
     ? {
@@ -88,11 +92,10 @@ export const storyMember = (slug: string) => ({
   disabled: false,
   createdAt: 1,
   joinedAt: 1,
-  lastSeenActivityId: null,
   notificationMode: "relevant" as const,
   notificationsMutedAt: null,
   notificationsMutedUntil: null,
-  chatReadEntryId: STORY_READ_ENTRY,
+  ...readStateFixture({ id: `team-member-me-${slug}`, chatReadEntryId: STORY_READ_ENTRY }),
   chatNotificationMode: "conversations" as const,
 });
 

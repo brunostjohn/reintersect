@@ -3,8 +3,8 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Schema } from "effect";
 import { defineEffectMutator } from "#effect/client";
 import { insertConversationSurface, surfaceTitle } from "#mutations/circleChat/surface";
+import { adjustTeamHeadCounters } from "#mutations/circleState";
 import { findLockedAccessiblePost } from "#mutations/lockedEntities";
-import { adjustLockedTeamCounters } from "#mutations/post.utils";
 
 export const AppConversationEngagementSignalSchema = Schema.Literal(
   "reaction",
@@ -46,7 +46,7 @@ export const promoteLockedAppConversation = Effect.fn("appConversation.promoteLo
       promotedAt: createdAt,
       promotedByMemberId,
     });
-    yield* adjustLockedTeamCounters({
+    yield* adjustTeamHeadCounters({
       teamId: team.id,
       postDelta: 1,
       eventDelta: 1,

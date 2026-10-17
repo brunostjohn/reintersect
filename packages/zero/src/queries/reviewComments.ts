@@ -12,9 +12,7 @@ export const reviewCommentQueries = {
       builder.memberAgentConversationReviewComment
         .where("memberId", "=", ctx.memberId)
         .where("conversationId", "=", conversationId)
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId))
         .orderBy("createdAt", "asc")
         .orderBy("id", "asc"),
   ),

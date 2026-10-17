@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agentOutcome } from "./agentOutcome";
 
-const BASE = { hasError: false, messageCount: 4 };
+const BASE = { hasError: false, messageCount: 4, todos: null };
 
 const repository = (pullRequestState: string | null) => ({
   owner: "reintersect",

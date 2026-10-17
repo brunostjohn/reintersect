@@ -2,6 +2,7 @@ import type { ShowcaseMember, ShowcaseTeam } from "./circleAgentShowcaseWrites.t
 import { BunRuntime } from "@effect/platform-bun";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid, decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import { conversationPath } from "@reintersect/effect/schema";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
@@ -57,12 +58,18 @@ const resolveCast = Effect.gen(function* () {
       slug: CIRCLE_SLUG,
       teamMembers: { some: { disabled: false, member: { user: { email: OWNER_EMAIL } } } },
     },
-    select: { id: true, name: true, slug: true, latestActivityId: true },
+    select: { id: true, name: true, slug: true, ...teamHeadSelect },
   });
   const team = yield* Option.match(Option.fromNullable(found), {
     onNone: () =>
       Effect.fail(new ShowcaseCircleNotFoundError({ slug: CIRCLE_SLUG, ownerEmail: OWNER_EMAIL })),
-    onSome: Effect.succeed,
+    onSome: (row) =>
+      Effect.succeed({
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        latestActivityId: teamHead(row).latestActivityId,
+      }),
   });
   const rows = yield* db.teamMember.findMany({
     where: { teamId: team.id, disabled: false, member: { deactivated: false } },

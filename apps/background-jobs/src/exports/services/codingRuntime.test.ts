@@ -53,11 +53,12 @@ const linkedTaskFixture = () => {
         return Effect.succeed({ id: "system-event-1" });
       },
     },
-    memberAgentConversation: {
-      update: ({ data }: { data: Record<string, unknown> }) => {
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
+    memberAgentConversationState: {
+      updateMany: ({ data }: { data: Record<string, unknown> }) => {
         conversationUpdates.push(data);
 
-        return Effect.succeed({});
+        return Effect.succeed({ count: 1 });
       },
     },
     memberAgentConversationCodingCommandEnvironment: {

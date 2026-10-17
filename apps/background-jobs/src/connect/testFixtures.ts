@@ -1,6 +1,7 @@
 import type { ConnectObjectKind, ConnectOp } from "@reintersect/database/generatedClient";
 import type { ApplyDeliveryError } from "#connect/types";
 import { PrismaService } from "@reintersect/database";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import {
   documentNode,
   MentionIdSchema,
@@ -103,6 +104,7 @@ export const seedConnection = Effect.gen(function* () {
       },
     ],
   });
+  yield* ensureTeamHeadMany(["connect-host-team", "connect-peer-team"]);
   yield* db.teamConnection.create({
     data: {
       id: CONNECTION_ID,

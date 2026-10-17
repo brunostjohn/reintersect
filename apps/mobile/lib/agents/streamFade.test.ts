@@ -2,6 +2,8 @@
 // biome-ignore-all lint/correctness/noUndeclaredVariables: Jest provides its globals in this test environment.
 
 import {
+  ARRIVAL_GRID_MS,
+  arrivalStamp,
   fadeProgress,
   fadeRuns,
   isFading,
@@ -34,6 +36,24 @@ describe("stream word fade", () => {
     ]);
     expect(fadeRuns({ words, arrivals, now: 1000 + WORD_FADE_MS })).toEqual([
       { text: "One two three four", arrivedAt: undefined },
+    ]);
+  });
+
+  it("stamps words that arrive within one grid step together", () => {
+    const step = 7 * ARRIVAL_GRID_MS;
+
+    expect(arrivalStamp(step)).toBe(step);
+    expect(arrivalStamp(step + ARRIVAL_GRID_MS - 1)).toBe(step);
+    expect(arrivalStamp(step + ARRIVAL_GRID_MS)).toBe(step + ARRIVAL_GRID_MS);
+  });
+
+  it("fades at most one run per grid step", () => {
+    const words = ["a ", "b ", "c ", "d ", "e ", "f"];
+    const arrivals = [1000, 1010, 1040, 1090, 1110, 1150].map(arrivalStamp);
+
+    expect(fadeRuns({ words, arrivals, now: 1200 })).toEqual([
+      { text: "a b c d ", arrivedAt: 1000 },
+      { text: "e f", arrivedAt: 1100 },
     ]);
   });
 

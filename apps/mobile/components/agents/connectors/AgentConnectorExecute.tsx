@@ -7,6 +7,7 @@ import { Array, Option } from "effect";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { AgentSpinner } from "@/components/agents/AgentMessageParts";
+import { ChainStep, useChainStepContinues } from "@/components/agents/chain/ChainRail";
 import { useChainItemDetail } from "@/components/agents/useChainItemDetail";
 import { connectorItemsOf, isWaitingConnectorStatus } from "@/lib/agents/connectorItems";
 import { hasStoredOutput, partOutput } from "@/lib/agents/storedOutput";
@@ -31,24 +32,26 @@ interface ExecuteItemListProps {
 const ExecuteItemList = ({ items, part, conversationId, detailOf }: ExecuteItemListProps) => {
   const calls = useMemo(() => webSearchCallSources(part), [part]);
   const providerOf = useConnectorProviders(items);
+  const continuesAfter = useChainStepContinues();
 
   return (
     <View testID="connectorExecuteItems" className="gap-2">
-      {items.map((item) => {
+      {items.map((item, position) => {
         const sources = Option.match(
           Array.findFirst(calls, ({ index }) => index === item.index),
           { onNone: () => NO_SOURCES, onSome: (call) => call.sources },
         );
 
         return (
-          <ConnectorItemStep
-            key={item.index}
-            item={item}
-            provider={providerOf(item)}
-            sources={sources}
-            conversationId={conversationId}
-            detail={settledItem(item) ? detailOf(item, sources) : undefined}
-          />
+          <ChainStep key={item.index} continues={continuesAfter || position < items.length - 1}>
+            <ConnectorItemStep
+              item={item}
+              provider={providerOf(item)}
+              sources={sources}
+              conversationId={conversationId}
+              detail={settledItem(item) ? detailOf(item, sources) : undefined}
+            />
+          </ChainStep>
         );
       })}
     </View>

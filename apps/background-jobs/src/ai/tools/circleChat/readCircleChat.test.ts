@@ -9,6 +9,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { updateTeamMemberReadStateMany } from "@reintersect/database/turnState";
 import { getChatMessagePermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
@@ -163,9 +164,13 @@ describe("ReadCircleChat from lastRead", () => {
             FABIA_MEMBER_ID,
           ],
         });
+        const { id: teamMemberId } = yield* db.teamMember.findUniqueOrThrow({
+          where: { teamId_memberId: { teamId, memberId: BRUNO_MEMBER_ID } },
+          select: { id: true },
+        });
         const markRead = (entryId: string) =>
-          db.teamMember.update({
-            where: { teamId_memberId: { teamId, memberId: BRUNO_MEMBER_ID } },
+          updateTeamMemberReadStateMany({
+            teamMemberIds: [teamMemberId],
             data: { chatReadEntryId: entryId },
           });
 

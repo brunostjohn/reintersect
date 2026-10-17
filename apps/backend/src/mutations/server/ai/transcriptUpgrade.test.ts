@@ -49,7 +49,7 @@ const seedLegacyConversation = Effect.fn("test.seedLegacyConversation")(function
       organizationId: REINTERSECT_ORG_ID,
       purpose: "execute",
       title: "Execute: Ship the fix",
-      ongoingStreamId: ongoingStreamId ?? null,
+      state: { create: { ongoingStreamId: ongoingStreamId ?? null } },
     },
   });
 

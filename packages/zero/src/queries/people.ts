@@ -22,6 +22,7 @@ import {
   SEARCH_TERM_MAX_LENGTH,
   type SessionCtx,
   WithPagination,
+  withMemberPresence,
 } from "#helpers/index";
 import { ilikeContains } from "#helpers/search";
 import { searchTerms } from "#helpers/user";
@@ -50,7 +51,7 @@ const EveryoneRowArgs = Schema.Struct({ search: EveryoneSearchArg, id: Schema.St
 const withPersonSignals =
   (ctx: SessionCtx) =>
   <TReturn, TPinned extends string = never>(q: Query<"member", LiveSchema, TReturn, TPinned>) =>
-    q
+    withMemberPresence(q)
       .related("user")
       .related("fromConversations", (conversation) =>
         conversation
@@ -193,7 +194,8 @@ export const personQueries = {
         .where("deactivated", "=", false)
         .where("id", "=", memberId)
         .whereExists("user", hasName)
-        .related("user"),
+        .related("user")
+        .related("presence"),
   ),
   messagesWithPerson: defineQuery(
     Schema.Struct({
@@ -317,15 +319,17 @@ export const personQueries = {
       .limit(PEOPLE_MENTIONS_LIMIT),
   ),
   memberStatuses: defineQuery(Schema.Undefined, ({ ctx }) =>
-    builder.member
-      .where("organizationId", "=", ctx.orgId)
-      .where("deactivated", "=", false)
-      .whereExists(
-        "organization",
-        (q) =>
-          q.where("id", "=", ctx.orgId).whereExists("members", isMember(ctx), { scalar: true }),
-        { scalar: true },
-      ),
+    withMemberPresence(
+      builder.member
+        .where("organizationId", "=", ctx.orgId)
+        .where("deactivated", "=", false)
+        .whereExists(
+          "organization",
+          (q) =>
+            q.where("id", "=", ctx.orgId).whereExists("members", isMember(ctx), { scalar: true }),
+          { scalar: true },
+        ),
+    ),
   ),
   meMember: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.member
@@ -334,6 +338,7 @@ export const personQueries = {
       .whereExists("user", isUser(ctx), { scalar: true })
       .related("user")
       .related("actor")
+      .related("presence")
       .one(),
   ),
   myCircleAgentModel: defineQuery(Schema.Undefined, ({ ctx }) =>

@@ -15,6 +15,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { AppTokenIssuer, recordAppCircleInvitations } from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Layer, Ref } from "effect";
@@ -127,10 +128,12 @@ describe("app blocks API", () => {
 
       const send = yield* makeHandler;
       const { installId, appId, token } = yield* seedApp();
-      const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-        where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-        select: { commentCount: true },
-      });
+      const before = postCounts(
+        yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          select: postCountsSelect,
+        }),
+      );
 
       const inserted = yield* send("POST", "/v0/blocks", token, {
         ...insertBody,
@@ -147,10 +150,12 @@ describe("app blocks API", () => {
           event: { select: { kind: true, parentId: true } },
         },
       });
-      const after = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-        where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-        select: { commentCount: true },
-      });
+      const after = postCounts(
+        yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          select: postCountsSelect,
+        }),
+      );
       const calls = yield* Ref.get(fake.calls);
       const listed = yield* loadReplyPage({
         limit: 1000,

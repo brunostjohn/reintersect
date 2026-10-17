@@ -13,6 +13,30 @@ import { UiSelect } from "./UiSelect";
 
 jest.mock("@reintersect/tiptap/react-native", () => ({ useTiptapContentOptions: () => ({}) }));
 jest.mock("@/lib/haptics", () => ({ haptics: { select: jest.fn(), tap: jest.fn() } }));
+jest.mock("@legendapp/list/react-native", () => {
+  const { View: MockView } = require("react-native");
+
+  return {
+    LegendList: <Item,>({
+      data,
+      keyExtractor,
+      renderItem,
+      ListFooterComponent,
+    }: {
+      data: ReadonlyArray<Item>;
+      keyExtractor: (item: Item, index: number) => string;
+      renderItem: (info: { item: Item; index: number }) => ReactNode;
+      ListFooterComponent?: ReactNode;
+    }) => (
+      <MockView>
+        {data.map((item, index) => (
+          <MockView key={keyExtractor(item, index)}>{renderItem({ item, index })}</MockView>
+        ))}
+        {ListFooterComponent}
+      </MockView>
+    ),
+  };
+});
 jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
 jest.mock("@/hooks/useTheme", () => ({ useTheme: () => ({}), useResolvedScheme: () => "light" }));
 jest.mock("@reintersect/ui-react-native", () => {

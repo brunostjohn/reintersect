@@ -19,6 +19,7 @@ import { quoteSourceHash } from "@reintersect/tiptap/isomorphic/quote/attrs";
 import { screenStudioMediaUrl } from "@reintersect/tiptap-svelte/embedPoster";
 import { faviconSrc, linkImageUrl } from "@reintersect/tiptap-svelte/webImages";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 import { provideZeroEditorData } from "./editorData";
 
 interface FakeQuery {
@@ -80,7 +81,10 @@ vi.mock("@reintersect/zero", () => {
     },
   };
 });
-vi.mock("@reintersect/zero/helpers", () => ({ uniqueMemoryTexts: (rows: unknown) => rows }));
+vi.mock("@reintersect/zero/helpers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/zero/helpers")>()),
+  uniqueMemoryTexts: (rows: unknown) => rows,
+}));
 vi.mock("./integrationEditorData", () => ({ provideZeroIntegrationEditorData: () => undefined }));
 vi.mock("@reintersect/zero-svelte", () => ({
   useZero: () => ({
@@ -244,7 +248,7 @@ describe("Zero mention data", () => {
       title: null,
       content: null,
       createdAt: 1,
-      commentCount: 3,
+      ...postCountsFixture({ id: "post-1", commentCount: 3 }),
       team: TEAM,
       author: ADA_ACTOR,
     }));
@@ -252,6 +256,7 @@ describe("Zero mention data", () => {
     const post = provided().mention.usePost(() => ({ id: "post-1" }));
 
     expect(post.current?.href).toBe(conversationPath({ postId: "post-1", teamSlug: "eng" }));
+    expect(post.current?.replyCount).toBe(3);
     expect(post.current?.circle).toEqual({
       id: "team-1",
       name: "Engineering",

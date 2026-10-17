@@ -12,6 +12,7 @@ import {
 import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { postCounts } from "#helpers/turnState";
 import { postQueries } from "#queries/posts";
 
 const ctx = {
@@ -21,7 +22,7 @@ const ctx = {
 };
 
 describe("posts.reference", () => {
-  it("requests author identity, circle, and the settled decision without detail relationships", () => {
+  it("requests author identity, circle, the settled decision and reply counts without detail relationships", () => {
     const query = postQueries.reference.fn({ args: { postId: DECISION_DEMO_POST_ID }, ctx });
     const { ast } = asQueryInternals(query);
 
@@ -29,6 +30,7 @@ describe("posts.reference", () => {
       "author",
       "team",
       "currentDecision",
+      "counts",
     ]);
     expect(ast.related?.[0]?.subquery.related?.map(({ subquery }) => subquery.alias)).toEqual([
       "member",
@@ -48,6 +50,11 @@ describe("posts.reference", () => {
       const db = yield* PrismaService;
 
       const args = { postId: DECISION_DEMO_POST_ID };
+      yield* db.teamMessageBoardPostCounts.upsert({
+        where: { id: args.postId },
+        create: { id: args.postId, commentCount: 5 },
+        update: { commentCount: 5 },
+      });
       const reference = yield* runZQL(postQueries.reference.fn({ args, ctx }));
       const stored = yield* db.teamMessageBoardPost.findUniqueOrThrow({
         where: { id: args.postId },
@@ -59,7 +66,6 @@ describe("posts.reference", () => {
       expect(reference).toMatchObject({
         title: stored.title,
         content: stored.content,
-        commentCount: stored.commentCount,
         createdAt: stored.createdAt.getTime(),
         author: {
           id: stored.author.id,
@@ -72,6 +78,7 @@ describe("posts.reference", () => {
           emoji: stored.team.emoji,
         },
       });
+      expect(reference && postCounts(reference).commentCount).toBe(5);
       expect(reference).not.toHaveProperty("reactions");
       expect(reference).not.toHaveProperty("subscribers");
       expect(reference).toHaveProperty("currentDecision");

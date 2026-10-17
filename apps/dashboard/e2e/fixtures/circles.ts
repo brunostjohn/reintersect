@@ -214,8 +214,13 @@ export const uploadCircleBannerFromSettings = async ({
 
   const cropButton = page.getByRole("button", { name: "Crop" });
   await expect(cropButton).toBeVisible();
+  const bannerUpdate = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      new URL(response.url()).pathname === `/team/${slug}`,
+  );
   await cropButton.click();
-  await expect(page.getByText("Banner updated")).toBeVisible();
+  expect((await bannerUpdate).ok()).toBe(true);
   await expect(page).toHaveURL(`/settings/circle/${slug}/general`);
 };
 

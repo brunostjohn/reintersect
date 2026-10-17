@@ -20,6 +20,8 @@ import {
   topCommenters,
   WithPagination,
   withActorIdentity,
+  withConversationState,
+  withPostCounts,
 } from "#helpers/index";
 
 export const CircleFeedSort = Schema.Union(Schema.Literal("activity"), Schema.Literal("created"));
@@ -76,7 +78,7 @@ const accessibleTeamMember =
   ) =>
     isTeamMemberFull(ctx)(query.where("teamId", "=", teamId));
 
-const accessibleScalarPost =
+const accessiblePostById =
   ({ ctx, postId, teamId }: AccessiblePostOptions) =>
   <TReturn, TPinned extends string = never>(
     query: Query<"teamMessageBoardPost", LiveSchema, TReturn, TPinned>,
@@ -96,13 +98,10 @@ const accessibleConversationEvents = ({ ctx, postId, teamId }: AccessiblePostOpt
   withVisibleEventKinds(ctx)(
     builder.teamMessageBoardPostEvent
       .where("rootPostId", "=", postId)
-      .whereExists(
-        "rootPost",
-        (q) =>
-          q
-            .where("id", "=", postId)
-            .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-        { scalar: true },
+      .whereExists("rootPost", (q) =>
+        q
+          .where("id", "=", postId)
+          .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
       ),
   );
 
@@ -114,7 +113,7 @@ export const eventQueries = {
         .where("rootPostId", "=", postId)
         .where("kind", "=", "reply")
         .whereExists("reply", (reply) => reply.where("authorId", "!=", ctx.memberId))
-        .whereExists("rootPost", accessibleScalarPost({ ctx, postId, teamId }), { scalar: true })
+        .whereExists("rootPost", accessiblePostById({ ctx, postId, teamId }))
         .related("parent")
         .orderBy("sortPath", "asc"),
   ),
@@ -131,7 +130,7 @@ export const eventQueries = {
         .where("kind", "=", "reply")
         .where("parentId", "IS", null)
         .whereExists("reply")
-        .whereExists("rootPost", accessibleScalarPost({ ctx, postId, teamId }), { scalar: true });
+        .whereExists("rootPost", accessiblePostById({ ctx, postId, teamId }));
       const operator = direction === "previous" ? "<" : ">";
       const order = direction === "previous" ? "desc" : "asc";
 
@@ -143,7 +142,7 @@ export const eventQueries = {
     ({ args: { postId, teamId }, ctx }) =>
       builder.teamMessageBoardPostSubscriber
         .where("postId", "=", postId)
-        .whereExists("post", accessibleScalarPost({ ctx, postId, teamId }), { scalar: true })
+        .whereExists("post", accessiblePostById({ ctx, postId, teamId }))
         .whereExists("teamMember", accessibleTeamMember(ctx, teamId), { scalar: true })
         .one(),
   ),
@@ -154,9 +153,7 @@ export const eventQueries = {
         .whereExists("comment", (comment) =>
           comment
             .where("postId", "=", postId)
-            .whereExists("post", accessibleScalarPost({ ctx, postId, teamId }), {
-              scalar: true,
-            }),
+            .whereExists("post", accessiblePostById({ ctx, postId, teamId })),
         )
         .whereExists("teamMember", accessibleTeamMember(ctx, teamId), { scalar: true }),
   ),
@@ -194,7 +191,9 @@ export const eventQueries = {
           .related("reply", withThreadReply({ ctx, teamId }))
           .related("sourcePost", (q) => q.related("team"))
           .related("sourceComment", (q) => q.related("author", withActorIdentity))
-          .related("agentConversation", accessibleAgentConversation(ctx))
+          .related("agentConversation", (conversation) =>
+            withConversationState(accessibleAgentConversation(ctx)(conversation)),
+          )
           .related("actorMember", (q) => q.related("user"))
           .related("call", (q) =>
             q.related("createdBy", (mq) => mq.related("user").one()).related("participants"),
@@ -238,8 +237,8 @@ export const eventQueries = {
       paginateOptional(
         builder.teamMessageBoardEvent
           .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
-          .related("post", (q) =>
-            q
+          .related("post", (post) =>
+            withPostCounts(post)
               .related("reactions", postReactions)
               .related("author", withActorIdentity)
               .related("subscribers", myPostSubByTeamId(ctx, teamId))
@@ -269,8 +268,8 @@ export const eventQueries = {
         .where("id", "=", id)
         .where("teamId", "=", teamId)
         .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
-        .related("post", (q) =>
-          q
+        .related("post", (post) =>
+          withPostCounts(post)
             .related("reactions", postReactions)
             .related("author", withActorIdentity)
             .related("subscribers", myPostSubByTeamId(ctx, teamId))
@@ -299,8 +298,8 @@ export const eventQueries = {
         .where("postId", "=", postId)
         .where("teamId", "=", teamId)
         .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
-        .related("post", (q) =>
-          q
+        .related("post", (post) =>
+          withPostCounts(post)
             .related("reactions", postReactions)
             .related("author", withActorIdentity)
             .related("subscribers", myPostSubByTeamId(ctx, teamId))
@@ -324,19 +323,18 @@ export const eventQueries = {
       withVisibleEventKinds(ctx)(
         builder.teamMessageBoardPostEvent
           .where("id", "=", id)
-          .whereExists(
-            "rootPost",
-            (q) =>
-              q
-                .where("id", "=", postId)
-                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-            { scalar: true },
+          .whereExists("rootPost", (q) =>
+            q
+              .where("id", "=", postId)
+              .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
           ),
       )
         .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
-        .related("agentConversation", accessibleAgentConversation(ctx))
+        .related("agentConversation", (conversation) =>
+          withConversationState(accessibleAgentConversation(ctx)(conversation)),
+        )
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
@@ -345,18 +343,17 @@ export const eventQueries = {
     ({ args: { postId, teamId, replyId }, ctx }) =>
       builder.teamMessageBoardPostEvent
         .where("replyId", "=", replyId)
-        .whereExists(
-          "rootPost",
-          (q) =>
-            q
-              .where("id", "=", postId)
-              .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-          { scalar: true },
+        .whereExists("rootPost", (q) =>
+          q
+            .where("id", "=", postId)
+            .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
         )
         .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
-        .related("agentConversation", accessibleAgentConversation(ctx))
+        .related("agentConversation", (conversation) =>
+          withConversationState(accessibleAgentConversation(ctx)(conversation)),
+        )
         .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
@@ -366,19 +363,18 @@ export const eventQueries = {
       withVisibleEventKinds(ctx)(
         builder.teamMessageBoardPostEvent
           .where(({ or, cmp }) => or(cmp("id", "=", rowKey), cmp("replyId", "=", rowKey)))
-          .whereExists(
-            "rootPost",
-            (q) =>
-              q
-                .where("id", "=", postId)
-                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-            { scalar: true },
+          .whereExists("rootPost", (q) =>
+            q
+              .where("id", "=", postId)
+              .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
           ),
       )
         .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
-        .related("agentConversation", accessibleAgentConversation(ctx))
+        .related("agentConversation", (conversation) =>
+          withConversationState(accessibleAgentConversation(ctx)(conversation)),
+        )
         .related("actorMember", (q) => q.related("user"))
         .related("call", (q) =>
           q.related("createdBy", (mq) => mq.related("user").one()).related("participants"),

@@ -63,6 +63,7 @@ const prismaFixture = (options: PrismaFixtureOptions = {}) => {
   const dropped = { remaining: options.droppedPlaceholderWrites ?? 0 };
   const prisma = Layer.succeed(PrismaService, {
     $executeRaw: () => Effect.succeed(1),
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
     $transaction: (effect: Effect.Effect<unknown>) => effect,
     memberAgentConversationAssistantMessage: {
       upsert: (args: Record<string, unknown>) =>
@@ -95,9 +96,6 @@ const prismaFixture = (options: PrismaFixtureOptions = {}) => {
           sortPath: "01AAAAAAAAAAAAAAAAAAAAAAAB",
         }),
       createMany: () => Effect.succeed({ count: 2 }),
-    },
-    memberAgentConversation: {
-      update: () => Effect.succeed({}),
     },
   } as unknown as PrismaService);
   const writer = {

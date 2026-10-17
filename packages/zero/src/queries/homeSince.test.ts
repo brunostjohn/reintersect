@@ -12,6 +12,37 @@ const NEW_PROMPT = createUlid(SINCE + 1000);
 
 const NEW_REPLY = createUlid(SINCE + 2000);
 
+const LEGACY_IDLE = {
+  legacyOngoingStreamId: null,
+  legacyGenerationRequestedAt: null,
+  legacyGenerationRequestedById: null,
+  legacyHasError: false,
+  legacyQueuePausedAt: null,
+  legacyEventCount: 0,
+  legacyMessageCount: 0,
+  legacyTodos: null,
+  legacyTodoListVersion: null,
+  legacyTodoListCompletedAt: null,
+};
+
+const settledTurn = (id: string, hasError: boolean) => ({
+  ...LEGACY_IDLE,
+  state: {
+    id,
+    ongoingStreamId: null,
+    generationRequestedAt: null,
+    generationRequestedById: null,
+    hasError,
+    queuePausedAt: null,
+    eventCount: 0,
+    messageCount: 0,
+    todos: null,
+    todoListVersion: null,
+    todoListCompletedAt: null,
+    updatedAt: SINCE,
+  },
+});
+
 describe("homeSinceEvents", () => {
   it("keeps the newest change per conversation and drops what came before the visit", () => {
     const events = homeSinceEvents({
@@ -38,8 +69,8 @@ describe("homeSinceEvents", () => {
       agentRuns: [
         {
           id: "chat-1",
+          ...settledTurn("chat-1", true),
           title: "Plan",
-          hasError: true,
           conversationType: "claudeCode",
           lastRespondedAt: SINCE + 2500,
         },
@@ -100,8 +131,8 @@ describe("homeSinceEvents", () => {
       agentRuns: [
         {
           id: "chat-1",
+          ...settledTurn("chat-1", false),
           memberId: "owner",
-          hasError: false,
           conversationType: "codex",
           lastRespondedAt: SINCE + 5000,
           events: [
@@ -129,8 +160,8 @@ describe("homeSinceEvents", () => {
       agentRuns: [
         {
           id: "chat-1",
+          ...settledTurn("chat-1", false),
           memberId: "owner",
-          hasError: false,
           conversationType: "reintersect",
           lastRespondedAt: SINCE + 5000,
           events: [{ id: OLD_REPLY }, { id: createUlid(SINCE - 58_000) }],
@@ -139,5 +170,34 @@ describe("homeSinceEvents", () => {
     });
 
     expect(event).toMatchObject({ participantIds: ["owner"], messageCount: 2 });
+  });
+
+  it("reads a run's outcome from its state row ahead of the legacy columns", () => {
+    const events = homeSinceEvents({
+      since: SINCE,
+      statusChanges: [],
+      agentRuns: [
+        {
+          id: "chat-settled",
+          ...settledTurn("chat-settled", false),
+          legacyHasError: true,
+          conversationType: "codex",
+          lastRespondedAt: SINCE + 3000,
+        },
+        {
+          id: "chat-legacy",
+          ...LEGACY_IDLE,
+          legacyHasError: true,
+          state: undefined,
+          conversationType: "codex",
+          lastRespondedAt: SINCE + 2000,
+        },
+      ],
+    });
+
+    expect(events).toMatchObject([
+      { _tag: "agentRun", id: "chat-settled", outcome: "finished" },
+      { _tag: "agentRun", id: "chat-legacy", outcome: "failed" },
+    ]);
   });
 });

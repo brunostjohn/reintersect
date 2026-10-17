@@ -7,10 +7,11 @@ import { Platform } from "react-native";
 import { DASHBOARD_URL } from "@/lib/constants";
 import { APIClient } from "@/lib/effect/api";
 import { ReintersectClientRuntime } from "@/lib/effect/client";
+import { haptics } from "@/lib/haptics";
 import { showToast } from "@/lib/toast";
 import { MediaActionError, shareMessage, shareRemoteFile } from "./shareRemoteFile";
 
-const createShareLink = (id: string) =>
+export const createShareLink = (id: string) =>
   Effect.flatMap(APIClient, (client) => client.Files.createDownloadLink({ path: { id } })).pipe(
     Effect.map(
       ({ shareId, fileName }) =>
@@ -48,7 +49,7 @@ export const useFileActions = ({ id, url, fileName }: FileActionsOptions) => {
           }),
         ),
       ),
-    onSuccess: () => showToast({ kind: "success", title: m.common_status_link_copied() }),
+    onSuccess: haptics.success,
     onError: () => showToast({ kind: "error", title: m.common_feedback_couldnt_copy_link() }),
   });
 

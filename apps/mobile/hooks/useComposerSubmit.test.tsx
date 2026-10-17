@@ -216,6 +216,26 @@ describe("useComposerSubmit", () => {
     expect(mockToast).toHaveBeenCalledTimes(1);
   });
 
+  it("publishes the resolved content and saves the raw content back to the draft", async () => {
+    const reject = rejectOnServer();
+    const resolved = { content: [{ type: "paragraph" }], type: "doc" };
+    const { result: hook } = renderHook(() =>
+      useComposerSubmit(options({ resolveContent: () => resolved })),
+    );
+
+    await act(async () => {
+      await hook.current.submit();
+    });
+    reject();
+    await flushPromises();
+
+    const [create] = mockMutate.mock.calls.map(([request]: [MutationRequest]) => request);
+    expect(create?.args.content).toBe(resolved);
+    expect(promoteCalls().map((request) => request.args.content)).toEqual([
+      await options().getBodyDoc(),
+    ]);
+  });
+
   it("saves the draft without a circle when the circle rejects it", async () => {
     mockMutate.mockImplementation((request: MutationRequest) => {
       if (request.name === "post.create") {

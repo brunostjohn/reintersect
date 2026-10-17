@@ -1,6 +1,7 @@
 // i18n-ignore-file: story fixture data, not product copy
 import { Array, Duration, Order, Schema } from "effect";
 import { COMPLETE, ERRORED, type StoryZeroView, UNKNOWN } from "$lib/components/agents/storyZero";
+import { presenceFixture } from "$lib/story/turnStateFixtures";
 
 export const STORY_NOW = Date.now();
 export const STORY_SESSION = {
@@ -56,12 +57,12 @@ export const storyPerson = (person: StoryPerson) => {
     slug: null,
     timeZone: person.timeZone ?? null,
     deactivated: false,
-    presenceOverride: null,
-    presenceOverrideUntil: null,
-    customStatusEmoji: person.status?.emoji ?? null,
-    customStatusText: person.status?.text ?? null,
-    customStatusUntil: person.status === undefined ? null : STORY_NOW + DAY,
-    inCallSince: null,
+    ...presenceFixture({
+      id,
+      customStatusEmoji: person.status?.emoji ?? null,
+      customStatusText: person.status?.text ?? null,
+      customStatusUntil: person.status === undefined ? null : STORY_NOW + DAY,
+    }),
     sortName: `${person.firstName} ${person.lastName}`.toLowerCase(),
     createdAt: STORY_NOW - (person.joinedDaysAgo ?? 120) * DAY,
     updatedAt: STORY_NOW - DAY,

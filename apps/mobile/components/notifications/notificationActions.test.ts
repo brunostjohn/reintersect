@@ -14,10 +14,12 @@ import {
 
 const mockPush = jest.fn();
 const mockMutate = jest.fn((mutation: unknown) => mutation);
+const mockRouter = { push: mockPush };
+const mockZero = { mutate: mockMutate };
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 jest.mock("@reintersect/database/zero/react", () => ({
-  useZero: () => ({ mutate: mockMutate }),
+  useZero: () => mockZero,
 }));
 jest.mock("@reintersect/zero", () => ({
   mutators: {
@@ -110,6 +112,15 @@ describe("notificationSwipeActions", () => {
 });
 
 describe("useNotificationActions", () => {
+  it("keeps one actions object across renders so inbox rows can skip re-rendering", () => {
+    const { result, rerender } = renderHook(() => useNotificationActions());
+    const first = result.current;
+
+    rerender({});
+
+    expect(result.current).toBe(first);
+  });
+
   it("marks an unread notification read, opens it and records the open", () => {
     const { result } = renderHook(() => useNotificationActions());
 

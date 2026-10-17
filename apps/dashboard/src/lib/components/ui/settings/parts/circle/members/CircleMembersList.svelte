@@ -1,10 +1,7 @@
 <script lang="ts">
   import type { TeamRole } from "@reintersect/database/zero";
   import type { CircleMemberPageRow } from "@reintersect/zero";
-  import type {
-    MemberRowUser,
-    MemberStatusColumns,
-  } from "$lib/components/ui/settings/parts/members/types";
+  import type { MemberRowUser } from "$lib/components/ui/settings/parts/members/types";
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import type { CircleMembersState } from "./circleMembersState.svelte";
   import type { JoinedAtStartRow } from "./types";
@@ -24,12 +21,13 @@
   import { matchesRoleFilter } from "$lib/components/ui/settings/parts/members/roles";
   import { useZeroQuery } from "$lib/components/zero";
   import CircleMemberRow from "./CircleMemberRow.svelte";
+  import { useCircleMemberStatuses } from "./circleMemberStatuses.svelte";
 
   interface Props {
     list: CircleMembersState;
   }
 
-  interface RowTargetMember extends MemberStatusColumns {
+  interface RowTargetMember {
     readonly subtitle?: string | null;
     readonly user?: MemberRowUser;
   }
@@ -43,6 +41,7 @@
   const { list }: Props = $props();
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const statuses = useCircleMemberStatuses();
 
   let controller = $state.raw<ZeroVirtualListController<CircleMemberPageRow, JoinedAtStartRow>>();
   let drawerTargetId = $state<string>();
@@ -121,67 +120,82 @@
   };
 </script>
 
-<SettingsVirtualCard
-  bind:controller
-  label={m.common_labels_members()}
-  historyKey={list.historyKey}
-  listContextParams={list.listContextParams}
-  getPageQuery={list.getPageQuery}
-  getSingleQuery={list.getSingleQuery}
-  toStartRow={list.toStartRow}
-  getRowKey={list.getRowKey}
-  pageSize={CIRCLE_MEMBERS_PAGE_SIZE}
-  itemSize={MEMBER_ROW_SIZE}
-  lead={self ? selfRow : undefined}
->
-  {#snippet row(teamMember, divided)}
-    <CircleMemberRow
-      memberId={teamMember.memberId}
-      role={teamMember.role}
-      member={teamMember.member}
-      isMe={teamMember.memberId === list.memberId}
-      {divided}
-      slug={list.slug}
-      myRole={list.myRole}
-      visibility={list.visibility}
-      onopen={() => {
-        drawerTargetId = teamMember.memberId;
-        drawerOpen = true;
-      }}
-      onremove={() => {
-        removalTarget = teamMember;
-        removalOpen = true;
-      }}
-      onrolechange={(role) => syncRole(teamMember.memberId, role)}
-    />
-  {/snippet}
+<div class="relative" data-circle-members-statuses={statuses.ready ? "ready" : "pending"}>
+  <div class={[!statuses.ready && "invisible"]} inert={!statuses.ready}>
+    <SettingsVirtualCard
+      bind:controller
+      label={m.common_labels_members()}
+      historyKey={list.historyKey}
+      listContextParams={list.listContextParams}
+      getPageQuery={list.getPageQuery}
+      getSingleQuery={list.getSingleQuery}
+      toStartRow={list.toStartRow}
+      getRowKey={list.getRowKey}
+      pageSize={CIRCLE_MEMBERS_PAGE_SIZE}
+      itemSize={MEMBER_ROW_SIZE}
+      lead={self ? selfRow : undefined}
+    >
+      {#snippet row(teamMember, divided)}
+        <CircleMemberRow
+          memberId={teamMember.memberId}
+          role={teamMember.role}
+          member={teamMember.member}
+          status={statuses.statusOf(teamMember.memberId)}
+          isMe={teamMember.memberId === list.memberId}
+          {divided}
+          slug={list.slug}
+          myRole={list.myRole}
+          visibility={list.visibility}
+          onopen={() => {
+            drawerTargetId = teamMember.memberId;
+            drawerOpen = true;
+          }}
+          onremove={() => {
+            removalTarget = teamMember;
+            removalOpen = true;
+          }}
+          onrolechange={(role) => syncRole(teamMember.memberId, role)}
+        />
+      {/snippet}
 
-  {#snippet skeletonRows(framed)}
-    <MemberListSkeleton
-      label={m.circles_members_loading()}
-      {framed}
-      rows={skeletonRowCount(framed)}
-    />
-  {/snippet}
+      {#snippet skeletonRows(framed)}
+        <MemberListSkeleton
+          label={m.circles_members_loading()}
+          {framed}
+          rows={skeletonRowCount(framed)}
+        />
+      {/snippet}
 
-  {#snippet errorState(framed)}
-    <SettingsListError
-      message={m.circles_members_load_failed()}
-      {framed}
-      divided={!framed}
-      onretry={list.retry}
-    />
-  {/snippet}
+      {#snippet errorState(framed)}
+        <SettingsListError
+          message={m.circles_members_load_failed()}
+          {framed}
+          divided={!framed}
+          onretry={list.retry}
+        />
+      {/snippet}
 
-  {#snippet emptyState()}
-    <ListMessage
-      title={emptyCopy.title}
-      action={emptyCopy.action}
-      onaction={emptyCopy.onaction}
-      class="py-12"
-    />
-  {/snippet}
-</SettingsVirtualCard>
+      {#snippet emptyState()}
+        <ListMessage
+          title={emptyCopy.title}
+          action={emptyCopy.action}
+          onaction={emptyCopy.onaction}
+          class="py-12"
+        />
+      {/snippet}
+    </SettingsVirtualCard>
+  </div>
+
+  {#if !statuses.ready}
+    <div class="absolute inset-x-0 top-0">
+      <MemberListSkeleton
+        label={m.circles_members_loading()}
+        framed
+        rows={skeletonRowCount(true)}
+      />
+    </div>
+  {/if}
+</div>
 
 {#snippet selfRow()}
   {#if self}
@@ -189,6 +203,7 @@
       memberId={self.memberId}
       role={self.role}
       member={self.member}
+      status={statuses.statusOf(self.memberId)}
       isMe
       divided={false}
       slug={list.slug}

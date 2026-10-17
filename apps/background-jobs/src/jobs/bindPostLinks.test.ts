@@ -131,6 +131,7 @@ const seedOtherWorkspacePost = Effect.fn("test.seedOtherWorkspacePost")(function
       name: "Sandbox",
       slug: "sandbox",
       emoji: "🧪",
+      head: { create: { createdAt: new Date() } },
     },
   });
   yield* db.teamMessageBoardPost.create({

@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import { m } from "@reintersect/copy/messages";
+  import { postCounts } from "@reintersect/zero/helpers";
   import { fly } from "svelte/transition";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
@@ -10,6 +11,8 @@
   }
 
   const { post }: Props = $props();
+
+  const replies = $derived(postCounts(post).commentCount);
 </script>
 
 <div
@@ -27,17 +30,17 @@
   </div>
   <div class="relative">
     <p class="text-sm text-transparent">
-      {post.commentCount}
+      {replies}
       <span class="text-muted-foreground"
-        >{m.circles_high_commenters_replies({ count: post.commentCount })}</span
+        >{m.circles_high_commenters_replies({ count: replies })}</span
       >
     </p>
-    {#key post.commentCount}
+    {#key replies}
       <p
         class="absolute inset-0 text-nowrap text-sm text-muted-foreground"
         transition:fly={{ y: 10, duration: 100 }}
       >
-        {post.commentCount}
+        {replies}
       </p>
     {/key}
   </div>

@@ -219,9 +219,14 @@ describe("openInitiatedConversation", () => {
         title: "From your agent: a commitment is due today",
         modelProvider: "OpenAICodex",
         modelId: "gpt-5.6-luna",
-        eventCount: 1,
-        messageCount: 0,
-        generationRequestedById: MEMBER_ID,
+        state: {
+          create: {
+            generationRequestedAt: expect.any(Date),
+            generationRequestedById: MEMBER_ID,
+            eventCount: 1,
+            messageCount: 0,
+          },
+        },
       });
       expect(conversation?.systemEvents).toMatchObject({
         create: {

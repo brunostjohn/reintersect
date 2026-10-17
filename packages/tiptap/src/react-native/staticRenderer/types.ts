@@ -46,6 +46,12 @@ export interface FileNodeAttrs {
 
 export type CallQuoteSource = QuoteCallSource | QuoteCallMessageSource | QuoteCallSummarySource;
 
+export type TiptapContentSurface = "page" | "thread";
+
+export type PressGuard = <Args extends ReadonlyArray<unknown>>(
+  onPress: (...args: Args) => void,
+) => (...args: Args) => void;
+
 export interface TiptapContentOptions {
   assetBaseUrl?: string;
   assetHeaders?: Record<string, string>;
@@ -58,8 +64,10 @@ export interface TiptapContentOptions {
   onPressQuoteSource?: (source: QuoteSource) => void;
   onPressProvenance?: (sources: readonly ProvenanceSource[]) => void;
   onPressTextReaction?: (key: string) => void;
+  guardPress?: PressGuard;
   resolveCustomEmoji?: (id: string) => string | undefined;
   highlightMemberId?: string;
+  surface?: TiptapContentSurface;
   renderPoll?: (attrs: PollAttrs) => ReactNode;
   renderAgentBlock?: (attrs: AgentBlockAttrs) => ReactNode;
   renderIntegrationBlock?: (attrs: IntegrationBlockAttrs) => ReactNode;

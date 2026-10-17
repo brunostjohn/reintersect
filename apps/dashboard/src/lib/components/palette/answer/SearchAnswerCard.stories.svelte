@@ -4,6 +4,7 @@
   import { Command } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, waitFor, within } from "storybook/test";
+  import { postCountsFixture } from "$lib/story/turnStateFixtures";
   import {
     LONG_DECISION_ANSWER,
     LONG_DECISION_POST,
@@ -121,7 +122,7 @@
       content: [{ type: "paragraph", content: [{ type: "text", text: "Billing handover" }] }],
     },
     content: { type: "doc", content: [] },
-    commentCount: 4,
+    ...postCountsFixture({ id: "post-1", commentCount: 4 }),
     createdAt: Date.UTC(2026, 2, 14),
     teamId: "team-1",
     team: { id: "team-1", slug: "platform", name: "Platform", emoji: "💳" },

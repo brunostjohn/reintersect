@@ -154,10 +154,14 @@ const createInitiatedConversation = Effect.fn("memory.initiations.createConversa
           modelProvider: model.modelProvider,
           modelId: model.modelId,
           reasoningEffort: model.reasoningEffort,
-          generationRequestedAt: now,
-          generationRequestedById: initiation.memberId,
-          eventCount: 1,
-          messageCount: 0,
+          state: {
+            create: {
+              generationRequestedAt: now,
+              generationRequestedById: initiation.memberId,
+              eventCount: 1,
+              messageCount: 0,
+            },
+          },
           lastMessageAt: now,
           participants: { create: { memberId: initiation.memberId, lastParticipatedAt: now } },
           systemEvents: {

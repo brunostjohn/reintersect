@@ -88,10 +88,7 @@ export const appLogEvent = (row: AppLogSourceRow, teamSlug: string): AppLogEvent
         expandable: isExpandable(content, text),
         thread: {
           id: post.id,
-          title: conversationTitle(
-            post.card?.titleText ?? Option.getOrNull(conversationRowTitle(post)),
-          ),
-          eventCount: post.appEventCount,
+          title: conversationTitle(Option.getOrNull(conversationRowTitle(post))),
           moved: post.promotedAt != null,
           anchorEntryId: post.streamEntry?.id ?? null,
         },

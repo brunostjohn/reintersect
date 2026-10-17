@@ -9,8 +9,7 @@ const HYDRATION_TIMEOUT = 20_000;
 const HOME = by.id("homeBrowseScreen");
 const COMPOSER_URL = "com.reintersect.mobile:///composer";
 const BACK_BUTTONS = [by.id("BackButton"), by.label("Back")];
-const TAB_BAR = by.type("UITabBar");
-const BAR_TYPES = ["UINavigationBar", "UIToolbar", "UITabBar"];
+const BAR_TYPES = ["UINavigationBar", "UIToolbar"];
 const MENU_CONTAINER = by.type("_UIContextMenuContainerView");
 const ROOT_VIEW = by.type("RCTSurfaceHostingProxyRootView");
 const PRESENTATION_VIEW = by.type("UIDropShadowView");
@@ -123,7 +122,7 @@ const goBack = async (screen) => {
   await element(screen).atIndex(0).swipe("right", "fast", 0.7, 0.02, 0.5);
 };
 
-const openTab = async (label) => tapNative(by.label(label).withAncestor(TAB_BAR));
+const openTab = async (tab) => tapNative(by.id(`tab-${tab}`));
 
 const waitForHome = async (timeout = HOME_TIMEOUT) => {
   await waitFor(element(HOME)).toExist().withTimeout(timeout);

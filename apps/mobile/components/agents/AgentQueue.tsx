@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { MutatorResult, QueryResultType } from "@reintersect/database/zero";
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import type { queries } from "@reintersect/zero";
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
@@ -11,12 +11,12 @@ import { Text } from "@reintersect/ui-react-native";
 import { mutators } from "@reintersect/zero";
 import { Option, Schema } from "effect";
 import { CirclePause, Ellipsis, ListPlus } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { AgentStrip } from "@/components/agents/AgentStrip";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
+import { Presence } from "@/components/native/Presence";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
 
 type QueuedMessage = QueryResultType<typeof queries.ai.queuedMessages>[number];
@@ -52,25 +52,18 @@ export const AgentQueue = ({
   reasoningEffort,
 }: AgentQueueProps) => {
   const zero = useZero();
-  const [pendingId, setPendingId] = useState<string | null>(null);
 
-  const mutate = async (id: string, operation: ReturnType<typeof zero.mutate>, failure: string) => {
-    setPendingId(id);
-    try {
-      await awaitAgentMutation(operation);
-    } catch {
+  const mutate = (operation: MutatorResult, failure: string) =>
+    observeMutation(() => operation).confirmed.then((confirmed) => {
+      if (confirmed) return;
       showToast({ title: failure, detail: m.common_feedback_please_try_again(), kind: "error" });
-    } finally {
-      setPendingId(null);
-    }
-  };
+    });
 
   const sendNow = (item: QueuedMessage) => {
     if (!(modelId && modelProvider && providerReady)) return;
     const now = Date.now();
     if (item.kind === "Compact") {
       void mutate(
-        item.id,
         zero.mutate(
           mutators.ai.compactConversation({
             conversationId,
@@ -88,7 +81,6 @@ export const AgentQueue = ({
       return;
     }
     void mutate(
-      item.id,
       zero.mutate(
         mutators.ai.sendQueuedMessageNow({
           conversationId,
@@ -113,7 +105,6 @@ export const AgentQueue = ({
     const before = direction === -1 ? items[index - 2] : items[index + 1];
     const after = direction === -1 ? items[index - 1] : items[index + 2];
     void mutate(
-      item.id,
       zero.mutate(
         mutators.ai.reorderQueuedMessage({
           conversationId,
@@ -165,7 +156,6 @@ export const AgentQueue = ({
         destructive: true,
         onPress: () =>
           void mutate(
-            item.id,
             zero.mutate(mutators.ai.removeQueuedMessage({ conversationId, id: item.id })),
             m.agents_queue_remove_failed(),
           ),
@@ -173,71 +163,72 @@ export const AgentQueue = ({
     ];
   };
 
-  const [next] = items;
-  if (!next) return null;
   return (
-    <AgentStrip
-      testID="agentQueueStrip"
-      icon={ListPlus}
-      title={`${m.agents_queue_section_queued()} · ${items.length}`}
-      preview={queuedText(next)}
-    >
-      {paused ? (
-        <View className="flex-row items-center gap-2">
-          <Icon icon={CirclePause} size={14} tone="secondary" />
-          <Text className="flex-1 text-footnote text-muted-foreground">
-            {m.agents_queue_paused()}
-          </Text>
-          {canWrite ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={pendingId !== null || !providerReady}
-              onPress={() =>
-                void mutate(
-                  "resume",
-                  zero.mutate(mutators.ai.resumeQueue({ conversationId })),
-                  m.agents_queue_resume_failed(),
-                )
-              }
-              className="min-h-9 justify-center active:opacity-50"
-            >
-              <Text className="font-medium text-footnote text-foreground">
-                {m.agents_queue_resume()}
+    <Presence value={items.length > 0 ? items : null} variant="glass">
+      {(queued) => (
+        <AgentStrip
+          testID="agentQueueStrip"
+          icon={ListPlus}
+          title={`${m.agents_queue_section_queued()} · ${queued.length}`}
+          preview={queued[0] ? queuedText(queued[0]) : undefined}
+        >
+          {paused ? (
+            <View className="flex-row items-center gap-2">
+              <Icon icon={CirclePause} size={14} tone="secondary" />
+              <Text className="flex-1 text-footnote text-muted-foreground">
+                {m.agents_queue_paused()}
               </Text>
-            </Pressable>
+              {canWrite ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!providerReady}
+                  onPress={() =>
+                    void mutate(
+                      zero.mutate(mutators.ai.resumeQueue({ conversationId })),
+                      m.agents_queue_resume_failed(),
+                    )
+                  }
+                  className="min-h-9 justify-center active:opacity-50"
+                >
+                  <Text className="font-medium text-footnote text-foreground">
+                    {m.agents_queue_resume()}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
-        </View>
-      ) : null}
-      {items.map((item, index) => (
-        <View key={item.id} className="min-h-9 flex-row items-center gap-2">
-          <View className="min-w-0 flex-1">
-            <Text numberOfLines={2} className="text-subhead">
-              {queuedText(item)}
-            </Text>
-            {item.attachmentIds.length > 0 ? (
-              <Text className="text-caption1 text-muted-foreground">
-                {m.agents_queue_queued_files({ count: item.attachmentIds.length })}
-              </Text>
-            ) : null}
-            {item.status === "Claimed" ? (
-              <Text className="text-caption1 text-muted-foreground">
-                {m.agents_queue_sending()}
-              </Text>
-            ) : null}
-          </View>
-          {canWrite && item.status === "Pending" && pendingId === null ? (
-            <NativeDropdown items={menuFor(item, index)} label={queuedText(item)}>
-              <View
-                accessibilityRole="button"
-                accessibilityLabel={m.agents_queue_queued_message()}
-                className="size-9 items-center justify-center"
-              >
-                <Icon icon={Ellipsis} size={18} tone="secondary" />
+          {queued.map((item, index) => (
+            <View key={item.id} className="min-h-9 flex-row items-center gap-2">
+              <View className="min-w-0 flex-1">
+                <Text numberOfLines={2} className="text-subhead">
+                  {queuedText(item)}
+                </Text>
+                {item.attachmentIds.length > 0 ? (
+                  <Text className="text-caption1 text-muted-foreground">
+                    {m.agents_queue_queued_files({ count: item.attachmentIds.length })}
+                  </Text>
+                ) : null}
+                {item.status === "Claimed" ? (
+                  <Text className="text-caption1 text-muted-foreground">
+                    {m.agents_queue_sending()}
+                  </Text>
+                ) : null}
               </View>
-            </NativeDropdown>
-          ) : null}
-        </View>
-      ))}
-    </AgentStrip>
+              {canWrite && item.status === "Pending" ? (
+                <NativeDropdown items={menuFor(item, index)} label={queuedText(item)}>
+                  <View
+                    accessibilityRole="button"
+                    accessibilityLabel={m.agents_queue_queued_message()}
+                    className="size-9 items-center justify-center"
+                  >
+                    <Icon icon={Ellipsis} size={18} tone="secondary" />
+                  </View>
+                </NativeDropdown>
+              ) : null}
+            </View>
+          ))}
+        </AgentStrip>
+      )}
+    </Presence>
   );
 };

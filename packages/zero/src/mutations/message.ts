@@ -207,7 +207,15 @@ export const messageCoreClientMutators = {
         )
         .pipe(Effect.map(Option.fromNullable));
 
-      yield* Effect.transposeMapOption(conversation, ({ id }) =>
+      const unread = Option.filter(
+        conversation,
+        (row) =>
+          row.unreadCount !== 0 ||
+          row.markedUnreadAt != null ||
+          Option.exists(newestMessage, ({ id }) => id !== row.lastReadMessageId),
+      );
+
+      yield* Effect.transposeMapOption(unread, ({ id }) =>
         tx.mutate.memberChatConversation.update({
           id,
           unreadCount: 0,

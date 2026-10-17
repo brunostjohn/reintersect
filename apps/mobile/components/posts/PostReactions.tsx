@@ -84,7 +84,11 @@ export const PostReactions = ({
       }
       onAdd={
         withAddButton
-          ? () => pickEmoji((emoji) => mutations.add({ emoji, source: "reaction_picker" }))
+          ? () =>
+              pickEmoji((emoji) => mutations.add({ emoji, source: "reaction_picker" }), {
+                customEmoji: "reaction",
+                teamId,
+              })
           : undefined
       }
       className={className}

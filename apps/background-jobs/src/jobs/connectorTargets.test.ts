@@ -46,6 +46,7 @@ const createExternalCircle = Effect.flatMap(PrismaService, (db) =>
       slug: EXTERNAL_TEAM_ID,
       orgId: REINTERSECT_ORG_ID,
       external: true,
+      head: { create: { createdAt: new Date() } },
     },
   }),
 );

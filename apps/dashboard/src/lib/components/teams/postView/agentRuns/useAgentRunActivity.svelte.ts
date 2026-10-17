@@ -1,5 +1,6 @@
 import type { AgentRunActivityInput } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { Option } from "effect";
 import { untrack } from "svelte";
 import {
@@ -38,11 +39,12 @@ export const useAgentRunActivity = (
   { live = () => true }: UseAgentRunActivityOptions = {},
 ) => {
   const run = $derived(getRun());
+  const turn = $derived(conversationTurnState(run));
   const summary = $derived(getLastTranscriptSummary(run));
   const zeroMessage = $derived(getLastAssistantMessage(run));
   const watch = useRunStreamWatch({
     conversationId: () => getRun().id,
-    ongoingStreamId: () => (live() ? getRun().ongoingStreamId : null),
+    ongoingStreamId: () => (live() ? turn.ongoingStreamId : null),
     seed: () => zeroMessage,
   });
   const message = $derived(watch.message ?? zeroMessage);
@@ -55,7 +57,7 @@ export const useAgentRunActivity = (
   let latchedMs = $state(0);
 
   const phase = $derived(
-    getRunPhase({ run, summary, nowMs, waitsOnMember: Option.isSome(waiting.wait) }),
+    getRunPhase({ run: turn, summary, nowMs, waitsOnMember: Option.isSome(waiting.wait) }),
   );
   const turnActive = $derived(phase === "queued" || phase === "running");
   const outcome = $derived(turnActive ? undefined : (summary?.outcome ?? undefined));

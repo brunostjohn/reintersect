@@ -13,6 +13,7 @@ import {
   withConversationFilters,
   withPaneEvent,
   withPaneEventKinds,
+  withStreamCard,
   withStreamEntry,
 } from "#helpers/circleChat";
 import {
@@ -23,12 +24,15 @@ import {
   withCircleFileRow,
 } from "#helpers/circleFiles";
 import {
+  hasAccess,
   hasAccessToTeam,
   PaginationDir,
   paginate,
   WithPagination,
   withActorIdentity,
   withConnectionPeers,
+  withReadState,
+  withTeamHead,
 } from "#helpers/index";
 import { SearchTermSchema } from "#helpers/search";
 
@@ -39,6 +43,7 @@ export const CIRCLE_FILES_PAGE_SIZE = 60;
 export const CIRCLE_BOARD_LIMIT = 300;
 export const CIRCLE_CATCH_UP_LIMIT = 100;
 export const CONVERSATION_FILTER_STATUSES_MAX = 50;
+export const RECENT_CARDS_LIMIT = 50;
 
 const CONVERSATIONS_ORDER = ["lastMessageAt", "id"] as const;
 
@@ -68,16 +73,16 @@ const teamCards = ({ ctx, teamId }: CircleChatScope) =>
     .where("teamId", "=", teamId)
     .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true });
 
+const streamCards = (scope: CircleChatScope) => withStreamCard(teamCards(scope));
+
 const circleCards = (scope: CircleChatScope) =>
   teamCards(scope).whereExists("post", (post) => post.where("mergedIntoPostId", "IS", null));
 
 const circleCard = ({ postId, ...scope }: ConversationScope) =>
   teamCards(scope)
     .where("id", "=", postId)
-    .whereExists(
-      "post",
-      (post) => post.where("id", "=", postId).where("mergedIntoPostId", "IS", null),
-      { scalar: true },
+    .whereExists("post", (post) =>
+      post.where("id", "=", postId).where("mergedIntoPostId", "IS", null),
     );
 
 const circleFiles = ({ ctx, teamId }: CircleChatScope) =>
@@ -90,13 +95,10 @@ const conversationPaneEvents = ({ ctx, teamId, postId }: ConversationScope) =>
   withPaneEventKinds(ctx)(
     builder.teamMessageBoardPostEvent
       .where("rootPostId", "=", postId)
-      .whereExists(
-        "rootPost",
-        (post) =>
-          post
-            .where("id", "=", postId)
-            .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-        { scalar: true },
+      .whereExists("rootPost", (post) =>
+        post
+          .where("id", "=", postId)
+          .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
       ),
   );
 
@@ -122,6 +124,25 @@ export const circleChatQueries = {
           or(cmp("id", "=", key), cmp("messageId", "=", key)),
         ),
       ).one(),
+  ),
+  relatedCard: defineQuery(Schema.Struct({ postId: Schema.String }), ({ args: { postId }, ctx }) =>
+    builder.conversationCard
+      .where("id", "=", postId)
+      .whereExists("team", hasAccess(ctx))
+      .related("team")
+      .related("circleStatus")
+      .one(),
+  ),
+  streamCard: defineQuery(
+    Schema.Struct({ ...TEAM_ARGS, postId: Schema.String }),
+    ({ args: { teamId, postId }, ctx }) =>
+      streamCards({ ctx, teamId }).where("id", "=", postId).one(),
+  ),
+  recentCards: defineQuery(Schema.Struct(TEAM_ARGS), ({ args: { teamId }, ctx }) =>
+    streamCards({ ctx, teamId })
+      .orderBy("lastMessageAt", "desc")
+      .orderBy("id", "desc")
+      .limit(RECENT_CARDS_LIMIT),
   ),
   paneEvents: defineQuery(
     Schema.Struct({
@@ -262,11 +283,13 @@ export const circleChatQueries = {
         .limit(CIRCLE_CATCH_UP_LIMIT),
   ),
   membership: defineQuery(Schema.Struct(TEAM_ARGS), ({ args: { teamId }, ctx }) =>
-    builder.teamMember
-      .where("teamId", "=", teamId)
-      .where("memberId", "=", ctx.memberId)
-      .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
-      .related("team", withConnectionPeers)
+    withReadState(
+      builder.teamMember
+        .where("teamId", "=", teamId)
+        .where("memberId", "=", ctx.memberId)
+        .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+    )
+      .related("team", (team) => withTeamHead(withConnectionPeers(team)))
       .one(),
   ),
 };
@@ -275,6 +298,13 @@ export type CircleChatStreamRow = QueryResultType<typeof circleChatQueries.strea
 export type CircleChatStreamEntryRow = NonNullable<
   QueryResultType<typeof circleChatQueries.streamEntry>
 >;
+export type CircleChatRelatedCardRow = NonNullable<
+  QueryResultType<typeof circleChatQueries.relatedCard>
+>;
+export type CircleChatStreamCardRow = NonNullable<
+  QueryResultType<typeof circleChatQueries.streamCard>
+>;
+export type CircleChatRecentCardRow = QueryResultType<typeof circleChatQueries.recentCards>[number];
 export type CircleChatPaneEventRow = QueryResultType<typeof circleChatQueries.paneEvents>[number];
 export type CircleChatPaneEventByKeyRow = NonNullable<
   QueryResultType<typeof circleChatQueries.paneEvent>

@@ -35,22 +35,16 @@ class CopyConversation {
       }
 
       const destination = resolve(`/agents/${newConversationId}`);
-      const openedMessage =
-        throughAssistantMessageId === undefined
-          ? m.agents_copy_conversation_opened()
-          : m.agents_fork_opened();
       const createdMessage =
         throughAssistantMessageId === undefined
           ? m.agents_copy_conversation_opened()
           : m.agents_fork_created();
       const open = async () => {
         await goto(destination);
-        const arrived = page.url.pathname === destination;
+        if (page.url.pathname === destination) return;
 
-        toast.success(arrived ? openedMessage : createdMessage, {
-          action: arrived
-            ? undefined
-            : { label: m.common_actions_open(), onClick: () => void open() },
+        toast.success(createdMessage, {
+          action: { label: m.common_actions_open(), onClick: () => void open() },
         });
       };
 

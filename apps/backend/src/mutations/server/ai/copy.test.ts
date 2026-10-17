@@ -171,10 +171,14 @@ const seedSourceConversation = Effect.fn("test.seedSourceConversation")(function
       modelProvider: "OpenAICodex",
       modelId: "gpt-5.5",
       hasMultipleParticipants: true,
-      eventCount: eventCount ?? 3,
-      messageCount: 2,
       lastRespondedById: FABIA_MEMBER_ID,
-      ongoingStreamId: ongoingStreamId ?? null,
+      state: {
+        create: {
+          eventCount: eventCount ?? 3,
+          messageCount: 2,
+          ongoingStreamId: ongoingStreamId ?? null,
+        },
+      },
     },
   });
 
@@ -344,6 +348,7 @@ const readCopy = Effect.fn("test.readCopy")(function* (newConversationId: string
         sharedWithMembers: true,
         summaries: true,
         artifacts: true,
+        state: true,
       },
     })
     .pipe(Effect.andThen(Option.fromNullable));
@@ -372,8 +377,7 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(copy.title).toBe("Copy of Quarterly digest");
         expect(copy.copiedFromId).toBe(source.conversationId);
         expect(copy.hasMultipleParticipants).toBe(true);
-        expect(copy.eventCount).toBe(3);
-        expect(copy.messageCount).toBe(2);
+        expect(copy.state).toMatchObject({ eventCount: 3, messageCount: 2 });
 
         expect(copy.events).toHaveLength(3);
         expect(copy.events.map((event) => event.sortPath)).toStrictEqual(
@@ -500,8 +504,7 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(copy.events.map(({ sortPath }) => sortPath)).toStrictEqual(
           source.sortPaths.slice(0, 2),
         );
-        expect(copy.eventCount).toBe(2);
-        expect(copy.messageCount).toBe(2);
+        expect(copy.state).toMatchObject({ eventCount: 2, messageCount: 2 });
         expect(copy.lastRespondedAt).toStrictEqual(sourceAssistant.completedAt);
         expect(copy.lastMessageAt).toStrictEqual(sourceAssistant.completedAt);
         expect(copy.lastRespondedById).toBe(FABIA_MEMBER_ID);
@@ -685,9 +688,8 @@ describe("[zero.server] ai.copyConversation", () => {
 
         const copy = yield* readCopy(args.newConversationId);
 
-        expect(copy.eventCount).toBe(3);
+        expect(copy.state).toMatchObject({ eventCount: 3, ongoingStreamId: null });
         expect(copy.events).toHaveLength(3);
-        expect(copy.ongoingStreamId).toBeNull();
 
         const copiedEvent = yield* Option.fromNullable(copy.events[1]);
         const copiedAssistant = yield* Option.fromNullable(copiedEvent.assistantMessage);

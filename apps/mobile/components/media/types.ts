@@ -6,3 +6,12 @@ export interface FileActions {
   copyLink: () => void;
   openInBrowser: () => void;
 }
+
+export interface GalleryImage {
+  readonly key: string;
+  readonly uri: string;
+  readonly headers?: Record<string, string>;
+  readonly blurhash?: string | null;
+  readonly alt?: string | null;
+  readonly fileId?: string;
+}

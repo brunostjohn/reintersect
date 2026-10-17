@@ -86,6 +86,4 @@ export interface ConversionCopy {
   readonly switchBody: (inputs: ConversionChannelInputs) => string;
   readonly stayBody: (inputs: ConversionChannelInputs) => string;
   readonly defaultNote: (inputs: { readonly deadline: string }) => string;
-  readonly switched: (inputs: ConversionChannelInputs) => string;
-  readonly stayed: () => string;
 }

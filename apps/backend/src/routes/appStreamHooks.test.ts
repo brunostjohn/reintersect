@@ -10,6 +10,11 @@ import {
   NotificationsTest,
 } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  appStreamActivitySelect,
+  appStreamActivity as storedStreamActivity,
+  updateTeamHead,
+} from "@reintersect/database/turnState";
 import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { appStreamHookPath, appStreamToken } from "@reintersect/effect/utils";
@@ -126,6 +131,30 @@ const makeHookClient = Effect.gen(function* () {
 
 const json = (response: Response) => Effect.promise(() => response.json());
 
+const streamClock = Effect.fn("test.streamClock")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  const stream = yield* db.appStream.findUniqueOrThrow({
+    where: { id },
+    select: { ...appStreamActivitySelect, lastFailureAt: true, lastFailureReason: true },
+  });
+
+  return { ...stream, ...storedStreamActivity(stream) };
+});
+
+const seedStreamClock = Effect.fn("test.seedStreamClock")(function* (
+  id: string,
+  lastEventAt: Date,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.appStreamActivity.upsert({
+    where: { id },
+    create: { id, lastEventAt },
+    update: { lastEventAt },
+  });
+});
+
 const scheduledJobIds = Effect.gen(function* () {
   const jobs = yield* BackgroundJobsTest;
 
@@ -160,7 +189,7 @@ const promote = Effect.fn("test.promote")(function* (postId: string, teamId: str
   yield* db.teamMessageBoardEvent.create({
     data: { id: feedId, teamId, postId, sortPath: feedId, activitySortPath: feedId },
   });
-  yield* db.team.update({ where: { id: teamId }, data: { latestActivityId: feedId } });
+  yield* updateTeamHead({ teamId, data: { latestActivityId: feedId } });
 });
 
 describe("app stream hook route", () => {
@@ -458,7 +487,7 @@ describe("app stream hook route", () => {
       yield* client.post(stream.path, { body: "{" });
       const failed = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
       const accepted = yield* client.post(stream.path, { body: JSON.stringify({ body: "hi" }) });
-      const after = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
+      const after = yield* streamClock(stream.id);
 
       expect(accepted.status).toBe(200);
       expect(after.lastFailureAt).toEqual(failed.lastFailureAt);
@@ -640,13 +669,14 @@ describe("app stream hook route", () => {
         body: JSON.stringify(issueCommentEdited),
         headers: { "x-github-event": "issue_comment" },
       });
-      const touched = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
+      const touched = yield* streamClock(stream.id);
 
       expect(pinged.status).toBe(200);
       expect(yield* json(pinged)).toEqual({ ok: true, ignored: "ping" });
       expect(ignored.status).toBe(202);
       expect(yield* json(ignored)).toEqual({ ok: true, ignored: "issue_comment.edited" });
       expect(touched.lastEventAt).not.toBeNull();
+      expect(touched.eventCount).toBe(0);
       expect(yield* db.teamMessageBoardPost.count({ where: { appStreamId: stream.id } })).toBe(0);
       expect(yield* appStreamActivity).toEqual([]);
     }, Effect.provide(createTestLayer())),
@@ -761,7 +791,7 @@ describe("app stream hook route", () => {
 
       const stream = yield* createStream();
       const lastEventAt = new Date(Date.now() + 5000);
-      yield* db.appStream.update({ where: { id: stream.id }, data: { lastEventAt } });
+      yield* seedStreamClock(stream.id, lastEventAt);
       const response = yield* client.post(stream.path, { body: "{" });
       const failed = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
 
@@ -788,9 +818,7 @@ describe("app stream hook route", () => {
       expect(replay.status).toBe(200);
       expect(replayText).toBe(firstText);
       expect(yield* db.teamMessageBoardPost.count({ where: { appStreamId: stream.id } })).toBe(1);
-      expect((yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } })).eventCount).toBe(
-        1,
-      );
+      expect((yield* streamClock(stream.id)).eventCount).toBe(1);
     }, Effect.provide(createTestLayer())),
   );
 
@@ -831,19 +859,49 @@ describe("app stream hook route", () => {
   );
 
   it.scoped(
-    "never moves lastEventAt backwards on a GitHub ping",
+    "leaves a conversation's last app event alone on a GitHub ping",
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const client = yield* makeHookClient;
 
       const stream = yield* createStream();
-      const future = new Date(Date.now() + 60_000);
-      yield* db.appStream.update({ where: { id: stream.id }, data: { lastEventAt: future } });
+      const accepted = yield* client.post(stream.path, { body: JSON.stringify({ body: "hi" }) });
+      const conversation = yield* db.teamMessageBoardPost.findFirstOrThrow({
+        where: { appStreamId: stream.id },
+        select: { id: true },
+      });
+      const before = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+        where: { id: conversation.id },
+      });
       const pinged = yield* client.post(stream.path, {
         body: JSON.stringify(ping),
         headers: { "x-github-event": "ping" },
       });
-      const touched = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
+      const after = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+        where: { id: conversation.id },
+      });
+
+      expect(accepted.status).toBe(200);
+      expect(pinged.status).toBe(200);
+      expect(before.lastAppEventAt).not.toBeNull();
+      expect(after).toEqual(before);
+      expect((yield* streamClock(stream.id)).eventCount).toBe(1);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.scoped(
+    "never moves lastEventAt backwards on a GitHub ping",
+    Effect.fn(function* () {
+      const client = yield* makeHookClient;
+
+      const stream = yield* createStream();
+      const future = new Date(Date.now() + 60_000);
+      yield* seedStreamClock(stream.id, future);
+      const pinged = yield* client.post(stream.path, {
+        body: JSON.stringify(ping),
+        headers: { "x-github-event": "ping" },
+      });
+      const touched = yield* streamClock(stream.id);
 
       expect(pinged.status).toBe(200);
       expect(touched.lastEventAt).toEqual(future);

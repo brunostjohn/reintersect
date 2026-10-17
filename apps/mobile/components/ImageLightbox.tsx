@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { createContext, useContext, useState } from "react";
-import { Modal } from "react-native";
-import { LightboxContent } from "@/components/media/LightboxContent";
+import { MediaGallery } from "@/components/media/LightboxContent";
 
 export interface LightboxImage {
   uri: string;
@@ -20,20 +19,15 @@ export const useImageLightbox = () => useContext(ImageLightboxContext);
 
 export const ImageLightboxProvider = ({ children }: { children: ReactNode }) => {
   const [image, setImage] = useState<LightboxImage | null>(null);
-  const close = () => setImage(null);
 
   return (
     <ImageLightboxContext.Provider value={{ open: setImage }}>
       {children}
-      <Modal
-        visible={image !== null}
-        transparent
-        statusBarTranslucent
-        animationType="fade"
-        onRequestClose={close}
-      >
-        {image ? <LightboxContent image={image} onClose={close} /> : null}
-      </Modal>
+      <MediaGallery
+        images={image ? [{ ...image, key: image.uri }] : []}
+        openIndex={image ? 0 : null}
+        onClose={() => setImage(null)}
+      />
     </ImageLightboxContext.Provider>
   );
 };

@@ -10,6 +10,10 @@ const row = (id: string, overrides: Partial<MemberPresenceRow> = {}): MemberPres
   id,
   presenceOverride: null,
   presenceOverrideUntil: null,
+  customStatusEmoji: null,
+  customStatusText: null,
+  customStatusUntil: null,
+  inCallSince: null,
   dndCallsRing: true,
   ...overrides,
 });

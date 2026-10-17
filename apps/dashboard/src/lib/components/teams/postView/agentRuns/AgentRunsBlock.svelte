@@ -3,6 +3,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { Collapsible, cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import { untrack } from "svelte";
   import { isConversationGenerating } from "$lib/components/agents/model";
   import DeleteConversationDialog from "$lib/components/agents/rows/DeleteConversationDialog.svelte";
@@ -32,12 +33,15 @@
   const runsQuery = useZeroQuery(() => queries.ai.conversationsForPost({ postId, teamId }));
   const runs = $derived(runsQuery.current ?? []);
   const attention = $derived(
-    runs.some(
-      (run) =>
-        isConversationGenerating(run) ||
-        getRunPhase({ run, summary: getLastTranscriptSummary(run), nowMs: Date.now() }) ===
-          "awaiting",
-    ),
+    runs.some((run) => {
+      const turn = conversationTurnState(run);
+
+      return (
+        isConversationGenerating(turn) ||
+        getRunPhase({ run: turn, summary: getLastTranscriptSummary(run), nowMs: Date.now() }) ===
+          "awaiting"
+      );
+    }),
   );
   const openState = useAgentRunsOpenState(() => ({
     postId,
@@ -46,7 +50,9 @@
   const heading = $derived(
     runs.length > 1 ? `${agentNoun.titlePlural} (${runs.length})` : agentNoun.titlePlural,
   );
-  const runsActive = $derived(runs.some((run) => isConversationGenerating(run)));
+  const runsActive = $derived(
+    runs.some((run) => isConversationGenerating(conversationTurnState(run))),
+  );
 
   let mounted = $state(untrack(() => openState.open));
   let lastOpen = $state(untrack(() => openState.open));

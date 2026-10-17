@@ -1,4 +1,5 @@
 import { PrismaService } from "@reintersect/database";
+import { advanceTeamHead } from "@reintersect/database/turnState";
 import { IntegrationBlockNotFoundError } from "@reintersect/effect/services";
 import { Effect } from "effect";
 
@@ -28,10 +29,7 @@ export const recordAppActivity = Effect.fn("appReplies.recordActivity")(function
     where: { postId, OR: [{ activitySortPath: null }, { activitySortPath: { lt: eventId } }] },
     data: { activitySortPath: eventId },
   });
-  yield* db.team.updateMany({
-    where: { id: teamId, OR: [{ latestActivityId: null }, { latestActivityId: { lt: eventId } }] },
-    data: { latestActivityId: eventId },
-  });
+  yield* advanceTeamHead({ teamId, activityId: eventId });
 });
 
 export type AppBlockHost =

@@ -127,6 +127,7 @@ export const createExternalCircle = (
     data: {
       ...team,
       external: true,
+      head: { create: { createdAt: team.createdAt } },
       teamMembers: {
         createMany: {
           data: Array.map(members, (member) => ({ ...member, createdAt: team.createdAt })),

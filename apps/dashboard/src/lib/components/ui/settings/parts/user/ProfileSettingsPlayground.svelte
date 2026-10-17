@@ -11,6 +11,7 @@
     storyProfile,
   } from "$lib/components/identity/profileStoryFixtures";
   import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
+  import { presenceFixture } from "$lib/story/turnStateFixtures";
 
   interface Props {
     state: "loading" | "error" | "empty" | "populated";
@@ -63,12 +64,11 @@
     subtitle: "Product designer",
     timeZone: null,
     dndCallsRing: true,
-    presenceOverride: null,
-    presenceOverrideUntil: null,
-    customStatusEmoji: profile === "filled" ? "🌴" : null,
-    customStatusText: profile === "filled" ? "Back Monday" : null,
-    customStatusUntil: null,
-    inCallSince: null,
+    ...presenceFixture({
+      id: STORY_ZERO_SESSION.memberId,
+      customStatusEmoji: profile === "filled" ? "🌴" : null,
+      customStatusText: profile === "filled" ? "Back Monday" : null,
+    }),
     user: {
       id: STORY_ZERO_SESSION.userId,
       firstName: "Alexandria",

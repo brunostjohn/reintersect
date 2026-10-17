@@ -3,6 +3,7 @@ import type { Prisma } from "@reintersect/database";
 import { ConversationCardSchema } from "@reintersect/chat-structuring/contract";
 import { actOver, deriveWaitingOn } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { Array, Effect, Option, pipe, Record, Schema } from "effect";
 import { referenceKey, validReferenceKeys } from "./content.ts";
 import { postInputWhere } from "./crossable.ts";
@@ -16,7 +17,7 @@ export const CARD_SELECT = {
   openQuestions: true,
   lastMessageAt: true,
   createdAt: true,
-  post: { select: { fromChat: true, commentCount: true, createdAt: true } },
+  post: { select: { ...postCountsSelect, fromChat: true, createdAt: true } },
   members: {
     select: {
       memberId: true,
@@ -66,7 +67,7 @@ export const toConversationCard = (row: CardRow): LoadedCard => ({
     ),
     references: [],
     lastMessages: [],
-    messageCount: row.post.commentCount,
+    messageCount: postCounts(row.post).commentCount,
     lastActivityAt: row.lastMessageAt.toISOString(),
     createdAt: row.post.createdAt.toISOString(),
   },

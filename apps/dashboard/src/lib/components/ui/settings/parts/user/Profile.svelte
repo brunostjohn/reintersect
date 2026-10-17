@@ -2,6 +2,7 @@
   import { m } from "@reintersect/copy/messages";
   import { SkeletonContext } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import AutosaveField from "$lib/components/ui/settings/parts/fields/AutosaveField.svelte";
   import SettingsListError from "$lib/components/ui/settings/parts/list/SettingsListError.svelte";
   import { HiddenJoinOfferNotice } from "$lib/components/ui/settings/parts/organisation/domain";
@@ -121,7 +122,7 @@
 
     <ProfileCardSection
       memberId={me.id}
-      person={me}
+      person={{ ...me, ...memberPresence(me) }}
       signInEmail={me.user?.email ?? ""}
       {workspaceName}
     />

@@ -18,6 +18,7 @@
   import { FEED_CARD_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
   import { cn, DropdownContextMenu, Separator, Timestamp, useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { appActivityAt, postCounts } from "@reintersect/zero/helpers";
   import { useResizeObserver } from "runed";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
@@ -54,6 +55,7 @@
   const identity = $derived(
     actorIdentity(conversation.author, { fallbackId: conversation.authorId, teamSlug }),
   );
+  const updates = $derived(postCounts(conversation).commentCount);
   const post = $derived<CirclePost>({
     ...conversation,
     topCommenters: [],
@@ -149,7 +151,7 @@
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <Timestamp
-              time={conversation.lastAppActivityAt ?? conversation.createdAt}
+              time={appActivityAt(conversation) ?? conversation.createdAt}
               live={interactive.ready}
               class="hidden sm:inline-flex"
             />
@@ -190,13 +192,13 @@
           class="relative mb-6 flex min-h-8 select-none flex-wrap items-center gap-0 px-4 sm:px-6"
         >
           <div class="flex items-center gap-2">
-            {#if conversation.commentCount > 0}
+            {#if updates > 0}
               <span class="text-[13px] tabular-nums text-muted-foreground">
-                {m.circles_apps_preview_updates({ count: conversation.commentCount })}
+                {m.circles_apps_preview_updates({ count: updates })}
               </span>
             {/if}
           </div>
-          {#if conversation.reactions.length > 0 && conversation.commentCount > 0}
+          {#if conversation.reactions.length > 0 && updates > 0}
             <Separator orientation="vertical" class="mx-2 h-4" />
           {/if}
 

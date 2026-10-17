@@ -56,7 +56,7 @@ test("admins create, verify and revoke a webhook from circle settings", async ({
   expect(url).toContain("/hooks/");
 
   await dialog.getByRole("button", { name: "Copy URL" }).click();
-  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(dialog.getByText("Copied", { exact: true })).toBeAttached();
   expect(await adminPage.evaluate(() => navigator.clipboard.readText())).toBe(url);
 
   const event = await request.post(url, { data: { body: "Build 42 is live.", title } });

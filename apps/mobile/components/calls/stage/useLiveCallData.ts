@@ -20,6 +20,11 @@ export const useLiveCallData = (callId: string) => {
         : [[participant.memberId, participantName(participant)] as const],
     ),
   );
+  const users = new Map(
+    Array.flatMap(participants, ({ memberId, member }) =>
+      memberId === null || member?.user == null ? [] : [[memberId, member.user] as const],
+    ),
+  );
   const present = pipe(
     participants,
     Array.filter((participant) => participant.present && participant.kind !== "agent"),
@@ -44,6 +49,7 @@ export const useLiveCallData = (callId: string) => {
     subtitle: call?.title?.trim() ? conversationTitle : null,
     circleEmoji: reference?.team?.emoji ?? "",
     names,
+    users,
     present,
     offRecord,
   };

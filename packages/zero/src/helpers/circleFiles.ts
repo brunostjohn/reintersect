@@ -209,7 +209,5 @@ export const withCircleFileRow =
     q
       .related("member", (member) => member.related("user").one())
       .related("comment", (comment) =>
-        comment
-          .related("streamEntry")
-          .related("post", (post) => post.where("teamId", "=", teamId).related("card")),
+        comment.related("streamEntry").related("post", (post) => post.where("teamId", "=", teamId)),
       );

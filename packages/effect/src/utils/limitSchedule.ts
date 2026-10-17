@@ -1,14 +1,12 @@
-import { Array, Cron, DateTime, Duration, Option } from "effect";
-import { constVoid } from "effect/Function";
+import { Array, DateTime, Duration, Option, Order } from "effect";
 import { memberLocalDay } from "#utils/localDay";
+import { zoneOffsetAt } from "#utils/zonedWallClock";
 
 export const SESSION_WINDOW = Duration.hours(5);
 
 export const DEFAULT_RESET_MINUTE = 660;
 
 export const DEFAULT_WARMUP_WEEKDAYS: ReadonlyArray<number> = [1, 2, 3, 4, 5];
-
-const MINUTES_PER_HOUR = 60;
 
 const MINUTES_PER_DAY = 1440;
 
@@ -17,6 +15,12 @@ const LAST_WEEKDAY = 6;
 const SESSION_WINDOW_MILLIS = Duration.toMillis(SESSION_WINDOW);
 
 const SESSION_WINDOW_MINUTES = Duration.toMinutes(SESSION_WINDOW);
+
+const DAY_MILLIS = Duration.toMillis(Duration.days(1));
+
+const MINUTE_MILLIS = Duration.toMillis(Duration.minutes(1));
+
+const SEARCH_DAYS = Array.range(0, 7);
 
 const CODEX_PROVIDER = "OpenAICodex";
 
@@ -52,33 +56,59 @@ const isValidSchedule = ({ resetMinute, weekdays }: NextWarmupOptions) =>
   Array.isNonEmptyReadonlyArray(weekdays) &&
   Array.every(weekdays, isWeekday);
 
-const laterRepeatedInstant = (instant: Date, zone: DateTime.TimeZone) =>
-  DateTime.unsafeMakeZoned(instant, { timeZone: zone }).pipe(
-    DateTime.mutate(constVoid, { disambiguation: "later" }),
-    DateTime.toDateUtc,
+const wallClockAt = (zone: DateTime.TimeZone, instant: number) =>
+  instant + zoneOffsetAt(zone, instant);
+
+const instantsOfWallClock = (zone: DateTime.TimeZone, wall: number) => {
+  const beforeShift = wall - zoneOffsetAt(zone, wall - DAY_MILLIS);
+  const afterShift = wall - zoneOffsetAt(zone, wall + DAY_MILLIS);
+  const valid = Array.filter(
+    Array.sort(Array.dedupe([beforeShift, afterShift]), Order.number),
+    (instant) => wallClockAt(zone, instant) === wall,
   );
+
+  return Array.isNonEmptyReadonlyArray(valid) ? valid : [beforeShift];
+};
+
+interface NextResetOptions {
+  readonly zone: DateTime.TimeZone;
+  readonly earliestReset: number;
+  readonly resetMinute: number;
+  readonly weekdays: ReadonlyArray<number>;
+}
+
+const nextResetAt = ({ zone, earliestReset, resetMinute, weekdays }: NextResetOptions) => {
+  const wallStart = wallClockAt(zone, earliestReset);
+  const firstDay = DateTime.startOf(DateTime.unsafeMake(wallStart), "day");
+
+  return Array.findFirst(SEARCH_DAYS, (dayOffset) => {
+    const day = DateTime.add(firstDay, { days: dayOffset });
+    const wall = DateTime.toEpochMillis(day) + resetMinute * MINUTE_MILLIS;
+    if (wall <= wallStart || !weekdays.includes(DateTime.getPartUtc(day, "weekDay"))) {
+      return Option.none();
+    }
+
+    return Array.findFirst(instantsOfWallClock(zone, wall), (instant) => instant > earliestReset);
+  });
+};
 
 export const nextWarmup = (options: NextWarmupOptions): Option.Option<WarmupOccurrence> =>
   DateTime.zoneMakeNamed(options.timeZone).pipe(
     Option.filter(() => isValidSchedule(options)),
-    Option.map((zone) => {
-      const cron = Cron.make({
-        minutes: [options.resetMinute % MINUTES_PER_HOUR],
-        hours: [Math.floor(options.resetMinute / MINUTES_PER_HOUR)],
-        days: [],
-        months: [],
+    Option.flatMap((zone) =>
+      nextResetAt({
+        zone,
+        earliestReset: options.after.getTime() + SESSION_WINDOW_MILLIS,
+        resetMinute: options.resetMinute,
         weekdays: options.weekdays,
-        tz: zone,
-      });
-
-      const earliestReset = options.after.getTime() + SESSION_WINDOW_MILLIS;
-      const scheduled = Cron.next(cron, earliestReset);
-      const resetAt =
-        scheduled.getTime() > earliestReset ? scheduled : laterRepeatedInstant(scheduled, zone);
+      }),
+    ),
+    Option.map((resetMillis) => {
+      const resetAt = new Date(resetMillis);
 
       return {
         resetAt,
-        sendAt: new Date(resetAt.getTime() - SESSION_WINDOW_MILLIS),
+        sendAt: new Date(resetMillis - SESSION_WINDOW_MILLIS),
         dayLocal: memberLocalDay({ now: resetAt, timeZone: options.timeZone }),
       };
     }),

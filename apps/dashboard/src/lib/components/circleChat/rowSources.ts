@@ -1,5 +1,6 @@
 import type { ConversationStatusCause } from "@reintersect/effect/schema";
 import type { CircleChatCardRow, CircleChatStreamRow } from "@reintersect/zero";
+import type { ConversationTurnStateSource, PostCountsSource } from "@reintersect/zero/helpers";
 import type { InvokedBySource } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import type { HostedBlockRelations } from "$lib/components/editor/adapters/integrationBlockRows";
 import type { TeamReactionActorSource } from "$lib/components/reactions/reactionActors";
@@ -91,23 +92,22 @@ export interface ProactiveRelatedSource extends Pick<CardSource, "id" | "titleTe
 }
 
 export interface ProactiveSource
-  extends Pick<ProactiveRow, "id" | "kind" | "citations" | "dismissedAt" | "feedback"> {
+  extends Pick<
+    ProactiveRow,
+    "id" | "kind" | "citations" | "dismissedAt" | "feedback" | "relatedPostId"
+  > {
   readonly decision?: ProactiveDecisionSource | undefined;
-  readonly relatedConversation?: ProactiveRelatedSource | undefined;
 }
 
 export type HintSource = Pick<HintRow, "id" | "status" | "answer" | "citations">;
 
-export interface RunSource {
+export interface RunSource extends ConversationTurnStateSource {
   readonly id: string;
   readonly purpose: string;
   readonly title: string | null;
   readonly memberId: string;
   readonly createdAt: number;
   readonly lastRespondedAt: number | null;
-  readonly ongoingStreamId: string | null;
-  readonly generationRequestedAt: number | null;
-  readonly hasError: boolean;
   readonly member?: MemberSource | undefined;
 }
 
@@ -133,12 +133,12 @@ export interface MessageSource
   readonly proactive?: ProactiveSource | undefined;
   readonly hint?: HintSource | undefined;
   readonly continuedInConversations?: ReadonlyArray<RunSource> | undefined;
-  readonly post?: { readonly card?: StreamCardSource | undefined } | undefined;
   readonly appInvocationResult?: InvokedBySource | null | undefined;
 }
 
 export interface AnchorSource
-  extends Pick<AnchorPostRow, "id" | "content" | "commentCount" | "authorId"> {
+  extends Pick<AnchorPostRow, "id" | "content" | "authorId">,
+    PostCountsSource {
   readonly author?: ActorSource | undefined;
   readonly card?: StreamCardSource | undefined;
   readonly reactions: ReadonlyArray<TeamReactionActorSource>;
@@ -182,9 +182,10 @@ export interface CardMemberSource
 export interface CardSummarySource extends CardSource {
   readonly members: ReadonlyArray<CardMemberSource>;
   readonly post?:
-    | (Pick<PostRow, "id" | "authorId" | "commentCount" | "currentDecisionId" | "liveCallId"> & {
-        readonly author?: ActorSource | undefined;
-      })
+    | (Pick<PostRow, "id" | "authorId" | "currentDecisionId" | "liveCallId"> &
+        PostCountsSource & {
+          readonly author?: ActorSource | undefined;
+        })
     | undefined;
 }
 

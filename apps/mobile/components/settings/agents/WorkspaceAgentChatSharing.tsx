@@ -50,8 +50,8 @@ export const WorkspaceAgentChatSharing = () => {
   }
 
   const circles = Array.filter(allCircles, isUnconnectedCircle);
-  const target = organization.agentChatAutoShareTeam;
-  const selectedId = target && isUnconnectedCircle(target) ? target.id : null;
+  const target = circles.find(({ id }) => id === organization.agentChatAutoShareTeamId);
+  const selectedId = target?.id ?? null;
   const paused = organization.agentChatAutoShareTeamId !== null && selectedId === null;
 
   if (circles.length === 0 && !paused) {

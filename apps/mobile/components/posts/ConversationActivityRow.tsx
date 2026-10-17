@@ -1,11 +1,10 @@
-import type { JSONContent } from "@tiptap/core";
 import type { ConversationEvent, TimelineLinks } from "@/components/posts/TimelineRow";
 import { m } from "@reintersect/copy/messages";
 import { sortPathRootId } from "@reintersect/database/ulid";
-import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ConversationCallEvent } from "@/components/posts/ConversationCallEvent";
+import { conversationTitle } from "@/components/posts/conversationText";
 import { DecisionRevisionSheet } from "@/components/posts/DecisionRevisionSheet";
 import { ReplySkeleton } from "@/components/posts/PostSkeletons";
 import { ReplyCard } from "@/components/posts/ReplyCard";
@@ -36,7 +35,10 @@ const isDecisionEvent = (event: MaybeEvent) =>
   event?.kind === "postResolved" || event?.kind === "postDecisionUpdated";
 
 const isCallEvent = (event: MaybeEvent) =>
-  event?.kind === "callStarted" || event?.kind === "callEnded" || event?.kind === "callMoved";
+  event?.kind === "callStarted" ||
+  event?.kind === "callEnded" ||
+  event?.kind === "callMoved" ||
+  event?.kind === "callTopic";
 
 const isActivityEvent = (event: MaybeEvent) =>
   event?.kind === "postMentioned" ||
@@ -51,9 +53,7 @@ interface EventProps extends TimelineLinks {
 const MentionEvent = ({ event, ...links }: EventProps) => {
   const router = useRouter();
   const source = event.sourcePost;
-  const title = source
-    ? plainTextFromContent(source.title as JSONContent).trim() || m.common_labels_untitled_post()
-    : m.mentions_post_unavailable_title();
+  const title = source ? conversationTitle(source).text : m.mentions_post_unavailable_title();
 
   return (
     <TimelineRow event={event} {...links}>
@@ -86,8 +86,16 @@ interface DecisionEventProps extends EventProps {
   teamId: string;
 }
 
+interface DecisionSelection {
+  readonly eventId: string;
+  readonly decisionId: string;
+}
+
 const DecisionEvent = ({ event, postId, teamId, ...links }: DecisionEventProps) => {
-  const [selectedDecisionId, setSelectedDecisionId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<DecisionSelection | null>(null);
+  const selectedDecisionId = selection?.eventId === event.id ? selection.decisionId : null;
+  const select = (decisionId: string | null) =>
+    setSelection(decisionId === null ? null : { eventId: event.id, decisionId });
   const verb =
     event.kind === "postDecisionUpdated"
       ? m.circles_event_updated_decision()
@@ -102,7 +110,7 @@ const DecisionEvent = ({ event, postId, teamId, ...links }: DecisionEventProps) 
             role="button"
             label={m.circles_event_view_decision()}
             text={verb}
-            onPress={() => setSelectedDecisionId(event.decisionId)}
+            onPress={() => select(event.decisionId)}
           />
         ) : (
           <TimelineText>{verb}</TimelineText>
@@ -113,8 +121,8 @@ const DecisionEvent = ({ event, postId, teamId, ...links }: DecisionEventProps) 
           decisionId={selectedDecisionId}
           postId={postId}
           teamId={teamId}
-          onClose={() => setSelectedDecisionId(null)}
-          onSelect={setSelectedDecisionId}
+          onClose={() => setSelection(null)}
+          onSelect={select}
         />
       ) : null}
     </>

@@ -7,6 +7,19 @@ import { SweepStaleGenerations } from "./sweepStaleGenerations";
 const DEAD_CONVERSATION_ID = "conversation-dead";
 const LIVE_CONVERSATION_ID = "conversation-live";
 
+const LEGACY_LIFECYCLE = {
+  legacyOngoingStreamId: null,
+  legacyGenerationRequestedAt: null,
+  legacyGenerationRequestedById: null,
+  legacyHasError: false,
+  legacyQueuePausedAt: null,
+  legacyEventCount: 0,
+  legacyMessageCount: 0,
+  legacyTodos: null,
+  legacyTodoListVersion: null,
+  legacyTodoListCompletedAt: null,
+};
+
 const sweepFixture = () => {
   const selections: Array<Record<string, unknown>> = [];
   const conversationUpdates: Array<Record<string, unknown>> = [];
@@ -14,14 +27,17 @@ const sweepFixture = () => {
 
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
+      $queryRaw: () => Effect.succeed([{ created: 0 }]),
       memberAgentConversation: {
+        findUnique: ({ where }: { where: { id: string } }) =>
+          Effect.succeed({ ...LEGACY_LIFECYCLE, state: { ongoingStreamId: `stream-${where.id}` } }),
+      },
+      memberAgentConversationState: {
         findMany: (request: Record<string, unknown>) => {
           selections.push(request);
 
           return Effect.succeed([{ id: DEAD_CONVERSATION_ID }, { id: LIVE_CONVERSATION_ID }]);
         },
-        findUnique: ({ where }: { where: { id: string } }) =>
-          Effect.succeed({ ongoingStreamId: `stream-${where.id}` }),
         updateMany: (request: Record<string, unknown>) => {
           conversationUpdates.push(request);
 
@@ -93,8 +109,8 @@ describe("SweepStaleGenerations", () => {
         {
           where: {
             ongoingStreamId: { not: null },
+            conversation: { deletedAt: null },
             updatedAt: { lt: new Date(-Duration.toMillis(Duration.minutes(10))) },
-            deletedAt: null,
           },
           select: { id: true },
           orderBy: { updatedAt: "asc" },

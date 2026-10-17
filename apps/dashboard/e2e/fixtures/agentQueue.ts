@@ -5,6 +5,10 @@ import {
   insertTranscriptRows,
   transcriptMessageData,
 } from "@reintersect/database/agentTranscript/prisma";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1 });
 const prisma = new PrismaClient({ adapter });
@@ -47,12 +51,12 @@ export const getQueuedMessages = async (conversationId: string) =>
     },
   });
 
-export const getConversationQueueState = async (conversationId: string) =>
-  prisma.memberAgentConversation.findUniqueOrThrow({
+export const getConversationQueueState = async (conversationId: string) => {
+  const conversation = await prisma.memberAgentConversation.findUniqueOrThrow({
     where: { id: conversationId },
-    select: {
-      queuePausedAt: true,
-      hasError: true,
-      ongoingStreamId: true,
-    },
+    select: conversationTurnStateSelect,
   });
+  const { queuePausedAt, hasError, ongoingStreamId } = conversationTurnState(conversation);
+
+  return { queuePausedAt, hasError, ongoingStreamId };
+};

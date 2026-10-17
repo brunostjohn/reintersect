@@ -20,17 +20,12 @@ type Access = "read" | "readWrite";
 
 interface ApiKeyCreateFormProps {
   onCreated: (secret: string) => void;
-  onCancel: () => void;
   onPendingChange: (pending: boolean) => void;
 }
 
 const EXPIRY_OPTIONS: readonly Expiry[] = ["Never", "30", "90", "365"];
 
-export const ApiKeyCreateForm = ({
-  onCreated,
-  onCancel,
-  onPendingChange,
-}: ApiKeyCreateFormProps) => {
+export const ApiKeyCreateForm = ({ onCreated, onPendingChange }: ApiKeyCreateFormProps) => {
   const theme = useTheme();
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState<Expiry>("90");
@@ -64,11 +59,6 @@ export const ApiKeyCreateForm = ({
 
   return (
     <>
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button disabled={creating} onPress={onCancel}>
-          {m.common_actions_cancel()}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           variant={trimmed && !creating ? "prominent" : "plain"}
@@ -81,10 +71,8 @@ export const ApiKeyCreateForm = ({
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
 
-      <SettingsSectionLabel>{m.settings_user_api_keys_create_title()}</SettingsSectionLabel>
       <SettingsField
         testID="apiKeyNameInput"
-        containerClassName="mt-0"
         clearButtonMode="while-editing"
         label={m.settings_user_api_keys_column_name()}
         description={m.settings_user_api_keys_name_description()}

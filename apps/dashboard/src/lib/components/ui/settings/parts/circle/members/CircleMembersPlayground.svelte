@@ -9,6 +9,8 @@
     circleMemberList,
     STORY_CIRCLE_ID,
     STORY_ME,
+    STORY_MEMBERS,
+    STORY_OWNER,
     settledView,
   } from "$lib/components/ui/settings/parts/members/membersStoryZero";
   import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
@@ -56,6 +58,9 @@
     if (queryName === "circles.findBySlug") return settledView([], circle);
     if (queryName === "circles.meMember") return settledView([], membership);
     if (queryName === "people.meMember") return settledView([], STORY_ME);
+    if (queryName === "people.memberStatuses") {
+      return settledView([], [STORY_ME, STORY_OWNER, ...STORY_MEMBERS]);
+    }
     if (queryName === "circles.memberPage") return list.page(args);
     if (queryName === "circles.memberRow") return list.single(args);
 

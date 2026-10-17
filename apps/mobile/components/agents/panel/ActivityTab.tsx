@@ -1,22 +1,46 @@
+import type { LegendListRef } from "@legendapp/list/react-native";
 import type { ActivityListItem, PanelTabProps } from "./types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
 import { agentKindName } from "@/lib/agents/agentKind";
+import { ListRowKeyContext } from "@/lib/lists/listRowKey";
 import { ActivityTaskRow } from "./ActivityTaskRow";
 import { activityListItems, activityRowAction, SECTION_TITLES } from "./activityRows";
 import { PanelErrorState, PanelMessage } from "./PanelStates";
 
+const LIST_CONTENT_STYLE = { paddingHorizontal: 8, paddingTop: 12, paddingBottom: 40 };
+
+const TASK_ESTIMATE = 56;
+const FIRST_HEADING_ESTIMATE = 22;
+const HEADING_ESTIMATE = 38;
+
+const itemType = (item: ActivityListItem) => item.type;
+
+const itemEstimate = (item: ActivityListItem, index: number) => {
+  if (item.type !== "heading") return undefined;
+
+  return index === 0 ? FIRST_HEADING_ESTIMATE : HEADING_ESTIMATE;
+};
+
 export const ActivityTab = ({ panel, active }: PanelTabProps) => {
   const { activity, activityFocus, consumeActivityFocus, conversationType } = panel;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const list = useRef<FlatList<ActivityListItem>>(null);
-  const items = activityListItems(activity.tasks);
+  const list = useRef<LegendListRef>(null);
+  const latestPanel = useRef(panel);
+  const items = useMemo(() => activityListItems(activity.tasks), [activity.tasks]);
+  const rowContext = useMemo(
+    () => ({ items, expanded, turnLive: activity.turnLive, active }),
+    [items, expanded, activity.turnLive, active],
+  );
   const focusedTask = activityFocus === undefined ? undefined : activity.byId(activityFocus.taskId);
   const focusIndex = items.findIndex(
     (item) => item.type === "task" && item.task.id === focusedTask?.id,
   );
+
+  latestPanel.current = panel;
 
   useEffect(() => {
     if (focusedTask === undefined || activityFocus === undefined) return;
@@ -27,7 +51,7 @@ export const ActivityTab = ({ panel, active }: PanelTabProps) => {
     consumeActivityFocus(activityFocus.nonce);
 
     if (focusIndex >= 0) {
-      list.current?.scrollToIndex({ index: focusIndex, viewPosition: 0.3, animated: true });
+      void list.current?.scrollToIndex({ index: focusIndex, viewPosition: 0.3, animated: true });
     }
   }, [focusedTask, activityFocus, consumeActivityFocus, focusIndex]);
 
@@ -70,16 +94,18 @@ export const ActivityTab = ({ panel, active }: PanelTabProps) => {
     );
 
   return (
-    <FlatList
+    <LegendList
       ref={list}
       testID="activityTab"
       accessibilityLabel={m.agents_panel_activity_list_label()}
       data={items}
+      extraData={rowContext}
       keyExtractor={(item) => item.key}
-      contentContainerClassName="px-2 pt-3 pb-10"
-      onScrollToIndexFailed={({ index }) =>
-        list.current?.scrollToOffset({ offset: index * 56, animated: true })
-      }
+      getItemType={itemType}
+      getEstimatedItemSize={itemEstimate}
+      estimatedItemSize={TASK_ESTIMATE}
+      recycleItems
+      contentContainerStyle={LIST_CONTENT_STYLE}
       renderItem={({ item, index }) =>
         item.type === "heading" ? (
           <View
@@ -94,14 +120,16 @@ export const ActivityTab = ({ panel, active }: PanelTabProps) => {
             </Text>
           </View>
         ) : (
-          <ActivityTaskRow
-            task={item.task}
-            turnLive={activity.turnLive}
-            expanded={expanded.has(item.task.id)}
-            active={active}
-            onOpenSubagent={(taskId) => panel.openSubagent(taskId, "activity")}
-            onToggleOutput={toggleOutput}
-          />
+          <ListRowKeyContext.Provider value={item.key}>
+            <ActivityTaskRow
+              task={item.task}
+              turnLive={activity.turnLive}
+              expanded={expanded.has(item.task.id)}
+              active={active}
+              onOpenSubagent={(taskId) => latestPanel.current.openSubagent(taskId, "activity")}
+              onToggleOutput={toggleOutput}
+            />
+          </ListRowKeyContext.Provider>
         )
       }
     />

@@ -13,10 +13,12 @@ import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
-import { writableAgentConversationById } from "#helpers/index";
+import { LEGACY_CONVERSATION_INSERT_DEFAULTS, writableAgentConversationById } from "#helpers/index";
 import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { ensureConversationState, updateConversationState } from "#mutations/turnState";
 import { guardAgentLock, guardAgentModel, guardCapability } from "./agentLock.ts";
 import { upsertMessageAttachments } from "./attachments.ts";
+import { updateConversationOnSend } from "./helpers.ts";
 import { ContinueGenerationArgsSchema, StartGenerationArgsSchema } from "./schemas.ts";
 import { applyWorkspaceAutoShare } from "./share.ts";
 import {
@@ -248,12 +250,17 @@ export const aiGenerationClientMutators = {
         modelProvider,
         modelId,
         reasoningEffort,
-        hasError: false,
+        ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
         hasMultipleParticipants: false,
-        eventCount: 0,
-        messageCount: 0,
         lastMessageAt: now,
         createdAt: now,
+        updatedAt: now,
+      });
+      yield* tx.mutate.memberAgentConversationState.insert({
+        id,
+        hasError: false,
+        eventCount: 0,
+        messageCount: 0,
         updatedAt: now,
       });
 
@@ -324,8 +331,8 @@ export const aiGenerationClientMutators = {
 
       yield* Option.match(conversation, {
         onNone: () =>
-          tx.mutate.memberAgentConversation
-            .insert({
+          Effect.gen(function* () {
+            yield* tx.mutate.memberAgentConversation.insert({
               id: conversationId,
               memberId,
               organizationId: orgId,
@@ -335,49 +342,52 @@ export const aiGenerationClientMutators = {
               modelProvider,
               modelId,
               reasoningEffort,
-              generationRequestedAt: now,
-              generationRequestedById: memberId,
-              hasError: false,
+              ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
               hasMultipleParticipants: false,
-              eventCount: 2,
-              messageCount: 2,
               lastMessageAt: now,
               createdAt: now,
               updatedAt: now,
-            })
-            .pipe(
-              Effect.andThen(
-                applyWorkspaceAutoShare({
-                  conversationId,
-                  choice: autoShare,
-                  ctx: { memberId, orgId },
-                  now,
-                }),
-              ),
-            ),
+            });
+            yield* tx.mutate.memberAgentConversationState.insert({
+              id: conversationId,
+              generationRequestedAt: now,
+              generationRequestedById: memberId,
+              hasError: false,
+              eventCount: 2,
+              messageCount: 2,
+              updatedAt: now,
+            });
+            yield* applyWorkspaceAutoShare({
+              conversationId,
+              choice: autoShare,
+              ctx: { memberId, orgId },
+              now,
+            });
+          }),
         onSome: (current) =>
-          Effect.if(isGenerationActive(current, now), {
-            onTrue: () =>
-              new GenerationInProgressException({
+          Effect.gen(function* () {
+            const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
+
+            if (isGenerationActive(state, now)) {
+              return yield* new GenerationInProgressException({
                 message: "A generation is already running for this conversation.",
-              }),
-            onFalse: () =>
-              tx.mutate.memberAgentConversation.update({
-                id: conversationId,
-                generationRequestedAt: now,
-                generationRequestedById: memberId,
-                hasError: false,
-                ...(current.memberId !== memberId &&
-                  !current.hasMultipleParticipants && { hasMultipleParticipants: true }),
-                modelProvider,
-                modelId,
-                ...(reasoningEffort !== undefined && { reasoningEffort }),
-                eventCount: current.eventCount + 2,
-                messageCount: current.messageCount + 2,
-                lastMessageAt: now,
-                archivedAt: null,
-                updatedAt: now,
-              }),
+              });
+            }
+
+            yield* updateConversationState({
+              id: conversationId,
+              generationRequestedAt: now,
+              generationRequestedById: memberId,
+              hasError: false,
+              eventCount: state.eventCount + 2,
+              messageCount: state.messageCount + 2,
+            });
+            yield* updateConversationOnSend({
+              conversation: current,
+              joinsAnotherMember: current.memberId !== memberId,
+              model: { modelProvider, modelId, reasoningEffort },
+              now,
+            });
           }),
       });
 
@@ -448,7 +458,7 @@ export const aiGenerationClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
-      const conversation = yield* tx
+      yield* tx
         .run(
           writableAgentConversationById(
             { memberId },
@@ -468,7 +478,9 @@ export const aiGenerationClientMutators = {
           ),
         );
 
-      if (isGenerationActive(conversation, now)) {
+      const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
+
+      if (isGenerationActive(state, now)) {
         return yield* new GenerationInProgressException({
           message: "A generation is already running for this conversation.",
         });
@@ -488,12 +500,11 @@ export const aiGenerationClientMutators = {
         });
       }
 
-      yield* tx.mutate.memberAgentConversation.update({
+      yield* updateConversationState({
         id: conversationId,
         generationRequestedAt: now,
         generationRequestedById: memberId,
         hasError: false,
-        updatedAt: now,
       });
       yield* clearActivityItemOnAct({
         memberId,
@@ -529,7 +540,9 @@ export const aiGenerationClientMutators = {
         capability: "regenerate",
       });
 
-      if (isGenerationActive(conversation, now)) {
+      const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
+
+      if (isGenerationActive(state, now)) {
         return yield* new GenerationInProgressException({
           message: "A generation is already running for this conversation.",
         });
@@ -581,12 +594,10 @@ export const aiGenerationClientMutators = {
       yield* tx.mutate.memberAgentConversationEvent.delete({ id: event.id });
       yield* tx.mutate.memberAgentConversationAssistantMessage.delete({ id: assistantMessageId });
 
-      yield* tx.mutate.memberAgentConversation.update({
+      yield* updateConversationState({
         id: conversationId,
-        eventCount: Math.max(0, conversation.eventCount - 1),
-        messageCount: Math.max(0, conversation.messageCount - 1),
-        lastMessageAt: now,
-        updatedAt: now,
+        eventCount: Math.max(0, state.eventCount - 1),
+        messageCount: Math.max(0, state.messageCount - 1),
       });
       yield* clearActivityItemOnAct({
         memberId,
@@ -623,7 +634,9 @@ export const aiGenerationClientMutators = {
         capability: "edit",
       });
 
-      if (isGenerationActive(conversation, now)) {
+      const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
+
+      if (isGenerationActive(state, now)) {
         return yield* new GenerationInProgressException({
           message: "A generation is already running for this conversation.",
         });
@@ -715,12 +728,10 @@ export const aiGenerationClientMutators = {
           Boolean(assistantMessageId) || Boolean(trailingUserMessageId),
       ).length;
 
-      yield* tx.mutate.memberAgentConversation.update({
+      yield* updateConversationState({
         id: conversationId,
-        eventCount: Math.max(0, conversation.eventCount - trailing.length),
-        messageCount: Math.max(0, conversation.messageCount - removedMessages),
-        lastMessageAt: now,
-        updatedAt: now,
+        eventCount: Math.max(0, state.eventCount - trailing.length),
+        messageCount: Math.max(0, state.messageCount - removedMessages),
       });
     }),
   ),

@@ -1,6 +1,10 @@
 import type { PublicChatAgentCard, PublicChatRunState } from "@reintersect/effect/types";
 import type { PublicMessageRow } from "./chatRows";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { Array, Effect, HashMap, Option } from "effect";
 import { DbError } from "#errors/index";
 import { agentBlocks } from "./chatBody";
@@ -46,13 +50,7 @@ export const loadRunCards = Effect.fn("publicLinks.snapshot.runCards")(function*
   const runs = yield* db.memberAgentConversation
     .findMany({
       where: { id: { in: runIds }, organizationId, deletedAt: null },
-      select: {
-        id: true,
-        title: true,
-        hasError: true,
-        ongoingStreamId: true,
-        generationRequestedAt: true,
-      },
+      select: { id: true, title: true, ...conversationTurnStateSelect },
     })
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to load the shared runs" })));
 
@@ -62,7 +60,11 @@ export const loadRunCards = Effect.fn("publicLinks.snapshot.runCards")(function*
       (run) =>
         [
           run.id,
-          { kind: "run", title: run.title, state: runState(run) } satisfies PublicChatAgentCard,
+          {
+            kind: "run",
+            title: run.title,
+            state: runState(conversationTurnState(run)),
+          } satisfies PublicChatAgentCard,
         ] as const,
     ),
   );

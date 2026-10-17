@@ -13,27 +13,42 @@ import { GroupedTextField } from "@/components/settings/GroupedRows";
 import { SettingsButton } from "@/components/settings/SettingsButton";
 import { useInviteEmailDraft } from "@/components/settings/useInviteEmailDraft";
 
+const CHIP_CONTAINER: Record<InviteChip["status"], string> = {
+  valid: "bg-secondary",
+  member: "bg-primary/10",
+  rejected: "bg-destructive/15",
+};
+
+const CHIP_LABEL: Record<InviteChip["status"], string> = {
+  valid: "text-secondary-foreground",
+  member: "text-foreground",
+  rejected: "text-destructive",
+};
+
 const InviteChipToken = ({ chip, onRemove }: { chip: InviteChip; onRemove: () => void }) => {
-  const valid = chip.status === "valid";
+  const rejected = chip.status === "rejected";
 
   return (
     <Pressable
       onPress={onRemove}
       accessibilityRole="button"
       accessibilityLabel={
-        valid
-          ? m.settings_workspace_invite_chip_remove({ email: chip.email })
-          : m.settings_workspace_invite_chip_remove_invalid({ email: chip.email })
+        rejected
+          ? m.settings_workspace_invite_chip_remove_invalid({ email: chip.email })
+          : m.settings_workspace_invite_chip_remove({ email: chip.email })
       }
       className={cn(
         "flex-row items-center gap-1 rounded-md px-2 py-1 active:opacity-60",
-        valid ? "bg-secondary" : "bg-destructive/15",
+        CHIP_CONTAINER[chip.status],
       )}
     >
-      <Text className={cn("text-sm", valid ? "text-secondary-foreground" : "text-destructive")}>
-        {chip.email}
-      </Text>
-      <Icon icon={X} size={12} tone={valid ? "secondary" : "destructive"} />
+      <Text className={cn("text-sm", CHIP_LABEL[chip.status])}>{chip.email}</Text>
+      {chip.status === "member" ? (
+        <Text className="text-[11px] text-muted-foreground">
+          {m.settings_workspace_invite_chip_add_to_circle()}
+        </Text>
+      ) : null}
+      <Icon icon={X} size={12} tone={rejected ? "destructive" : "secondary"} />
     </Pressable>
   );
 };

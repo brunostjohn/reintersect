@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import type { ConversationPhase } from "$lib/components/circleChat/types";
+import type { CardRead } from "$lib/components/circleChat/chat/streamCards.svelte";
+import type { StreamCardSource } from "$lib/components/circleChat/rowSources";
 import type {
   ReactionGroup,
   TeamReactionActorSource,
@@ -19,12 +20,10 @@ export interface AppLogSourceRow {
     readonly title?: unknown;
     readonly aiGeneratedTitle?: string | null;
     readonly content?: unknown;
-    readonly appEventCount: number;
     readonly promotedAt?: number | null;
     readonly updatedAt: number;
     readonly author?: ActorSource;
     readonly reactions: ReadonlyArray<TeamReactionActorSource>;
-    readonly card?: { readonly titleText: string; readonly phase: ConversationPhase };
     readonly streamEntry?: { readonly id: string };
   };
   readonly comment?: {
@@ -39,7 +38,6 @@ export interface AppLogSourceRow {
 export interface AppLogThread {
   readonly id: string;
   readonly title: string;
-  readonly eventCount: number;
   readonly moved: boolean;
   readonly anchorEntryId: string | null;
 }
@@ -73,6 +71,8 @@ export interface AppLogPlacedRow {
 export type AppLogNeighbour = AppLogPlacedRow | null | undefined;
 
 export type AppStreamsSubscribed = "all" | "none" | "some";
+
+export type AppLogCardRead = CardRead<StreamCardSource, null>;
 
 export interface AppStreamSubscriptions {
   readonly subscribed: AppStreamsSubscribed;

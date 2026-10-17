@@ -2,6 +2,7 @@
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
 import type { StoryCircle, StoryPerson } from "./homeV2StoryCast";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 import { homeStoryBrief } from "./homeV2StoryBrief";
 import {
   ADA,
@@ -108,7 +109,7 @@ const AGENT_RUNS = [
     id: "chat-imports",
     memberId: KAI.id,
     title: "Chunked Slack imports",
-    hasError: false,
+    ...turnStateFixture({ id: "chat-imports", updatedAt: NOW - 25 * MINUTE }),
     conversationType: "claudeCode",
     lastRespondedAt: NOW - 25 * MINUTE,
     events: [

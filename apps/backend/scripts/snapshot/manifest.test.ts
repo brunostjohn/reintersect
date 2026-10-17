@@ -10,8 +10,9 @@ interface PrismaModel {
 }
 
 const MODEL_PATTERN = /^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm;
-const FIELD_PATTERN = /^\s{2,}(\w+)\s+(\w+)/gm;
+const FIELD_PATTERN = /^\s{2,}(\w+)\s+(\w+)(.*)$/gm;
 const MAP_PATTERN = /@@map\("([^"]+)"\)/;
+const FIELD_MAP_PATTERN = /@map\("([^"]+)"\)/;
 const WRITE_PATTERN = /\b(insert|update|delete|truncate|drop|alter|create)\b/i;
 const MUTATION_PATTERN = /\b(update|delete|truncate|drop|alter)\b/i;
 
@@ -35,7 +36,7 @@ const tableName = (model: PrismaModel) => model.body.match(MAP_PATTERN)?.[1] ?? 
 const columnNames = (model: PrismaModel) =>
   [...model.body.matchAll(FIELD_PATTERN)]
     .filter(([, , type]) => !modelNames.has(type))
-    .map(([, name]) => name);
+    .map(([, name, , attributes]) => attributes.match(FIELD_MAP_PATTERN)?.[1] ?? name);
 
 const tables = models.map(tableName);
 const exported = new Set(SNAPSHOT_TABLES.map((entry) => entry.table));
@@ -87,6 +88,46 @@ describe("snapshot manifest", () => {
     );
 
     expect(unscrubbed).toEqual([]);
+  });
+
+  it("names a renamed field by its physical column", () => {
+    const columns = new Map(models.map((model) => [tableName(model), columnNames(model)]));
+
+    expect(columns.get("MemberAgentConversation")).toContain("ongoingStreamId");
+    expect(columns.get("MemberAgentConversation")).not.toContain("legacyOngoingStreamId");
+    expect(columns.get("TeamMessageBoardPost")).toContain("commentCount");
+    expect(columns.get("AppStream")).toContain("lastEventAt");
+    expect(columns.get("Team")).toContain("latestActivityId");
+    expect(columns.get("TeamMember")).toContain("chatReadEntryId");
+    expect(columns.get("member")).toContain("presenceOverride");
+  });
+
+  it("writes each turn-state side table after the row it extends", () => {
+    const order = SNAPSHOT_TABLES.map((entry) => entry.table);
+
+    expect(order.indexOf("MemberAgentConversation")).toBeLessThan(
+      order.indexOf("MemberAgentConversationState"),
+    );
+    expect(order.indexOf("TeamMessageBoardPost")).toBeLessThan(
+      order.indexOf("TeamMessageBoardPostCounts"),
+    );
+    expect(order.indexOf("AppStream")).toBeLessThan(order.indexOf("AppStreamActivity"));
+    expect(order.indexOf("Team")).toBeLessThan(order.indexOf("TeamHead"));
+    expect(order.indexOf("TeamMember")).toBeLessThan(order.indexOf("TeamMemberReadState"));
+    expect(order.indexOf("member")).toBeLessThan(order.indexOf("MemberPresence"));
+  });
+
+  it("idles the generation lifecycle on both the conversation and its state", () => {
+    const lifecycle = {
+      ongoingStreamId: "NULL",
+      generationRequestedAt: "NULL",
+      generationRequestedById: "NULL",
+    };
+    const overridesOf = (table: string) =>
+      SNAPSHOT_TABLES.find((entry) => entry.table === table)?.overrides;
+
+    expect(overridesOf("MemberAgentConversation")).toEqual(lifecycle);
+    expect(overridesOf("MemberAgentConversationState")).toEqual(lifecycle);
   });
 
   it("does not count an override that repeats the column as a replacement", () => {

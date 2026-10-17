@@ -1,7 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Button, Text } from "@reintersect/ui-react-native";
 import { REVIEW_COMMENT_BODY_MAX_LENGTH } from "@reintersect/zero/mutations";
-import { useState } from "react";
 import { TextInput, View } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import { ReviewAuthor } from "./ReviewAuthor";
@@ -10,33 +9,36 @@ const COMMENT_MIN_HEIGHT = 64;
 
 interface ReviewCommentFormProps {
   readonly location: string;
-  readonly initialBody?: string;
+  readonly value: string;
+  readonly autoFocus: boolean;
   readonly submitLabel?: string;
+  readonly onChangeText: (body: string) => void;
   readonly onSubmit: (body: string) => void;
   readonly onCancel: () => void;
-  readonly onFocus?: () => void;
+  readonly onFocus: () => void;
 }
 
 export const ReviewCommentForm = ({
   location,
-  initialBody = "",
+  value,
+  autoFocus,
   submitLabel = m.agents_review_comment_submit(),
+  onChangeText,
   onSubmit,
   onCancel,
   onFocus,
 }: ReviewCommentFormProps) => {
   const theme = useTheme();
-  const [body, setBody] = useState(initialBody);
-  const blank = body.trim().length === 0;
+  const blank = value.trim().length === 0;
 
   return (
     <View testID="reviewCommentForm" className="gap-2 rounded-2xl border border-border p-3">
       <ReviewAuthor location={location} />
       <TextInput
-        autoFocus
+        autoFocus={autoFocus}
         multiline
-        value={body}
-        onChangeText={setBody}
+        value={value}
+        onChangeText={onChangeText}
         onFocus={onFocus}
         maxLength={REVIEW_COMMENT_BODY_MAX_LENGTH}
         accessibilityLabel={m.agents_review_comment_label()}
@@ -57,7 +59,7 @@ export const ReviewCommentForm = ({
           disabled={blank}
           accessibilityState={{ disabled: blank }}
           className={blank ? "opacity-50" : undefined}
-          onPress={() => onSubmit(body.trim())}
+          onPress={() => onSubmit(value.trim())}
         >
           <Text>{submitLabel}</Text>
         </Button>

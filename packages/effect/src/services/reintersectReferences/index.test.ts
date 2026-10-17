@@ -11,6 +11,8 @@ const UPDATED = new Date("2026-09-24T16:00:00.000Z");
 
 const DECIDED = new Date("2026-09-23T14:00:00.000Z");
 
+const REPLIED = new Date("2026-09-25T09:00:00.000Z");
+
 const SESSION = { memberId: "member_2", orgId: "org_1", userId: "user_2" };
 
 const POST_TARGET = {
@@ -52,9 +54,11 @@ const POST = {
   title: { type: "doc", text: "Link previews plan" },
   aiGeneratedTitle: null,
   aiGeneratedSummary: "Where previews come from",
-  commentCount: 12,
   createdAt: CREATED,
+  legacyCommentCount: 12,
+  legacyEventCount: 12,
   updatedAt: UPDATED,
+  counts: null,
   team: { id: "circle_1", name: "Product", slug: "product", emoji: "" },
   author: {
     id: "member_1",
@@ -80,8 +84,9 @@ const DECISION = {
 const CHAT = {
   title: "Crawl budget",
   memberId: "member_1",
-  messageCount: 8,
   lastMessageAt: UPDATED,
+  legacyMessageCount: 8,
+  state: null,
   summaries: [{ summary: "Sizing the crawl queue." }],
 };
 
@@ -177,6 +182,19 @@ describe("ReintersectReferences.resolve", () => {
     }),
   );
 
+  it.effect("reads replies and last activity from the conversation's counts row", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(POST_TARGET, {
+        post: { ...POST, counts: { commentCount: 15, eventCount: 16, updatedAt: REPLIED } },
+      });
+
+      expect(Exit.isSuccess(exit) && exit.value).toMatchObject({
+        replyCount: 15,
+        lastActivityAt: REPLIED.toISOString(),
+      });
+    }),
+  );
+
   it.effect("names a restricted conversation with the neutral label only", () =>
     Effect.gen(function* () {
       const exit = yield* resolveWith(POST_TARGET, { post: POST, open: false });
@@ -260,6 +278,16 @@ describe("ReintersectReferences.resolve", () => {
           messageCount: 8,
         }),
       );
+    }),
+  );
+
+  it.effect("reads an agent chat's message count from its state row", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(AGENT_TARGET, {
+        chat: { ...CHAT, state: { messageCount: 11 } },
+      });
+
+      expect(Exit.isSuccess(exit) && exit.value).toMatchObject({ messageCount: 11 });
     }),
   );
 

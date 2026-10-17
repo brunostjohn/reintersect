@@ -1,5 +1,6 @@
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { describe, expect, it } from "vitest";
+import { readStateFixture } from "$lib/story/turnStateFixtures";
 import {
   CONVERSATIONS_PERSON_FILTER_LIMIT,
   chatReadAt,
@@ -7,9 +8,10 @@ import {
   pickConversationsPeople,
 } from "./conversationPeople";
 
-const member = (memberId: string, name: string) => ({
+const member = (memberId: string, name: string, chatReadEntryId: string | null = null) => ({
   memberId,
   member: { user: { id: `user-${memberId}`, name, firstName: name.split(" ")[0] ?? name } },
+  ...readStateFixture({ id: `team-member-${memberId}`, chatReadEntryId }),
 });
 
 describe("conversationsPeople", () => {
@@ -40,7 +42,7 @@ describe("conversationsPeople activity", () => {
       members: [
         member("member-zed", "Zed Quiet"),
         { ...member("member-theo", "Theo Lindqvist"), lastVisitedAt: at - 60_000 },
-        { ...member("member-ada", "Ada Okafor"), chatReadEntryId: deterministicUlid(at, "read") },
+        member("member-ada", "Ada Okafor", deterministicUlid(at, "read")),
         member("member-bea", "Bea Quiet"),
       ],
     });

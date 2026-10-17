@@ -2,7 +2,7 @@ import type { AgentCapabilities } from "@reintersect/effect/schema";
 import type { ConversationSession } from "./conversationSession.svelte";
 import { AGENT_CAPABILITIES, conversationTypeAllowsProvider } from "@reintersect/effect/schema";
 import { getAgentConversationOpenQueries, queries } from "@reintersect/zero";
-import { hasSharePermission } from "@reintersect/zero/helpers";
+import { conversationTurnState, hasSharePermission } from "@reintersect/zero/helpers";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
 import {
@@ -38,6 +38,7 @@ export class ConversationRecord {
   readonly #auth = useAuthContext();
   readonly #openQueries;
   readonly #convo;
+  readonly #turn;
   readonly #roots;
   readonly #rootEvents;
   readonly #rootsSettled;
@@ -76,6 +77,9 @@ export class ConversationRecord {
       return id === undefined ? undefined : getAgentConversationOpenQueries({ conversationId: id });
     });
     this.#convo = useZeroQuery(() => this.#openQueries?.conversation);
+    this.#turn = $derived(
+      this.#convo.current === undefined ? undefined : conversationTurnState(this.#convo.current),
+    );
     this.#roots = useZeroQuery(
       () => this.#openQueries?.rootMessages,
       () => ({ ttl: "5m" }),
@@ -125,12 +129,12 @@ export class ConversationRecord {
     );
 
     this.#ongoingStreamId = $derived(
-      this.#conversationReady ? (this.#convo.current?.ongoingStreamId ?? null) : null,
+      this.#conversationReady ? (this.#turn?.ongoingStreamId ?? null) : null,
     );
     this.#isPendingGeneration = $derived(
       isConversationPendingGeneration({
         ongoingStreamId: this.#ongoingStreamId,
-        generationRequestedAt: this.#convo.current?.generationRequestedAt ?? null,
+        generationRequestedAt: this.#turn?.generationRequestedAt ?? null,
       }),
     );
 
@@ -144,7 +148,7 @@ export class ConversationRecord {
     this.#runTriggeredByMe = $derived(
       isRunTriggeredByMe({
         conversationOwnerId: this.#convo.current?.memberId,
-        generationRequestedById: this.#convo.current?.generationRequestedById ?? null,
+        generationRequestedById: this.#turn?.generationRequestedById ?? null,
         myMemberId: this.#auth.memberId,
       }),
     );
@@ -187,9 +191,9 @@ export class ConversationRecord {
       };
     });
 
-    this.#todos = $derived(todosFromConversationRow(this.#convo.current));
-    this.#queuePausedAt = $derived(this.#convo.current?.queuePausedAt ?? null);
-    this.#hasError = $derived(this.#convo.current?.hasError ?? false);
+    this.#todos = $derived(todosFromConversationRow(this.#turn));
+    this.#queuePausedAt = $derived(this.#turn?.queuePausedAt ?? null);
+    this.#hasError = $derived(this.#turn?.hasError ?? false);
   }
 
   get convo() {

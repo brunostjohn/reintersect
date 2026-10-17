@@ -100,6 +100,7 @@ export const AgentDecisionBlock = ({ id }: AgentDecisionBlockProps) => {
         subtitleNumberOfLines={3}
         leading={<Icon icon={summary.icon} size={18} />}
         onPress={decisionId && teamId ? () => setOpenDecisionId(decisionId) : undefined}
+        followSurface
       />
       {openDecisionId && teamId ? (
         <DecisionRevisionSheet

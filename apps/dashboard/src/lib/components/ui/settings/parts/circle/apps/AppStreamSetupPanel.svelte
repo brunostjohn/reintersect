@@ -1,9 +1,7 @@
 <script lang="ts">
-  import Check from "@lucide/svelte/icons/check";
-  import Copy from "@lucide/svelte/icons/copy";
   import { m } from "@reintersect/copy/messages";
   import { Button, copyTextToClipboard } from "@reintersect/ui";
-  import { toast } from "svelte-sonner";
+  import CopyFeedbackButton from "$lib/components/copyFeedback/CopyFeedbackButton.svelte";
 
   interface Props {
     url: string;
@@ -14,21 +12,10 @@
 
   const SAMPLE_PAYLOAD = '{"body":"Deploy finished","thread_key":"deploy-42"}';
 
-  let copied = $state(false);
-
   const curlSnippet = $derived(
     // i18n-ignore: shell command sample
     `curl -X POST '${url}' -H 'Content-Type: application/json' -d '${SAMPLE_PAYLOAD}'`,
   );
-
-  const copyUrl = async () => {
-    try {
-      await copyTextToClipboard(url);
-      copied = true;
-    } catch {
-      toast.error(m.settings_circle_apps_copy_url_failed());
-    }
-  };
 </script>
 
 <div class="@container space-y-5">
@@ -49,14 +36,14 @@
 
   <div class="flex flex-col-reverse gap-2 @md:flex-row @md:justify-end">
     <Button type="button" variant="outline" onclick={onDone}>{m.common_actions_done()}</Button>
-    <Button type="button" class="bg-brand-600 text-white hover:bg-brand-700" onclick={copyUrl}>
-      {#if copied}
-        <Check class="size-4" />
-        {m.common_status_copied()}
-      {:else}
-        <Copy class="size-4" />
-        {m.settings_circle_apps_copy_url()}
-      {/if}
-    </Button>
+    <CopyFeedbackButton
+      class="bg-brand-600 text-white hover:bg-brand-700"
+      iconTone="inherit"
+      label={m.settings_circle_apps_copy_url()}
+      errorToast={m.settings_circle_apps_copy_url_failed()}
+      copy={() => copyTextToClipboard(url)}
+    >
+      {m.settings_circle_apps_copy_url()}
+    </CopyFeedbackButton>
   </div>
 </div>

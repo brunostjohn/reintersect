@@ -2,6 +2,10 @@ import type { HomeBriefEvent } from "@reintersect/effect/schema";
 import type { BriefSources } from "#home/briefSources";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { activitySubjectKey, homeBriefCitationOf } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, HashSet, Match, Option, pipe } from "effect";
 import { briefRunFailed, briefRunOutcomeLine } from "#home/briefOutcome";
@@ -136,8 +140,8 @@ const agentRunEvents = Effect.fn("home.brief.agentRunEvents")(function* ({
     select: {
       id: true,
       memberId: true,
+      ...conversationTurnStateSelect,
       title: true,
-      hasError: true,
       conversationType: true,
       lastRespondedAt: true,
       assistantMessages: {
@@ -181,7 +185,7 @@ const agentRunEvents = Effect.fn("home.brief.agentRunEvents")(function* ({
       Option.exists(Array.isNonEmptyReadonlyArray),
     );
     const facts = {
-      hasError: conversation.hasError,
+      hasError: conversationTurnState(conversation).hasError,
       summaries: conversation.summaries,
       codingSandbox: conversation.codingSandbox,
       declared: Option.getOrNull(Option.flatMapNullable(lastReply, ({ outcome }) => outcome)),

@@ -1,56 +1,114 @@
-import type { Conversation } from "@/components/dms/dmContext";
-import { useQuery } from "@reintersect/database/zero/react";
-import { Text } from "@reintersect/ui-react-native";
-import { queries } from "@reintersect/zero";
-import { Stack } from "expo-router";
-import { StyleSheet, View } from "react-native";
-import { AvatarWrapper } from "@/components/AvatarWrapper";
+import type { DmCallButtonModel } from "@/components/calls/dm/DmCallButton";
+import type { StatusChip as StatusChipModel } from "@/components/chat/model/types";
+import type { DmPerson } from "@/components/dms/types";
+import { Stack, useRouter } from "expo-router";
+import { memo, useState } from "react";
+import { useActivityItemChrome } from "@/components/activity";
+import { dmCallToolbarButton, useDmCallButton } from "@/components/calls/dm/DmCallButton";
+import { dmMessageInThread } from "@/components/dms/context/contextLinks";
+import { DmContextSheet } from "@/components/dms/context/DmContextSheet";
+import { DmWaitingWhySheet } from "@/components/dms/context/DmWaitingWhySheet";
 import { DMThreadMenu } from "@/components/dms/DMThreadMenu";
+import { useProfileCard } from "@/components/profileCard/ProfileCardProvider";
+import { useCardSheet } from "@/components/profileCard/useCardSheet";
+import { useCircleChatEnabled } from "@/hooks/useCircleChatFlag";
+import { captureMobileEvent } from "@/lib/analytics";
+import { useMyMemberId } from "@/lib/member";
 import { memberDisplayName } from "@/lib/people";
-import { ScrollEdgeEffect } from "@/modules/scroll-edge-effect";
+import { redirectUrlToRoute } from "@/lib/routes";
+import { PartnerPill } from "./PartnerPill";
 
-interface PartnerTitleProps {
-  partnerId: string;
-}
+const callSlots = (call: DmCallButtonModel) => {
+  if (!call.visible) return 0;
 
-const PartnerTitle = ({ partnerId }: PartnerTitleProps) => {
-  const [person] = useQuery(queries.people.person({ memberId: partnerId }));
-
-  if (person === undefined) return null;
-
-  return (
-    <View
-      testID="dmPartnerTitle"
-      accessible
-      accessibilityRole="header"
-      className="max-w-64 flex-row items-center gap-2"
-    >
-      <ScrollEdgeEffect floating pointerEvents="none" style={StyleSheet.absoluteFill} />
-      <AvatarWrapper memberId={partnerId} className="size-7" />
-      <View className="min-w-0 shrink">
-        <Text className="text-headline" numberOfLines={1}>
-          {memberDisplayName(person.user)}
-        </Text>
-        {person.subtitle ? (
-          <Text className="text-caption1 text-muted-foreground" numberOfLines={1}>
-            {person.subtitle}
-          </Text>
-        ) : null}
-      </View>
-    </View>
-  );
+  return call.live ? 2 : 1;
 };
 
 export interface PartnerHeaderProps {
   partnerId: string;
-  title: string;
-  conversation: Conversation | undefined;
+  person: DmPerson | undefined;
   showMenu: boolean;
+  onJumpToMessage: (messageId: string) => void;
 }
 
-export const PartnerHeader = ({ partnerId, title, conversation, showMenu }: PartnerHeaderProps) => (
-  <>
-    <Stack.Screen options={{ headerTitle: () => <PartnerTitle partnerId={partnerId} />, title }} />
-    {showMenu ? <DMThreadMenu partnerId={partnerId} conversation={conversation} /> : null}
-  </>
-);
+const PartnerHeaderView = ({
+  partnerId,
+  person,
+  showMenu,
+  onJumpToMessage,
+}: PartnerHeaderProps) => {
+  const router = useRouter();
+  const viewerId = useMyMemberId();
+  const profileCard = useProfileCard();
+  const extras = useCircleChatEnabled() && partnerId !== viewerId;
+  const context = useCardSheet<string>();
+  const [waiting, setWaiting] = useState<StatusChipModel | null>(null);
+  const partnerName = person === undefined ? "" : memberDisplayName(person.user);
+  const call = useDmCallButton({ partnerId, partnerName });
+  const chrome = useActivityItemChrome();
+  const { sheet } = context;
+  const menuSlots = showMenu ? 1 + callSlots(call) : 0;
+  const trailingActions = chrome.active ? chrome.toolbarItems.length : menuSlots;
+
+  const openPartner = () => {
+    if (!extras) {
+      profileCard.open({ memberId: partnerId });
+
+      return;
+    }
+
+    captureMobileEvent("dm_context_panel_opened", { placement: "drawer" });
+    context.open(partnerId);
+  };
+
+  const followLink = (href: string) => {
+    const messageId = dmMessageInThread(href, partnerId);
+
+    if (messageId !== null) {
+      onJumpToMessage(messageId);
+
+      return;
+    }
+
+    const route = redirectUrlToRoute(href);
+    if (route !== null) router.push(route);
+  };
+
+  return (
+    <>
+      <PartnerPill
+        partnerId={partnerId}
+        person={person}
+        activity={chrome.entry}
+        extras={extras}
+        trailingActions={trailingActions}
+        onPress={openPartner}
+        onPressWaiting={setWaiting}
+      />
+      {chrome.active ? (
+        <Stack.Toolbar placement="right">{chrome.toolbarItems}</Stack.Toolbar>
+      ) : null}
+      {showMenu && !chrome.active ? (
+        <DMThreadMenu partnerId={partnerId} leading={dmCallToolbarButton(call)} />
+      ) : null}
+      {chrome.sheet}
+      {sheet === null ? null : (
+        <DmContextSheet
+          key={sheet.key}
+          partnerId={sheet.request}
+          open={sheet.open}
+          onClose={sheet.onClose}
+          onDismiss={sheet.onDismiss}
+          onOpenLink={(href) => sheet.closeThen(() => followLink(href))}
+        />
+      )}
+      <DmWaitingWhySheet
+        status={waiting}
+        onClose={() => setWaiting(null)}
+        onJump={onJumpToMessage}
+      />
+    </>
+  );
+};
+
+export const PartnerHeader = memo(PartnerHeaderView);

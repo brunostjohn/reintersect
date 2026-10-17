@@ -5,6 +5,7 @@ import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { AgentBlockFallback, ContentCard } from "@reintersect/tiptap/react-native";
 import { queries } from "@reintersect/zero";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { isGenerationActive } from "@reintersect/zero/mutations";
 import { useRouter } from "expo-router";
 import { useRunWaitsOnMember } from "@/components/agents/useRunWaitsOnMember";
@@ -26,11 +27,13 @@ const messageOf = (run: ExecutionPreview | undefined) =>
   run?.assistantMessages[0]?.message as unknown as AgentUIMessage | undefined;
 
 const runStatus = (run: ExecutionPreview, waitsOnMember: boolean) => {
+  const turn = conversationTurnState(run);
+
   if (waitsOnMember) return { label: m.circles_run_needs_answer(), failed: false };
-  if (run.ongoingStreamId) return { label: m.common_status_running(), failed: false };
-  if (isGenerationActive(run, Date.now()))
+  if (turn.ongoingStreamId) return { label: m.common_status_running(), failed: false };
+  if (isGenerationActive(turn, Date.now()))
     return { label: m.circles_run_starting(), failed: false };
-  if (run.hasError) return { label: m.common_status_failed(), failed: true };
+  if (turn.hasError) return { label: m.common_status_failed(), failed: true };
   if (runAwaitsAnswer(messageOf(run)))
     return { label: m.circles_run_needs_answer(), failed: false };
   return { label: m.mobile_conversation_agent_run_finished(), failed: false };
@@ -71,6 +74,7 @@ const AgentRunBlock = ({ id }: AgentBlockBodyProps) => {
       leading={<Blobatar id={run.id} size={28} />}
       accessibilityRole="link"
       onPress={() => router.push(`/agent/${run.id}`)}
+      followSurface
     />
   );
 };
@@ -106,18 +110,20 @@ const AgentChatBlock = ({ id }: AgentBlockBodyProps) => {
     : m.circles_former_member();
   const starter =
     card.memberId === myMemberId ? m.circles_agent_chat_block_starter_you() : starterName;
+  const turn = conversationTurnState(card);
 
   return (
     <ContentCard
       title={card.title?.trim() || m.common_labels_untitled_conversation()}
       subtitle={
-        isGenerationActive(card, Date.now())
+        isGenerationActive(turn, Date.now())
           ? m.circles_agent_chat_block_replying()
-          : m.circles_agent_chat_block_meta({ name: starter, count: card.messageCount })
+          : m.circles_agent_chat_block_meta({ name: starter, count: turn.messageCount })
       }
       leading={<Blobatar id={card.id} size={28} />}
       accessibilityRole="link"
       onPress={() => router.push(`/agent/${card.id}`)}
+      followSurface
     />
   );
 };

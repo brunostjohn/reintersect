@@ -1,4 +1,5 @@
 import { DateTime, Duration, Match, Option, Schema } from "effect";
+import { instantOfWallClock, wallClockOf } from "#utils/zonedWallClock";
 
 export const MEMBER_STATUS_DURATIONS = ["30m", "1h", "4h", "today", "week", "forever"] as const;
 export const MemberStatusDurationSchema = Schema.Literal(...MEMBER_STATUS_DURATIONS);
@@ -36,15 +37,18 @@ const zonedNow = ({ now, timeZone }: Omit<StatusUntilOptions, "duration">) =>
     Option.getOrElse(() => DateTime.unsafeMakeZoned(now, { timeZone: "UTC" })),
   );
 
+const localEndOf = (options: Omit<StatusUntilOptions, "duration">, unit: "day" | "week") => {
+  const zoned = zonedNow(options);
+  const wallEnd = DateTime.endOf(wallClockOf(zoned), unit, { weekStartsOn: 1 });
+
+  return new Date(instantOfWallClock(zoned, wallEnd));
+};
+
 export const statusUntil = ({ duration, now, timeZone }: StatusUntilOptions) =>
   Match.value(duration).pipe(
     Match.when("forever", () => null),
-    Match.when("today", () =>
-      DateTime.toDateUtc(DateTime.endOf(zonedNow({ now, timeZone }), "day")),
-    ),
-    Match.when("week", () =>
-      DateTime.toDateUtc(DateTime.endOf(zonedNow({ now, timeZone }), "week", { weekStartsOn: 1 })),
-    ),
+    Match.when("today", () => localEndOf({ now, timeZone }, "day")),
+    Match.when("week", () => localEndOf({ now, timeZone }, "week")),
     Match.orElse((fixed) =>
       DateTime.toDateUtc(DateTime.addDuration(DateTime.unsafeMake(now), FIXED_DURATIONS[fixed])),
     ),

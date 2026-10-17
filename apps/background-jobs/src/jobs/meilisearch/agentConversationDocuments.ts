@@ -2,6 +2,10 @@ import type { Prisma } from "@reintersect/database";
 import type { AgentConversationsIndexDocument } from "@reintersect/effect/types";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { Array, Effect, Option, Order, pipe } from "effect";
 import {
   AGENT_ASSISTANT_MESSAGE_SELECT,
@@ -16,11 +20,11 @@ const UNTITLED_CONVERSATION = "Untitled conversation";
 
 export const AGENT_CONVERSATION_DOCUMENT_SELECT = {
   ...AGENT_CONVERSATION_READERSHIP_SELECT,
+  ...conversationTurnStateSelect,
   assistantMessages: { select: AGENT_ASSISTANT_MESSAGE_SELECT },
   conversationType: true,
   createdAt: true,
   deletedAt: true,
-  messageCount: true,
   purpose: true,
   updatedAt: true,
   userMessages: { select: AGENT_USER_MESSAGE_SELECT },
@@ -68,7 +72,7 @@ export const buildAgentConversationDocument = Effect.fn(
     memberIds: readershipMemberIds(row),
     circleIds: Array.map(row.sharedWithCircles, ({ teamId }) => teamId),
     messageIds,
-    messageCount: row.messageCount,
+    messageCount: conversationTurnState(row).messageCount,
     agentKind: row.conversationType,
     purpose: row.purpose,
     createdAt: toEpochSeconds(row.createdAt),

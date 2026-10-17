@@ -4,9 +4,10 @@ import type {
   StatusPhase,
   StatusSet,
 } from "@reintersect/chat-structuring/contract";
-import type { ConversationChangeSource } from "@reintersect/effect/schema/circleChat";
+import type { CardUpdate } from "@reintersect/zero/mutations";
 import type { AgreedJevCheck } from "#circleChat/agreed/types";
 import type { CardTaskLogRow, SettledCardTask } from "#circleChat/cards/log";
+import type { CardReadBack } from "#circleChat/cards/readBack";
 import type { CardTaskAttempt } from "#circleChat/cards/task";
 import type { LoggedCardRun } from "#circleChat/cards/tasks";
 import type { CardTaskKind, CardTaskOutcome } from "#circleChat/cards/types";
@@ -16,6 +17,7 @@ import { STRUCTURING_CONTRACT_VERSION } from "@reintersect/chat-structuring/cont
 import { RULES_VERSION } from "@reintersect/chat-structuring/rules";
 import { phaseOfStatus } from "@reintersect/chat-structuring/status";
 import { Array, Match, Option, Predicate } from "effect";
+import { cardUpdateLanded } from "#circleChat/cards/readBack";
 
 const FRONTIER_PIPELINE = "frontier";
 
@@ -159,14 +161,9 @@ export const cardTaskRows = (context: CardRowContext, logged: LoggedCardRun<unkn
   ];
 };
 
-export interface CardReadBack {
-  readonly revision: number;
-  readonly titleSource: ConversationChangeSource;
-}
-
 export interface CardOutcomesOptions {
   readonly runs: ReadonlyArray<LoggedCardRun<unknown>>;
-  readonly revision: number;
+  readonly update: CardUpdate;
   readonly card: Option.Option<CardReadBack>;
   readonly statusApplied: boolean;
   readonly overridden: ReadonlyArray<CardTaskKind>;
@@ -174,12 +171,12 @@ export interface CardOutcomesOptions {
 
 export const cardTaskOutcomes = ({
   runs,
-  revision,
+  update,
   card,
   statusApplied,
   overridden,
 }: CardOutcomesOptions) => {
-  const cardApplied = Option.exists(card, (row) => row.revision === revision);
+  const cardApplied = cardUpdateLanded(card, update);
   const personTitle = Option.exists(card, ({ titleSource }) => titleSource === "person");
   const taken = (task: CardTaskKind): CardTaskOutcome =>
     Array.contains(overridden, task) ? "overridden" : "applied";

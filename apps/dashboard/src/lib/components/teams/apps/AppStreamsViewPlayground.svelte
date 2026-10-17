@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppConversation, AppStream } from "./types";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
+  import { appActivityAt } from "@reintersect/zero/helpers";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
@@ -22,7 +23,7 @@
     const { appStreamId, after } = args as { appStreamId?: string; after: number };
 
     return conversations.filter(
-      (row) => row.appStreamId === appStreamId && (row.lastAppActivityAt ?? 0) > after,
+      (row) => row.appStreamId === appStreamId && (appActivityAt(row) ?? 0) > after,
     );
   };
 

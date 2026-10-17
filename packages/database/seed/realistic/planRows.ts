@@ -8,6 +8,7 @@ import {
   conversationMemberRows,
   feedEventRows,
   messageRows,
+  postCountsRow,
   postRow,
   reactionRows,
   statusChangeRows,
@@ -39,6 +40,7 @@ export const planRows = (plan: InstancePlan) => {
     ],
     uploads: Array.flatMap(messages, ({ uploads }) => uploads),
     posts: Array.map(plan.conversations, (conversation) => postRow(plan, conversation)),
+    postCounts: Array.map(plan.conversations, postCountsRow),
     cards: Array.map(plan.conversations, (conversation) => cardRow(plan, conversation)),
     conversationMembers: Array.flatMap(plan.conversations, (conversation) =>
       conversationMemberRows(plan, conversation),

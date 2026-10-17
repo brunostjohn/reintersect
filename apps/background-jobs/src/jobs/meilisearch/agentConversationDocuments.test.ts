@@ -12,6 +12,19 @@ const paragraph = (text: string) => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
+const turnState = (messageCount: number) => ({
+  ongoingStreamId: null,
+  generationRequestedAt: null,
+  generationRequestedById: null,
+  hasError: false,
+  queuePausedAt: null,
+  eventCount: messageCount,
+  messageCount,
+  todos: null,
+  todoListVersion: null,
+  todoListCompletedAt: null,
+});
+
 const row = (overrides: Partial<AgentConversationRow>) =>
   ({
     assistantMessages: [
@@ -27,7 +40,7 @@ const row = (overrides: Partial<AgentConversationRow>) =>
     deletedAt: null,
     id: "conversation-1",
     memberId: "member-owner",
-    messageCount: 3,
+    state: turnState(3),
     organizationId: "org-1",
     purpose: "chat",
     sharedWithCircles: [{ teamId: "circle-1" }],
@@ -93,7 +106,7 @@ describe("buildAgentConversationDocument", () => {
   it.effect("names an untitled conversation and tolerates one with no messages", () =>
     Effect.gen(function* () {
       const document = yield* buildAgentConversationDocument(
-        row({ assistantMessages: [], messageCount: 0, title: null, userMessages: [] }),
+        row({ assistantMessages: [], state: turnState(0), title: null, userMessages: [] }),
       );
 
       expect(document.title).toBe("Untitled conversation");

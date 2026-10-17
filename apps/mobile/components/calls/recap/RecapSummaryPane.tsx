@@ -1,5 +1,4 @@
-import type { ReactElement } from "react";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type { ReactElement, Ref } from "react";
 import type { RecapCall } from "@/components/calls/recap/useRecapCall";
 import type { RecapDebriefView } from "@/components/calls/recap/useRecapDebrief";
 import { Text } from "@reintersect/ui-react-native";
@@ -14,7 +13,7 @@ export interface RecapSummaryPaneProps {
   retrying: boolean;
   onRetry: () => void;
   onCite: (seq: number) => void;
-  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  scrollRef: Ref<ScrollView>;
 }
 
 export const RecapSummaryPane = ({
@@ -24,17 +23,17 @@ export const RecapSummaryPane = ({
   retrying,
   onRetry,
   onCite,
-  onScroll,
+  scrollRef,
 }: RecapSummaryPaneProps) => {
   const { summary, status } = recap;
 
   return (
     <ScrollView
+      ref={scrollRef}
       testID="recapSummaryPane"
       className="flex-1 bg-background"
       contentInsetAdjustmentBehavior="automatic"
       scrollEventThrottle={16}
-      onScroll={onScroll}
       contentContainerClassName="pb-12"
     >
       {header}

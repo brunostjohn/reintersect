@@ -34,6 +34,7 @@ export interface PagersOptions<TRow, TStartRow> {
   pageSize: () => number;
   getScrollElement: () => HTMLElement | null;
   distanceToEdgePx: (edge: RunEdge) => number | null;
+  hiddenBeyond?: (edge: RunEdge) => number;
   viewportHeight: () => number;
   lookaheadViewports: () => number | undefined;
   pageContentPx: () => number;
@@ -389,11 +390,13 @@ export class Pagers<TRow, TStartRow> {
     const pending = $state({ applies: 0 });
 
     this.#edgeLoading.set(edge, () => {
-      if (args === null) return false;
+      const paused = this.#hiddenPageBeyond(edge);
+      if (args === null && !paused) return false;
 
       const { run } = this.#options;
       const proven = edge === "start" ? run.provenStart : run.provenEnd;
       if (proven || !this.#atEdge(edge)) return false;
+      if (paused) return true;
 
       return query.stale || query.details?.type !== "complete" || pending.applies > 0;
     });
@@ -579,7 +582,13 @@ export class Pagers<TRow, TStartRow> {
     return dir === "backward" ? half + 1 : half;
   }
 
+  #hiddenPageBeyond(edge: RunEdge) {
+    return (this.#options.hiddenBeyond?.(edge) ?? 0) >= this.#options.pageSize();
+  }
+
   #nearEdge(edge: RunEdge) {
+    if (this.#hiddenPageBeyond(edge)) return false;
+
     const distance = this.#options.distanceToEdgePx(edge);
     if (distance === null) return false;
 

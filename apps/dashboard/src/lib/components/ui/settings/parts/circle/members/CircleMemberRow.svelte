@@ -2,7 +2,7 @@
   import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
   import type {
     MemberRowUser,
-    MemberStatusColumns,
+    MemberStatusSource,
   } from "$lib/components/ui/settings/parts/members/types";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
@@ -10,10 +10,9 @@
   import RoleSelect from "$lib/components/teams/membersTable/RoleSelect.svelte";
   import MemberListRow from "$lib/components/ui/settings/parts/members/MemberListRow.svelte";
   import MemberListSkeleton from "$lib/components/ui/settings/parts/members/MemberListSkeleton.svelte";
-  import { memberStatusOf } from "$lib/components/ui/settings/parts/members/memberStatus";
   import { memberRoleLabel } from "$lib/components/ui/settings/parts/members/roles";
 
-  interface CircleMemberRowMember extends MemberStatusColumns {
+  interface CircleMemberRowMember {
     readonly subtitle?: string | null;
     readonly user?: MemberRowUser;
   }
@@ -22,6 +21,7 @@
     memberId: string;
     role: TeamRole;
     member?: CircleMemberRowMember;
+    status?: MemberStatusSource | null;
     isMe: boolean;
     divided: boolean;
     slug: string;
@@ -36,6 +36,7 @@
     memberId,
     role,
     member,
+    status = null,
     isMe,
     divided,
     slug,
@@ -63,7 +64,7 @@
     {memberId}
     {user}
     subtitle={member.subtitle}
-    status={memberStatusOf(member)}
+    {status}
     {isMe}
     roleLabel={memberRoleLabel(role)}
     {divided}

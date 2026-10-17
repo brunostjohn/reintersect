@@ -24,6 +24,7 @@ import {
 } from "#__test__/index";
 import { postClientMutators } from "#mutations/index";
 import { appStreamQueries } from "#queries/appStreams";
+import { circleChatQueries } from "#queries/circleChat";
 
 const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
@@ -332,7 +333,14 @@ describe("appStreams.log", () => {
         const thread = yield* seedLoggedThread({ ...allHands, minute: 1 });
         const reply = yield* seedLoggedReply({ ...allHands, postId: thread.postId, minute: 2 });
         const everyStream = { teamId: ALL_HANDS_TEAM_ID };
+        const cardOf = runZQL(
+          circleChatQueries.streamCard.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, postId: thread.postId },
+            ctx: brunoCtx,
+          }),
+        );
         const before = yield* logRows(brunoCtx, everyStream);
+        const cardBefore = yield* cardOf;
         const movedAt = Date.now();
 
         yield* runMutator(postClientMutators.promote, {
@@ -345,22 +353,24 @@ describe("appStreams.log", () => {
           ctx: brunoCtx,
         });
         const after = yield* logRows(brunoCtx, everyStream);
+        const cardAfter = yield* cardOf;
         const anchor = yield* db.circleStreamEntry.findUnique({
           where: { postId: thread.postId },
         });
 
         expect(before.map(({ id }) => id)).toEqual([thread.id, reply.id]);
         expect(before[0]?.post).toMatchObject({ promotedAt: null, promotedByMemberId: null });
-        expect(before[0]?.post?.card ?? null).toBeNull();
+        expect(before[0]?.post).not.toHaveProperty("card");
+        expect(cardBefore ?? null).toBeNull();
         expect(after.map(({ id }) => id)).toEqual([thread.id, reply.id]);
         expect(after.map(({ post }) => post)).toMatchObject(
           [thread, reply].map(() => ({
             id: thread.postId,
             promotedAt: movedAt,
             promotedByMemberId: BRUNO_MEMBER_ID,
-            card: { id: thread.postId, phase: "discussing" },
           })),
         );
+        expect(cardAfter).toMatchObject({ id: thread.postId, phase: "discussing" });
         expect(after[0]?.post?.streamEntry?.id ?? null).toBe(anchor?.id ?? null);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },

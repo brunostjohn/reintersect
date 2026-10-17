@@ -24,6 +24,20 @@ jest.mock("@reintersect/ui-react-native", () => {
   return { Text: NativeText, cn: (...classes: unknown[]) => classes.filter(Boolean).join(" ") };
 });
 jest.mock("expo-image", () => ({ Image: () => null }));
+jest.mock("react-native-reanimated", () => {
+  const passthrough = (value: unknown) => value;
+
+  return {
+    __esModule: true,
+    default: { View: require("react-native").View },
+    Easing: { bezier: () => passthrough, cubic: passthrough, out: () => passthrough },
+    useAnimatedStyle: (updater: () => unknown) => updater(),
+    useReducedMotion: () => true,
+    useSharedValue: (value: unknown) => ({ get: () => value, set: () => undefined }),
+    withTiming: passthrough,
+  };
+});
+jest.mock("react-native-worklets", () => ({ scheduleOnRN: jest.fn() }));
 jest.mock("@/components/brand/ToolkitLogo", () => ({ ToolkitLogo: () => null }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("expo-web-browser", () => ({

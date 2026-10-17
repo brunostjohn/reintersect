@@ -4,6 +4,7 @@ import { cn, Text } from "@reintersect/ui-react-native";
 import { Pressable, View } from "react-native";
 import { CallFaces } from "@/components/calls/CallFaces";
 import { CALL_RSVP_LABELS } from "@/components/calls/callPeople";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { haptics } from "@/lib/haptics";
 
 const RESPONSES: readonly CallRsvpResponse[] = ["going", "maybe", "declined"];
@@ -44,11 +45,11 @@ export const CallRsvpChoices = ({ value, onChange }: CallRsvpChoicesProps) => (
           key={response}
           accessibilityRole="button"
           accessibilityState={{ selected: chosen }}
-          onPress={() => {
+          onPress={guardMenuPress(() => {
             if (chosen) return;
             haptics.select();
             onChange(response);
-          }}
+          })}
           className={cn(
             "h-8 justify-center rounded-[4px] px-3 active:bg-muted/50",
             chosen && CHOSEN_TONES[response].surface,

@@ -3,6 +3,7 @@ import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { BRUNO_MEMORY_ID, PrismaService, SANDBOX_ORG_ID } from "@reintersect/database";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { MeilisearchTest, MeilisearchTestLayer, PosthogTest } from "@reintersect/effect/test";
 import {
@@ -247,6 +248,7 @@ const seedOtherCircles = Effect.fn("test.seedOtherCircles")(function* () {
       },
     ],
   });
+  yield* ensureTeamHeadMany([DESIGN_TEAM_ID, HIDDEN_TEAM_ID, ELSEWHERE_TEAM_ID]);
   yield* db.teamMember.create({
     data: { teamId: DESIGN_TEAM_ID, memberId: BRUNO_MEMBER_ID, role: "member", joinedAt: null },
   });

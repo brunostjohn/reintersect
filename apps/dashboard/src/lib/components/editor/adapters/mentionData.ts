@@ -13,7 +13,7 @@ import {
   setMentionDataAdapter,
 } from "@reintersect/tiptap-svelte/adapters";
 import { queries } from "@reintersect/zero";
-import { uniqueMemoryTexts } from "@reintersect/zero/helpers";
+import { conversationTurnState, postCounts, uniqueMemoryTexts } from "@reintersect/zero/helpers";
 import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
 import { Option } from "effect";
 import { buildAvatarSrcset } from "$lib/attachments/imageSources";
@@ -109,7 +109,7 @@ export const provideZeroMentionData = () => {
             aiGeneratedTitle: post.aiGeneratedTitle,
             content: post.content,
             createdAt: post.createdAt,
-            replyCount: post.commentCount,
+            replyCount: postCounts(post).commentCount,
             href: post.team?.slug
               ? conversationPath({ postId: post.id, teamSlug: post.team.slug })
               : undefined,
@@ -145,7 +145,7 @@ export const provideZeroMentionData = () => {
           transformData: (conversation) => ({
             title: conversation.title,
             ownerName: userDisplayName(conversation.member?.user, ""),
-            messageCount: conversation.messageCount,
+            messageCount: conversationTurnState(conversation).messageCount,
             lastMessageAt: conversation.lastMessageAt,
             sharedCount:
               (conversation.sharedWithMembers?.length ?? 0) +

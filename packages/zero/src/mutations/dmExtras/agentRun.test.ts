@@ -93,6 +93,7 @@ describe("[zero.system] startDmAgentRun", () => {
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: args.conversationId },
           include: {
+            state: true,
             participants: { orderBy: { memberId: "asc" } },
             sharedWithMembers: true,
             sharedWithCircles: true,
@@ -108,9 +109,12 @@ describe("[zero.system] startDmAgentRun", () => {
           initiatedFromPostId: null,
           initiatedFromDirectMessageId: sourceId,
           title: "Write up the launch notes",
-          generationRequestedById: BRUNO_MEMBER_ID,
-          eventCount: 2,
-          messageCount: 2,
+          state: {
+            generationRequestedById: BRUNO_MEMBER_ID,
+            hasError: false,
+            eventCount: 2,
+            messageCount: 2,
+          },
         });
         expect(conversation.participants.map(({ memberId }) => memberId).sort()).toStrictEqual(
           [BRUNO_MEMBER_ID, FABIA_MEMBER_ID].sort(),

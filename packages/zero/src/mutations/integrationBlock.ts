@@ -13,6 +13,7 @@ import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { accessibleIntegrationBlock, administeredIntegrationBlock } from "#helpers/index";
 import { assertCircleWritable } from "#mutations/lockedEntities";
+import { lockIntegrationBlockRow } from "#mutations/locking";
 
 const ChoiceValuesSchema = Schema.Array(KeySchema).pipe(
   Schema.minItems(1),
@@ -58,7 +59,7 @@ export const findLockedIntegrationBlock = Effect.fn("integrationBlock.findLocked
     ).one();
     const candidate = yield* tx.run(blockQuery).pipe(Effect.andThen(Option.fromNullable));
 
-    yield* tx.mutate.integrationBlock.update({ id: candidate.id });
+    yield* lockIntegrationBlockRow(candidate.id);
 
     const block = yield* tx.run(blockQuery).pipe(Effect.andThen(Option.fromNullable));
 

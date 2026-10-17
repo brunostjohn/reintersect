@@ -3,6 +3,8 @@ import type { ConversationEvent } from "@/components/posts/TimelineRow";
 import { useQuery } from "@reintersect/database/zero/react";
 import { queries } from "@reintersect/zero";
 import { Array } from "effect";
+import { useMemo } from "react";
+import { legacyConversationPage } from "@/components/posts/conversationPrefetch";
 import { ZERO_LIST_PAGE_SIZE } from "@/components/zero";
 import { useGrowPagination } from "@/hooks/useGrowPagination";
 
@@ -37,13 +39,12 @@ export const useConversationEvents = ({ post, replyId }: ConversationEventsOptio
     pageSize: ZERO_LIST_PAGE_SIZE,
     query: (limit) =>
       post !== undefined &&
-      queries.events.conversationEvents({
-        dir: "forward",
-        limit,
+      legacyConversationPage({
         postId: post.id,
         teamId: post.teamId,
+        dir: "forward",
         start,
-        inclusive: start !== null,
+        limit,
       }),
   });
   const earlier = useGrowPagination({
@@ -51,31 +52,37 @@ export const useConversationEvents = ({ post, replyId }: ConversationEventsOptio
     query: (limit) =>
       post !== undefined &&
       start !== null &&
-      queries.events.conversationEvents({
-        dir: "backward",
-        limit,
+      legacyConversationPage({
         postId: post.id,
         teamId: post.teamId,
+        dir: "backward",
         start,
-        inclusive: false,
+        limit,
       }),
   });
-  const laterEvents: readonly ConversationEvent[] = later.rows ?? NO_EVENTS;
-  const earlierEvents =
-    start === null || earlier.rows === undefined ? NO_EVENTS : Array.reverse(earlier.rows);
-  const events = earlierEvents.length === 0 ? laterEvents : [...earlierEvents, ...laterEvents];
+  const laterRows: readonly ConversationEvent[] | undefined = later.rows;
+  const earlierRows: readonly ConversationEvent[] | undefined =
+    start === null ? undefined : earlier.rows;
+  const earlierCount = earlierRows?.length ?? 0;
+  const events = useMemo(() => {
+    const laterEvents = laterRows ?? NO_EVENTS;
+
+    if (earlierRows === undefined || earlierRows.length === 0) return laterEvents;
+
+    return [...Array.reverse(earlierRows), ...laterEvents];
+  }, [earlierRows, laterRows]);
+  const threadAuthors = useMemo(() => threadAuthorsOf(events), [events]);
 
   return {
     earlier,
-    earlierSettled:
-      start === null || earlierEvents.length > 0 || earlier.details?.type !== "unknown",
+    earlierSettled: start === null || earlierCount > 0 || earlier.details?.type !== "unknown",
     events,
     hasTargetEvent: targetEvent !== undefined,
     later,
     requestEarlier: () => {
       if (start !== null) earlier.requestMore();
     },
-    targetIndex: earlierEvents.length,
-    threadAuthors: threadAuthorsOf(events),
+    targetIndex: earlierCount,
+    threadAuthors,
   };
 };

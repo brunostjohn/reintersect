@@ -85,7 +85,7 @@ test.describe("workspace referrals settings", () => {
       await expect(page.getByText("3 of 3 left")).toBeVisible();
 
       await page.getByRole("button", { name: "Copy link" }).click();
-      await expect(page.getByText("Link copied")).toBeVisible();
+      await expect(page.getByText("Copied", { exact: true })).toBeAttached();
 
       const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()));
       expect(copied.pathname).toBe("/auth");

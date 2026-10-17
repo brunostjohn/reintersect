@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { MemberPresence } from "@reintersect/effect/schema";
   import type { StoryBanner } from "./profileStoryFixtures";
+  import { presenceFixture } from "$lib/story/turnStateFixtures";
 
   const MINUTE_MILLIS = 60_000;
   const HOUR_MILLIS = 60 * MINUTE_MILLIS;
@@ -35,15 +36,6 @@
     self: "online",
   } satisfies Record<MemberCardScenario, MemberPresence>;
 
-  const NO_STATUS = {
-    presenceOverride: null,
-    presenceOverrideUntil: null,
-    customStatusEmoji: null,
-    customStatusText: null,
-    customStatusUntil: null,
-    inCallSince: null,
-  };
-
   const storyPerson = (scenario: MemberCardScenario) => {
     const self = scenario === "self";
     const long = scenario === "longText";
@@ -58,23 +50,25 @@
         : "Design lead",
       timeZone: self ? null : "Asia/Tokyo",
       deactivated: false,
-      ...NO_STATUS,
-      ...(scenario === "inMeeting" ? { inCallSince: Date.now() - 12 * MINUTE_MILLIS } : {}),
-      ...(scenario === "customStatus"
-        ? {
-            customStatusEmoji: "🌴",
-            customStatusText: "On holiday in Lisbon, back on the 20th",
-            customStatusUntil: Date.now() + 50 * HOUR_MILLIS,
-          }
-        : {}),
-      ...(long
-        ? {
-            customStatusEmoji: "🎧",
-            customStatusText:
-              "Heads down on the circle chat launch until the release notes go out, ping me only if it's on fire",
-            customStatusUntil: Date.now() + 3 * HOUR_MILLIS,
-          }
-        : {}),
+      ...presenceFixture({
+        id: self ? STORY_SELF_ID : STORY_ADA_ID,
+        ...(scenario === "inMeeting" ? { inCallSince: Date.now() - 12 * MINUTE_MILLIS } : {}),
+        ...(scenario === "customStatus"
+          ? {
+              customStatusEmoji: "🌴",
+              customStatusText: "On holiday in Lisbon, back on the 20th",
+              customStatusUntil: Date.now() + 50 * HOUR_MILLIS,
+            }
+          : {}),
+        ...(long
+          ? {
+              customStatusEmoji: "🎧",
+              customStatusText:
+                "Heads down on the circle chat launch until the release notes go out, ping me only if it's on fire",
+              customStatusUntil: Date.now() + 3 * HOUR_MILLIS,
+            }
+          : {}),
+      }),
       user: {
         id: self ? "user-story" : "user-ada",
         name: long ? "Adaline Augusta King-Noel Lovelace-Byron" : "Ada Lovelace",
@@ -90,6 +84,7 @@
 <script lang="ts">
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { setMentionAdapter } from "@reintersect/tiptap-svelte";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { setContext } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
@@ -130,6 +125,7 @@
   }: Props = $props();
 
   const person = $derived(storyPerson(scenario));
+  const cardPerson = $derived({ ...person, ...memberPresence(person) });
   const presence = $derived(STORY_PRESENCE[scenario]);
   const profile = $derived(
     storyProfile({
@@ -183,7 +179,7 @@
     <div class={MEMBER_CARD_SURFACE_CLASS} data-member-card-story={scenario}>
       <MemberCard
         memberId={person.id}
-        person={scenario === "loading" || profileState === "loading" ? undefined : person}
+        person={scenario === "loading" || profileState === "loading" ? undefined : cardPerson}
         profile={shownProfile}
       />
     </div>

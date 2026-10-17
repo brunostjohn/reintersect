@@ -5,12 +5,21 @@ import { PrismaService } from "@reintersect/database";
 import { writeAppStreamLogEntries } from "@reintersect/database/appStreamLog";
 import { recordConversationReply } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
+import {
+  adjustPostCounts,
+  advanceTeamHead,
+  appStreamActivity,
+  appStreamActivitySelect,
+  recordAppStreamEvent,
+  teamHead,
+  teamHeadSelect,
+} from "@reintersect/database/turnState";
 import { clampSortPath, createUlid, decodeUlidTime } from "@reintersect/database/ulid";
 import { plainTitleDocument } from "@reintersect/tiptap/server";
-import { Array, Clock, Effect, Option, Order, pipe } from "effect";
+import { Array, Clock, Duration, Effect, Option, Order, pipe } from "effect";
 import { prepareStreamDocument } from "./document";
 import { AppStreamNotFoundError, AppStreamRevokedError } from "./errors";
-import { streamPersonaUpsertArgs } from "./persona";
+import { ensureStreamPersona } from "./persona";
 import { conversationTitle, documentType, firstText } from "./title";
 
 export interface IngestAppStreamEventOptions {
@@ -32,6 +41,7 @@ interface AppendToThreadOptions {
     readonly id: string;
     readonly promotedAt: Date | null;
     readonly engagedAt: Date | null;
+    readonly lastAppActivityAt: Date | null;
   };
   readonly teamId: string;
   readonly actorId: string;
@@ -40,13 +50,22 @@ interface AppendToThreadOptions {
   readonly createdAt: Date;
 }
 
-const THREAD_SELECT = { id: true, promotedAt: true, engagedAt: true } as const;
+const THREAD_SELECT = {
+  id: true,
+  promotedAt: true,
+  engagedAt: true,
+  lastAppActivityAt: true,
+} as const;
+
+const APP_ACTIVITY_REORDER_INTERVAL = Duration.minutes(1);
 
 export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStreamIngest", {
   dependencies: [PrismaService.Default],
 
   effect: Effect.gen(function* () {
     const db = yield* PrismaService;
+
+    const withDb = Effect.provideService(PrismaService, db);
 
     const findThread = (appStreamId: string, threadKey: Option.Option<string>) =>
       Effect.transposeMapOption(threadKey, (appThreadKey) =>
@@ -105,16 +124,25 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
           replyId: commentId,
         },
       });
-      yield* db.teamMessageBoardPost.update({
-        where: { id: post.id },
-        data: {
-          commentCount: { increment: 1 },
-          eventCount: { increment: 1 },
-          appEventCount: { increment: 1 },
-          lastAppActivityAt: createdAt,
-          updatedAt: createdAt,
-        },
-      });
+      yield* adjustPostCounts({
+        postId: post.id,
+        commentDelta: 1,
+        eventDelta: 1,
+        appEventDelta: 1,
+        activityAt: createdAt,
+      }).pipe(withDb);
+      yield* db.teamMessageBoardPost
+        .update({ where: { id: post.id }, data: { lastAppActivityAt: createdAt } })
+        .pipe(
+          Effect.when(() =>
+            Option.match(Option.fromNullable(post.lastAppActivityAt), {
+              onNone: () => true,
+              onSome: (stored) =>
+                createdAt.getTime() - stored.getTime() >=
+                Duration.toMillis(APP_ACTIVITY_REORDER_INTERVAL),
+            }),
+          ),
+        );
 
       yield* Effect.all([
         db.teamMessageBoardActivity.create({
@@ -134,20 +162,14 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
           },
           data: { activitySortPath: eventId },
         }),
-        db.team.updateMany({
-          where: {
-            id: teamId,
-            OR: [{ latestActivityId: null }, { latestActivityId: { lt: eventId } }],
-          },
-          data: { latestActivityId: eventId },
-        }),
+        advanceTeamHead({ teamId, activityId: eventId }).pipe(withDb),
       ]).pipe(Effect.when(() => promoted));
       yield* recordConversationReply({
         postId: post.id,
         teamId,
         authorActorId: actorId,
         createdAt,
-      }).pipe(Effect.provideService(PrismaService, db));
+      }).pipe(withDb);
 
       return {
         postId: post.id,
@@ -176,8 +198,8 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
           select: {
             name: true,
             revokedAt: true,
-            lastEventAt: true,
-            team: { select: { latestActivityId: true } },
+            ...appStreamActivitySelect,
+            team: { select: teamHeadSelect },
           },
         })
         .pipe(
@@ -193,7 +215,7 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
         onTrue: () => Effect.succeed(prepared.content),
         onFalse: () => prepareStreamDocument({ body: event.body, type }),
       });
-      const actor = yield* db.actor.upsert(streamPersonaUpsertArgs(stream.id, event.persona));
+      const actor = yield* ensureStreamPersona(stream.id, event.persona).pipe(withDb);
       const lastPostEvent = yield* Option.match(thread, {
         onNone: () => Effect.succeed(null),
         onSome: (post) =>
@@ -211,7 +233,7 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
       const clockMs = yield* Clock.currentTimeMillis;
 
       const nowMs = pipe(
-        Option.fromNullable(appStream.lastEventAt),
+        Option.fromNullable(appStreamActivity(appStream).lastEventAt),
         Option.map((lastEventAt) => lastEventAt.getTime() + 1),
         Option.match({
           onNone: () => clockMs,
@@ -220,7 +242,7 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
       );
       const lastSortPath = pipe(
         [
-          appStream.team.latestActivityId,
+          teamHead(appStream.team).latestActivityId,
           lastPostEvent?.sortPath ?? null,
           lastLogEntry?.id ?? null,
         ],
@@ -250,10 +272,16 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
                 createdAt,
                 updatedAt: createdAt,
                 lastAppActivityAt: createdAt,
-                appEventCount: 1,
-                commentCount: 0,
-                eventCount: 0,
                 seeded: false,
+                counts: {
+                  create: {
+                    commentCount: 0,
+                    eventCount: 0,
+                    appEventCount: 1,
+                    updatedAt: createdAt,
+                    lastAppEventAt: createdAt,
+                  },
+                },
               },
               select: { id: true },
             })
@@ -287,11 +315,8 @@ export class AppStreamIngest extends Effect.Service<AppStreamIngest>()("AppStrea
           commentId: Option.getOrNull(written.commentId),
           createdAt,
         },
-      ]).pipe(Effect.provideService(PrismaService, db));
-      yield* db.appStream.update({
-        where: { id: stream.id },
-        data: { lastEventAt: createdAt, eventCount: { increment: 1 } },
-      });
+      ]).pipe(withDb);
+      yield* recordAppStreamEvent({ appStreamId: stream.id, at: createdAt }).pipe(withDb);
 
       return { ...written, actorId: actor.id, eventId, teamId: stream.teamId };
     });

@@ -12,6 +12,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit } from "effect";
 import { NoSuchElementException } from "effect/Cause";
@@ -47,7 +48,12 @@ describe("[zero.client] post.promote", () => {
           appStreamId: streamId,
           lastAppActivityAt: new Date("2030-01-01T00:05:00.000Z"),
         });
-        const teamBefore = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamBefore = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const feedBefore = yield* feedPostIds;
         const createdAt = Date.now();
         const eventId = createUlid(createdAt);
@@ -71,7 +77,12 @@ describe("[zero.client] post.promote", () => {
         const feedEvents = yield* db.teamMessageBoardEvent.findMany({ where: { postId } });
         const activity = yield* db.teamMessageBoardActivity.findMany({ where: { postId } });
         const follow = yield* db.teamMessageBoardPostSubscriber.findMany({ where: { postId } });
-        const teamAfter = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamAfter = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const feedAfter = yield* feedPostIds;
 
         expect(feedBefore).not.toContain(postId);
@@ -101,7 +112,12 @@ describe("[zero.client] post.promote", () => {
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
-        const teamBefore = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamBefore = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const createdAt = Date.now();
 
         const result = yield* runMutator(postClientMutators.promote, {
@@ -116,7 +132,12 @@ describe("[zero.client] post.promote", () => {
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: ALL_HANDS_DISCUSSION_POST_ID },
         });
-        const teamAfter = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamAfter = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
         expect(post.promotedAt).toBeNull();

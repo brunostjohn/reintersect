@@ -90,7 +90,6 @@ const deleteVariable = async (page: Page, key: string) => {
   await expect(dialog).toContainText(`Delete ${key}?`);
   await dialog.getByRole("button", { name: "Delete variable", exact: true }).click();
 
-  await expect(page.getByText("Environment variable deleted")).toBeVisible();
   await expect(editVariableButton(page, key)).toBeHidden();
 };
 

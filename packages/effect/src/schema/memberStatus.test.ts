@@ -1,4 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import { afterEach, vi } from "vitest";
+import { splitZoneOffsetsLikeHermes } from "#testFixtures/hermesDateParts";
 import {
   activeCustomStatus,
   activePresenceOverride,
@@ -10,6 +12,10 @@ import {
 } from "./memberStatus";
 
 const at = (iso: string) => new Date(iso).getTime();
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("statusUntil", () => {
   it.each([
@@ -32,12 +38,38 @@ describe("statusUntil", () => {
     ["Europe/Dublin", "2026-10-12T10:00:00.000Z", "2026-10-12T22:59:59.999Z"],
     ["Pacific/Auckland", "2026-10-12T20:00:00.000Z", "2026-10-13T10:59:59.999Z"],
     ["America/Los_Angeles", "2026-10-12T03:00:00.000Z", "2026-10-12T06:59:59.999Z"],
+    ["America/Los_Angeles", "2026-10-16T01:15:00.000Z", "2026-10-16T06:59:59.999Z"],
+    ["Asia/Tokyo", "2026-10-15T20:00:00.000Z", "2026-10-16T14:59:59.999Z"],
     ["America/New_York", "2026-11-01T12:00:00.000Z", "2026-11-02T04:59:59.999Z"],
     ["America/New_York", "2026-03-08T05:00:00.000Z", "2026-03-09T03:59:59.999Z"],
   ])("ends today at the end of the local day in %s (now %s)", (timeZone, now, expected) => {
     expect(statusUntil({ duration: "today", now: at(now), timeZone })).toStrictEqual(
       new Date(expected),
     );
+  });
+
+  it.each([
+    ["America/Los_Angeles", "today", "2026-10-16T01:15:00.000Z", "2026-10-16T06:59:59.999Z"],
+    ["Asia/Tokyo", "today", "2026-10-15T20:00:00.000Z", "2026-10-16T14:59:59.999Z"],
+    ["America/New_York", "today", "2026-03-08T05:00:00.000Z", "2026-03-09T03:59:59.999Z"],
+    ["Pacific/Auckland", "week", "2026-10-18T12:00:00.000Z", "2026-10-25T10:59:59.999Z"],
+  ] as const)(
+    "%s: ends %s locally when the engine splits the offset out of the zone name (now %s)",
+    (timeZone, duration, now, expected) => {
+      splitZoneOffsetsLikeHermes();
+
+      expect(statusUntil({ duration, now: at(now), timeZone })).toStrictEqual(new Date(expected));
+    },
+  );
+
+  it("ends today at the still-future 23:59 when midnight falls back and repeats the hour", () => {
+    expect(
+      statusUntil({
+        duration: "today",
+        now: at("2026-04-05T03:28:00.000Z"),
+        timeZone: "America/Santiago",
+      }),
+    ).toStrictEqual(new Date("2026-04-05T03:59:59.999Z"));
   });
 
   it.each([

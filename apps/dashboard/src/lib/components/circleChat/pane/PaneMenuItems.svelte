@@ -63,13 +63,9 @@
       teamSlug,
     });
 
-    void navigator.clipboard.writeText(link).then(
-      () => {
-        toast.success(m.common_status_link_copied());
-        engageAppConversation();
-      },
-      () => toast.error(m.common_feedback_couldnt_copy_link()),
-    );
+    void navigator.clipboard
+      .writeText(link)
+      .then(engageAppConversation, () => toast.error(m.common_feedback_couldnt_copy_link()));
   };
 </script>
 

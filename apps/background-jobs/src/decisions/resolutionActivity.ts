@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustPostCounts, advanceTeamHead } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { Array, Effect, Order } from "effect";
 
@@ -83,10 +84,7 @@ export const recordPostResolutionActivityInTransaction = Effect.fn(
 
   if (inserted.count === 0) return { eventId: id, created: false };
 
-  yield* db.teamMessageBoardPost.update({
-    where: { id: decision.postId },
-    data: { eventCount: { increment: 1 } },
-  });
+  yield* adjustPostCounts({ postId: decision.postId, commentDelta: 0, eventDelta: 1 });
   if (decision.resolvedById === null) return { eventId: id, created: true };
 
   yield* db.teamMessageBoardActivity.createMany({
@@ -108,13 +106,7 @@ export const recordPostResolutionActivityInTransaction = Effect.fn(
     },
     data: { activitySortPath: id },
   });
-  yield* db.team.updateMany({
-    where: {
-      id: teamId,
-      OR: [{ latestActivityId: null }, { latestActivityId: { lt: id } }],
-    },
-    data: { latestActivityId: id },
-  });
+  yield* advanceTeamHead({ teamId, activityId: id });
 
   return { eventId: id, created: true };
 });

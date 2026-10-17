@@ -1,58 +1,67 @@
 import { m } from "@reintersect/copy/messages";
-import { useQuery } from "@reintersect/database/zero/react";
-import { queries } from "@reintersect/zero";
-import { useGlobalSearchParams, useRouter } from "expo-router";
-import { NativeTabs } from "expo-router/unstable-native-tabs";
+import { useRouter } from "expo-router";
 import { SquarePen } from "lucide-react-native";
-import { Pressable } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GlassSurface } from "@/components/GlassButton";
 import { Icon } from "@/components/native/Icon";
+import { BAR_PARK_OFFSET } from "@/components/tabBar/barMotion";
+import { useBarAccessorySuppressed } from "@/components/tabBar/TabBarProvider";
 import { WordFitText } from "@/components/WordFitText";
+import {
+  TAB_BAR_ACCESSORY_GAP,
+  TAB_BAR_ACCESSORY_HEIGHT,
+  TAB_BAR_GUTTER,
+  TAB_BAR_HEIGHT,
+  tabBarBottomOffset,
+} from "@/lib/tabBar/geometry";
 
-export const CircleComposeAccessory = () => {
+const styles = StyleSheet.create({
+  dock: { left: 0, paddingHorizontal: TAB_BAR_GUTTER, position: "absolute", right: 0 },
+  suppressed: { transform: [{ translateX: -BAR_PARK_OFFSET }] },
+});
+
+export interface CircleComposeAccessoryProps {
+  readonly slug: string;
+  readonly circleName: string | undefined;
+}
+
+export const CircleComposeAccessory = ({ slug, circleName }: CircleComposeAccessoryProps) => {
   const router = useRouter();
-  const { slug } = useGlobalSearchParams<{ slug?: string }>();
-  const placement = NativeTabs.BottomAccessory.usePlacement();
-  const [circle] = useQuery(!!slug && queries.circles.thisCircle({ circleSlug: slug }));
+  const { bottom: safeBottom } = useSafeAreaInsets();
+  const suppressed = useBarAccessorySuppressed();
   const generic = m.mobile_components_circlecomposeaccessory_start_a_conversation();
-  const placeholder = circle?.name
-    ? m.mobile_start_conversation_in_circle({ name: circle.name })
+  const placeholder = circleName
+    ? m.mobile_start_conversation_in_circle({ name: circleName })
     : generic;
-
-  const openComposer = () => {
-    if (!slug) return;
-    router.push({ params: { circleSlug: slug }, pathname: "/composer" });
-  };
-
-  if (placement === "inline") {
-    return (
-      <Pressable
-        testID="circleComposeButton"
-        onPress={openComposer}
-        className="size-full items-center justify-center active:opacity-60"
-        accessibilityRole="button"
-        accessibilityLabel={m.common_labels_new_conversation()}
-      >
-        <Icon icon={SquarePen} size={20} tone="label" />
-      </Pressable>
-    );
-  }
+  const bottom = tabBarBottomOffset(safeBottom) + TAB_BAR_HEIGHT + TAB_BAR_ACCESSORY_GAP;
 
   return (
-    <Pressable
-      testID="circleComposeButton"
-      onPress={openComposer}
-      className="size-full flex-row items-center gap-2.5 px-5 active:opacity-60"
-      accessibilityRole="button"
-      accessibilityLabel={m.common_labels_new_conversation()}
+    <View
+      pointerEvents={suppressed ? "none" : "box-none"}
+      accessibilityElementsHidden={suppressed}
+      importantForAccessibility={suppressed ? "no-hide-descendants" : "auto"}
+      style={[styles.dock, { bottom }, suppressed && styles.suppressed]}
     >
-      <Icon icon={SquarePen} size={18} tone="secondary" />
-      <WordFitText
-        text={placeholder}
-        fallback={generic}
-        numberOfLines={1}
-        containerClassName="min-w-0 shrink"
-        className="text-body text-muted-foreground"
-      />
-    </Pressable>
+      <GlassSurface radius={TAB_BAR_ACCESSORY_HEIGHT / 2}>
+        <Pressable
+          testID="circleComposeButton"
+          onPress={() => router.push({ params: { circleSlug: slug }, pathname: "/composer" })}
+          className="flex-row items-center gap-2.5 px-5 active:opacity-60"
+          style={{ height: TAB_BAR_ACCESSORY_HEIGHT }}
+          accessibilityRole="button"
+          accessibilityLabel={m.common_labels_new_conversation()}
+        >
+          <Icon icon={SquarePen} size={18} tone="secondary" />
+          <WordFitText
+            text={placeholder}
+            fallback={generic}
+            numberOfLines={1}
+            containerClassName="min-w-0 shrink"
+            className="text-body text-muted-foreground"
+          />
+        </Pressable>
+      </GlassSurface>
+    </View>
   );
 };

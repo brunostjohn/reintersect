@@ -50,6 +50,9 @@ const extraCircles = (count: number, external = false) =>
         external,
       })),
     });
+    yield* db.teamHead.createMany({
+      data: Array.map(teamIds, (id) => ({ id, createdAt: new Date() })),
+    });
     yield* db.teamMember.createMany({
       data: Array.map(teamIds, (teamId) => ({
         teamId,
@@ -70,6 +73,7 @@ const connectedCircle = Effect.gen(function* () {
 
   yield* db.team.create({
     data: {
+      head: { create: { createdAt: new Date() } },
       id: CONNECTED_TEAM_ID,
       name: "Orbit",
       slug: "orbit-connected",

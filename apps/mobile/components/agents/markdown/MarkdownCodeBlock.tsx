@@ -3,12 +3,12 @@ import { m } from "@reintersect/copy/messages";
 import { formatLanguageLabel } from "@reintersect/tiptap/isomorphic/codeBlock";
 import { highlightCode, MONO_FONT_CLASS } from "@reintersect/tiptap/react-native";
 import { cn, Text } from "@reintersect/ui-react-native";
-import { Copy } from "lucide-react-native";
 import { useMemo } from "react";
 import { Text as InlineText, Pressable, ScrollView, View } from "react-native";
 import { copyAgentText } from "@/components/agents/AgentMessageActions";
-import { Icon } from "@/components/native/Icon";
-import { haptics } from "@/lib/haptics";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
+import { CopyFeedbackIcon } from "@/components/publicLinks/CopyFeedbackIcon";
+import { useCopyFeedback } from "@/components/publicLinks/useCopyFeedback";
 import { MATH_FONT_CLASS, readableMath } from "./mathText";
 
 const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
@@ -33,28 +33,29 @@ interface CodeShellProps {
   children: ReactNode;
 }
 
-const CodeShell = ({ label, copyLabel, copyText, children }: CodeShellProps) => (
-  <View className="overflow-hidden rounded-xl bg-muted">
-    <View className="z-10 h-9 flex-row items-center justify-between pr-1 pl-3">
-      <Text className="text-caption1 text-muted-foreground" numberOfLines={1}>
-        {label}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={copyLabel}
-        hitSlop={4}
-        onPress={() => {
-          haptics.tap();
-          copyAgentText(copyText);
-        }}
-        className="size-8 items-center justify-center rounded-full active:bg-foreground/10"
-      >
-        <Icon icon={Copy} size={15} tone="secondary" />
-      </Pressable>
+const CodeShell = ({ label, copyLabel, copyText, children }: CodeShellProps) => {
+  const feedback = useCopyFeedback(copyText);
+
+  return (
+    <View className="overflow-hidden rounded-xl bg-muted">
+      <View className="z-10 h-9 flex-row items-center justify-between pr-1 pl-3">
+        <Text className="text-caption1 text-muted-foreground" numberOfLines={1}>
+          {label}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={copyLabel}
+          hitSlop={4}
+          onPress={guardMenuPress(() => feedback.copy(() => copyAgentText(copyText)))}
+          className="size-8 items-center justify-center rounded-full active:bg-foreground/10"
+        >
+          <CopyFeedbackIcon copied={feedback.copied} size={15} tone="secondary" />
+        </Pressable>
+      </View>
+      {children}
     </View>
-    {children}
-  </View>
-);
+  );
+};
 
 interface MarkdownCodeBlockProps {
   language: string | undefined;

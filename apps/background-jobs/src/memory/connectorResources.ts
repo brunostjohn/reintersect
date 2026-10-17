@@ -4,7 +4,10 @@ import {
   connectorResourceRefDetails,
   integrationProviderOfTarget,
 } from "@reintersect/effect/schema";
-import { connectorResourceDetails } from "@reintersect/effect/services";
+import {
+  connectorResourceDetails,
+  connectorResourceWriteUnchanged,
+} from "@reintersect/effect/services";
 import { Array, Clock, Effect, Match, Option, pipe, Record } from "effect";
 import { scheduleWorkStateChange } from "#circleChat/status/work";
 import { bindableConnectorPostIds } from "#memory/connectorResourceLinks";
@@ -91,9 +94,39 @@ export const upsertConnectorResource = Effect.fn("memory.connectorResources.upse
   const now = new Date(yield* Clock.currentTimeMillis);
   const write = connectorResourceWrite({ event, now });
   const provider = connectorResourceProvider(event);
+  const where = {
+    organizationId_externalRef: { organizationId, externalRef: event.externalRef },
+  };
+  const unchanged = yield* db.connectorResource
+    .findUnique({
+      where,
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        url: true,
+        authorLogin: true,
+        authorName: true,
+        authorAvatarUrl: true,
+        externalCreatedAt: true,
+        externalUpdatedAt: true,
+        syncedAt: true,
+        state: true,
+        details: true,
+      },
+    })
+    .pipe(
+      Effect.map((stored) =>
+        Option.filter(Option.fromNullable(stored), (row) =>
+          connectorResourceWriteUnchanged({ stored: row, write, now }),
+        ),
+      ),
+    );
+
+  if (Option.isSome(unchanged)) return unchanged.value.id;
 
   const { id } = yield* db.connectorResource.upsert({
-    where: { organizationId_externalRef: { organizationId, externalRef: event.externalRef } },
+    where,
     create: {
       organizationId,
       provider,

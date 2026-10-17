@@ -17,6 +17,7 @@ import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
   EnqueueMessageArgsSchema,
+  ensureConversationState,
   guardAgentModel,
   guardCapability,
   insertSteerRows,
@@ -26,6 +27,8 @@ import {
   ResumeQueueArgsSchema,
   SendQueuedMessageNowArgsSchema,
   SteerGenerationArgsSchema,
+  updateConversationOnSend,
+  updateConversationState,
   upsertParticipant,
   upsertTranscriptRows,
 } from "@reintersect/zero/mutations";
@@ -294,8 +297,9 @@ export const aiQueueServerMutators = {
       if (existingEvent) return;
 
       const conversation = yield* writableConversation(conversationId, ctx.memberId);
+      const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
 
-      yield* Effect.if(isGenerationActive(conversation, now), {
+      yield* Effect.if(isGenerationActive(state, now), {
         onTrue: () =>
           Effect.gen(function* () {
             yield* guardCapability({
@@ -397,6 +401,7 @@ export const aiQueueServerMutators = {
       if (existingEvent) return;
 
       const conversation = yield* writableConversation(conversationId, memberId);
+      const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
 
       const row = yield* tx
         .run(
@@ -413,7 +418,7 @@ export const aiQueueServerMutators = {
         );
 
       yield* Effect.transposeMapOption(row, (queued) =>
-        Effect.if(isGenerationActive(conversation, now), {
+        Effect.if(isGenerationActive(state, now), {
           onTrue: () =>
             Effect.gen(function* () {
               yield* guardCapability({
@@ -459,15 +464,15 @@ export const aiQueueServerMutators = {
                 updatedAt: now,
               });
 
-              yield* tx.mutate.memberAgentConversation.update({
+              yield* updateConversationState({
                 id: conversationId,
-                ...(queued.authorId !== conversation.memberId &&
-                  !conversation.hasMultipleParticipants && { hasMultipleParticipants: true }),
-                eventCount: conversation.eventCount + 1,
-                messageCount: conversation.messageCount + 1,
-                lastMessageAt: now,
-                archivedAt: null,
-                updatedAt: now,
+                eventCount: state.eventCount + 1,
+                messageCount: state.messageCount + 1,
+              });
+              yield* updateConversationOnSend({
+                conversation,
+                joinsAnotherMember: queued.authorId !== conversation.memberId,
+                now,
               });
 
               yield* defer(
@@ -520,23 +525,21 @@ export const aiQueueServerMutators = {
                 updatedAt: now,
               });
 
-              yield* tx.mutate.memberAgentConversation.update({
+              yield* updateConversationState({
                 id: conversationId,
                 generationRequestedAt: now,
                 generationRequestedById: memberId,
                 hasError: false,
                 queuePausedAt: null,
-                ...((queued.authorId !== conversation.memberId ||
-                  conversation.memberId !== memberId) &&
-                  !conversation.hasMultipleParticipants && { hasMultipleParticipants: true }),
-                modelProvider,
-                modelId,
-                ...(reasoningEffort !== undefined && { reasoningEffort }),
-                eventCount: conversation.eventCount + 2,
-                messageCount: conversation.messageCount + 2,
-                lastMessageAt: now,
-                archivedAt: null,
-                updatedAt: now,
+                eventCount: state.eventCount + 2,
+                messageCount: state.messageCount + 2,
+              });
+              yield* updateConversationOnSend({
+                conversation,
+                joinsAnotherMember:
+                  queued.authorId !== conversation.memberId || conversation.memberId !== memberId,
+                model: { modelProvider, modelId, reasoningEffort },
+                now,
               });
 
               yield* upsertParticipant({ conversationId, memberId, participantId, now });

@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { importedCircleAdmits } from "@reintersect/zero/chatImport/privacy";
 import { Array, Effect, Option } from "effect";
 
@@ -28,7 +29,7 @@ export const addClaimedPeopleToCircles = Effect.fn("chatImport.addClaimedPeopleT
       select: {
         importId: true,
         widenedChannelIds: true,
-        team: { select: { id: true, visibility: true, latestActivityId: true } },
+        team: { select: { id: true, visibility: true, ...teamHeadSelect } },
         channels: {
           where: { decision: { not: "skip" } },
           select: { id: true, isPrivate: true, memberSourceIds: true },
@@ -53,23 +54,33 @@ export const addClaimedPeopleToCircles = Effect.fn("chatImport.addClaimedPeopleT
 
     if (!Array.isNonEmptyReadonlyArray(teams)) return 0;
 
-    const { count } = yield* db.teamMember.createMany({
-      data: Array.map(teams, ({ id, latestActivityId }) => ({
+    const latestActivityByTeam = new Map(
+      Array.map(teams, (team) => [team.id, teamHead(team).latestActivityId] as const),
+    );
+    const joined = yield* db.teamMember.createManyAndReturn({
+      data: Array.map(teams, ({ id }) => ({
         id: createId(),
         teamId: id,
         memberId,
         role: "member" as const,
         disabled: false,
         notificationMode: "all" as const,
-        lastSeenActivityId: latestActivityId,
         createdAt: joinedAt,
         updatedAt: joinedAt,
       })),
       skipDuplicates: true,
+      select: { id: true, teamId: true },
     });
 
-    yield* Effect.annotateCurrentSpan({ "chat_import.claimed_circles": count });
+    yield* db.teamMemberReadState.createMany({
+      data: Array.map(joined, ({ id, teamId }) => ({
+        id,
+        lastSeenActivityId: latestActivityByTeam.get(teamId) ?? null,
+        updatedAt: joinedAt,
+      })),
+    });
+    yield* Effect.annotateCurrentSpan({ "chat_import.claimed_circles": joined.length });
 
-    return count;
+    return joined.length;
   },
 );

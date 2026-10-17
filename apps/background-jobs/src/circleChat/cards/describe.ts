@@ -15,6 +15,7 @@ import {
   writeCardTaskLogRows,
 } from "#circleChat/cards/log";
 import { cardTaskOutcomes, cardTaskRows } from "#circleChat/cards/logRows";
+import { cardUpdateLanded } from "#circleChat/cards/readBack";
 import { runLineTask, runTitleTask, validOutput } from "#circleChat/cards/tasks";
 import { structuringSettings } from "#circleChat/config";
 import { openCircle } from "#circleChat/place/circle";
@@ -116,10 +117,15 @@ export const runCardDescribe = Effect.fn("circleChat.cards.describe")(function* 
       yield* settleCardTaskOutcomes({
         requestKey,
         postId,
-        outcomes: cardTaskOutcomes({ runs, revision, card, statusApplied: true, overridden: [] }),
+        outcomes: cardTaskOutcomes({ runs, update, card, statusApplied: true, overridden: [] }),
       });
 
-      return { revision, applied: Option.exists(card, (row) => row.revision === revision) };
+      const landed = Option.filter(card, () => cardUpdateLanded(card, update));
+
+      return {
+        revision: Option.match(landed, { onNone: () => revision, onSome: (row) => row.revision }),
+        applied: Option.isSome(landed),
+      };
     }),
   );
 

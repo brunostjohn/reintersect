@@ -22,7 +22,7 @@ const fixture = ({ conversationType }: FixtureOptions) => {
 
             lifecycleReads.push("lifecycle");
 
-            return { ongoingStreamId: "stream-1", generationRequestedAt: null };
+            return { state: { ongoingStreamId: "stream-1", generationRequestedAt: null } };
           }),
       },
       memberAgentConversationHarnessSession: { findUnique: () => Effect.succeed(null) },

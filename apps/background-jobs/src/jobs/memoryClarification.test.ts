@@ -282,8 +282,7 @@ describe("openMemoryClarification", () => {
         organizationId: ORGANIZATION_ID,
         purpose: "chat",
         title: "From your agent: who is handing this role over?",
-        eventCount: 2,
-        messageCount: 1,
+        state: { create: { eventCount: 2, messageCount: 1 } },
       });
       expect(conversation?.sharedWithCircles).toStrictEqual({
         create: { teamId: TEAM_ID, permission: "readWrite" },

@@ -5,7 +5,9 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import { LEGACY_CONVERSATION_INSERT_DEFAULTS } from "#helpers/index";
 import { assertCircleWritable, findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { adjustPostCounts } from "#mutations/turnState";
 import { guardAgentModel } from "./agentLock.ts";
 import { executeConversationTitle } from "./executeTitle.ts";
 import { AGENT_MESSAGE_SCHEMA_VERSION, pendingAssistantTurn } from "./generation.ts";
@@ -96,14 +98,19 @@ export const aiExecuteClientMutators = {
         modelProvider,
         modelId,
         reasoningEffort,
+        ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
+        hasMultipleParticipants: false,
+        lastMessageAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+      yield* tx.mutate.memberAgentConversationState.insert({
+        id: conversationId,
         generationRequestedAt: now,
         generationRequestedById: ctx.memberId,
         hasError: false,
-        hasMultipleParticipants: false,
         eventCount: 2,
         messageCount: 1,
-        lastMessageAt: now,
-        createdAt: now,
         updatedAt: now,
       });
 
@@ -197,10 +204,9 @@ export const aiExecuteClientMutators = {
         actorMemberId: ctx.memberId,
         agentConversationId: conversationId,
       });
-      yield* tx.mutate.teamMessageBoardPost.update({
-        id: post.id,
-        eventCount: post.eventCount + 1,
-      });
+      yield* adjustPostCounts({ postId: post.id, commentDelta: 0, eventDelta: 1 }).pipe(
+        Effect.catchTag("NoSuchElementException", () => new ExecutePostNotFoundError({ postId })),
+      );
     }),
   ),
 };

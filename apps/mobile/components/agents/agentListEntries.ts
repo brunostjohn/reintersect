@@ -1,14 +1,29 @@
-import { inboxDayLabel, startOfDay } from "@/components/notifications/inboxTime";
+import { startOfDay } from "@/components/notifications/inboxTime";
 
-interface DayFacts {
+export type RecencyGroup = "today" | "yesterday" | "thisWeek" | "earlier";
+
+interface RecencyFacts {
   readonly id: string;
   readonly lastMessageAt: number;
 }
 
-export interface AgentListDayEntry {
-  readonly kind: "day";
+const DAY_MS = 86_400_000;
+const WEEK_DAYS = 7;
+
+export const recencyGroupOf = (time: number, now: number): RecencyGroup => {
+  const today = startOfDay(now);
+
+  if (time >= today) return "today";
+  if (time >= today - DAY_MS) return "yesterday";
+  if (time >= today - (WEEK_DAYS - 1) * DAY_MS) return "thisWeek";
+
+  return "earlier";
+};
+
+export interface AgentListGroupEntry {
+  readonly kind: "group";
   readonly key: string;
-  readonly label: string;
+  readonly group: RecencyGroup;
   readonly first: boolean;
 }
 
@@ -16,36 +31,22 @@ export interface AgentListRowEntry<Row> {
   readonly kind: "row";
   readonly key: string;
   readonly conversation: Row;
-  readonly divided: boolean;
 }
 
-export type AgentListEntry<Row> = AgentListDayEntry | AgentListRowEntry<Row>;
+export type AgentListEntry<Row> = AgentListGroupEntry | AgentListRowEntry<Row>;
 
-export const buildAgentListEntries = <Row extends DayFacts>(
+export const buildAgentListEntries = <Row extends RecencyFacts>(
   conversations: readonly Row[],
   now: number,
 ) =>
   conversations.flatMap((conversation, index): AgentListEntry<Row>[] => {
+    const group = recencyGroupOf(conversation.lastMessageAt, now);
     const previous = conversations[index - 1];
-    const sameDay =
-      previous !== undefined &&
-      startOfDay(previous.lastMessageAt) === startOfDay(conversation.lastMessageAt);
-    const row: AgentListRowEntry<Row> = {
-      kind: "row",
-      key: conversation.id,
-      conversation,
-      divided: sameDay,
-    };
+    const row: AgentListRowEntry<Row> = { kind: "row", key: conversation.id, conversation };
 
-    if (sameDay) return [row];
+    if (previous !== undefined && recencyGroupOf(previous.lastMessageAt, now) === group) {
+      return [row];
+    }
 
-    return [
-      {
-        kind: "day",
-        key: `day:${conversation.id}`,
-        label: inboxDayLabel(conversation.lastMessageAt, now),
-        first: index === 0,
-      },
-      row,
-    ];
+    return [{ kind: "group", key: `group:${group}`, group, first: index === 0 }, row];
   });

@@ -42,6 +42,8 @@ const doc = (text: string) =>
     content: [{ type: "paragraph", content: [{ type: "text", text }] }],
   }) as PrismaJson.TiptapDocument;
 
+const SEEDED_LAST_MESSAGE_AT = new Date("2026-01-01T00:00:00.000Z");
+
 interface SeedQueueConversationOptions {
   readonly active?: boolean;
   readonly conversationType?: ConversationType;
@@ -63,8 +65,9 @@ const seedQueueConversation = Effect.fn("test.seedQueueConversation")(function* 
       title: "Queue fixtures",
       modelProvider: "OpenAICodex",
       modelId: "gpt-5",
-      ...(active === true && { ongoingStreamId: createId() }),
+      lastMessageAt: SEEDED_LAST_MESSAGE_AT,
       ...(conversationType !== undefined && { conversationType }),
+      state: { create: { ...(active === true && { ongoingStreamId: createId() }) } },
     },
   });
 
@@ -93,9 +96,17 @@ const enqueue = (conversationId: string, position: string, ctx = brunoContext) =
 const pauseQueue = Effect.fn("test.pauseQueue")(function* (conversationId: string) {
   const db = yield* PrismaService;
 
-  yield* db.memberAgentConversation.update({
+  yield* db.memberAgentConversationState.update({
     where: { id: conversationId },
     data: { queuePausedAt: new Date() },
+  });
+});
+
+const readState = Effect.fn("test.readQueueState")(function* (conversationId: string) {
+  const db = yield* PrismaService;
+
+  return yield* db.memberAgentConversationState.findUniqueOrThrow({
+    where: { id: conversationId },
   });
 });
 
@@ -360,6 +371,7 @@ describe("[zero.client] ai queue", () => {
         const conversation = yield* db.memberAgentConversation
           .findFirst({ where: { id: conversationId } })
           .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readState(conversationId);
 
         expect(message.authorId).toBe(FABIA_MEMBER_ID);
         expect(event).not.toBe(null);
@@ -367,7 +379,10 @@ describe("[zero.client] ai queue", () => {
         expect(steerRow.status).toBe("Pending");
         expect(steerRow.eventId).toBe(event?.id ?? null);
         expect(conversation.hasMultipleParticipants).toBe(true);
-        expect(conversation.generationRequestedAt).toBe(null);
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
+        expect(state.generationRequestedAt).toBe(null);
+        expect(state.eventCount).toBe(1);
+        expect(state.messageCount).toBe(1);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -398,16 +413,14 @@ describe("[zero.client] ai queue", () => {
         const steerRow = yield* db.memberAgentConversationQueuedMessage.findFirst({
           where: { id: queueRowId },
         });
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readState(conversationId);
         const placeholder = yield* db.memberAgentConversationAssistantMessage.findFirst({
           where: { id: args.assistantMessageId },
         });
 
         expect(steerRow).toBe(null);
-        expect(conversation.generationRequestedAt).not.toBe(null);
-        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(state.generationRequestedAt).not.toBe(null);
+        expect(state.generationRequestedById).toBe(BRUNO_MEMBER_ID);
         expect(placeholder).not.toBe(null);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -463,7 +476,7 @@ describe("[zero.client] ai queue", () => {
         const { conversationId } = yield* seedQueueConversation({ active: true });
         const rowId = yield* enqueue(conversationId, "a1", fabiaContext);
 
-        yield* db.memberAgentConversation.update({
+        yield* db.memberAgentConversationState.update({
           where: { id: conversationId },
           data: { ongoingStreamId: null, queuePausedAt: new Date() },
         });
@@ -488,11 +501,16 @@ describe("[zero.client] ai queue", () => {
         const conversation = yield* db.memberAgentConversation
           .findFirst({ where: { id: conversationId } })
           .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readState(conversationId);
 
         expect(row.status).toBe("Consumed");
         expect(message.authorId).toBe(FABIA_MEMBER_ID);
-        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
-        expect(conversation.queuePausedAt).toBe(null);
+        expect(state.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(state.queuePausedAt).toBe(null);
+        expect(state.eventCount).toBe(2);
+        expect(state.messageCount).toBe(2);
+        expect(conversation.hasMultipleParticipants).toBe(true);
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
 
         const placeholder = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow({
           where: { id: args.assistantMessageId },
@@ -628,8 +646,6 @@ describe("[zero.client] ai queue", () => {
     "clears the pause latch for the conversation owner",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
-
         const { conversationId } = yield* seedQueueConversation();
         yield* pauseQueue(conversationId);
 
@@ -640,11 +656,52 @@ describe("[zero.client] ai queue", () => {
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readState(conversationId);
 
-        expect(conversation.queuePausedAt).toBe(null);
+        expect(state.queuePausedAt).toBe(null);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "resumes a queue paused before the conversation had a state row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const conversationId = createId();
+
+        yield* db.memberAgentConversation.create({
+          data: {
+            id: conversationId,
+            memberId: BRUNO_MEMBER_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            title: "Legacy queue",
+            legacyEventCount: 4,
+            legacyMessageCount: 4,
+            legacyQueuePausedAt: new Date(),
+          },
+        });
+
+        const result = yield* runMutator(aiQueueClientMutators.resumeQueue, {
+          args: { conversationId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+          include: { state: true },
+        });
+
+        expect(conversation.state).toMatchObject({
+          queuePausedAt: null,
+          eventCount: 4,
+          messageCount: 4,
+        });
+        expect(conversation.legacyQueuePausedAt).toBe(null);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -654,8 +711,6 @@ describe("[zero.client] ai queue", () => {
     "lets a writable grantee resume a paused queue",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
-
         const { conversationId } = yield* seedQueueConversation();
         yield* pauseQueue(conversationId);
 
@@ -666,11 +721,9 @@ describe("[zero.client] ai queue", () => {
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readState(conversationId);
 
-        expect(conversation.queuePausedAt).toBe(null);
+        expect(state.queuePausedAt).toBe(null);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -680,8 +733,6 @@ describe("[zero.client] ai queue", () => {
     "keeps the queue paused for a member without a grant",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
-
         const { conversationId } = yield* seedQueueConversation();
         yield* pauseQueue(conversationId);
 
@@ -696,11 +747,9 @@ describe("[zero.client] ai queue", () => {
           ),
         );
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readState(conversationId);
 
-        expect(conversation.queuePausedAt).not.toBe(null);
+        expect(state.queuePausedAt).not.toBe(null);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -710,8 +759,6 @@ describe("[zero.client] ai queue", () => {
     "resumes a running queue as a no-op",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
-
         const { conversationId } = yield* seedQueueConversation({ active: true });
 
         const result = yield* runMutator(aiQueueClientMutators.resumeQueue, {
@@ -721,11 +768,9 @@ describe("[zero.client] ai queue", () => {
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readState(conversationId);
 
-        expect(conversation.queuePausedAt).toBe(null);
+        expect(state.queuePausedAt).toBe(null);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

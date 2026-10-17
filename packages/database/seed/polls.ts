@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database/effect";
 import { textDocument } from "@reintersect/database/loadtestContent";
+import { ensurePostCounts } from "@reintersect/database/turnState";
 import { Clock, Effect } from "effect";
 import {
   AUSTIN_MEMBER_ID,
@@ -41,6 +42,8 @@ export const seedPollPlayground = Effect.gen(function* () {
         "Interactive poll examples for keyboard, voting, deadlines, editing, and replies.",
       orgId: REINTERSECT_ORG_ID,
       visibility: "private",
+      createdAt: new Date(now),
+      head: { create: { createdAt: new Date(now) } },
     },
   });
   yield* Effect.forEach(
@@ -153,7 +156,8 @@ export const seedPollPlayground = Effect.gen(function* () {
   const commentCount = yield* db.teamMessageBoardPostComment.count({
     where: { postId: pollPlaygroundId("post", "01") },
   });
-  yield* db.teamMessageBoardPost.updateMany({
+  yield* ensurePostCounts(pollPlaygroundId("post", "01"));
+  yield* db.teamMessageBoardPostCounts.updateMany({
     where: { id: pollPlaygroundId("post", "01"), commentCount: { not: commentCount } },
     data: { commentCount },
   });

@@ -7,6 +7,7 @@ import {
   getAgentConversationsFilterCountQuery,
 } from "@reintersect/zero";
 import { Stack, useRouter } from "expo-router";
+import { useAfterFirstFrame } from "@/hooks/useAfterFirstFrame";
 import { haptics } from "@/lib/haptics";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 
@@ -17,8 +18,15 @@ interface FilterOption {
   icon: NativeIconName;
 }
 
+const ALL_FILTER_OPTION: FilterOption = {
+  key: "all",
+  value: null,
+  label: m.common_labels_all,
+  icon: "inbox",
+};
+
 const FILTER_OPTIONS: readonly FilterOption[] = [
-  { key: "all", value: null, label: m.common_labels_all, icon: "inbox" },
+  ALL_FILTER_OPTION,
   { key: "running", value: "running", label: m.common_status_running, icon: "circle-play" },
   { key: "failed", value: "failed", label: m.common_status_failed, icon: "triangle-alert" },
   {
@@ -46,16 +54,17 @@ const clampedCount = (length: number) => {
 };
 
 const useFilterCounts = (): Record<AgentConversationFilter, string | undefined> => {
-  const [running] = useQuery(getAgentConversationsFilterCountQuery("running"));
-  const [failed] = useQuery(getAgentConversationsFilterCountQuery("failed"));
-  const [sharedWithMe] = useQuery(getAgentConversationsFilterCountQuery("sharedWithMe"));
-  const [sharedByMe] = useQuery(getAgentConversationsFilterCountQuery("sharedByMe"));
+  const painted = useAfterFirstFrame();
+  const [running] = useQuery(painted && getAgentConversationsFilterCountQuery("running"));
+  const [failed] = useQuery(painted && getAgentConversationsFilterCountQuery("failed"));
+  const [sharedWithMe] = useQuery(painted && getAgentConversationsFilterCountQuery("sharedWithMe"));
+  const [sharedByMe] = useQuery(painted && getAgentConversationsFilterCountQuery("sharedByMe"));
 
   return {
-    running: clampedCount(running.length),
-    failed: clampedCount(failed.length),
-    sharedWithMe: clampedCount(sharedWithMe.length),
-    sharedByMe: clampedCount(sharedByMe.length),
+    running: clampedCount(running?.length ?? 0),
+    failed: clampedCount(failed?.length ?? 0),
+    sharedWithMe: clampedCount(sharedWithMe?.length ?? 0),
+    sharedByMe: clampedCount(sharedByMe?.length ?? 0),
     archived: undefined,
   };
 };
@@ -68,6 +77,7 @@ export interface AgentListToolbarProps {
 export const AgentListToolbar = ({ filter, onFilterChange }: AgentListToolbarProps) => {
   const router = useRouter();
   const counts = useFilterCounts();
+  const selected = FILTER_OPTIONS.find((option) => option.value === filter) ?? ALL_FILTER_OPTION;
 
   return (
     <Stack.Toolbar placement="right">
@@ -75,7 +85,7 @@ export const AgentListToolbar = ({ filter, onFilterChange }: AgentListToolbarPro
         icon={NATIVE_ICONS["list-filter"]}
         iconRenderingMode="template"
         variant={filter === null ? "plain" : "prominent"}
-        accessibilityLabel={m.agents_filters_label()}
+        accessibilityLabel={m.agents_all_filter_trigger({ filter: selected.label() })}
         title={m.agents_filters_label()}
       >
         {FILTER_OPTIONS.map((option) => (

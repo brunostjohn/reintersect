@@ -6,6 +6,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import { postCounts } from "#helpers/index";
 import { assertCircleWritable, findLockedAccessiblePost } from "#mutations/lockedEntities";
 
 export const DecideArgsSchema = Schema.Struct({
@@ -106,11 +107,15 @@ export const decisionClientMutators = {
         }),
       );
 
+      const counts = yield* tx.run(
+        builder.teamMessageBoardPostCounts.where("id", "=", postId).one(),
+      );
+
       yield* tx.mutate.teamMessageBoardPostDecisionRun.insert({
         id: decisionRunId,
         postId,
         requestedByMemberId: ctx.memberId,
-        commentCountAtResolve: post.commentCount,
+        commentCountAtResolve: postCounts({ ...post, counts }).commentCount,
         resultDecisionId,
         resolutionNote,
         status: "queued",

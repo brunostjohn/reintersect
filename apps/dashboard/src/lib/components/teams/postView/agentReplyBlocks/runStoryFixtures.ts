@@ -1,8 +1,10 @@
 // i18n-ignore-file: story fixture content standing in for agent-authored run data
 import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import type { ConversationType } from "@reintersect/database/browser";
+import type { ConversationTurnState } from "@reintersect/zero/helpers";
 import type { RunWaitingStoryState } from "./runWaitingStoryFixtures";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 import { runWaitingStoryFields } from "./runWaitingStoryFixtures";
 
 export type RunStoryState =
@@ -92,6 +94,9 @@ const outcome = (sentence: string) => ({
   outcome: { anchor: 1, kind: "complete" as const, sentence },
 });
 
+const turn = (fields: Partial<ConversationTurnState>) =>
+  turnStateFixture({ id: RUN_STORY_ID, messageCount: 2, ...fields });
+
 const row = (now: number, overrides: Record<string, unknown>) => ({
   id: RUN_STORY_ID,
   title: `Execute: ${RUN_STORY_TITLE}`,
@@ -114,10 +119,7 @@ const row = (now: number, overrides: Record<string, unknown>) => ({
   modelId: "claude-opus-5-5",
   modelProvider: "AnthropicClaudeCode",
   reasoningEffort: null,
-  messageCount: 2,
-  ongoingStreamId: null,
-  generationRequestedAt: null,
-  hasError: false,
+  ...turn({}),
   toolApprovals: [],
   assistantMessages: [message({ summary: outcome(RUN_STORY_OUTCOME), now })],
   ...overrides,
@@ -130,10 +132,10 @@ const runRow = (state: RunStoryState, now: number) => {
     case "unavailable":
       return undefined;
     case "queued":
-      return row(now, { generationRequestedAt: now, assistantMessages: [] });
+      return row(now, { ...turn({ generationRequestedAt: now }), assistantMessages: [] });
     case "running":
       return row(now, {
-        ongoingStreamId: "agentreplyrunstorystream",
+        ...turn({ ongoingStreamId: "agentreplyrunstorystream" }),
         assistantMessages: [
           message({
             summary: { latestProgress: { anchor: 1, update: RUN_STORY_PROGRESS } },
@@ -163,11 +165,14 @@ const runRow = (state: RunStoryState, now: number) => {
     case "waitingInput":
     case "waitingConnection":
     case "notWaiting":
-      return row(now, runWaitingStoryFields(state, now));
+      return row(now, runWaitingStoryFields({ id: RUN_STORY_ID, state, now }));
     case "settled":
       return row(now, {});
     case "failed":
-      return row(now, { hasError: true, assistantMessages: [message({ summary: {}, now })] });
+      return row(now, {
+        ...turn({ hasError: true }),
+        assistantMessages: [message({ summary: {}, now })],
+      });
     case "longTitle":
       return row(now, { title: `Execute: ${RUN_STORY_LONG_TITLE}` });
     case "longOutcome":

@@ -7,11 +7,13 @@ import { queries } from "@reintersect/zero";
 import { useMutation } from "@tanstack/react-query";
 import { Duration, Effect } from "effect";
 import * as Clipboard from "expo-clipboard";
-import { CircleAlert, Copy, RotateCcw } from "lucide-react-native";
+import { CircleAlert, RotateCcw } from "lucide-react-native";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { InsetGroup } from "@/components/native/InsetGroup";
+import { CopyFeedbackIcon } from "@/components/publicLinks/CopyFeedbackIcon";
+import { useCopyFeedback } from "@/components/publicLinks/useCopyFeedback";
 import { GroupedMessage, GroupedSeparator } from "@/components/settings/GroupedRows";
 import { referralView } from "@/components/settings/referrals/referralView";
 import { SettingsButton } from "@/components/settings/SettingsButton";
@@ -24,21 +26,21 @@ import { WorkspaceRPCClient } from "@/lib/effect/rpc";
 import { showToast } from "@/lib/toast";
 
 const ZERO_SYNC_GRACE = Duration.seconds(3);
-const COPY_FEEDBACK = {
-  link: { copied: m.common_status_link_copied, failed: m.common_feedback_couldnt_copy_link },
-  code: {
-    copied: m.settings_workspace_referrals_code_copied,
-    failed: m.settings_workspace_referrals_code_copy_failed,
-  },
-} satisfies Record<ReferralCopyTarget, { copied: () => string; failed: () => string }>;
+const COPY_FAILED = {
+  link: m.common_feedback_couldnt_copy_link,
+  code: m.settings_workspace_referrals_code_copy_failed,
+} satisfies Record<ReferralCopyTarget, () => string>;
 
 const copy = (copied: ReferralCopyTarget, text: string) =>
-  void Clipboard.setStringAsync(text).then(
+  Clipboard.setStringAsync(text).then(
     () => {
-      showToast({ kind: "success", title: COPY_FEEDBACK[copied].copied() });
       captureMobileEvent("referral_link_copied", { copied });
+      return true;
     },
-    () => showToast({ kind: "error", title: COPY_FEEDBACK[copied].failed() }),
+    () => {
+      showToast({ kind: "error", title: COPY_FAILED[copied]() });
+      return false;
+    },
   );
 
 interface ReferralRowProps {
@@ -66,18 +68,22 @@ interface CopyButtonProps {
   disabled: boolean;
 }
 
-const CopyButton = ({ target, text, label, disabled }: CopyButtonProps) => (
-  <SettingsButton
-    testID={`referralCopy-${target}`}
-    label={m.common_actions_copy()}
-    accessibilityLabel={label}
-    icon={Copy}
-    size="sm"
-    disabled={disabled}
-    className="opacity-100"
-    onPress={() => copy(target, text)}
-  />
-);
+const CopyButton = ({ target, text, label, disabled }: CopyButtonProps) => {
+  const feedback = useCopyFeedback(text);
+
+  return (
+    <SettingsButton
+      testID={`referralCopy-${target}`}
+      label={m.common_actions_copy()}
+      accessibilityLabel={label}
+      leading={<CopyFeedbackIcon copied={feedback.copied} />}
+      size="sm"
+      disabled={disabled}
+      className="opacity-100"
+      onPress={() => feedback.copy(() => copy(target, text))}
+    />
+  );
+};
 
 const ReferralsSkeleton = () => (
   <View accessibilityRole="progressbar" accessibilityState={{ busy: true }}>

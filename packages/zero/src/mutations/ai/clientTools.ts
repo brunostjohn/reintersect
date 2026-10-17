@@ -9,7 +9,7 @@ import { AGENT_CLIENT_TOOL_ACTS, activitySubjectKey } from "@reintersect/effect/
 import { Array, Clock, Effect, Option, Predicate, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { writableAgentConversationById } from "#helpers/index";
+import { conversationTurnState, writableAgentConversationById } from "#helpers/index";
 import { clearActivityItemOnAct } from "#mutations/activityItem";
 import { isGenerationActive } from "./generation.ts";
 import { cancelledClientToolPart, StoredJsonValue } from "./messageParts.ts";
@@ -111,11 +111,11 @@ export const aiClientToolMutators = {
           writableAgentConversationById(
             { memberId },
             conversationId,
-          )(builder.memberAgentConversation).one(),
+          )(builder.memberAgentConversation.related("state")).one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (isGenerationActive(conversation, now)) return;
+      if (isGenerationActive(conversationTurnState(conversation), now)) return;
 
       const partType = `tool-${toolName}`;
       const item = yield* tx

@@ -1,25 +1,38 @@
 import type { TranscriptState, VideoCue } from "./types";
+import type { VideoTranscriptItem } from "./videoTranscriptItems";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { parseAspectRatio, videoMomentLabel } from "@reintersect/tiptap/isomorphic";
 import { Text } from "@reintersect/ui-react-native";
-import { useHeaderHeight } from "expo-router/react-navigation";
+import { Match } from "effect";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ListSectionHeader } from "@/components/native/ListSection";
+import { useSettledHeaderHeight } from "@/hooks/useSettledHeaderHeight";
 import { captureMobileEvent } from "@/lib/analytics";
 import { haptics } from "@/lib/haptics";
 import { useVideoOrigin } from "./useVideoOrigin";
 import { VideoDetails } from "./VideoDetails";
 import { VideoMomentReactions } from "./VideoMomentReactions";
 import { VideoReplyButton } from "./VideoReplyButton";
-import { VideoTranscript } from "./VideoTranscript";
+import { TranscriptRow, TranscriptStateMessage } from "./VideoTranscript";
 import { isVideoMomentLabel } from "./videoMomentReply";
+import { activeCueSeq, videoTranscriptItems } from "./videoTranscriptItems";
 
 const MS_PER_SECOND = 1000;
 const TIME_UPDATE_INTERVAL_SECONDS = 0.5;
 const MAX_PLAYER_HEIGHT_RATIO = 0.6;
 const BOTTOM_PADDING = 24;
+const FILL = { flex: 1 };
+const CUE_ESTIMATE = 44;
+const SECTION_HEADER_ESTIMATE = 64;
+
+const itemKind = (item: VideoTranscriptItem) => item.kind;
+
+const itemEstimate = (item: VideoTranscriptItem) =>
+  item.kind === "header" ? SECTION_HEADER_ESTIMATE : undefined;
 
 export interface VideoPlayerScreenProps {
   fileUploadId: string;
@@ -44,7 +57,7 @@ export const VideoPlayerScreen = ({
   onTranscriptRetry,
   onPlaybackRetry,
 }: VideoPlayerScreenProps) => {
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useSettledHeaderHeight();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { upload, target } = useVideoOrigin(fileUploadId);
@@ -52,7 +65,14 @@ export const VideoPlayerScreen = ({
   const transcriptOpened = useRef(false);
   const [playerError, setPlayerError] = useState(false);
   const [currentTimeMs, setCurrentTimeMs] = useState(startMs);
+  const [transcriptOpen, setTranscriptOpen] = useState(true);
   const label = upload ? videoMomentLabel(upload.fileName) : null;
+  const activeSeq = activeCueSeq(cues, currentTimeMs);
+  const items = useMemo(
+    () => videoTranscriptItems({ state: transcriptState, cues, open: transcriptOpen }),
+    [transcriptState, cues, transcriptOpen],
+  );
+  const rowContext = useMemo(() => ({ activeSeq, transcriptOpen }), [activeSeq, transcriptOpen]);
 
   useEffect(() => {
     if (transcriptState !== "ready" || transcriptOpened.current) return;
@@ -111,51 +131,73 @@ export const VideoPlayerScreen = ({
           }}
         />
       </View>
-      <ScrollView
-        className="flex-1"
+      <LegendList
+        style={FILL}
+        data={items}
+        extraData={rowContext}
+        keyExtractor={(item) => item.key}
+        getItemType={itemKind}
+        getEstimatedItemSize={itemEstimate}
+        estimatedItemSize={CUE_ESTIMATE}
+        recycleItems
         contentContainerStyle={{ paddingBottom: insets.bottom + BOTTOM_PADDING }}
-      >
-        {playerError ? (
-          <View className="flex-row items-center gap-3 px-4 pt-3">
-            <Text accessibilityRole="alert" className="flex-1 text-destructive text-subhead">
-              {m.mobile_video_load_failed()}
-            </Text>
-            <Pressable
-              onPress={onPlaybackRetry}
-              accessibilityRole="button"
-              hitSlop={8}
-              className="min-h-11 justify-center active:opacity-50"
-            >
-              <Text className="font-medium text-body text-foreground">
-                {m.common_actions_retry()}
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-        <VideoDetails
-          title={label || m.video_untitled()}
-          uploader={upload ? { memberId: upload.memberId, createdAt: upload.createdAt } : null}
-        />
-        {target && label !== null && isVideoMomentLabel(label) ? (
-          <View className="px-4 pt-4">
-            <VideoReplyButton
-              player={player}
-              fileUploadId={fileUploadId}
-              label={label}
-              target={target}
-              currentTimeMs={currentTimeMs}
+        ListHeaderComponent={
+          <>
+            {playerError ? (
+              <View className="flex-row items-center gap-3 px-4 pt-3">
+                <Text accessibilityRole="alert" className="flex-1 text-destructive text-subhead">
+                  {m.mobile_video_load_failed()}
+                </Text>
+                <Pressable
+                  onPress={onPlaybackRetry}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  className="min-h-11 justify-center active:opacity-50"
+                >
+                  <Text className="font-medium text-body text-foreground">
+                    {m.common_actions_retry()}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+            <VideoDetails
+              title={label || m.video_untitled()}
+              uploader={upload ? { memberId: upload.memberId, createdAt: upload.createdAt } : null}
             />
-          </View>
-        ) : null}
-        <VideoMomentReactions fileUploadId={fileUploadId} timeMs={currentTimeMs} />
-        <VideoTranscript
-          cues={cues}
-          state={transcriptState}
-          currentTimeMs={currentTimeMs}
-          onSeek={seek}
-          onRetry={onTranscriptRetry}
-        />
-      </ScrollView>
+            {target && label !== null && isVideoMomentLabel(label) ? (
+              <View className="px-4 pt-4">
+                <VideoReplyButton
+                  player={player}
+                  fileUploadId={fileUploadId}
+                  label={label}
+                  target={target}
+                  currentTimeMs={currentTimeMs}
+                />
+              </View>
+            ) : null}
+            <VideoMomentReactions fileUploadId={fileUploadId} timeMs={currentTimeMs} />
+          </>
+        }
+        renderItem={({ item }) =>
+          Match.value(item).pipe(
+            Match.discriminatorsExhaustive("kind")({
+              header: () => (
+                <ListSectionHeader
+                  title={m.mobile_video_transcript()}
+                  open={transcriptOpen}
+                  onToggle={() => setTranscriptOpen((current) => !current)}
+                />
+              ),
+              state: ({ state }) => (
+                <TranscriptStateMessage state={state} onRetry={onTranscriptRetry} />
+              ),
+              cue: ({ cue }) => (
+                <TranscriptRow cue={cue} active={cue.seq === activeSeq} onSeek={seek} />
+              ),
+            }),
+          )
+        }
+      />
     </View>
   );
 };

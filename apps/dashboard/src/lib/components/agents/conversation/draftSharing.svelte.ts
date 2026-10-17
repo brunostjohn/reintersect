@@ -13,6 +13,7 @@ interface DraftSharingInputs {
 export class DraftSharing {
   readonly #inputs: DraftSharingInputs;
   readonly #autoShare;
+  readonly #circles;
   #privateDraftId = $state<string>();
 
   constructor(inputs: DraftSharingInputs) {
@@ -20,10 +21,14 @@ export class DraftSharing {
     this.#autoShare = useZeroQuery(() =>
       inputs.conversationId() === undefined ? queries.orgs.agentChatAutoShare() : undefined,
     );
+    this.#circles = useZeroQuery(() =>
+      inputs.conversationId() === undefined ? queries.orgs.agentChatAutoShareCircles() : undefined,
+    );
   }
 
   get circle() {
-    const circle = this.#autoShare.current?.agentChatAutoShareTeam;
+    const teamId = this.#autoShare.current?.agentChatAutoShareTeamId;
+    const circle = this.#circles.current?.find(({ id }) => id === teamId);
 
     if (this.#inputs.conversationId() !== undefined || !circle) return undefined;
 

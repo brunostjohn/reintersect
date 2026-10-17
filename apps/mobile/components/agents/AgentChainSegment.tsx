@@ -1,33 +1,39 @@
+import type { ReactNode } from "react";
+import type { ChainRecord } from "@/components/agents/chain/chainFacts";
 import type { ChainRow } from "@/lib/agents/chainRows";
-import type { TurnChainItem, TurnSegment } from "@/lib/agents/types";
-import { useQuery } from "@reintersect/database/zero/react";
-import { queries } from "@reintersect/zero";
-import { Array } from "effect";
-import { useEffect, useRef } from "react";
-import { View } from "react-native";
+import type { TurnSegment } from "@/lib/agents/types";
+import { m } from "@reintersect/copy/messages";
+import { Text } from "@reintersect/ui-react-native";
+import { useEffect, useState } from "react";
+import { Pressable, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { AgentChainItem } from "@/components/agents/AgentChainItem";
 import { AgentSubagentGroup } from "@/components/agents/AgentSubagentGroup";
-import { mergeChainItems, persistedChainItems } from "@/lib/agents/chainItems";
+import { ACTIVITY_ICONS } from "@/components/agents/activityIcons";
+import { AgentChainHeader } from "@/components/agents/chain/AgentChainHeader";
+import { ChainStep } from "@/components/agents/chain/ChainRail";
+import { ChainReveal } from "@/components/agents/chain/ChainReveal";
+import { chainDisclosureKey, useChainDisclosure } from "@/components/agents/chain/chainDisclosure";
+import { useChainItems } from "@/components/agents/chain/useChainItems";
+import { useChainLabel } from "@/components/agents/chain/useChainLabel";
+import { chainRowSightings } from "@/components/agents/transcript/sightings";
+import { Icon } from "@/components/native/Icon";
 import { chainRows } from "@/lib/agents/chainRows";
 
 const STEP_FADE_MS = 500;
 
-const ITEMS_TTL = "5m";
-
-const NO_ITEMS: readonly TurnChainItem[] = [];
-
-const RESERVED_ROW_CLASS = "h-9";
-
 const rowIsLocal = (row: ChainRow) =>
   row.kind === "item" ? row.item.local : row.members.some(({ item }) => item.local);
 
-interface AgentChainSegmentProps {
+export interface AgentChainSegmentProps {
   conversationId: string;
   segment: TurnSegment;
   streaming: boolean;
   harness: boolean;
   live: boolean;
+  record: ChainRecord | undefined;
+  turnStartedAt: number | undefined;
+  first: boolean;
 }
 
 interface ChainRowViewProps {
@@ -43,50 +49,102 @@ const ChainRowView = ({ conversationId, row, live }: ChainRowViewProps) =>
     <AgentChainItem conversationId={conversationId} item={row.item} view={row.view} live={live} />
   );
 
+interface ChainRowArrivalProps {
+  sighting: string;
+  fresh: boolean;
+  children: ReactNode;
+}
+
+const ChainRowArrival = ({ sighting, fresh, children }: ChainRowArrivalProps) => {
+  const [arriving] = useState(() => fresh && !chainRowSightings.has(sighting));
+
+  useEffect(() => {
+    chainRowSightings.mark(sighting);
+  }, [sighting]);
+
+  return (
+    <Animated.View entering={arriving ? FadeIn.duration(STEP_FADE_MS) : undefined}>
+      {children}
+    </Animated.View>
+  );
+};
+
+const StepsFailed = ({ onRetry }: { onRetry: () => void }) => (
+  <View className="min-h-8 flex-row items-center gap-2 py-1.5">
+    <Icon icon={ACTIVITY_ICONS.alert} size={16} tone="destructive" />
+    <Text className="shrink text-destructive text-subhead">
+      {m.agents_activity_chain_steps_load_failed()}
+    </Text>
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={onRetry}
+      className="h-7 justify-center px-2 active:opacity-60"
+    >
+      <Text className="font-medium text-foreground text-subhead">
+        {m.common_actions_try_again()}
+      </Text>
+    </Pressable>
+  </View>
+);
+
 export const AgentChainSegment = ({
   conversationId,
   segment,
   streaming,
   harness,
   live,
+  record,
+  turnStartedAt,
+  first,
 }: AgentChainSegmentProps) => {
-  const remote = segment.persisted && segment.itemCount > segment.items.length;
-  const [persistedRows, details] = useQuery(
-    remote ? queries.ai.chainItems({ conversationId, segmentId: segment.id }) : undefined,
-    { ttl: ITEMS_TTL },
-  );
-  const handedOver = useRef(NO_ITEMS);
-
-  useEffect(() => {
-    if (segment.items.length > 0) handedOver.current = segment.items;
-  }, [segment.items]);
-
-  const items = mergeChainItems(
-    segment.persisted ? handedOver.current : NO_ITEMS,
-    persistedChainItems(persistedRows ?? []),
-    segment.items,
-  );
-
-  const reserved =
-    remote && details?.type !== "complete" ? Math.max(0, segment.itemCount - items.length) : 0;
+  const active = live && !segment.complete;
+  const chainKey = chainDisclosureKey(conversationId, segment.key);
+  const disclosure = useChainDisclosure(chainKey, active);
+  const { items, open, loading, error } = useChainItems({
+    conversationId,
+    segment,
+    wantOpen: disclosure.open,
+    chainKey,
+  });
+  const label = useChainLabel({
+    segment,
+    record,
+    active,
+    startedAt: record?.startedAt ?? (first ? turnStartedAt : undefined),
+  });
   const rows = chainRows(items, { harness, live });
+  const hasContent = segment.itemCount > 0 || rows.length > 0;
 
-  if (rows.length === 0 && reserved === 0) return null;
+  if (!(hasContent || segment.complete || active)) return null;
   return (
-    <View className="gap-2">
-      {rows.map((row) => (
-        <Animated.View
-          key={row.key}
-          entering={streaming && rowIsLocal(row) ? FadeIn.duration(STEP_FADE_MS) : undefined}
-        >
-          <ChainRowView conversationId={conversationId} row={row} live={live} />
-        </Animated.View>
-      ))}
-      {reserved > 0
-        ? Array.makeBy(reserved, (index) => (
-            <View key={`reserved-${index}`} className={RESERVED_ROW_CLASS} />
-          ))
-        : null}
+    <View>
+      <AgentChainHeader
+        label={label}
+        pulsing={(active && !(hasContent && open)) || loading}
+        expandable={hasContent}
+        open={open}
+        busy={loading}
+        onToggle={disclosure.toggle}
+      />
+      {hasContent ? (
+        <ChainReveal open={open}>
+          <View className="gap-2 pt-1 pb-1">
+            {rows.map((row, index) => (
+              <ChainRowArrival
+                key={row.key}
+                sighting={`${chainKey}/${row.key}`}
+                fresh={streaming && rowIsLocal(row)}
+              >
+                <ChainStep continues={index < rows.length - 1}>
+                  <ChainRowView conversationId={conversationId} row={row} live={live} />
+                </ChainStep>
+              </ChainRowArrival>
+            ))}
+            {error ? <StepsFailed onRetry={error.retry} /> : null}
+          </View>
+        </ChainReveal>
+      ) : null}
     </View>
   );
 };

@@ -2,6 +2,7 @@ import { m } from "@reintersect/copy/messages";
 import * as Sentry from "@sentry/react-native";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { DASHBOARD_URL } from "@/lib/constants";
 import { redirectUrlToRoute } from "@/lib/routes";
 import { showToast } from "@/lib/toast";
@@ -18,7 +19,7 @@ export const safeAgentLink = (href: string) => {
 export const useOpenAgentLink = () => {
   const router = useRouter();
 
-  return (href: string) => {
+  return guardMenuPress((href: string) => {
     const safe = safeAgentLink(href);
     if (!safe) return;
     const route = redirectUrlToRoute(safe);
@@ -34,5 +35,5 @@ export const useOpenAgentLink = () => {
         kind: "error",
       });
     });
-  };
+  });
 };

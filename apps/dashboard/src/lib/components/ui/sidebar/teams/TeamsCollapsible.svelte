@@ -19,6 +19,7 @@
   import { CONNECT_ENDED_PEER_STATUSES, circlePath } from "@reintersect/effect/schema";
   import { cn, DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { teamHead } from "@reintersect/zero/helpers";
   import { Array } from "effect";
   import { useIntersectionObserver } from "runed";
   import { onMount, untrack } from "svelte";
@@ -149,15 +150,16 @@
   const chatSurface = $derived(
     isCircleChatSurface({ flag: chatFlag.flagValue, kind: team.kind, chatCapable }),
   );
+  const latestStreamEntryId = $derived(teamHead(team).latestStreamEntryId);
   const ambientActivity = useCircleAmbientActivity(() => ({
     lastSeenActivityId,
     team,
-    chat: chatSurface ? { latestStreamEntryId: team.latestStreamEntryId, chatReadEntryId } : null,
+    chat: chatSurface ? { latestStreamEntryId, chatReadEntryId } : null,
   }));
   const circleRead = useCircleReadState(() => ({
     isUnread: notificationCount > 0 || ambientActivity.isUnread,
     teamId: team.id,
-    chatEntryId: chatSurface ? (team.latestStreamEntryId ?? null) : null,
+    chatEntryId: chatSurface ? latestStreamEntryId : null,
   }));
   const isNotify = $derived(notificationCount > 0 && !circleMute.isMuted);
   const peeking = $derived(onJoin !== undefined);

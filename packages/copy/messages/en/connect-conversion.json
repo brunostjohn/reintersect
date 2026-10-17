@@ -22,8 +22,6 @@
   "connect_conversion_choice_not_admin": "Only workspace owners and admins can choose.",
   "connect_conversion_choice_gone": "This connection has ended.",
   "connect_conversion_choice_failed": "Couldn't save your choice. Try again.",
-  "connect_conversion_chosen_reintersect": "{channel} no longer syncs. The conversation continues here.",
-  "connect_conversion_chosen_slack": "The conversation continues in Slack. This copy is now read-only.",
   "connect_conversion_transition_channel_forum": "the {name} forum",
   "connect_conversion_transition_channel_media": "the {name} media channel",
   "connect_conversion_transition_title_discord": "This circle still syncs with {channel} on Discord",
@@ -32,7 +30,5 @@
   "connect_conversion_choice_description_discord": "Messages sync between this circle and {channel} on Discord until you choose.",
   "connect_conversion_choice_switch_body_discord": "Syncing with {channel} stops for everyone on Discord. A final message there says the conversation moved to Reintersect.",
   "connect_conversion_choice_stay_body_discord": "The conversation continues with {channel} on Discord. This copy stops syncing and becomes read-only.",
-  "connect_conversion_choice_default_note_discord": "If you don't choose by {deadline}, the conversation stays on Discord.",
-  "connect_conversion_chosen_reintersect_discord": "This circle no longer syncs with {channel}. The conversation continues here.",
-  "connect_conversion_chosen_discord": "The conversation continues on Discord. This copy is now read-only."
+  "connect_conversion_choice_default_note_discord": "If you don't choose by {deadline}, the conversation stays on Discord."
 }

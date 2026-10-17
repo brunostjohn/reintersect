@@ -5,6 +5,7 @@
   import type { PostDecisionModel } from "./postDecisionState.svelte";
   import type { DecisionRunRecord, PublishedDecisionRecord } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { presenceFixture } from "$lib/story/turnStateFixtures";
   import DecisionBlockView from "./DecisionBlockView.svelte";
 
   type StoryState =
@@ -62,13 +63,8 @@
     setupChecklistDismissedAt: null,
     setupChecklistCompletedAt: null,
     setupSkippedItems: [],
-    presenceOverride: null,
-    presenceOverrideUntil: null,
-    customStatusEmoji: null,
-    customStatusText: null,
-    customStatusUntil: null,
+    ...presenceFixture({ id: `member-${id}` }),
     dndCallsRing: true,
-    inCallSince: null,
     sortName: `${firstName} ${lastName}`.toLowerCase(),
     createdAt: NOW,
     updatedAt: NOW,

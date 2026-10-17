@@ -10,9 +10,10 @@ import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { EmptyState } from "@/components/EmptyState";
 import { ListError } from "@/components/ListError";
+import { HeaderEdgeDepth } from "@/components/native/HeaderEdgeDepth";
 import { OfflineState } from "@/components/OfflineState";
-import { ScrollEdgeEffect } from "@/modules/scroll-edge-effect";
-import { ArchiveFeed } from "./ArchiveFeed";
+import { useTabBarInset } from "@/components/tabBar/TabBarProvider";
+import { ArchiveFeed, ArchiveOlderSpinner } from "./ArchiveFeed";
 import { ARCHIVE_JUMP_SUPPORTED, ArchiveJumpSheet } from "./ArchiveJumpSheet";
 import { ArchiveRowSkeleton } from "./ArchiveRowSkeleton";
 import { ArchiveToolbar } from "./ArchiveToolbar";
@@ -39,11 +40,20 @@ interface FeedStateProps {
   children: ReactNode;
 }
 
-const FeedState = ({ children }: FeedStateProps) => (
-  <ScrollView className="flex-1" contentInsetAdjustmentBehavior="automatic">
-    {children}
-  </ScrollView>
-);
+const FeedState = ({ children }: FeedStateProps) => {
+  const tabBarInset = { bottom: useTabBarInset() };
+
+  return (
+    <ScrollView
+      className="flex-1"
+      contentInsetAdjustmentBehavior="automatic"
+      contentInset={tabBarInset}
+      scrollIndicatorInsets={tabBarInset}
+    >
+      {children}
+    </ScrollView>
+  );
+};
 
 export interface ArchiveScreenProps {
   slug: string;
@@ -128,7 +138,6 @@ export const ArchiveScreen = ({ slug, provider, messageId, onRetry }: ArchiveScr
         messageId={messageId}
         targetIndex={archive.targetIndex}
         showChannel={showChannel}
-        loadingOlder={archive.loadingOlder}
         loadingNewer={archive.loadingNewer}
         onStartReached={archive.onStartReached}
         onEndReached={archive.onEndReached}
@@ -162,12 +171,10 @@ export const ArchiveScreen = ({ slug, provider, messageId, onRetry }: ArchiveScr
       />
       <View className="flex-1 bg-background">
         {renderBody()}
-        <ScrollEdgeEffect
-          edge="top"
-          effect="hard"
-          pointerEvents="none"
-          style={{ position: "absolute" }}
-        />
+        <HeaderEdgeDepth />
+        {hasArchive && archive.loadingOlder && archive.messages.length > 0 ? (
+          <ArchiveOlderSpinner />
+        ) : null}
         {hasArchive ? (
           <ArchiveJumpSheet
             open={jumpOpen}

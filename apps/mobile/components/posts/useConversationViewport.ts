@@ -1,4 +1,4 @@
-import type { FlashListRef } from "@shopify/flash-list";
+import type { LegendListRef } from "@legendapp/list/react-native";
 import type { RefObject } from "react";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { FollowViewport, RowSpan } from "@/components/posts/replyFollowPosition";
@@ -8,13 +8,15 @@ import { useReducedMotion } from "react-native-reanimated";
 import { replyFollowPosition } from "@/components/posts/replyFollowPosition";
 
 export const READER_SETTLE_MS = 150;
+export const CONVERSATION_ROW_ESTIMATE = 120;
 
 export interface ConversationViewportOptions {
-  listRef: RefObject<FlashListRef<ConversationEvent> | null>;
+  listRef: RefObject<LegendListRef | null>;
   events: readonly ConversationEvent[];
   headerHeight: number;
   bottomClearance: number;
   bottomInset: number;
+  firstItemOffset: number;
 }
 
 interface ViewportWatch {
@@ -31,7 +33,14 @@ interface PlacementOptions {
 const rowKey = (event: ConversationEvent) => event.replyId ?? event.id;
 
 export const useConversationViewport = (
-  { listRef, events, headerHeight, bottomClearance, bottomInset }: ConversationViewportOptions,
+  {
+    listRef,
+    events,
+    headerHeight,
+    bottomClearance,
+    bottomInset,
+    firstItemOffset,
+  }: ConversationViewportOptions,
   { watchKey, onWatchVisible, onReaderInput, onReaderSettle }: ViewportWatch,
 ) => {
   const reduceMotion = useReducedMotion();
@@ -63,12 +72,14 @@ export const useConversationViewport = (
     key === undefined ? -1 : events.findIndex((event) => rowKey(event) === key);
 
   const spanOf = (key: string | undefined, estimated: boolean): RowSpan | undefined => {
-    const list = listRef.current;
     const index = indexOf(key);
-    const layout = list && index !== -1 ? list.getLayout(index) : undefined;
-    if (!(list && layout) || (!estimated && layout.isHeightMeasured === false)) return undefined;
-    const start = layout.y + list.getFirstItemOffset();
-    return { start, end: start + layout.height };
+    const state = index === -1 ? undefined : listRef.current?.getState();
+    const position = state?.positionAtIndex(index);
+    const measured = state?.sizeAtIndex(index);
+    const height = measured ?? (estimated ? CONVERSATION_ROW_ESTIMATE : undefined);
+    if (position === undefined || height === undefined) return undefined;
+    const start = position + firstItemOffset;
+    return { start, end: start + height };
   };
 
   const placement = (key: string | undefined, { estimated = false }: PlacementOptions = {}) =>
@@ -83,7 +94,7 @@ export const useConversationViewport = (
       if (target < 0 && offset.current <= 0) return;
       const reachable = Math.max(0, target);
       if (Math.abs(reachable - offset.current) < 1) return;
-      listRef.current?.scrollToOffset({ animated: !reduceMotion, offset: reachable });
+      void listRef.current?.scrollToOffset({ animated: !reduceMotion, offset: reachable });
     },
     listProps: {
       onContentSizeChange: (_width: number, height: number) => setContentHeight(height),

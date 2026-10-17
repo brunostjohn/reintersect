@@ -11,6 +11,7 @@ import { ReactionList } from "@/components/reactions/ReactionList";
 import { memberReactionActor } from "@/components/reactions/reactionActors";
 import { captureMobileEvent } from "@/lib/analytics";
 import { useMyMemberId } from "@/lib/member";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
 
 interface VideoMomentReactionsProps {
@@ -29,47 +30,42 @@ export const VideoMomentReactions = ({ fileUploadId, timeMs }: VideoMomentReacti
   const minute = Math.floor(bucket / 60_000);
   const second = String(Math.floor(bucket / 1000) % 60).padStart(2, "0");
 
-  const change = async (
-    emoji: string,
-    isReacted: boolean,
-    source: "overlay_picker" | "marker_panel",
-  ) => {
+  const change = (emoji: string, isReacted: boolean, source: "overlay_picker" | "marker_panel") => {
     if (pending) return;
     setPending(true);
-    try {
-      const mine = current.find(
-        (reaction) => reaction.emoji === emoji && reaction.memberId === myMemberId,
-      );
-      const result =
-        isReacted && mine
-          ? zero.mutate(mutators.videoMomentReaction.delete({ id: mine.id }))
-          : zero.mutate(
-              mutators.videoMomentReaction.create({
-                id: createId(),
-                fileUploadId,
-                emoji,
-                timeMs: bucket,
-                createdAt: Date.now(),
-              }),
-            );
-      const client = await result.client;
-      if (client.type === "error") throw new Error(client.error.message);
-      const server = await result.server;
-      if (server.type === "error") throw new Error(server.error.message);
-      captureMobileEvent("video_moment_reaction_selected", {
-        file_upload_id: fileUploadId,
-        emoji,
-        action: isReacted && mine ? "remove" : "add",
-        source,
-      });
-    } catch {
+    const mine = current.find(
+      (reaction) => reaction.emoji === emoji && reaction.memberId === myMemberId,
+    );
+    const removing = isReacted && mine !== undefined;
+    const outcome = observeMutation(() =>
+      isReacted && mine
+        ? zero.mutate(mutators.videoMomentReaction.delete({ id: mine.id }))
+        : zero.mutate(
+            mutators.videoMomentReaction.create({
+              id: createId(),
+              fileUploadId,
+              emoji,
+              timeMs: bucket,
+              createdAt: Date.now(),
+            }),
+          ),
+    );
+    void outcome.applied.then(() => setPending(false));
+    void outcome.confirmed.then((confirmed) => {
+      if (confirmed) {
+        captureMobileEvent("video_moment_reaction_selected", {
+          file_upload_id: fileUploadId,
+          emoji,
+          action: removing ? "remove" : "add",
+          source,
+        });
+        return;
+      }
       showToast({
         title: isReacted ? m.video_reaction_remove_failed() : m.video_reaction_add_failed(),
         kind: "error",
       });
-    } finally {
-      setPending(false);
-    }
+    });
   };
 
   return (
@@ -81,15 +77,13 @@ export const VideoMomentReactions = ({ fileUploadId, timeMs }: VideoMomentReacti
         reactions={current}
         actorOf={(reaction) => ({ ...memberReactionActor(reaction), emoji: reaction.emoji })}
         myMemberId={myMemberId}
-        onToggle={(emoji, isReacted) => {
-          void change(emoji, isReacted, "marker_panel");
-        }}
+        onToggle={(emoji, isReacted) => change(emoji, isReacted, "marker_panel")}
         onAdd={
           pending
             ? undefined
             : () =>
-                pickEmoji((emoji) => {
-                  void change(emoji, false, "overlay_picker");
+                pickEmoji((emoji) => change(emoji, false, "overlay_picker"), {
+                  customEmoji: "reaction",
                 })
         }
       />

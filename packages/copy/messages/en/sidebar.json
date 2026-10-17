@@ -156,8 +156,6 @@
   "sidebar_circles_load_failed": "Couldn't load circles. Try again.",
   "sidebar_circles_create_failed": "Failed to create circle",
   "sidebar_circles_form_name_placeholder": "My Team",
-  "sidebar_circles_form_slug_label": "Slug",
-  "sidebar_circles_form_slug_taken": "Taken",
   "sidebar_circles_form_visibility_label": "Visibility",
   "sidebar_circles_form_open_description": "Everyone in your workspace can see this circle, create new conversations, and create new responses.",
   "sidebar_circles_form_closed_description": "Only you and the members you invite can see this circle, create new conversations, and create new responses.",

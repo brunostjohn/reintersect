@@ -533,6 +533,27 @@ Trust this certificate only on your own testing devices: it trusts certificates 
 by this Mac's development authority. Remove the profile when no longer needed. Normal
 stack teardown and new worktrees do not require reinstalling the certificate.
 
+### Native app on an iPhone
+
+Start the stack with `pnpm stack start --profile mobile`. Metro listens on every interface,
+so the phone loads the bundle from the Mac's Wi-Fi address on the stack's mobile port.
+Simulators reach the backend, Zero and Meilisearch on `127.0.0.1`. A physical iPhone
+cannot, so the mobile `dev` script also passes the stack's HTTPS `api`, `zero` and
+`search` names, and `apps/mobile/lib/constants.ts` uses them when `expo-device` reports a
+physical device. Install the certificate above first; without it every request fails TLS.
+
+1. Build and install a Debug dev client from `apps/mobile` with
+   `pnpm exec expo run:ios --device <UDID> --no-bundler`. Signing uses Apple team
+   `D4V6TYW959`, which owns `com.reintersect.mobile`. A locally prebuilt `ios/` project
+   can carry a different team, so pass `DEVELOPMENT_TEAM=D4V6TYW959` to `xcodebuild` or
+   pick the team in Xcode. The phone needs Developer Mode, and `xcrun devicectl list devices`
+   lists its UDID.
+2. Open the app, enter `http://<Mac Wi-Fi IP>:<STACK_MOBILE_PORT>` in the dev client and
+   allow Local Network access when iOS asks.
+3. Sign in as you would in the Simulator. Sessions are per device.
+
+A new native module needs a new dev client build. JavaScript changes reload over Wi-Fi.
+
 ### Existing localhost stacks
 
 The shared Portless proxy must be restarted once with LAN mode enabled when upgrading

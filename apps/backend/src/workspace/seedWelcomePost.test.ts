@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider } from "#__test__/index";
@@ -54,6 +55,7 @@ const createGeneralCircle = Effect.fn("test.createGeneralCircle")(function* ({
 }: GeneralCircleOptions) {
   const db = yield* PrismaService;
 
+  const createdAt = new Date();
   const team = yield* db.team.create({
     data: {
       id: createId(),
@@ -63,6 +65,8 @@ const createGeneralCircle = Effect.fn("test.createGeneralCircle")(function* ({
       orgId: ORGANIZATION_ID,
       visibility: "public",
       kind,
+      createdAt,
+      head: { create: { createdAt } },
     },
   });
 
@@ -71,6 +75,14 @@ const createGeneralCircle = Effect.fn("test.createGeneralCircle")(function* ({
   });
 
   return { team, teamMember };
+});
+
+const circleHead = Effect.fn("test.circleHead")(function* (teamId: string) {
+  const db = yield* PrismaService;
+
+  const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId }, select: teamHeadSelect });
+
+  return teamHead(team);
 });
 
 const seedOwnerWelcomePost = seedWelcomePost({
@@ -101,9 +113,11 @@ describe("workspace.seedWelcomePost", () => {
           aiGeneratedTitle: "Welcome to Northwind",
           fromChat: true,
           seeded: true,
-          commentCount: 1,
           promotedAt: null,
         });
+        expect(
+          yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({ where: { id: post.id } }),
+        ).toMatchObject({ commentCount: 1, eventCount: 1, appEventCount: 0 });
         expect(post.id.startsWith("welcome-to-northwind-")).toBe(true);
 
         const message = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
@@ -141,7 +155,7 @@ describe("workspace.seedWelcomePost", () => {
           phase: "discussing",
         });
 
-        const seededTeam = yield* db.team.findUniqueOrThrow({ where: { id: team.id } });
+        const seededTeam = yield* circleHead(team.id);
 
         expect(seededTeam.latestStreamEntryId).toBe(entry.id);
         expect(seededTeam.latestActivityId).toBe(replyEvent.id);
@@ -207,6 +221,9 @@ describe("workspace.seedWelcomePost", () => {
 
         expect(post.authorId).toBe(member.id);
         expect(post.seeded).toBe(true);
+        expect(
+          yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({ where: { id: post.id } }),
+        ).toMatchObject({ commentCount: 0, eventCount: 0, appEventCount: 0 });
         expect(post.id.startsWith("welcome-to-northwind-")).toBe(true);
         expect(post.title).toEqual({
           type: "doc",
@@ -238,7 +255,7 @@ describe("workspace.seedWelcomePost", () => {
         expect(activity.id).toBe(feedEvent.id);
         expect(activity.actorId).toBe(member.id);
 
-        const seededTeam = yield* db.team.findUniqueOrThrow({ where: { id: team.id } });
+        const seededTeam = yield* circleHead(team.id);
 
         expect(seededTeam.postCount).toBe(1);
         expect(seededTeam.eventCount).toBe(1);
@@ -271,7 +288,7 @@ describe("workspace.seedWelcomePost", () => {
         expect(yield* db.teamMessageBoardActivity.count({ where: { teamId: team.id } })).toBe(1);
         expect(yield* db.teamMessageBoardPostSubscriber.count({})).toBe(1);
 
-        const seededTeam = yield* db.team.findUniqueOrThrow({ where: { id: team.id } });
+        const seededTeam = yield* circleHead(team.id);
 
         expect(seededTeam.postCount).toBe(1);
         expect(seededTeam.eventCount).toBe(1);

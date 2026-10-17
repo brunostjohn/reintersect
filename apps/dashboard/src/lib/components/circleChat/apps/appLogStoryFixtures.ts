@@ -1,8 +1,10 @@
 // i18n-ignore-file: story fixture data, not product copy
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { appActivityAt } from "@reintersect/zero/helpers";
 import { Array, Option, Order, pipe, Schema } from "effect";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
+import { appStreamActivityFixture, postCountsFixture } from "$lib/story/turnStateFixtures";
 import {
   APP_LOG_STORY_EVENTS,
   APP_LOG_STORY_STREAMS,
@@ -88,8 +90,7 @@ const streamRow = ({ stream, lastSeenAt, subscribed = true }: StreamRowOptions) 
   createdByMemberId: "member-story",
   createdAt: JOINED_AT - MINUTE,
   updatedAt: JOINED_AT,
-  lastEventAt: APP_LOG_STORY_NOW,
-  eventCount: 12,
+  ...appStreamActivityFixture({ id: stream.id, lastEventAt: APP_LOG_STORY_NOW, eventCount: 12 }),
   subscriptions:
     lastSeenAt === null ? undefined : { id: `subscription-${stream.id}`, subscribed, lastSeenAt },
 });
@@ -160,7 +161,7 @@ const storyRows = ({ movedPosts, liveEvents }: StoryRowsOptions) => {
           aiGeneratedTitle: event.title,
           content: documentOf(first),
           appThreadKey: event.thread,
-          appEventCount: siblings.length,
+          legacyAppEventCount: siblings.length,
           promotedAt: moved ? movedAt : null,
           promotedByMemberId: moved ? "member-story" : null,
           createdAt: startedAt,
@@ -169,14 +170,6 @@ const storyRows = ({ movedPosts, liveEvents }: StoryRowsOptions) => {
           engagedAt: null,
           author: actorOf(stream, first.persona),
           reactions: reactionsOf(first),
-          card: moved
-            ? {
-                id: postId,
-                teamId: APP_LOG_STORY_TEAM.id,
-                titleText: event.title,
-                phase: "waiting" as const,
-              }
-            : undefined,
           streamEntry: moved ? { id: `entry-${postId}`, teamId: APP_LOG_STORY_TEAM.id } : undefined,
         },
         comment:
@@ -204,6 +197,7 @@ const PageArgs = Schema.Struct({
   limit: Schema.optional(Schema.Number),
   inclusive: Schema.optional(Schema.Boolean),
   key: Schema.optional(Schema.String),
+  postId: Schema.optional(Schema.String),
   after: Schema.optional(Schema.Number),
   start: Schema.optional(
     Schema.NullOr(Schema.Struct({ id: Schema.optional(Schema.NullOr(Schema.String)) })),
@@ -216,12 +210,44 @@ const view = (current: unknown): StoryZeroView => ({ current, details: COMPLETE 
 
 type StoryRow = ReturnType<typeof storyRows>[number];
 
+const cardOf = ({ post }: StoryRow) =>
+  post.promotedAt === null
+    ? undefined
+    : {
+        id: post.id,
+        teamId: APP_LOG_STORY_TEAM.id,
+        titleText: post.aiGeneratedTitle,
+        phase: "waiting" as const,
+        circleStatus: undefined,
+        statusChanges: [],
+        members: [],
+      };
+
+const threadPost = (rows: ReadonlyArray<StoryRow>, postId: string | undefined) => {
+  const thread = rows.filter((row) => row.postId === postId);
+
+  return pipe(
+    Array.head(thread),
+    Option.map(({ post }) => ({
+      ...post,
+      ...postCountsFixture({
+        id: post.id,
+        commentCount: thread.length - 1,
+        appEventCount: thread.length,
+        lastAppEventAt: Math.max(...Array.map(thread, ({ createdAt }) => createdAt)),
+        lastAppActivityAt: post.lastAppActivityAt,
+      }),
+    })),
+    Option.getOrUndefined,
+  );
+};
+
 const titleMatches = (row: StoryRow, search: string | undefined) => {
   if (search === undefined) return true;
 
   const needle = search.toLowerCase();
 
-  return [row.post.aiGeneratedTitle, row.post.card?.titleText].some((title) =>
+  return [row.post.aiGeneratedTitle, cardOf(row)?.titleText].some((title) =>
     title?.toLowerCase().includes(needle),
   );
 };
@@ -248,11 +274,10 @@ const unseenOf = (rows: ReadonlyArray<StoryRow>, args: unknown) => {
 
   return pipe(
     rows,
-    Array.filter(
-      ({ appStreamId, createdAt }) => appStreamId === options?.appStreamId && createdAt > after,
-    ),
+    Array.filter(({ appStreamId }) => appStreamId === options?.appStreamId),
     Array.dedupeWith((first, second) => first.postId === second.postId),
-    Array.map(({ post }) => post),
+    Array.filterMap(({ postId }) => Option.fromNullable(threadPost(rows, postId))),
+    Array.filter((post) => (appActivityAt(post) ?? 0) > after),
   );
 };
 
@@ -328,6 +353,14 @@ export const appLogStoryView = ({
       }),
     "appStreams.forCircle": streamsView,
     "appStreams.unseenConversations": (args) => view(unseenOf(rows, args)),
+    "appStreams.conversationByPostId": (args) =>
+      view(threadPost(rows, Option.getOrUndefined(decodeArgs(args))?.postId)),
+    "circleChat.streamCard": (args) => {
+      const postId = Option.getOrUndefined(decodeArgs(args))?.postId;
+      const row = rows.find((candidate) => candidate.postId === postId);
+
+      return view(row && cardOf(row));
+    },
     "appStreams.logEntry": (args) => {
       const key = Option.getOrUndefined(decodeArgs(args))?.key;
 

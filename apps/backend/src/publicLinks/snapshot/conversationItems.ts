@@ -2,6 +2,7 @@ import type { ActorIdentityRow } from "@reintersect/database";
 import type { ConnectViewAuthor } from "@reintersect/effect/schema";
 import type { PublicChatCard, PublicChatItem, PublicChatMessage } from "@reintersect/effect/types";
 import type { PublicEventRow } from "./chatRows";
+import { conversationTurnState } from "@reintersect/database/turnState";
 import { decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import { Array, DateTime, HashMap, Match, Option, pipe } from "effect";
 import { optionalDateTime } from "#connect/viewSummary";
@@ -106,7 +107,7 @@ export const conversationItems = ({
             id: event.id,
             at: eventAt(event.id),
             title: run.title,
-            state: runState(run),
+            state: runState(conversationTurnState(run)),
             startedBy: Option.getOrNull(
               Option.map(Option.fromNullable(run.member.actor), authorOf),
             ),

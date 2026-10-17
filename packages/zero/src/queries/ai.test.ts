@@ -20,6 +20,7 @@ import {
   runZQL,
   seedConversation,
 } from "#__test__/index";
+import { conversationTurnState } from "#helpers/turnState";
 import { aiQueries } from "#queries/ai";
 
 interface SeedAssistantEventOptions {
@@ -214,6 +215,25 @@ describe("ai.conversations", () => {
   );
 });
 
+interface SeedLegacyTurnStateOptions {
+  readonly lastMessageAt: Date;
+  readonly legacyOngoingStreamId?: string;
+  readonly legacyHasError?: boolean;
+}
+
+const seedLegacyTurnState = Effect.fn("test.seedLegacyTurnState")(function* ({
+  lastMessageAt,
+  ...legacy
+}: SeedLegacyTurnStateOptions) {
+  const db = yield* PrismaService;
+  const id = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt });
+
+  yield* db.memberAgentConversationState.deleteMany({ where: { id } });
+  yield* db.memberAgentConversation.update({ where: { id }, data: legacy });
+
+  return id;
+});
+
 describe("ai.conversations filters", () => {
   it.effect(
     "returns only the member's running conversations for the running filter",
@@ -235,6 +255,10 @@ describe("ai.conversations filters", () => {
           lastMessageAt: at(40),
           ongoingStreamId: "stream-2",
         });
+        const legacyRunning = yield* seedLegacyTurnState({
+          lastMessageAt: at(50),
+          legacyOngoingStreamId: "stream-legacy",
+        });
 
         const rows = yield* runZQL(
           aiQueries.conversations.fn({
@@ -245,10 +269,12 @@ describe("ai.conversations filters", () => {
 
         const ids = rows.map(({ id }) => id);
         expect(ids).toContain(running);
+        expect(ids).toContain(legacyRunning);
         expect(ids).not.toContain(failed);
         expect(ids).not.toContain(idle);
         expect(ids).not.toContain(foreignRunning);
-        expect(rows.every((row) => row.ongoingStreamId !== null)).toBe(true);
+        expect(rows.every((row) => conversationTurnState(row).ongoingStreamId !== null)).toBe(true);
+        expect(rows.find(({ id }) => id === running)?.state?.ongoingStreamId).toBe("stream-1");
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -268,6 +294,10 @@ describe("ai.conversations filters", () => {
           ongoingStreamId: "stream-1",
         });
         const idle = yield* seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(30) });
+        const legacyFailed = yield* seedLegacyTurnState({
+          lastMessageAt: at(40),
+          legacyHasError: true,
+        });
 
         const rows = yield* runZQL(
           aiQueries.conversations.fn({
@@ -278,9 +308,10 @@ describe("ai.conversations filters", () => {
 
         const ids = rows.map(({ id }) => id);
         expect(ids).toContain(failed);
+        expect(ids).toContain(legacyFailed);
         expect(ids).not.toContain(running);
         expect(ids).not.toContain(idle);
-        expect(rows.every((row) => row.hasError)).toBe(true);
+        expect(rows.every((row) => conversationTurnState(row).hasError)).toBe(true);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

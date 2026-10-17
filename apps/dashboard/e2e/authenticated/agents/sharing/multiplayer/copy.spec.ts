@@ -175,9 +175,12 @@ test.describe("conversation copies", () => {
 
   test("copy link puts the conversation url on the clipboard", async ({
     adminPage,
+    browserName,
     workspaceActors,
   }) => {
+    test.skip(browserName !== "chromium", "Clipboard API is only supported in Chromium");
     test.slow();
+    await adminPage.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 
     const title = `Copy link ${shortId()}`;
     const { conversationId } = await createSharedEchoConversation({
@@ -193,6 +196,8 @@ test.describe("conversation copies", () => {
     await row.getByRole("button", { name: "Conversation actions" }).click();
     await adminPage.getByRole("menuitem", { name: "Copy link" }).click();
 
-    await expect(adminPage.getByText("Link copied").first()).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(() => adminPage.evaluate(() => navigator.clipboard.readText()), { timeout: 15_000 })
+      .toBe(`${new URL(adminPage.url()).origin}/agents/${conversationId}`);
   });
 });

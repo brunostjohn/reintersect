@@ -15,6 +15,9 @@ const mockChip: { props?: ChipProps } = {};
 const mockPost: { current: Record<string, unknown> } = { current: {} };
 
 jest.mock("@reintersect/ui-react-native", () => ({ Text: require("react-native").Text }));
+jest.mock("@reintersect/zero/helpers", () =>
+  jest.requireActual("../../../../packages/zero/src/helpers/turnState"),
+);
 jest.mock("@/lib/optionalNativeModule", () => ({
   loadOptionalModule: () => ({ setStringAsync: jest.fn() }),
 }));
@@ -67,7 +70,18 @@ beforeEach(() => {
   mockPost.current = {
     id: "post-1",
     teamId: "circle-1",
-    commentCount: 3,
+    legacyCommentCount: 0,
+    legacyEventCount: 0,
+    legacyAppEventCount: 0,
+    lastAppActivityAt: null,
+    counts: {
+      id: "post-1",
+      commentCount: 3,
+      eventCount: 3,
+      appEventCount: 0,
+      lastAppEventAt: null,
+      updatedAt: 0,
+    },
     appStreamId: null,
     author: { kind: "member" },
     createdAt: 0,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appActivityAt } from "@reintersect/zero/helpers";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import AppStreamsRow from "./AppStreamsRow.svelte";
 
@@ -18,7 +19,8 @@
   interface StoryUnseenRow {
     readonly id: string;
     readonly appStreamId: string;
-    readonly lastAppActivityAt: number;
+    readonly lastAppActivityAt: number | null;
+    readonly counts?: { readonly lastAppEventAt: number | null } | undefined;
   }
 
   type StoryStreamsState = "loading" | "error" | ReadonlyArray<StoryStream>;
@@ -49,7 +51,12 @@
   const unseenFor = (args: unknown) => {
     const { appStreamId, after } = args as { appStreamId?: string; after: number };
 
-    return unseen.filter((row) => row.appStreamId === appStreamId && row.lastAppActivityAt > after);
+    return unseen.filter(
+      (row) =>
+        row.appStreamId === appStreamId &&
+        (appActivityAt({ counts: row.counts, lastAppActivityAt: row.lastAppActivityAt }) ?? 0) >
+          after,
+    );
   };
 
   const viewFor = (queryName: string | undefined, args: unknown) => {

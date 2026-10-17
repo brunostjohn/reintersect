@@ -11,7 +11,7 @@ interface CircleAmbientActivityOptions {
   lastSeenActivityId: string | null;
 }
 
-export const useCircleAmbientActivity = ({
+export const useCircleAmbientState = ({
   team,
   lastSeenActivityId,
 }: CircleAmbientActivityOptions) => {
@@ -34,7 +34,12 @@ export const useCircleAmbientActivity = ({
     subscribers?.notificationPreference !== "muted" &&
     (subscribers?.lastSeenActivityId == null || subscribers.lastSeenActivityId < activity.id);
 
-  return (
-    hasUnseenLatestActivity && details.type === "complete" && Array.some(rows ?? [], isUnreadRow)
-  );
+  return {
+    possible: hasUnseenLatestActivity,
+    unread:
+      hasUnseenLatestActivity && details.type === "complete" && Array.some(rows ?? [], isUnreadRow),
+  };
 };
+
+export const useCircleAmbientActivity = (options: CircleAmbientActivityOptions) =>
+  useCircleAmbientState(options).unread;

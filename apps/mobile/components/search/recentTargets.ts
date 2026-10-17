@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import type { OpenHandlers } from "@/components/search/types";
+import type { OpenHandlers, SearchConversationTarget } from "@/components/search/types";
 import type { RecentSearch } from "@/hooks/useRecentSearches";
 import { m } from "@reintersect/copy/messages";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
@@ -19,6 +19,10 @@ export interface RecentTarget {
   subtitle?: string;
   visual: RecentVisual;
   open: () => void;
+  circleId?: string;
+  personId?: string;
+  conversation?: SearchConversationTarget;
+  agentId?: string;
 }
 
 export interface RecentTargetOptions {
@@ -37,6 +41,7 @@ const RECENT_TARGETS: Record<string, RecentTargetBuilder> = {
           subtitle: selectedCircle.description || m.common_labels_circle(),
           visual: { kind: "emoji", emoji: selectedCircle.emoji ?? "#" },
           open: () => open.openCircle(selectedCircle.slug),
+          circleId: selectedCircle.id,
         }
       : undefined,
   member: ({ search: { selectedMember }, open }) =>
@@ -46,6 +51,7 @@ const RECENT_TARGETS: Record<string, RecentTargetBuilder> = {
           subtitle: selectedMember.subtitle || m.palette_row_person_fallback(),
           visual: { kind: "member", memberId: selectedMember.id },
           open: () => open.openPerson(selectedMember.id),
+          personId: selectedMember.id,
         }
       : undefined,
   post: ({ search: { selectedPost }, open }) => {
@@ -58,6 +64,7 @@ const RECENT_TARGETS: Record<string, RecentTargetBuilder> = {
       subtitle: author && circle ? m.mobile_search_result_context({ author, circle }) : circle,
       visual: authorId ? { kind: "member", memberId: authorId } : { kind: "conversation" },
       open: () => open.openPost(selectedPost.id),
+      conversation: { postId: selectedPost.id, teamId: selectedPost.teamId },
     };
   },
   decision: ({ search: { selectedDecision }, open }) => {
@@ -70,6 +77,7 @@ const RECENT_TARGETS: Record<string, RecentTargetBuilder> = {
         : m.common_labels_decision(),
       visual: { kind: "decision" },
       open: () => open.openDecision(selectedDecision.postId, selectedDecision.id),
+      conversation: { postId: selectedDecision.postId, teamId: selectedDecision.post?.teamId },
     };
   },
   file: ({ search: { selectedFileUpload, selectedPost }, open }) => {
@@ -91,6 +99,7 @@ const RECENT_TARGETS: Record<string, RecentTargetBuilder> = {
           subtitle: m.palette_row_agent_chat_context({ nounTitle: agentTitle }),
           visual: { kind: "agent", id: selectedAgentConversation.id },
           open: () => open.openAgent(selectedAgentConversation.id),
+          agentId: selectedAgentConversation.id,
         }
       : undefined,
 };

@@ -1,7 +1,7 @@
 import type { PublicLinkEntry, PublicLinkSource } from "@reintersect/effect/publicLinks";
 import type { ReactNode } from "react";
-import { usePathname } from "expo-router";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
+import { readRouteSnapshot, useRouteSelector } from "@/lib/routeSnapshot";
 import { PublicLinkSheet } from "./PublicLinkSheet";
 
 interface PublicLinkSheetRequest {
@@ -26,22 +26,28 @@ export const usePublicLinkSheet = () => {
 };
 
 export const PublicLinkSheetProvider = ({ children }: { children: ReactNode }) => {
-  const pathname = usePathname();
   const [request, setRequest] = useState<PublicLinkSheetRequest | null>(null);
   const [shown, setShown] = useState(false);
+  const onRequestRoute = useRouteSelector(({ pathname }) => request?.pathname === pathname);
+  const value = useMemo(
+    (): PublicLinkSheetValue => ({
+      open: (source, entry) => {
+        const { pathname } = readRouteSnapshot();
 
-  const open = (source: PublicLinkSource, entry: PublicLinkEntry) => {
-    setRequest((current) => ({ key: (current?.key ?? 0) + 1, source, entry, pathname }));
-    setShown(true);
-  };
+        setRequest((current) => ({ key: (current?.key ?? 0) + 1, source, entry, pathname }));
+        setShown(true);
+      },
+    }),
+    [],
+  );
 
   return (
-    <PublicLinkSheetContext.Provider value={{ open }}>
+    <PublicLinkSheetContext.Provider value={value}>
       {children}
       {request === null ? null : (
         <PublicLinkSheet
           key={request.key}
-          open={shown && request.pathname === pathname}
+          open={shown && onRequestRoute}
           source={request.source}
           entry={request.entry}
           onClose={() => setShown(false)}

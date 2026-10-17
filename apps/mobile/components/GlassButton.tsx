@@ -35,6 +35,7 @@ const styles = StyleSheet.create({
 export interface GlassSurfaceProps {
   children: ReactNode;
   radius?: number;
+  clipChildren?: boolean;
   className?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -43,10 +44,11 @@ export interface GlassSurfaceProps {
 interface GlassMaterialProps {
   children: ReactNode;
   radius: number;
+  clipChildren: boolean;
   className?: string;
 }
 
-const GlassMaterial = ({ children, radius, className }: GlassMaterialProps) => {
+const GlassMaterial = ({ children, radius, clipChildren, className }: GlassMaterialProps) => {
   const { colorScheme } = useColorScheme();
   const scheme = useResolvedScheme();
   const shape = { borderRadius: radius, overflow: "hidden" } as const;
@@ -54,7 +56,7 @@ const GlassMaterial = ({ children, radius, className }: GlassMaterialProps) => {
   if (LiquidGlassView) {
     return (
       <LiquidGlassView
-        style={[shape, styles.fill]}
+        style={[clipChildren ? shape : { borderRadius: radius }, styles.fill]}
         glassEffectStyle="regular"
         colorScheme={colorScheme ?? "auto"}
       >
@@ -90,6 +92,7 @@ const GlassMaterial = ({ children, radius, className }: GlassMaterialProps) => {
 export const GlassSurface = ({
   children,
   radius = 24,
+  clipChildren = true,
   className,
   style,
   testID,
@@ -101,7 +104,7 @@ export const GlassSurface = ({
       testID={testID}
       style={[{ borderRadius: radius }, scheme === "light" && styles.lightEdge, style]}
     >
-      <GlassMaterial radius={radius} className={className}>
+      <GlassMaterial radius={radius} clipChildren={clipChildren} className={className}>
         {children}
       </GlassMaterial>
     </View>

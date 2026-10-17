@@ -17,6 +17,7 @@
     rows: ReadonlyArray<CircleChatStreamRow>;
     state?: ChatListFixtureState;
     getRowKey: (row: CircleChatStreamRow) => string;
+    hiddenRowKeys?: ReadonlySet<string>;
     children: Snippet<
       [
         CircleChatStreamRow,
@@ -28,7 +29,16 @@
     controller?: ZeroVirtualListController<CircleChatStreamRow>;
   }
 
-  let { rows, state = SETTLED, getRowKey, children, controller = $bindable() }: Props = $props();
+  let {
+    rows,
+    state = SETTLED,
+    getRowKey,
+    hiddenRowKeys,
+    children,
+    controller = $bindable(),
+  }: Props = $props();
+
+  const shown = $derived(rows.filter((row) => hiddenRowKeys?.has(getRowKey(row)) !== true));
 
   $effect.pre(() => {
     controller = {
@@ -58,8 +68,8 @@
   });
 </script>
 
-{#each rows as row, index (getRowKey(row))}
+{#each shown as row, index (getRowKey(row))}
   <div data-vrow-key={getRowKey(row)}>
-    {@render children(row, index, rows[index - 1], rows[index + 1])}
+    {@render children(row, index, shown[index - 1], shown[index + 1])}
   </div>
 {/each}

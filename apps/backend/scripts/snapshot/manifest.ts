@@ -244,6 +244,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     overrides: { stripeCustomerId: "NULL", metadata: "NULL" },
   },
   { table: "member", where: ORGANIZATION_OWNED },
+  { table: "MemberPresence", where: `"id" IN (${MEMBERS})` },
   {
     table: "MemberProfile",
     where: `"memberId" IN (${MEMBERS})`,
@@ -267,7 +268,9 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     overrides: { stripeCustomerId: "NULL", stripeSubscriptionId: "NULL" },
   },
   { table: "Team", where: '"orgId" = $1' },
+  { table: "TeamHead", where: `"id" IN (${TEAMS})` },
   { table: "AppStream", where: `"teamId" IN (${TEAMS})` },
+  { table: "AppStreamActivity", where: `"id" IN (${APP_STREAMS})` },
   {
     table: "App",
     where: `id IN (${INSTALLED_APPS})`,
@@ -317,11 +320,16 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     },
   },
   { table: "TeamMember", where: `"teamId" IN (${TEAMS})` },
+  {
+    table: "TeamMemberReadState",
+    where: `"id" IN (SELECT id FROM "TeamMember" WHERE "teamId" IN (${TEAMS}))`,
+  },
   { table: "AppStreamSubscription", where: `"appStreamId" IN (${APP_STREAMS})` },
   { table: "TeamBookmark", where: `"teamId" IN (${TEAMS})` },
   { table: "CustomEmoji", where: ORGANIZATION_OWNED },
   { table: "CustomEmojiAlias", where: ORGANIZATION_OWNED },
   { table: "TeamMessageBoardPost", where: `"teamId" IN (${TEAMS})` },
+  { table: "TeamMessageBoardPostCounts", where: `"id" IN (${POSTS})` },
   { table: "TeamMessageBoardEvent", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardActivity", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardPostComment", where: OWNED_COMMENTS },
@@ -434,6 +442,15 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   {
     table: "MemberAgentConversation",
     where: ORGANIZATION_OWNED,
+    overrides: {
+      ongoingStreamId: "NULL",
+      generationRequestedAt: "NULL",
+      generationRequestedById: "NULL",
+    },
+  },
+  {
+    table: "MemberAgentConversationState",
+    where: `"id" IN (${CONVERSATIONS})`,
     overrides: {
       ongoingStreamId: "NULL",
       generationRequestedAt: "NULL",

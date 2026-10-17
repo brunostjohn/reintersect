@@ -1,4 +1,6 @@
+import type { StreamCardSource } from "$lib/components/circleChat/rowSources";
 import type { ChatListFixtureState } from "./ChatListRowsFixture.test.svelte";
+import type { StreamCardFixtureSource } from "./StreamCardReaderFixture.test.svelte";
 import { m } from "@reintersect/copy/messages";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
@@ -34,6 +36,8 @@ interface StackProps {
 const world = vi.hoisted(() => ({
   rows: [] as unknown[],
   state: undefined as ChatListFixtureState | undefined,
+  cards: new Map<string, StreamCardSource>(),
+  gate: { settled: true },
   invocations: [] as ReadonlyArray<StackedInvocation>,
   stack: undefined as StackProps | undefined,
 }));
@@ -52,6 +56,28 @@ vi.mock("$lib/components/zero", async () => {
 
 vi.mock("./CircleChatEntry.svelte", async () => ({
   default: (await import("./ChatEntryFixture.test.svelte")).default,
+}));
+
+vi.mock("./StreamCardReader.svelte", async () => {
+  const Fixture = (await import("./StreamCardReaderFixture.test.svelte")).default as unknown as (
+    anchor: unknown,
+    props: Record<string, unknown>,
+  ) => unknown;
+  const source = (postId: string): StreamCardFixtureSource => ({
+    card: world.cards.get(postId),
+    settled: world.gate.settled,
+  });
+
+  return {
+    default: (anchor: unknown, props: Record<string, unknown>) =>
+      Fixture(anchor, Object.assign(props, { source })),
+  };
+});
+
+vi.mock("./RelatedCardReader.svelte", () => ({ default: () => undefined }));
+
+vi.mock("./StreamCardsVeil.svelte", async () => ({
+  default: (await import("./StreamCardsVeilFixture.test.svelte")).default,
 }));
 
 vi.mock("$lib/components/circleChat/quotes/ChatSelectionHost.svelte", () => ({
@@ -201,8 +227,11 @@ vi.stubGlobal("ResizeObserver", NoopResizeObserver);
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   world.rows = [];
   world.state = undefined;
+  world.cards = new Map();
+  world.gate = { settled: true };
   world.invocations = [];
   world.stack = undefined;
 });
@@ -230,11 +259,15 @@ describe("CircleChatList rows", () => {
     const chat = mountChat();
     const video = $state(card({ conversation: "video", title: "Launch video" }));
     const pricing = $state(card({ conversation: "pricing", title: "Pricing page copy" }));
+    world.cards = new Map([
+      [video.id, video],
+      [pricing.id, pricing],
+    ]);
 
     expect(screen.getByTestId("m-2").dataset.grouped).toBe("yes");
     expect(tagOf("m-2")).toBeNull();
 
-    Object.assign(chat.second, { postId: video.id, filing: "machine", post: { card: video } });
+    Object.assign(chat.second, { postId: video.id, filing: "machine" });
     flushSync();
 
     expect(tagOf("m-2")?.textContent).toContain("Launch video");
@@ -255,7 +288,6 @@ describe("CircleChatList rows", () => {
         createdAt: AT + MINUTE,
         postId: pricing.id,
         filing: "corrected",
-        card: pricing,
       }),
     );
     Object.assign(chat.secondEntry, { message: moved });
@@ -264,11 +296,199 @@ describe("CircleChatList rows", () => {
     expect(tagOf("m-2")?.textContent).toContain("Pricing page copy");
     expect(tagOf("m-2")?.dataset.placement).toBe("line");
 
-    Object.assign(moved, { postId: null, post: undefined });
+    Object.assign(moved, { postId: null });
     flushSync();
 
     expect(tagOf("m-2")).toBeNull();
     expect(screen.getByTestId("m-2").dataset.grouped).toBe("yes");
+  });
+
+  it("holds a filed row until its card read settles, then paints it labelled", () => {
+    const gate = $state({ settled: false });
+    const video = $state(card({ conversation: "video", title: "Launch video" }));
+    const filed = $state(
+      messageSource({
+        id: "m-4",
+        person: THEO,
+        text: "Final cut is up",
+        createdAt: AT + 3 * MINUTE,
+        postId: video.id,
+        filing: "machine",
+      }),
+    );
+    world.gate = gate;
+    world.cards = new Map([[video.id, video]]);
+    const chat = mountChat();
+
+    chat.rows.push(messageEntry("entry-4", filed));
+    flushSync();
+
+    expect(document.querySelector('[data-vrow-key="m-4"]')).toBeNull();
+    expect(screen.getByTestId("circle-chat-scroll").style.visibility).toBe("");
+
+    gate.settled = true;
+    flushSync();
+
+    expect(document.querySelector('[data-vrow-key="m-4"]')).not.toBeNull();
+    expect(tagOf("m-4")?.textContent).toContain("Launch video");
+  });
+
+  it("keeps a painted row as it was while it moves into a conversation still loading", () => {
+    const gate = $state({ settled: true });
+    const video = $state(card({ conversation: "video", title: "Launch video" }));
+    world.gate = gate;
+    world.cards = new Map([[video.id, video]]);
+    const chat = mountChat();
+
+    gate.settled = false;
+    Object.assign(chat.second, { postId: video.id, filing: "machine" });
+    flushSync();
+
+    expect(screen.getByTestId("m-2").textContent).toContain("The thumbnail needs a pass");
+    expect(screen.getByTestId("m-2").dataset.grouped).toBe("yes");
+    expect(tagOf("m-2")).toBeNull();
+
+    gate.settled = true;
+    flushSync();
+
+    expect(tagOf("m-2")?.textContent).toContain("Launch video");
+  });
+
+  it("veils the opening window until its cards settle", () => {
+    const gate = $state({ settled: false });
+    const video = $state(card({ conversation: "video", title: "Launch video" }));
+    const rows = $state([
+      messageEntry(
+        "entry-1",
+        messageSource({
+          id: "m-1",
+          person: THEO,
+          text: "Shipping the demo video today",
+          createdAt: AT,
+          postId: video.id,
+          filing: "machine",
+        }),
+      ),
+    ]);
+    world.gate = gate;
+    world.cards = new Map([[video.id, video]]);
+    world.rows = rows;
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+
+    render(CircleChatList, {
+      teamId: PLAYGROUND_TEAM_ID,
+      teamSlug: PLAYGROUND_TEAM_SLUG,
+      jumpButton: false,
+    });
+    flushSync();
+
+    expect(screen.getByTestId("circle-chat-scroll").style.visibility).toBe("hidden");
+    expect(screen.queryByTestId("m-1")).toBeNull();
+
+    gate.settled = true;
+    flushSync();
+
+    expect(screen.getByTestId("circle-chat-scroll").style.visibility).toBe("hidden");
+
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+    flushSync();
+
+    expect(screen.getByTestId("circle-chat-scroll").style.visibility).toBe("");
+    expect(tagOf("m-1")?.textContent).toContain("Launch video");
+  });
+
+  it("keeps one skeleton up on every frame from a permalink landing until the landed cards release it", () => {
+    const gate = $state({ settled: true });
+    const video = $state(card({ conversation: "video", title: "Launch video" }));
+    const state = $state<ChatListFixtureState>({
+      provenEnd: true,
+      complete: true,
+      openingPending: false,
+    });
+    world.gate = gate;
+    world.cards = new Map([[video.id, video]]);
+    world.state = state;
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    const chat = mountChat();
+    const scroll = screen.getByTestId("circle-chat-scroll");
+    const nextFrame = () => {
+      vi.advanceTimersToNextFrame();
+      flushSync();
+    };
+
+    expect(screen.queryByTestId("stream-cards-veil")).toBeNull();
+
+    state.openingPending = true;
+    gate.settled = false;
+    chat.rows.splice(
+      0,
+      chat.rows.length,
+      messageEntry(
+        "entry-landed",
+        messageSource({
+          id: "m-landed",
+          person: THEO,
+          text: "Here is the cut",
+          createdAt: AT + HOUR,
+          postId: video.id,
+          filing: "machine",
+        }),
+      ),
+    );
+    flushSync();
+
+    const skeleton = screen.getByTestId("stream-cards-veil");
+    const steps = [
+      () => nextFrame(),
+      () => {
+        state.openingPending = false;
+        flushSync();
+      },
+      () => nextFrame(),
+      () => {
+        gate.settled = true;
+        flushSync();
+      },
+      () => nextFrame(),
+    ];
+
+    for (const step of steps) {
+      expect(screen.getByTestId("stream-cards-veil")).toBe(skeleton);
+      expect(scroll.style.visibility).toBe("hidden");
+      step();
+    }
+
+    expect(screen.getByTestId("stream-cards-veil")).toBe(skeleton);
+
+    nextFrame();
+
+    expect(screen.queryByTestId("stream-cards-veil")).toBeNull();
+    expect(skeleton.isConnected).toBe(false);
+    expect(scroll.style.visibility).toBe("");
+    expect(tagOf("m-landed")?.textContent).toContain("Launch video");
+  });
+
+  it("hands a warm landing straight back without veiling it", () => {
+    const video = $state(card({ conversation: "video", title: "Launch video" }));
+    const state = $state<ChatListFixtureState>({
+      provenEnd: true,
+      complete: true,
+      openingPending: true,
+    });
+    world.cards = new Map([[video.id, video]]);
+    world.state = state;
+    const chat = mountChat();
+
+    expect(screen.getByTestId("stream-cards-veil")).not.toBeNull();
+
+    Object.assign(chat.second, { postId: video.id, filing: "machine" });
+    state.openingPending = false;
+    flushSync();
+
+    expect(screen.queryByTestId("stream-cards-veil")).toBeNull();
+    expect(screen.getByTestId("circle-chat-scroll").style.visibility).toBe("");
+    expect(tagOf("m-2")?.textContent).toContain("Launch video");
   });
 
   it("shows a reaction added to a mounted row and clears it when removed", () => {

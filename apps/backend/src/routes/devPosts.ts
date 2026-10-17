@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustTeamHeadCounters, teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { clampSortPath, createUlid, decodeUlidTime } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { surfaceTitle } from "@reintersect/zero/mutations";
@@ -28,7 +29,10 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
               Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${payload.teamId} FOR UPDATE`,
             );
 
-            const team = yield* db.team.findUnique({ where: { id: payload.teamId } });
+            const team = yield* db.team.findUnique({
+              where: { id: payload.teamId },
+              select: teamHeadSelect,
+            });
             const teamMember = yield* db.teamMember.findFirst({
               where: {
                 teamId: payload.teamId,
@@ -46,7 +50,7 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
 
             const eventId = clampSortPath({
               candidate: createUlid(nowMs),
-              lastSortPath: team.latestActivityId,
+              lastSortPath: teamHead(team).latestActivityId,
               nowMs,
             });
             const createdAt = new Date(decodeUlidTime(eventId));
@@ -61,6 +65,14 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
                 content: textDocument(payload.body),
                 createdAt,
                 updatedAt: createdAt,
+                counts: {
+                  create: {
+                    commentCount: 0,
+                    eventCount: 0,
+                    appEventCount: 0,
+                    updatedAt: createdAt,
+                  },
+                },
               },
             });
             yield* db.teamMessageBoardEvent.create({
@@ -89,13 +101,11 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
                 notificationPreference: "following",
               },
             });
-            yield* db.team.update({
-              where: { id: payload.teamId },
-              data: {
-                postCount: { increment: 1 },
-                eventCount: { increment: 1 },
-                latestActivityId: eventId,
-              },
+            yield* adjustTeamHeadCounters({
+              teamId: payload.teamId,
+              postDelta: 1,
+              eventDelta: 1,
+              activityId: eventId,
             });
             yield* writeConversationSurface({
               postId: id,

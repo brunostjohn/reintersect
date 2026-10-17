@@ -8,7 +8,16 @@ import { RowLiveness, RowLivenessContext, useRowLiveness } from "./rowLiveness";
 
 const block = { type: "integrationBlock", attrs: { blockId: "block_1" } };
 
-const token = (key: string) => ({ key, index: 0, item: key, isViewable: true, timestamp: 0 });
+const token = (key: string) => ({ key, index: 0, item: key, isViewable: true, containerId: 0 });
+
+const viewable = (...keys: ReadonlyArray<string>) => ({
+  viewableItems: keys.map(token),
+  changed: [],
+  start: 0,
+  end: Math.max(0, keys.length - 1),
+  startBuffered: 0,
+  endBuffered: Math.max(0, keys.length - 1),
+});
 
 const hostedIn =
   (liveness: RowLiveness) =>
@@ -39,13 +48,9 @@ describe("useRowLiveness", () => {
     expect(opening?.viewabilityConfig.minimumViewTime).toBe(0);
     expect(settled?.viewabilityConfig.minimumViewTime).toBe(250);
 
-    act(() => opening?.onViewableItemsChanged?.({ viewableItems: [], changed: [] }));
-    act(() =>
-      opening?.onViewableItemsChanged?.({ viewableItems: [token("message_1")], changed: [] }),
-    );
-    act(() =>
-      opening?.onViewableItemsChanged?.({ viewableItems: [token("message_2")], changed: [] }),
-    );
+    act(() => opening?.onViewableItemsChanged?.(viewable()));
+    act(() => opening?.onViewableItemsChanged?.(viewable("message_1")));
+    act(() => opening?.onViewableItemsChanged?.(viewable("message_2")));
 
     expect(liveness.isVisible("message_1")).toBe(true);
     expect(liveness.isVisible("message_2")).toBe(false);
@@ -58,17 +63,15 @@ describe("useRowLiveness", () => {
     );
 
     act(() =>
-      result.current.viewabilityConfigCallbackPairs[0]?.onViewableItemsChanged?.({
-        viewableItems: [token("message_1")],
-        changed: [],
-      }),
+      result.current.viewabilityConfigCallbackPairs[0]?.onViewableItemsChanged?.(
+        viewable("message_1"),
+      ),
     );
     rerender({ listKey: "message_9" });
     act(() =>
-      result.current.viewabilityConfigCallbackPairs[0]?.onViewableItemsChanged?.({
-        viewableItems: [token("message_9")],
-        changed: [],
-      }),
+      result.current.viewabilityConfigCallbackPairs[0]?.onViewableItemsChanged?.(
+        viewable("message_9"),
+      ),
     );
 
     expect(result.current.liveness.isVisible("message_9")).toBe(true);

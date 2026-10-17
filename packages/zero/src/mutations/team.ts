@@ -21,10 +21,13 @@ import {
 import {
   CircleSlugSuffixesSchema,
   circleSlugCandidates,
+  LEGACY_TEAM_INSERT_DEFAULTS,
+  teamHead,
   withConnectionPeers,
 } from "#helpers/index";
 import { SetCircleKindArgsSchema } from "#mutations/circleChat/schemas";
 import { logCircleTombstones } from "#mutations/circleChat/serverHooks";
+import { updateTeamMemberReadState } from "#mutations/circleState";
 import {
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
@@ -104,12 +107,16 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
 
   const existingTeamMembers = yield* tx.run(builder.teamMember.where("teamId", "=", teamId));
   const team = yield* tx
-    .run(builder.team.where("id", "=", teamId).one())
+    .run(builder.team.where("id", "=", teamId).related("head").one())
     .pipe(Effect.andThen(Option.fromNullable));
-  const chatReadEntryId = initialChatReadEntryId({
-    latestStreamEntryId: team.latestStreamEntryId,
-    at: createdAt,
-  });
+  const head = teamHead(team);
+  const readState = {
+    lastSeenActivityId: head.latestActivityId,
+    chatReadEntryId: initialChatReadEntryId({
+      latestStreamEntryId: head.latestStreamEntryId,
+      at: createdAt,
+    }),
+  };
 
   const existingByMemberId = pipe(
     existingTeamMembers,
@@ -126,8 +133,6 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
         Option.map(({ id }) => ({
           id,
           disabled: false,
-          lastSeenActivityId: team.latestActivityId,
-          chatReadEntryId,
           joinedAt: null,
           updatedAt: createdAt,
         })),
@@ -146,8 +151,6 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
       role: "member" as const,
       notificationMode: "all" as const,
       chatNotificationMode: "conversations" as const,
-      lastSeenActivityId: team.latestActivityId,
-      chatReadEntryId,
       joinedAt: null,
       createdAt,
       updatedAt: createdAt,
@@ -157,8 +160,14 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
   yield* tx.mutate.teamMember
     .updateMany(toReactivate)
     .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(toReactivate)));
+  yield* Effect.forEach(toReactivate, ({ id }) => updateTeamMemberReadState({ id, ...readState }), {
+    discard: true,
+  });
   yield* tx.mutate.teamMember
     .insertMany(toInsert)
+    .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(toInsert)));
+  yield* tx.mutate.teamMemberReadState
+    .insertMany(Array.map(toInsert, ({ id }) => ({ id, ...readState, updatedAt: createdAt })))
     .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(toInsert)));
 });
 
@@ -228,9 +237,15 @@ export const teamClientMutators = {
         visibility,
         joinPolicy: "open",
         external,
+        ...LEGACY_TEAM_INSERT_DEFAULTS,
+        kind,
+      });
+      yield* tx.mutate.teamHead.insert({
+        id: teamId,
         postCount: 0,
         eventCount: 0,
-        kind,
+        createdAt,
+        updatedAt: createdAt,
       });
 
       yield* tx.mutate.teamMember.insert({
@@ -241,9 +256,13 @@ export const teamClientMutators = {
         disabled: false,
         notificationMode: "all",
         chatNotificationMode: "conversations",
-        chatReadEntryId: initialChatReadEntryId({ latestStreamEntryId: null, at: createdAt }),
         joinedAt: createdAt,
         createdAt,
+        updatedAt: createdAt,
+      });
+      yield* tx.mutate.teamMemberReadState.insert({
+        id: teamMemberId,
+        chatReadEntryId: initialChatReadEntryId({ latestStreamEntryId: null, at: createdAt }),
         updatedAt: createdAt,
       });
 

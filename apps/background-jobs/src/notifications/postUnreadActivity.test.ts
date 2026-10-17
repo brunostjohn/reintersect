@@ -9,6 +9,7 @@ import {
   BRUNO_MEMBER_ID,
   PrismaService,
 } from "@reintersect/database";
+import { updateTeamMemberReadStateMany } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
@@ -239,13 +240,17 @@ describe("markPostUnreadActivity", () => {
         const earlierEntryId = deterministicUlid(Date.UTC(2026, 7, 24), "earlier");
         const entryId = deterministicUlid(Date.UTC(2026, 7, 25), "entry");
 
-        yield* db.teamMember.update({
-          where: { id: ALL_HANDS_MEMBER_TEAM_MEMBER_ID },
-          data: { notificationMode: "all", chatReadEntryId: entryId },
+        yield* db.teamMember.updateMany({
+          where: { id: { in: [ALL_HANDS_MEMBER_TEAM_MEMBER_ID, ALL_HANDS_ADMIN_TEAM_MEMBER_ID] } },
+          data: { notificationMode: "all" },
         });
-        yield* db.teamMember.update({
-          where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
-          data: { notificationMode: "all", chatReadEntryId: earlierEntryId },
+        yield* updateTeamMemberReadStateMany({
+          teamMemberIds: [ALL_HANDS_MEMBER_TEAM_MEMBER_ID],
+          data: { chatReadEntryId: entryId },
+        });
+        yield* updateTeamMemberReadStateMany({
+          teamMemberIds: [ALL_HANDS_ADMIN_TEAM_MEMBER_ID],
+          data: { chatReadEntryId: earlierEntryId },
         });
         yield* db.teamMessageBoardPost.create({
           data: {
@@ -332,7 +337,7 @@ const recordingPrisma = (calls: Array<RecordedCall>) =>
     teamMember: {
       findMany: ({ where }: { where: object }) =>
         Effect.sync(() => {
-          const readPast = "chatReadEntryId" in where;
+          const readPast = JSON.stringify(where).includes("chatReadEntryId");
 
           calls.push({ step: readPast ? "read-watermarks" : "recipients" });
 

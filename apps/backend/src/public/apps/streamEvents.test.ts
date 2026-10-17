@@ -7,7 +7,9 @@ import { ReintersectApiInvalidRequestError } from "@reintersect/api";
 import { ReintersectAppStreamsApi } from "@reintersect/api/apps";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
-import { Array, Effect, Layer } from "effect";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
+import { Array, Effect, Layer, Schema } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { AppStreamIngest } from "#appStreams/ingest";
 import { AppTokenIssuerTestLayer } from "#apps/install/testFixtures";
@@ -65,6 +67,8 @@ const seedCircle = Effect.fn("test.streamEvents.seedCircle")(function* (
 ) {
   const db = yield* PrismaService;
 
+  const createdAt = new Date();
+
   return yield* db.team.create({
     data: {
       id: createId(),
@@ -73,6 +77,8 @@ const seedCircle = Effect.fn("test.streamEvents.seedCircle")(function* (
       slug: `deploys-${createId()}`,
       orgId: REINTERSECT_ORG_ID,
       visibility,
+      createdAt,
+      head: { create: { createdAt } },
     },
     select: { id: true },
   });
@@ -89,6 +95,18 @@ const seedApp = Effect.gen(function* () {
   });
 
   return seeded;
+});
+
+const VersionRows = Schema.Tuple(Schema.Struct({ version: Schema.String }));
+
+const streamVersion = Effect.fn("test.streamVersion")(function* (streamId: string) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT xmin::text AS "version" FROM "AppStream" WHERE "id" = ${streamId}`,
+  );
+
+  return Schema.decodeUnknownSync(VersionRows)(rows)[0].version;
 });
 
 const installStreams = (installId: string) =>
@@ -120,6 +138,8 @@ describe("app stream events API", () => {
         title: "Deploy 482",
         markdown: "Deploy 482 started on main.",
       });
+      const [created] = yield* installStreams(principal.installId);
+      const versionAfterFirst = yield* streamVersion(created?.id ?? "");
       const second = yield* send(token, {
         circleId: circle.id,
         threadKey: "deploy-482",
@@ -133,7 +153,7 @@ describe("app stream events API", () => {
           appStreamId: true,
           appThreadKey: true,
           aiGeneratedTitle: true,
-          appEventCount: true,
+          ...postCountsSelect,
         },
       });
       const log = yield* db.appStreamLogEntry.findMany({
@@ -164,12 +184,13 @@ describe("app stream events API", () => {
           revokedAt: null,
         },
       ]);
-      expect(post).toEqual({
+      expect(post).toMatchObject({
         appStreamId: streams[0]?.id,
         appThreadKey: "deploy-482",
         aiGeneratedTitle: "Deploy 482",
-        appEventCount: 2,
       });
+      expect(postCounts(post)).toMatchObject({ appEventCount: 2, commentCount: 1 });
+      expect(yield* streamVersion(created?.id ?? "")).toBe(versionAfterFirst);
       expect(log).toEqual([
         { appStreamId: streams[0]?.id, postId: first.body.conversationId, commentId: null },
         {

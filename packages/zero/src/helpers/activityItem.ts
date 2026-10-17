@@ -18,8 +18,6 @@ export const withActivityItemContext =
           )
           .related("team", (team) => withConnectionPeers(hasAccess(ctx)(team)))
           .related("post", (post) =>
-            post
-              .related("team", (team) => withConnectionPeers(hasAccess(ctx)(team)))
-              .related("card", (card) => card.related("circleStatus")),
+            post.related("team", (team) => withConnectionPeers(hasAccess(ctx)(team))),
           ),
       );

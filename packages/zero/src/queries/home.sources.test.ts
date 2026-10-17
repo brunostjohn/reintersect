@@ -14,6 +14,8 @@ import {
   createAllDbsLayer,
   fabiaContext,
   grantMemberShare,
+  queryJoins,
+  queryRelations,
   runZQL,
   seedConversation,
 } from "#__test__/index";
@@ -376,4 +378,25 @@ describe("home.sinceStatusChanges", () => {
       ),
     { timeout: 60_000 },
   );
+});
+
+describe("home turn state and app stream activity", () => {
+  it("filters a circle's app streams on their activity row from the pinned stream", () => {
+    const joins = queryJoins(
+      homeQueries.aroundCircles.fn({ args: { since: SINCE }, ctx: brunoContext }),
+    );
+
+    expect(joins.find(({ path }) => path === "teamMember.team.appStreams>activity")).toMatchObject({
+      flip: false,
+      scalar: undefined,
+    });
+  });
+
+  it("relates each since-visit run's turn state", () => {
+    const relations = queryRelations(
+      homeQueries.sinceAgentRuns.fn({ args: { since: SINCE }, ctx: brunoContext }),
+    );
+
+    expect(relations).toContain("memberAgentConversation.state");
+  });
 });

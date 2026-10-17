@@ -4,6 +4,7 @@ import type { NudgeSignals } from "./nudgeTriggers";
 import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { mutators, queries } from "@reintersect/zero";
+import { postCounts } from "@reintersect/zero/helpers";
 import { Array, Option, String } from "effect";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
@@ -76,7 +77,7 @@ export class ConversationNudgesState {
       pending: this.#decisions.pending,
       failed: this.#decisions.failed,
       hasLatestRun: Option.isSome(Option.fromNullable(this.#decisions.latestRun)),
-      commentCount: this.#post().commentCount,
+      commentCount: postCounts(this.#post()).commentCount,
       topCommenterCount: this.#post().topCommenters.length,
       executeEnabled: this.#intent.enabled,
       hasExecutionOnPost: this.#post().memberAgentConversations.length > 0,
@@ -127,7 +128,7 @@ export class ConversationNudgesState {
       nudge,
       post_id: this.#post().id,
       target_circle_id: this.#post().teamId,
-      reply_count: this.#post().commentCount,
+      reply_count: postCounts(this.#post()).commentCount,
       top_commenter_count: this.#post().topCommenters.length,
       ...(blockedBy === undefined ? {} : { blocked_reason: blockedBy }),
     };

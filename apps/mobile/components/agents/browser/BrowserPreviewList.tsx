@@ -7,6 +7,14 @@ import { Icon } from "@/components/native/Icon";
 import { previewLabel } from "@/lib/agents/previews/previewAddress";
 import { PreviewDot } from "./PreviewDot";
 
+const LIST_CONTENT_STYLE = {
+  flexGrow: 1,
+  gap: 8,
+  justifyContent: "center",
+  paddingHorizontal: 16,
+  paddingVertical: 24,
+} as const;
+
 interface BrowserPreviewListProps {
   readonly previews: ReadonlyArray<CodingPreviewRow>;
   readonly onPick: (previewId: string) => void;
@@ -15,7 +23,7 @@ interface BrowserPreviewListProps {
 export const BrowserPreviewList = ({ previews, onPick }: BrowserPreviewListProps) => (
   <ScrollView
     accessibilityLabel={m.agents_panel_browser_pick_preview()}
-    contentContainerClassName="flex-grow justify-center gap-2 px-4 py-6"
+    contentContainerStyle={LIST_CONTENT_STYLE}
   >
     {previews.map((preview) => (
       <Pressable

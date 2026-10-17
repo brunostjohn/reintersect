@@ -52,7 +52,7 @@ other segment however many parts the reply grows.
 
 Every server query that means "the conversation's messages" adds `parentId: null`, or segment
 children leak into it. That covers the history read and the last-event lookup in
-`upsertChatAndGetMessages`, `refreshConversationCounts`, the `sortPath` clamps in
+`upsertChatAndGetMessages`, `recountConversationState`, the `sortPath` clamps in
 `persistAssistantResponse` and the compaction writers, the memory watermarks, the stuck-generation
 resume lookup, conversation copy, and the Zero mutators' last-event and trailing-event reads. On
 the dashboard, `queries.ai.conversationMessages` is root-only for the same reason, while
@@ -89,8 +89,9 @@ rendered at run time (see "Execute runs" below). It is not the system prompt. `m
 agent kind, model and effort the run started with, so the transcript can show them after the chat
 switches models; runs started before it was recorded read it from their first reply, whose
 model columns `executePost` writes once and never changes.
-`eventCount` and `messageCount` on the conversation are recomputed from the root events by
-`refreshConversationCounts`; `messageCount` also excludes system events.
+`eventCount` and `messageCount` live on the conversation's `MemberAgentConversationState` row and
+are recomputed from the root events by `recountConversationState`
+(`@reintersect/database/turnState`); `messageCount` also excludes system events.
 
 ### Context compaction
 
@@ -350,8 +351,10 @@ the white teammate dot, so an agent-opened conversation is never mistaken for so
 Opening the conversation writes the read state and the dot clears with every other unread dot.
 
 `queries.ai.conversations` also accepts an optional `filter` arg (`running`, `failed`,
-`sharedWithMe`, `sharedByMe`, `archived`); `running` maps to
-`ongoingStreamId IS NOT NULL OR generationRequestedAt IS NOT NULL` and `failed` to `hasError = true`.
+`sharedWithMe`, `sharedByMe`, `archived`); `running` maps to `runningConversations` (a set
+`ongoingStreamId` or `generationRequestedAt`) and `failed` to `failedConversations` (`hasError`),
+both read from the conversation's state row, or from its legacy columns while it has none (see
+[Zero package: Turn state and counters](/packages/zero#turn-state-and-counters)).
 `/agents/all` drives it from a `filter` URL param through a filter menu beside the search box
 (`AgentFilterMenu`, the compact menu with radio items), whose items show live counts through
 `getAgentConversationsFilterCountQuery` (bounded at `AGENT_CONVERSATION_FILTER_COUNT_LIMIT`,
@@ -1995,7 +1998,7 @@ started. `from` picks the start:
 | `from` | Starts | Default `direction` |
 | --- | --- | --- |
 | `latest` | at the newest entry, reading back | `before` |
-| `lastRead` | after the caller's `TeamMember.chatReadEntryId`, with `unreadCount` (entries after it, without the caller's own messages) | `after` |
+| `lastRead` | after the caller's `chatReadEntryId` (`TeamMemberReadState`), with `unreadCount` (entries after it, without the caller's own messages) | `after` |
 | `time` | at `since`, compared with the entry's `createdAt` | `after` |
 | `message` | at `messageId`, a message id or a stream entry id (the keys the `#chat-` permalink accepts) | `around` |
 
@@ -2047,8 +2050,8 @@ mutex; a held mutex or a fresh `generationRequestedAt` fails the mutation with
 generating" UX. When scheduling fails post-commit, the deferred effect clears the pending marker,
 sets `hasError`, and releases the passed lock.
 
-`generationRequestedAt` and `ongoingStreamId` form a two-state lifecycle on the conversation row:
-queued (`generationRequestedAt` set, stream null, spinner on, nothing attachable), streaming
+`generationRequestedAt` and `ongoingStreamId` form a two-state lifecycle on the conversation's
+`MemberAgentConversationState` row: queued (`generationRequestedAt` set, stream null, spinner on, nothing attachable), streaming
 (`ongoingStreamId` set and the marker cleared by `upsertChatAndGetMessages`), settled (both null
 via the job finalizer, `hasError` on failure). Both mutator layers write identical fields, so
 Zero's rebase preserves the optimistic state and the sidebar spinner never flickers. A pending

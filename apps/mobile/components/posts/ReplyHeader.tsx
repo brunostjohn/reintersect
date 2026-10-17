@@ -6,6 +6,7 @@ import { Ellipsis, Reply as ReplyGlyph } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { useCircleWritable } from "@/components/connect/circleConnectionContext";
 import { InternalReplyMarker } from "@/components/connect/InternalReplyMarker";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { AuthorAvatar, AuthorChip, authorName } from "@/components/posts/AuthorIdentity";
@@ -30,7 +31,7 @@ const ReplyActions = ({ isSubreply, menuItems, menuTitle, onReply }: ReplyAction
           testID="replyInThreadButton"
           accessibilityRole="button"
           accessibilityLabel={isSubreply ? m.circles_reply_to_thread() : m.common_actions_reply()}
-          onPress={onReply}
+          onPress={guardMenuPress(onReply)}
           hitSlop={ACTION_HIT_SLOP}
           className="size-7 items-center justify-center rounded-full active:bg-muted"
         >

@@ -2,7 +2,6 @@ import type { WorkspaceCallSetting } from "@reintersect/zero/mutations";
 import { m } from "@reintersect/copy/messages";
 import { useQuery, useZero } from "@reintersect/database/zero/react";
 import { mutators, queries } from "@reintersect/zero";
-import { captureException } from "@sentry/react-native";
 import { useCallsEnabled } from "@/components/calls/useCallsEnabled";
 import { InsetGroup } from "@/components/native/InsetGroup";
 import { GroupedMessage, GroupedSwitchRow } from "@/components/settings/GroupedRows";
@@ -10,7 +9,7 @@ import { SettingsMessageRow } from "@/components/settings/SettingsControls";
 import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { useMe } from "@/hooks/useMe";
 import { haptics } from "@/lib/haptics";
-import { showToast } from "@/lib/toast";
+import { runMutation } from "@/lib/runMutation";
 
 const ROWS = [
   {
@@ -51,15 +50,9 @@ const CallSettingsBody = () => {
 
   const change = (setting: WorkspaceCallSetting, enabled: boolean) => {
     haptics.select();
-    z.mutate(mutators.org.setCallSetting({ setting, enabled }))
-      .server.then((result) => {
-        if (result.type === "error")
-          showToast({ kind: "error", title: m.settings_calls_save_failed() });
-      })
-      .catch((error: unknown) => {
-        captureException(error);
-        showToast({ kind: "error", title: m.settings_calls_save_failed() });
-      });
+    runMutation(z.mutate(mutators.org.setCallSetting({ setting, enabled })), {
+      title: m.settings_calls_save_failed(),
+    });
   };
 
   return (

@@ -1,5 +1,16 @@
-import type { CircleChatStreamRow } from "@reintersect/zero";
-import type { CardDetailSource, MessageSource, StreamSource } from "./rowSources";
+import type {
+  CircleChatRelatedCardRow,
+  CircleChatStreamCardRow,
+  CircleChatStreamRow,
+} from "@reintersect/zero";
+import type { PostCountsSource } from "@reintersect/zero/helpers";
+import type {
+  CardDetailSource,
+  MessageSource,
+  ProactiveRelatedSource,
+  StreamCardSource,
+  StreamSource,
+} from "./rowSources";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { replyTargetOf } from "$lib/components/circleChat/chat/chatRowActions";
 import {
@@ -13,8 +24,16 @@ import {
   messageSource,
   reactionRow,
 } from "$lib/story/chatPlayground/chatRowFixtures";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 import { filingState, statusChip } from "./rowLabels";
-import { messageRow, paneMessageRow, streamRow, streamRows } from "./rows";
+import {
+  messageRow,
+  paneMessageRow,
+  streamLabel,
+  streamRow,
+  streamRows,
+  withMessageCards,
+} from "./rows";
 
 const KAI: FixturePerson = { id: "kai", name: "Kai Brennan", kind: "member" };
 const THEO: FixturePerson = { id: "theo", name: "Theo Lindqvist", kind: "member" };
@@ -156,7 +175,7 @@ describe("statusChip", () => {
 });
 
 describe("streamRow", () => {
-  it("maps a filed message with its author, label, reactions and a missing reply", () => {
+  it("maps a filed message with its author, reactions and a missing reply, and no label of its own", () => {
     const row = streamRow(
       messageEntry("entry-1", {
         ...messageSource({
@@ -166,7 +185,6 @@ describe("streamRow", () => {
           createdAt: AT,
           postId: "post-typing",
           filing: "machine",
-          card: card(),
           reactions: [reactionRow({ id: "r-1", emoji: "👍", person: KAI })],
         }),
         replyToMessageId: "m-gone",
@@ -181,17 +199,45 @@ describe("streamRow", () => {
       isGif: false,
       author: { isViewer: true, shortName: "Theo" },
       filing: { kind: "filed", conversationId: "post-typing" },
+      conversation: null,
+      replyTo: { kind: "unavailable", messageId: "m-gone" },
+    });
+    expect(row?.kind === "message" && row.reactions.map(({ emoji }) => emoji)).toStrictEqual([
+      "👍",
+    ]);
+  });
+
+  it("labels a message from its conversation's card read and keeps the rest of the row", () => {
+    const row = streamRow(
+      messageEntry(
+        "entry-1",
+        messageSource({
+          id: "m-2",
+          person: THEO,
+          text: "+1 on killing it",
+          createdAt: AT,
+          postId: "post-typing",
+          filing: "machine",
+        }),
+      ),
+      CONTEXT,
+    );
+    const labelled =
+      row?.kind === "message"
+        ? withMessageCards(row, { conversation: streamLabel(card(), CONTEXT), related: null })
+        : null;
+
+    expect(labelled).toMatchObject({
+      plainText: "+1 on killing it",
       conversation: {
         conversationId: "post-typing",
         title: "Typing indicators acting weird",
         href: "/circles/launch/conversation/post-typing",
         status: { phase: "waiting", label: null },
       },
-      replyTo: { kind: "unavailable", messageId: "m-gone" },
+      proactive: null,
     });
-    expect(row?.kind === "message" && row.reactions.map(({ emoji }) => emoji)).toStrictEqual([
-      "👍",
-    ]);
+    expect(labelled?.content).toBe(row?.kind === "message" ? row.content : undefined);
   });
 
   it("skips quoted content in an inline reply target snippet", () => {
@@ -382,7 +428,7 @@ describe("streamRow", () => {
       post: {
         id: anchorCard.id,
         content: { type: "doc", content: [] },
-        commentCount: 9,
+        ...postCountsFixture({ id: anchorCard.id, commentCount: 9 }),
         authorId: memberIdOf("kai"),
         card: anchorCard,
         reactions: [],
@@ -407,7 +453,7 @@ describe("streamRow", () => {
         post: {
           id: anchorCard.id,
           content: { type: "doc", content: [] },
-          commentCount: 2,
+          ...postCountsFixture({ id: anchorCard.id, commentCount: 2 }),
           authorId: memberIdOf("kai"),
           card: anchorCard,
           reactions: [
@@ -534,7 +580,7 @@ describe("streamRow", () => {
         post: {
           id: anchorCard.id,
           content: { type: "doc", content: [] },
-          commentCount: 4,
+          ...postCountsFixture({ id: anchorCard.id, commentCount: 4 }),
           authorId: memberIdOf("kai"),
           card: anchorCard,
           reactions: [],
@@ -558,7 +604,42 @@ describe("streamRow", () => {
     );
   });
 
-  it("accepts the real stream rows", () => {
+  it("counts an anchor's replies from its counts row, falling back to the legacy column", () => {
+    const anchorCard = card();
+    const anchor = (counts: PostCountsSource): StreamSource => ({
+      id: "entry-anchor-counted",
+      kind: "conversation",
+      createdAt: AT,
+      post: {
+        id: anchorCard.id,
+        content: { type: "doc", content: [] },
+        ...counts,
+        authorId: memberIdOf("kai"),
+        card: anchorCard,
+        reactions: [],
+      },
+    });
+
+    expect(
+      streamRow(anchor(postCountsFixture({ id: anchorCard.id, commentCount: 7 })), CONTEXT),
+    ).toMatchObject({
+      replyCount: 7,
+    });
+    expect(
+      streamRow(
+        anchor({
+          ...postCountsFixture({ id: anchorCard.id, commentCount: 7 }),
+          legacyCommentCount: 3,
+          counts: null,
+        }),
+        CONTEXT,
+      ),
+    ).toMatchObject({ replyCount: 3 });
+  });
+
+  it("accepts the real stream rows and card reads", () => {
     expectTypeOf<CircleChatStreamRow>().toExtend<StreamSource>();
+    expectTypeOf<CircleChatStreamCardRow>().toExtend<StreamCardSource>();
+    expectTypeOf<CircleChatRelatedCardRow>().toExtend<ProactiveRelatedSource>();
   });
 });

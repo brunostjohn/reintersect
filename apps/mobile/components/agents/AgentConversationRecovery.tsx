@@ -2,7 +2,7 @@ import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { TriangleAlert } from "lucide-react-native";
 import { Pressable, View } from "react-native";
-import { AgentScreenSkeleton } from "@/components/agents/AgentTranscriptSkeleton";
+import { AgentScreenBlank } from "@/components/agents/AgentTranscriptSkeleton";
 import { ListError } from "@/components/ListError";
 import { Icon } from "@/components/native/Icon";
 
@@ -19,7 +19,7 @@ export const AgentConversationRecovery = ({
   blocking = false,
   loading = false,
 }: AgentConversationRecoveryProps) => {
-  if (loading) return <AgentScreenSkeleton />;
+  if (loading) return <AgentScreenBlank />;
   if (blocking)
     return (
       <View className="flex-1 justify-center bg-background">

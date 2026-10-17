@@ -505,6 +505,28 @@ describe("CompositeRows", () => {
       dispose();
     });
 
+    it("counts the hidden run rows past the first and last visible ones", () => {
+      const { run, composite, state, dispose } = mount([], { hidden: new Set(["a", "d", "e"]) });
+      run.seed([row("a"), row("b"), row("c"), row("d"), row("e")], "end");
+      flushSync();
+
+      expect(composite.hiddenBeyond("start")).toBe(1);
+      expect(composite.hiddenBeyond("end")).toBe(2);
+
+      state.hidden = new Set(["a", "b", "c", "d", "e"]);
+      flushSync();
+
+      expect(composite.hiddenBeyond("start")).toBe(5);
+      expect(composite.hiddenBeyond("end")).toBe(5);
+
+      state.hidden = new Set();
+      flushSync();
+
+      expect(composite.hiddenBeyond("start")).toBe(0);
+      expect(composite.hiddenBeyond("end")).toBe(0);
+      dispose();
+    });
+
     it("passes a range through untouched while nothing is hidden", () => {
       const { run, composite, dispose } = mount();
       run.seed([row("a"), row("b")], "end");

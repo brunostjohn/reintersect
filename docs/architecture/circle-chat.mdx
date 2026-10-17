@@ -87,8 +87,8 @@ message is filed into it, all of those work without a second code path.
 
 | Model | Changes |
 | --- | --- |
-| `Team` | `kind` (`TeamKind`: `chat`, `posts`; default `chat`), `latestStreamEntryId` |
-| `TeamMember` | `chatReadEntryId` (the stream watermark), `chatNotificationMode` (default `conversations`). The legacy `notificationMode` is untouched for mobile. |
+| `Team` | `kind` (`TeamKind`: `chat`, `posts`; default `chat`). The stream head `latestStreamEntryId` lives on the circle's `TeamHead` row. |
+| `TeamMember` | `chatNotificationMode` (default `conversations`). The legacy `notificationMode` is untouched for mobile. The stream watermark `chatReadEntryId` lives on the membership's `TeamMemberReadState` row. |
 | `TeamMessageBoardPost` | `fromChat`, `mergedIntoPostId` (`SetNull`) |
 | `TeamMessageBoardPostComment` | nullable `postId`, `teamId?`, `replyToMessageId?` (relation `InlineReply`, `SetNull`), `filing` (default `explicit`); indexes `[teamId, filing, createdAt]` and `[replyToMessageId]` |
 | `TeamMessageBoardPostEvent` | kind `callTopic`, `callTopicIndex`, unique `[rootPostId, callId, callTopicIndex]` |
@@ -140,8 +140,10 @@ writes it for a new conversation in a chat-capable circle (unconnected, or conne
 or Discord text channels, whose burst-made conversations stay as anchors), and the
 `circle-chat-surfaces` backfill calls the same writer for the conversations that existed before.
 
-`Team.latestStreamEntryId` is the circle's stream head. `send` clamps a new entry id after it,
-and `TeamMember.chatReadEntryId` is each member's read watermark against it. Every path that adds
+`TeamHead.latestStreamEntryId` is the circle's stream head. `send` clamps a new entry id after it,
+and `TeamMemberReadState.chatReadEntryId` is each member's read watermark against it. Both live on
+1:1 side tables, written through `advanceTeamHead` and `advanceReadState` (see
+[Zero: Write fan-out](/architecture/zero#write-fan-out)). Every path that adds
 or re-enables a member (`team.create`, public provisioning, `teamMember.add` and `batchAdd`, and
 the backend's `completeMemberJoin`) writes the watermark through `initialChatReadEntryId`
 (`@reintersect/database/circleChat`): the head when the circle has one, otherwise the earliest
@@ -182,8 +184,8 @@ When General is a chat circle and `circleChatEnabled` holds for the owner, Reint
 (`CIRCLE_AGENT_ACTOR_ID`, upserted first because no migration creates that actor) sends it as a
 chat message: an explicitly filed comment with its `CircleStreamEntry`, inside its own `fromChat`
 conversation whose card comes from `writeConversationSurface` with a machine title and no anchor.
-That conversation is never promoted, so it adds no feed event and does not count toward
-`team.postCount`. A posts-only General, or a workspace without the flag, keeps the older welcome
+That conversation is never promoted, so it adds no feed event and does not count toward the circle
+head's `postCount`. A posts-only General, or a workspace without the flag, keeps the older welcome
 post under the owner. Either way the post is `seeded`, which is the idempotency guard and keeps the
 welcome out of the setup checklist's "Say hi in General" evidence.
 
@@ -355,7 +357,7 @@ rows up with `Option` throughout, because the client runs it on partial local da
 
 | Function | Does |
 | --- | --- |
-| `placeMessages` | Expands thread subtrees. With `filing = machine`, skips explicit and corrected rows under the team lock. Re-places conversation events, activity and counters, and bumps the posts' `updatedAt`. On the server only, re-points `Poll`, `ReferenceContext` and `PostReplyHint` (unfiling keeps a message's `ReferenceContext` and `PostReplyHint` rows with a `null` `postId`, so its why lines and its quiet hint follow it), writes `MessagePlacementLog`, and recounts each source conversation (`recount.ts`): a moved author's `messageCount` and `lastMessageAt` come from what's left, an author with nothing left stops being a participant (the row is deleted unless they're waited on), and the card's `lastMessageAt` falls back to its latest remaining message when the moved messages were the latest. |
+| `placeMessages` | Expands thread subtrees. With `filing = machine`, skips explicit and corrected rows under the team lock. Re-places conversation events, activity and counters (the posts' `TeamMessageBoardPostCounts` rows, through `adjustPostCounts`), without editing the post rows. On the server only, re-points `Poll`, `ReferenceContext` and `PostReplyHint` (unfiling keeps a message's `ReferenceContext` and `PostReplyHint` rows with a `null` `postId`, so its why lines and its quiet hint follow it), writes `MessagePlacementLog`, and recounts each source conversation (`recount.ts`): a moved author's `messageCount` and `lastMessageAt` come from what's left, an author with nothing left stops being a participant (the row is deleted unless they're waited on), and the card's `lastMessageAt` falls back to its latest remaining message when the moved messages were the latest. |
 | `insertConversationSurface` | Writes a conversation's card and anchor. Its Prisma twin is `writeConversationSurface` in `packages/database/src/circleChat/surface.ts`, whose app callers pass the title from `surfaceTitle`, because `packages/database` can't depend on `@reintersect/tiptap`; the database seeds read their plain-text fixture titles directly. |
 | `createChatConversation` | Creates a `fromChat` conversation. |
 | `recordPhaseChange` | Sets Decided only when the post's `currentDecisionId` is set. Applies a machine change only when its evidence is newer than a person's `phaseChangedAt`; a skipped change reports `gated`. Stamps `agreedAt` and clears `agreed` nudge dismissals when the phase enters agreed with a new agreement (a card update in the same call that applied with agreed fields). A new agreement on a card that is already Agreed is written as an Agreed to Agreed change, which a repeated machine change otherwise never is, so it stamps `agreedAt`, clears dismissals and reaches the loop digest. A Waiting on that returns to the agreement it kept (no change outside Agreed and Waiting on since `agreedAt`, and no agreed or evidence message newer than it) keeps both. The client concludes a return only when the change that set Waiting on and the backing messages are synced locally; otherwise its optimistic result is a new agreement, and the server's result replaces it. Leaving Agreed and Waiting on clears the agreed statement, message, evidence and `agreedProposalScore` and keeps `agreedAt`, which then only stops the settled task from being asked again about proposals made before it. Writes a `ConversationStatusChange` row every time, with its provenance: `cause` (`person` for every person change, otherwise what the machine acted on), `waitingOnRoom` (also kept on the card), and for a card refresh the `cardTaskRequestKey` and `cardTask` of the model task behind a model change, its `confidence`, `promptVersion` and `rulesVersion`. |
@@ -392,14 +394,17 @@ its `members` gate so the caller's waiting rows drive it, and the `agentWorking`
 
 | Query | Order and cursor | Feeds |
 | --- | --- | --- |
-| `stream { teamId }`: entries with the message (author, reactions, attachments, `replyTo` with its stream entry, proactive, post → card → circle status), the anchor post, or the call | `id` | The chat list (forward, end-anchored) |
+| `stream { teamId }`: entries with the message (author, reactions, attachments, `replyTo` with its stream entry, proactive with its `relatedPostId`, continued runs), the anchor post (with its counts and card), or the call. The message relates no post or card: chips read them per conversation, below | `id` | The chat list (forward, end-anchored) |
 | `streamEntry { teamId, key }` (an entry id or a message id) | none | `getSingleQuery`, jumps, reply targets |
+| `streamCard { teamId, postId }`: one card with its circle status, newest status change and up to 8 waiting-on members | `.one()` | A stream message's chip and "starts a conversation" mark, a moved app log thread's title |
+| `recentCards { teamId }`: the circle's 50 most recently active cards (`lastMessageAt` desc, `RECENT_CARDS_LIMIT`), built by the same `streamCards` builder as `streamCard` | `lastMessageAt`, `id` desc | Preloads only, so the per-conversation `streamCard` reads resolve locally |
+| `relatedCard { postId }`: one card with its circle and status, in any circle the caller can see | `.one()` | Proactive chips, Activity chat-message rows |
 | `paneEvents { teamId, postId }`: like `events.conversationEvents`, plus `replyTo`, attachments, stream entry and `callTopic`, without the reply's thread subscription and Connect replica, which the pane never renders | `sortPath` | The pane list |
 | `card { teamId, postId }`: the card, the post (author, Decision, run), members, the last 20 status changes and their why messages | `.one()` | The pane header |
 | `conversations { teamId, tab, phases?, circleStatusIds?, participant?, search?, sort? }`, where `tab` is `all`, `needsMe`, `agentWorking` or `doneSince`, and `sort` is `titleText` | `lastMessageAt`, `id`, or `titleText`, `id` with `sort`; the cursor carries the same columns. Leaving `sort` out keeps the default query, so prefetches stay warm | Conversations, Table, the sub-nav's Needs me count and the top bar's summary (this week, waiting on you). The Table pages Last activity and Conversation on the server in either direction (the list's `listDir`); the other columns sort the 500 most recently active conversations in the browser |
 | `board { teamId }`: phase isn't `quiet`, limit 300 | `lastMessageAt` desc | Board, grouped on the client |
 | `files { teamId, type?, search? }`, where `type` is `media`, `pdf`, `doc`, `sheet`, `slides` or `other`, classified by MIME type and extension, and `search` matches the file name, the sharer's name or the conversation title; `file { teamId, id }` reads one | `createdAt`, `id`; the cursor carries both | Retained file query; the dedicated circle Files page has been removed. |
-| `circleChatLinks.links { teamId, search? }` (`queries/circleChatLinks.ts`): the circle's newest share of each link (`ReferenceOccurrence` rows by `teamId` with `latestInCircle`, which the `reference_occurrence_latest` triggers keep on one share per link; see [Database objects](/packages/database)), `Reintersect` mentions left out, with the record and its newest 50 occurrences in the circle (each with its message or conversation author), the message (author, its `ReferenceContext` rows) and the conversation (author, card, the post's own contexts); `search` matches the record's title or URL. `link { teamId, id }` reads one share, marked or not | `createdAt`, `id`; the cursor carries both | Retained link query; the dedicated circle Files page has been removed. |
+| `circleChatLinks.links { teamId, search? }` (`queries/circleChatLinks.ts`): the circle's newest share of each link (`ReferenceOccurrence` rows by `teamId` with `latestInCircle`, which the `reference_occurrence_latest` triggers keep on one share per link; see [Database objects](/packages/database)), `Reintersect` mentions left out, with the record and its newest 50 occurrences in the circle (each with its message or conversation author), the message (author, its `ReferenceContext` rows) and the conversation (author, the post's own contexts); `search` matches the record's title or URL. `link { teamId, id }` reads one share, marked or not | `createdAt`, `id`; the cursor carries both | Retained link query; the dedicated circle Files page has been removed. |
 | `statuses { teamId }` | `position` | The status set and proposals |
 | `agreedNudges { teamId }`: my participant cards in agreed with `agreedProposalScore` at least `STRONG_PROPOSAL_MIN`, not dismissed; the client also holds each one back until `agreementHeld` says it has held for `AGREEMENT_HOLD` | `phaseChangedAt` | Private Agreed nudges |
 | `catchUp { teamId, since }`: cards changed since, limit 100 | none | The loop strip |
@@ -414,6 +419,39 @@ fixtures are typed with them, so the fakes can't drift from the real queries.
 | `conversations` | `CONVERSATIONS_PAGE_SIZE` = 50 |
 | `files` | `CIRCLE_FILES_PAGE_SIZE` = 60 |
 | `circleChatLinks.links` | `CIRCLE_LINKS_PAGE_SIZE` = 60 |
+
+### Cards per conversation
+
+A card used to ride under every stream message as `message.post.card`, so one card edit re-pushed
+every message of that conversation in every open window (see
+[Zero: Write fan-out](/architecture/zero#per-conversation-card-reads)). Now each surface reads a
+card once per distinct conversation with `streamCard` (or `relatedCard` for a proactive chip or an
+Activity row), and Zero dedupes the reads by arguments. `recentCards` covers the circle's 50 most
+recently active conversations in one subscription: every circle chat prefetch preloads it, at every
+priority, on the dashboard (`useStreamCardsPrefetch`, mounted by `useCircleChatPrefetch` and the app
+log) and on mobile (`circleChatPreload.ts`, the circle view and app log preloads), so most
+`streamCard` reads answer from rows already synced.
+
+A chip must still paint with its row, never pop in after it.
+
+- **Dashboard.** `StreamCards` (`circleChat/chat/streamCards.svelte.ts`) is the registry. Each
+  per-conversation reader (`StreamCardReader.svelte`) registers its read into a map keyed by post id,
+  and a read counts as settled once it has a card, completes, errors, or has waited
+  `STREAM_CARD_WAIT_MS` (2 s). Message rows whose reads haven't settled go into the list's
+  `hiddenRowKeys`, so `ZeroVirtualList` leaves them out until they can paint whole; a row that has
+  already painted keeps its last decorated version while a newer read is pending, and the landing
+  target is never held. From opening or landing until every read in the window settles, plus two
+  frames, one skeleton veil (`StreamCardsVeil`) covers the list. The cards reach the rows through
+  `ChatRowViews`' `decorate` stage, which calls `withMessageCards`.
+- **Mobile.** `useHeldStreamWindow` (`components/circleChat/useStreamCards.ts`, over
+  `snapshotHold.ts` and `streamLookups.ts`) keeps showing the previous window snapshot until every
+  card and related card of the new one has resolved, for at most `OPEN_TIMEOUT_MS` (3 s). See
+  [Mobile: Zero and offline](/apps/mobile#zero-and-offline).
+- **App log.** A thread moved into the chat reads `streamCard` for its title; a thread that hasn't
+  moved reads `appStreams.conversationByPostId` for its event count. Each is one read per thread,
+  not per log row. A newly arrived page joins the list as a whole: the dashboard's
+  `AppLogRelease` (`appLogRelease.svelte.ts`) holds its rows in `hiddenRowKeys` until every moved
+  thread on it has its card, and mobile's `AppLogList` holds the snapshot the same way.
 
 ## Mutators
 
@@ -520,7 +558,7 @@ open view), with the count of unseen app conversations that the old App streams 
 
 - **The unread dot:** on a chat surface the circle row's dot, the Chat sub-item's dot and All
   circles' news come from the chat watermark alone (`hasUnreadChat` in
-  `circleChat/chatUnread.ts`: `Team.latestStreamEntryId` after `TeamMember.chatReadEntryId`), the
+  `circleChat/chatUnread.ts`: the head's `latestStreamEntryId` after the reader's `chatReadEntryId`), the
   same pair the New line reads. Board activity (`useCircleAmbientActivity`'s legacy rule, which
   conversations Reintersect derives keep feeding) only decides the dot for flag-off and
   conversations-only circles. Mark as read on a chat circle also advances the watermark
@@ -2428,7 +2466,7 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
   needs-you item with a push for the new conversation, opening at the first moved message. The two
   movers get nothing, and neither does a member who muted the circle. Opening the conversation,
   replying or Done clears it (see [Activity](/architecture/notifications#activity-and-home)). The
-  copies advance `Team.latestStreamEntryId`, so other members also see the unread dot, and each of
+  copies advance the circle head's `latestStreamEntryId`, so other members also see the unread dot, and each of
   the two movers who was caught up before the move has `chatReadEntryId` moved to the new latest
   entry, so their own move doesn't mark the circle unread for them.
 - **People named in a DM.** A DM shows a mention of anyone outside the two people as plain `@Name`

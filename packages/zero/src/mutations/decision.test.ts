@@ -92,6 +92,19 @@ describe("[zero.client] decision.decide", () => {
         const decisionRunId = createId();
         const resultDecisionId = createId();
 
+        yield* db.teamMessageBoardPost.update({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          data: {
+            legacyCommentCount: 3,
+            counts: {
+              upsert: {
+                create: { commentCount: 37, eventCount: 37 },
+                update: { commentCount: 37 },
+              },
+            },
+          },
+        });
+
         const mutatorResult = yield* runMutator(decisionClientMutators.decide, {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
@@ -118,7 +131,7 @@ describe("[zero.client] decision.decide", () => {
         expect(run).toMatchObject({
           postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
           requestedByMemberId: AUSTIN_MEMBER_ID,
-          commentCountAtResolve: post.commentCount,
+          commentCountAtResolve: 37,
           resultDecisionId,
           resolutionNote: validParagraphContent,
           status: "queued",

@@ -1,32 +1,51 @@
+import type { ReactElement } from "react";
 import type { AppStream } from "@/components/circles/types";
+import type { CardEdge } from "@/components/lists/types";
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
 import { m } from "@reintersect/copy/messages";
 import { useQuery, useZero } from "@reintersect/database/zero/react";
 import { Text } from "@reintersect/ui-react-native";
 import { mutators, queries } from "@reintersect/zero";
 import { useMutation } from "@tanstack/react-query";
-import { Effect } from "effect";
+import { Array, Effect } from "effect";
 import { Plus } from "lucide-react-native";
 import { Alert, Pressable, View } from "react-native";
 import { CircleAppStreamRow } from "@/components/circles/settings/CircleAppStreamRow";
 import { ListError } from "@/components/ListError";
+import { CardCell } from "@/components/lists/CardCell";
+import { cardRows } from "@/components/lists/cardSectionItems";
 import { Icon } from "@/components/native/Icon";
-import { InsetGroup } from "@/components/native/InsetGroup";
 import { GroupedSeparator } from "@/components/settings/GroupedRows";
+import { SettingsList } from "@/components/settings/SettingsList";
+import { SettingsFooter } from "@/components/settings/SettingsScaffold";
 import { APIClient } from "@/lib/effect/api";
 import { eq } from "@/lib/effect/client";
+import { haptics } from "@/lib/haptics";
 import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
+type AppStreamListItem =
+  | { readonly kind: "add"; readonly key: string; readonly edge: CardEdge }
+  | {
+      readonly kind: "stream";
+      readonly key: string;
+      readonly stream: AppStream;
+      readonly edge: CardEdge;
+    };
+
+const separated = (edge: CardEdge) => edge === "first" || edge === "middle";
+
 interface CircleAppStreamsListProps {
+  title: string;
+  testID: string;
+  header: ReactElement | null;
   slug: string;
   teamId: string;
   pending: boolean;
   onAdd: () => void;
   onEdit: (stream: AppStream) => void;
-  onCopyUrl: (url: string) => Promise<void>;
+  onCopyUrl: (url: string) => Promise<boolean>;
   onRevealUrl: (url: string, name: string) => void;
-  onRetry: () => void;
 }
 
 const getStreamUrl = Effect.fnUntraced(function* (options: { slug: string; id: string }) {
@@ -40,6 +59,9 @@ const rotateStreamUrl = Effect.fnUntraced(function* (options: { slug: string; id
 });
 
 export const CircleAppStreamsList = ({
+  title,
+  testID,
+  header,
   slug,
   teamId,
   pending,
@@ -47,7 +69,6 @@ export const CircleAppStreamsList = ({
   onEdit,
   onCopyUrl,
   onRevealUrl,
-  onRetry,
 }: CircleAppStreamsListProps) => {
   const z = useZero();
   const [streams, details] = useQuery(queries.appStreams.forCircle({ teamId }));
@@ -68,7 +89,7 @@ export const CircleAppStreamsList = ({
     try {
       const result = await getUrlMutation.mutateAsync(id);
       onRevealUrl(result.url, streamName);
-      await onCopyUrl(result.url);
+      if (await onCopyUrl(result.url)) haptics.success();
     } catch {
       showToast({ kind: "error", title: m.settings_circle_apps_copy_url_failed() });
     }
@@ -141,16 +162,21 @@ export const CircleAppStreamsList = ({
     ];
   };
 
-  return (
-    <>
-      {details.type === "error" ? (
-        <ListError
-          message={m.settings_circle_webhooks_load_failed()}
-          action={{ label: m.common_actions_retry(), onPress: onRetry }}
-        />
-      ) : null}
-      {details.type === "error" ? null : (
-        <InsetGroup className="mt-6" footer={m.settings_circle_apps_description()}>
+  const failed = details.type === "error";
+  const items: ReadonlyArray<AppStreamListItem> = failed
+    ? []
+    : Array.map(
+        cardRows<AppStream | null>([null, ...streams]),
+        ({ row, edge }): AppStreamListItem =>
+          row === null
+            ? { kind: "add", key: "add", edge }
+            : { kind: "stream", key: row.id, stream: row, edge },
+      );
+
+  const renderItem = (item: AppStreamListItem) => {
+    if (item.kind === "add") {
+      return (
+        <CardCell edge={item.edge} className="mt-6">
           <Pressable
             testID="circleAppAddRow"
             onPress={onAdd}
@@ -164,18 +190,44 @@ export const CircleAppStreamsList = ({
             <Text className="font-medium text-foreground text-sm">
               {m.settings_circle_apps_add()}
             </Text>
-            {streams.length > 0 ? <GroupedSeparator /> : null}
+            {separated(item.edge) ? <GroupedSeparator /> : null}
           </Pressable>
-          {streams.map((stream, index) => (
-            <CircleAppStreamRow
-              key={stream.id}
-              stream={stream}
-              items={menuItems(stream)}
-              separator={index < streams.length - 1}
+        </CardCell>
+      );
+    }
+
+    return (
+      <CardCell edge={item.edge}>
+        <CircleAppStreamRow
+          stream={item.stream}
+          items={menuItems(item.stream)}
+          separator={separated(item.edge)}
+        />
+      </CardCell>
+    );
+  };
+
+  return (
+    <SettingsList
+      testID={testID}
+      title={title}
+      items={items}
+      extraData={[pending, getUrlMutation.isPending, rotateMutation.isPending]}
+      header={
+        <>
+          {header}
+          {failed ? (
+            <ListError
+              message={m.settings_circle_webhooks_load_failed()}
+              action={{ label: m.common_actions_retry(), onPress: details.retry }}
             />
-          ))}
-        </InsetGroup>
-      )}
-    </>
+          ) : null}
+        </>
+      }
+      footer={
+        failed ? null : <SettingsFooter>{m.settings_circle_apps_description()}</SettingsFooter>
+      }
+      renderItem={renderItem}
+    />
   );
 };

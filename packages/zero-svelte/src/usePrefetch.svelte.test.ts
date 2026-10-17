@@ -26,9 +26,12 @@ function setupZeroContext() {
   return { cleanup, preload };
 }
 
+const request = (queryName: string, args: Record<string, unknown> = {}) =>
+  ({ query: { queryName }, args }) as never;
+
 test("usePrefetch defaults omitted ttl to a non-zero TTL", () => {
   const { preload } = setupZeroContext();
-  const query = { name: "test-query" } as never;
+  const query = request("test-query");
 
   const cleanup = $effect.root(() => {
     usePrefetch(() => ({ queries: query }));
@@ -42,7 +45,7 @@ test("usePrefetch defaults omitted ttl to a non-zero TTL", () => {
 
 test("usePrefetch preserves explicit ttl", () => {
   const { cleanup: cleanupPreload, preload } = setupZeroContext();
-  const query = { name: "test-query" } as never;
+  const query = request("test-query");
 
   const cleanup = $effect.root(() => {
     usePrefetch(() => ({ queries: query, ttl: "30s" }));
@@ -57,7 +60,7 @@ test("usePrefetch preserves explicit ttl", () => {
 
 test("usePrefetch disables and cleans up an active preload when queries become undefined", () => {
   const { cleanup: cleanupPreload, preload } = setupZeroContext();
-  const query = { name: "test-query" } as never;
+  const query = request("test-query");
 
   const cleanup = $effect.root(() => {
     let enabled = $state(false);
@@ -103,7 +106,7 @@ test("preload completion and failure update reactive readers and ignore replaced
   const input = $state({ id: 1 });
   const observed: { complete: boolean | undefined; fetching: boolean; error: unknown }[] = [];
   const cleanup = $effect.root(() => {
-    const prefetch = usePrefetch(() => ({ queries: { name: `query-${input.id}` } as never }));
+    const prefetch = usePrefetch(() => ({ queries: request("test-query", { id: input.id }) }));
     $effect(() => {
       observed.push({
         complete: prefetch.complete,
@@ -137,4 +140,78 @@ test("preload completion and failure update reactive readers and ignore replaced
 
   cleanup();
   expect(cleanupPreload).toHaveBeenCalledTimes(3);
+});
+
+test("a rebuilt request with the same name and args keeps its preload", async () => {
+  const { cleanup: cleanupPreload, preload } = setupZeroContext();
+  const parent = $state({ updatedAt: 1 });
+  const observed: (boolean | undefined)[] = [];
+
+  const cleanup = $effect.root(() => {
+    const prefetch = usePrefetch(() => {
+      void parent.updatedAt;
+
+      return { queries: request("ai.conversationEvents", { conversationId: "c1", limit: 200 }) };
+    });
+    $effect(() => {
+      observed.push(prefetch.complete);
+    });
+    flushSync();
+  });
+
+  await Promise.resolve();
+  flushSync();
+  expect(observed.at(-1)).toBe(true);
+
+  parent.updatedAt = 2;
+  flushSync();
+  parent.updatedAt = 3;
+  flushSync();
+
+  expect(preload).toHaveBeenCalledOnce();
+  expect(cleanupPreload).not.toHaveBeenCalled();
+  expect(observed.at(-1)).toBe(true);
+
+  cleanup();
+  expect(cleanupPreload).toHaveBeenCalledOnce();
+});
+
+test("changed args release the old preload and acquire the new one", () => {
+  const { cleanup: cleanupPreload, preload } = setupZeroContext();
+  const page = $state({ start: "a" });
+
+  const cleanup = $effect.root(() => {
+    usePrefetch(() => ({ queries: request("circleChat.paneEvents", { start: page.start }) }));
+    flushSync();
+
+    page.start = "b";
+    flushSync();
+  });
+
+  expect(preload).toHaveBeenCalledTimes(2);
+  expect(preload).toHaveBeenLastCalledWith(request("circleChat.paneEvents", { start: "b" }), {
+    ttl: DEFAULT_PREFETCH_TTL,
+  });
+  expect(cleanupPreload).toHaveBeenCalledOnce();
+
+  cleanup();
+});
+
+test("a ttl change re-preloads the same request", () => {
+  const { cleanup: cleanupPreload, preload } = setupZeroContext();
+  const options = $state<{ ttl: "1m" | "5m" }>({ ttl: "1m" });
+
+  const cleanup = $effect.root(() => {
+    usePrefetch(() => ({ queries: request("test-query"), ttl: options.ttl }));
+    flushSync();
+
+    options.ttl = "5m";
+    flushSync();
+  });
+
+  expect(preload).toHaveBeenCalledTimes(2);
+  expect(preload).toHaveBeenLastCalledWith(request("test-query"), { ttl: "5m" });
+  expect(cleanupPreload).toHaveBeenCalledOnce();
+
+  cleanup();
 });

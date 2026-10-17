@@ -40,7 +40,15 @@ const circle = Effect.fn("test.circleChat.circle")(function* (kind: "chat" | "po
 
   const slug = `circle-${createId()}`;
   const team = yield* db.team.create({
-    data: { id: createId(), name: slug, slug, emoji: "💬", orgId: REINTERSECT_ORG_ID, kind },
+    data: {
+      id: createId(),
+      name: slug,
+      slug,
+      emoji: "💬",
+      orgId: REINTERSECT_ORG_ID,
+      kind,
+      head: { create: { createdAt: new Date() } },
+    },
     select: { id: true },
   });
 

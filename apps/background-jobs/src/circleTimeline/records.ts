@@ -1,5 +1,6 @@
 import type { FeedPlacement, RecordActivityOptions, TimelineWrite } from "#circleTimeline/types";
-import { type PrismaService, PrismaTransactionClientService } from "@reintersect/database";
+import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
+import { advanceTeamHead, postCountsSelect, teamHeadSelect } from "@reintersect/database/turnState";
 import { Effect, Option } from "effect";
 import {
   CircleTimelineInvalidReplyTargetError,
@@ -24,12 +25,9 @@ export const makeTimelineRecords = (db: PrismaService) => {
           fromChat: true,
           appStreamId: true,
           promotedAt: true,
-          updatedAt: true,
-          commentCount: true,
-          eventCount: true,
-          appEventCount: true,
+          ...postCountsSelect,
           feedEvent: { select: { id: true } },
-          team: { select: { latestActivityId: true } },
+          team: { select: teamHeadSelect },
         },
       })
       .pipe(
@@ -86,13 +84,9 @@ export const makeTimelineRecords = (db: PrismaService) => {
         },
         data: { activitySortPath: eventId },
       }),
-      db.team.updateMany({
-        where: {
-          id: teamId,
-          OR: [{ latestActivityId: null }, { latestActivityId: { lt: eventId } }],
-        },
-        data: { latestActivityId: eventId },
-      }),
+      advanceTeamHead({ teamId, activityId: eventId }).pipe(
+        Effect.provideService(PrismaService, db),
+      ),
     ]);
 
   return { findPost, findReply, findParentEvent, recordActivity };

@@ -2,6 +2,7 @@ import type { AppBoardReplyTarget, AppendAppReplyOptions, AppReplyParent } from 
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustPostCounts, teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import {
   buildSortPath,
   clampSortPath,
@@ -18,10 +19,9 @@ const activityFloor = Effect.fn("appReplies.activityFloor")(function* (
 ) {
   const db = yield* PrismaService;
 
-  const team = yield* db.team.findUniqueOrThrow({
-    where: { id: target.teamId },
-    select: { latestActivityId: true },
-  });
+  const team = teamHead(
+    yield* db.team.findUniqueOrThrow({ where: { id: target.teamId }, select: teamHeadSelect }),
+  );
   const tail = yield* db.teamMessageBoardPostEvent.findFirst({
     where: { rootPostId: target.postId },
     orderBy: { id: "desc" },
@@ -114,12 +114,11 @@ const appendBoardReply = Effect.fn("appReplies.appendBoard")(function* ({
           replyId: commentId,
         },
       });
-      yield* db.teamMessageBoardPost.update({
-        where: { id: target.postId },
-        data: {
-          commentCount: { increment: 1 },
-          eventCount: { increment: placement.minted ? 2 : 1 },
-        },
+      yield* adjustPostCounts({
+        postId: target.postId,
+        commentDelta: 1,
+        eventDelta: placement.minted ? 2 : 1,
+        activityAt: createdAt,
       });
       yield* recordAppActivity({
         teamId: target.teamId,

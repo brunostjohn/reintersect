@@ -2,6 +2,7 @@ import type { MdxBlockProps } from "./types";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { View } from "react-native";
 import { mdxChildren, stringAttr } from "./attrs";
+import { stepGroup } from "./blockPath";
 
 export const MdxSteps = ({ token, renderBlocks }: MdxBlockProps) => {
   const steps = mdxChildren(token, "Step");
@@ -22,7 +23,7 @@ export const MdxSteps = ({ token, renderBlocks }: MdxBlockProps) => {
             </View>
             <View className={cn("min-w-0 flex-1 gap-1", !last && "pb-4")}>
               {title ? <Text className="font-medium leading-6">{title}</Text> : null}
-              {step.tokens.length > 0 ? renderBlocks(step.tokens, "gap-2") : null}
+              {step.tokens.length > 0 ? renderBlocks(step.tokens, "gap-2", stepGroup(index)) : null}
             </View>
           </View>
         );

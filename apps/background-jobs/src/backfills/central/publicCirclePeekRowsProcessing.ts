@@ -1,6 +1,7 @@
 import type { ProcessBackfillOptions } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { Array, Effect, Option } from "effect";
 import { workspaceFilter } from "./mediaDiscovery";
 
@@ -13,13 +14,7 @@ export const processCircleMissingPeeks = Effect.fn("backfills.publicCirclePeekRo
     const circle = yield* db.team
       .findFirst({
         where: { AND: [{ id: request.target.id }, { orgId: workspaceFilter(request.scope) }] },
-        select: {
-          id: true,
-          orgId: true,
-          visibility: true,
-          latestActivityId: true,
-          latestStreamEntryId: true,
-        },
+        select: { id: true, orgId: true, visibility: true, ...teamHeadSelect },
       })
       .pipe(Effect.map(Option.fromNullable));
 
@@ -43,21 +38,35 @@ export const processCircleMissingPeeks = Effect.fn("backfills.publicCirclePeekRo
 
     if (missing.length === 0) return { status: "skipped", reason: "already_complete" } as const;
 
-    const { count } = yield* db.teamMember.createMany({
-      data: Array.map(missing, ({ id }) => ({
-        id: createId(),
-        teamId: circle.value.id,
-        memberId: id,
-        role: "member" as const,
-        disabled: false,
-        notificationMode: "all" as const,
-        lastSeenActivityId: circle.value.latestActivityId,
-        chatReadEntryId: circle.value.latestStreamEntryId,
-        joinedAt: null,
-      })),
-      skipDuplicates: true,
-    });
+    const head = teamHead(circle.value);
+    const created = yield* db.$transaction(
+      Effect.gen(function* () {
+        const memberships = yield* db.teamMember.createManyAndReturn({
+          data: Array.map(missing, ({ id }) => ({
+            id: createId(),
+            teamId: circle.value.id,
+            memberId: id,
+            role: "member" as const,
+            disabled: false,
+            notificationMode: "all" as const,
+            joinedAt: null,
+          })),
+          skipDuplicates: true,
+          select: { id: true },
+        });
 
-    return { status: "succeeded", metrics: { rowsCreated: count } } as const;
+        yield* db.teamMemberReadState.createMany({
+          data: Array.map(memberships, ({ id }) => ({
+            id,
+            chatReadEntryId: head.latestStreamEntryId,
+            lastSeenActivityId: head.latestActivityId,
+          })),
+        });
+
+        return memberships.length;
+      }),
+    );
+
+    return { status: "succeeded", metrics: { rowsCreated: created } } as const;
   },
 );

@@ -1,5 +1,10 @@
 import type { NotificationDeliveryEncoded } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
+import {
+  memberPresence,
+  memberPresenceSelect,
+  presenceOverrideWhere,
+} from "@reintersect/database/turnState";
 import { CALL_RINGING_NOTIFICATION_TYPE, dndSilencesAlert } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, Option } from "effect";
 
@@ -14,14 +19,9 @@ export const withoutDndSilencedPushes = Effect.fn("notifications.withoutDndSilen
       .findMany({
         where: {
           id: { in: Array.dedupe(Array.map(deliveries, ({ memberId }) => memberId)) },
-          presenceOverride: "dnd",
+          ...presenceOverrideWhere("dnd"),
         },
-        select: {
-          id: true,
-          presenceOverride: true,
-          presenceOverrideUntil: true,
-          dndCallsRing: true,
-        },
+        select: { id: true, dndCallsRing: true, ...memberPresenceSelect },
       })
       .pipe(
         Effect.catchTag("PrismaConnectionError", (cause) =>
@@ -34,14 +34,17 @@ export const withoutDndSilencedPushes = Effect.fn("notifications.withoutDndSilen
     const kept = Array.filter(deliveries, (delivery) =>
       Option.match(HashMap.get(dndByMemberId, delivery.memberId), {
         onNone: () => true,
-        onSome: (member) =>
-          !dndSilencesAlert({
-            override: member.presenceOverride,
-            until: member.presenceOverrideUntil,
+        onSome: (member) => {
+          const presence = memberPresence(member);
+
+          return !dndSilencesAlert({
+            override: presence.presenceOverride,
+            until: presence.presenceOverrideUntil,
             now,
             dndCallsRing: member.dndCallsRing,
             callRing: delivery.notificationType === CALL_RINGING_NOTIFICATION_TYPE,
-          }),
+          });
+        },
       }),
     );
 

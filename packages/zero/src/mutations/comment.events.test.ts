@@ -7,6 +7,12 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import {
+  postCounts,
+  postCountsSelect,
+  teamHead,
+  teamHeadSelect,
+} from "@reintersect/database/turnState";
 import { buildSortPath, createUlid, deterministicUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -41,10 +47,12 @@ describe("[zero.client] comment.create events", () => {
       function* () {
         const db = yield* PrismaService;
 
-        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-          select: { commentCount: true, eventCount: true },
-        });
+        const before = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+            select: postCountsSelect,
+          }),
+        );
 
         const args = createArgs();
         yield* runMutator(commentClientMutators.create, { args, ctx });
@@ -60,13 +68,17 @@ describe("[zero.client] comment.create events", () => {
         const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
           where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: feedEvent.teamId } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: feedEvent.teamId },
+            select: teamHeadSelect,
+          }),
+        );
         expect(feedEvent.activitySortPath).toBe(args.eventId);
         expect(team.latestActivityId).toBe(args.eventId);
 
-        const after = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        const after = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
           where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-          select: { commentCount: true, eventCount: true },
         });
         expect(after.commentCount).toBe(before.commentCount + 1);
         expect(after.eventCount).toBe(before.eventCount + 1);
@@ -96,7 +108,12 @@ describe("[zero.client] comment.create events", () => {
         const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
           where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: feedEvent.teamId } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: feedEvent.teamId },
+            select: teamHeadSelect,
+          }),
+        );
         expect(feedEvent.activitySortPath).toBe(childArgs.eventId);
         expect(team.latestActivityId).toBe(childArgs.eventId);
       },
@@ -118,7 +135,12 @@ describe("[zero.client] comment.create events", () => {
         const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
           where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: feedEvent.teamId } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: feedEvent.teamId },
+            select: teamHeadSelect,
+          }),
+        );
         expect(feedEvent.activitySortPath).toBe(laterArgs.eventId);
         expect(team.latestActivityId).toBe(laterArgs.eventId);
       },
@@ -196,22 +218,26 @@ describe("[zero.client] comment.create events", () => {
         const childArgs = createArgs({ repliesToId: parentArgs.id });
         yield* runMutator(commentClientMutators.create, { args: childArgs, ctx });
 
-        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-          select: { commentCount: true, eventCount: true },
-        });
+        const before = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+            select: postCountsSelect,
+          }),
+        );
         const feedEventBefore = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
           where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
         });
-        const teamBefore = yield* db.team.findUniqueOrThrow({
-          where: { id: feedEventBefore.teamId },
-        });
+        const teamBefore = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: feedEventBefore.teamId },
+            select: teamHeadSelect,
+          }),
+        );
 
         yield* runMutator(commentClientMutators.delete, { args: { id: parentArgs.id }, ctx });
 
-        const after = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        const after = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
           where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-          select: { commentCount: true, eventCount: true },
         });
         expect(after.commentCount).toBe(before.commentCount - 2);
         expect(after.eventCount).toBe(before.eventCount - 2);
@@ -219,9 +245,12 @@ describe("[zero.client] comment.create events", () => {
         const feedEventAfter = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
           where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
         });
-        const teamAfter = yield* db.team.findUniqueOrThrow({
-          where: { id: feedEventAfter.teamId },
-        });
+        const teamAfter = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: feedEventAfter.teamId },
+            select: teamHeadSelect,
+          }),
+        );
         expect(feedEventAfter.activitySortPath).toBe(feedEventBefore.activitySortPath);
         expect(teamAfter.latestActivityId).toBe(teamBefore.latestActivityId);
 

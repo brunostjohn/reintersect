@@ -6,7 +6,7 @@ import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
 import { Text } from "@reintersect/ui-react-native";
 import { mutators, type queries } from "@reintersect/zero";
-import { captureException } from "@sentry/react-native";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { Search } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -23,8 +23,9 @@ import { ListRow } from "@/components/native/ListRow";
 import { NativeSheet } from "@/components/native/NativeSheet";
 import { TextField } from "@/components/native/TextField";
 import { usePublicLinkSheet } from "@/components/publicLinks/PublicLinkSheetProvider";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { confirmDestructive } from "@/lib/confirm";
+import { observeMutation } from "@/lib/optimisticMutation";
+import { runMutation } from "@/lib/runMutation";
 
 type Conversation = NonNullable<QueryResultType<typeof queries.ai.conversation>>;
 
@@ -53,14 +54,13 @@ export const AgentShareSheet = ({
   const [search, setSearch] = useState("");
   const [staged, setStaged] = useState<ReadonlyMap<string, StagedShare>>(new Map());
   const [retry, setRetry] = useState(0);
-  const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const searching = canEdit && search.trim().length > 0;
   const publicSource = {
     kind: "agentChat",
     conversationId,
     ownerMemberId: conversation.memberId,
-    eventCount: conversation.eventCount,
+    eventCount: conversationTurnState(conversation).eventCount,
   } satisfies PublicLinkSource;
 
   const close = () => {
@@ -68,11 +68,6 @@ export const AgentShareSheet = ({
     setSearch("");
     setFailed(false);
     onClose();
-  };
-
-  const report = (error: unknown) => {
-    captureException(error);
-    setFailed(true);
   };
 
   const stage = (entry: StagedShare) => {
@@ -83,53 +78,44 @@ export const AgentShareSheet = ({
   const unstage = (entry: StagedShare) =>
     setStaged(new Map([...staged].filter(([key]) => key !== stagedShareKey(entry))));
 
-  const share = async () => {
-    if (pending || staged.size === 0) return;
-    setPending(true);
-    setFailed(false);
-    try {
-      await Promise.all(
-        [...staged.values()].map((entry) =>
-          awaitAgentMutation(
-            entry.kind === "member"
-              ? zero.mutate(
-                  mutators.ai.addMemberShare({
-                    conversationId,
-                    id: createId(),
-                    memberId: entry.memberId,
-                  }),
-                )
-              : zero.mutate(
-                  mutators.ai.addCircleShare({
-                    conversationId,
-                    id: createId(),
-                    teamId: entry.teamId,
-                  }),
-                ),
-          ),
-        ),
+  const share = () => {
+    if (staged.size === 0) return;
+    for (const entry of staged.values()) {
+      runMutation(
+        entry.kind === "member"
+          ? zero.mutate(
+              mutators.ai.addMemberShare({
+                conversationId,
+                id: createId(),
+                memberId: entry.memberId,
+              }),
+            )
+          : zero.mutate(
+              mutators.ai.addCircleShare({ conversationId, id: createId(), teamId: entry.teamId }),
+            ),
+        { title: m.agents_share_update_failed() },
       );
-      close();
-    } catch (error) {
-      report(error);
-    } finally {
-      setPending(false);
     }
+    close();
   };
 
   const unshare = (id: string, kind: "people" | "circles") => {
     setFailed(false);
-    void awaitAgentMutation(
+    void observeMutation(() =>
       kind === "people"
         ? zero.mutate(mutators.ai.removeMemberShare({ conversationId, memberId: id }))
         : zero.mutate(mutators.ai.removeCircleShare({ conversationId, teamId: id })),
-    ).catch(report);
+    ).confirmed.then((confirmed) => {
+      if (!confirmed) setFailed(true);
+    });
   };
 
-  const leave = () =>
-    void awaitAgentMutation(
-      zero.mutate(mutators.ai.leaveSharedConversation({ conversationId })),
-    ).then(onLeft, report);
+  const leave = () => {
+    runMutation(zero.mutate(mutators.ai.leaveSharedConversation({ conversationId })), {
+      title: m.agents_share_update_failed(),
+    });
+    onLeft();
+  };
 
   const openPublicLink = () => {
     afterDismiss.current = () => publicLinkSheet.open(publicSource, "chat_share");
@@ -150,8 +136,8 @@ export const AgentShareSheet = ({
         canEdit
           ? {
               label: m.common_actions_share(),
-              onPress: () => void share(),
-              disabled: pending || staged.size === 0,
+              onPress: share,
+              disabled: staged.size === 0,
               testID: "agentShareConfirm",
             }
           : undefined

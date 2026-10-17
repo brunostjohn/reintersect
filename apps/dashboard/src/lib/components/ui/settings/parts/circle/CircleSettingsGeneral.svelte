@@ -49,9 +49,6 @@
           withResponse: true,
         });
       }),
-      onSuccess: () => {
-        toast.success(m.settings_circle_general_banner_updated());
-      },
       onError: (error) => {
         toast.error(m.settings_circle_general_banner_update_failed(), {
           description: dev ? JSON.stringify(error) : undefined,

@@ -33,6 +33,7 @@ export interface SearchRowProps {
   externalAuthor?: SearchRowAuthor;
   leading: ReactNode;
   onPress: () => void;
+  onPressIn?: () => void;
   testID?: string;
 }
 
@@ -45,11 +46,13 @@ export const SearchRow = ({
   externalAuthor,
   leading,
   onPress,
+  onPressIn,
   testID,
 }: SearchRowProps) => (
   <Pressable
     testID={testID}
     onPress={onPress}
+    onPressIn={onPressIn}
     accessibilityRole="button"
     accessibilityLabel={[
       tokensText(title),

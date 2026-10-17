@@ -2,6 +2,11 @@ import type { ConversationType, ModelProvider, ReasoningEffort } from "@reinters
 import type { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import {
@@ -58,8 +63,6 @@ const claimContinuationGeneration = Effect.fn("codingRuntime.claimContinuationGe
     redis,
     schedule,
   }: ClaimContinuationGenerationOptions) {
-    const db = yield* PrismaService;
-
     const conversationId = conversation.id;
     const streamId = createId();
     const unlockId = createId();
@@ -84,8 +87,8 @@ const claimContinuationGeneration = Effect.fn("codingRuntime.claimContinuationGe
     yield* mutex.passLock(unlockId).pipe(Effect.onError(() => mutex.unlock.pipe(Effect.ignore)));
 
     const generationRequestedAt = new Date(yield* Clock.currentTimeMillis);
-    yield* db.memberAgentConversation.update({
-      where: { id: conversationId },
+    yield* updateConversationState({
+      conversationId,
       data: { generationRequestedAt, generationRequestedById: initiatingMemberId },
     });
     yield* schedule("run-generation", {
@@ -134,7 +137,7 @@ export const makeScheduleContinuations = (schedule: BackgroundJobs) =>
         modelId: true,
         reasoningEffort: true,
         deletedAt: true,
-        queuePausedAt: true,
+        ...conversationTurnStateSelect,
       },
     });
 
@@ -146,7 +149,7 @@ export const makeScheduleContinuations = (schedule: BackgroundJobs) =>
       return;
     }
 
-    if (conversation.queuePausedAt !== null) {
+    if (conversationTurnState(conversation).queuePausedAt !== null) {
       yield* Effect.annotateCurrentSpan("chat.continuations_paused", true);
 
       return;

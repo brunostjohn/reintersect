@@ -100,6 +100,7 @@ const setup = Effect.gen(function* () {
       emoji: "🚀",
       slug: "conversion-notice-team",
       orgId: REINTERSECT_ORG_ID,
+      head: { create: { createdAt: new Date() } },
     },
   });
   yield* db.connectChatInstallation.create({

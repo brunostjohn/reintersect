@@ -2,22 +2,24 @@ import { corpusById } from "@reintersect/chat-structuring";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { NO_LOCAL_EDITS } from "./placement";
-import { proactiveRows } from "./proactiveRows";
+import { proactiveRelatedCards, proactiveRows } from "./proactiveRows";
 
 const scriptOf = (id: string) => Option.getOrThrow(corpusById(id));
 
-const rowsAt = (id: string, atMs: number) => {
+const inputAt = (id: string, atMs: number) => {
   const script = scriptOf(id);
 
-  return proactiveRows({
+  return {
     script,
     atMs,
-    at: (ms) => Date.parse(script.startAt) + ms,
+    at: (ms: number) => Date.parse(script.startAt) + ms,
     local: NO_LOCAL_EDITS,
     cards: new Map(),
     filed: [],
-  });
+  };
 };
+
+const rowsAt = (id: string, atMs: number) => proactiveRows(inputAt(id, atMs));
 
 describe("proactiveRows", () => {
   it("speaks only for spoken moments that have happened", () => {
@@ -35,8 +37,10 @@ describe("proactiveRows", () => {
 
   it("keeps a private circle unnamed for same-topic moments in the home circle", () => {
     const [row] = rowsAt("same-topic-two-circles", 200_000);
+    const related = proactiveRelatedCards(inputAt("same-topic-two-circles", 200_000));
+    const relatedPostId = row?.message?.proactive?.relatedPostId;
 
     expect(row?.message?.proactive?.kind).toBe("same_topic");
-    expect(row?.message?.proactive?.relatedConversation?.team).toBeUndefined();
+    expect(related.find(({ id }) => id === relatedPostId)?.team).toBeUndefined();
   });
 });

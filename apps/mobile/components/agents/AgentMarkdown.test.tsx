@@ -27,6 +27,22 @@ jest.mock("@reintersect/ui-react-native", () => {
   };
 });
 jest.mock("marked", () => require("../../node_modules/marked/lib/marked.umd.js"));
+jest.mock("react-native-reanimated", () => {
+  const { View } = require("react-native");
+  const passthrough = (value: unknown) => value;
+  class Keyframe {
+    duration() {
+      return this;
+    }
+  }
+  return {
+    __esModule: true,
+    default: { View },
+    Easing: { cubic: passthrough, out: () => passthrough },
+    Keyframe,
+    useReducedMotion: () => false,
+  };
+});
 jest.mock("react-native-svg", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
   const { Text, View } = require("react-native");
@@ -102,14 +118,17 @@ jest.mock("@reintersect/zero", () => ({
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: mockOpenBrowser }));
 jest.mock("@/components/agents/AgentMessageActions", () => ({
-  copyAgentText: (text: string) => mockCopy(text),
+  copyAgentText: (text: string) => {
+    mockCopy(text);
+    return Promise.resolve(true);
+  },
 }));
-jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
+jest.mock("@/components/native/Icon", () => ({ Icon: () => null, useIconColor: () => "#000000" }));
 jest.mock("@/hooks/useTheme", () => ({
   useResolvedScheme: () => "light",
   useTheme: () => ({ border: "#e4e4e7", mutedForeground: "#71717a" }),
 }));
-jest.mock("@/lib/haptics", () => ({ haptics: { tap: jest.fn() } }));
+jest.mock("@/lib/haptics", () => ({ haptics: { success: jest.fn(), tap: jest.fn() } }));
 jest.mock("@/components/ImageLightbox", () => ({
   useImageLightbox: () => ({ open: mockOpenImage }),
 }));

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { S3Test } from "@reintersect/effect/test";
 import {
   SLACK_EMULATOR_CONNECT_APP,
@@ -154,9 +155,14 @@ describe("Slack messages from the emulator into the host circle", () => {
         expect(uploaded).toMatchObject([
           { bucket: "aphrodite", contentLength: PNG.byteLength, contentType: "image/png" },
         ]);
-        expect(yield* db.team.findUniqueOrThrow({ where: { id: HOST_TEAM_ID } })).toMatchObject({
-          postCount: 1,
-        });
+        expect(
+          teamHead(
+            yield* db.team.findUniqueOrThrow({
+              where: { id: HOST_TEAM_ID },
+              select: teamHeadSelect,
+            }),
+          ).postCount,
+        ).toBe(1);
       }).pipe(Effect.provide(EmulatedConnectLayer)),
     EMULATED_FLOW_TIMEOUT,
   );

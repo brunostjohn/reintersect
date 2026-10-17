@@ -3,8 +3,18 @@ import type { AppStreamEvent } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
+import {
+  appStreamActivity,
+  appStreamActivitySelect,
+  postCounts,
+  postCountsSelect,
+  teamHead,
+  teamHeadSelect,
+  updateTeamHead,
+} from "@reintersect/database/turnState";
 import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
-import { Effect, Layer, Option, TestClock } from "effect";
+import { Duration, Effect, Layer, Option, Schema, TestClock } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer, MockConfigProvider } from "#__test__/index";
 import { AppStreamIngest } from "./ingest";
@@ -43,6 +53,62 @@ const createStream = Effect.gen(function* () {
   });
 });
 
+const VersionRows = Schema.Tuple(Schema.Struct({ version: Schema.String }));
+
+const rowVersion = Effect.fn("test.rowVersion")(function* (
+  table: "Actor" | "TeamMessageBoardPost",
+  id: string,
+) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT xmin::text AS "version" FROM ${Prisma.raw(`"${table}"`)} WHERE "id" = ${id}`,
+  );
+
+  return Schema.decodeUnknownSync(VersionRows)(rows)[0].version;
+});
+
+const streamActivity = Effect.fn("test.streamActivity")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  const stream = yield* db.appStream.findUniqueOrThrow({
+    where: { id },
+    select: appStreamActivitySelect,
+  });
+
+  return appStreamActivity(stream);
+});
+
+const threadCounts = Effect.fn("test.threadCounts")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+    where: { id },
+    select: postCountsSelect,
+  });
+
+  return postCounts(post);
+});
+
+const lastAppEventAt = Effect.fn("test.lastAppEventAt")(function* (postId: string) {
+  const db = yield* PrismaService;
+
+  const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+    where: { id: postId },
+    select: { lastAppEventAt: true },
+  });
+
+  return counts.lastAppEventAt;
+});
+
+const circleHead = Effect.fn("test.circleHead")(function* (teamId: string) {
+  const db = yield* PrismaService;
+
+  const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId }, select: teamHeadSelect });
+
+  return teamHead(team);
+});
+
 const ingestEvent = Effect.fn("test.ingestEvent")(function* (
   stream: { id: string; teamId: string },
   event: AppStreamEvent,
@@ -64,7 +130,7 @@ const promote = Effect.fn("test.promote")(function* (postId: string, teamId: str
   yield* db.teamMessageBoardEvent.create({
     data: { id: feedId, teamId, postId, sortPath: feedId, activitySortPath: feedId },
   });
-  yield* db.team.update({ where: { id: teamId }, data: { latestActivityId: feedId } });
+  yield* updateTeamHead({ teamId, data: { latestActivityId: feedId } });
 
   return feedId;
 });
@@ -86,8 +152,7 @@ describe("AppStreamIngest", () => {
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: result.postId },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: stream.teamId } });
-        const updatedStream = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
+        const team = yield* circleHead(stream.teamId);
 
         expect(result).toMatchObject({ created: true, promoted: false, teamId: stream.teamId });
         expect(Option.isNone(result.commentId)).toBe(true);
@@ -96,15 +161,21 @@ describe("AppStreamIngest", () => {
           appStreamId: stream.id,
           appThreadKey: null,
           authorId: result.actorId,
-          appEventCount: 1,
+        });
+        expect(yield* threadCounts(post.id)).toMatchObject({
           commentCount: 0,
           eventCount: 0,
+          appEventCount: 1,
+          updatedAt: post.createdAt,
         });
+        expect(yield* lastAppEventAt(post.id)).toEqual(post.createdAt);
         expect(post.createdAt.getTime()).toBe(decodeUlidTime(result.eventId));
         expect(post.lastAppActivityAt).toEqual(post.createdAt);
         expect(team).toMatchObject({ postCount: 0, latestActivityId: null });
-        expect(updatedStream.eventCount).toBe(1);
-        expect(updatedStream.lastEventAt).toEqual(post.createdAt);
+        expect(yield* streamActivity(stream.id)).toEqual({
+          eventCount: 1,
+          lastEventAt: post.createdAt,
+        });
         expect(yield* db.teamMessageBoardEvent.count({ where: { postId: post.id } })).toBe(0);
         expect(yield* db.teamMessageBoardActivity.count({ where: { postId: post.id } })).toBe(0);
       }),
@@ -172,7 +243,7 @@ describe("AppStreamIngest", () => {
         const comment = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
           where: { id: commentId },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: stream.teamId } });
+        const team = yield* circleHead(stream.teamId);
 
         expect(second).toMatchObject({
           postId: first.postId,
@@ -180,8 +251,13 @@ describe("AppStreamIngest", () => {
           promoted: false,
           engaged: false,
         });
-        expect(post).toMatchObject({ appEventCount: 2, commentCount: 1, eventCount: 1 });
-        expect(post.lastAppActivityAt).toEqual(comment.createdAt);
+        expect(yield* threadCounts(post.id)).toMatchObject({
+          commentCount: 1,
+          eventCount: 1,
+          appEventCount: 2,
+          updatedAt: comment.createdAt,
+        });
+        expect(post.lastAppActivityAt).toEqual(post.createdAt);
         expect(postEvent).toMatchObject({
           kind: "reply",
           rootPostId: first.postId,
@@ -199,7 +275,7 @@ describe("AppStreamIngest", () => {
         expect(yield* db.conversationCard.count({ where: { id: post.id } })).toBe(0);
         expect(yield* db.teamMessageBoardActivity.count({ where: { postId: post.id } })).toBe(0);
         expect(yield* db.teamMessageBoardEvent.count({ where: { postId: post.id } })).toBe(0);
-        expect(yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } })).toMatchObject({
+        expect(yield* streamActivity(stream.id)).toEqual({
           eventCount: 2,
           lastEventAt: comment.createdAt,
         });
@@ -221,7 +297,7 @@ describe("AppStreamIngest", () => {
           where: { id: second.eventId },
         });
         const feed = yield* db.teamMessageBoardEvent.findUniqueOrThrow({ where: { id: feedId } });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: stream.teamId } });
+        const team = yield* circleHead(stream.teamId);
 
         expect(second.promoted).toBe(true);
         expect(second.eventId > feedId).toBe(true);
@@ -299,6 +375,104 @@ describe("AppStreamIngest", () => {
     ),
   );
 
+  it.effect("writes no persona actor when a repeat event carries the same persona", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const stream = yield* createStream;
+        const persona = {
+          displayName: Option.some("Ship it"),
+          avatarUrl: Option.some("https://example.com/avatar.png"),
+        };
+        const defaultFirst = yield* ingestEvent(stream, markdownEvent());
+        const overrideFirst = yield* ingestEvent(stream, markdownEvent({ persona }));
+        const defaultVersion = yield* rowVersion("Actor", defaultFirst.actorId);
+        const overrideVersion = yield* rowVersion("Actor", overrideFirst.actorId);
+        const defaultAgain = yield* ingestEvent(stream, markdownEvent());
+        const overrideAgain = yield* ingestEvent(stream, markdownEvent({ persona }));
+
+        expect(defaultAgain.actorId).toBe(defaultFirst.actorId);
+        expect(overrideAgain.actorId).toBe(overrideFirst.actorId);
+        expect(yield* rowVersion("Actor", defaultFirst.actorId)).toBe(defaultVersion);
+        expect(yield* rowVersion("Actor", overrideFirst.actorId)).toBe(overrideVersion);
+      }),
+    ),
+  );
+
+  it.effect("restores a persona actor whose display fields drifted", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const persona = {
+          displayName: Option.some("Ship it"),
+          avatarUrl: Option.some("https://example.com/avatar.png"),
+        };
+        const first = yield* ingestEvent(stream, markdownEvent({ persona }));
+
+        yield* db.actor.update({
+          where: { id: first.actorId },
+          data: { displayName: "Renamed by hand", avatarUrl: null },
+        });
+
+        const again = yield* ingestEvent(stream, markdownEvent({ persona }));
+
+        expect(again.actorId).toBe(first.actorId);
+        expect(yield* db.actor.findUniqueOrThrow({ where: { id: first.actorId } })).toMatchObject({
+          displayName: "Ship it",
+          avatarUrl: "https://example.com/avatar.png",
+        });
+      }),
+    ),
+  );
+
+  it.effect("moves a thread's app activity at most once a minute", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(Date.UTC(2026, 8, 24));
+        const stream = yield* createStream;
+        const event = markdownEvent({ threadKey: Option.some("deploy:burst") });
+        const started = yield* ingestEvent(stream, event);
+        const startedVersion = yield* rowVersion("TeamMessageBoardPost", started.postId);
+        const burst = yield* Effect.replicateEffect(ingestEvent(stream, event), 5);
+        const afterBurst = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: started.postId },
+        });
+        const burstVersion = yield* rowVersion("TeamMessageBoardPost", started.postId);
+        const lastInBurst = yield* Option.fromNullable(burst.at(-1));
+
+        expect(burst.every(({ postId, created }) => postId === started.postId && !created)).toBe(
+          true,
+        );
+        expect(decodeUlidTime(lastInBurst.eventId) - decodeUlidTime(started.eventId)).toBeLessThan(
+          Duration.toMillis(Duration.minutes(1)),
+        );
+        expect(burstVersion).toBe(startedVersion);
+        expect(afterBurst.lastAppActivityAt).toEqual(afterBurst.createdAt);
+        expect(yield* lastAppEventAt(started.postId)).toEqual(
+          new Date(decodeUlidTime(lastInBurst.eventId)),
+        );
+        expect(yield* threadCounts(started.postId)).toMatchObject({
+          commentCount: 5,
+          eventCount: 5,
+          appEventCount: 6,
+          updatedAt: new Date(decodeUlidTime(lastInBurst.eventId)),
+        });
+
+        yield* TestClock.adjust(Duration.minutes(1));
+        const later = yield* ingestEvent(stream, event);
+        const afterLater = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: started.postId },
+        });
+
+        expect(yield* rowVersion("TeamMessageBoardPost", started.postId)).not.toBe(burstVersion);
+        expect(afterLater.lastAppActivityAt).toEqual(new Date(decodeUlidTime(later.eventId)));
+      }),
+    ),
+  );
+
   it.effect("keeps one conversation when two events race on a new thread key", () =>
     withTestLayer(
       Effect.gen(function* () {
@@ -315,13 +489,15 @@ describe("AppStreamIngest", () => {
         const posts = yield* db.teamMessageBoardPost.findMany({
           where: { appStreamId: stream.id },
         });
+        const thread = yield* Option.fromNullable(posts[0]);
 
         expect(posts).toHaveLength(1);
-        expect(posts[0]).toMatchObject({ appEventCount: 2, commentCount: 1 });
-        expect(results.map((result) => result.created).sort()).toEqual([false, true]);
-        expect(yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } })).toMatchObject({
-          eventCount: 2,
+        expect(yield* threadCounts(thread.id)).toMatchObject({
+          appEventCount: 2,
+          commentCount: 1,
         });
+        expect(results.map((result) => result.created).sort()).toEqual([false, true]);
+        expect(yield* streamActivity(stream.id)).toMatchObject({ eventCount: 2 });
       }),
     ),
   );
@@ -339,11 +515,10 @@ describe("AppStreamIngest", () => {
           db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: first.postId } }),
           db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: second.postId } }),
         ]);
-        const updatedStream = yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } });
 
         expect(firstPost.createdAt.getTime()).toBe(Date.UTC(2026, 8, 24));
         expect(secondPost.createdAt.getTime()).toBeGreaterThan(firstPost.createdAt.getTime());
-        expect(updatedStream.lastEventAt).toEqual(secondPost.createdAt);
+        expect((yield* streamActivity(stream.id)).lastEventAt).toEqual(secondPost.createdAt);
       }),
     ),
   );
@@ -423,7 +598,7 @@ describe("AppStreamIngest", () => {
           { table: "TeamMessageBoardPost", id: first.postId },
         ];
 
-        expect(queryRaw.mock.calls).toEqual(
+        expect(queryRaw.mock.calls.slice(0, expectedLocks.length)).toEqual(
           expectedLocks.map(({ table, id }) => [
             expect.objectContaining({
               sql: `SELECT "id" FROM "${table}" WHERE "id" = ? FOR UPDATE`,

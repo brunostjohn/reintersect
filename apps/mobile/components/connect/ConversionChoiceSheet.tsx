@@ -11,7 +11,6 @@ import { eq } from "@/lib/effect/client";
 import { ConnectRPCClient } from "@/lib/effect/rpc";
 import { haptics } from "@/lib/haptics";
 import { keepLastWordsTogether } from "@/lib/noOrphan";
-import { showToast } from "@/lib/toast";
 import { keepHyphenatedWords } from "@/lib/wordFit";
 import { ConversionChoiceGlyph } from "./ConversionChoiceGlyph";
 import {
@@ -110,14 +109,8 @@ export const ConversionChoiceSheet = ({
         const client = yield* ConnectRPCClient;
         return yield* client.ChooseConversionPath({ choice, peerId: conversion.peerId });
       }),
-      onSuccess: (_result: unknown, choice: ConnectConversionChoice) => {
-        showToast({
-          kind: "success",
-          title:
-            choice === "reintersect"
-              ? copy.switched({ channel: conversion.channel })
-              : copy.stayed(),
-        });
+      onSuccess: () => {
+        haptics.success();
         onClose();
       },
     }),

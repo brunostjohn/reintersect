@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { AppStreamSettingsRowData } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { appStreamActivityFixture } from "$lib/story/turnStateFixtures";
   import AppStreamDialogsPlayground from "./AppStreamDialogsPlayground.svelte";
   import EditAppStreamDialog from "./EditAppStreamDialog.svelte";
 
@@ -29,8 +30,11 @@
     revokedAt: null,
     lastFailureAt: null,
     lastFailureReason: null,
-    lastEventAt: NOW - 60 * 60 * 1000,
-    eventCount: 312,
+    ...appStreamActivityFixture({
+      id: "stream-github",
+      lastEventAt: NOW - 60 * 60 * 1000,
+      eventCount: 312,
+    }),
     subscriptions: undefined,
   };
 

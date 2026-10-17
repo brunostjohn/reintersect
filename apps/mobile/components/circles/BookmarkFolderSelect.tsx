@@ -11,16 +11,10 @@ import { haptics } from "@/lib/haptics";
 export interface BookmarkFolderSelectProps {
   folders: ReadonlyArray<BookmarkRow>;
   value: string | null;
-  disabled: boolean;
   onChange: (folderId: string | null) => void;
 }
 
-export const BookmarkFolderSelect = ({
-  folders,
-  value,
-  disabled,
-  onChange,
-}: BookmarkFolderSelectProps) => {
+export const BookmarkFolderSelect = ({ folders, value, onChange }: BookmarkFolderSelectProps) => {
   const options = [
     { id: null, label: m.circles_bookmarks_no_folder() },
     ...folders.map((folder) => ({ id: folder.id, label: folder.name })),
@@ -35,13 +29,12 @@ export const BookmarkFolderSelect = ({
 
   return (
     <DropdownMenu.Root {...rootProps}>
-      <DropdownMenu.Trigger disabled={disabled}>
+      <DropdownMenu.Trigger>
         <View
           accessible
           accessibilityRole="button"
           accessibilityLabel={`${m.circles_bookmarks_folder_field_label()}, ${selectedLabel}`}
           className="h-11 flex-row items-center gap-2 rounded-md border border-input px-3"
-          style={{ opacity: disabled ? 0.5 : 1 }}
         >
           <Text className="flex-1 text-[16px] text-foreground" numberOfLines={1}>
             {selectedLabel}

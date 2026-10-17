@@ -16,10 +16,14 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashSet, Option } from "effect";
 import { builder } from "#builder";
-import { withConnectionPeers } from "#helpers/index";
-import { maxActivityId } from "#mutations/activity";
+import { LEGACY_POST_INSERT_DEFAULTS, teamHead, withConnectionPeers } from "#helpers/index";
 import { isChatFlagEnabled, logTombstones } from "#mutations/circleChat/serverHooks";
-import { adjustLockedTeamCounters } from "#mutations/post.utils";
+import {
+  adjustTeamHeadCounters,
+  advanceTeamHead,
+  ensureTeamHead,
+  updateTeamHead,
+} from "#mutations/circleState";
 
 export const conversationTitleDocument = (titleText: string) =>
   titleText === "" ? documentNode([paragraphNode()]) : textDocument(titleText);
@@ -58,10 +62,6 @@ export const insertStreamEntry = Effect.fn("circleChat.insertStreamEntry.client"
 }: InsertStreamEntryOptions) {
   const tx = yield* TransactionService;
 
-  const team = yield* tx
-    .run(builder.team.where("id", "=", teamId).one())
-    .pipe(Effect.map(Option.fromNullable));
-
   yield* tx.mutate.circleStreamEntry.insert({
     id,
     teamId,
@@ -71,16 +71,13 @@ export const insertStreamEntry = Effect.fn("circleChat.insertStreamEntry.client"
     callId: callId ?? null,
     createdAt,
   });
-  yield* Effect.transposeMapOption(team, (row) =>
-    tx.mutate.team.update({
-      id: row.id,
-      latestStreamEntryId: maxActivityId(row.latestStreamEntryId, id),
-    }),
-  );
+  yield* advanceTeamHead({ teamId, streamEntryId: id });
 });
 
 const chatCircle = (teamId: string) =>
-  withConnectionPeers(builder.team.where("id", "=", teamId)).one();
+  withConnectionPeers(builder.team.where("id", "=", teamId))
+    .related("head")
+    .one();
 
 const isChatSurfaceCircle = Effect.fn("circleChat.isChatSurfaceCircle.client")(function* (
   teamId: string,
@@ -114,7 +111,7 @@ export const insertLegacyStreamEntry = Effect.fn("circleChat.insertLegacyStreamE
     yield* insertStreamEntry({
       id: clampSortPath({
         candidate: eventId,
-        lastSortPath: team.latestStreamEntryId ?? null,
+        lastSortPath: teamHead(team).latestStreamEntryId ?? null,
         nowMs: createdAt,
       }),
       teamId,
@@ -243,11 +240,16 @@ export const createChatConversation = Effect.fn("circleChat.createChatConversati
       authorId,
       createdAt,
       updatedAt: createdAt,
+      ...LEGACY_POST_INSERT_DEFAULTS,
+      seeded: false,
+      fromChat: true,
+    });
+    yield* tx.mutate.teamMessageBoardPostCounts.insert({
+      id: postId,
       commentCount: 0,
       eventCount: 0,
       appEventCount: 0,
-      seeded: false,
-      fromChat: true,
+      updatedAt: createdAt,
     });
 
     yield* insertConversationSurface({
@@ -283,7 +285,7 @@ export const promoteLockedChatConversation = Effect.fn(
 
   yield* tx.mutate.teamMessageBoardEvent.insert(rows.feedEvent);
   yield* tx.mutate.teamMessageBoardPost.update({ id: post.id, ...rows.post });
-  yield* adjustLockedTeamCounters({
+  yield* adjustTeamHeadCounters({
     teamId: post.teamId,
     postDelta: 1,
     eventDelta: 1,
@@ -302,22 +304,23 @@ export const removeStreamEntries = Effect.fn("circleChat.removeStreamEntries.cli
 }: RemoveStreamEntriesOptions) {
   const tx = yield* TransactionService;
 
+  if (!Array.isNonEmptyReadonlyArray(entries)) return;
+
+  const head = yield* ensureTeamHead(teamId);
   const removedIds = HashSet.fromIterable(Array.map(entries, ({ id }) => id));
-  const team = yield* tx
-    .run(builder.team.where("id", "=", teamId).one())
-    .pipe(Effect.map(Option.fromNullable));
 
   yield* Effect.forEach(entries, ({ id }) => tx.mutate.circleStreamEntry.delete({ id }), {
     discard: true,
   });
 
-  const headRemoved = Option.exists(team, ({ latestStreamEntryId }) =>
-    Option.exists(Option.fromNullable(latestStreamEntryId), (id) => HashSet.has(removedIds, id)),
+  const headRemoved = Option.exists(
+    Option.flatMapNullable(head, ({ latestStreamEntryId }) => latestStreamEntryId),
+    (id) => HashSet.has(removedIds, id),
   );
 
   if (!headRemoved) return;
 
-  const head = yield* tx.run(
+  const remaining = yield* tx.run(
     builder.circleStreamEntry
       .where("teamId", "=", teamId)
       .where("id", "NOT IN", Array.fromIterable(removedIds))
@@ -325,7 +328,7 @@ export const removeStreamEntries = Effect.fn("circleChat.removeStreamEntries.cli
       .one(),
   );
 
-  yield* tx.mutate.team.update({ id: teamId, latestStreamEntryId: head?.id ?? null });
+  yield* updateTeamHead({ id: teamId, latestStreamEntryId: remaining?.id ?? null });
 });
 
 export const removeConversationAnchors = Effect.fn("circleChat.removeConversationAnchors.client")(

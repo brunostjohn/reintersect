@@ -7,6 +7,7 @@ import type {
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
 import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
@@ -99,6 +100,7 @@ export const seedConnectedCircles = Effect.gen(function* () {
       },
     ],
   });
+  yield* ensureTeamHeadMany([HOST_TEAM_ID, GUEST_TEAM_ID]);
   yield* db.user.create({
     data: {
       id: GUEST_USER_ID,

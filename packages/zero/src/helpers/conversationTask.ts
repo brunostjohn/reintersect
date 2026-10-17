@@ -18,6 +18,4 @@ export const readableConversationTaskById =
       .where("id", "=", taskId)
       .where("conversationId", "=", conversationId)
       .where("kind", "=", kind)
-      .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-        scalar: true,
-      });
+      .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId));

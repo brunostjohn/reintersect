@@ -1,6 +1,7 @@
 import type { ConversationTask, TaskPhase } from "./types";
 import { Text } from "@reintersect/ui-react-native";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 import { formatElapsed } from "./activityRows";
 import { taskElapsedMs } from "./conversationTasks";
 
@@ -12,7 +13,7 @@ interface TaskElapsedProps {
 }
 
 export const TaskElapsed = ({ task, phase }: TaskElapsedProps) => {
-  const [nowMs, setNowMs] = useState(Date.now);
+  const [nowMs, setNowMs] = useRowOwnedState(Date.now());
   const ticking = phase === "running";
   const elapsedMs = taskElapsedMs({ task, phase, nowMs });
 
@@ -25,7 +26,7 @@ export const TaskElapsed = ({ task, phase }: TaskElapsedProps) => {
     );
 
     return () => clearTimeout(timer);
-  }, [ticking, nowMs, task.startedAt]);
+  }, [ticking, nowMs, task.startedAt, setNowMs]);
 
   if (elapsedMs < SECOND_MS) return null;
 

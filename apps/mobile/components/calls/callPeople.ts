@@ -35,6 +35,7 @@ export const toCallPerson = (participant: PersonParticipant): CallPerson => ({
   id: participant.id,
   memberId: participant.memberId,
   name: participantName(participant),
+  user: participant.member?.user,
   kind: participant.kind,
   identity: participant.identity,
 });

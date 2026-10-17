@@ -1,36 +1,35 @@
+import type { JSONContent } from "@tiptap/core";
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
+import type { Post } from "@/components/posts/postContext";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
-import { useZero } from "@reintersect/database/zero/react";
-import { mutators } from "@reintersect/zero";
-import { Stack } from "expo-router";
+import { useQuery, useZero } from "@reintersect/database/zero/react";
+import { mutators, queries } from "@reintersect/zero";
+import { Stack, useRouter } from "expo-router";
 import { useConversationCallItems } from "@/components/calls/useConversationCallItems";
+import { HeaderTitlePill } from "@/components/native/HeaderTitlePill";
+import { usePostMenu } from "@/components/posts/PostBlock";
 import { usePostDecision } from "@/components/posts/PostDecisionProvider";
-import { usePostExecute } from "@/components/posts/PostExecuteSheet";
-import { isInCircle, usePost } from "@/components/posts/postContext";
+import { usePostExecute, usePostExecuteAgentName } from "@/components/posts/PostExecuteSheet";
+import { isInCircle, useOptionalPost } from "@/components/posts/postContext";
+import { postPublicLinkSource } from "@/components/posts/postPublicLinkSource";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { haptics } from "@/lib/haptics";
+import { useMyMemberId } from "@/lib/member";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 import { runMutation } from "@/lib/runMutation";
 
-export interface PostToolbarMenu {
-  edit: readonly NativeDropdownItem[];
-  share: readonly NativeDropdownItem[];
-  state: readonly NativeDropdownItem[];
-  destructive: readonly NativeDropdownItem[];
-}
-
 export interface PostToolbarProps {
-  menu: PostToolbarMenu;
+  postId: string;
 }
 
-const usePostSubscriptionToggle = () => {
+const usePostSubscriptionToggle = (post: Post | undefined) => {
   const z = useZero();
-  const { post } = usePost();
-  const preference = post.subscribers?.notificationPreference;
-  const isSubscribed = preference === "following";
+  const isSubscribed = post?.subscribers?.notificationPreference === "following";
 
   const toggle = () => {
+    if (post === undefined) return;
+
     haptics.select();
     runMutation(
       z.mutate(
@@ -78,21 +77,27 @@ const renderMenuItem = (item: NativeDropdownItem) =>
     </Stack.Toolbar.MenuAction>
   );
 
-const useConversationActionItems = () => {
-  const { post } = usePost();
+interface ConversationActionOptions {
+  readonly post: Post | undefined;
+  readonly postId: string;
+  readonly team: Post["team"];
+}
+
+const useConversationActionItems = ({ post, postId, team }: ConversationActionOptions) => {
   const execute = usePostExecute();
+  const agentName = usePostExecuteAgentName();
   const decisions = usePostDecision();
   const agentNoun = useAgentNoun();
-  const inCircle = isInCircle(post);
+  const inCircle = post !== undefined && isInCircle(post);
   const callItems = useConversationCallItems({
-    postId: post.id,
-    teamId: post.teamId,
+    postId,
+    teamId: post?.teamId ?? team?.id ?? "",
     source: "floating_header",
-    teamSlug: post.team?.slug ?? "",
+    teamSlug: team?.slug ?? "",
   });
 
   const decideItem: NativeDropdownItem = {
-    disabled: decisions.pending || decisions.running,
+    disabled: decisions.running,
     icon: "gavel",
     label: decisions.decided
       ? m.circles_post_actions_update_decision()
@@ -101,8 +106,8 @@ const useConversationActionItems = () => {
   };
   const executeItem: NativeDropdownItem = {
     icon: "bot",
-    label: execute.agentName
-      ? m.circles_execute_with_agent({ agent: execute.agentName })
+    label: agentName
+      ? m.circles_execute_with_agent({ agent: agentName })
       : m.circles_execute_with_noun({ noun: agentNoun.title }),
     onPress: () => execute.open({ source: "dropdown" }),
   };
@@ -118,19 +123,48 @@ const useConversationActionItems = () => {
   return items;
 };
 
-export const PostToolbar = ({ menu }: PostToolbarProps) => {
-  const { post } = usePost();
-  const subscription = usePostSubscriptionToggle();
-  const conversationItems = useConversationActionItems();
+export const PostToolbar = ({ postId }: PostToolbarProps) => {
+  const router = useRouter();
+  const post = useOptionalPost();
+  const [reference] = useQuery(queries.posts.reference({ postId }));
+  const team = post?.team ?? (reference?.id === postId ? reference.team : undefined);
+  const myMemberId = useMyMemberId();
+  const subscription = usePostSubscriptionToggle(post);
+  const conversationItems = useConversationActionItems({ post, postId, team });
+  const menu = usePostMenu({
+    content: post?.content as JSONContent | undefined,
+    currentActivityId: post?.feedEvent?.activitySortPath,
+    isMine: post !== undefined && post.authorId === myMemberId,
+    isSubscribed: subscription.isSubscribed,
+    isUnread: post?.subscribers?.hasUnreadActivity === true,
+    onDeleted: () => router.back(),
+    postId,
+    publicLink:
+      post === undefined ? undefined : { source: postPublicLinkSource(post), entry: "post_menu" },
+    teamSlug: team?.slug,
+    title: post?.title as JSONContent | undefined,
+  });
   const share = asSubmenu({ icon: "share", items: menu.share, label: m.common_actions_share() });
   const groups = [menu.edit, share, conversationItems, menu.state, menu.destructive].filter(
     (group) => group.length > 0,
   );
-  const title = [post.team?.emoji, post.team?.name].filter(Boolean).join(" ");
+  const ready = post !== undefined;
 
   return (
     <>
-      <Stack.Screen options={{ title }} />
+      {team ? (
+        <HeaderTitlePill
+          testID="postCircleTitle"
+          emoji={team.emoji ?? undefined}
+          name={team.name}
+          trailingActions={2}
+          onPress={() =>
+            router.dismissTo({ pathname: "/circle/[slug]", params: { slug: team.slug } })
+          }
+        />
+      ) : (
+        <Stack.Screen options={{ title: "" }} />
+      )}
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           icon={NATIVE_ICONS[subscription.isSubscribed ? "bell" : "bell-off"]}
@@ -140,12 +174,14 @@ export const PostToolbar = ({ menu }: PostToolbarProps) => {
               ? m.mobile_posts_postheader_unsubscribe_from_this_conversation()
               : m.mobile_posts_postheader_subscribe_to_this_conversation()
           }
+          disabled={!ready}
           onPress={subscription.toggle}
         />
         <Stack.Toolbar.Menu
           icon={NATIVE_ICONS.ellipsis}
           iconRenderingMode="template"
           accessibilityLabel={m.common_a11y_more_options()}
+          disabled={!ready || groups.length === 0}
         >
           {groups.map((group) => (
             <Stack.Toolbar.Menu key={group.map((item) => item.label).join("|")} inline>

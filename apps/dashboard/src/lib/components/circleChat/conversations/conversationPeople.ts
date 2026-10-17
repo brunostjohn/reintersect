@@ -1,15 +1,16 @@
+import type { TeamMemberReadStateSource } from "@reintersect/zero/helpers";
 import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
 import type { ConversationsPerson } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
+import { teamMemberReadState } from "@reintersect/zero/helpers";
 import { Array, Option, Order, pipe } from "effect";
 
 export const CONVERSATIONS_PERSON_FILTER_LIMIT = 12;
 
-interface TeamMemberSource {
+interface TeamMemberSource extends TeamMemberReadStateSource {
   readonly memberId: string;
-  readonly chatReadEntryId?: string | null;
   readonly lastVisitedAt?: number | null;
   readonly member?: { readonly user?: ReactionActorUser | null } | null | undefined;
 }
@@ -47,16 +48,19 @@ export const conversationsPeople = ({ members, viewerId }: PeopleOptions) =>
     Array.sort(
       Array.map(
         Array.dedupeWith(members, (a, b) => a.memberId === b.memberId),
-        ({ memberId, member, chatReadEntryId, lastVisitedAt }): RankedPerson => ({
+        (source): RankedPerson => ({
           person: {
-            memberId,
+            memberId: source.memberId,
             name:
-              memberId === viewerId
+              source.memberId === viewerId
                 ? m.common_labels_you()
-                : userDisplayName(member?.user, m.common_labels_member()),
-            user: member?.user ?? null,
+                : userDisplayName(source.member?.user, m.common_labels_member()),
+            user: source.member?.user ?? null,
           },
-          activeAt: Math.max(chatReadAt(chatReadEntryId) ?? 0, lastVisitedAt ?? 0),
+          activeAt: Math.max(
+            chatReadAt(teamMemberReadState(source).chatReadEntryId) ?? 0,
+            source.lastVisitedAt ?? 0,
+          ),
         }),
       ),
       byViewerThenActivityThenName(viewerId),

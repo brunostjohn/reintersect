@@ -10,6 +10,7 @@ import { personMuteRequest, personMuteState } from "@/components/dms/personMute"
 import { favouriteSection, menuSection } from "@/components/home/homeMenuSections";
 import { notificationMuteMenuItem } from "@/components/notifications/notificationMute";
 import { DASHBOARD_URL } from "@/lib/constants";
+import { haptics } from "@/lib/haptics";
 import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
@@ -61,7 +62,7 @@ export const usePersonRowMenu = ({
 
   const copyLink = () =>
     void Clipboard.setStringAsync(getPersonPermalink({ origin: DASHBOARD_URL, personId })).then(
-      () => showToast({ kind: "success", title: m.common_status_link_copied() }),
+      () => haptics.success(),
       () => showToast({ kind: "error", title: m.common_feedback_couldnt_copy_link() }),
     );
 

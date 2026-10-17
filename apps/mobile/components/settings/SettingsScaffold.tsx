@@ -1,14 +1,18 @@
 import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
-import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { ChevronRight, ExternalLink, Lock } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
+import { HeaderEdgeDepth } from "@/components/native/HeaderEdgeDepth";
 import { Icon } from "@/components/native/Icon";
-import { useScrollEdgeTitle } from "@/hooks/useScrollEdgeTitle";
+import { PRESENCE_FAST_MS, presenceFadeIn } from "@/components/native/presenceMotion";
+import { useHeaderEdgeScroll } from "@/components/native/useHeaderEdgeScroll";
+import { useTabBarInset } from "@/components/tabBar/TabBarProvider";
+import { useResetScroll, useSettingsChrome } from "./useSettingsChrome";
 
 export interface SettingsScaffoldProps {
   title: string;
@@ -24,7 +28,7 @@ export interface SettingsScaffoldProps {
 
 const END_REACHED_THRESHOLD = 600;
 
-const SettingsHeading = ({ title }: { title: string }) => (
+export const SettingsHeading = ({ title }: { title: string }) => (
   <Text accessibilityRole="header" className="px-4 pt-6 font-semibold text-2xl tracking-[-0.6px]">
     {title}
   </Text>
@@ -41,48 +45,34 @@ export const SettingsScaffold = ({
   onEndReached,
   children,
 }: SettingsScaffoldProps) => {
-  const headerHeight = useHeaderHeight();
   const scrollRef = useRef<ScrollView>(null);
-  const resetKey = useRef(resetScrollOn);
-  const [headingBottom, setHeadingBottom] = useState(0);
-  const [pastHeading, setPastHeading] = useState(false);
-  const railTitle = useScrollEdgeTitle(title, !index || pastHeading);
+  const edge = useHeaderEdgeScroll(scrollRef);
+  const chrome = useSettingsChrome({ title, index, backDisabled, offset: edge.offset });
+  const tabBarInset = { bottom: useTabBarInset() };
 
-  useEffect(() => {
-    if (resetKey.current === resetScrollOn) return;
-    resetKey.current = resetScrollOn;
-    scrollRef.current?.scrollTo({ animated: false, y: -headerHeight });
-  }, [resetScrollOn, headerHeight]);
+  useResetScroll({
+    resetOn: resetScrollOn,
+    headerHeight: chrome.headerHeight,
+    scrollToTop: (y) => scrollRef.current?.scrollTo({ animated: false, y }),
+  });
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     const nearEnd =
       contentOffset.y + layoutMeasurement.height >= contentSize.height - END_REACHED_THRESHOLD;
     if (nearEnd) onEndReached?.();
-    if (!index) return;
-    const next = headingBottom > 0 && contentOffset.y + headerHeight > headingBottom;
-    if (next !== pastHeading) setPastHeading(next);
-  };
-
-  const onHeadingLayout = (event: LayoutChangeEvent) => {
-    const { y, height } = event.nativeEvent.layout;
-    setHeadingBottom(y + height);
   };
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          gestureEnabled: !backDisabled,
-          headerLargeTitle: false,
-          ...railTitle,
-        }}
-      />
+      <Stack.Screen options={chrome.screenOptions} />
       <ScrollView
-        ref={scrollRef}
+        ref={edge.ref}
         testID={testID}
         className="flex-1 bg-background"
         contentInsetAdjustmentBehavior="automatic"
+        contentInset={tabBarInset}
+        scrollIndicatorInsets={tabBarInset}
         automaticallyAdjustKeyboardInsets
         scrollToOverflowEnabled
         keyboardDismissMode="interactive"
@@ -92,10 +82,13 @@ export const SettingsScaffold = ({
         scrollEventThrottle={16}
       >
         {index ? (
-          <View onLayout={onHeadingLayout}>{heading ?? <SettingsHeading title={title} />}</View>
+          <View onLayout={chrome.onHeadingLayout}>
+            {heading ?? <SettingsHeading title={title} />}
+          </View>
         ) : null}
         {children}
       </ScrollView>
+      <HeaderEdgeDepth top={chrome.headerHeight} depth={edge.depth} />
     </>
   );
 };
@@ -146,6 +139,25 @@ export interface SettingsRowProps {
   external?: boolean;
 }
 
+const SettingsRowDetail = ({ detail }: { detail: string }) => {
+  const reduceMotion = useReducedMotion();
+  const [emptyAtMount] = useState(detail === "");
+
+  return (
+    <View className="min-w-8 items-end">
+      {detail === "" ? null : (
+        <Animated.View
+          entering={emptyAtMount ? presenceFadeIn(reduceMotion, PRESENCE_FAST_MS) : undefined}
+        >
+          <Text className="text-[13px] text-muted-foreground tabular-nums" numberOfLines={1}>
+            {detail}
+          </Text>
+        </Animated.View>
+      )}
+    </View>
+  );
+};
+
 const SettingsRowTrailing = ({ badge, external }: Pick<SettingsRowProps, "badge" | "external">) => {
   if (badge !== undefined) return <SettingsBadge count={badge} />;
   if (external) return <Icon icon={ExternalLink} size={14} tone="tertiary" />;
@@ -189,11 +201,7 @@ export const SettingsRow = ({
       ) : null}
     </View>
     {locked ? <Icon icon={Lock} size={14} tone="secondary" /> : null}
-    {detail === undefined ? null : (
-      <Text className="text-[13px] text-muted-foreground tabular-nums" numberOfLines={1}>
-        {detail}
-      </Text>
-    )}
+    {detail === undefined ? null : <SettingsRowDetail detail={detail} />}
     <SettingsRowTrailing badge={badge} external={external} />
   </Pressable>
 );

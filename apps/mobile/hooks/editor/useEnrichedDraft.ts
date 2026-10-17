@@ -6,6 +6,7 @@ import { AppState } from "react-native";
 
 const DRAFT_WRITE_DEBOUNCE_MS = 400;
 const pendingDrafts = new Map<string, string>();
+const restoreListeners = new Map<string, Set<(html: string) => void>>();
 
 interface FlushDraftOptions {
   draftKey: string | null | undefined;
@@ -34,40 +35,71 @@ const flushDraft = ({ draftKey, timerRef, latestRef }: FlushDraftOptions) => {
   }
 };
 
+export const restoreEnrichedDraft = (draftKey: string, html: string) => {
+  try {
+    const current = pendingDrafts.get(draftKey) ?? Storage.getItemSync(draftKey) ?? "";
+    if (current.trim().length > 0 || html.length === 0) return;
+    Storage.setItemSync(draftKey, html);
+  } catch (error) {
+    Sentry.captureException(error);
+    return;
+  }
+  for (const listener of restoreListeners.get(draftKey) ?? []) listener(html);
+};
+
+const readStoredDraft = (draftKey: string | null | undefined) => {
+  if (!draftKey) return undefined;
+  try {
+    return Storage.getItemSync(draftKey) ?? undefined;
+  } catch (error) {
+    Sentry.captureException(error);
+    return undefined;
+  }
+};
+
+interface StoredDraft {
+  readonly key: string | null | undefined;
+  readonly html: string | undefined;
+}
+
 export interface UseEnrichedDraftOptions {
   readonly draftKey: string | null | undefined;
+  readonly onRestore?: (html: string) => void;
 }
 
 export interface EnrichedDraft {
-  readonly hydrated: boolean;
   readonly restoredHtml: string | undefined;
   readonly reportHtml: (html: string) => void;
   readonly clear: () => void;
   readonly clearIfUnchanged: (expected: string | undefined) => boolean;
 }
 
-export const useEnrichedDraft = ({ draftKey }: UseEnrichedDraftOptions): EnrichedDraft => {
-  const [hydrated, setHydrated] = useState(!draftKey);
-  const [restoredHtml, setRestoredHtml] = useState<string | undefined>(undefined);
+export const useEnrichedDraft = ({
+  draftKey,
+  onRestore,
+}: UseEnrichedDraftOptions): EnrichedDraft => {
+  const [stored, setStored] = useState<StoredDraft>(() => ({
+    key: draftKey,
+    html: readStoredDraft(draftKey),
+  }));
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestRef = useRef<string | null>(null);
+  const restoreRef = useRef(onRestore);
+  restoreRef.current = onRestore;
+
+  if (stored.key !== draftKey) setStored({ key: draftKey, html: readStoredDraft(draftKey) });
 
   useEffect(() => {
     if (!draftKey) return;
 
-    const read = { cancelled: false };
-    Storage.getItem(draftKey)
-      .then((stored) => {
-        if (read.cancelled) return;
-        setRestoredHtml(stored ?? undefined);
-        setHydrated(true);
-      })
-      .catch(() => {
-        if (!read.cancelled) setHydrated(true);
-      });
+    const listener = (html: string) => restoreRef.current?.(html);
+    const listeners = restoreListeners.get(draftKey) ?? new Set();
+    listeners.add(listener);
+    restoreListeners.set(draftKey, listeners);
 
     return () => {
-      read.cancelled = true;
+      listeners.delete(listener);
+      if (listeners.size === 0) restoreListeners.delete(draftKey);
     };
   }, [draftKey]);
 
@@ -122,5 +154,5 @@ export const useEnrichedDraft = ({ draftKey }: UseEnrichedDraftOptions): Enriche
     }
   };
 
-  return { clear, clearIfUnchanged, hydrated, reportHtml, restoredHtml };
+  return { clear, clearIfUnchanged, reportHtml, restoredHtml: stored.html };
 };

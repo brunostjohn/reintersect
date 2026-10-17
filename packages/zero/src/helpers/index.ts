@@ -36,12 +36,30 @@ export {
   readableScopeProfile,
   uniqueMemoryTexts,
 } from "./agentMemory";
-export { mySubscription } from "./appStream";
+export { appActivityAfter, appActivityAt, mySubscription } from "./appStream";
 export {
   CircleSlugSuffixesSchema,
   circleSlugCandidates,
   createCircleSlugSuffixes,
 } from "./circleSlugCandidates";
+export {
+  LEGACY_TEAM_INSERT_DEFAULTS,
+  type MemberPresence,
+  type MemberPresenceRow,
+  type MemberPresenceSource,
+  memberPresence,
+  type TeamHead,
+  type TeamHeadRow,
+  type TeamHeadSource,
+  type TeamMemberReadState,
+  type TeamMemberReadStateRow,
+  type TeamMemberReadStateSource,
+  teamHead,
+  teamMemberReadState,
+  withMemberPresence,
+  withReadState,
+  withTeamHead,
+} from "./circleState";
 export { type CodingCommandTarget, readableCodingCommandById } from "./codingCommand";
 export { type CodingPreviewTarget, readableCodingPreviewById } from "./codingPreview";
 export {
@@ -113,6 +131,7 @@ export {
   hasAccessFull,
   hasAccessToTeam,
   hasActiveTeamMemberBySession,
+  hasNarrowedAccess,
   inMyGeneralCircle,
   isUnconnectedCircle,
   publicWorkspaceCircle,
@@ -127,4 +146,27 @@ export {
   isTeamMemberByTeamId,
   isTeamMemberFull,
 } from "./teamMember";
+export {
+  type AppStreamActivity,
+  type AppStreamActivityRow,
+  type AppStreamActivitySource,
+  appStreamActivity,
+  appStreamsWithEventsSince,
+  type ConversationStateRow,
+  type ConversationTurnState,
+  type ConversationTurnStateSource,
+  conversationTurnState,
+  failedConversations,
+  LEGACY_APP_STREAM_INSERT_DEFAULTS,
+  LEGACY_CONVERSATION_INSERT_DEFAULTS,
+  LEGACY_POST_INSERT_DEFAULTS,
+  type PostCounts,
+  type PostCountsRow,
+  type PostCountsSource,
+  postCounts,
+  runningConversations,
+  withAppStreamActivity,
+  withConversationState,
+  withPostCounts,
+} from "./turnState";
 export { hasName, isUser, matchesPersonSearch } from "./user";

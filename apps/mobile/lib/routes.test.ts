@@ -1,7 +1,18 @@
 /// <reference types="jest" />
 
+import {
+  circleViewPath,
+  getAgentConversationPermalink,
+  getChatMessagePermalink,
+  getDmCallPermalink,
+  getDmCallRecapPermalink,
+  getMessagePermalink,
+  getReplyPermalink,
+} from "@reintersect/effect/schema/permalinkUrls";
 import { DASHBOARD_URL } from "./constants";
 import { redirectUrlToRoute, webHandoffUrl } from "./routes";
+
+const ORIGIN = "https://app.reintersect.com";
 
 describe("web link routing", () => {
   it("preserves agent, reply, and video targets", () => {
@@ -35,8 +46,138 @@ describe("web link routing", () => {
     });
     expect(redirectUrlToRoute("/people/member-1#message-message-1")).toEqual({
       pathname: "/person/[id]",
-      params: { id: "member-1", messageId: "message-1" },
+      params: { id: "member-1", message: "message-1" },
     });
+    expect(
+      redirectUrlToRoute(
+        "/circles/general/conversation/post-1/call/call-1/summary?pane=chat&message=chat-1",
+      ),
+    ).toEqual({
+      pathname: "/call/[callId]/summary",
+      params: { callId: "call-1", message: "chat-1", pane: "chat" },
+    });
+  });
+
+  it("opens chat message anchors and the conversation pane in the circle chat", () => {
+    expect(redirectUrlToRoute("https://app.reintersect.com/circles/frens#chat-message-1")).toEqual({
+      pathname: "/circle/[slug]",
+      params: { slug: "frens", message: "message-1" },
+    });
+    expect(redirectUrlToRoute("/circles/frens?connected=1#chat-message-1")).toEqual({
+      pathname: "/circle/[slug]",
+      params: { slug: "frens", message: "message-1", connected: "1" },
+    });
+    expect(redirectUrlToRoute("/circles/frens?c=post-1")).toEqual({
+      pathname: "/conversation/[id]",
+      params: { id: "post-1" },
+    });
+    expect(redirectUrlToRoute("/circles/frens/board?c=post-2")).toEqual({
+      pathname: "/conversation/[id]",
+      params: { id: "post-2" },
+    });
+  });
+
+  it("lands circle views on their native screens", () => {
+    expect(redirectUrlToRoute("/circles/frens/conversations")).toBe("/circle/frens/conversations");
+    expect(redirectUrlToRoute("/circles/frens/board/")).toBe("/circle/frens/board");
+    expect(redirectUrlToRoute("/circles/frens/table")).toBe("/circle/frens/table");
+    expect(redirectUrlToRoute("/circles/frens/app-streams")).toEqual({
+      pathname: "/circle/[slug]/app-streams",
+      params: { slug: "frens" },
+    });
+    expect(redirectUrlToRoute("/circles/frens/not-a-view")).toBeNull();
+  });
+
+  it("leaves the removed Files route unresolved like the web, and sends Files links to the chat", () => {
+    expect(redirectUrlToRoute("/circles/frens/files")).toBeNull();
+    expect(redirectUrlToRoute("/circles/frens/files?c=post-2")).toBeNull();
+    expect(redirectUrlToRoute(circleViewPath({ teamSlug: "frens", view: "files" }))).toBe(
+      "/circle/frens",
+    );
+  });
+
+  it("routes 1:1 calls and their recaps to the person call screens", () => {
+    expect(redirectUrlToRoute("/people/member-1/call/call-1")).toBe("/person/member-1/call/call-1");
+    expect(
+      redirectUrlToRoute(
+        "/people/member-1/call/call-1/summary?source=activity&pane=chat&message=chat-1&item=item-1",
+      ),
+    ).toBe("/person/member-1/call/call-1/summary?pane=chat&message=chat-1&source=activity");
+    expect(redirectUrlToRoute("/people/member-1/call/call-1/summary")).toBe(
+      "/person/member-1/call/call-1/summary",
+    );
+  });
+
+  it("opens Activity in the inbox tab with its item, subject and tab", () => {
+    expect(redirectUrlToRoute("/activity?item=item-1&tab=worthKnowing")).toEqual({
+      pathname: "/(app)/(tabs)/(inbox)",
+      params: { item: "item-1", tab: "worthKnowing" },
+    });
+    expect(redirectUrlToRoute("/activity?subject=chatMessage:message-1&from=home_brief")).toEqual({
+      pathname: "/(app)/(tabs)/(inbox)",
+      params: { subject: "chatMessage:message-1", from: "home_brief" },
+    });
+    expect(redirectUrlToRoute("/activity")).toEqual({
+      pathname: "/(app)/(tabs)/(inbox)",
+      params: {},
+    });
+  });
+
+  it("keeps the all circles and all people lists apart from circle and person links", () => {
+    expect(redirectUrlToRoute("/circles/all")).toBe("/circles-all");
+    expect(redirectUrlToRoute("/circles/all?external=true")).toEqual({
+      pathname: "/circles-all",
+      params: { external: "true" },
+    });
+    expect(redirectUrlToRoute("/people/all")).toBe("/people-all");
+    expect(redirectUrlToRoute("/people/all/")).toBe("/people-all");
+    expect(redirectUrlToRoute("/drafts")).toBe("/drafts");
+  });
+
+  it("routes the URLs notifications are built with", () => {
+    expect(
+      redirectUrlToRoute(
+        getChatMessagePermalink({ origin: ORIGIN, teamSlug: "frens", messageId: "message-1" }),
+      ),
+    ).toEqual({ pathname: "/circle/[slug]", params: { slug: "frens", message: "message-1" } });
+    expect(
+      redirectUrlToRoute(
+        getReplyPermalink({
+          origin: ORIGIN,
+          teamSlug: "frens",
+          postId: "post-1",
+          replyId: "reply-1",
+        }),
+      ),
+    ).toEqual({ pathname: "/conversation/[id]", params: { id: "post-1", replyId: "reply-1" } });
+    expect(
+      redirectUrlToRoute(
+        getMessagePermalink({ origin: ORIGIN, personId: "member-1", messageId: "message-1" }),
+      ),
+    ).toEqual({ pathname: "/person/[id]", params: { id: "member-1", message: "message-1" } });
+    expect(
+      redirectUrlToRoute(
+        getDmCallPermalink({ origin: ORIGIN, personId: "member-1", callId: "call-1" }),
+      ),
+    ).toBe("/person/member-1/call/call-1");
+    expect(
+      redirectUrlToRoute(
+        getDmCallRecapPermalink({
+          origin: ORIGIN,
+          personId: "member-1",
+          callId: "call-1",
+          message: "chat-1",
+        }),
+      ),
+    ).toBe("/person/member-1/call/call-1/summary?pane=chat&message=chat-1");
+    expect(redirectUrlToRoute(circleViewPath({ teamSlug: "frens", view: "conversations" }))).toBe(
+      "/circle/frens/conversations",
+    );
+    expect(
+      redirectUrlToRoute(
+        getAgentConversationPermalink({ origin: ORIGIN, conversationId: "chat-1" }),
+      ),
+    ).toEqual({ pathname: "/agent/[id]", params: { id: "chat-1" } });
   });
 
   it("lands web destinations on their matching native tabs and settings", () => {
@@ -55,6 +196,25 @@ describe("web link routing", () => {
     expect(redirectUrlToRoute("/onboarding/tools")).toBe("/setup");
     expect(redirectUrlToRoute("/onboarding/join-offer/")).toBe("/domain-join");
     expect(redirectUrlToRoute("/auth/accept-invite?id=invite-1")).toBeNull();
+  });
+
+  it("keeps settings query params and sections", () => {
+    expect(redirectUrlToRoute("/settings/profile#profile-card")).toBe(
+      "/settings/profile?section=profile-card",
+    );
+    expect(redirectUrlToRoute("/settings/workspace/profile")).toBe("/settings/profile");
+    expect(redirectUrlToRoute("/settings/workspace/members?filter=pending")).toBe(
+      "/settings/members?filter=pending",
+    );
+    expect(redirectUrlToRoute("/settings/workspace/members?invite=true")).toBe(
+      "/settings/members?invite=true",
+    );
+    expect(redirectUrlToRoute("/settings/workspace/invites?invite=true")).toBe(
+      "/settings/members?invite=true&filter=pending",
+    );
+    expect(redirectUrlToRoute("/settings/circle/frens/statuses")).toBe(
+      "/circle/frens/settings/statuses",
+    );
   });
 
   it("keeps circle app streams and integration links in their context", () => {

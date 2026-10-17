@@ -12,13 +12,18 @@ const getMeilisearchToken = Effect.gen(function* () {
   return token;
 });
 
-export const useMeilisearchToken = () => {
+interface MeilisearchTokenOptions {
+  readonly enabled?: boolean;
+}
+
+export const useMeilisearchToken = ({ enabled = true }: MeilisearchTokenOptions = {}) => {
   const activeMemberId = useMyMemberId();
 
   const tokenQuery = useQuery(
     eq.queryOptions({
       queryKey: ["meilisearchToken", activeMemberId],
       staleTime: TOKEN_STALE_MS,
+      enabled,
       queryFn: () => getMeilisearchToken,
     }),
   );

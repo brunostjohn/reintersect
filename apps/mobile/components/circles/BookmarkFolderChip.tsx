@@ -3,9 +3,15 @@ import type { BookmarkEditorMode } from "@/components/circles/bookmarkForm";
 import type { BookmarkRow } from "@/components/circles/bookmarkTypes";
 import type { BookmarkActions } from "@/components/circles/useCircleBookmarkActions";
 import { m } from "@reintersect/copy/messages";
+import { useEffect, useId } from "react";
 import * as DropdownMenu from "zeego/dropdown-menu";
 import { BookmarkChipBody } from "@/components/circles/BookmarkChip";
 import { menuIconStyle } from "@/components/menus/menuIconStyle";
+import {
+  markDropdownClosed,
+  markDropdownOpen,
+  whenMenusClose,
+} from "@/components/menus/menuPressGuard";
 import { haptics } from "@/lib/haptics";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 
@@ -23,9 +29,21 @@ export interface BookmarkFolderChipProps {
 
 export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderChipProps) => {
   const children = actions.childrenOf(folder);
+  const owner = useId();
+
+  useEffect(() => () => markDropdownClosed(owner), [owner]);
+
   const rootProps = {
+    onOpenWillChange: (open: boolean) => {
+      if (open) markDropdownOpen(owner);
+    },
     onOpenChange: (open: boolean) => {
-      if (open) haptics.press();
+      if (open) {
+        haptics.press();
+        return;
+      }
+
+      markDropdownClosed(owner);
     },
   } as ComponentProps<typeof DropdownMenu.Root>;
 
@@ -48,7 +66,10 @@ export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderCh
         </DropdownMenu.Label>
         <DropdownMenu.Group>
           {children.map((child) => (
-            <DropdownMenu.Item key={child.id} onSelect={() => actions.openLink(child)}>
+            <DropdownMenu.Item
+              key={child.id}
+              onSelect={whenMenusClose(() => actions.openLink(child))}
+            >
               <DropdownMenu.ItemTitle>{childTitle(child)}</DropdownMenu.ItemTitle>
               <DropdownMenu.ItemImage source={NATIVE_ICONS.link} ios={TEMPLATE_IMAGE} />
             </DropdownMenu.Item>
@@ -59,7 +80,7 @@ export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderCh
             {actions.atLimit ? null : (
               <DropdownMenu.Item
                 key="add"
-                onSelect={() => onEdit({ kind: "addLink", parentId: folder.id })}
+                onSelect={whenMenusClose(() => onEdit({ kind: "addLink", parentId: folder.id }))}
               >
                 <DropdownMenu.ItemTitle>{m.circles_bookmarks_add()}</DropdownMenu.ItemTitle>
                 <DropdownMenu.ItemImage source={NATIVE_ICONS.plus} ios={TEMPLATE_IMAGE} />
@@ -77,7 +98,7 @@ export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderCh
                   {children.map((child) => (
                     <DropdownMenu.Item
                       key={`edit-${child.id}`}
-                      onSelect={() => onEdit({ kind: "edit", row: child })}
+                      onSelect={whenMenusClose(() => onEdit({ kind: "edit", row: child }))}
                     >
                       <DropdownMenu.ItemTitle>{childTitle(child)}</DropdownMenu.ItemTitle>
                     </DropdownMenu.Item>
@@ -99,7 +120,7 @@ export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderCh
                     <DropdownMenu.Item
                       key={`remove-${child.id}`}
                       destructive
-                      onSelect={() => actions.remove(child)}
+                      onSelect={whenMenusClose(() => actions.remove(child))}
                     >
                       <DropdownMenu.ItemTitle>{childTitle(child)}</DropdownMenu.ItemTitle>
                     </DropdownMenu.Item>
@@ -109,7 +130,7 @@ export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderCh
             ) : null}
             <DropdownMenu.Item
               key="edit-folder"
-              onSelect={() => onEdit({ kind: "edit", row: folder })}
+              onSelect={whenMenusClose(() => onEdit({ kind: "edit", row: folder }))}
             >
               <DropdownMenu.ItemTitle>
                 {m.circles_bookmarks_edit_folder_title()}
@@ -119,14 +140,17 @@ export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderCh
             {actions.canMove(folder, "earlier") ? (
               <DropdownMenu.Item
                 key="move-earlier"
-                onSelect={() => actions.move(folder, "earlier")}
+                onSelect={whenMenusClose(() => actions.move(folder, "earlier"))}
               >
                 <DropdownMenu.ItemTitle>{m.agents_panel_move_left()}</DropdownMenu.ItemTitle>
                 <DropdownMenu.ItemImage source={NATIVE_ICONS["arrow-left"]} ios={TEMPLATE_IMAGE} />
               </DropdownMenu.Item>
             ) : null}
             {actions.canMove(folder, "later") ? (
-              <DropdownMenu.Item key="move-later" onSelect={() => actions.move(folder, "later")}>
+              <DropdownMenu.Item
+                key="move-later"
+                onSelect={whenMenusClose(() => actions.move(folder, "later"))}
+              >
                 <DropdownMenu.ItemTitle>{m.agents_panel_move_right()}</DropdownMenu.ItemTitle>
                 <DropdownMenu.ItemImage source={NATIVE_ICONS["arrow-right"]} ios={TEMPLATE_IMAGE} />
               </DropdownMenu.Item>
@@ -134,7 +158,7 @@ export const BookmarkFolderChip = ({ folder, actions, onEdit }: BookmarkFolderCh
             <DropdownMenu.Item
               key="delete-folder"
               destructive
-              onSelect={() => actions.remove(folder)}
+              onSelect={whenMenusClose(() => actions.remove(folder))}
             >
               <DropdownMenu.ItemTitle>{m.circles_bookmarks_delete_folder()}</DropdownMenu.ItemTitle>
               <DropdownMenu.ItemImage source={NATIVE_ICONS["trash-2"]} ios={DESTRUCTIVE_IMAGE} />

@@ -64,6 +64,19 @@ Whenever a scalar claim fails, check first whether an id already in scope can be
 
 Note that a scalar rewrite already contributes its own equality predicate, so an explicit `.where("teamId", "=", teamId)` alongside it is redundant. Deleting one is safe, but assert in a test that rows cannot leak from other parents, because ordering and parent-containment assertions will not catch it.
 
+## A proven scalar still resets everything when its row is edited
+
+zero-cache keeps every honored scalar's subquery alive as a companion pipeline and throws `ResetPipelinesSignal` the moment that pipeline pushes a remove, which re-hydrates every query in the client group ("resetting pipelines: Scalar subquery value changed for <Table>: <id> -> undefined"). Ordinary edits produce that remove. A table source splits an edit into remove plus add whenever any connection on that table carries a split key the edit "changed" (`genPushAndWriteWithSplitEdit` in `zql/src/ivm/memory-source.ts`). Split keys are collected per connection in `zql/src/builder/builder.ts`: the table's own parent fields for its `.related(...)` and `exists(...)` children, plus the child-side partition key when the table is itself the child of a limited relation. The comparison uses SQL-null `valuesEqual` (`zql/src/ivm/data.ts`), so a column that is NULL before and after counts as changed.
+
+One such connection anywhere in the client group is enough to split every edit for all connections on the table, including the companion. For posts that is any `.related("currentDecision")`, `.related("latestDecisionRun")` or `.related("appStream")` on a post row whose column is NULL. For agent conversations it is `exists("parent")` on a root conversation (`parentId` NULL), or a post's `related("memberAgentConversations", ...)`, whose limited child connection on `MemberAgentConversation` is partitioned by `initiatedFromPostId`, NULL on every chat; the post side of that relation correlates on `id`, which is never NULL.
+
+So never hint a destination whose rows are written in normal use, however tight the proof. `MemberAgentConversation` is rewritten several times per agent turn and `TeamMessageBoardPost` on every reply; QA logs showed 28 full resets in twenty minutes from those two alone. Watch `ConversationCard`, `Call`, `TeamMember` and `Member` before adding new ones. Keep the hint on rarely written rows such as `Team` and share grants. Dropping an inner scalar also means dropping every scalar whose callback now contains that plain `EXISTS` (a coding sandbox gate around the conversation gate, a comment gate around `inAccessiblePost`), or the reset only changes its table name. When the dropped gate leaves several flippable joins behind, hint them `{ flip: false }` from the side the query already pinned rather than restoring the scalar: the planner enumerates 2^n plans and skips planning above nine.
+
+Two log signatures identify the class:
+
+- `<id> -> undefined`, repeated with no `undefined -> <id>` between: an edit split into remove plus add. The row still matches when the reset re-resolves it.
+- `undefined -> <id>`: the scalar resolved before a just-created row existed, typically a screen that opens a post or conversation its own optimistic mutation is still writing, and the insert then resets the group. A plain `EXISTS` simply starts matching when the row arrives.
+
 ## Unsafe examples
 
 This can match many rows because `teamId` plus `disabled` is not unique:
@@ -91,20 +104,24 @@ Remove `scalar: true` unless another equality predicate plus the relation correl
 Scalar safety does not propagate inward or outward. Prove each option separately. Nesting works when every level is pinned by a literal id, because the innermost subquery resolves first and its rewrite leaves a plain column filter that keeps the level above it resolvable:
 
 ```ts
-builder.teamMessageBoardPostEvent.whereExists(
-  "rootPost",
-  (post) =>
-    post
-      .where("id", "=", postId)
-      .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-  { scalar: true },
-);
+builder.circleStreamEntry
+  .where("teamId", "=", teamId)
+  .whereExists(
+    "team",
+    (team) =>
+      team
+        .where("id", "=", teamId)
+        .whereExists("teamMembers", isTeamMemberByTeamId(ctx, teamId), { scalar: true }),
+    { scalar: true },
+  );
 ```
 
-- Inner proof: `Team.id` is the primary key and `teamId` is a literal argument, so the subquery resolves to one id and rewrites to `TeamMessageBoardPost.teamId = <id>`.
-- Outer proof: `TeamMessageBoardPost.id` is the primary key and `postId` is a literal argument, so the subquery resolves to one id and rewrites to `TeamMessageBoardPostEvent.rootPostId = <id>`.
+- Inner proof: `TeamMember @@unique([teamId, memberId])` and both columns are literals, so the subquery resolves to one id and rewrites to `Team.id = <teamId>`.
+- Outer proof: `Team.id` is the primary key and `teamId` is a literal argument, so the subquery resolves to one id and rewrites to `CircleStreamEntry.teamId = <id>`.
 
 Authorization survives the rewrite: when the caller is not a member, the inner subquery resolves to no id, so the outer one resolves to nothing and the query returns no rows.
+
+A frequently edited level breaks the chain even when its proof holds (see the reset section above). A pane event's `rootPost` gate stays a plain `whereExists` around a scalar `team` gate: the inner scalar still resolves first, so the post child is a primary-key lookup with a literal `teamId` filter, and post edits only toggle that one join instead of resetting the client group.
 
 The same rules apply to `exists(...)` inside expression builders.
 

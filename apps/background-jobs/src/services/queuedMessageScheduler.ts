@@ -5,6 +5,11 @@ import type {
 } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { AnalyticsProductSchema, CurrentProduct } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services/redis";
@@ -124,12 +129,16 @@ export const QueuedMessageSchedulerLive = Layer.effect(
     ) {
       const db = yield* PrismaService;
 
-      const lifecycle = yield* db.memberAgentConversation.findUnique({
+      const row = yield* db.memberAgentConversation.findUnique({
         where: { id: conversationId },
-        select: { ongoingStreamId: true, generationRequestedAt: true, queuePausedAt: true },
+        select: conversationTurnStateSelect,
       });
 
-      if (lifecycle === null || lifecycle.queuePausedAt !== null) return true;
+      if (row === null) return true;
+
+      const lifecycle = conversationTurnState(row);
+
+      if (lifecycle.queuePausedAt !== null) return true;
 
       if (lifecycle.ongoingStreamId !== null) {
         yield* reapDeadStream({ conversationId, nowMs, streamId: lifecycle.ongoingStreamId });
@@ -247,14 +256,17 @@ export const QueuedMessageSchedulerLive = Layer.effect(
       const assistantMessageId = createId();
       const generationRequestedAt = new Date(now);
 
-      yield* db.memberAgentConversation.update({
-        where: { id: conversationId },
-        data: {
-          generationRequestedAt,
-          generationRequestedById: row.authorId,
-          ...(row.authorId !== conversation.memberId && { hasMultipleParticipants: true }),
-        },
+      yield* updateConversationState({
+        conversationId,
+        data: { generationRequestedAt, generationRequestedById: row.authorId },
       });
+
+      if (row.authorId !== conversation.memberId && !conversation.hasMultipleParticipants) {
+        yield* db.memberAgentConversation.updateMany({
+          where: { id: conversationId, hasMultipleParticipants: false },
+          data: { hasMultipleParticipants: true },
+        });
+      }
 
       yield* db.$transaction(
         insertAssistantPlaceholder({
@@ -301,12 +313,11 @@ export const QueuedMessageSchedulerLive = Layer.effect(
             db.memberAgentConversationAssistantMessage
               .deleteMany({ where: { id: assistantMessageId } })
               .pipe(Effect.ignore),
-            db.memberAgentConversation
-              .updateMany({
-                where: { id: conversationId, ongoingStreamId: null, generationRequestedAt },
-                data: { generationRequestedAt: null, generationRequestedById: null },
-              })
-              .pipe(Effect.ignore),
+            updateConversationState({
+              conversationId,
+              where: { ongoingStreamId: null, generationRequestedAt },
+              data: { generationRequestedAt: null, generationRequestedById: null },
+            }).pipe(Effect.ignore),
             redis.synchronizedMutex(conversationId, { unlockId }).unlock.pipe(Effect.ignore),
           ]),
         ),

@@ -11,6 +11,12 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import {
+  teamHead,
+  teamHeadSelect,
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+} from "@reintersect/database/turnState";
 import { createUlid, ulidJustBefore, withUlidTimestamp } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
@@ -74,7 +80,12 @@ describe("[zero.client] circleChat.send", () => {
         const entry = yield* db.circleStreamEntry.findUniqueOrThrow({
           where: { id: args.eventId },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(message).toMatchObject({
           postId: null,
@@ -112,7 +123,9 @@ describe("[zero.client] circleChat.send", () => {
         const event = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
           where: { replyId: args.id },
         });
-        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+        const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+          where: { id: postId },
+        });
         const card = yield* db.conversationCard.findUniqueOrThrow({ where: { id: postId } });
         const anchor = yield* db.circleStreamEntry.findUniqueOrThrow({ where: { postId } });
         const participant = yield* db.conversationMember.findUniqueOrThrow({
@@ -125,7 +138,7 @@ describe("[zero.client] circleChat.send", () => {
           rootPostId: postId,
           sortPath: args.eventId,
         });
-        expect(post.commentCount).toBe(1);
+        expect(counts.commentCount).toBe(1);
         expect(card.lastMessageAt.getTime()).toBe(args.createdAt);
         expect(anchor.id).toBe(ulidJustBefore(feedEventId));
         expect(participant).toMatchObject({ participant: true, messageCount: 2 });
@@ -202,9 +215,10 @@ describe("[zero.client] circleChat.send", () => {
 
         const teamMember = yield* db.teamMember.findFirstOrThrow({
           where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          select: teamMemberReadStateSelect,
         });
 
-        expect(teamMember.chatReadEntryId).toBe(newer.eventId);
+        expect(teamMemberReadState(teamMember).chatReadEntryId).toBe(newer.eventId);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -223,8 +237,11 @@ describe("[zero.client] circleChat.send", () => {
             ctx: BRUNO_CTX,
           });
         const readEntry = db.teamMember
-          .findFirstOrThrow({ where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID } })
-          .pipe(Effect.map(({ chatReadEntryId }) => chatReadEntryId));
+          .findFirstOrThrow({
+            where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+            select: teamMemberReadStateSelect,
+          })
+          .pipe(Effect.map((row) => teamMemberReadState(row).chatReadEntryId));
 
         yield* runMutator(circleChatClientMutators.send, { args: hands, ctx: BRUNO_CTX });
         yield* runMutator(circleChatClientMutators.send, { args: frens, ctx: BRUNO_CTX });
@@ -267,7 +284,12 @@ describe("[zero.client] circleChat.send behind the circle's latest entry", () =>
         const message = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
           where: { id: behind.id },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(entry.id).toBe(withUlidTimestamp(behind.eventId, now + 60_001));
         expect(entry.id > latest.eventId).toBe(true);
@@ -328,8 +350,11 @@ const markReadTo = (entryId: string) =>
 describe("[zero.client] circleChat.send and the sender's read marker", () => {
   const readEntry = Effect.flatMap(PrismaService, (db) =>
     db.teamMember
-      .findFirstOrThrow({ where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID } })
-      .pipe(Effect.map(({ chatReadEntryId }) => chatReadEntryId)),
+      .findFirstOrThrow({
+        where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+        select: teamMemberReadStateSelect,
+      })
+      .pipe(Effect.map((row) => teamMemberReadState(row).chatReadEntryId)),
   );
 
   it.effect(
@@ -591,10 +616,12 @@ describe("[zero.client] circleChat.markRead conversations", () => {
         const db = yield* PrismaService;
 
         const sent = yield* sendAt(Date.now());
-        const watermark = db.teamMember.findUniqueOrThrow({
-          where: { id: ALL_HANDS_OWNER_TEAM_MEMBER_ID },
-          select: { chatReadEntryId: true },
-        });
+        const watermark = db.teamMember
+          .findUniqueOrThrow({
+            where: { id: ALL_HANDS_OWNER_TEAM_MEMBER_ID },
+            select: teamMemberReadStateSelect,
+          })
+          .pipe(Effect.map(teamMemberReadState));
 
         yield* db.teamMember.update({
           where: { id: ALL_HANDS_OWNER_TEAM_MEMBER_ID },
@@ -632,8 +659,8 @@ describe("[zero.client] circleChat.send in a brand new circle", () => {
         };
         const markerOf = (memberId: string) =>
           db.teamMember
-            .findFirstOrThrow({ where: { teamId, memberId }, select: { chatReadEntryId: true } })
-            .pipe(Effect.map(({ chatReadEntryId }) => chatReadEntryId));
+            .findFirstOrThrow({ where: { teamId, memberId }, select: teamMemberReadStateSelect })
+            .pipe(Effect.map((row) => teamMemberReadState(row).chatReadEntryId));
 
         yield* runMutator(teamClientMutators.create, {
           args: {
@@ -658,8 +685,8 @@ describe("[zero.client] circleChat.send in a brand new circle", () => {
         yield* runMutator(circleChatClientMutators.send, { args: message, ctx: BRUNO_CTX });
 
         const latest = yield* db.team
-          .findUniqueOrThrow({ where: { id: teamId }, select: { latestStreamEntryId: true } })
-          .pipe(Effect.map(({ latestStreamEntryId }) => latestStreamEntryId));
+          .findUniqueOrThrow({ where: { id: teamId }, select: teamHeadSelect })
+          .pipe(Effect.map((row) => teamHead(row).latestStreamEntryId));
         const fabiaMarker = yield* markerOf(FABIA_MEMBER_ID);
 
         expect(latest).toBe(message.eventId);

@@ -222,6 +222,36 @@ describe("applyRosterSnapshot", () => {
       expect((yield* loadPeer(SLACK_PEER_ID)).rosterSyncedAt).toStrictEqual(T1);
     }).pipe(Effect.provide(connectTestLayer)),
   );
+
+  it.effect("restamps the peer only when the count moves or the stamp is an hour old", () =>
+    Effect.gen(function* () {
+      const minutesAfterT0 = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
+
+      yield* seedConnection;
+      yield* snapshot([ADA, GRACE], T0);
+
+      const stamped = yield* loadPeer(SLACK_PEER_ID);
+
+      yield* snapshot([GRACE, ADA], minutesAfterT0(10));
+      yield* snapshot([ADA, GRACE, BOT], minutesAfterT0(20));
+
+      expect(yield* loadPeer(SLACK_PEER_ID)).toStrictEqual(stamped);
+
+      yield* snapshot([ADA, GRACE, LINUS], minutesAfterT0(30));
+
+      expect(yield* loadPeer(SLACK_PEER_ID)).toMatchObject({
+        rosterCount: 3,
+        rosterSyncedAt: minutesAfterT0(30),
+      });
+
+      yield* snapshot([ADA, GRACE, LINUS], minutesAfterT0(90));
+
+      expect(yield* loadPeer(SLACK_PEER_ID)).toMatchObject({
+        rosterCount: 3,
+        rosterSyncedAt: minutesAfterT0(90),
+      });
+    }).pipe(Effect.provide(connectTestLayer)),
+  );
 });
 
 describe("single roster writes", () => {

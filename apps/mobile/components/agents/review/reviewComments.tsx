@@ -10,7 +10,7 @@ import {
   REVIEW_COMMENT_EXCERPT_MAX_LINES,
   REVIEW_COMMENT_LIMIT,
 } from "@reintersect/zero/mutations";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { captureMobileEvent } from "@/lib/analytics";
 import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
@@ -63,9 +63,15 @@ export const ReviewCommentsProvider = ({
   const [rows] = useQuery(queries.reviewComments.forConversation({ conversationId }));
   const [taken, setTaken] = useState(NO_IDS);
   const [revealRequest, setRevealRequest] = useState<ReviewReveal>();
-  const saved: ReadonlyArray<ReviewComment> =
-    rows?.filter((comment) => comment.conversationId === conversationId) ?? NO_COMMENTS;
-  const items = taken.size === 0 ? saved : saved.filter(({ id }) => !taken.has(id));
+  const saved = useMemo(
+    (): ReadonlyArray<ReviewComment> =>
+      rows?.filter((comment) => comment.conversationId === conversationId) ?? NO_COMMENTS,
+    [rows, conversationId],
+  );
+  const items = useMemo(
+    () => (taken.size === 0 ? saved : saved.filter(({ id }) => !taken.has(id))),
+    [saved, taken],
+  );
 
   const removeIds = (ids: ReadonlyArray<string>) =>
     observeMutation(() =>

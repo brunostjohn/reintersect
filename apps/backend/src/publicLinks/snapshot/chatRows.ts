@@ -1,5 +1,6 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { conversationTurnStateSelect } from "@reintersect/database/turnState";
 import { PublicLinkUnavailableError } from "@reintersect/effect/errors";
 import { Array, Effect, Option } from "effect";
 import { VIEW_REACTIONS_ARGS } from "#connect/viewReactions";
@@ -80,9 +81,7 @@ const PUBLIC_EVENT_SELECT = {
     select: {
       id: true,
       title: true,
-      hasError: true,
-      ongoingStreamId: true,
-      generationRequestedAt: true,
+      ...conversationTurnStateSelect,
       member: { select: { actor: { select: ACTOR_IDENTITY_SELECT } } },
     },
   },

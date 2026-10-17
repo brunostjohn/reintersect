@@ -68,7 +68,7 @@ describe("emoji picker rows", () => {
     const rows = createPickerRows(createSearchSections([]), 2);
 
     expect(rows).toStrictEqual([
-      { type: "header", key: "header-search", sectionId: "search", label: "Search Results" },
+      { type: "header", key: "header-search", sectionId: "search", label: "Search results" },
       { type: "empty", key: "empty-search", sectionId: "search", label: "No results" },
     ]);
   });

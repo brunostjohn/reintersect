@@ -99,7 +99,7 @@ const INDEX_OPTIONS: Record<SearchIndexName, IndexOptions> = {
   },
   agentConversations: {
     attributesToSearchOn: ["title", "summary"],
-    attributesToRetrieve: ["id", "title", "summary", "updatedAt"],
+    attributesToRetrieve: ["id", "title", "summary", "updatedAt", "agentKind"],
   },
   calls: {
     attributesToSearchOn: ["text"],

@@ -485,6 +485,7 @@ describe("runCircleAgentTurn early typing", () => {
                   emoji: "💬",
                   orgId: scenario === "wrong-organization" ? SANDBOX_ORG_ID : REINTERSECT_ORG_ID,
                   teamMembers: { create: { memberId: BRUNO_MEMBER_ID, role: "member" } },
+                  head: { create: { createdAt: new Date() } },
                 },
                 select: { id: true },
               }),

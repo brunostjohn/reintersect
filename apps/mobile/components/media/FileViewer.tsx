@@ -10,7 +10,13 @@ import { Stack } from "expo-router";
 import { FileQuestionMark } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { EmptyState } from "@/components/EmptyState";
+import {
+  PRESENCE_SLOW_MS,
+  presenceFadeIn,
+  presenceFadeOut,
+} from "@/components/native/presenceMotion";
 import { APIClient } from "@/lib/effect/api";
 import { ReintersectClientRuntime } from "@/lib/effect/client";
 import { FilePagesViewer } from "./FilePagesViewer";
@@ -23,6 +29,7 @@ import { useFileActions } from "./useFileActions";
 type FileMetadata = QueryResultType<typeof queries.files.byId>;
 
 const PDF_MIME = "application/pdf";
+const FILL = { flex: 1 };
 
 const BACKGROUND: Record<FilePreviewKind, string> = {
   image: "bg-background",
@@ -84,9 +91,12 @@ export const FileViewer = ({ id, requestedPage, requestedSize }: FileViewerProps
     staleTime: 60_000,
   });
   const [metadata] = useZeroQuery(queries.files.byId({ id }));
+  const reduceMotion = useReducedMotion();
   const { data } = file;
+  const [loadedAtOpen] = useState(data !== undefined);
   const fileName = file.data?.fileName ?? metadata?.fileName;
-  const kind = previewFailed ? "other" : filePreviewKind(file.data?.mimeType ?? "");
+  const mimeType = file.data?.mimeType ?? metadata?.mimeType;
+  const kind = previewFailed ? "other" : filePreviewKind(mimeType ?? "");
   const view = kind === "pages" && file.data?.mimeType === PDF_MIME ? "pdf" : kind;
   const immersive = chromeHidden && kind !== "other";
   const actions = useFileActions({ id, url: file.data?.url, fileName });
@@ -98,7 +108,7 @@ export const FileViewer = ({ id, requestedPage, requestedSize }: FileViewerProps
           headerShown: !immersive,
           statusBarAnimation: "fade",
           statusBarHidden: immersive,
-          title: file.data && kind === "other" ? "" : (fileName ?? ""),
+          title: mimeType !== undefined && kind === "other" ? "" : (fileName ?? ""),
         }}
       />
       <FileToolbar
@@ -107,33 +117,41 @@ export const FileViewer = ({ id, requestedPage, requestedSize }: FileViewerProps
         agentConversationId={agentConversationOf(metadata)}
       />
       {data === undefined ? (
-        <FileLoadState failed={file.isError} onRetry={() => void file.refetch()} />
+        <Animated.View key="loading" style={FILL} exiting={presenceFadeOut(reduceMotion)}>
+          <FileLoadState failed={file.isError} onRetry={() => void file.refetch()} />
+        </Animated.View>
       ) : (
-        Match.value(view).pipe(
-          Match.when("pdf", () => (
-            <PdfDocument uri={data.url} onFailed={() => setPreviewFailed(true)} />
-          )),
-          Match.when("other", () => (
-            <FileSummary
-              fileName={data.fileName}
-              mimeType={data.mimeType}
-              size={metadata?.fileSize ?? positiveInteger(requestedSize)}
-              previewFailed={previewFailed}
-              actions={actions}
-            />
-          )),
-          Match.orElse(() => (
-            <FilePagesViewer
-              id={id}
-              paged={view === "pages"}
-              initialPage={positiveInteger(requestedPage) ?? 1}
-              pageCount={metadata?.pageCount ?? undefined}
-              chromeHidden={chromeHidden}
-              onToggleChrome={() => setChromeHidden((hidden) => !hidden)}
-              onPreviewFailed={() => setPreviewFailed(true)}
-            />
-          )),
-        )
+        <Animated.View
+          key="file"
+          style={FILL}
+          entering={loadedAtOpen ? undefined : presenceFadeIn(reduceMotion, PRESENCE_SLOW_MS)}
+        >
+          {Match.value(view).pipe(
+            Match.when("pdf", () => (
+              <PdfDocument uri={data.url} onFailed={() => setPreviewFailed(true)} />
+            )),
+            Match.when("other", () => (
+              <FileSummary
+                fileName={data.fileName}
+                mimeType={data.mimeType}
+                size={metadata?.fileSize ?? positiveInteger(requestedSize)}
+                previewFailed={previewFailed}
+                actions={actions}
+              />
+            )),
+            Match.orElse(() => (
+              <FilePagesViewer
+                id={id}
+                paged={view === "pages"}
+                initialPage={positiveInteger(requestedPage) ?? 1}
+                pageCount={metadata?.pageCount ?? undefined}
+                chromeHidden={chromeHidden}
+                onToggleChrome={() => setChromeHidden((hidden) => !hidden)}
+                onPreviewFailed={() => setPreviewFailed(true)}
+              />
+            )),
+          )}
+        </Animated.View>
       )}
     </View>
   );

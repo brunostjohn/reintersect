@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { ChipLabel } from "./chipLabel";
 import { useChipTrail } from "./chipTrail";
+import { usePressGuard } from "./context";
 
 export const WORD_JOINER = String.fromCharCode(0x20_60);
 
@@ -60,12 +61,13 @@ export const InlineChip = ({
 }: InlineChipProps) => {
   const alignment = useInlineBoxAlignment();
   const trail = useChipTrail();
+  const guard = usePressGuard();
 
   const chip = (
     <Pressable
       accessibilityRole={onPress ? accessibilityRole : "text"}
       accessibilityLabel={accessibilityLabel ?? label}
-      onPress={onPress}
+      onPress={onPress && guard(onPress)}
       disabled={!onPress}
       hitSlop={4}
       className="shrink flex-row items-center gap-1 pr-1.5 pl-0.5 active:opacity-70"

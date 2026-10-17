@@ -67,3 +67,5 @@ export const useSetupChecklist = () => {
       runMutation(zero.mutate(mutators.member.skipSetupItem({ slug }))),
   };
 };
+
+export type SetupChecklist = ReturnType<typeof useSetupChecklist>;

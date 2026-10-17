@@ -1,9 +1,15 @@
-import type { MemberStatusColumns, MemberStatusSource } from "./types";
+import type { MemberPresenceSource } from "@reintersect/zero/helpers";
+import type { MemberStatusSource } from "./types";
+import { memberPresence } from "@reintersect/zero/helpers";
 
-export const memberStatusOf = (member: MemberStatusColumns) =>
-  ({
-    customStatusEmoji: member.customStatusEmoji ?? null,
-    customStatusText: member.customStatusText ?? null,
-    customStatusUntil: member.customStatusUntil ?? null,
-    inCallSince: member.inCallSince ?? null,
-  }) satisfies MemberStatusSource;
+export const memberStatusOf = (member: MemberPresenceSource) => {
+  const { customStatusEmoji, customStatusText, customStatusUntil, inCallSince } =
+    memberPresence(member);
+
+  return {
+    customStatusEmoji,
+    customStatusText,
+    customStatusUntil,
+    inCallSince,
+  } satisfies MemberStatusSource;
+};

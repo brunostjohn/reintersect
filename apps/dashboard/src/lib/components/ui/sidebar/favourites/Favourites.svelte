@@ -6,6 +6,7 @@
   import type { DragState } from "$lib/dnd/dragState";
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
+  import { teamMemberReadState } from "@reintersect/zero/helpers";
   import { attachDraggable, attachDroppable } from "@thisux/sveltednd";
   import { tick } from "svelte";
   import { cubicOut } from "svelte/easing";
@@ -179,8 +180,7 @@
             <TeamsCollapsible
               isOwner={row.team.teamMembers.role === "owner"}
               team={row.team}
-              lastSeenActivityId={row.team.teamMembers.lastSeenActivityId}
-              chatReadEntryId={row.team.teamMembers.chatReadEntryId}
+              {...teamMemberReadState(row.team.teamMembers)}
               notificationMode={row.team.teamMembers.notificationMode}
               notificationsMutedAt={row.team.teamMembers.notificationsMutedAt}
               notificationsMutedUntil={row.team.teamMembers.notificationsMutedUntil}

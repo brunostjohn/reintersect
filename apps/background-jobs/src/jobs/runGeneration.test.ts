@@ -300,8 +300,9 @@ const seedMismatchedConversation = Effect.gen(function* () {
       conversationType: "codex",
       modelProvider: ModelProvider.OpenAICodex,
       modelId: MODEL_ID,
-      generationRequestedAt: new Date(),
-      generationRequestedById: BRUNO_MEMBER_ID,
+      state: {
+        create: { generationRequestedAt: new Date(), generationRequestedById: BRUNO_MEMBER_ID },
+      },
     },
   });
   yield* db.memberAgentConversationUserMessage.create({
@@ -336,8 +337,9 @@ const seedClaimableConversation = Effect.gen(function* () {
       title: "New Chat",
       modelProvider: ModelProvider.OpenAICodex,
       modelId: MODEL_ID,
-      generationRequestedAt: new Date(),
-      generationRequestedById: BRUNO_MEMBER_ID,
+      state: {
+        create: { generationRequestedAt: new Date(), generationRequestedById: BRUNO_MEMBER_ID },
+      },
     },
   });
   yield* db.memberAgentConversationSystemEvent.create({
@@ -483,8 +485,7 @@ const seedContinuationConversation = Effect.fn("runGeneration.test.seedContinuat
       title: "New Chat",
       modelProvider: ModelProvider.OpenAICodex,
       modelId: MODEL_ID,
-      generationRequestedAt,
-      generationRequestedById: BRUNO_MEMBER_ID,
+      state: { create: { generationRequestedAt, generationRequestedById: BRUNO_MEMBER_ID } },
     },
   });
   yield* db.memberAgentConversationAssistantMessage.create({
@@ -701,14 +702,18 @@ describe("RunGeneration", () => {
 
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: CHAT_ID },
+          include: { state: true },
         });
 
-        expect(conversation.ongoingStreamId).toBeNull();
-        expect(conversation.generationRequestedAt).toBeNull();
-        expect(conversation.hasError).toBe(true);
-        expect(conversation.queuePausedAt).not.toBeNull();
+        expect(conversation.state?.ongoingStreamId).toBeNull();
+        expect(conversation.state?.generationRequestedAt).toBeNull();
+        expect(conversation.state?.hasError).toBe(true);
+        expect(conversation.state?.queuePausedAt).not.toBeNull();
         expect(conversation.lastRespondedAt).toBeNull();
         expect(conversation.lastRespondedById).toBeNull();
+        expect(conversation.lastMessageAt.getTime()).toBeGreaterThanOrEqual(
+          conversation.createdAt.getTime(),
+        );
 
         expect(activations).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
@@ -748,14 +753,14 @@ describe("RunGeneration", () => {
         const task = yield* db.memberAgentConversationTask.findUniqueOrThrow({
           where: { id: SETTLED_TASK_ID },
         });
-        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        const state = yield* db.memberAgentConversationState.findUniqueOrThrow({
           where: { id: SETTLED_CHAT_ID },
         });
 
         expect(task.continuationState).toBe("Consumed");
-        expect(conversation.generationRequestedAt).toBeNull();
-        expect(conversation.generationRequestedById).toBeNull();
-        expect(conversation.ongoingStreamId).toBeNull();
+        expect(state.generationRequestedAt).toBeNull();
+        expect(state.generationRequestedById).toBeNull();
+        expect(state.ongoingStreamId).toBeNull();
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
@@ -851,6 +856,10 @@ describe("RunGeneration", () => {
 
         yield* seedWithdrawnConversation;
 
+        const seeded = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: WITHDRAWN_CHAT_ID },
+          select: { updatedAt: true, lastMessageAt: true },
+        });
         const exit = yield* RunGeneration.run(
           {
             memberId: BRUNO_MEMBER_ID,
@@ -870,11 +879,14 @@ describe("RunGeneration", () => {
 
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: WITHDRAWN_CHAT_ID },
+          include: { state: true },
         });
 
-        expect(conversation.ongoingStreamId).toBeNull();
-        expect(conversation.generationRequestedAt).toBeNull();
-        expect(conversation.hasError).toBe(false);
+        expect(conversation.state?.ongoingStreamId ?? null).toBeNull();
+        expect(conversation.state?.generationRequestedAt ?? null).toBeNull();
+        expect(conversation.state?.hasError ?? false).toBe(false);
+        expect(conversation.updatedAt).toStrictEqual(seeded.updatedAt);
+        expect(conversation.lastMessageAt).toStrictEqual(seeded.lastMessageAt);
 
         const assistantMessage = yield* db.memberAgentConversationAssistantMessage.findUnique({
           where: { id: WITHDRAWN_ASSISTANT_MESSAGE_ID },

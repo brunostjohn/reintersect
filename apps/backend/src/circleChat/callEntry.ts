@@ -2,7 +2,7 @@ import type { SessionCtx } from "@reintersect/zero/helpers";
 import { clampSortPath, createUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { builder } from "@reintersect/zero";
-import { isUnconnectedCircle } from "@reintersect/zero/helpers";
+import { isUnconnectedCircle, teamHead } from "@reintersect/zero/helpers";
 import { insertStreamEntry } from "@reintersect/zero/mutations";
 import { Clock, Effect } from "effect";
 import { circleChatEnabled } from "#circleChat/flag";
@@ -27,7 +27,7 @@ export const insertChatCallEntry = Effect.fn("circleChat.insertCallEntry")(funct
   if (!enabled) return;
 
   const [team, card, call, entry] = yield* Effect.all([
-    tx.run(builder.team.where("id", "=", teamId).related("connectPeer").one()),
+    tx.run(builder.team.where("id", "=", teamId).related("connectPeer").related("head").one()),
     tx.run(builder.conversationCard.where("id", "=", postId).where("teamId", "=", teamId).one()),
     tx.run(builder.call.where("id", "=", callId).where("postId", "=", postId).one()),
     tx.run(builder.circleStreamEntry.where("callId", "=", callId).one()),
@@ -42,7 +42,7 @@ export const insertChatCallEntry = Effect.fn("circleChat.insertCallEntry")(funct
   yield* insertStreamEntry({
     id: clampSortPath({
       candidate: createUlid(now),
-      lastSortPath: team.latestStreamEntryId ?? null,
+      lastSortPath: teamHead(team).latestStreamEntryId,
       nowMs: now,
     }),
     teamId,

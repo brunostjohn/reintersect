@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui/utils";
   import { queries } from "@reintersect/zero";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import MemberAvailability from "./MemberAvailability.svelte";
 
@@ -20,6 +21,6 @@
     class={cn("flex flex-col gap-1 text-xs leading-5", className)}
     data-member-card-details={memberId}
   >
-    <MemberAvailability {memberId} status={person} />
+    <MemberAvailability {memberId} status={memberPresence(person)} />
   </div>
 {/if}

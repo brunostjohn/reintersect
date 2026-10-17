@@ -102,6 +102,10 @@
       "types": "./src/locking.ts",
       "default": "./src/locking.ts"
     },
+    "./turnState": {
+      "types": "./src/turnState/index.ts",
+      "default": "./src/turnState/index.ts"
+    },
     "./seedRealistic": {
       "types": "./seed/realistic/index.ts",
       "default": "./seed/realistic/index.ts"
@@ -139,7 +143,6 @@
     "db:connect:dev": "basti connect database-dev",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:backfill:events": "bun scripts/backfill-post-events.ts && bun scripts/backfill-team-feed-events.ts && bun scripts/backfill-conversation-counts.ts",
-    "db:backfill:activity": "bun scripts/backfill-activity-ordering.ts",
     "db:verify:events": "bun scripts/verify-event-backfill.ts",
     "db:format": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma format",
     "db:generate": "rm -rf generatedClient generatedZero generatedDrizzle generatedEffect && DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma generate",

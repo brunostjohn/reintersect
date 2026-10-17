@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { teamMemberReadState } from "@reintersect/database/turnState";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { meilisearchTokenKey, RedisClientService } from "@reintersect/effect/services";
 import {
@@ -40,6 +41,7 @@ const CHUNK_STATEMENTS = [
   "queryRaw",
   "team.count",
   "team.createMany",
+  "teamHead.createMany",
   "teamMember.createMany",
   "executeRaw",
   "executeRaw",
@@ -110,6 +112,10 @@ const recordStatements = (db: PrismaService, log: Ref.Ref<ReadonlyArray<string>>
       ...db.team,
       count: recorded("team.count", db.team.count),
       createMany: recorded("team.createMany", db.team.createMany),
+    },
+    teamHead: {
+      ...db.teamHead,
+      createMany: recorded("teamHead.createMany", db.teamHead.createMany),
     },
     teamMember: {
       ...db.teamMember,
@@ -205,7 +211,14 @@ const loadGroups = Effect.gen(function* () {
   return yield* db.chatImportGroup.findMany({
     where: { importId: IMPORT_ID },
     orderBy: { position: "asc" },
-    include: { team: { include: { teamMembers: { orderBy: { memberId: "asc" } } } } },
+    include: {
+      team: {
+        include: {
+          head: true,
+          teamMembers: { orderBy: { memberId: "asc" }, include: { readState: true } },
+        },
+      },
+    },
   });
 });
 
@@ -340,8 +353,13 @@ describe("runChatImportCreateCircles", () => {
             emoji: "🧭",
             orgId: REINTERSECT_ORG_ID,
             visibility: index % 2 === 0 ? "public" : "private",
+          });
+          expect(team?.head).toMatchObject({
             postCount: 0,
             eventCount: 0,
+            latestActivityId: null,
+            latestStreamEntryId: null,
+            createdAt: team?.createdAt,
           });
           expect(owner).toMatchObject({
             memberId: AUSTIN_MEMBER_ID,
@@ -361,8 +379,10 @@ describe("runChatImportCreateCircles", () => {
           id: `${publicTeam?.id}_${provisioned?.[0]?.memberId}`,
           disabled: false,
           notificationMode: "all",
-          lastSeenActivityId: null,
         });
+        expect(
+          Option.map(Option.fromNullable(provisioned?.[0]), teamMemberReadState),
+        ).toStrictEqual(Option.some({ chatReadEntryId: null, lastSeenActivityId: null }));
         expect(yield* indexedCircleIds).toEqual(
           new Set(Array.filterMap(groups, ({ teamId }) => Option.fromNullable(teamId))),
         );

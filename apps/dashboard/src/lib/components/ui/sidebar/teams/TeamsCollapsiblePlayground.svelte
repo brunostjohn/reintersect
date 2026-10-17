@@ -10,6 +10,7 @@
   import { useSidebarSections } from "$lib/preferences";
   import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
   import { provideCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
+  import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import TeamsEmptyState from "./TeamsEmptyState.svelte";
   import TeamsError from "./TeamsError.svelte";
@@ -94,7 +95,11 @@
       return unseenActivityRows(args?.teamId ?? "team-story");
     }
     if (queryName === "circles.meMember") {
-      return { teamId: args?.teamSlug, lastSeenActivityId: null, role: "member" };
+      return {
+        teamId: args?.teamSlug,
+        ...readStateFixture({ id: `team-member-${args?.teamSlug}` }),
+        role: "member",
+      };
     }
   };
 
@@ -157,12 +162,14 @@
                   visibility: "public",
                   joinPolicy: "open",
                   external: false,
-                  postCount: 1,
-                  eventCount: 1,
                   orgId: SESSION.orgId,
-                  latestActivityId: null,
                   kind: "posts",
-                  latestStreamEntryId: null,
+                  ...teamHeadFixture({
+                    id: circle.slug,
+                    postCount: 1,
+                    eventCount: 1,
+                    createdAt: 1,
+                  }),
                   messageBoardActivity: circle.ambient
                     ? {
                         id: `activity-${circle.slug}`,

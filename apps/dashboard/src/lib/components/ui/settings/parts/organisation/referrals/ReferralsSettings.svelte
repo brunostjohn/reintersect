@@ -1,15 +1,14 @@
 <script lang="ts">
   import type { ReferralCopyTarget } from "./types";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
-  import Copy from "@lucide/svelte/icons/copy";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, copyTextToClipboard, Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
   import { Duration, Effect } from "effect";
-  import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
+  import CopyFeedbackButton from "$lib/components/copyFeedback/CopyFeedbackButton.svelte";
   import SettingsPageShell from "$lib/components/ui/settings/parts/SettingsPageShell.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -19,13 +18,10 @@
   const BOX = "@container overflow-hidden rounded-xl border border-muted-foreground/20";
   const ROW = "flex items-center gap-4 px-4 py-4 sm:px-5";
   const ZERO_SYNC_GRACE = Duration.seconds(3);
-  const COPY_FEEDBACK = {
-    link: { copied: m.common_status_link_copied, failed: m.common_feedback_couldnt_copy_link },
-    code: {
-      copied: m.settings_workspace_referrals_code_copied,
-      failed: m.settings_workspace_referrals_code_copy_failed,
-    },
-  } satisfies Record<ReferralCopyTarget, { copied: () => string; failed: () => string }>;
+  const COPY_FAILED = {
+    link: m.common_feedback_couldnt_copy_link,
+    code: m.settings_workspace_referrals_code_copy_failed,
+  } satisfies Record<ReferralCopyTarget, () => string>;
 
   const referralQuery = useZeroQuery(() => queries.orgs.workspaceReferralCode());
   const ensureReferralCode = createMutation(() =>
@@ -61,28 +57,25 @@
     if (ensureReferralCode.isError) ensureReferralCode.mutate(undefined);
   };
 
-  const copy = (copied: ReferralCopyTarget, text: string) =>
-    void copyTextToClipboard(text).then(
-      () => {
-        toast.success(COPY_FEEDBACK[copied].copied());
-        analytics.capture("referral_link_copied", { copied });
-      },
-      () => toast.error(COPY_FEEDBACK[copied].failed()),
-    );
+  const copy = async (copied: ReferralCopyTarget, text: string) => {
+    await copyTextToClipboard(text);
+    analytics.capture("referral_link_copied", { copied });
+  };
 </script>
 
 {#snippet copyButton(target: ReferralCopyTarget, text: string, label: string)}
-  <Button
+  <CopyFeedbackButton
     variant="outline"
     size="sm"
     class="h-8 shrink-0 gap-1.5 px-2 text-[13px] disabled:opacity-100 @sm:px-2.5"
+    iconClass="size-3.5"
     disabled={!open}
-    aria-label={label}
-    onclick={() => copy(target, text)}
+    {label}
+    errorToast={COPY_FAILED[target]()}
+    copy={() => copy(target, text)}
   >
-    <Copy class="size-3.5" aria-hidden="true" />
     <span class="hidden @sm:inline">{m.common_actions_copy()}</span>
-  </Button>
+  </CopyFeedbackButton>
 {/snippet}
 
 <SettingsPageShell

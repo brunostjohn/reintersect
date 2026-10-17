@@ -84,9 +84,9 @@ const main = async () => {
       content: textDocument(
         "A reply thread stuffed with mentions, images, code blocks, and files for virtual list testing.",
       ),
-      commentCount: REPLY_COUNT,
       createdAt: new Date(base),
       updatedAt: new Date(base),
+      counts: { create: { commentCount: REPLY_COUNT, updatedAt: new Date(base) } },
     },
   });
 

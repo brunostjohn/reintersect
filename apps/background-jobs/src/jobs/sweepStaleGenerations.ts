@@ -1,4 +1,5 @@
 import { PrismaService } from "@reintersect/database";
+import { liveGenerationStateWhere } from "@reintersect/database/turnState";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { reapDeadRun } from "#services/queuedRunReaping";
@@ -15,12 +16,8 @@ export const SweepStaleGenerations = createJob({
     const staleGenerationCutoff = new Date(
       (yield* Clock.currentTimeMillis) - Duration.toMillis(STALE_GENERATION_TIMEOUT),
     );
-    const stale = yield* db.memberAgentConversation.findMany({
-      where: {
-        ongoingStreamId: { not: null },
-        updatedAt: { lt: staleGenerationCutoff },
-        deletedAt: null,
-      },
+    const stale = yield* db.memberAgentConversationState.findMany({
+      where: { ...liveGenerationStateWhere, updatedAt: { lt: staleGenerationCutoff } },
       select: { id: true },
       orderBy: { updatedAt: "asc" },
       take: SWEEP_BATCH_SIZE,

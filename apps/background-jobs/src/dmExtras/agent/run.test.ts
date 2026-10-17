@@ -119,7 +119,12 @@ describe("startDmRun", () => {
 
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: turn.runConversationId },
-          include: { sharedWithMembers: true, sharedWithCircles: true, userMessages: true },
+          include: {
+            sharedWithMembers: true,
+            sharedWithCircles: true,
+            userMessages: true,
+            state: true,
+          },
         });
 
         expect(conversation).toMatchObject({
@@ -130,7 +135,7 @@ describe("startDmRun", () => {
           initiatedFromDirectMessageId: SOURCE_MESSAGE_ID,
           title: "Write up the launch notes.",
           modelId: FIXTURE_MODEL_ID,
-          hasError: false,
+          state: { hasError: false },
         });
         expect(conversation.sharedWithMembers).toMatchObject([
           { memberId: FABIA_MEMBER_ID, permission: "readWrite" },

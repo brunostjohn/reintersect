@@ -8,3 +8,6 @@ export const maxActivityId = (current: string | null | undefined, candidate: str
 
   return current > candidate ? current : candidate;
 };
+
+export const advancesActivity = (current: string | null | undefined, candidate: string) =>
+  maxActivityId(current, candidate) !== current;

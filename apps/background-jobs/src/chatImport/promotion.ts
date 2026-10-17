@@ -20,7 +20,6 @@ import { writeThreadPromotion } from "#chatImport/promotionWrite";
 import { threadIdOf } from "#chatImport/threadId";
 
 export { FILE_SELECT, replyEventIds } from "#chatImport/promotionPlan";
-export { latestId } from "#chatImport/promotionWrite";
 
 export const PERSON_SELECT = {
   id: true,

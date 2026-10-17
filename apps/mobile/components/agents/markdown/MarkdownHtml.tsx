@@ -14,8 +14,12 @@ interface MarkdownHtmlProps {
   renderBlocks: RenderBlocks;
 }
 
+const stripMdxMarkup = (text: string) => text.replace(MDX_TAG_MARKUP, "").trim();
+
+export const isEmptyHtml = (text: string) => stripMdxMarkup(text).length === 0;
+
 export const MarkdownHtml = ({ text, renderBlocks }: MarkdownHtmlProps) => {
-  const stripped = text.replace(MDX_TAG_MARKUP, "").trim();
+  const stripped = stripMdxMarkup(text);
   if (stripped.length === 0) return null;
   if (stripped !== text.trim()) return renderBlocks(lexAgentMarkdown(stripped));
 

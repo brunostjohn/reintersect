@@ -101,13 +101,13 @@ describe("[zero.client] comment.delete", () => {
 
         yield* runMutator(commentClientMutators.delete, mutation);
 
-        const afterFirst = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        const afterFirst = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
           where: { id: testPostId(0) },
         });
         const repeated = yield* runMutator(commentClientMutators.delete, mutation).pipe(
           Effect.exit,
         );
-        const afterRepeated = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        const afterRepeated = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
           where: { id: testPostId(0) },
         });
 

@@ -11,11 +11,17 @@ import { useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { safeAgentLink } from "@/components/agents/AgentLink";
 import { useImageLightbox } from "@/components/ImageLightbox";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
 import { API_URL } from "@/lib/constants";
 import { imageVariantWidth } from "@/lib/imageSizing";
 
 const FALLBACK_DIMENSIONS = { height: MAX_IMAGE_HEIGHT, width: MAX_IMAGE_WIDTH };
+
+interface LoadedImage {
+  readonly key: string;
+  readonly dimensions: ImageDimensions;
+}
 
 export interface MarkdownImageProps {
   src: string;
@@ -43,9 +49,11 @@ export const useAgentImageSource = (
 export const MarkdownImage = (props: MarkdownImageProps) => {
   const lightbox = useImageLightbox();
   const { width } = useWindowDimensions();
-  const [loaded, setLoaded] = useState<ImageDimensions>();
+  const imageKey = props.assetId ?? props.src;
+  const [loaded, setLoaded] = useState<LoadedImage>();
+  const loadedDimensions = loaded?.key === imageKey ? loaded.dimensions : undefined;
   const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
-    props.dimensions ?? loaded ?? FALLBACK_DIMENSIONS,
+    props.dimensions ?? loadedDimensions ?? FALLBACK_DIMENSIONS,
   );
   const source = useAgentImageSource(
     props,
@@ -63,7 +71,7 @@ export const MarkdownImage = (props: MarkdownImageProps) => {
       <Pressable
         accessibilityRole="imagebutton"
         accessibilityLabel={props.alt}
-        onPress={() => lightbox.open({ ...viewerSource, alt: props.alt })}
+        onPress={guardMenuPress(() => lightbox.open({ ...viewerSource, alt: props.alt }))}
         className="overflow-hidden rounded-xl bg-muted active:opacity-80"
         style={{ aspectRatio, width: "100%" }}
       >
@@ -72,12 +80,12 @@ export const MarkdownImage = (props: MarkdownImageProps) => {
           alt={props.alt}
           contentFit="cover"
           transition={150}
-          recyclingKey={source.uri}
+          recyclingKey={imageKey}
           style={{ flex: 1 }}
           onLoad={({ source: image }) =>
             setLoaded(
               image.width > 0 && image.height > 0
-                ? { width: image.width, height: image.height }
+                ? { key: imageKey, dimensions: { width: image.width, height: image.height } }
                 : undefined,
             )
           }

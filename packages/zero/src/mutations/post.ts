@@ -15,6 +15,7 @@ import {
   isActiveTeamMemberBySession,
   isAdminOrOwner,
   isTeamAdminOrOwner,
+  LEGACY_POST_INSERT_DEFAULTS,
   type SessionCtx,
 } from "#helpers/index";
 import { promoteLockedAppConversation } from "#mutations/appConversation";
@@ -26,6 +27,7 @@ import {
   surfaceTitle,
 } from "#mutations/circleChat/surface";
 import { joinCircle } from "#mutations/circleMembership";
+import { adjustTeamHeadCounters } from "#mutations/circleState";
 import { ensurePostFollow } from "#mutations/comment.utils";
 import { deletePollRecords, syncDocumentPolls } from "#mutations/documentPolls";
 import {
@@ -38,10 +40,11 @@ import {
 import { lockPostRow } from "#mutations/locking";
 import { validateMemberDocument } from "#mutations/memberDocument";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
-import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
+import { assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
 import { markPostSubscriberRead } from "#mutations/postSubscriberRead";
 import { remapReactionAnchors } from "#mutations/reactionAnchors";
+import { ensurePostCounts } from "#mutations/turnState";
 import {
   type PostNotificationPreferenceAction,
   PostNotificationPreferenceActionSchema,
@@ -329,11 +332,16 @@ export const postClientMutators = {
         authorId: ctx.memberId,
         createdAt,
         updatedAt: createdAt,
+        ...LEGACY_POST_INSERT_DEFAULTS,
+        seeded: false,
+        fromChat: false,
+      });
+      yield* tx.mutate.teamMessageBoardPostCounts.insert({
+        id,
         commentCount: 0,
         eventCount: 0,
         appEventCount: 0,
-        seeded: false,
-        fromChat: false,
+        updatedAt: createdAt,
       });
 
       const publishedContent = yield* syncDocumentPolls({
@@ -360,7 +368,7 @@ export const postClientMutators = {
         actorId: ctx.memberId,
       });
 
-      yield* adjustLockedTeamCounters({
+      yield* adjustTeamHeadCounters({
         teamId: team.id,
         postDelta: 1,
         eventDelta: 1,
@@ -399,6 +407,7 @@ export const postClientMutators = {
         (post.appStreamId === null && !post.fromChat) || post.promotedAt !== null;
 
       yield* unfileBeforeConversationDelete({ postId, teamId: team.id, actorId: ctx.memberId });
+      yield* ensurePostCounts(postId);
       yield* removeConversationSurface(postId);
 
       const feedEventMaybe = yield* tx
@@ -421,7 +430,7 @@ export const postClientMutators = {
         () => !post.fromChat,
       );
 
-      yield* adjustLockedTeamCounters({
+      yield* adjustTeamHeadCounters({
         teamId: team.id,
         postDelta: countedInTeam ? -1 : 0,
         eventDelta: Option.isSome(feedEventMaybe) ? -1 : 0,

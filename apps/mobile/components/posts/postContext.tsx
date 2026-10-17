@@ -98,6 +98,10 @@ export const usePost = (): PostContextValue => {
 
 export const useOptionalPost = () => useContext(PostContext)?.post;
 
+export const useOptionalPostContext = () => useContext(PostContext);
+
+export const useOptionalThreadBlocks = () => useContext(PostContext)?.threadBlocks;
+
 const ReplyContext = createContext<Reply | null>(null);
 
 export interface ReplyProviderProps {

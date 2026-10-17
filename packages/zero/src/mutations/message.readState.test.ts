@@ -9,7 +9,8 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
-import { Duration, Effect, Equal, Exit } from "effect";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { Duration, Effect, Equal, Exit, Schema } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
@@ -30,6 +31,18 @@ const fabiaCtx = {
 const inboundFromFabia = {
   fromMemberId_toMemberId: { fromMemberId: FABIA_MEMBER_ID, toMemberId: BRUNO_MEMBER_ID },
 };
+
+const CtidRowsSchema = Schema.Tuple(Schema.Struct({ ctid: Schema.String }));
+
+const conversationCtid = Effect.fn("test.conversationCtid")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT ctid::text AS "ctid" FROM "MemberChatConversation" WHERE "id" = ${id}`,
+  );
+
+  return Schema.decodeUnknownSync(CtidRowsSchema)(rows)[0].ctid;
+});
 
 const sendMessage = (ctx: typeof brunoCtx, toMemberId: string) => {
   const id = createId();
@@ -415,6 +428,36 @@ describe("[zero.client] message.mute with a duration", () => {
 
         expect(conversation.notificationsMutedAt).not.toBeNull();
         expect(conversation.notificationsMutedUntil).toEqual(new Date(typed));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] message.readMessages", () => {
+  it.effect(
+    "writes nothing when the conversation is already read",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const messageId = yield* sendMessage(fabiaCtx, BRUNO_MEMBER_ID);
+        const read = { args: { fromMemberId: FABIA_MEMBER_ID }, ctx: brunoCtx };
+
+        yield* runMutator(messageClientMutators.readMessages, read);
+
+        const conversation = yield* db.memberChatConversation.findUniqueOrThrow({
+          where: inboundFromFabia,
+        });
+        const before = yield* conversationCtid(conversation.id);
+
+        yield* runMutator(messageClientMutators.readMessages, read);
+
+        expect(conversation).toMatchObject({
+          unreadCount: 0,
+          markedUnreadAt: null,
+          lastReadMessageId: messageId,
+        });
+        expect(yield* conversationCtid(conversation.id)).toBe(before);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

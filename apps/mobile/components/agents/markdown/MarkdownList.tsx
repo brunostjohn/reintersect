@@ -5,6 +5,7 @@ import { Text } from "@reintersect/ui-react-native";
 import { Check } from "lucide-react-native";
 import { View } from "react-native";
 import { Icon } from "@/components/native/Icon";
+import { listItemGroup } from "./blockPath";
 
 const TaskBox = ({ checked }: { checked: boolean }) => (
   <View
@@ -58,7 +59,9 @@ export const MarkdownList = ({ token, renderBlocks }: MarkdownListProps) => {
           accessibilityState={item.task ? { checked: item.checked === true } : undefined}
         >
           <ListMarker item={item} ordered={token.ordered} number={start + index} />
-          <View className="min-w-0 flex-1">{renderBlocks(item.tokens, "gap-1.5")}</View>
+          <View className="min-w-0 flex-1">
+            {renderBlocks(item.tokens, "gap-1.5", listItemGroup(index))}
+          </View>
         </View>
       ))}
     </View>

@@ -51,9 +51,9 @@ const seedChat = Effect.fn("test.seedChat")(function* ({ purpose, deletedAt }: S
       title: "Billing migration rollout",
       initiatedFromPostId: ALL_HANDS_DISCUSSION_POST_ID,
       initiatedFromReplyId: threadRoot.id,
-      messageCount: 14,
       lastMessageAt: at(9),
       deletedAt,
+      state: { create: { messageCount: 14 } },
       sharedWithCircles: { create: { teamId: ALL_HANDS_TEAM_ID, permission: "readWrite" } },
       participants: {
         create: [
@@ -88,11 +88,13 @@ describe("ai.chatCard", () => {
         expect(card).toMatchObject({
           id,
           title: "Billing migration rollout",
-          messageCount: 14,
           lastMessageAt: at(9).getTime(),
+          initiatedFromReplyId: threadRootId,
+        });
+        expect(card?.state).toMatchObject({
+          messageCount: 14,
           ongoingStreamId: null,
           generationRequestedAt: null,
-          initiatedFromReplyId: threadRootId,
         });
         expect(card?.member?.id).toBe(BRUNO_MEMBER_ID);
         expect(card?.member?.user?.id).toBeDefined();

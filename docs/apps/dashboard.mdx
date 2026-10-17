@@ -248,6 +248,12 @@ Vite scanner's failure on `PreviewRender.svelte`. The Partytown Vite middleware 
 Storybook because it intercepts optimized dependency requests containing `partytown`.
 These overrides do not change the dashboard Vite configuration.
 
+Stories and tests build the side-table relations from `$lib/story/turnStateFixtures`:
+`turnStateFixture` (a conversation's `state`), `postCountsFixture` (a post's `counts` beside the
+legacy counters), `appStreamActivityFixture`, `teamHeadFixture`, `readStateFixture` and
+`presenceFixture`, plus `LEGACY_IDLE_TURN` for the legacy turn columns. A fixture that leaves a
+relation out falls back to the legacy columns in the resolvers, which hides a missing `.related`.
+
 The preview also supplies a client-side SPA form adapter because Storybook's default
 `$app/forms` mock does not invoke submission callbacks. Server form actions are unsupported in
 this adapter. A Storybook auth client delegates requests to each fixture's fetch mock; auth
@@ -1195,12 +1201,17 @@ App conversations live in `src/lib/components/teams/apps/`; the backend model is
   `excludedStreamIds`. `AppConversationPreview`
   and the conversation page's `AppConversationNotice` carry the Discuss button, which runs
   `post.promote`. Replying from the conversation page promotes through `comment.create`.
-- **Unseen counts.** `unseen.ts` compares each conversation's `lastAppActivityAt` with the
-  subscription's `lastSeenAt`, or with the later of the stream's and the circle membership's
-  `createdAt` when there is no watermark, and ignores unsubscribed and revoked streams. It feeds
-  `queries.appStreams.unseenConversations` (100 rows) with the lowest watermark.
-  `useAppStreamVisit` runs `appStream.markSeen` for the selected stream, or every stream with
-  unseen rows, once the list has loaded rows. Each chip keeps the count it showed on arrival until
+- **Unseen counts.** A conversation is unseen when its newest app event is later than the
+  subscription's `lastSeenAt`, or than the later of the stream's and the circle membership's
+  `createdAt` when there is no watermark; unsubscribed and revoked streams are ignored. The newest
+  app event is `appActivityAt(row)`: the counts row's `lastAppEventAt`, which only app events stamp
+  and which never moves back, or the post's `lastAppActivityAt` when there is no counts row or the
+  column is null. A person's reply or a mention doesn't count. `unseen.ts` builds each stream's
+  watermark and feeds `queries.appStreams.unseenConversations` (100 rows, filtered with
+  `appActivityAfter`) the lowest one. `lastAppActivityAt` is only the list's sort key and can trail
+  the newest event by up to a minute, so nothing compares it. `useAppStreamVisit` runs
+  `appStream.markSeen` for the selected stream, or every stream with unseen rows, once the list has
+  loaded rows, with `throughActivityAt` set to the latest `appActivityAt` among the loaded rows. Each chip keeps the count it showed on arrival until
   that stream is selected.
 - **Webhooks settings.** `/settings/circle/[slug]/webhooks` renders `CircleSettingsApps`, titled
   "Webhooks", with create, edit, regenerate URL, revoke, and send-test dialogs from

@@ -1,7 +1,9 @@
 import type { ConversationType } from "@reintersect/database/browser";
+import type { ConversationTurnStateSource } from "@reintersect/zero/helpers";
 import type { ToolApprovalRowState } from "$lib/components/agents/approvals/types";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
-export interface ConversationFixture {
+export interface ConversationFixtureOptions {
   id: string;
   title: string | null;
   toolApprovals: ReadonlyArray<ToolApprovalRowState>;
@@ -16,6 +18,18 @@ export interface ConversationFixture {
   systemEvents?: { kind: string } | null;
   archivedAt?: number | null;
 }
+
+export type ConversationFixture = Omit<ConversationFixtureOptions, "ongoingStreamId" | "hasError"> &
+  ConversationTurnStateSource;
+
+export const conversationFixture = ({
+  ongoingStreamId = null,
+  hasError = false,
+  ...fixture
+}: ConversationFixtureOptions): ConversationFixture => ({
+  ...fixture,
+  ...turnStateFixture({ id: fixture.id, ongoingStreamId, hasError }),
+});
 
 export const conversationsQuery = $state<{
   current: ConversationFixture[];
@@ -50,13 +64,14 @@ export const favouritesState = $state<{
 });
 
 export const makeConversations = (count: number): ConversationFixture[] =>
-  Array.from({ length: count }, (_, index) => ({
-    id: `conversation-${index}`,
-    title: `Conversation ${index}`,
-    memberId: "member-me",
-    ongoingStreamId: null,
-    toolApprovals: [],
-  }));
+  Array.from({ length: count }, (_, index) =>
+    conversationFixture({
+      id: `conversation-${index}`,
+      title: `Conversation ${index}`,
+      memberId: "member-me",
+      toolApprovals: [],
+    }),
+  );
 
 export const resetConversationsQuery = (overrides: Partial<typeof conversationsQuery> = {}) => {
   conversationsQuery.current = overrides.current ?? [];

@@ -18,10 +18,11 @@
 
   interface Props {
     status: ActionFeedbackStatus;
+    tone?: "status" | "inherit";
     class?: string;
   }
 
-  const { status, class: className }: Props = $props();
+  const { status, tone = "status", class: className }: Props = $props();
 
   const announcement = $derived.by(() => {
     if (status === "completed") return m.common_status_copied();
@@ -38,8 +39,8 @@
   class={cn(
     "h-4 w-4 transition-colors",
     status === "running" && "animate-spin",
-    status === "completed" && "text-green-600 dark:text-green-400",
-    status === "failed" && "text-destructive",
+    tone === "status" && status === "completed" && "text-green-600 dark:text-green-400",
+    tone === "status" && status === "failed" && "text-destructive",
     className,
   )}
 />

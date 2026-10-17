@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ReactNode } from "react";
 import type { HostedBlock, HostedMirror } from "@/components/blocks/host/types";
+import MaskedView from "@react-native-masked-view/masked-view";
 import { m } from "@reintersect/copy/messages";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
 import {
@@ -8,22 +9,24 @@ import {
   TiptapContentProvider,
   useTiptapContentOptions,
 } from "@reintersect/tiptap/react-native";
-import { Text } from "@reintersect/ui-react-native";
+import { cn, Text } from "@reintersect/ui-react-native";
 import { Option, Schema } from "effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gavel } from "lucide-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { renderIntegrationBlockPreview } from "@/components/blocks/host/IntegrationBlockView";
 import { BlockRow } from "@/components/blocks/host/rowHost";
 import { Icon } from "@/components/native/Icon";
-import { useContextMenuLifted } from "@/components/native/NativeContextMenu";
+import { MACHINE_TITLE_TONE } from "@/components/posts/conversationText";
 import { Timestamp } from "@/components/Timestamp";
-import { useTheme } from "@/hooks/useTheme";
-import { hslWithAlpha } from "@/lib/theme";
 
 const PREVIEW_MAX_HEIGHT = 150;
 const PREVIEW_FADE_HEIGHT = 100;
+const FADE_LOCATIONS = [0, 1 - PREVIEW_FADE_HEIGHT / PREVIEW_MAX_HEIGHT, 1] as const;
+const CLAMP_STYLE = { maxHeight: PREVIEW_MAX_HEIGHT, overflow: "hidden" } as const;
+const OPAQUE = "#000";
+const CLEAR = "transparent";
 const PREVIEW_BODY_INSET_PX = 32;
 
 export interface FeedRowHeaderProps {
@@ -67,9 +70,10 @@ export const FeedRowHeader = ({
 export interface FeedRowTitleProps {
   title: string;
   unread?: boolean;
+  byMachine?: boolean;
 }
 
-export const FeedRowTitle = ({ title, unread = false }: FeedRowTitleProps) =>
+export const FeedRowTitle = ({ title, unread = false, byMachine = false }: FeedRowTitleProps) =>
   title === "" ? null : (
     <View className="mt-2.5">
       {unread ? (
@@ -78,7 +82,10 @@ export const FeedRowTitle = ({ title, unread = false }: FeedRowTitleProps) =>
           className="absolute top-[10px] -left-3 size-2 rounded-full bg-brand-500"
         />
       ) : null}
-      <Text className="font-semibold text-xl tracking-tight" numberOfLines={2}>
+      <Text
+        className={cn("font-semibold text-xl tracking-tight", byMachine && MACHINE_TITLE_TONE)}
+        numberOfLines={2}
+      >
         {title}
       </Text>
     </View>
@@ -150,45 +157,37 @@ export interface ClampedContentProps {
 }
 
 export const ClampedContent = ({ id, content, decision, blocks, mirrors }: ClampedContentProps) => {
-  const theme = useTheme();
-  const fadeSurface = useContextMenuLifted() ? theme.elevated : theme.background;
   const [measured, setMeasured] = useState<{ id: string; overflows: boolean } | null>(null);
   const overflows = measured?.id === id && measured.overflows;
 
   if (!(content || decision)) return null;
 
   return (
-    <View
-      pointerEvents="none"
-      className="mt-1"
-      style={{ maxHeight: PREVIEW_MAX_HEIGHT, overflow: "hidden" }}
-    >
-      <View
-        onLayout={({ nativeEvent }) => {
-          const next = nativeEvent.layout.height > PREVIEW_MAX_HEIGHT;
-          if (measured?.id !== id || measured.overflows !== next)
-            setMeasured({ id, overflows: next });
-        }}
+    <View pointerEvents="none" className="mt-1">
+      <MaskedView
+        style={CLAMP_STYLE}
+        maskElement={
+          <LinearGradient
+            colors={[OPAQUE, OPAQUE, overflows ? CLEAR : OPAQUE]}
+            locations={FADE_LOCATIONS}
+            style={StyleSheet.absoluteFill}
+          />
+        }
       >
-        {decision ? (
-          <DecisionPreview decision={decision} />
-        ) : (
-          <PreviewContent content={content} blocks={blocks} mirrors={mirrors} />
-        )}
-      </View>
-      {overflows ? (
-        <LinearGradient
-          colors={[hslWithAlpha(fadeSurface, 0), hslWithAlpha(fadeSurface, 1)]}
-          style={{
-            bottom: 0,
-            height: PREVIEW_FADE_HEIGHT,
-            left: 0,
-            position: "absolute",
-            right: 0,
+        <View
+          onLayout={({ nativeEvent }) => {
+            const next = nativeEvent.layout.height > PREVIEW_MAX_HEIGHT;
+            if (measured?.id !== id || measured.overflows !== next)
+              setMeasured({ id, overflows: next });
           }}
-          pointerEvents="none"
-        />
-      ) : null}
+        >
+          {decision ? (
+            <DecisionPreview decision={decision} />
+          ) : (
+            <PreviewContent content={content} blocks={blocks} mirrors={mirrors} />
+          )}
+        </View>
+      </MaskedView>
     </View>
   );
 };

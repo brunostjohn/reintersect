@@ -1,9 +1,25 @@
 import type { LucideIcon } from "lucide-react-native";
-import { cn } from "@reintersect/ui-react-native";
+import type { PressableProps } from "react-native";
 import { BRAND, BRAND_DARK } from "@reintersect/ui-react-native/theme";
 import { ArrowUp } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
+import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
+import Animated, {
+  Easing,
+  interpolateColor,
+  ReduceMotion,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import {
+  PRESENCE_FAST_MS,
+  presenceFadeIn,
+  presenceFadeOut,
+} from "@/components/native/presenceMotion";
 import { useResolvedScheme, useTheme } from "@/hooks/useTheme";
 import { loadOptionalModule } from "@/lib/optionalNativeModule";
 
@@ -17,11 +33,20 @@ const LiquidGlassView =
       })
     : null;
 
+const TintedGlassView = LiquidGlassView ? Animated.createAnimatedComponent(LiquidGlassView) : null;
+
 export const SEND_BUTTON_SIZE = 32;
+
+const READY_TRANSITION = {
+  duration: 180,
+  easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+  reduceMotion: ReduceMotion.Never,
+} as const;
 
 const styles = StyleSheet.create({
   control: { height: SEND_BUTTON_SIZE, width: SEND_BUTTON_SIZE },
-  shape: { borderRadius: SEND_BUTTON_SIZE / 2, overflow: "hidden" },
+  glass: { borderRadius: SEND_BUTTON_SIZE / 2 },
+  fallback: { borderRadius: SEND_BUTTON_SIZE / 2, overflow: "hidden" },
 });
 
 export interface SendButtonProps {
@@ -33,6 +58,8 @@ export interface SendButtonProps {
   readonly iconSize?: number;
   readonly filledIcon?: boolean;
   readonly busy?: boolean;
+  readonly accessibilityActions?: PressableProps["accessibilityActions"];
+  readonly onAccessibilityAction?: PressableProps["onAccessibilityAction"];
 }
 
 export const SendButton = ({
@@ -44,52 +71,86 @@ export const SendButton = ({
   iconSize = 18,
   filledIcon = false,
   busy = false,
+  accessibilityActions,
+  onAccessibilityAction,
 }: SendButtonProps) => {
   const theme = useTheme();
+  const reduceMotion = useReducedMotion();
+  const glyphKey = `${Glyph.displayName}:${iconSize}:${filledIcon}`;
+  const [mountedGlyphKey] = useState(glyphKey);
+  const [glyphChanged, setGlyphChanged] = useState(false);
   const scheme = useResolvedScheme();
   const { colorScheme } = useColorScheme();
   const brand = scheme === "dark" ? BRAND_DARK : BRAND;
-  const glyphColor = disabled ? theme.tertiary : "#FFFFFF";
+  const ready = useSharedValue(disabled ? 0 : 1);
+  const readyStyle = useAnimatedStyle(() => ({ opacity: ready.get() }));
+  const idleStyle = useAnimatedStyle(() => ({ opacity: 1 - ready.get() }));
+  const tintProps = useAnimatedProps(() => ({
+    tintColor: interpolateColor(ready.get(), [0, 1], [`${brand}00`, brand]),
+  }));
 
-  const control = (
+  if (!glyphChanged && glyphKey !== mountedGlyphKey) setGlyphChanged(true);
+
+  useEffect(() => {
+    ready.set(withTiming(disabled ? 0 : 1, READY_TRANSITION));
+  }, [disabled, ready]);
+
+  const glyph = (color: string) => (
+    <Animated.View
+      key={glyphKey}
+      className="absolute inset-0 items-center justify-center"
+      entering={glyphChanged ? presenceFadeIn(reduceMotion, PRESENCE_FAST_MS) : undefined}
+      exiting={presenceFadeOut(reduceMotion)}
+    >
+      <Glyph size={iconSize} color={color} strokeWidth={2.25} fill={filledIcon ? color : "none"} />
+    </Animated.View>
+  );
+
+  const control = (className: string) => (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ busy, disabled }}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       disabled={disabled}
       hitSlop={6}
       onPress={onPress}
-      className="items-center justify-center active:opacity-70"
+      className={className}
       style={styles.control}
     >
-      <Glyph
-        size={iconSize}
-        color={glyphColor}
-        strokeWidth={2.25}
-        fill={filledIcon ? glyphColor : "none"}
-      />
+      <Animated.View className="absolute inset-0" style={idleStyle}>
+        {glyph(theme.tertiary)}
+      </Animated.View>
+      <Animated.View className="absolute inset-0" style={readyStyle}>
+        {glyph("#FFFFFF")}
+      </Animated.View>
     </Pressable>
   );
 
-  if (LiquidGlassView) {
+  if (TintedGlassView) {
     return (
-      <LiquidGlassView
-        key={disabled ? "idle" : "ready"}
-        style={styles.shape}
+      <TintedGlassView
+        animatedProps={tintProps}
+        style={styles.glass}
         glassEffectStyle="regular"
         colorScheme={colorScheme ?? "auto"}
-        tintColor={disabled ? undefined : brand}
-        isInteractive={!disabled}
+        isInteractive
+        pointerEvents={disabled ? "none" : "auto"}
       >
-        {control}
-      </LiquidGlassView>
+        {control("items-center justify-center")}
+      </TintedGlassView>
     );
   }
 
   return (
-    <View className={cn(disabled ? "bg-muted" : "bg-brand-600")} style={styles.shape}>
-      {control}
+    <View className="bg-muted" style={styles.fallback}>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: brand }, readyStyle]}
+      />
+      {control("items-center justify-center active:opacity-70")}
     </View>
   );
 };

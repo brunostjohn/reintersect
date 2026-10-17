@@ -147,16 +147,18 @@ export const paginate = <TTable extends string, Q extends OrderableQuery<TTable>
   return limited as Q;
 };
 
+export const PAGINATE_OPTIONAL_DEFAULT_LIMIT = 100;
+
 export const paginateOptional = <TTable extends string, Q extends OrderableQuery<TTable>>(
   query: Q,
   args: PaginateOptionalOptions,
 ): Q => {
-  const { limit, dir, start, orderBy = "createdAt" } = args;
-
-  if (!(limit && dir)) {
-    return query.orderBy(orderBy, "desc") as Q;
-  }
-
+  const {
+    limit = PAGINATE_OPTIONAL_DEFAULT_LIMIT,
+    dir = "backward",
+    start,
+    orderBy = "createdAt",
+  } = args;
   const order = dir === "forward" ? "asc" : "desc";
   const limited = query.orderBy(orderBy, order).limit(limit);
 

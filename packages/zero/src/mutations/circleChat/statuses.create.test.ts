@@ -186,7 +186,13 @@ describe("[zero.client] circleChat.createStatus", () => {
         const db = yield* PrismaService;
 
         const elsewhere = yield* db.team.create({
-          data: { name: "Elsewhere", slug: "elsewhere", emoji: "🛰️", orgId: REINTERSECT_ORG_ID },
+          data: {
+            name: "Elsewhere",
+            slug: "elsewhere",
+            emoji: "🛰️",
+            orgId: REINTERSECT_ORG_ID,
+            head: { create: { createdAt: new Date() } },
+          },
         });
 
         const outsider = yield* createStatus({

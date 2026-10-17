@@ -1,16 +1,18 @@
 import type { AgentPendingClientPart } from "@/components/agents/AgentClientToolCard";
 import type { AgentComposerPrefill } from "@/components/agents/AgentConversationFooter";
+import type { ResumeTarget } from "@/components/agents/streamReconnect";
 import type { AgentTurnContext } from "@/components/agents/types";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
 import { Text } from "@reintersect/ui-react-native";
-import { queries } from "@reintersect/zero";
-import { isGenerationActive } from "@reintersect/zero/mutations";
+import { getAgentConversationOpenQueries } from "@reintersect/zero";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { captureException } from "@sentry/react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, View } from "react-native";
+import { useActivityItemChrome, useAgentChatOpened } from "@/components/activity";
 import { AgentConversationFooter } from "@/components/agents/AgentConversationFooter";
 import { AgentConversationRecovery } from "@/components/agents/AgentConversationRecovery";
 import { AgentConversationToolbar } from "@/components/agents/AgentConversationToolbar";
@@ -25,7 +27,10 @@ import { AgentMarkdownSendContext } from "@/components/agents/markdown/sendConte
 import { AgentConversationPanel } from "@/components/agents/panel/AgentConversationPanel";
 import { useConversationPanel } from "@/components/agents/panel/useConversationPanel";
 import { AgentReviewScope } from "@/components/agents/review/AgentReviewScope";
+import { resumeQuery, resumeTargetOf } from "@/components/agents/streamReconnect";
+import { useAgentStreamReconnect } from "@/components/agents/useAgentStreamReconnect";
 import { useAgentTranscriptWindow } from "@/components/agents/useAgentTranscriptWindow";
+import { ReadyVeil } from "@/components/native/ReadyVeil";
 import { useAgentAdvancedActions } from "@/hooks/agents/useAgentAdvancedActions";
 import { useAgentClientTools } from "@/hooks/agents/useAgentClientTools";
 import { useAgentConversationAccess } from "@/hooks/agents/useAgentConversationAccess";
@@ -34,12 +39,15 @@ import { useAgentModelProviderGate } from "@/hooks/agents/useAgentModelProviderG
 import { useAgentStream } from "@/hooks/agents/useAgentStream";
 import { useAgentTranscriptState } from "@/hooks/agents/useAgentTranscriptState";
 import { useAgentTurnRewrite } from "@/hooks/agents/useAgentTurnRewrite";
+import { useGenerationActive } from "@/hooks/agents/useGenerationActive";
 import { useInScreenKeyboard } from "@/hooks/agents/useInScreenKeyboard";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useMe } from "@/hooks/useMe";
 import { useModalKeyboardOffset } from "@/hooks/useModalKeyboardOffset";
 import { AgentSessionContext } from "@/lib/agents/agentSessionReset";
 import { useAgentModels } from "@/lib/agents/model";
+import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
+import { agentSeeds } from "@/lib/routeSeeds";
 import { showToast } from "@/lib/toast";
 
 export default function AgentConversation() {
@@ -80,9 +88,13 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
   const { keyboardShown, keyboardVerticalOffset, measureOffset, rootRef } =
     useModalKeyboardOffset();
   const inScreenKeyboard = useInScreenKeyboard();
-  const [conversation, conversationDetails] = useQuery(
-    conversationId ? queries.ai.conversation({ id: conversationId }) : undefined,
-  );
+  const openQueries = conversationId
+    ? getAgentConversationOpenQueries({ conversationId })
+    : undefined;
+  const [conversation, conversationDetails] = useQuery(openQueries?.conversation);
+  const seed = conversation === undefined ? agentSeeds.get(conversationId) : undefined;
+  const arrived = conversation !== undefined;
+  const turnState = conversation && conversationTurnState(conversation);
   const { shareKind, isOwner, canWrite, runStartedByMe } = useAgentConversationAccess({
     conversationId,
     conversation,
@@ -91,20 +103,20 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
   });
   const transcriptWindow = useAgentTranscriptWindow({ conversationId, messageId });
   const { eventsDetails } = transcriptWindow;
-  const [queuedMessages, queueDetails] = useQuery(
-    conversationId ? queries.ai.queuedMessages({ conversationId }) : undefined,
-  );
+  const [queuedMessages, queueDetails] = useQuery(openQueries?.queuedMessages);
   const models = useAgentModels();
   const providerGate = useAgentModelProviderGate(
     conversation?.modelProvider,
     conversation?.conversationType,
   );
+  const resumeTarget = useRef<ResumeTarget | undefined>(undefined);
   const chat = useAgentStream(conversationId, {
     modelId: conversation?.modelId ?? undefined,
     modelProvider: conversation?.modelProvider ?? undefined,
     reasoningEffort: conversation?.reasoningEffort ?? undefined,
+    resumeQuery: () => resumeQuery(resumeTarget.current),
   });
-  const streamId = conversation?.ongoingStreamId;
+  const streamId = turnState?.ongoingStreamId;
   const streaming = chat.status === "streaming" || chat.status === "submitted";
   const {
     chronologicalEvents,
@@ -121,12 +133,22 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
     liveMessages: chat.messages,
     anchorsFor: chat.anchorsFor,
   });
+
+  useLayoutEffect(() => {
+    resumeTarget.current = resumeTargetOf(chronologicalEvents);
+  }, [chronologicalEvents]);
+
+  useEffect(() => {
+    if (arrived) agentSeeds.forget(conversationId);
+  }, [arrived, conversationId]);
+
   const reactionsEnabled = shareKind !== undefined;
-  const isGenerating =
-    streaming || (conversation ? isGenerationActive(conversation, Date.now()) : false);
+  const activityChrome = useActivityItemChrome();
+  const generationActive = useGenerationActive(turnState);
+  const isGenerating = streaming || generationActive;
   const panel = useConversationPanel({
     conversationId,
-    conversationType: conversation?.conversationType,
+    conversationType: conversation?.conversationType ?? seed?.conversationType,
     canWrite,
     turnLive: isGenerating,
   });
@@ -152,9 +174,17 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
     models: models.data,
   });
 
-  useEffect(() => {
-    if (streamId) void chat.resumeStream().catch(captureException);
-  }, [streamId, chat.resumeStream]);
+  const reconnect = useAgentStreamReconnect({
+    streamId,
+    status: chat.status,
+    suspended: stopping,
+    attach: () => {
+      chat.clearError();
+      return chat.resumeStream();
+    },
+  });
+
+  useAgentChatOpened(conversationId);
 
   const respondClientTool = useAgentClientTools({
     conversationId,
@@ -193,34 +223,58 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
 
   const title = (
     <AgentHeaderTitle
-      conversationId={conversation?.id}
-      title={conversation?.title ?? noun.title}
+      key="title"
+      conversationId={conversationId || undefined}
+      title={(conversation === undefined ? seed?.title : conversation.title) ?? noun.title}
       generating={isGenerating}
-      trailingActions={panel.enabled ? 2 : 1}
+      trailingActions={(panel.enabled ? 2 : 1) + activityChrome.toolbarItems.length}
+      activity={activityChrome.entry}
     />
   );
   const blocking =
     (conversationDetails?.type === "error" && !conversation) ||
     (eventsDetails?.type === "error" && chronologicalEvents.length === 0);
   const loading = !(blocking || conversation) && conversationDetails?.type !== "complete";
+  const pendingToolbar = (
+    <Stack.Toolbar placement="right">
+      {activityChrome.toolbarItems}
+      {panel.enabled ? (
+        <Stack.Toolbar.Button
+          icon={NATIVE_ICONS["panel-right"]}
+          iconRenderingMode="template"
+          accessibilityLabel={m.agents_panel_toggle()}
+          disabled
+        />
+      ) : null}
+      <Stack.Toolbar.Menu
+        icon={NATIVE_ICONS.ellipsis}
+        iconRenderingMode="template"
+        accessibilityLabel={m.common_a11y_conversation_actions()}
+        disabled
+      />
+    </Stack.Toolbar>
+  );
 
   if (blocking || loading)
     return (
       <>
         {title}
+        {pendingToolbar}
         <AgentConversationRecovery
           message={conversation ? m.agents_messages_load_failed() : m.agents_native_load_failed()}
           onRetry={onRetry}
           blocking={blocking}
           loading={loading}
         />
+        <ReadyVeil key="veil" ready={!loading} />
       </>
     );
 
-  if (!conversation)
+  if (!(conversation && turnState))
     return (
       <>
         {title}
+        {pendingToolbar}
         <View className="flex-1 items-center justify-center gap-2 bg-background px-8">
           <Text className="font-semibold text-title3">
             {m.agents_conversation_not_found_title()}
@@ -229,6 +283,7 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
             {m.agents_conversation_not_found_body()}
           </Text>
         </View>
+        <ReadyVeil key="veil" ready />
       </>
     );
 
@@ -253,7 +308,7 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
       }),
   };
   const transcriptLoading =
-    eventsDetails?.type === "unknown" && empty && conversation.messageCount > 0;
+    eventsDetails?.type === "unknown" && empty && turnState.messageCount > 0;
   const turn: AgentTurnContext = {
     conversationId,
     conversationType: conversation.conversationType,
@@ -280,120 +335,125 @@ const AgentConversationBody = ({ onRetry }: { onRetry: () => void }) => {
   };
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1 bg-background"
-      enabled={inScreenKeyboard}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={keyboardVerticalOffset}
-    >
+    <>
       {title}
-      <AgentConversationToolbar
-        conversation={conversation}
-        isOwner={isOwner}
-        canRename={!isGenerating}
-        canCompact={
-          AGENT_CAPABILITIES[conversation.conversationType].compact &&
-          canWrite &&
-          providerGate.ready &&
-          chronologicalEvents.length > 0 &&
-          !!conversation.modelId
-        }
-        onShare={() => setShareOpen(true)}
-        onOpenPanel={panel.enabled ? () => panel.setOpen(true) : undefined}
-        onCompact={compact}
-        onDeleted={exit}
-      />
-      <View ref={rootRef} onLayout={measureOffset} className="flex-1">
-        <AgentReviewScope panel={panel}>
-          <AgentConversationPanel panel={panel} title={conversation.title ?? noun.title}>
-            <AgentMarkdownSendContext.Provider value={markdownSend}>
-              <AgentSessionContext.Provider value={conversationId}>
-                <AgentTranscript
-                  events={chronologicalEvents}
-                  turn={turn}
-                  window={transcriptWindow}
-                  onRetry={onRetry}
-                  transcriptError={
-                    conversationDetails?.type === "error" || eventsDetails?.type === "error"
-                  }
-                  messageId={messageId}
-                  liveMessages={chat.messages}
-                  streamId={streamId}
-                  bottomInset={footerHeight}
-                  loading={transcriptLoading}
-                  failedNotice={
-                    !transcriptLoading &&
-                    conversation.hasError &&
-                    !isGenerating &&
-                    !lastTurn?.failed ? (
-                      <AgentFailedReply
-                        lastEvent={chronologicalEvents.at(-1)}
-                        turn={turn}
-                        onReload={onRetry}
-                      />
-                    ) : undefined
-                  }
-                  emptyState={
-                    empty && canWrite && conversation.messageCount === 0 ? (
-                      <AgentStarters
-                        startersHidden={!providerGate.ready}
-                        onPick={(text) =>
-                          setPrefill((current) => ({ text, revision: current.revision + 1 }))
-                        }
-                      />
-                    ) : undefined
-                  }
-                />
-              </AgentSessionContext.Provider>
-            </AgentMarkdownSendContext.Provider>
-          </AgentConversationPanel>
-          <AgentFloatingFooter
-            keyboardShown={keyboardShown && inScreenKeyboard}
-            onHeight={setFooterHeight}
-          >
-            <AgentConversationFooter
-              conversation={conversation}
-              conversationId={conversationId}
-              queuedMessages={queuedMessages}
-              models={models}
-              myUserId={me?.userId}
-              canWrite={canWrite}
-              shared={!isOwner}
-              providerReady={providerGate.ready}
-              providerBlock={providerGate.blockedBy}
-              staleProviders={providerGate.staleProviders}
-              isGenerating={isGenerating}
-              stopping={stopping}
-              streamId={streamId}
-              prefill={prefill}
-              clientTool={clientTool}
-              onClientTool={respondClientTool}
-              onSend={sendMessage}
-              onSteer={steerMessage}
-              onStop={
-                streamId && canWrite && runStartedByMe
-                  ? () => void stopGeneration().catch(captureException)
-                  : undefined
-              }
-              queueError={queueDetails?.type === "error"}
-              streamFailed={!!chat.error}
-              turnFailed={retryPending && !regenerating}
-              onRetryQueue={onRetry}
-              onReconnect={() => void chat.resumeStream().catch(reportStreamFailure)}
-              onRetryTurn={() => void retry().catch(reportStreamFailure)}
-            />
-          </AgentFloatingFooter>
-        </AgentReviewScope>
-      </View>
-      <AgentShareSheet
-        conversationId={conversationId}
-        conversation={conversation}
-        myMemberId={me?.id}
-        canEdit={isOwner}
-        visible={shareOpen}
-        onClose={() => setShareOpen(false)}
-        onLeft={exit}
-      />
-    </KeyboardAvoidingView>
+      <KeyboardAvoidingView
+        className="flex-1 bg-background"
+        enabled={inScreenKeyboard}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={keyboardVerticalOffset}
+      >
+        <AgentConversationToolbar
+          conversation={conversation}
+          isOwner={isOwner}
+          canRename={!isGenerating}
+          canCompact={
+            AGENT_CAPABILITIES[conversation.conversationType].compact &&
+            canWrite &&
+            providerGate.ready &&
+            chronologicalEvents.length > 0 &&
+            !!conversation.modelId
+          }
+          activity={activityChrome}
+          onShare={() => setShareOpen(true)}
+          onOpenPanel={panel.enabled ? () => panel.setOpen(true) : undefined}
+          onCompact={compact}
+          onDeleted={exit}
+        />
+        <View ref={rootRef} onLayout={measureOffset} className="flex-1">
+          <AgentReviewScope panel={panel}>
+            <AgentConversationPanel panel={panel} title={conversation.title ?? noun.title}>
+              <AgentMarkdownSendContext.Provider value={markdownSend}>
+                <AgentSessionContext.Provider value={conversationId}>
+                  <AgentTranscript
+                    events={chronologicalEvents}
+                    turn={turn}
+                    window={transcriptWindow}
+                    onRetry={onRetry}
+                    transcriptError={
+                      conversationDetails?.type === "error" || eventsDetails?.type === "error"
+                    }
+                    messageId={messageId}
+                    liveMessages={chat.messages}
+                    streamId={streamId}
+                    bottomInset={footerHeight}
+                    loading={transcriptLoading}
+                    failedNotice={
+                      !transcriptLoading &&
+                      turnState.hasError &&
+                      !isGenerating &&
+                      !lastTurn?.failed ? (
+                        <AgentFailedReply
+                          lastEvent={chronologicalEvents.at(-1)}
+                          turn={turn}
+                          onReload={onRetry}
+                        />
+                      ) : undefined
+                    }
+                    emptyState={
+                      empty && canWrite && turnState.messageCount === 0 ? (
+                        <AgentStarters
+                          startersHidden={!providerGate.displayReady}
+                          onPick={(text) =>
+                            setPrefill((current) => ({ text, revision: current.revision + 1 }))
+                          }
+                        />
+                      ) : undefined
+                    }
+                  />
+                </AgentSessionContext.Provider>
+              </AgentMarkdownSendContext.Provider>
+            </AgentConversationPanel>
+            <AgentFloatingFooter
+              keyboardShown={keyboardShown && inScreenKeyboard}
+              onHeight={setFooterHeight}
+            >
+              <AgentConversationFooter
+                conversation={conversation}
+                conversationId={conversationId}
+                queuedMessages={queuedMessages}
+                models={models}
+                myUserId={me?.userId}
+                canWrite={canWrite}
+                shared={!isOwner}
+                providerReady={providerGate.ready}
+                providerBlock={providerGate.blockedBy}
+                staleProviders={providerGate.staleProviders}
+                isGenerating={isGenerating}
+                stopping={stopping}
+                streamId={streamId}
+                prefill={prefill}
+                clientTool={clientTool}
+                onClientTool={respondClientTool}
+                onSend={sendMessage}
+                onSteer={steerMessage}
+                onStop={
+                  streamId && canWrite && runStartedByMe
+                    ? () => void stopGeneration().catch(captureException)
+                    : undefined
+                }
+                queueError={queueDetails?.type === "error"}
+                streamFailed={!!chat.error && !streamId}
+                connectionLost={reconnect.exhausted}
+                turnFailed={retryPending && !regenerating}
+                onRetryQueue={onRetry}
+                onReconnect={reconnect.retry}
+                onRetryTurn={() => void retry().catch(reportStreamFailure)}
+              />
+            </AgentFloatingFooter>
+          </AgentReviewScope>
+        </View>
+        <AgentShareSheet
+          conversationId={conversationId}
+          conversation={conversation}
+          myMemberId={me?.id}
+          canEdit={isOwner}
+          visible={shareOpen}
+          onClose={() => setShareOpen(false)}
+          onLeft={exit}
+        />
+      </KeyboardAvoidingView>
+      <ReadyVeil key="veil" ready />
+    </>
   );
 };

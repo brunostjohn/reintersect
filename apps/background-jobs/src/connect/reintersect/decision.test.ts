@@ -2,6 +2,7 @@ import type { ConnectDelivery } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
 import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import { PosthogTest, S3TestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
@@ -66,6 +67,7 @@ const setup = Effect.gen(function* () {
       },
     ],
   });
+  yield* ensureTeamHeadMany([HOST_TEAM_ID, GUEST_TEAM_ID]);
   yield* db.teamConnection.create({
     data: {
       id: CONNECTION_ID,

@@ -231,6 +231,7 @@ test("warms a chat circle's post as the pane over the circle stream, never the l
           start: null,
         }),
       ),
+      identity(queries.circleChat.recentCards({ teamId: "team-1" })),
     ]);
   } finally {
     dispose();

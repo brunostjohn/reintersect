@@ -1,8 +1,11 @@
+import type { AvatarUser } from "@/components/AvatarWrapper";
 import type { CallParticipantView } from "@/components/calls/stage/types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { Mic, MicOff, Video, VideoOff } from "lucide-react-native";
-import { ScrollView, View } from "react-native";
+import { useMemo } from "react";
+import { View } from "react-native";
 import { CallFace } from "@/components/calls/CallFaces";
 import { displayName } from "@/components/calls/stage/participantView";
 import { GlassSheet } from "@/components/native/GlassSheet";
@@ -11,6 +14,8 @@ import { ListRow } from "@/components/native/ListRow";
 
 const FACE_SIZE = 32;
 const STATE_ICON_SIZE = 16;
+const PEOPLE_DETENTS = ["medium", "large"] as const;
+const ROW_ESTIMATE = 52;
 
 const labelsFor = (participant: CallParticipantView, presenterIdentity: string | null) =>
   [
@@ -46,6 +51,7 @@ export interface PeopleSheetProps {
   open: boolean;
   participants: readonly CallParticipantView[];
   names: ReadonlyMap<string, string>;
+  users: ReadonlyMap<string, AvatarUser>;
   presenterIdentity: string | null;
   onClose: () => void;
 }
@@ -54,31 +60,49 @@ export const PeopleSheet = ({
   open,
   participants,
   names,
+  users,
   presenterIdentity,
   onClose,
-}: PeopleSheetProps) => (
-  <GlassSheet open={open} onClose={onClose} detents={["medium", "large"]} testID="callPeopleSheet">
-    <ScrollView>
-      <Text accessibilityRole="header" className="px-4 pb-1 font-semibold text-headline">
-        {m.calls_panel_people_label()}
-      </Text>
-      {participants.length === 0 ? (
-        <Text className="px-4 pt-2 text-[15px] text-muted-foreground leading-5">
-          {m.calls_panel_people_empty()}
-        </Text>
-      ) : (
-        participants.map((participant) => {
+}: PeopleSheetProps) => {
+  const rowInputs = useMemo(
+    () => ({ names, users, presenterIdentity }),
+    [names, users, presenterIdentity],
+  );
+
+  return (
+    <GlassSheet open={open} onClose={onClose} detents={PEOPLE_DETENTS} testID="callPeopleSheet">
+      <LegendList
+        data={participants}
+        extraData={rowInputs}
+        keyExtractor={(participant) => participant.identity}
+        estimatedItemSize={ROW_ESTIMATE}
+        recycleItems
+        ListHeaderComponent={
+          <Text accessibilityRole="header" className="px-4 pb-1 font-semibold text-headline">
+            {m.calls_panel_people_label()}
+          </Text>
+        }
+        ListEmptyComponent={
+          <Text className="px-4 pt-2 text-[15px] text-muted-foreground leading-5">
+            {m.calls_panel_people_empty()}
+          </Text>
+        }
+        renderItem={({ item: participant }) => {
           const name = displayName(participant, names);
           const labels = labelsFor(participant, presenterIdentity);
 
           return (
             <ListRow
-              key={participant.identity}
               title={name}
               subtitle={labels.length > 0 ? labels.join(" · ") : undefined}
               leading={
                 <CallFace
-                  person={{ id: participant.identity, memberId: participant.memberId, name }}
+                  person={{
+                    id: participant.identity,
+                    memberId: participant.memberId,
+                    name,
+                    user: participant.memberId === null ? null : users.get(participant.memberId),
+                  }}
                   size={FACE_SIZE}
                 />
               }
@@ -87,8 +111,8 @@ export const PeopleSheet = ({
               trailing={<MediaState participant={participant} />}
             />
           );
-        })
-      )}
-    </ScrollView>
-  </GlassSheet>
-);
+        }}
+      />
+    </GlassSheet>
+  );
+};

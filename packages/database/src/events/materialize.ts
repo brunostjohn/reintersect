@@ -1,6 +1,8 @@
 import type { PrismaClient } from "@reintersect/database/generatedClient";
 import { deriveFeedEvents, deriveReplyEvents } from "#events/derive";
 import { conversationPairLockMemberId } from "#locking";
+import { ensureTeamHeadSql } from "#turnState/circleStatePrisma";
+import { ensurePostCountsSql } from "#turnState/prisma";
 
 export const materializePostEvents = async (db: PrismaClient, postId: string): Promise<void> => {
   const comments = await db.teamMessageBoardPostComment.findMany({
@@ -18,8 +20,9 @@ export const materializePostEvents = async (db: PrismaClient, postId: string): P
     await db.teamMessageBoardPostEvent.createMany({ data: derived, skipDuplicates: true });
   }
 
+  await db.$queryRaw(ensurePostCountsSql([postId]));
   await db.$executeRaw`
-    UPDATE "TeamMessageBoardPost"
+    UPDATE "TeamMessageBoardPostCounts"
     SET "eventCount" = (
       SELECT count(*)::int FROM "TeamMessageBoardPostEvent" WHERE "rootPostId" = ${postId}
     )
@@ -45,8 +48,9 @@ export const materializeTeamFeedEvents = async (
     await db.teamMessageBoardEvent.createMany({ data: derived, skipDuplicates: true });
   }
 
+  await db.$queryRaw(ensureTeamHeadSql([teamId]));
   await db.$executeRaw`
-    UPDATE "Team"
+    UPDATE "TeamHead"
     SET
       "eventCount" = (
         SELECT count(*)::int FROM "TeamMessageBoardEvent" WHERE "teamId" = ${teamId}
@@ -55,7 +59,8 @@ export const materializeTeamFeedEvents = async (
         SELECT count(*)::int
         FROM "TeamMessageBoardPost"
         WHERE "teamId" = ${teamId} AND ("appStreamId" IS NULL OR "promotedAt" IS NOT NULL)
-      )
+      ),
+      "updatedAt" = (now() AT TIME ZONE 'UTC')
     WHERE "id" = ${teamId}`;
 };
 

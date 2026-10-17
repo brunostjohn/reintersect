@@ -9,6 +9,7 @@
     RUN_WAITING_STORY_CONNECTIONS_VIEW,
     runWaitingStoryFields,
   } from "$lib/components/teams/postView/agentReplyBlocks/runWaitingStoryFixtures";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
   import AgentExecutionPreview from "./AgentExecutionPreview.svelte";
 
   type PreviewStoryState =
@@ -45,9 +46,12 @@
   };
 
   const settledFields = () => ({
-    ongoingStreamId: null,
-    generationRequestedAt: state === "queued" ? now : null,
-    hasError: state === "failed",
+    ...turnStateFixture({
+      id: "agentpreviewstory",
+      messageCount: 2,
+      generationRequestedAt: state === "queued" ? now : null,
+      hasError: state === "failed",
+    }),
     toolApprovals: [],
     assistantMessages:
       state === "queued"
@@ -94,8 +98,9 @@
       createdAt: now - 60_000,
       modelId: "claude-opus-5-5",
       modelProvider: "AnthropicClaudeCode",
-      messageCount: 2,
-      ...(isRunWaitingStoryState(state) ? runWaitingStoryFields(state, now) : settledFields()),
+      ...(isRunWaitingStoryState(state)
+        ? runWaitingStoryFields({ id: "agentpreviewstory", state, now })
+        : settledFields()),
     };
   };
 

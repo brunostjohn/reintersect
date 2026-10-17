@@ -3,6 +3,7 @@
   import type { ConversationCore } from "./conversationCore.svelte";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import {
     conversationTitle,
     isConversationGenerating,
@@ -29,7 +30,7 @@
   {#if conversation !== undefined}
     <AgentAvatar
       conversationId={conversation.id}
-      animated={isConversationGenerating(conversation)}
+      animated={isConversationGenerating(conversationTurnState(conversation))}
       class={cn("shrink-0", surface === "desktop" ? "size-6" : "size-7")}
     />
   {/if}

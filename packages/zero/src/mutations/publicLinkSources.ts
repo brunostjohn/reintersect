@@ -6,8 +6,10 @@ import { PublicLinkNotShareableError } from "@reintersect/effect/errors";
 import { Effect, Match, Option } from "effect";
 import { builder } from "#builder";
 import {
+  conversationTurnState,
   inAccessibleTeamBySession,
   ownedAgentConversationById,
+  postCounts,
   type SessionCtx,
 } from "#helpers/index";
 import { chatConversationTitle } from "#mutations/ai/executeTitle";
@@ -33,6 +35,7 @@ const chatSource = Effect.fn("publicLinks.chatSource.client")(function* ({
         sourceId,
       )(builder.memberAgentConversation)
         .where("organizationId", "=", ctx.orgId)
+        .related("state")
         .one(),
     )
     .pipe(
@@ -51,7 +54,7 @@ const chatSource = Effect.fn("publicLinks.chatSource.client")(function* ({
     passportMemberId: null,
     messageId: null,
     title: conversation.title ?? "",
-    sourceCountAtSnapshot: conversation.eventCount,
+    sourceCountAtSnapshot: conversationTurnState(conversation).eventCount,
   };
 });
 
@@ -106,6 +109,7 @@ const postSource = Effect.fn("publicLinks.postSource.client")(function* ({
         .related("team", (circle) => circle.related("connectPeer"))
         .related("author")
         .related("currentDecision")
+        .related("counts")
         .one(),
     )
     .pipe(Effect.andThen(Option.fromNullable));
@@ -135,7 +139,7 @@ const postSource = Effect.fn("publicLinks.postSource.client")(function* ({
       passportMemberId: null,
       messageId: null,
       title: chatConversationTitle(post.title as JSONContent, post.aiGeneratedTitle),
-      sourceCountAtSnapshot: post.commentCount,
+      sourceCountAtSnapshot: postCounts(post).commentCount,
     };
 
   if (post.currentDecision == null)

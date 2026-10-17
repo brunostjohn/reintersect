@@ -26,6 +26,8 @@
     --grouped: 0 0% 100%;
     --cell: 0 0% 100%;
     --tertiary: 240 5% 64.9%;
+    --swipe-action: 240 5.2% 33.9%;
+    --swipe-action-foreground: 0 0% 100%;
     --radius: 0.625rem;
     --success: 135.9 60.4% 29.1%;
     --success-foreground: 0 0% 98%;
@@ -75,6 +77,8 @@
     --grouped: 240 10% 3.9%;
     --cell: 240 10% 3.9%;
     --tertiary: 240 5% 34%;
+    --swipe-action: 240 3.8% 46.1%;
+    --swipe-action-foreground: 0 0% 100%;
     --success: 133.4 44.8% 48.7%;
     --success-foreground: 240 5.9% 10%;
     --warning: 36.3 69.6% 49.5%;

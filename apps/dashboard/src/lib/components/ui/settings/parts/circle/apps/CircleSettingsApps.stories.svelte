@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { AppStreamSettingsRowData } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { appStreamActivityFixture } from "$lib/story/turnStateFixtures";
   import CircleSettingsApps from "./CircleSettingsApps.svelte";
   import CircleSettingsAppsPlayground from "./CircleSettingsAppsPlayground.svelte";
 
@@ -35,8 +36,11 @@
       id: "stream-deploys",
       name: "Deploys",
       delivery: "digest",
-      lastEventAt: NOW - 2 * HOUR_MS,
-      eventCount: 48,
+      ...appStreamActivityFixture({
+        id: "stream-deploys",
+        lastEventAt: NOW - 2 * HOUR_MS,
+        eventCount: 48,
+      }),
     },
     {
       ...baseStream,
@@ -44,8 +48,11 @@
       name: "GitHub",
       avatarToolkitSlug: "github",
       delivery: "instant",
-      lastEventAt: NOW - 6 * 60 * 1000,
-      eventCount: 312,
+      ...appStreamActivityFixture({
+        id: "stream-github",
+        lastEventAt: NOW - 6 * 60 * 1000,
+        eventCount: 312,
+      }),
     },
     {
       ...baseStream,
@@ -53,8 +60,7 @@
       name: "Old CI alerts",
       delivery: "digest",
       revokedAt: NOW - 3 * 24 * HOUR_MS,
-      lastEventAt: null,
-      eventCount: 0,
+      ...appStreamActivityFixture({ id: "stream-legacy" }),
     },
   ];
 
@@ -65,10 +71,13 @@
       id: "stream-sentry",
       name: "Sentry alerts",
       delivery: "instant",
-      lastEventAt: NOW - 26 * HOUR_MS,
+      ...appStreamActivityFixture({
+        id: "stream-sentry",
+        lastEventAt: NOW - 26 * HOUR_MS,
+        eventCount: 17,
+      }),
       lastFailureAt: NOW - 12 * 60 * 1000,
       lastFailureReason: "unrecognized_payload",
-      eventCount: 17,
     },
     ...STREAMS.slice(2),
   ];

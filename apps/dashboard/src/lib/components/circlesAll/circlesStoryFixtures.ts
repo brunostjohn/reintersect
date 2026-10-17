@@ -2,6 +2,7 @@
 import type { TeamKind } from "@reintersect/effect/schema";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { Array, Duration, Option, Order, Record, Schema } from "effect";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 
 export const STORY_NOW = Date.now();
 export const STORY_SESSION = {
@@ -49,8 +50,11 @@ export const storyMembership = (circle: StoryCircle) => {
     chatNotificationMode: "conversations" as const,
     notificationsMutedAt: circle.muted ? STORY_NOW - DAY : null,
     notificationsMutedUntil: null,
-    lastSeenActivityId: circle.news ? readThrough : latest,
-    chatReadEntryId: circle.news ? readThrough : latest,
+    ...readStateFixture({
+      id: `membership-${circle.slug}`,
+      lastSeenActivityId: circle.news ? readThrough : latest,
+      chatReadEntryId: circle.news ? readThrough : latest,
+    }),
     joinedAt: circle.joined === false ? null : STORY_NOW - 120 * DAY,
     lastVisitedAt:
       circle.visitedDaysAgo === null ? null : STORY_NOW - (circle.visitedDaysAgo ?? 1) * DAY,
@@ -67,12 +71,16 @@ export const storyMembership = (circle: StoryCircle) => {
       joinPolicy: circle.joinPolicy ?? "open",
       external: circle.external ?? false,
       kind: circle.kind ?? "chat",
-      postCount: 4,
-      eventCount: 4,
       orgId: STORY_SESSION.orgId,
       createdAt: STORY_NOW - 120 * DAY,
-      latestActivityId: latest,
-      latestStreamEntryId: latest,
+      ...teamHeadFixture({
+        id: `team-${circle.slug}`,
+        latestActivityId: latest,
+        latestStreamEntryId: latest,
+        postCount: 4,
+        eventCount: 4,
+        createdAt: STORY_NOW - 120 * DAY,
+      }),
       messageBoardActivity: undefined,
     },
   };
@@ -277,11 +285,15 @@ const isOpenCircle = (circle: StoryCircle) =>
 
 export const storyDiscoverRow = (circle: StoryCircle) => {
   const { team, ...membership } = storyMembership(circle);
+  const { head, ...circleTeam } = team;
 
   return {
-    ...team,
-    teamMembers: membership,
-    conversationMembers: Array.filter(STORY_PARTICIPANTS, ({ teamId }) => teamId === team.id),
+    ...head,
+    team: {
+      ...circleTeam,
+      teamMembers: membership,
+      conversationMembers: Array.filter(STORY_PARTICIPANTS, ({ teamId }) => teamId === team.id),
+    },
   };
 };
 
@@ -289,7 +301,10 @@ type StoryDiscoverRow = ReturnType<typeof storyDiscoverRow>;
 
 const LATEST_ACTIVITY_FIRST = Order.reverse(
   Order.combineAll<StoryDiscoverRow>([
-    Order.mapInput(Order.string, ({ latestActivityId }: StoryDiscoverRow) => latestActivityId),
+    Order.mapInput(
+      Order.string,
+      ({ latestActivityId }: StoryDiscoverRow) => latestActivityId ?? "",
+    ),
     Order.mapInput(Order.number, ({ createdAt }: StoryDiscoverRow) => createdAt),
     Order.mapInput(Order.string, ({ id }: StoryDiscoverRow) => id),
   ]),
@@ -358,9 +373,9 @@ export const storyDiscoverList = (circles: ReadonlyArray<StoryCircle>) => {
 
     return Array.filter(
       ordered,
-      ({ id, name }) =>
+      ({ id, team }) =>
         !Array.contains(excludeTeamIds, id) &&
-        Array.every(terms, (term) => name.toLowerCase().includes(term)),
+        Array.every(terms, (term) => team.name.toLowerCase().includes(term)),
     );
   };
 

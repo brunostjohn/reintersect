@@ -96,7 +96,7 @@ const seedRun = Effect.fn("test.seedRun")(function* ({
       organizationId: REINTERSECT_ORG_ID,
       purpose: "execute",
       title: "Get the Q2 numbers",
-      hasError,
+      state: { create: { hasError } },
     },
   });
   yield* db.memberAgentConversationSystemEvent.create({

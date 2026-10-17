@@ -1,8 +1,10 @@
 import type { AppStreamFailureReason } from "@reintersect/database/zero";
-import type { AppStreamSettingsRowData } from "./types";
 import { m } from "@reintersect/copy/messages";
 
-type AppStreamDeliveryTimes = Pick<AppStreamSettingsRowData, "lastEventAt" | "lastFailureAt">;
+interface AppStreamDeliveryTimes {
+  readonly lastEventAt: number | null;
+  readonly lastFailureAt: number | null;
+}
 
 const FAILURE_REASON_LABELS = {
   invalid_json: m.settings_circle_apps_failure_invalid_json(),

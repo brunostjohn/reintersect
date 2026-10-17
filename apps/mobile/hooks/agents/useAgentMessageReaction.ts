@@ -56,6 +56,6 @@ export const useAgentMessageReaction = ({
   return {
     add,
     remove,
-    pick: () => pickEmoji((emoji) => add(emoji, "reaction_picker")),
+    pick: () => pickEmoji((emoji) => add(emoji, "reaction_picker"), { customEmoji: "reaction" }),
   };
 };

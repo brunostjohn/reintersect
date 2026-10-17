@@ -21,6 +21,8 @@ export const CONNECT_ROSTER_SYNC_JOB_OPTIONS = {
 
 const ROSTER_SNAPSHOT_TRANSACTION_TIMEOUT = Duration.minutes(1);
 
+const ROSTER_SYNC_RESTAMP_AFTER = Duration.hours(1);
+
 const NOW_UTC = Prisma.sql`(now() AT TIME ZONE 'UTC')`;
 
 const byExternalUserId = Order.mapInput(
@@ -37,7 +39,7 @@ const lockOpenRoster = Effect.fn("connect.roster.lockOpen")(function* (peerId: s
 
   const peer = yield* db.teamConnectionPeer.findUnique({
     where: { id: peerId },
-    select: { rosterSyncedAt: true, rosterFrozenAt: true },
+    select: { rosterCount: true, rosterSyncedAt: true, rosterFrozenAt: true },
   });
 
   return Option.filter(Option.fromNullable(peer), ({ rosterFrozenAt }) => rosterFrozenAt === null);
@@ -181,10 +183,18 @@ export const applyRosterSnapshot = Effect.fn("connect.roster.snapshot")(function
         where: countedRosterMembers(peerId),
       });
 
-      yield* db.teamConnectionPeer.update({
-        where: { id: peerId },
-        data: { rosterCount, rosterSyncedAt: syncedAt },
-      });
+      const restamp = Option.exists(
+        roster,
+        (stored) =>
+          stored.rosterCount !== rosterCount ||
+          stored.rosterSyncedAt === null ||
+          syncedAt.getTime() - stored.rosterSyncedAt.getTime() >=
+            Duration.toMillis(ROSTER_SYNC_RESTAMP_AFTER),
+      );
+
+      yield* db.teamConnectionPeer
+        .update({ where: { id: peerId }, data: { rosterCount, rosterSyncedAt: syncedAt } })
+        .pipe(Effect.when(() => restamp));
 
       return {
         present: after,

@@ -5,10 +5,10 @@ import { captureException } from "@sentry/react-native";
 import { Cause, Exit } from "effect";
 import { useRouter } from "expo-router";
 import { AlarmClock, RotateCcw, UserPlus } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { resetAgentSession, useAgentSessionConversation } from "@/lib/agents/agentSessionReset";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 import { showToast } from "@/lib/toast";
 
 const PROVIDERS_ROUTE = "/settings/agents/providers";
@@ -60,7 +60,7 @@ export const AgentErrorCardActions = ({
 }: AgentErrorCardActionsProps) => {
   const router = useRouter();
   const conversationId = useAgentSessionConversation();
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useRowOwnedState(false);
   const canRetry = actions.retry && !!onRetry;
   const canStartFresh = actions.freshSession && !!onRetry && conversationId !== undefined;
   const canResumeLater = actions.resumeLater && !!onResumeWhenAvailable;

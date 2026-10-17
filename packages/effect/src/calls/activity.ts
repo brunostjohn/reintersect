@@ -1,5 +1,6 @@
 import type { CallActor, CallEventKind } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { adjustPostCounts, advanceTeamHead } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { Effect, Match, Option } from "effect";
 
@@ -55,10 +56,7 @@ export const writeCallEvent = Effect.fn("calls.writeCallEvent")(function* ({
 
   if (inserted.count === 0) return { eventId: id, created: false };
 
-  yield* db.teamMessageBoardPost.update({
-    where: { id: postId },
-    data: { eventCount: { increment: 1 } },
-  });
+  yield* adjustPostCounts({ postId, commentDelta: 0, eventDelta: 1 });
   if (Option.isNone(actor)) return { eventId: id, created: true };
 
   yield* db.teamMessageBoardActivity.createMany({
@@ -69,10 +67,7 @@ export const writeCallEvent = Effect.fn("calls.writeCallEvent")(function* ({
     where: { postId, OR: [{ activitySortPath: null }, { activitySortPath: { lt: id } }] },
     data: { activitySortPath: id },
   });
-  yield* db.team.updateMany({
-    where: { id: teamId, OR: [{ latestActivityId: null }, { latestActivityId: { lt: id } }] },
-    data: { latestActivityId: id },
-  });
+  yield* advanceTeamHead({ teamId, activityId: id });
 
   return { eventId: id, created: true };
 });

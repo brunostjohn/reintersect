@@ -330,9 +330,9 @@ minutes, and deletes leftover `call_*` rooms whose call has closed.
 
 ### In a meeting
 
-`Member.inCallSince` drives the automatic "In a meeting" status. `recountPresence`, which every
+`inCallSince` on the member's `MemberPresence` row drives the automatic "In a meeting" status. `recountPresence`, which every
 join, leave and reconcile already runs inside the call's locked transaction, calls
-`syncMembersInCall` for the call's member participants: a member who is present in any scheduled or
+`syncMembersInCall` for the call's member participants (`updateMemberPresenceMany`): a member who is present in any scheduled or
 live call gets `inCallSince` (kept from their first join, so a second device or a second call does
 not move it), and one present in none has it cleared. `markCallEnded` runs the same sync after it
 closes every session. Lost leave events are repaired by `reconcile-calls`, and stale `present` rows

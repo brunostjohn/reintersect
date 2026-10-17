@@ -69,6 +69,9 @@ export const useSearchResults = ({ text, scope, gates }: SearchResultsOptions) =
   };
 };
 
+export const answersQuestion = (text: string) =>
+  text.length > 0 && text.length <= ANSWER_MAX_CHARS && looksLikeQuestion(text);
+
 interface SearchAnswerOptions {
   text: string;
   enabled: boolean;
@@ -78,11 +81,7 @@ interface SearchAnswerOptions {
 export const useSearchAnswer = ({ text, enabled, memberId }: SearchAnswerOptions) => {
   const question = useDebouncedValue(text, ANSWER_DWELL_MS);
   const answer = useQuery({
-    enabled:
-      enabled &&
-      question.length > 0 &&
-      question.length <= ANSWER_MAX_CHARS &&
-      looksLikeQuestion(question),
+    enabled: enabled && answersQuestion(question),
     queryKey: ["searchAnswer", memberId, question],
     queryFn: ({ signal }) =>
       ReintersectClientRuntime.runPromise(

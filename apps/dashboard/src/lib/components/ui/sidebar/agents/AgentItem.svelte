@@ -7,6 +7,7 @@
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
@@ -64,8 +65,9 @@
   const isOwner = $derived(agent.memberId === auth.memberId);
   const isShared = $derived(!isOwner || conversationHasShares(agent));
   const canRename = $derived(!isUntitledConversation(agent.title));
+  const turn = $derived(conversationTurnState(agent));
   const isWaiting = $derived(isConversationAwaitingApproval(agent));
-  const isGenerating = $derived(isConversationGenerating(agent));
+  const isGenerating = $derived(isConversationGenerating(turn));
   const isAgentInitiated = $derived(conversationIsAgentInitiated(agent));
 
   const closeMobileSidebar = () => {
@@ -143,7 +145,7 @@
             </a>
           {/snippet}
         </Sidebar.MenuButton>
-        {#if readState.hasUnread || isWaiting || isGenerating || agent.hasError || muteState.isMuted}
+        {#if readState.hasUnread || isWaiting || isGenerating || turn.hasError || muteState.isMuted}
           <Sidebar.MenuBadge class="gap-1">
             {#if muteState.isMuted}
               <BellOff
@@ -155,7 +157,7 @@
             <ConversationStatusIcon
               {isWaiting}
               {isGenerating}
-              hasError={agent.hasError}
+              hasError={turn.hasError}
               class="size-3.5"
             />
             {#if readState.hasUnread}

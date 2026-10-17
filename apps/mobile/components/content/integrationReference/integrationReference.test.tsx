@@ -39,6 +39,7 @@ jest.mock("lowlight", () => ({ common: {}, createLowlight: () => ({ registered: 
 jest.mock("@/components/blocks/data", () => ({ dataNodes: {} }));
 jest.mock("@/components/blocks/actions", () => ({ actionNodes: {} }));
 jest.mock("@/components/blocks/inputs", () => ({ inputNodes: {} }));
+jest.mock("@/components/AvatarWrapper", () => ({ AvatarWrapper: () => null }));
 jest.mock("@reintersect/database/zero/react", () => ({
   useQuery: (query: unknown) =>
     query ? [mockQuery.row, { type: mockQuery.type }] : [undefined, { type: "unknown" }],

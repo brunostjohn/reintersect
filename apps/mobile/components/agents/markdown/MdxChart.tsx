@@ -1,6 +1,6 @@
 import type { ChartKind } from "./chartData";
 import type { ChartPoint, MdxBlockProps } from "./types";
-import { Text } from "@reintersect/ui-react-native";
+import { SANS_FONT_FAMILY, Text } from "@reintersect/ui-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Circle, G, Line, Path, Text as SvgText } from "react-native-svg";
@@ -93,7 +93,7 @@ const CartesianPlot = ({ kind, points, width }: CartesianPlotProps) => {
               x={coordinates[index]?.x}
               y={(coordinates[index]?.y ?? bottom) - 7}
               fontSize={LABEL_SIZE}
-              fontFamily="Geist"
+              fontFamily={SANS_FONT_FAMILY}
               fill={theme.mutedForeground}
               textAnchor="middle"
             >
@@ -105,7 +105,7 @@ const CartesianPlot = ({ kind, points, width }: CartesianPlotProps) => {
               x={coordinates[index]?.x}
               y={HEIGHT - 6}
               fontSize={LABEL_SIZE}
-              fontFamily="Geist"
+              fontFamily={SANS_FONT_FAMILY}
               fill={theme.mutedForeground}
               textAnchor="middle"
             >

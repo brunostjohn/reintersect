@@ -4,6 +4,7 @@ import type { FoldPlan, FoldRow } from "#chatImport/foldPlan";
 import { PrismaService } from "@reintersect/database";
 import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustTeamHeadCounters } from "@reintersect/database/turnState";
 import { surfaceTitle } from "@reintersect/zero/mutations";
 import {
   Array,
@@ -201,8 +202,13 @@ const commitFold = Effect.fn("chatImport.commitFold")(function* ({
       authorId: post.authorId,
       createdAt: post.createdAt,
       updatedAt: post.createdAt,
-      commentCount: payload.replies,
-      eventCount: payload.replies,
+      counts: {
+        create: {
+          commentCount: payload.replies,
+          eventCount: payload.replies,
+          updatedAt: post.createdAt,
+        },
+      },
     },
   });
   yield* db.teamMessageBoardEvent.create({
@@ -276,16 +282,11 @@ const commitFold = Effect.fn("chatImport.commitFold")(function* ({
     where: { id: importId },
     data: { channelsFolded: { increment: 1 } },
   });
-  yield* db.team.update({
-    where: { id: teamId },
-    data: { postCount: { increment: 1 }, eventCount: { increment: 1 } },
-  });
-  yield* db.team.updateMany({
-    where: {
-      id: teamId,
-      OR: [{ latestActivityId: null }, { latestActivityId: { lt: post.activitySortPath } }],
-    },
-    data: { latestActivityId: post.activitySortPath },
+  yield* adjustTeamHeadCounters({
+    teamId,
+    postDelta: 1,
+    eventDelta: 1,
+    activityId: post.activitySortPath,
   });
 });
 

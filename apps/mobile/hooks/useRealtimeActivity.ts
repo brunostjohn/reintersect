@@ -83,13 +83,3 @@ export const usePostPresence = (
 
   return { memberIds, viewerCount: memberIds.length };
 };
-
-export const useViewingDm = (memberId: string | null | undefined) => {
-  const store = useRealtimeActivityStore();
-
-  useEffect(() => {
-    if (!(store && memberId)) return;
-
-    return store.registerViewingDm(memberId);
-  }, [store, memberId]);
-};

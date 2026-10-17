@@ -6,6 +6,7 @@ import {
   PrismaClientService,
   PrismaService,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect, updateTeamHead } from "@reintersect/database/turnState";
 import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import {
@@ -24,6 +25,10 @@ const LARGE_THREAD_REPLIES = 3000;
 const LARGE_THREAD_SECONDS = 1_785_600_000;
 
 const operations: string[] = [];
+
+const readHead = Effect.flatMap(PrismaService, (db) =>
+  db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID }, select: teamHeadSelect }),
+).pipe(Effect.map(teamHead));
 
 const pendingFileRaces: ((client: PrismaClient) => Promise<unknown>)[] = [];
 
@@ -547,7 +552,7 @@ describe("slack thread promotion", () => {
       const db = yield* PrismaService;
 
       yield* seed;
-      const before = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const before = yield* readHead;
       const { threads } = yield* candidates;
       const [promoted] = yield* promoteAll(threads);
 
@@ -560,10 +565,11 @@ describe("slack thread promotion", () => {
         where: { id: postId },
         include: {
           feedEvent: true,
+          counts: true,
           comments: { orderBy: { createdAt: "asc" }, include: { event: true } },
         },
       });
-      const after = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const after = yield* readHead;
       const links = yield* db.chatArchiveMessage.findMany({
         where: { importId: IMPORT_ID, promotedAt: { not: null } },
         orderBy: { id: "asc" },
@@ -584,8 +590,7 @@ describe("slack thread promotion", () => {
         authorId: guest.actorId,
         appStreamId: null,
         createdAt: new Date(1_785_578_400_000),
-        commentCount: 2,
-        eventCount: 2,
+        counts: { commentCount: 2, eventCount: 2, updatedAt: new Date(1_785_578_400_000) },
         feedEvent: { id: postEventId, sortPath: postEventId, activitySortPath: replyEventId },
       });
       expect(post.content).toEqual({
@@ -658,13 +663,13 @@ describe("slack thread promotion", () => {
       const db = yield* PrismaService;
 
       yield* seed;
-      yield* db.team.update({ where: { id: BRUNO_TEAM_ID }, data: { latestActivityId: null } });
+      yield* updateTeamHead({ teamId: BRUNO_TEAM_ID, data: { latestActivityId: null } });
       const { threads } = yield* candidates;
       yield* promoteAll(threads);
-      const first = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const first = yield* readHead;
 
-      yield* db.team.update({
-        where: { id: BRUNO_TEAM_ID },
+      yield* updateTeamHead({
+        teamId: BRUNO_TEAM_ID,
         data: { latestActivityId: deterministicUlid(1_893_456_000_000, "newer") },
       });
       yield* db.chatArchiveMessage.createMany({
@@ -688,7 +693,7 @@ describe("slack thread promotion", () => {
       });
       const next = yield* candidates;
       yield* promoteAll(next.threads);
-      const second = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const second = yield* readHead;
 
       expect(first.latestActivityId).not.toBeNull();
       expect(decodeUlidTime(first.latestActivityId ?? "")).toBe(1_785_578_520_000);
@@ -727,12 +732,12 @@ describe("slack thread promotion", () => {
       const db = yield* PrismaService;
 
       yield* seed;
-      const before = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const before = yield* readHead;
       const { threads } = yield* candidates;
       const results = yield* Effect.all([promoteAll(threads), promoteAll(threads)], {
         concurrency: "unbounded",
       });
-      const after = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const after = yield* readHead;
       const comments = yield* db.teamMessageBoardPostComment.count({
         where: { post: { chatArchiveMessage: { id: "sam_parent" } } },
       });
@@ -749,7 +754,7 @@ describe("slack thread promotion", () => {
 
       yield* seed;
       yield* seedLargeThread;
-      const before = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const before = yield* readHead;
       const { threads } = yield* candidates;
       const thread = yield* Array.findFirst(
         threads,
@@ -767,12 +772,15 @@ describe("slack thread promotion", () => {
       const { postId } = yield* promoted;
       const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
         where: { id: postId },
-        select: { commentCount: true, eventCount: true, _count: { select: { comments: true } } },
+        select: {
+          counts: { select: { commentCount: true, eventCount: true } },
+          _count: { select: { comments: true } },
+        },
       });
       const linked = yield* db.chatArchiveMessage.count({
         where: { id: { startsWith: "sam_large_" }, promotedAt: { not: null } },
       });
-      const after = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const after = yield* readHead;
 
       expect(statements).toEqual([
         "create",
@@ -785,7 +793,6 @@ describe("slack thread promotion", () => {
         "$queryRaw",
         "count",
         "findMany",
-        "findUniqueOrThrow",
         "create",
         "create",
         "createMany",
@@ -796,18 +803,19 @@ describe("slack thread promotion", () => {
         "createMany",
         "createMany",
         "createMany",
-        "updateMany",
+        "$queryRaw",
+        "$executeRaw",
         "$executeRaw",
         "updateMany",
-        "update",
+        "$queryRaw",
+        "$executeRaw",
       ]);
       expect(transactionOptions).toEqual([{ timeout: 30_000 }]);
       expect(promoted).toEqual(
         Option.some({ postId, replies: LARGE_THREAD_REPLIES, memberReplied: true }),
       );
       expect(post).toEqual({
-        commentCount: LARGE_THREAD_REPLIES,
-        eventCount: LARGE_THREAD_REPLIES,
+        counts: { commentCount: LARGE_THREAD_REPLIES, eventCount: LARGE_THREAD_REPLIES },
         _count: { comments: LARGE_THREAD_REPLIES },
       });
       expect(linked).toBe(LARGE_THREAD_REPLIES + 1);
@@ -820,10 +828,7 @@ describe("slack thread promotion", () => {
       const db = yield* PrismaService;
 
       const snapshot = Effect.all({
-        team: db.team.findUniqueOrThrow({
-          where: { id: BRUNO_TEAM_ID },
-          select: { postCount: true, eventCount: true, latestActivityId: true },
-        }),
+        team: readHead,
         posts: db.teamMessageBoardPost.count({ where: { teamId: BRUNO_TEAM_ID } }),
         comments: db.teamMessageBoardPostComment.count({
           where: { post: { teamId: BRUNO_TEAM_ID } },

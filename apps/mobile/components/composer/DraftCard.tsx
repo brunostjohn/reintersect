@@ -1,17 +1,19 @@
+import MaskedView from "@react-native-masked-view/masked-view";
 import { m } from "@reintersect/copy/messages";
 import { EmojiText, Text } from "@reintersect/ui-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { NativeContextMenu, useContextMenuLifted } from "@/components/native/NativeContextMenu";
+import { Pressable, StyleSheet, View } from "react-native";
+import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { useCompactTime } from "@/components/posts/compactTime";
-import { useTheme } from "@/hooks/useTheme";
-import { hslWithAlpha } from "@/lib/theme";
 
 const CARD_BODY_HEIGHT = 181;
 const EXCERPT_FADE_HEIGHT = 64;
 const EXCERPT_GAP = 12;
 const EXCERPT_STYLE = { textAlign: "justify" } as const;
+const MASK_STYLE = { flex: 1 } as const;
+const OPAQUE = "#000";
+const CLEAR = "transparent";
 
 export interface DraftCardCircle {
   readonly emoji: string | null;
@@ -28,23 +30,11 @@ export interface DraftCardProps {
   readonly onDelete: () => void;
 }
 
-const ExcerptFade = () => {
-  const theme = useTheme();
-  const surface = useContextMenuLifted() ? theme.elevated : theme.background;
-
-  return (
-    <LinearGradient
-      colors={[hslWithAlpha(surface, 0), hslWithAlpha(surface, 1)]}
-      pointerEvents="none"
-      style={{ bottom: 0, height: EXCERPT_FADE_HEIGHT, left: 0, position: "absolute", right: 0 }}
-    />
-  );
-};
-
 const DraftCardBody = ({ title, excerpt, circle, updatedAt }: DraftCardProps) => {
   const edited = useCompactTime(updatedAt);
   const [heights, setHeights] = useState({ box: 0, text: 0 });
   const overflows = heights.box > 0 && heights.text + EXCERPT_GAP > heights.box;
+  const fadeStart = heights.box > 0 ? Math.max(0, 1 - EXCERPT_FADE_HEIGHT / heights.box) : 0;
 
   return (
     <View style={{ height: CARD_BODY_HEIGHT }}>
@@ -61,17 +51,27 @@ const DraftCardBody = ({ title, excerpt, circle, updatedAt }: DraftCardProps) =>
           setHeights((current) => ({ ...current, box }));
         }}
       >
-        <Text
-          className="mt-3 text-[11.5px] text-muted-foreground leading-[19.5px]"
-          style={EXCERPT_STYLE}
-          onLayout={(event) => {
-            const text = event.nativeEvent.layout.height;
-            setHeights((current) => ({ ...current, text }));
-          }}
+        <MaskedView
+          style={MASK_STYLE}
+          maskElement={
+            <LinearGradient
+              colors={[OPAQUE, OPAQUE, overflows ? CLEAR : OPAQUE]}
+              locations={[0, fadeStart, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          }
         >
-          {excerpt}
-        </Text>
-        {overflows ? <ExcerptFade /> : null}
+          <Text
+            className="mt-3 text-[11.5px] text-muted-foreground leading-[19.5px]"
+            style={EXCERPT_STYLE}
+            onLayout={(event) => {
+              const text = event.nativeEvent.layout.height;
+              setHeights((current) => ({ ...current, text }));
+            }}
+          >
+            {excerpt}
+          </Text>
+        </MaskedView>
       </View>
       <View className="mt-4 flex-row items-center gap-2.5">
         {circle ? (

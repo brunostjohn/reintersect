@@ -159,6 +159,7 @@ const seedPublicCircle = Effect.fn("test.seedContextPublicCircle")(function* () 
       emoji: "🎨",
       orgId: REINTERSECT_ORG_ID,
       visibility: "public",
+      head: { create: { createdAt: new Date() } },
     },
   });
   yield* db.teamMember.create({

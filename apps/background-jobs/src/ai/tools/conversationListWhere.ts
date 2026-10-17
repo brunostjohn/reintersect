@@ -39,7 +39,17 @@ const runningExecuteRun = (subject: ReintersectSearchSubject) =>
         purpose: "execute",
         parentId: null,
         archivedAt: null,
-        OR: [{ ongoingStreamId: { not: null } }, { generationRequestedAt: { not: null } }],
+        OR: [
+          {
+            state: {
+              is: {
+                OR: [{ ongoingStreamId: { not: null } }, { generationRequestedAt: { not: null } }],
+              },
+            },
+          },
+          { legacyOngoingStreamId: { not: null } },
+          { legacyGenerationRequestedAt: { not: null } },
+        ],
       },
     ],
   }) satisfies Prisma.MemberAgentConversationWhereInput;

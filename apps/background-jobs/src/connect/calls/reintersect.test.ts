@@ -3,6 +3,7 @@ import type { ConnectOp, Prisma } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
 import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
@@ -125,8 +126,8 @@ const copyEvents = (postId: string) =>
         where: { rootPostId: postId, kind: { in: ["callStarted", "callEnded", "callMoved"] } },
       }),
       eventCount: Effect.map(
-        db.teamMessageBoardPost.findUnique({ where: { id: postId }, select: { eventCount: true } }),
-        (post) => post?.eventCount ?? null,
+        db.teamMessageBoardPost.findUnique({ where: { id: postId }, select: postCountsSelect }),
+        (post) => (post === null ? null : postCounts(post).eventCount),
       ),
     }),
   );
@@ -271,10 +272,12 @@ describe("applyCallToReintersect", () => {
         where: { rootPostId: conversation.replica.postId ?? "", callMirrorId: MIRROR_ID },
         select: { id: true, kind: true, actorId: true, callId: true },
       });
-      const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-        where: { id: conversation.replica.postId ?? "" },
-        select: { eventCount: true },
-      });
+      const post = postCounts(
+        yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: conversation.replica.postId ?? "" },
+          select: postCountsSelect,
+        }),
+      );
       const bruno = yield* brunoAtHost;
 
       expect(outcome).toEqual(ApplyOutcome.delivered());
@@ -298,10 +301,12 @@ describe("applyCallToReintersect", () => {
         yield* db.teamMessageBoardPostEvent.count({ where: { callMirrorId: MIRROR_ID } }),
       ).toBe(1);
       expect(
-        (yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: conversation.replica.postId ?? "" },
-          select: { eventCount: true },
-        })).eventCount,
+        postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: conversation.replica.postId ?? "" },
+            select: postCountsSelect,
+          }),
+        ).eventCount,
       ).toBe(post.eventCount);
       expect(yield* notifyJobs).toHaveLength(1);
     }).pipe(Effect.provide(reintersectApplyLayer)),

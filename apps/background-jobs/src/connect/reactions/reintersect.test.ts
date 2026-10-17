@@ -53,6 +53,7 @@ const mirroredConversation = Effect.gen(function* () {
       emoji: "🚀",
       slug: THIRD_TEAM_ID,
       orgId: REINTERSECT_ORG_ID,
+      head: { create: { createdAt: new Date() } },
     },
   });
   yield* db.teamConnectionPeer.create({

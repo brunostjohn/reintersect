@@ -1,4 +1,8 @@
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
@@ -19,9 +23,14 @@ export const SaveCodingCaches = createJob({
     const workspace = yield* CodingWorkspace;
 
     const conversation = yield* db.memberAgentConversation
-      .findUnique({ where: { id: conversationId }, select: { ongoingStreamId: true } })
+      .findUnique({ where: { id: conversationId }, select: conversationTurnStateSelect })
       .pipe(Effect.map(Option.fromNullable));
-    if (Option.isNone(conversation) || conversation.value.ongoingStreamId !== null) return;
+    if (
+      Option.isNone(conversation) ||
+      conversationTurnState(conversation.value).ongoingStreamId !== null
+    ) {
+      return;
+    }
 
     const sandbox = yield* db.memberAgentConversationCodingSandbox
       .findUnique({ where: { conversationId }, select: { id: true, state: true } })

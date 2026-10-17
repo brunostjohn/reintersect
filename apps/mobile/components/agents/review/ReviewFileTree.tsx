@@ -1,10 +1,10 @@
 import type { CodingReviewFileStatus } from "@reintersect/effect/codingReview";
 import type { ReviewFile, ReviewTreeRow } from "@/lib/agents/review/types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
-import { FlashList } from "@shopify/flash-list";
 import { ChevronRight, MessageSquareText, Search } from "lucide-react-native";
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { useTheme } from "@/hooks/useTheme";
@@ -33,6 +33,7 @@ const STATUS_LABEL: Readonly<Record<CodingReviewFileStatus, () => string>> = {
 };
 
 const INDENT_PX = 14;
+const TREE_ROW_ESTIMATE = 44;
 
 interface ReviewFileTreeProps {
   readonly files: ReadonlyArray<ReviewFile>;
@@ -125,7 +126,19 @@ export const ReviewFileTree = ({
   const theme = useTheme();
   const [query, setQuery] = useState("");
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const rows = flattenReviewTree(reviewTree(filterReviewFiles(files, query)), closed);
+  const rows = useMemo(
+    () => flattenReviewTree(reviewTree(filterReviewFiles(files, query)), closed),
+    [files, query, closed],
+  );
+  const latestSelect = useRef(onSelect);
+  const rowContext = useMemo(
+    () => ({ closed, activePath, commentCounts }),
+    [closed, activePath, commentCounts],
+  );
+
+  useLayoutEffect(() => {
+    latestSelect.current = onSelect;
+  });
 
   const toggle = (key: string) =>
     setClosed((current) => {
@@ -161,10 +174,13 @@ export const ReviewFileTree = ({
           {m.agents_review_filter_empty()}
         </Text>
       ) : (
-        <FlashList
+        <LegendList
           data={rows}
+          extraData={rowContext}
           keyExtractor={(row) => row.key}
           getItemType={(row) => row.node.kind}
+          estimatedItemSize={TREE_ROW_ESTIMATE}
+          recycleItems
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           accessibilityLabel={m.agents_review_tree_label()}
@@ -178,7 +194,9 @@ export const ReviewFileTree = ({
                 item.node.kind === "file" ? (commentCounts.get(item.node.file.path) ?? 0) : 0
               }
               onPress={() =>
-                item.node.kind === "file" ? onSelect(item.node.file) : toggle(item.node.key)
+                item.node.kind === "file"
+                  ? latestSelect.current(item.node.file)
+                  : toggle(item.node.key)
               }
             />
           )}

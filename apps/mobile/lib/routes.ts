@@ -1,51 +1,43 @@
+import type { PermalinkPathTarget } from "@reintersect/effect/schema/permalinkUrls";
 import type { Href } from "expo-router";
+import {
+  CIRCLE_VIEWS,
+  circleViewPath,
+  parsePermalinkPath,
+} from "@reintersect/effect/schema/permalinkUrls";
 import {
   parseDecisionPermalinkHash,
   parsePermalinkHash,
 } from "@reintersect/effect/schema/replyPermalink";
 import { parseVideoMomentSearch } from "@reintersect/effect/schema/videoMoments";
-import { Option } from "effect";
+import { Array, Option } from "effect";
 import { authRedirectRoute } from "@/lib/authRoutes";
 import { DASHBOARD_URL } from "@/lib/constants";
-
-const SETTINGS_ROUTES: Record<string, Href> = {
-  "/settings": "/settings",
-  "/settings/profile": "/settings/profile",
-  "/settings/preferences": "/settings/preferences",
-  "/settings/notifications": "/settings/notifications",
-  "/settings/mcp": "/settings/mcp",
-  "/settings/public-links": "/settings/public-links",
-  "/settings/developer/api-keys": "/settings/developer/api-keys",
-  "/settings/agents": "/settings/agents",
-  "/settings/agents/providers": "/settings/agents/providers",
-  "/settings/agents/memory": "/settings/agents/memory",
-  "/settings/agents/env-vars": "/settings/agents/env-vars",
-  "/settings/agents/connectors": "/settings/agents/connectors",
-  "/settings/agents/connections": "/settings/agents/connectors",
-  "/settings/agents/connectors/add": "/settings/agents/connectors/add",
-  "/settings/agents/connections/add": "/settings/agents/connectors/add",
-  "/settings/workspace": "/settings/workspace",
-  "/settings/workspace/profile": "/settings/workspace-profile",
-  "/settings/workspace/members": "/settings/members",
-  "/settings/workspace/invites": "/settings/invites",
-  "/settings/workspace/emoji": "/settings/emoji",
-  "/settings/workspace/calls": "/settings/workspace/calls",
-  "/settings/workspace/public-links": "/settings/workspace/public-links",
-  "/settings/workspace/referrals": "/settings/referrals",
-  "/settings/workspace/billing": "/settings/billing",
-  "/settings/workspace/billing/subscribe": "/settings/billing",
-  "/settings/workspace/integrations": "/settings/integrations",
-  "/settings/workspace/agents": "/settings/agents/workspace",
-  "/settings/workspace/agents/memory": "/settings/agents/workspace/memory",
-  "/settings/workspace/agents/env-vars": "/settings/agents/workspace/env-vars",
-  "/settings/workspace/agents/repositories": "/settings/agents/workspace/repositories",
-  "/settings/workspace/agents/connectors": "/settings/agents/workspace/connectors",
-  "/settings/workspace/agents/connectors/add": "/settings/agents/workspace/connectors/add",
-  "/settings/workspace/connectors": "/settings/agents/workspace/connectors",
-  "/settings/workspace/connectors/add": "/settings/agents/workspace/connectors/add",
-};
+import { settingsRoute } from "@/lib/settingsRoutes";
 
 const RECAP_PARAMS = ["pane", "segment", "message", "source"] as const;
+
+const ACTIVITY_PARAMS = ["item", "subject", "tab", "from"] as const;
+
+const CIRCLE_PANE_PARAM = "c";
+
+const INBOX_TAB = "/(app)/(tabs)/(inbox)";
+
+const STATIC_ROUTES: Record<string, Href> = {
+  "/": "/(app)/(tabs)/(home)",
+  "/agents": "/(app)/(tabs)/(agents)",
+  "/agents/all": "/(app)/(tabs)/(agents)",
+  "/people/all": "/people-all",
+  "/search": "/(app)/(tabs)/(search)/search",
+  "/drafts": "/drafts",
+  "/notifications": INBOX_TAB,
+};
+
+const DM_CALL_PATH = /^\/people\/([^/]+)\/call\/([^/]+)(\/summary)?\/?$/;
+
+const CIRCLE_VIEW_PATH = /^\/circles\/([^/]+)\/[^/]+\/?$/;
+
+const CHAT_ARCHIVE_PATH = /^\/circles\/([^/]+)\/(slack|discord)\/?$/;
 
 const WEB_ONLY_PATHS = [
   /^\/settings\/circle\/[^/]+\/connections\/?$/,
@@ -81,33 +73,162 @@ export const webHandoffUrl = (path: string | undefined) => {
   return new URL(`${url.pathname}${url.search}`, DASHBOARD_URL).toString();
 };
 
-const circleRoute = (url: URL): Href | null => {
-  const circle = url.pathname.match(/^\/circles\/([^/]+)\/?$/);
-  if (!circle) return null;
-  if (url.searchParams.get("connected") !== "1") return `/circle/${circle[1]}`;
-  return { pathname: "/circle/[slug]", params: { connected: "1", slug: circle[1] } };
-};
-
-const callRecapRoute = (url: URL): Href | null => {
-  const call = url.pathname.match(
-    /^\/circles\/[^/]+\/conversation\/([^/]+)\/call\/([^/]+)(\/summary)?\/?$/,
-  );
-  if (!call) return null;
-  const [, postId, callId, summary] = call;
-  if (!summary) return { pathname: "/conversation/[id]", params: { id: postId, call: callId } };
-  const recapParams = Object.fromEntries(
-    RECAP_PARAMS.flatMap((key) => {
+const pickParams = (url: URL, keys: ReadonlyArray<string>) =>
+  Object.fromEntries(
+    keys.flatMap((key) => {
       const value = url.searchParams.get(key);
       return value === null ? [] : [[key, value] as const];
     }),
   );
-  return { pathname: "/call/[callId]/summary", params: { ...recapParams, callId } };
+
+const withQuery = (path: string, params: Record<string, string>) => {
+  const query = new URLSearchParams(params).toString();
+  return (query === "" ? path : `${path}?${query}`) as Href;
+};
+
+const paneRoute = (url: URL): Href | null => {
+  const postId = url.searchParams.get(CIRCLE_PANE_PARAM);
+  return postId ? { pathname: "/conversation/[id]", params: { id: postId } } : null;
+};
+
+const circleChatRoute = (url: URL, slug: string): Href => {
+  const pane = paneRoute(url);
+  if (pane) return pane;
+  const target = parsePermalinkHash(url.hash);
+  const message = target?.kind === "chatMessage" ? target.messageId : undefined;
+  const connected = url.searchParams.get("connected") === "1";
+  if (!(message || connected)) return `/circle/${slug}`;
+  return {
+    pathname: "/circle/[slug]",
+    params: { slug, ...(message && { message }), ...(connected && { connected: "1" }) },
+  };
+};
+
+const conversationRoute = (url: URL, postId: string): Href => {
+  const target = parsePermalinkHash(url.hash);
+  const reply = target?.kind === "reply" || target?.kind === "subreply" ? target : null;
+  const asset = target?.kind === "asset" ? target : null;
+  const decisionId = parseDecisionPermalinkHash(url.hash);
+  const call = url.searchParams.get("call");
+  return {
+    pathname: "/conversation/[id]",
+    params: {
+      id: postId,
+      ...((reply || asset?.replyId) && { replyId: reply?.replyId ?? asset?.replyId }),
+      ...((reply?.kind === "subreply" || asset?.parentReplyId) && {
+        parentReplyId: reply?.kind === "subreply" ? reply.parentReplyId : asset?.parentReplyId,
+      }),
+      ...(decisionId && { decisionId }),
+      ...(asset && { assetId: asset.fileUploadId }),
+      ...(asset?.page && { assetPage: String(asset.page) }),
+      ...(call && { call }),
+    },
+  };
+};
+
+const personRoute = (url: URL, personId: string): Href => {
+  const target = parsePermalinkHash(url.hash);
+  return {
+    pathname: "/person/[id]",
+    params: { id: personId, ...(target?.kind === "message" && { message: target.messageId }) },
+  };
+};
+
+const agentRoute = (url: URL, conversationId: string): Href => {
+  const target = parsePermalinkHash(url.hash);
+  return {
+    pathname: "/agent/[id]",
+    params: {
+      id: conversationId,
+      ...(target?.kind === "agentMessage" && { messageId: target.messageId }),
+    },
+  };
+};
+
+type CircleCallTarget = Extract<PermalinkPathTarget, { kind: "call" | "callRecap" }>;
+
+const circleCallRoute = (url: URL, { kind, postId, callId }: CircleCallTarget): Href =>
+  kind === "call"
+    ? { pathname: "/conversation/[id]", params: { id: postId, call: callId } }
+    : { pathname: "/call/[callId]/summary", params: { ...pickParams(url, RECAP_PARAMS), callId } };
+
+const permalinkPathRoute = (url: URL): Href | null => {
+  const target = parsePermalinkPath(url.pathname);
+  if (target === undefined) return null;
+  if (target.kind === "person") return personRoute(url, target.personId);
+  if (target.kind === "circle") return circleChatRoute(url, target.teamSlug);
+  if (target.kind === "conversation") return conversationRoute(url, target.postId);
+  if (target.kind === "agentConversation") return agentRoute(url, target.conversationId);
+  return circleCallRoute(url, target);
+};
+
+const dmCallRoute = (url: URL): Href | null => {
+  const call = url.pathname.match(DM_CALL_PATH);
+  if (!call) return null;
+  const [, personId, callId, summary] = call;
+  const path = `/person/${personId}/call/${callId}`;
+  return summary ? withQuery(`${path}/summary`, pickParams(url, RECAP_PARAMS)) : (path as Href);
+};
+
+const appStreamsRoute = (url: URL, slug: string): Href => {
+  const stream = url.searchParams.get("stream");
+  return {
+    pathname: "/circle/[slug]/app-streams",
+    params: {
+      slug,
+      ...(stream && { stream }),
+      ...(url.searchParams.get("scope") === "all" && { scope: "all" }),
+    },
+  };
+};
+
+const circleViewRoute = (url: URL): Href | null => {
+  const slug = url.pathname.match(CIRCLE_VIEW_PATH)?.[1];
+  if (slug === undefined) return null;
+  const pathname = url.pathname.replace(/\/$/, "");
+  const view = Option.getOrUndefined(
+    Array.findFirst(
+      CIRCLE_VIEWS,
+      (candidate) => circleViewPath({ teamSlug: slug, view: candidate }) === pathname,
+    ),
+  );
+  if (view === undefined) return null;
+  const pane = paneRoute(url);
+  if (pane) return pane;
+  if (view === "apps") return appStreamsRoute(url, slug);
+  return pathname.replace(/^\/circles\//, "/circle/") as Href;
+};
+
+const chatArchiveRoute = (url: URL): Href | null => {
+  const archive = url.pathname.match(CHAT_ARCHIVE_PATH);
+  if (!archive) return null;
+  const [, slug, provider] = archive;
+  const target = parsePermalinkHash(url.hash);
+  const params = { slug, ...(target?.kind === "message" && { message: target.messageId }) };
+  return provider === "discord"
+    ? { pathname: "/circle/[slug]/discord", params }
+    : { pathname: "/circle/[slug]/slack", params };
+};
+
+const listRoute = (url: URL): Href | null => {
+  if (url.pathname.replace(/\/$/, "") !== "/circles/all") return null;
+  return url.searchParams.get("external") === "true"
+    ? { pathname: "/circles-all", params: { external: "true" } }
+    : "/circles-all";
+};
+
+const staticRoute = (url: URL): Href | null => {
+  const pathname = url.pathname === "/" ? "/" : url.pathname.replace(/\/$/, "");
+  if (pathname === "/activity") {
+    return { pathname: INBOX_TAB, params: pickParams(url, ACTIVITY_PARAMS) };
+  }
+  if (pathname.startsWith("/notifications/")) return INBOX_TAB;
+  return STATIC_ROUTES[pathname] ?? authRedirectRoute(url.pathname);
 };
 
 export const redirectUrlToRoute = (redirectUrl: string | null | undefined): Href | null => {
   const url = trustedRedirectUrl(redirectUrl);
   if (!url) return null;
-  const { pathname, hash } = url;
   const moment = Option.getOrUndefined(parseVideoMomentSearch(url.searchParams));
 
   if (moment) {
@@ -117,131 +238,17 @@ export const redirectUrlToRoute = (redirectUrl: string | null | undefined): Href
     };
   }
 
-  const callRoute = callRecapRoute(url);
-  if (callRoute) return callRoute;
-
-  const conversation = pathname.match(/^\/circles\/[^/]+\/conversation\/([^/]+)\/?$/);
-  if (conversation) {
-    const target = parsePermalinkHash(hash);
-    const reply = target?.kind === "reply" || target?.kind === "subreply" ? target : null;
-    const asset = target?.kind === "asset" ? target : null;
-    const decisionId = parseDecisionPermalinkHash(hash);
-    const call = url.searchParams.get("call");
-    return {
-      pathname: "/conversation/[id]",
-      params: {
-        id: conversation[1],
-        ...((reply || asset?.replyId) && { replyId: reply?.replyId ?? asset?.replyId }),
-        ...((reply?.kind === "subreply" || asset?.parentReplyId) && {
-          parentReplyId: reply?.kind === "subreply" ? reply.parentReplyId : asset?.parentReplyId,
-        }),
-        ...(decisionId && { decisionId }),
-        ...(asset && { assetId: asset.fileUploadId }),
-        ...(asset?.page && { assetPage: String(asset.page) }),
-        ...(call && { call }),
-      },
-    };
+  if (isWebOnlyPath(url.pathname)) {
+    return { pathname: "/web", params: { path: `${url.pathname}${url.search}` } };
   }
 
-  const agent = pathname.match(/^\/agents\/([^/]+)\/?$/);
-  if (agent && agent[1] !== "all") {
-    const target = parsePermalinkHash(hash);
-    return {
-      pathname: "/agent/[id]",
-      params: {
-        id: agent[1],
-        ...(target?.kind === "agentMessage" && { messageId: target.messageId }),
-      },
-    };
-  }
-  if (pathname === "/agents" || pathname === "/agents/all") return "/(app)/(tabs)/(agents)";
-
-  const appStreams = pathname.match(/^\/circles\/([^/]+)\/app-streams\/?$/);
-  if (appStreams) {
-    const stream = url.searchParams.get("stream");
-    return {
-      pathname: "/circle/[slug]/app-streams",
-      params: {
-        slug: appStreams[1],
-        ...(stream && { stream }),
-        ...(url.searchParams.get("scope") === "all" && { scope: "all" }),
-      },
-    };
-  }
-
-  const chatArchive = pathname.match(/^\/circles\/([^/]+)\/(slack|discord)\/?$/);
-  if (chatArchive) {
-    const [, slug, provider] = chatArchive;
-    const target = parsePermalinkHash(hash);
-    const params = { slug, ...(target?.kind === "message" && { message: target.messageId }) };
-    return provider === "discord"
-      ? { pathname: "/circle/[slug]/discord", params }
-      : { pathname: "/circle/[slug]/slack", params };
-  }
-
-  if (isWebOnlyPath(pathname)) {
-    return { pathname: "/web", params: { path: `${pathname}${url.search}` } };
-  }
-
-  const circleIntegration = pathname.match(
-    /^\/settings\/circle\/([^/]+)\/integrations\/([^/]+)\/?$/,
+  return (
+    listRoute(url) ??
+    staticRoute(url) ??
+    dmCallRoute(url) ??
+    permalinkPathRoute(url) ??
+    circleViewRoute(url) ??
+    chatArchiveRoute(url) ??
+    settingsRoute(url)
   );
-  if (circleIntegration) {
-    return {
-      pathname: "/circle/[slug]/settings/integrations/[provider]",
-      params: { slug: circleIntegration[1], provider: circleIntegration[2] },
-    };
-  }
-
-  const circleWebhooks = pathname.match(/^\/settings\/circle\/([^/]+)\/webhooks\/?$/);
-  if (circleWebhooks) return `/circle/${circleWebhooks[1]}/settings/apps` as Href;
-
-  const circleSettings = pathname.match(
-    /^\/settings\/circle\/([^/]+)(?:\/(general|access|members|apps|emoji|integrations|memory|notifications))?\/?$/,
-  );
-  if (circleSettings) {
-    const [, slug, section] = circleSettings;
-    return section
-      ? (`/circle/${slug}/settings/${section}` as Href)
-      : (`/circle/${slug}/settings` as Href);
-  }
-
-  const circle = circleRoute(url);
-  if (circle) return circle;
-
-  const person = pathname.match(/^\/people\/([^/]+)\/?$/);
-  if (person) {
-    const target = parsePermalinkHash(hash);
-    return {
-      pathname: "/person/[id]",
-      params: { id: person[1], ...(target?.kind === "message" && { messageId: target.messageId }) },
-    };
-  }
-
-  const workspaceIntegration = pathname.match(/^\/settings\/workspace\/integrations\/([^/]+)\/?$/);
-  if (workspaceIntegration) {
-    return {
-      pathname: "/settings/integrations/[provider]",
-      params: { provider: workspaceIntegration[1] },
-    };
-  }
-
-  const settingsRoute = SETTINGS_ROUTES[pathname.replace(/\/$/, "")];
-  if (settingsRoute) {
-    const toolkitSlug = url.searchParams.get("toolkitSlug");
-    if (toolkitSlug && typeof settingsRoute === "string" && settingsRoute.includes("connectors")) {
-      return `${settingsRoute}?toolkitSlug=${encodeURIComponent(toolkitSlug)}` as Href;
-    }
-    return settingsRoute;
-  }
-
-  const authRoute = authRedirectRoute(pathname);
-  if (authRoute) return authRoute;
-
-  if (pathname === "/notifications" || pathname.startsWith("/notifications/"))
-    return "/(app)/(tabs)/(inbox)";
-  if (pathname === "/search") return "/(app)/(tabs)/(search)/search";
-  if (pathname === "/") return "/(app)/(tabs)/(home)";
-
-  return null;
 };

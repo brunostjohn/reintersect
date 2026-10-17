@@ -1,5 +1,9 @@
 import { useQuery } from "@reintersect/database/zero/react";
-import { AGENT_CONVERSATION_EVENTS_PAGE_SIZE, queries } from "@reintersect/zero";
+import {
+  AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
+  getAgentConversationEventPageQuery,
+  queries,
+} from "@reintersect/zero";
 import { useState } from "react";
 
 const TARGET_PAGE_SIZE = 30;
@@ -18,7 +22,7 @@ export const useAgentTranscriptWindow = ({
   const [afterLimit, setAfterLimit] = useState(TARGET_PAGE_SIZE);
   const [events, eventsDetails] = useQuery(
     conversationId
-      ? queries.ai.conversationEvents({
+      ? getAgentConversationEventPageQuery({
           conversationId,
           dir: "backward",
           limit: historyLimit,
@@ -34,7 +38,7 @@ export const useAgentTranscriptWindow = ({
   const anchor = targetEvent ? { id: targetEvent.id, sortPath: targetEvent.sortPath } : undefined;
   const [beforePage, beforeDetails] = useQuery(
     conversationId && anchor
-      ? queries.ai.conversationEvents({
+      ? getAgentConversationEventPageQuery({
           conversationId,
           dir: "backward",
           limit: beforeLimit,
@@ -44,7 +48,7 @@ export const useAgentTranscriptWindow = ({
   );
   const [afterPage, afterDetails] = useQuery(
     conversationId && anchor
-      ? queries.ai.conversationEvents({
+      ? getAgentConversationEventPageQuery({
           conversationId,
           dir: "forward",
           limit: afterLimit,
@@ -71,6 +75,9 @@ export const useAgentTranscriptWindow = ({
     targetMissing: !!messageId && targetDetails?.type === "complete" && !targetEvent,
     targetPage: [...(beforePage ?? []), ...(afterPage ?? [])],
     hasOlder: anchored ? beforeCount >= beforeLimit : historyCount >= historyLimit,
+    olderRequested: anchored
+      ? beforeLimit > TARGET_PAGE_SIZE
+      : historyLimit > AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
     olderPending: anchored
       ? beforeDetails?.type === "unknown" && beforeCount > 0
       : eventsDetails?.type === "unknown" && historyCount > 0,
@@ -83,3 +90,5 @@ export const useAgentTranscriptWindow = ({
     loadNewer: () => setAfterLimit(afterCount + TARGET_PAGE_SIZE),
   };
 };
+
+export type AgentTranscriptWindow = ReturnType<typeof useAgentTranscriptWindow>;

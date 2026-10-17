@@ -16,6 +16,7 @@ import {
   messageSource,
   nudgeRow,
 } from "$lib/story/chatPlayground/chatRowFixtures";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 
 export const MACHINE_STORY_TEAM = { id: "team-launch", slug: "launch" } as const;
 
@@ -140,13 +141,13 @@ export const membershipRow = (chatReadEntryId: string | null) => ({
   id: `team-member-${MACHINE_STORY_VIEWER}`,
   teamId: MACHINE_STORY_TEAM.id,
   memberId: MACHINE_STORY_VIEWER,
-  chatReadEntryId,
+  ...readStateFixture({ id: `team-member-${MACHINE_STORY_VIEWER}`, chatReadEntryId }),
   chatNotificationMode: "conversations",
   team: {
     id: MACHINE_STORY_TEAM.id,
     slug: MACHINE_STORY_TEAM.slug,
     kind: "chat",
-    latestStreamEntryId: null,
+    ...teamHeadFixture({ id: MACHINE_STORY_TEAM.id }),
     connectPeer: undefined,
   },
 });

@@ -2,7 +2,6 @@ import type { ReviewComment } from "@/lib/agents/review/types";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { Pencil, Trash2 } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { lineLabel } from "@/lib/agents/review/reviewPrompt";
@@ -11,9 +10,14 @@ import { ReviewCommentForm } from "./ReviewCommentForm";
 
 interface ReviewCommentCardProps {
   readonly comment: ReviewComment;
+  readonly editBody: string | undefined;
+  readonly autoFocus: boolean;
+  readonly onEdit: () => void;
+  readonly onEditChange: (body: string) => void;
+  readonly onEditDone: () => void;
   readonly onUpdate: (body: string) => void;
   readonly onRemove: () => void;
-  readonly onFocus?: () => void;
+  readonly onFocus: () => void;
 }
 
 interface CardButtonProps {
@@ -36,25 +40,31 @@ const CardButton = ({ label, icon, onPress }: CardButtonProps) => (
 
 export const ReviewCommentCard = ({
   comment,
+  editBody,
+  autoFocus,
+  onEdit,
+  onEditChange,
+  onEditDone,
   onUpdate,
   onRemove,
   onFocus,
 }: ReviewCommentCardProps) => {
-  const [editing, setEditing] = useState(false);
   const location = m.agents_review_comment_location({ line: lineLabel(comment) });
 
-  if (editing) {
+  if (editBody !== undefined) {
     return (
       <ReviewCommentForm
         location={location}
-        initialBody={comment.body}
+        value={editBody}
+        autoFocus={autoFocus}
         submitLabel={m.common_actions_save()}
+        onChangeText={onEditChange}
         onFocus={onFocus}
         onSubmit={(body) => {
           onUpdate(body);
-          setEditing(false);
+          onEditDone();
         }}
-        onCancel={() => setEditing(false)}
+        onCancel={onEditDone}
       />
     );
   }
@@ -68,11 +78,7 @@ export const ReviewCommentCard = ({
         <View className="min-w-0 flex-1">
           <ReviewAuthor location={location} />
         </View>
-        <CardButton
-          label={m.agents_review_comment_edit()}
-          icon={Pencil}
-          onPress={() => setEditing(true)}
-        />
+        <CardButton label={m.agents_review_comment_edit()} icon={Pencil} onPress={onEdit} />
         <CardButton label={m.agents_review_comment_remove()} icon={Trash2} onPress={onRemove} />
       </View>
       <Text className="text-[15px] text-foreground leading-5">{comment.body}</Text>

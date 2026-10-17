@@ -8,11 +8,11 @@ import { useState } from "react";
 import { useAgentModelProviderGate } from "@/hooks/agents/useAgentModelProviderGate";
 import { buildGenerationArgs } from "@/lib/agents/generation";
 import { readAgentModelSelection, useAgentModels } from "@/lib/agents/model";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { captureMobileEvent } from "@/lib/analytics";
 import { auth } from "@/lib/auth";
 import { dev } from "@/lib/constants";
 import { haptics } from "@/lib/haptics";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
 
 export const useAskAgent = (query: string) => {
@@ -29,33 +29,35 @@ export const useAskAgent = (query: string) => {
 
   const start = async (model: NonNullable<typeof selected>) => {
     const id = createId();
-    try {
-      await awaitAgentMutation(
-        zero.mutate(
-          mutators.ai.startGeneration(
-            buildGenerationArgs({
-              conversationId: id,
-              model: model.model,
-              reasoningEffort: model.reasoningEffort,
-              text: query,
-              attachmentIds: [],
-              autoShare: "share",
-            }),
-          ),
+    const outcome = observeMutation(() =>
+      zero.mutate(
+        mutators.ai.startGeneration(
+          buildGenerationArgs({
+            conversationId: id,
+            model: model.model,
+            reasoningEffort: model.reasoningEffort,
+            text: query,
+            attachmentIds: [],
+            autoShare: "share",
+          }),
         ),
-      );
-      captureMobileEvent("search_agent_asked", {
-        query_length: query.length,
-        question_detected: looksLikeQuestion(query),
-        search_mode: dev ? "keyword" : "hybrid",
-      });
-      router.push({ pathname: "/agent/[id]", params: { id } });
-    } catch {
+      ),
+    );
+    void outcome.confirmed.then((confirmed) => {
+      if (confirmed) {
+        captureMobileEvent("search_agent_asked", {
+          query_length: query.length,
+          question_detected: looksLikeQuestion(query),
+          search_mode: dev ? "keyword" : "hybrid",
+        });
+        return;
+      }
       haptics.error();
       showToast({ title: m.palette_start_agent_chat_failed(), kind: "error" });
-    } finally {
-      setPending(false);
-    }
+    });
+    const applied = await outcome.applied;
+    setPending(false);
+    if (applied) router.push({ pathname: "/agent/[id]", params: { id } });
   };
 
   const ask = () => {

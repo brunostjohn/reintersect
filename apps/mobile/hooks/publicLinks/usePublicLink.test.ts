@@ -33,6 +33,7 @@ const ORIGIN = "https://shared.test";
 const COMPLETE: Details = { type: "complete" };
 
 const mockLive = {
+  chatFlag: true as boolean | undefined,
   flag: { enabled: true, resolved: true },
   connection: { connected: false, complete: true },
   results: {} as Record<QueryName, readonly [unknown, Details]>,
@@ -73,6 +74,9 @@ jest.mock("@/components/connect/useCircleConnection", () => ({
 jest.mock("@/hooks/publicLinks/usePublicLinksFlag", () => ({
   usePublicLinksFlag: () => mockLive.flag,
 }));
+jest.mock("@/hooks/useCircleChatFlag", () => ({
+  useCircleChatFlag: () => mockLive.chatFlag,
+}));
 jest.mock("@/lib/member", () => ({ useMyMemberId: () => "member-1" }));
 jest.mock("@/lib/toast", () => ({ showToast: (toast: unknown) => mockToast(toast) }));
 
@@ -89,6 +93,25 @@ const DECISION = {
   postId: "post-1",
   teamId: "team-1",
   currentDecisionId: "decision-1",
+  unsupported: false,
+} satisfies PublicLinkSource;
+
+const CHAT_MESSAGE = {
+  kind: "chatMessage",
+  messageId: "message-1",
+  teamId: "team-1",
+  editedAt: null,
+  unsupported: false,
+} satisfies PublicLinkSource;
+
+const CHAT_CONVERSATION = {
+  kind: "chatConversation",
+  postId: "post-1",
+  teamId: "team-1",
+  messageCount: 3,
+  cardRevision: 1,
+  phaseChangedAt: 0,
+  currentDecisionId: null,
   unsupported: false,
 } satisfies PublicLinkSource;
 
@@ -161,6 +184,7 @@ const holdServer = () => {
 };
 
 beforeEach(() => {
+  mockLive.chatFlag = true;
   mockLive.flag = { enabled: true, resolved: true };
   mockLive.connection = { connected: false, complete: true };
   mockLive.results = {
@@ -259,6 +283,24 @@ describe("usePublicLink gate", () => {
     expect(mount({ ...POST, unsupported: true }).result.current.shareable).toBe(false);
     expect(mount({ ...DECISION, unsupported: true }).result.current.shareable).toBe(false);
     expect(mount(DECISION).result.current.shareable).toBe(true);
+  });
+
+  it("offers chat messages and conversations only in a chat circle with circle chat on", () => {
+    expect(mount(CHAT_MESSAGE).result.current.shareable).toBe(false);
+
+    mockLive.results.circle = [{ external: false, kind: "chat" }, COMPLETE];
+    expect(mount(CHAT_MESSAGE).result.current.shareable).toBe(true);
+    expect(mount(CHAT_CONVERSATION).result.current.shareable).toBe(true);
+
+    mockLive.chatFlag = false;
+    expect(mount(CHAT_MESSAGE).result.current.shareable).toBe(false);
+  });
+
+  it("waits for the circle chat flag before offering a chat message", () => {
+    mockLive.results.circle = [{ external: false, kind: "chat" }, COMPLETE];
+    mockLive.chatFlag = undefined;
+
+    expect(mount(CHAT_MESSAGE).result.current.ready).toBe(false);
   });
 
   it("hides sharing in external or connected circles", () => {

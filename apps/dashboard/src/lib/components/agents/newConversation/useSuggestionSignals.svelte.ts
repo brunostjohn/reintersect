@@ -9,6 +9,7 @@ import type {
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
 import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
 import { queries } from "@reintersect/zero";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { createQuery } from "@tanstack/svelte-query";
 import { Array, Duration, Option, pipe, Schema } from "effect";
 import { hasUnreadResponse } from "$lib/components/agents/hooks/unreadResponse";
@@ -146,16 +147,17 @@ class SuggestionSignals {
 
   readonly #candidates = $derived(
     this.#conversations.map(({ conversation, lastParticipatedAt }): UnfinishedConversationRow => {
-      const isRunning = isConversationGenerating(conversation);
+      const turn = conversationTurnState(conversation);
+      const isRunning = isConversationGenerating(turn);
 
       return {
         id: conversation.id,
         title: conversation.title ?? null,
         lastMessageAt: conversation.lastMessageAt,
         lastParticipatedAt,
-        hasError: conversation.hasError,
+        hasError: turn.hasError,
         isRunning,
-        todos: conversation.todos,
+        todos: turn.todos,
         hasUnreadReply: hasUnreadResponse({
           lastReadAt: conversation.readStates?.lastReadAt ?? 0,
           markedUnreadAt: conversation.readStates?.markedUnreadAt ?? null,

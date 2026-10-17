@@ -1,17 +1,18 @@
+import type { LegendListRef } from "@legendapp/list/react-native";
 import type { CallRecapChatMessageRow } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
-import type { ReactElement } from "react";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type { ReactElement, Ref } from "react";
+import type { ScrollView } from "react-native";
 import type { CallPerson } from "@/components/calls/types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { ReactionKeyFromString } from "@reintersect/effect/schema";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
 import { TiptapContent } from "@reintersect/tiptap/react-native";
 import { cn, EmojiText, Text } from "@reintersect/ui-react-native";
 import { CALL_RECAP_CHAT_PAGE_SIZE, getCallRecapChatPageQuery } from "@reintersect/zero";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Array, Option, Record, Schema } from "effect";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 import { CallFace } from "@/components/calls/CallFaces";
 import { RecapEmptyLine } from "@/components/calls/recap/RecapEmptyLine";
@@ -20,6 +21,7 @@ import { useGrowPagination } from "@/hooks/useGrowPagination";
 import { clockTime } from "@/lib/calendarTime";
 
 const EMPTY_BODY: JSONContent = { type: "doc", content: [] };
+const MESSAGE_ESTIMATE = 56;
 
 const decodeBody = Schema.decodeUnknownOption(Schema.parseJson(JsonContentSchema));
 
@@ -97,7 +99,7 @@ export interface RecapChatPaneProps {
   people: ReadonlyMap<string, CallPerson>;
   header: ReactElement;
   focusMessageId: string | undefined;
-  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  scrollRef: Ref<ScrollView>;
 }
 
 export const RecapChatPane = ({
@@ -106,9 +108,9 @@ export const RecapChatPane = ({
   people,
   header,
   focusMessageId,
-  onScroll,
+  scrollRef,
 }: RecapChatPaneProps) => {
-  const listRef = useRef<FlashListRef<CallRecapChatMessageRow>>(null);
+  const listRef = useRef<LegendListRef>(null);
   const landed = useRef<string | undefined>(undefined);
   const { details, growing, requestMore, rows } = useGrowPagination({
     pageSize: CALL_RECAP_CHAT_PAGE_SIZE,
@@ -118,6 +120,7 @@ export const RecapChatPane = ({
   const messages: readonly CallRecapChatMessageRow[] = rows ?? [];
   const focusIndex =
     focusMessageId === undefined ? -1 : messages.findIndex(({ id }) => id === focusMessageId);
+  const rowContext = useMemo(() => ({ people, focusMessageId }), [people, focusMessageId]);
 
   useEffect(() => {
     if (focusIndex < 0 || landed.current === focusMessageId) return;
@@ -142,13 +145,16 @@ export const RecapChatPane = ({
   };
 
   return (
-    <FlashList
+    <LegendList
       ref={listRef}
+      refScrollView={scrollRef}
       testID="recapChatPane"
       data={messages}
+      extraData={rowContext}
+      recycleItems
+      estimatedItemSize={MESSAGE_ESTIMATE}
       contentInsetAdjustmentBehavior="automatic"
       scrollEventThrottle={16}
-      onScroll={onScroll}
       contentContainerStyle={{ paddingBottom: 48 }}
       keyExtractor={(row) => row.id}
       ListHeaderComponent={header}

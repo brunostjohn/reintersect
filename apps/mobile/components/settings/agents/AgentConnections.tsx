@@ -17,7 +17,6 @@ import {
   useToolkitCatalog,
 } from "@/components/settings/agents/AgentToolkitBrowser";
 import { toolkitConnectionStates } from "@/components/settings/agents/connectionStatus";
-import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useMe } from "@/hooks/useMe";
 import { confirmDestructive } from "@/lib/confirm";
@@ -205,64 +204,65 @@ export const AgentConnections = ({ workspace = false, browse = false }: AgentCon
     ownedReady &&
     scopedConnections.length + ownedRows.length + workspaceRows.length === 0;
 
+  const failureLine =
+    failure || reason ? (
+      <Text className="mx-4 mt-4 text-destructive text-sm">
+        {failure ?? m.settings_agents_connect_failure_unknown()}
+      </Text>
+    ) : null;
+
+  if (browse) {
+    return (
+      <AgentToolkitBrowser
+        testID="agentConnectorBrowseScreen"
+        title={m.settings_agents_connectors_browse_title()}
+        header={failureLine}
+        search={search}
+        catalog={toolkits.catalog}
+        pending={begin.isPending}
+        states={toolkitStates}
+        heading={
+          workspace
+            ? m.settings_agents_connectors_browse_workspace_description({ nounPlural })
+            : undefined
+        }
+        onSearchChange={setSearch}
+        onLoadMore={toolkits.loadMore}
+        onConnect={(toolkit) => void connect(toolkit)}
+      />
+    );
+  }
+
   return (
-    <SettingsScaffold
-      testID={browse ? "agentConnectorBrowseScreen" : "agentConnectorsScreen"}
-      title={browse ? m.settings_agents_connectors_browse_title() : m.common_labels_connectors()}
-      resetScrollOn={search}
-      searchField={browse}
-      onEndReached={browse ? toolkits.loadMore : undefined}
-    >
-      {failure || reason ? (
-        <Text className="mx-4 mt-4 text-destructive text-sm">
-          {failure ?? m.settings_agents_connect_failure_unknown()}
-        </Text>
-      ) : null}
-      {browse ? (
-        <AgentToolkitBrowser
-          catalog={toolkits.catalog}
-          pending={begin.isPending}
-          states={toolkitStates}
-          heading={
-            workspace
-              ? m.settings_agents_connectors_browse_workspace_description({ nounPlural })
-              : undefined
-          }
-          onSearchChange={setSearch}
-          onConnect={(toolkit) => void connect(toolkit)}
-        />
-      ) : (
-        <AgentConnectionList
-          connections={scopedConnections}
-          owned={ownedRows}
-          workspaceOwned={workspaceRows}
-          busy={begin.isPending}
-          loadFailed={connections.isError}
-          emptyTitle={empty ? emptyTitle : null}
-          footer={
-            workspace
-              ? m.settings_workspace_connectors_description({ nounLowerPlural: nounPlural })
-              : undefined
-          }
-          onRetry={() => void connections.refetch()}
-          onReconnect={(connection) =>
-            void connect({ slug: connection.toolkitSlug, name: connection.toolkitName })
-          }
-          onRemove={requestRemove}
-          onRemoveOwned={(provider) =>
-            confirmDestructive({
-              title: m.settings_agents_connectors_remove_title({ toolkit: provider }),
-              confirmLabel: m.common_actions_remove(),
-              onConfirm: () =>
-                runMutation(z.mutate(mutators.integrations.disconnect({ provider }))),
-            })
-          }
-          onManageOwned={(provider) =>
-            router.push(`/settings/integrations/${provider.toLowerCase()}`)
-          }
-          onAdd={() => router.push(`${base}/add`)}
-        />
-      )}
-    </SettingsScaffold>
+    <AgentConnectionList
+      testID="agentConnectorsScreen"
+      title={m.common_labels_connectors()}
+      header={failureLine}
+      connections={scopedConnections}
+      owned={ownedRows}
+      workspaceOwned={workspaceRows}
+      busy={begin.isPending}
+      loadFailed={connections.isError}
+      emptyTitle={empty ? emptyTitle : null}
+      footer={
+        workspace
+          ? m.settings_workspace_connectors_description({ nounLowerPlural: nounPlural })
+          : undefined
+      }
+      onRetry={() => void connections.refetch()}
+      onReconnect={(connection) =>
+        void connect({ slug: connection.toolkitSlug, name: connection.toolkitName })
+      }
+      onRemove={requestRemove}
+      onRemoveOwned={(provider) =>
+        confirmDestructive({
+          title: m.settings_agents_connectors_remove_title({ toolkit: provider }),
+          confirmLabel: m.common_actions_remove(),
+          onConfirm: () => runMutation(z.mutate(mutators.integrations.disconnect({ provider }))),
+        })
+      }
+      onManageOwned={(provider) => router.push(`/settings/integrations/${provider.toLowerCase()}`)}
+      onAdd={() => router.push(`${base}/add`)}
+    />
   );
 };

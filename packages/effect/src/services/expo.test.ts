@@ -1,4 +1,4 @@
-import type { ExpoPushMessage, ExpoPushTicket } from "expo-server-sdk";
+import type { ExpoPushMessage, ExpoPushReceipt, ExpoPushTicket } from "expo-server-sdk";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Ref } from "effect";
 import {
@@ -7,6 +7,8 @@ import {
   collectUnregisteredTokensFromTickets,
   Expo,
   expandPushMessageRecipients,
+  redactExpoPushTokens,
+  summarizePushErrors,
 } from "#services/expo";
 import { ExpoTest, ExpoTestLayer } from "#testFixtures/expo";
 
@@ -95,6 +97,80 @@ describe("collectUnregisteredTokensFromReceipts", () => {
     );
 
     expect(unregistered).toEqual(["token-b"]);
+  });
+});
+
+describe("redactExpoPushTokens", () => {
+  it("replaces Expo and Exponent push tokens", () => {
+    expect(
+      redactExpoPushTokens("ExponentPushToken[abc123] and ExpoPushToken[def456] were rejected"),
+    ).toBe("[token] and [token] were rejected");
+  });
+});
+
+describe("summarizePushErrors", () => {
+  it("counts ticket errors by code and keeps the first message per code", () => {
+    const tickets: ExpoPushTicket[] = [
+      { id: "receipt-1", status: "ok" },
+      { details: { error: "InvalidCredentials" }, message: "Missing FCM key", status: "error" },
+      { details: { error: "MessageTooBig" }, message: "Payload too large", status: "error" },
+      { details: { error: "InvalidCredentials" }, message: "Another FCM failure", status: "error" },
+    ];
+
+    expect(summarizePushErrors(tickets)).toEqual({
+      countsByCode: { InvalidCredentials: 2, MessageTooBig: 1 },
+      messageByCode: { InvalidCredentials: "Missing FCM key", MessageTooBig: "Payload too large" },
+    });
+  });
+
+  it("leaves DeviceNotRegistered to token pruning", () => {
+    const tickets: ExpoPushTicket[] = [
+      { details: { error: "DeviceNotRegistered" }, message: "device gone", status: "error" },
+    ];
+
+    expect(summarizePushErrors(tickets)).toEqual({ countsByCode: {}, messageByCode: {} });
+  });
+
+  it("groups errors without a code under Unknown", () => {
+    const tickets: ExpoPushTicket[] = [
+      { message: "Something went wrong", status: "error" },
+      { details: {}, message: "Something else went wrong", status: "error" },
+    ];
+
+    expect(summarizePushErrors(tickets)).toEqual({
+      countsByCode: { Unknown: 2 },
+      messageByCode: { Unknown: "Something went wrong" },
+    });
+  });
+
+  it("redacts push tokens from the representative message", () => {
+    const tickets: ExpoPushTicket[] = [
+      {
+        details: { error: "DeveloperError", expoPushToken: "ExponentPushToken[abc123]" },
+        message: '"ExponentPushToken[abc123]" is not a valid Expo push token',
+        status: "error",
+      },
+    ];
+
+    expect(summarizePushErrors(tickets).messageByCode).toEqual({
+      DeveloperError: '"[token]" is not a valid Expo push token',
+    });
+  });
+
+  it("summarizes receipt errors", () => {
+    const receipts: { [id: string]: ExpoPushReceipt } = {
+      "receipt-1": { status: "ok" },
+      "receipt-2": {
+        details: { error: "MessageRateExceeded" },
+        message: "Too many messages",
+        status: "error",
+      },
+    };
+
+    expect(summarizePushErrors(Object.values(receipts))).toEqual({
+      countsByCode: { MessageRateExceeded: 1 },
+      messageByCode: { MessageRateExceeded: "Too many messages" },
+    });
   });
 });
 

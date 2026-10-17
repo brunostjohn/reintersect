@@ -6,6 +6,10 @@ import type {
 } from "./harnessSessionTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { HarnessSessionRestoreError } from "@reintersect/effect/errors";
 import { S3Service, VercelSandbox } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
@@ -73,17 +77,14 @@ export class HarnessSessionBackup extends Effect.Service<HarnessSessionBackup>()
 
       const generationIdle = (conversationId: string) =>
         db.memberAgentConversation
-          .findUnique({
-            where: { id: conversationId },
-            select: { ongoingStreamId: true, generationRequestedAt: true },
-          })
+          .findUnique({ where: { id: conversationId }, select: conversationTurnStateSelect })
           .pipe(
             Effect.map((conversation) =>
-              Option.exists(
-                Option.fromNullable(conversation),
-                ({ ongoingStreamId, generationRequestedAt }) =>
-                  ongoingStreamId === null && generationRequestedAt === null,
-              ),
+              Option.exists(Option.fromNullable(conversation), (row) => {
+                const { ongoingStreamId, generationRequestedAt } = conversationTurnState(row);
+
+                return ongoingStreamId === null && generationRequestedAt === null;
+              }),
             ),
           );
 

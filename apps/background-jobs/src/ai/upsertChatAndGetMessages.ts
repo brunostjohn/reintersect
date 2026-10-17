@@ -5,10 +5,11 @@ import type { AgentUIMessage } from "#exports/ai/index";
 import {
   agentConversationWritableBy,
   type ModelProvider,
+  type Prisma,
   PrismaService,
 } from "@reintersect/database";
 import { assistantTranscriptInclude } from "@reintersect/database/agentTranscript/prisma";
-import { Prisma } from "@reintersect/database/generatedClient";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
 import { captureFirstForeignTurn } from "@reintersect/effect/services";
@@ -32,28 +33,16 @@ import {
 } from "#exports/services/messageQueue";
 import { resolveCommitInitiator } from "./commitInitiator";
 
-export const refreshConversationCounts = Effect.fn("ai.refreshConversationCounts")(function* (
-  chatId: string,
-) {
-  const db = yield* PrismaService;
-
-  yield* db.$executeRaw(Prisma.sql`
-    UPDATE "MemberAgentConversation" AS conversation
-    SET "eventCount" = (
-          SELECT count(*)::int
-          FROM "MemberAgentConversationEvent" AS event
-          WHERE event."conversationId" = conversation."id" AND event."parentId" IS NULL
-        ),
-        "messageCount" = (
-          SELECT count(*)::int
-          FROM "MemberAgentConversationEvent" AS event
-          WHERE event."conversationId" = conversation."id"
-            AND event."parentId" IS NULL
-            AND event."systemEventId" IS NULL
-        ),
-        "updatedAt" = (now() AT TIME ZONE 'UTC')
-    WHERE conversation."id" = ${chatId}`);
-});
+const CHAT_SELECT = {
+  id: true,
+  memberId: true,
+  organizationId: true,
+  title: true,
+  hasMultipleParticipants: true,
+  modelProvider: true,
+  modelId: true,
+  reasoningEffort: true,
+} satisfies Prisma.MemberAgentConversationSelect;
 
 export class ConversationAccessRevokedError extends Schema.TaggedError<ConversationAccessRevokedError>()(
   "ConversationAccessRevokedError",
@@ -78,6 +67,7 @@ export interface UpsertChatAndGetMessagesOptions {
   newUiMessage?: AgentUIMessage;
   clientToolResult?: ClientToolResult;
   modelDetails?: ModelDetails;
+  claimStream?: boolean;
 }
 
 const userTurnOf = (message: AgentUIMessage | undefined) =>
@@ -105,6 +95,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   userId,
   clientToolResult,
   modelDetails,
+  claimStream = false,
 }: UpsertChatAndGetMessagesOptions) {
   const db = yield* PrismaService;
 
@@ -135,7 +126,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
         id: chatId,
         AND: [agentConversationWritableBy({ memberId, orgId: organizationId, userId })],
       },
-      select: { id: true, codingSandbox: { select: { id: true } } },
+      select: { ...CHAT_SELECT, codingSandbox: { select: { id: true } } },
     })
     .pipe(Effect.map(Option.fromNullable));
   const codingEnabled = pipe(
@@ -158,28 +149,40 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
         return yield* db.memberAgentConversation.create({
           data: {
             id: chatId,
-            ongoingStreamId: streamId,
             title: "New Chat",
             memberId,
             organizationId,
             modelProvider,
             modelId,
             reasoningEffort,
+            state: { create: { ongoingStreamId: streamId } },
           },
+          select: CHAT_SELECT,
         });
       }),
-    onSome: () =>
-      db.memberAgentConversation.update({
-        where: { id: chatId },
-        data: {
-          ongoingStreamId: streamId,
-          generationRequestedAt: null,
-          hasError: false,
-          modelProvider,
-          modelId,
-          reasoningEffort,
+    onSome: (current) =>
+      Effect.if(
+        current.modelProvider !== modelProvider ||
+          current.modelId !== modelId ||
+          (reasoningEffort !== undefined && current.reasoningEffort !== reasoningEffort),
+        {
+          onTrue: () =>
+            db.memberAgentConversation.update({
+              where: { id: chatId },
+              data: { modelProvider, modelId, reasoningEffort },
+              select: CHAT_SELECT,
+            }),
+          onFalse: () => Effect.succeed(current),
         },
-      }),
+      ).pipe(
+        Effect.tap(() =>
+          updateConversationState({
+            conversationId: chatId,
+            where: { OR: [{ ongoingStreamId: null }, { ongoingStreamId: streamId }] },
+            data: { ongoingStreamId: streamId, generationRequestedAt: null, hasError: false },
+          }).pipe(Effect.when(() => claimStream)),
+        ),
+      ),
   });
 
   yield* Option.match(Option.fromNullable(clientToolResult), {
@@ -420,8 +423,6 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
       }),
     { discard: true },
   );
-
-  yield* refreshConversationCounts(chat.id);
 
   const attributionMemberId = yield* resolveCommitInitiator({
     conversationId: chat.id,

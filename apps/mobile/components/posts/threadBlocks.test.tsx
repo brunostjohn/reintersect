@@ -47,6 +47,8 @@ jest.mock("@reintersect/tiptap/react-native", () => {
   const { Text } = require("react-native");
 
   return {
+    TiptapContentProvider: ({ children }: { children: ReactNode }) => children,
+    useTiptapContentOptions: () => ({}),
     IntegrationBlockFallback: ({ title }: { title: string }) => (
       <Text testID="integrationBlockFallback">{title}</Text>
     ),
@@ -129,6 +131,9 @@ jest.mock("@/components/posts/CommentReactions", () => ({ CommentReactions: () =
 jest.mock("@/components/posts/ReplyHeader", () => ({ ReplyHeader: () => null }));
 jest.mock("@/components/posts/ReplyHint", () => ({ ReplyHint: () => null }));
 jest.mock("@/components/posts/replyMenu", () => ({ useCommentMenuItems: () => () => [] }));
+jest.mock("@/components/reactions/ReactionActorsSheet", () => ({
+  ReactionActorsSheet: () => null,
+}));
 jest.mock("@/components/TypingIndicator", () => ({ TypingIndicator: () => null }));
 
 const blockNode = (blockId: string, title: string) => ({

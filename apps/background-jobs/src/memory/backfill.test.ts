@@ -172,9 +172,14 @@ const seedConversations = Effect.fn("test.seedConversations")(function* (count: 
       id: `backfill-conversation-${index}`,
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
-      messageCount: 2,
       lastMessageAt: new Date(SEEDED_BASE_MS + index * 1000),
       title: `Backfill conversation ${index}`,
+    })),
+  });
+  yield* db.memberAgentConversationState.createMany({
+    data: Array.makeBy(count, (index) => ({
+      id: `backfill-conversation-${index}`,
+      messageCount: 2,
     })),
   });
 });

@@ -20,6 +20,12 @@ import {
   PrismaService,
   teamAccessibleBy,
 } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  postCounts,
+  postCountsSelect,
+} from "@reintersect/database/turnState";
 import { Array, Context, Effect, Match, Option } from "effect";
 import { REINTERSECT_REFERENCE_LABELS } from "#schema/connectorResources";
 import { ExternalReferenceUnavailable } from "#schema/externalReferences/index";
@@ -78,9 +84,8 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
               title: true,
               aiGeneratedTitle: true,
               aiGeneratedSummary: true,
-              commentCount: true,
               createdAt: true,
-              updatedAt: true,
+              ...postCountsSelect,
               team: { select: { id: true, name: true, slug: true, emoji: true } },
               author: { select: ACTOR_IDENTITY_SELECT },
               currentDecision: { select: { id: true, titleText: true, createdAt: true } },
@@ -101,6 +106,7 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
           ),
           () => REINTERSECT_REFERENCE_LABELS.post,
         );
+        const counts = postCounts(post);
 
         return {
           provider: "reintersect",
@@ -118,9 +124,9 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
           ),
           authorMemberId: Option.getOrNull(Option.flatMap(author, ({ memberId }) => memberId)),
           authorName: Option.getOrNull(Option.map(author, ({ name }) => bounded(name))),
-          replyCount: post.commentCount,
+          replyCount: counts.commentCount,
           createdAt: post.createdAt.toISOString(),
-          lastActivityAt: post.updatedAt.toISOString(),
+          lastActivityAt: counts.updatedAt.toISOString(),
           decision:
             post.currentDecision === null
               ? null
@@ -203,8 +209,8 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
             select: {
               title: true,
               memberId: true,
-              messageCount: true,
               lastMessageAt: true,
+              ...conversationTurnStateSelect,
               summaries: {
                 where: { deletedAt: null },
                 orderBy: { createdAt: "desc" },
@@ -249,7 +255,7 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
           ),
           lastActivityAt: conversation.lastMessageAt.toISOString(),
           ownerMemberId: conversation.memberId,
-          messageCount: conversation.messageCount,
+          messageCount: conversationTurnState(conversation).messageCount,
         } satisfies typeof ReintersectAgentReferenceDetails.Type;
       });
 

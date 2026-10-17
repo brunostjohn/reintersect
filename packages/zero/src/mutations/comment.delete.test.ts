@@ -28,6 +28,8 @@ const bruno = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BR
 const austin = { memberId: AUSTIN_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: AUSTIN_USER_ID };
 const fabia = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
 
+const LAST_REPLY_AT = new Date("2030-01-03T00:00:05.000Z");
+
 const notDeletable = new NotAllowedException({
   message: "Only the author or a circle admin can delete this reply",
 });
@@ -94,13 +96,10 @@ const seedTopLevelReply = Effect.fn("test.seedTopLevelReply")(function* ({
 const postCounters = Effect.fn("test.postCounters")(function* (postId: string) {
   const db = yield* PrismaService;
 
-  const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
-
-  return {
-    appEventCount: post.appEventCount,
-    commentCount: post.commentCount,
-    eventCount: post.eventCount,
-  };
+  return yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+    where: { id: postId },
+    select: { appEventCount: true, commentCount: true, eventCount: true, updatedAt: true },
+  });
 });
 
 const replyExists = Effect.fn("test.replyExists")(function* (replyId: string) {
@@ -243,9 +242,17 @@ describe("[zero.client] comment.delete moderation", () => {
           createdAt: firstReplyAt + 5,
         });
 
-        yield* db.teamMessageBoardPost.update({
+        const seeded = {
+          appEventCount: 5,
+          commentCount: 6,
+          eventCount: 6,
+          updatedAt: LAST_REPLY_AT,
+        };
+
+        yield* db.teamMessageBoardPostCounts.upsert({
           where: { id: postId },
-          data: { appEventCount: 5, commentCount: 6, eventCount: 6 },
+          create: { id: postId, ...seeded },
+          update: seeded,
         });
 
         yield* Effect.forEach(appReplyIds.slice(0, 2), (id) =>
@@ -256,6 +263,7 @@ describe("[zero.client] comment.delete moderation", () => {
           appEventCount: 3,
           commentCount: 4,
           eventCount: 4,
+          updatedAt: LAST_REPLY_AT,
         });
 
         yield* runMutator(commentClientMutators.delete, {
@@ -267,6 +275,7 @@ describe("[zero.client] comment.delete moderation", () => {
           appEventCount: 3,
           commentCount: 3,
           eventCount: 3,
+          updatedAt: LAST_REPLY_AT,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),

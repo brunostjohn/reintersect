@@ -47,9 +47,8 @@
   };
 
   const copyShortcode = () => {
-    void copyTextToClipboard(shortcode).then(
-      () => toast.success(m.common_status_copied()),
-      () => toast.error(m.settings_workspace_emoji_copy_failed()),
+    void copyTextToClipboard(shortcode).catch(() =>
+      toast.error(m.settings_workspace_emoji_copy_failed()),
     );
   };
 </script>

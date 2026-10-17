@@ -30,7 +30,7 @@ const fixture = ({ ongoingStreamId = null, sandboxState = "Running" }: FixtureOp
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
       memberAgentConversation: {
-        findUnique: () => Effect.succeed({ ongoingStreamId }),
+        findUnique: () => Effect.succeed({ state: { ongoingStreamId } }),
       },
       memberAgentConversationCodingSandbox: {
         findUnique: () =>

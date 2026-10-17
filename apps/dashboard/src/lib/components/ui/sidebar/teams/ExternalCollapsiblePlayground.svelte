@@ -16,6 +16,7 @@
   import { useSidebarSections } from "$lib/preferences";
   import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
   import { provideCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
+  import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
   import ExternalCollapsible from "./ExternalCollapsible.svelte";
 
   interface Props {
@@ -242,11 +243,15 @@
     imageTransformedAt: null,
     visibility: circle.visibility,
     external: true,
-    postCount: 1,
-    eventCount: 1,
     orgId: SESSION.orgId,
-    latestActivityId: deterministicUlid(JOINED_AT - index * HOUR, circle.id),
-    latestStreamEntryId: deterministicUlid(JOINED_AT - index * HOUR, circle.id),
+    ...teamHeadFixture({
+      id: circle.id,
+      latestActivityId: deterministicUlid(JOINED_AT - index * HOUR, circle.id),
+      latestStreamEntryId: deterministicUlid(JOINED_AT - index * HOUR, circle.id),
+      postCount: 1,
+      eventCount: 1,
+      createdAt: 1,
+    }),
     messageBoardActivity: undefined,
   });
 
@@ -263,8 +268,10 @@
       notificationMode: "all",
       notificationsMutedAt: null,
       notificationsMutedUntil: null,
-      lastSeenActivityId: null,
-      chatReadEntryId: state === "hidden-news" && index > 2 ? "0" : null,
+      ...readStateFixture({
+        id: `membership-${circle.id}`,
+        chatReadEntryId: state === "hidden-news" && index > 2 ? "0" : null,
+      }),
       team: team(circle, index),
     })),
   );

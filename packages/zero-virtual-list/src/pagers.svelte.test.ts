@@ -79,6 +79,7 @@ const mountPagers = (
   const state = $state({
     distanceToStart: null as number | null,
     distanceToEnd: null as number | null,
+    hiddenBeyondEnd: 0,
     pageContentPx: PAGE_CONTENT_PX,
     pageEstimatePx: PAGE_CONTENT_PX,
     lookaheadViewports: undefined as number | undefined,
@@ -113,6 +114,7 @@ const mountPagers = (
       pageSize: () => PAGE_SIZE,
       getScrollElement: () => scroller.element,
       distanceToEdgePx: (edge) => (edge === "start" ? state.distanceToStart : state.distanceToEnd),
+      hiddenBeyond: (edge) => (edge === "end" ? state.hiddenBeyondEnd : 0),
       viewportHeight: () => VIEWPORT_HEIGHT,
       lookaheadViewports: () => state.lookaheadViewports,
       pageContentPx: () => state.pageContentPx,
@@ -738,6 +740,30 @@ describe("away pager", () => {
     flushSync();
 
     expect(mounted.pagers.edgeLoading("end")).toBe(false);
+    mounted.dispose();
+  });
+
+  test("holds an edge, indicator up, while a page of hidden rows lies past its last visible row", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const mounted = mountPagers();
+    await settle();
+
+    zeroQueryMock.autoServe = null;
+    mounted.state.hiddenBeyondEnd = PAGE_SIZE;
+    mounted.state.distanceToEnd = NEAR_EDGE;
+    flushSync();
+
+    expect(activeQueryKeys().filter((key) => key !== liveKey())).toEqual([]);
+    expect(mounted.emitted.filter(({ role }) => role !== "live")).toEqual([]);
+    expect(mounted.pagers.edgeLoading("end")).toBe(true);
+
+    mounted.state.hiddenBeyondEnd = PAGE_SIZE - 1;
+    flushSync();
+
+    expect(activeQueryKeys().filter((key) => key !== liveKey())).toHaveLength(1);
+    expect(mounted.emitted.filter(({ role }) => role === "away")).toHaveLength(1);
+    expect(mounted.pagers.edgeLoading("end")).toBe(true);
     mounted.dispose();
   });
 

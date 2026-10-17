@@ -61,6 +61,7 @@ const MemberLiveCallScreen = ({ location, source, mirrorPending }: MemberLiveCal
         circleEmoji={data.circleEmoji}
         snapshot={session.snapshot}
         names={data.names}
+        users={data.users}
         offRecordLine={offRecordLine({
           offRecord: data.offRecord,
           selfMemberId: memberId,

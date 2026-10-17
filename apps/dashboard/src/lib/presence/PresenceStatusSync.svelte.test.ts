@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
+import { presenceFixture } from "$lib/story/turnStateFixtures";
 import Harness from "./PresenceStatusSyncHarness.test.svelte";
 
 interface QueryRequest {
@@ -45,9 +46,8 @@ vi.mock("$lib/components/zero", () => ({
 
 const dnd = (id: string, dndCallsRing: boolean) => ({
   id,
-  presenceOverride: "dnd",
-  presenceOverrideUntil: null,
   dndCallsRing,
+  ...presenceFixture({ id, presenceOverride: "dnd" }),
 });
 
 const presence = () => screen.getByTestId("presence").dataset;

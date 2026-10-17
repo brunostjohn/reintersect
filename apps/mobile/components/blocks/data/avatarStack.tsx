@@ -1,11 +1,12 @@
 import type { AvatarStackAttrs, Person } from "@reintersect/tiptap/isomorphic/blockUi";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { avatarStackView } from "@reintersect/tiptap/isomorphic/blockUiView";
 import { useTiptapContentOptions } from "@reintersect/tiptap/react-native";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Array } from "effect";
 import { useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { BlockLabel } from "@/components/blocks/core/BlockLabel";
 import { BLOCK_UI_TYPE } from "@/components/blocks/core/type";
 import { useBlockOpenLink } from "@/components/blocks/core/useBlockOpenLink";
@@ -14,6 +15,12 @@ import { NativeSheet } from "@/components/native/NativeSheet";
 import { PersonAvatar } from "./inline";
 
 const RING_CLASS = "rounded-full border-2 border-background";
+
+const SHEET_ROW_ESTIMATE = 52;
+
+const SHEET_PADDING = { paddingTop: 8, paddingBottom: 40 };
+
+const personKey = (_: Person, index: number) => `${index}`;
 
 const usePersonPress = () => {
   const { onPressMention } = useTiptapContentOptions();
@@ -44,11 +51,13 @@ const PeopleSheet = ({ title, people, onClose }: PeopleSheetProps) => {
       onClose={onClose}
       cancel={{ label: m.common_actions_close(), onPress: onClose }}
     >
-      <FlatList
+      <LegendList
         data={people}
-        keyExtractor={(_, index) => `${index}`}
+        keyExtractor={personKey}
+        estimatedItemSize={SHEET_ROW_ESTIMATE}
+        recycleItems
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pt-2 pb-10"
+        contentContainerStyle={SHEET_PADDING}
         renderItem={({ item }) => {
           const press = pressOf(item);
 

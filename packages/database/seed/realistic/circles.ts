@@ -136,6 +136,42 @@ export const teamRows = ({ profile, team, index, marks, nowMs, id }: TeamRowsOpt
       (profile.days + TEAM_AGE_PAD_DAYS + (index % TEAM_AGE_STEPS) * TEAM_AGE_STEP_DAYS) * DAY_MS,
   );
   const date = (ms: number) => new Date(ms);
+  const memberships = Array.map(team.members, (person) => {
+    const joined = HashSet.has(team.joined, person.key);
+    const { joinedAt, lastVisitedAt } = membershipTimes({
+      profile,
+      circle: team.circle,
+      person,
+      joined,
+      createdAt,
+      own: HashMap.get(marks.own, person.memberId),
+      nowMs,
+    });
+    const teamMemberId = id(`teammember:${team.teamId}:${person.memberId}`);
+
+    return {
+      member: {
+        id: teamMemberId,
+        teamId: team.teamId,
+        memberId: person.memberId,
+        role: team.circle.owner === person.key ? "owner" : "member",
+        notificationMode: "all",
+        chatNotificationMode:
+          person.key === "bruno" && index % 5 === 2 ? "everything" : "conversations",
+        joinedAt: Option.getOrNull(Option.map(joinedAt, date)),
+        lastVisitedAt: Option.getOrNull(Option.map(lastVisitedAt, date)),
+        pinPosition: Option.getOrNull(
+          pinPosition({ profile, circle: team.circle, person, joined }),
+        ),
+        createdAt: date(createdAt),
+      } satisfies Prisma.TeamMemberCreateManyInput,
+      readState: {
+        id: teamMemberId,
+        chatReadEntryId: Option.getOrNull(latestAtOrBefore(marks.entries, lastVisitedAt)),
+        lastSeenActivityId: Option.getOrNull(latestAtOrBefore(marks.activities, lastVisitedAt)),
+      } satisfies Prisma.TeamMemberReadStateCreateManyInput,
+    };
+  });
 
   return {
     team: {
@@ -147,42 +183,18 @@ export const teamRows = ({ profile, team, index, marks, nowMs, id }: TeamRowsOpt
       joinPolicy: circleJoinPolicy(team.circle),
       orgId: profile.orgId,
       kind: "chat",
+      createdAt: date(createdAt),
+    } satisfies Prisma.TeamCreateManyInput,
+    head: {
+      id: team.teamId,
       postCount: marks.promoted,
       eventCount: marks.promoted,
       latestStreamEntryId: marks.latestStreamEntryId,
       latestActivityId: marks.latestActivityId,
       createdAt: date(createdAt),
-    } satisfies Prisma.TeamCreateManyInput,
-    members: Array.map(team.members, (person) => {
-      const joined = HashSet.has(team.joined, person.key);
-      const { joinedAt, lastVisitedAt } = membershipTimes({
-        profile,
-        circle: team.circle,
-        person,
-        joined,
-        createdAt,
-        own: HashMap.get(marks.own, person.memberId),
-        nowMs,
-      });
-
-      return {
-        id: id(`teammember:${team.teamId}:${person.memberId}`),
-        teamId: team.teamId,
-        memberId: person.memberId,
-        role: team.circle.owner === person.key ? "owner" : "member",
-        notificationMode: "all",
-        chatReadEntryId: Option.getOrNull(latestAtOrBefore(marks.entries, lastVisitedAt)),
-        lastSeenActivityId: Option.getOrNull(latestAtOrBefore(marks.activities, lastVisitedAt)),
-        chatNotificationMode:
-          person.key === "bruno" && index % 5 === 2 ? "everything" : "conversations",
-        joinedAt: Option.getOrNull(Option.map(joinedAt, date)),
-        lastVisitedAt: Option.getOrNull(Option.map(lastVisitedAt, date)),
-        pinPosition: Option.getOrNull(
-          pinPosition({ profile, circle: team.circle, person, joined }),
-        ),
-        createdAt: date(createdAt),
-      } satisfies Prisma.TeamMemberCreateManyInput;
-    }),
+    } satisfies Prisma.TeamHeadCreateManyInput,
+    members: Array.map(memberships, ({ member }) => member),
+    readStates: Array.map(memberships, ({ readState }) => readState),
   };
 };
 

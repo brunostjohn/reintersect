@@ -1,7 +1,11 @@
 import type { ScriptMessage } from "@reintersect/chat-structuring";
 import type { ConversationPhase } from "@reintersect/effect/schema";
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
-import type { FakeStreamRow, FixturePerson } from "$lib/story/chatPlayground/chatRowFixtures";
+import type {
+  CardFixture,
+  FakeStreamRow,
+  FixturePerson,
+} from "$lib/story/chatPlayground/chatRowFixtures";
 import {
   defineScript,
   isEventKind,
@@ -25,6 +29,7 @@ import {
   PLAYGROUND_TEAM_SLUG,
   reactionRow,
 } from "$lib/story/chatPlayground/chatRowFixtures";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 
 const SCRIPT = defineScript(LAUNCH_WEEK_TANGLE);
 const START = Date.parse(SCRIPT.startAt);
@@ -112,7 +117,6 @@ const messageRowFor = (message: ScriptMessage): FakeStreamRow => {
       postId: card?.id ?? null,
       filing: "machine",
       editedAt: edit === undefined ? null : at(edit.atMs),
-      card,
       replyTo: replyFor(message),
       reactions: Array.map(
         Array.filter(REACTIONS, (candidate) => candidate.messageId === message.id),
@@ -161,13 +165,15 @@ const ANCHOR: FakeStreamRow = {
     content: plainTextDoc(
       "Everything that has to be true before we publish on Tuesday: pricing page, invite emails, demo video, maker comment. Shout if I missed something.",
     ),
-    commentCount: 14,
+    ...postCountsFixture({ id: ANCHOR_CARD.id, commentCount: 14, updatedAt: at(-2 * HOUR) }),
     authorId: actorIdOf(ADA),
     author: actorRow(ADA),
     card: ANCHOR_CARD,
     reactions: [],
   },
 };
+
+export const STREAM_STORY_CARDS = [...CARDS.values(), ANCHOR_CARD];
 
 const byId = Order.mapInput(Order.string, ({ id }: FakeStreamRow) => id);
 
@@ -226,39 +232,89 @@ interface StreamViewOptions {
   readonly state: StreamStoryState;
   readonly readThrough: string | null;
   readonly rows?: ReadonlyArray<FakeStreamRow>;
+  readonly cards?: ReadonlyArray<CardFixture>;
 }
+
+const PostArgs = Schema.Struct({ postId: Schema.String });
+
+const decodePost = Schema.decodeUnknownOption(PostArgs);
+
+const cardOf = (cards: ReadonlyArray<CardFixture>, args: unknown) =>
+  pipe(
+    decodePost(args),
+    Option.flatMap(({ postId }) => Array.findFirst(cards, (card) => card.id === postId)),
+    Option.getOrUndefined,
+  );
 
 const view = (current: unknown): StoryZeroView => ({ current, details: COMPLETE });
 
+const membershipOf = (rows: ReadonlyArray<FakeStreamRow>, readThrough: string | null) => ({
+  id: `team-member-${STREAM_STORY_VIEWER}`,
+  teamId: PLAYGROUND_TEAM_ID,
+  memberId: STREAM_STORY_VIEWER,
+  legacyChatReadEntryId: null,
+  legacyLastSeenActivityId: null,
+  readState: {
+    id: `team-member-${STREAM_STORY_VIEWER}`,
+    chatReadEntryId: readThrough,
+    lastSeenActivityId: null,
+    updatedAt: STREAM_STORY_NOW,
+  },
+  chatNotificationMode: "conversations",
+  team: {
+    id: PLAYGROUND_TEAM_ID,
+    slug: PLAYGROUND_TEAM_SLUG,
+    kind: "chat",
+    legacyLatestStreamEntryId: null,
+    legacyLatestActivityId: null,
+    legacyPostCount: 0,
+    legacyEventCount: 0,
+    head: {
+      id: PLAYGROUND_TEAM_ID,
+      latestStreamEntryId: rows.at(-1)?.id ?? null,
+      latestActivityId: null,
+      postCount: 0,
+      eventCount: rows.length,
+      createdAt: START,
+      updatedAt: STREAM_STORY_NOW,
+    },
+  },
+});
+
+const entryOfKey = (rows: ReadonlyArray<FakeStreamRow>, args: unknown) => {
+  const key = Option.getOrUndefined(decodeArgs(args))?.key;
+
+  return rows.find((row) => row.id === key || row.messageId === key);
+};
+
+interface StreamPageViewOptions {
+  readonly state: StreamStoryState;
+  readonly rows: ReadonlyArray<FakeStreamRow>;
+  readonly args: unknown;
+}
+
+const streamPageView = ({ state, rows, args }: StreamPageViewOptions): StoryZeroView => {
+  if (state === "loading") return { current: [], details: UNKNOWN };
+  if (state === "error") return { current: [], details: ERRORED };
+
+  return view(page(rows, args));
+};
+
 export const streamViewFor =
-  ({ state, readThrough, rows: populated = STREAM_STORY_ROWS }: StreamViewOptions) =>
+  ({
+    state,
+    readThrough,
+    rows: populated = STREAM_STORY_ROWS,
+    cards = STREAM_STORY_CARDS,
+  }: StreamViewOptions) =>
   (queryName: string | undefined, args: unknown): StoryZeroView => {
     const rows = state === "populated" ? populated : [];
 
-    if (queryName === "circleChat.membership") {
-      return view({
-        id: `team-member-${STREAM_STORY_VIEWER}`,
-        teamId: PLAYGROUND_TEAM_ID,
-        memberId: STREAM_STORY_VIEWER,
-        chatReadEntryId: readThrough,
-        chatNotificationMode: "conversations",
-        team: {
-          id: PLAYGROUND_TEAM_ID,
-          slug: PLAYGROUND_TEAM_SLUG,
-          kind: "chat",
-          latestStreamEntryId: rows.at(-1)?.id ?? null,
-        },
-      });
-    }
+    if (queryName === "circleChat.membership") return view(membershipOf(rows, readThrough));
     if (queryName === "citations.citedMessage") return view(citedMessageOf(args));
-    if (queryName === "circleChat.streamEntry") {
-      const key = Option.getOrUndefined(decodeArgs(args))?.key;
-
-      return view(rows.find((row) => row.id === key || row.messageId === key));
-    }
+    if (queryName === "circleChat.streamCard") return view(cardOf(cards, args));
+    if (queryName === "circleChat.streamEntry") return view(entryOfKey(rows, args));
     if (queryName !== "circleChat.stream") return view(undefined);
-    if (state === "loading") return { current: [], details: UNKNOWN };
-    if (state === "error") return { current: [], details: ERRORED };
 
-    return view(page(rows, args));
+    return streamPageView({ state, rows, args });
   };

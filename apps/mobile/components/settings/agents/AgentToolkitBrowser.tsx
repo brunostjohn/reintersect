@@ -1,4 +1,6 @@
 import type { ConnectionScope, ToolkitSummary } from "@reintersect/backend/schema";
+import type { ReactElement } from "react";
+import type { ToolkitListItem } from "@/components/settings/agents/agentConnectionItems";
 import type { ToolkitConnectionState } from "@/components/settings/agents/connectionStatus";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
@@ -6,24 +8,32 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Array, Effect, Match, Option } from "effect";
 import { Stack } from "expo-router";
 import { Check } from "lucide-react-native";
-import { ActivityIndicator, View } from "react-native";
+import { memo } from "react";
+import { View } from "react-native";
+import { CardCell } from "@/components/lists/CardCell";
 import { Icon } from "@/components/native/Icon";
+import { toolkitListItems } from "@/components/settings/agents/agentConnectionItems";
 import { ConnectorLogo, connectorName } from "@/components/settings/agents/ConnectorLogo";
 import { NeedsReconnectionPill } from "@/components/settings/agents/connectionStatus";
 import { SettingsMessageRow } from "@/components/settings/SettingsControls";
 import { SettingsItem } from "@/components/settings/SettingsItem";
-import { SettingsCard } from "@/components/settings/SettingsScaffold";
+import { SettingsList } from "@/components/settings/SettingsList";
 import { eq } from "@/lib/effect/client";
 import { ConnectionsRPCClient } from "@/lib/effect/rpc";
 
 const TOOLKIT_LOGO_COLUMN = 24;
 
 interface AgentToolkitBrowserProps {
+  title: string;
+  testID: string;
+  header: ReactElement | null;
+  search: string;
   catalog: ToolkitCatalog;
   pending: boolean;
   states: ReadonlyMap<string, ToolkitConnectionState>;
   heading?: string;
   onSearchChange: (search: string) => void;
+  onLoadMore: () => void;
   onConnect: (toolkit: { slug: string; name: string }) => void;
 }
 
@@ -112,12 +122,66 @@ export const useToolkitCatalog = ({ scope, search, enabled }: ToolkitCatalogOpti
 
 export type ToolkitCatalog = ReturnType<typeof useToolkitCatalog>["catalog"];
 
+interface ToolkitRowProps {
+  item: ToolkitListItem<ToolkitSummary>;
+  catalog: ToolkitCatalog;
+  pending: boolean;
+  states: ReadonlyMap<string, ToolkitConnectionState>;
+  onConnect: (toolkit: { slug: string; name: string }) => void;
+}
+
+const ToolkitRowView = ({ item, catalog, pending, states, onConnect }: ToolkitRowProps) =>
+  Match.value(item).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      failed: () => (
+        <SettingsMessageRow
+          tone="destructive"
+          title={m.settings_agents_connectors_catalogue_load_failed()}
+          actionLabel={m.common_actions_retry()}
+          onAction={() => void catalog.refetch()}
+        />
+      ),
+      noResults: () => (
+        <SettingsMessageRow tone="secondary" title={m.settings_agents_connectors_no_apps_found()} />
+      ),
+      toolkit: ({ toolkit }) => {
+        const state = states.get(toolkit.slug);
+        const locked = state === "connected" || state === "pending";
+
+        return (
+          <SettingsItem
+            size="regular"
+            title={connectorName(toolkit)}
+            subtitle={toolkitBlurb(toolkit.description)}
+            subtitleLines={3}
+            leading={<ConnectorLogo toolkit={toolkit} />}
+            leadingWidth={TOOLKIT_LOGO_COLUMN}
+            titleAccessory={<ToolkitStateMark state={state} />}
+            separator={false}
+            onPress={
+              pending || locked
+                ? undefined
+                : () => onConnect({ slug: toolkit.slug, name: toolkit.name })
+            }
+          />
+        );
+      },
+    }),
+  );
+
+const ToolkitRow = memo(ToolkitRowView);
+
 export const AgentToolkitBrowser = ({
+  title,
+  testID,
+  header,
+  search,
   catalog,
   pending,
   states,
   heading,
   onSearchChange,
+  onLoadMore,
   onConnect,
 }: AgentToolkitBrowserProps) => {
   const toolkits = catalog.data?.pages.flatMap((page) => (page as ToolkitPage).items) ?? [];
@@ -132,54 +196,40 @@ export const AgentToolkitBrowser = ({
         onChangeText={(event) => onSearchChange(event.nativeEvent.text)}
         onCancelButtonPress={() => onSearchChange("")}
       />
-      {heading === undefined ? (
-        <View className="h-6" />
-      ) : (
-        <Text className="mx-4 mt-6 mb-3 text-muted-foreground text-sm">{heading}</Text>
-      )}
-      <SettingsCard>
-        {catalog.isError ? (
-          <SettingsMessageRow
-            tone="destructive"
-            title={m.settings_agents_connectors_catalogue_load_failed()}
-            actionLabel={m.common_actions_retry()}
-            onAction={() => void catalog.refetch()}
-          />
-        ) : null}
-        {toolkits.map((toolkit, index) => {
-          const state = states.get(toolkit.slug);
-          const locked = state === "connected" || state === "pending";
-          return (
-            <SettingsItem
-              key={toolkit.slug}
-              size="regular"
-              title={connectorName(toolkit)}
-              subtitle={toolkitBlurb(toolkit.description)}
-              subtitleLines={3}
-              leading={<ConnectorLogo toolkit={toolkit} />}
-              leadingWidth={TOOLKIT_LOGO_COLUMN}
-              titleAccessory={<ToolkitStateMark state={state} />}
-              separator={index < toolkits.length - 1 || catalog.isFetchingNextPage}
-              onPress={
-                pending || locked
-                  ? undefined
-                  : () => onConnect({ slug: toolkit.slug, name: toolkit.name })
-              }
-            />
-          );
+      <SettingsList<ToolkitListItem<ToolkitSummary>>
+        testID={testID}
+        title={title}
+        resetScrollOn={search}
+        searchField
+        header={
+          <>
+            {header}
+            {heading === undefined ? (
+              <View className="h-6" />
+            ) : (
+              <Text className="mx-4 mt-6 mb-3 text-muted-foreground text-sm">{heading}</Text>
+            )}
+          </>
+        }
+        items={toolkitListItems({
+          toolkits,
+          failed: catalog.isError,
+          settled: catalog.isSuccess,
         })}
-        {toolkits.length === 0 && catalog.isSuccess ? (
-          <SettingsMessageRow
-            tone="secondary"
-            title={m.settings_agents_connectors_no_apps_found()}
-          />
-        ) : null}
-        {catalog.isFetchingNextPage ? (
-          <View className="items-center py-4">
-            <ActivityIndicator />
-          </View>
-        ) : null}
-      </SettingsCard>
+        loadingMore={catalog.isFetchingNextPage}
+        onEndReached={onLoadMore}
+        renderItem={(item) => (
+          <CardCell edge={item.edge} divided>
+            <ToolkitRow
+              item={item}
+              catalog={catalog}
+              pending={pending}
+              states={states}
+              onConnect={onConnect}
+            />
+          </CardCell>
+        )}
+      />
     </>
   );
 };

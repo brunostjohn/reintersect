@@ -2,6 +2,7 @@ import type { CallRsvp, UpcomingCall, UpcomingEntry } from "@/components/home/up
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
 import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
+import { dmCallPath } from "@reintersect/effect/schema";
 import { Button, cn, Text } from "@reintersect/ui-react-native";
 import { mutators } from "@reintersect/zero";
 import { useRouter } from "expo-router";
@@ -11,11 +12,14 @@ import { Pressable, View } from "react-native";
 import { CallGlyph } from "@/components/calls/CallCardRow";
 import { joinCall } from "@/components/calls/joinCall";
 import { ExternalAuthorChip } from "@/components/connect/ExternalAuthorChip";
-import { describeCall, isJoinable } from "@/components/home/upcomingCalls";
+import { useHomeIntent, useHomeUpcomingRows } from "@/components/home/HomeListProvider";
+import { homeCallJob } from "@/components/home/homeTargetPrefetch";
+import { describeEntry, isJoinable, pairPartnerId } from "@/components/home/upcomingCalls";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { WordFitText } from "@/components/WordFitText";
 import { haptics } from "@/lib/haptics";
+import { redirectUrlToRoute } from "@/lib/routes";
 import { runMutation } from "@/lib/runMutation";
 
 const RSVP_RESPONSES: ReadonlyArray<CallRsvp> = ["going", "maybe", "declined"];
@@ -65,7 +69,7 @@ const RsvpMenu = ({ callId, rsvp }: RsvpMenuProps) => {
   );
 };
 
-export interface HomeUpcomingCallRowProps {
+interface CallTrailingProps {
   entry: UpcomingEntry;
   nowMs: number;
   myMemberId: string;
@@ -76,32 +80,85 @@ const viewerInvitation = (call: UpcomingCall, myMemberId: string) =>
     ({ memberId, invitedAt }) => memberId === myMemberId && invitedAt !== null,
   );
 
-const CallTrailing = ({ entry, nowMs, myMemberId }: HomeUpcomingCallRowProps) => {
+const JoinButton = ({ onPress }: { onPress: () => void }) => (
+  <Button size="sm" onPress={onPress}>
+    <Text>{m.calls_recap_join()}</Text>
+  </Button>
+);
+
+interface PairCallOptions {
+  readonly entry: Extract<UpcomingEntry, { kind: "pair" }>;
+  readonly myMemberId: string;
+}
+
+const pairCallRoute = ({ entry, myMemberId }: PairCallOptions) =>
+  redirectUrlToRoute(
+    dmCallPath({ personId: pairPartnerId(entry.call, myMemberId), callId: entry.call.id }),
+  );
+
+const CallTrailing = ({ entry, nowMs, myMemberId }: CallTrailingProps) => {
+  const router = useRouter();
   const { call } = entry;
-  const invitation = entry.kind === "call" ? viewerInvitation(entry.call, myMemberId) : undefined;
   const teamSlug = call.team?.slug;
 
-  const { postId } = call;
+  if (entry.kind === "pair" && isJoinable(call, nowMs)) {
+    return (
+      <JoinButton
+        onPress={() => {
+          const route = pairCallRoute({ entry, myMemberId });
+
+          haptics.press();
+          if (route !== null) router.push(route);
+        }}
+      />
+    );
+  }
+  if (entry.kind === "pair") return null;
+
+  const { postId } = entry.call;
 
   if (teamSlug !== undefined && postId !== null && isJoinable(call, nowMs)) {
     return (
-      <Button
-        size="sm"
+      <JoinButton
         onPress={() => void joinCall({ callId: call.id, postId, source: "home", teamSlug })}
-      >
-        <Text>{m.calls_recap_join()}</Text>
-      </Button>
+      />
     );
   }
-  if (invitation) return <RsvpMenu callId={call.id} rsvp={invitation.rsvp} />;
-  return null;
+
+  const invitation = entry.kind === "call" ? viewerInvitation(entry.call, myMemberId) : undefined;
+
+  return invitation ? <RsvpMenu callId={call.id} rsvp={invitation.rsvp} /> : null;
 };
 
-export const HomeUpcomingCallRow = ({ entry, nowMs, myMemberId }: HomeUpcomingCallRowProps) => {
+interface OpenEntryOptions {
+  readonly router: ReturnType<typeof useRouter>;
+  readonly entry: UpcomingEntry;
+  readonly myMemberId: string;
+}
+
+const openEntry = ({ router, entry, myMemberId }: OpenEntryOptions) => {
+  if (entry.kind === "pair") {
+    router.push({
+      pathname: "/person/[id]",
+      params: { id: pairPartnerId(entry.call, myMemberId) },
+    });
+    return;
+  }
+  if (entry.call.postId === null) return;
+
+  router.push({
+    pathname: "/conversation/[id]",
+    params: { id: entry.call.postId, call: entry.call.id },
+  });
+};
+
+export const HomeUpcomingCallRow = ({ entry }: { entry: UpcomingEntry }) => {
   const { call } = entry;
   const router = useRouter();
+  const { nowMs, myMemberId } = useHomeUpcomingRows();
+  const preload = useHomeIntent();
   const [pressed, setPressed] = useState(false);
-  const { title, subtitle } = describeCall(call, nowMs);
+  const { title, subtitle } = describeEntry({ entry, nowMs, viewerMemberId: myMemberId });
 
   return (
     <View
@@ -111,16 +168,12 @@ export const HomeUpcomingCallRow = ({ entry, nowMs, myMemberId }: HomeUpcomingCa
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={subtitle === "" ? title : `${title}, ${subtitle}`}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
-        onPress={() => {
-          if (call.postId === null) return;
-
-          router.push({
-            pathname: "/conversation/[id]",
-            params: { id: call.postId, call: call.id },
-          });
+        onPressIn={() => {
+          setPressed(true);
+          preload((job) => homeCallJob(entry, job));
         }}
+        onPressOut={() => setPressed(false)}
+        onPress={() => openEntry({ router, entry, myMemberId })}
         className="min-w-0 flex-1 flex-row items-center gap-3 py-2 pl-4"
       >
         <CallGlyph state={call.status === "live" ? "live" : "scheduled"} />

@@ -2,7 +2,7 @@ import type { LocalEdits, LocalMessage } from "./placement";
 import { CORPUS, fakeStructure, scriptMessages } from "@reintersect/chat-structuring";
 import { Array, Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { streamRows } from "$lib/components/circleChat/rows";
+import { streamLabel, streamRows, withMessageCards } from "$lib/components/circleChat/rows";
 import { memberIdOf, PLAYGROUND_TEAM_SLUG } from "./chatRowFixtures";
 import { NO_LOCAL_EDITS } from "./placement";
 import { commentIdOf, project } from "./projection";
@@ -47,17 +47,21 @@ describe("project", () => {
     ).toStrictEqual([memberIdOf("theo")]);
   });
 
-  it("serves stream rows the mappers read as chat rows", () => {
-    const rows = streamRows(projectAt(60_000).stream, CONTEXT);
+  it("serves stream rows the mappers read as chat rows, labelled from the conversation's card", () => {
+    const projection = projectAt(60_000);
+    const rows = streamRows(projection.stream, CONTEXT);
     const kaiQuestion = rows.find(
       (row) => row.kind === "message" && row.messageId === commentIdOf(SCRIPT, "m21"),
     );
+    const card = projection.cards.find(({ id }) => id === "post-invite-spam");
+    const labelled =
+      kaiQuestion?.kind === "message" && card !== undefined
+        ? withMessageCards(kaiQuestion, { conversation: streamLabel(card, CONTEXT), related: null })
+        : undefined;
 
     expect(rows.length).toBeGreaterThan(20);
-    expect(kaiQuestion).toMatchObject({
-      kind: "message",
-      conversation: { conversationId: "post-invite-spam" },
-    });
+    expect(kaiQuestion).toMatchObject({ kind: "message", conversation: null });
+    expect(labelled).toMatchObject({ conversation: { conversationId: "post-invite-spam" } });
   });
 
   it("keeps the structurer's mistake until a person fixes it", () => {

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Pressable } from "react-native";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { haptics } from "@/lib/haptics";
 
 export interface ChipProps {
@@ -25,10 +26,10 @@ export const Chip = ({
   <Pressable
     testID={testID}
     disabled={disabled}
-    onPress={() => {
+    onPress={guardMenuPress(() => {
       haptics.select();
       onPress();
-    }}
+    })}
     accessibilityRole="button"
     accessibilityLabel={label}
     accessibilityState={{ disabled, selected }}

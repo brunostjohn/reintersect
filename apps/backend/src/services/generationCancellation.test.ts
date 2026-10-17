@@ -1,11 +1,11 @@
-import { nextTick } from "node:process";
+import type { Prisma } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Deferred, Effect, Fiber, Layer } from "effect";
+import { Effect, Layer, Ref } from "effect";
 import { cancelConversationGeneration } from "#services/generationCancellation";
 
 const TEST_LAYER = Layer.mergeAll(createAllDbsLayer({ seed: true }), RedisTestLayer);
@@ -15,6 +15,7 @@ const doc = { type: "doc", content: [] } as PrismaJson.TiptapDocument;
 interface SeedConversationOptions {
   readonly generationRequestedAt?: Date;
   readonly ongoingStreamId?: string;
+  readonly lastMessageAt?: Date;
 }
 
 const seedConversation = Effect.fn("test.seedConversation")(function* (
@@ -30,8 +31,13 @@ const seedConversation = Effect.fn("test.seedConversation")(function* (
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
       title: "Cancellation",
-      generationRequestedAt: options.generationRequestedAt ?? null,
-      ongoingStreamId: options.ongoingStreamId ?? null,
+      lastMessageAt: options.lastMessageAt,
+      state: {
+        create: {
+          generationRequestedAt: options.generationRequestedAt ?? null,
+          ongoingStreamId: options.ongoingStreamId ?? null,
+        },
+      },
     },
   });
 
@@ -75,11 +81,11 @@ describe("cancelConversationGeneration", () => {
 
       expect(outcome).toBe("idle");
 
-      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+      const state = yield* db.memberAgentConversationState.findUniqueOrThrow({
         where: { id: conversationId },
       });
 
-      expect(conversation.queuePausedAt).toBeNull();
+      expect(state.queuePausedAt).toBeNull();
     }, Effect.provide(TEST_LAYER)),
     TEST_TIMEOUT,
   );
@@ -99,12 +105,12 @@ describe("cancelConversationGeneration", () => {
 
       expect(outcome).toBe("interrupted");
 
-      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+      const state = yield* db.memberAgentConversationState.findUniqueOrThrow({
         where: { id: conversationId },
       });
 
-      expect(conversation.ongoingStreamId).toBe(ongoingStreamId);
-      expect(conversation.queuePausedAt).toBeNull();
+      expect(state.ongoingStreamId).toBe(ongoingStreamId);
+      expect(state.queuePausedAt).toBeNull();
     }, Effect.provide(TEST_LAYER)),
     TEST_TIMEOUT,
   );
@@ -121,18 +127,51 @@ describe("cancelConversationGeneration", () => {
 
       expect(outcome).toBe("queued-cancelled");
 
-      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+      const state = yield* db.memberAgentConversationState.findUniqueOrThrow({
         where: { id: conversationId },
       });
       const queuedMessage = yield* db.memberAgentConversationQueuedMessage.findUniqueOrThrow({
         where: { id: queuedMessageId },
       });
 
-      expect(conversation.generationRequestedAt).toBeNull();
-      expect(conversation.queuePausedAt).not.toBeNull();
+      expect(state.generationRequestedAt).toBeNull();
+      expect(state.queuePausedAt).not.toBeNull();
       expect(queuedMessage.status).toBe("Pending");
       expect(queuedMessage.claimId).toBeNull();
       expect(queuedMessage.claimedAt).toBeNull();
+    }, Effect.provide(TEST_LAYER)),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "ends a cancelled queued turn by moving the conversation's last message time once",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const sentAt = new Date(1_700_000_000_000);
+      const conversationId = yield* seedConversation({
+        generationRequestedAt: new Date(),
+        lastMessageAt: sentAt,
+      });
+
+      const outcome = yield* cancelConversationGeneration(conversationId);
+      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        where: { id: conversationId },
+        include: { state: true },
+      });
+
+      expect(outcome).toBe("queued-cancelled");
+      expect(conversation.lastMessageAt.getTime()).toBeGreaterThan(sentAt.getTime());
+      expect(conversation.lastMessageAt).toStrictEqual(conversation.state?.queuePausedAt);
+
+      const repeated = yield* cancelConversationGeneration(conversationId);
+      const after = yield* db.memberAgentConversation.findUniqueOrThrow({
+        where: { id: conversationId },
+      });
+
+      expect(repeated).toBe("idle");
+      expect(after.lastMessageAt).toStrictEqual(conversation.lastMessageAt);
+      expect(after.updatedAt).toStrictEqual(conversation.updatedAt);
     }, Effect.provide(TEST_LAYER)),
     TEST_TIMEOUT,
   );
@@ -143,35 +182,90 @@ describe("cancelConversationGeneration", () => {
       const db = yield* PrismaService;
 
       const generationRequestedAt = new Date(1_700_000_000_000);
-      const conversationId = yield* seedConversation({ generationRequestedAt });
+      const conversationId = yield* seedConversation({
+        generationRequestedAt,
+        lastMessageAt: generationRequestedAt,
+      });
       const newerRequestedAt = new Date(1_700_000_060_000);
 
-      const reading = yield* Deferred.make<void>();
-
-      const cancelling = yield* Effect.fork(
-        Deferred.succeed(reading, undefined).pipe(
-          Effect.andThen(cancelConversationGeneration(conversationId)),
+      const injected = yield* Ref.make(false);
+      const requestNewerOnce = Ref.getAndSet(injected, true).pipe(
+        Effect.flatMap((already) =>
+          db.memberAgentConversationState
+            .update({
+              where: { id: conversationId },
+              data: { generationRequestedAt: newerRequestedAt },
+            })
+            .pipe(Effect.unless(() => already)),
         ),
+        Effect.orDie,
+      );
+      const newerRequestAfterLifecycleRead = {
+        ...db,
+        memberAgentConversation: {
+          ...db.memberAgentConversation,
+          findUnique: <T extends Prisma.MemberAgentConversationFindUniqueArgs>(
+            args: Prisma.SelectSubset<T, Prisma.MemberAgentConversationFindUniqueArgs>,
+          ) => db.memberAgentConversation.findUnique(args).pipe(Effect.tap(() => requestNewerOnce)),
+        },
+      };
+
+      const outcome = yield* cancelConversationGeneration(conversationId).pipe(
+        Effect.provideService(PrismaService, newerRequestAfterLifecycleRead),
       );
 
-      yield* Deferred.await(reading);
-      yield* Effect.promise(() => new Promise<void>((resolve) => nextTick(resolve)));
+      expect(yield* Ref.get(injected)).toBe(true);
+      expect(outcome).toBe("idle");
 
-      yield* db.memberAgentConversation.update({
+      const state = yield* db.memberAgentConversationState.findUniqueOrThrow({
         where: { id: conversationId },
-        data: { generationRequestedAt: newerRequestedAt },
       });
 
-      const outcome = yield* Fiber.join(cancelling);
+      expect(state.generationRequestedAt).toStrictEqual(newerRequestedAt);
+      expect(state.queuePausedAt).toBeNull();
+      expect(
+        (yield* db.memberAgentConversation.findUniqueOrThrow({ where: { id: conversationId } }))
+          .lastMessageAt,
+      ).toStrictEqual(generationRequestedAt);
+    }, Effect.provide(TEST_LAYER)),
+    TEST_TIMEOUT,
+  );
 
-      expect(outcome).toBe("idle");
+  it.live(
+    "moves a queued request on a conversation without a state row into state before cancelling it",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const conversationId = createId();
+
+      yield* db.memberAgentConversation.create({
+        data: {
+          id: conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          organizationId: REINTERSECT_ORG_ID,
+          title: "Cancellation",
+          legacyGenerationRequestedAt: new Date(),
+          legacyGenerationRequestedById: BRUNO_MEMBER_ID,
+          legacyEventCount: 2,
+        },
+      });
+
+      const outcome = yield* cancelConversationGeneration(conversationId);
+
+      expect(outcome).toBe("queued-cancelled");
 
       const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
         where: { id: conversationId },
+        include: { state: true },
       });
 
-      expect(conversation.generationRequestedAt).toStrictEqual(newerRequestedAt);
-      expect(conversation.queuePausedAt).toBeNull();
+      expect(conversation.legacyGenerationRequestedAt).toBeNull();
+      expect(conversation.state).toMatchObject({
+        generationRequestedAt: null,
+        generationRequestedById: BRUNO_MEMBER_ID,
+        eventCount: 2,
+      });
+      expect(conversation.state?.queuePausedAt).not.toBeNull();
     }, Effect.provide(TEST_LAYER)),
     TEST_TIMEOUT,
   );

@@ -11,6 +11,7 @@
     UNKNOWN,
   } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
   import SharedAccessDialog from "./SharedAccessDialog.svelte";
 
   interface Props {
@@ -53,7 +54,7 @@
     id: "conversation-story",
     title: "Plan the Q4 launch review",
     memberId: OWNER,
-    eventCount: EVENT_COUNT,
+    ...turnStateFixture({ id: "conversation-story", eventCount: EVENT_COUNT }),
     member: { id: OWNER, user: person("Bruno", "St John") },
     sharedWithMembers: [
       {

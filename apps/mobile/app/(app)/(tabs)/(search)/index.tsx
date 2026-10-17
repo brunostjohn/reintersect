@@ -1,27 +1,31 @@
-import type { OpenHandlers, RecordSearchSelection } from "@/components/search/types";
 import type { SearchGates, SearchScope } from "@/lib/meilisearch/types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { looksLikeQuestion } from "@reintersect/effect/clientUtils";
 import { Stack } from "expo-router";
-import { CircleAlert } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView } from "react-native";
-import { EmptyState } from "@/components/EmptyState";
-import { RecentSearches } from "@/components/search/RecentSearches";
+import { useRecentItems } from "@/components/search/RecentSearches";
 import { ScopeChips } from "@/components/search/ScopeChips";
 import { SearchAnswerCard } from "@/components/search/SearchAnswerCard";
 import { SearchAsk } from "@/components/search/SearchAsk";
-import { SearchNoMatches } from "@/components/search/SearchNoMatches";
-import { SearchResults } from "@/components/search/SearchResults";
+import { SearchListRow } from "@/components/search/SearchResults";
+import { searchBodyItems } from "@/components/search/searchItems";
 import {
+  answersQuestion,
   useSearchAnswer,
   useSearchFeatures,
   useSearchResults,
 } from "@/components/search/useSearch";
+import { useSearchResultItems, useSearchRowContext } from "@/components/search/useSearchItems";
 import { useSearchNavigation } from "@/components/search/useSearchNavigation";
+import { useSearchPrefetch } from "@/components/search/useSearchPrefetch";
+import { SearchToolbar } from "@/components/tabBar/SearchToolbar";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useRestingScrollTop } from "@/hooks/useRestingScrollTop";
 import { SEARCH_SCOPES } from "@/lib/meilisearch/types";
+
+const LIST_PADDING = { paddingBottom: 32 };
+const SEARCH_ROW_ESTIMATE = 44;
 
 const SCOPE_LABELS: Record<Exclude<SearchScope, "agentChats">, () => string> = {
   everything: m.palette_category_everything,
@@ -47,33 +51,6 @@ const scopeOptions = ({ gates, agentChatsLabel }: ScopeOptionsInput) =>
     label: scope === "agentChats" ? agentChatsLabel : SCOPE_LABELS[scope](),
   }));
 
-interface SearchBodyProps {
-  searching: boolean;
-  scope: SearchScope;
-  agents: boolean;
-  results: ReturnType<typeof useSearchResults>;
-  open: OpenHandlers;
-  recordSearch: (selection: RecordSearchSelection) => void;
-}
-
-const SearchBody = ({ searching, scope, agents, results, open, recordSearch }: SearchBodyProps) => {
-  if (!searching) return <RecentSearches open={open} agents={agents} />;
-  if (results.isError) {
-    return (
-      <EmptyState
-        icon={CircleAlert}
-        message={m.mobile_home_search_search_couldn_t_search_check()}
-        action={{ label: m.common_actions_retry(), onPress: results.retry }}
-      />
-    );
-  }
-  if (results.hits === undefined) return null;
-  if (results.hits.length === 0) {
-    return <SearchNoMatches query={results.query} scope={scope} agents={agents} />;
-  }
-  return <SearchResults sections={results.sections} open={open} recordSearch={recordSearch} />;
-};
-
 export default function SearchIndex() {
   const agentNoun = useAgentNoun();
   const features = useSearchFeatures();
@@ -93,16 +70,36 @@ export default function SearchIndex() {
   });
   const searching = trimmed.length > 0;
   const showAsk = features.agents && searching;
-  const noMatches = searching && !results.isError && results.hits?.length === 0;
-  const askFirst = looksLikeQuestion(trimmed) || noMatches;
+  const askFirst = looksLikeQuestion(trimmed);
+  const answerExpected =
+    features.answers && scope === "everything" && !results.isError && answersQuestion(trimmed);
   const restingScroll = useRestingScrollTop();
-  const scrollRef = useRef<ScrollView>(null);
   const shownQuery = useRef(results.query);
+  const resultItems = useSearchResultItems(results.sections);
+  const recents = useRecentItems({ open, agents: features.agents });
+  const prefetch = useSearchPrefetch();
+  const context = useSearchRowContext({
+    open,
+    recordSearch,
+    onShowAllPeople: resultItems.showAllPeople,
+    query: results.query,
+    scope,
+    agents: features.agents,
+    onRetry: results.retry,
+    prefetch,
+  });
+  const items = searchBodyItems({
+    searching,
+    failed: results.isError,
+    hitCount: results.hits?.length,
+    recents,
+    results: resultItems.items,
+  });
 
   useEffect(() => {
     if (shownQuery.current === results.query) return;
     shownQuery.current = results.query;
-    restingScroll.scrollToTop((y) => scrollRef.current?.scrollTo({ animated: false, y }));
+    restingScroll.scrollToTop({ animated: false });
   }, [results.query, restingScroll]);
 
   return (
@@ -113,18 +110,12 @@ export default function SearchIndex() {
           title: m.common_actions_search(),
         }}
       />
-      <Stack.SearchBar
-        hideNavigationBar={false}
-        placement="automatic"
-        hideWhenScrolling={false}
-        placeholder={m.common_actions_search()}
-        autoCapitalize="none"
-        onChangeText={(event) => setSearchText(event.nativeEvent.text)}
-        onCancelButtonPress={() => setSearchText("")}
-      />
-      <ScrollView
-        ref={scrollRef}
+      <SearchToolbar onChangeText={setSearchText} onCancel={() => setSearchText("")} />
+      <LegendList
+        refScrollView={restingScroll.scrollRef}
         testID="searchScreen"
+        data={items}
+        extraData={context}
         contentInsetAdjustmentBehavior="automatic"
         automaticallyAdjustKeyboardInsets
         scrollToOverflowEnabled
@@ -133,21 +124,29 @@ export default function SearchIndex() {
         onScrollBeginDrag={restingScroll.onScrollBeginDrag}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="pb-8"
-      >
-        <ScopeChips options={options} selected={scope} onSelect={setSelectedScope} />
-        <SearchAnswerCard answer={answer} failed={failed} query={question} onRetry={retry} />
-        {showAsk && askFirst ? <SearchAsk query={trimmed} /> : null}
-        <SearchBody
-          searching={searching}
-          scope={scope}
-          agents={features.agents}
-          results={results}
-          open={open}
-          recordSearch={recordSearch}
-        />
-        {showAsk && !askFirst ? <SearchAsk query={trimmed} /> : null}
-      </ScrollView>
+        contentContainerStyle={LIST_PADDING}
+        keyExtractor={(item) => item.key}
+        getItemType={(item) => item.kind}
+        renderItem={({ item }) => <SearchListRow item={item} context={context} />}
+        recycleItems
+        estimatedItemSize={SEARCH_ROW_ESTIMATE}
+        onViewableItemsChanged={prefetch.visible.onViewableItemsChanged}
+        viewabilityConfig={prefetch.visible.viewabilityConfig}
+        ListHeaderComponent={
+          <>
+            <ScopeChips options={options} selected={scope} onSelect={setSelectedScope} />
+            <SearchAnswerCard
+              answer={answer}
+              failed={failed}
+              expected={answerExpected}
+              query={question}
+              onRetry={retry}
+            />
+            {showAsk && askFirst ? <SearchAsk query={trimmed} /> : null}
+          </>
+        }
+        ListFooterComponent={showAsk && !askFirst ? <SearchAsk query={trimmed} /> : null}
+      />
     </>
   );
 }

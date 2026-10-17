@@ -3,6 +3,7 @@ import { m } from "@reintersect/copy/messages";
 import { THEME } from "@reintersect/ui-react-native";
 import { Stack } from "expo-router";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
+import { ARCHIVE_JUMP_SUPPORTED } from "./ArchiveJumpSheet";
 
 export interface ArchiveToolbarProps {
   channels: ReadonlyArray<ArchiveChannel>;
@@ -38,14 +39,15 @@ export const ArchiveToolbar = ({
         icon={NATIVE_ICONS["calendar-days"]}
         iconRenderingMode="template"
         accessibilityLabel={m.chat_archive_jump_to_date()}
-        hidden={!canJump}
+        hidden={!ARCHIVE_JUMP_SUPPORTED}
+        disabled={!canJump}
         onPress={onJump}
       />
       <Stack.Toolbar.Menu
         icon={NATIVE_ICONS["list-filter"]}
         iconRenderingMode="template"
         accessibilityLabel={m.chat_archive_filter_by_channel()}
-        hidden={channels.length < 2}
+        disabled={channels.length < 2}
         variant={filtered ? "prominent" : "plain"}
         tintColor={filtered ? THEME.light.mutedForeground : undefined}
       >

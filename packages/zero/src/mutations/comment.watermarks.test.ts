@@ -392,12 +392,15 @@ describe("[zero.client] comment.markManyAsRead", () => {
           data: { teamId: postRow.teamId, memberId: FABIA_MEMBER_ID, role: "member" },
         });
         const teamMemberId = currentMembership.id;
+        const otherCircleCreatedAt = new Date();
         const otherCircle = yield* db.team.create({
           data: {
             name: "Previous circle",
             slug: "previous-circle",
             emoji: "circle",
             orgId: REINTERSECT_ORG_ID,
+            createdAt: otherCircleCreatedAt,
+            head: { create: { createdAt: otherCircleCreatedAt } },
           },
         });
         const oldMembership = yield* db.teamMember.create({

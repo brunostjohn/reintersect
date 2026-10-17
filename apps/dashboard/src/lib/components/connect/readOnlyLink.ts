@@ -22,11 +22,7 @@ export const readOnlyLinkQueryOptions = ({ connectionId, enabled }: ReadOnlyLink
       }).pipe(Effect.provide(ConnectRPCClient.Default)),
   });
 
-export const copyReadOnlyLink = async (url: string) => {
-  try {
-    await copyTextToClipboard(url);
-    toast.success(m.connect_settings_link_copied());
-  } catch {
+export const copyReadOnlyLink = (url: string) =>
+  copyTextToClipboard(url).catch(() => {
     toast.error(m.connect_settings_copy_failed());
-  }
-};
+  });

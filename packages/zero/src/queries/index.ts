@@ -126,10 +126,14 @@ export {
   type CircleChatNudgeRow,
   type CircleChatPaneEventByKeyRow,
   type CircleChatPaneEventRow,
+  type CircleChatRecentCardRow,
+  type CircleChatRelatedCardRow,
   type CircleChatStatusRow,
+  type CircleChatStreamCardRow,
   type CircleChatStreamEntryRow,
   type CircleChatStreamRow,
   CONVERSATIONS_PAGE_SIZE,
+  RECENT_CARDS_LIMIT,
 } from "#queries/circleChat";
 export { CIRCLE_LINKS_PAGE_SIZE, type CircleChatLinkRow } from "#queries/circleChatLinks";
 export {

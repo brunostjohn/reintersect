@@ -3,6 +3,7 @@ import type {
   WorkspaceAppInstallsResult,
   WorkspaceMcpConnectorsResult,
 } from "@reintersect/zero";
+import { presenceFixture } from "$lib/story/turnStateFixtures";
 
 type StoryAppInstall = WorkspaceAppInstallsResult[number];
 
@@ -51,13 +52,8 @@ const MEMBER = {
   setupChecklistDismissedAt: null,
   setupChecklistCompletedAt: null,
   setupSkippedItems: [],
-  presenceOverride: null,
-  presenceOverrideUntil: null,
-  customStatusEmoji: null,
-  customStatusText: null,
-  customStatusUntil: null,
   dndCallsRing: true,
-  inCallSince: null,
+  ...presenceFixture({ id: "member-ana", updatedAt: STORY_INSTALLED_AT }),
   sortName: "ana ruiz",
   createdAt: STORY_INSTALLED_AT,
   updatedAt: STORY_INSTALLED_AT,

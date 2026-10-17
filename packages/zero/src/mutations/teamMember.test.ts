@@ -15,9 +15,16 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { initialChatReadEntryId } from "@reintersect/database/circleChat";
+import { Prisma } from "@reintersect/database/generatedClient";
+import {
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+  updateTeamHead,
+  updateTeamMemberReadStateMany,
+} from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { Duration, Effect, Equal, Exit, Option } from "effect";
+import { Duration, Effect, Equal, Exit, Option, Schema } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { BRUNO_CTX, createAllDbsLayer, runMutator } from "#__test__/index";
 import {
@@ -29,25 +36,74 @@ import {
 } from "#effect/errors";
 import { teamMemberClientMutators } from "#mutations/index";
 
+const CtidRowsSchema = Schema.Tuple(Schema.Struct({ ctid: Schema.String }));
+
+const readStateCtid = Effect.fn("test.readStateCtid")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT ctid::text AS "ctid" FROM "TeamMemberReadState" WHERE "id" = ${id}`,
+  );
+
+  return Schema.decodeUnknownSync(CtidRowsSchema)(rows)[0].ctid;
+});
+
+interface ReadStateFields {
+  readonly lastSeenActivityId?: string | null;
+  readonly chatReadEntryId?: string | null;
+}
+
+interface SetReadStateOptions {
+  readonly teamId: string;
+  readonly memberId: string;
+  readonly data: ReadStateFields;
+}
+
+const setReadState = Effect.fn("test.setReadState")(function* ({
+  teamId,
+  memberId,
+  data,
+}: SetReadStateOptions) {
+  const db = yield* PrismaService;
+
+  const { id } = yield* db.teamMember.findUniqueOrThrow({
+    where: { teamId_memberId: { teamId, memberId } },
+    select: { id: true },
+  });
+
+  yield* updateTeamMemberReadStateMany({ teamMemberIds: [id], data });
+
+  return id;
+});
+
+const readStateOf = Effect.fn("test.readStateOf")(function* (teamMemberId: string) {
+  const db = yield* PrismaService;
+
+  return teamMemberReadState(
+    yield* db.teamMember.findUniqueOrThrow({
+      where: { id: teamMemberId },
+      select: teamMemberReadStateSelect,
+    }),
+  );
+});
+
 describe("[zero.client] teamMember.markActivitySeen", () => {
   it.effect(
     "advances monotonically and never beyond observed circle activity",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
         const olderActivityId = deterministicUlid(Date.UTC(2030, 0, 1), "older");
         const currentActivityId = deterministicUlid(Date.UTC(2030, 0, 2), "current");
         const latestActivityId = deterministicUlid(Date.UTC(2030, 0, 3), "latest");
         const futureActivityId = deterministicUlid(Date.UTC(2030, 0, 4), "future");
 
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
           data: { latestActivityId },
         });
-        yield* db.teamMember.update({
-          where: {
-            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
-          },
+        const teamMemberId = yield* setReadState({
+          teamId: ALL_HANDS_TEAM_ID,
+          memberId: BRUNO_MEMBER_ID,
           data: { lastSeenActivityId: currentActivityId },
         });
 
@@ -65,12 +121,41 @@ describe("[zero.client] teamMember.markActivitySeen", () => {
           ctx,
         });
 
-        const teamMember = yield* db.teamMember.findUniqueOrThrow({
-          where: {
-            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
-          },
+        expect((yield* readStateOf(teamMemberId)).lastSeenActivityId).toBe(latestActivityId);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "writes nothing when the member has already seen that activity",
+    Effect.fn(
+      function* () {
+        const olderActivityId = deterministicUlid(Date.UTC(2030, 0, 1), "older");
+        const latestActivityId = deterministicUlid(Date.UTC(2030, 0, 2), "latest");
+
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
+          data: { latestActivityId },
         });
-        expect(teamMember.lastSeenActivityId).toBe(latestActivityId);
+
+        const teamMemberId = yield* setReadState({
+          teamId: ALL_HANDS_TEAM_ID,
+          memberId: BRUNO_MEMBER_ID,
+          data: { lastSeenActivityId: latestActivityId },
+        });
+        const before = yield* readStateCtid(teamMemberId);
+
+        yield* runMutator(teamMemberClientMutators.markActivitySeen, {
+          args: { teamId: ALL_HANDS_TEAM_ID, throughActivityId: olderActivityId },
+          ctx: BRUNO_CTX,
+        });
+        yield* runMutator(teamMemberClientMutators.markActivitySeen, {
+          args: { teamId: ALL_HANDS_TEAM_ID, throughActivityId: latestActivityId },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* readStateCtid(teamMemberId)).toBe(before);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -122,14 +207,12 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           select: { id: true },
         });
 
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
           data: { latestActivityId: null },
         });
-        yield* db.teamMember.update({
-          where: {
-            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
-          },
+        yield* updateTeamMemberReadStateMany({
+          teamMemberIds: [membership.id],
           data: { lastSeenActivityId: null },
         });
         yield* db.teamMessageBoardPost.create({
@@ -171,13 +254,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           },
         });
 
-        const teamMember = yield* db.teamMember.findUniqueOrThrow({
-          where: {
-            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
-          },
-          select: { lastSeenActivityId: true },
-        });
-        expect(teamMember.lastSeenActivityId).toBeNull();
+        expect((yield* readStateOf(membership.id)).lastSeenActivityId).toBeNull();
         expect(
           yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
             where: { id: subscriberId },
@@ -211,12 +288,12 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           select: { id: true },
         });
 
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
           data: { latestActivityId: currentActivityId },
         });
-        yield* db.teamMember.update({
-          where: { id: teamMember.id },
+        yield* updateTeamMemberReadStateMany({
+          teamMemberIds: [teamMember.id],
           data: { lastSeenActivityId: olderActivityId },
         });
         yield* db.teamMessageBoardPost.create({
@@ -258,12 +335,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           ctx,
         });
 
-        expect(
-          yield* db.teamMember.findUniqueOrThrow({
-            where: { id: teamMember.id },
-            select: { lastSeenActivityId: true },
-          }),
-        ).toEqual({ lastSeenActivityId: currentActivityId });
+        expect((yield* readStateOf(teamMember.id)).lastSeenActivityId).toBe(currentActivityId);
         expect(
           yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
             where: { id: subscriberId },
@@ -309,8 +381,8 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
         const observedSubscriberId = createId();
         const newerSubscriberId = createId();
 
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
           data: { latestActivityId: newerActivityId },
         });
         yield* db.teamMessageBoardEvent.createMany({
@@ -359,12 +431,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           },
         });
 
-        expect(
-          yield* db.teamMember.findUniqueOrThrow({
-            where: { id: teamMember.id },
-            select: { lastSeenActivityId: true },
-          }),
-        ).toEqual({ lastSeenActivityId: newerActivityId });
+        expect((yield* readStateOf(teamMember.id)).lastSeenActivityId).toBe(newerActivityId);
         expect(
           yield* db.teamMessageBoardPostSubscriber.findMany({
             where: { id: { in: [observedSubscriberId, newerSubscriberId] } },
@@ -2072,18 +2139,16 @@ describe("[zero.client] teamMember.leave on everyone's circle", () => {
 
 describe("[zero.client] teamMember chat read markers", () => {
   const setLatestEntry = (latestStreamEntryId: string | null) =>
-    Effect.flatMap(PrismaService, (db) =>
-      db.team.update({ where: { id: BRUNO_TEAM_ID }, data: { latestStreamEntryId } }),
-    );
+    updateTeamHead({ teamId: BRUNO_TEAM_ID, data: { latestStreamEntryId } });
 
   const markerOf = (memberId: string) =>
     Effect.flatMap(PrismaService, (db) =>
       db.teamMember
         .findUniqueOrThrow({
           where: { teamId_memberId: { teamId: BRUNO_TEAM_ID, memberId } },
-          select: { chatReadEntryId: true },
+          select: { readState: { select: { chatReadEntryId: true } } },
         })
-        .pipe(Effect.map(({ chatReadEntryId }) => chatReadEntryId)),
+        .pipe(Effect.map(({ readState }) => readState?.chatReadEntryId)),
     );
 
   it.effect(
@@ -2140,7 +2205,7 @@ describe("[zero.client] teamMember chat read markers", () => {
             memberId: AUSTIN_MEMBER_ID,
             role: "member",
             disabled: true,
-            chatReadEntryId: null,
+            readState: { create: { chatReadEntryId: null } },
           },
         });
         yield* runMutator(teamMemberClientMutators.batchAdd, {

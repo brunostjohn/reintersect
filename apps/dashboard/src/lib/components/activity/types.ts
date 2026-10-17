@@ -46,6 +46,7 @@ export interface ActivityEntry {
   readonly agentKind: ConversationType | null;
   readonly circle: ActivityCircleView | null;
   readonly postId: string | null;
+  readonly refiledPostId: string | null;
   readonly phase: ConversationPhase | null;
   readonly title: string | null;
   readonly titleByMachine: boolean;

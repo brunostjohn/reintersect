@@ -76,6 +76,7 @@
   import { DM_STORY_PARTNER, DM_STORY_VIEWER } from "$lib/components/dms/dmStoryFixtures";
   import { formatWhen } from "$lib/components/time/whenTime";
   import { setPresenceContext } from "$lib/presence";
+  import { presenceFixture } from "$lib/story/turnStateFixtures";
   import DmTopbar from "./DmTopbar.svelte";
 
   interface Props {
@@ -144,7 +145,14 @@
     if (person === "loading") return { current: undefined, details: UNKNOWN };
     if (person === "error") return { current: undefined, details: ERRORED };
 
-    return { current: { ...DM_STORY_PARTNER, subtitle, ...STATUSES[status] }, details: COMPLETE };
+    return {
+      current: {
+        ...DM_STORY_PARTNER,
+        subtitle,
+        ...presenceFixture({ id: DM_STORY_PARTNER.id, ...STATUSES[status] }),
+      },
+      details: COMPLETE,
+    };
   };
 </script>
 

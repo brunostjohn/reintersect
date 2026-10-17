@@ -12,7 +12,7 @@ import {
 } from "#isomorphic/nodes/imageSizing.ts";
 import { formatFileSize } from "#isomorphic/nodes/utils.ts";
 import { ContentCard } from "./card";
-import { useTiptapContentOptions } from "./context";
+import { usePressGuard, useTiptapContentOptions } from "./context";
 import { resolveImageSource } from "./imageSource";
 import { imageVariantWidth } from "./imageVariantWidth";
 import { ContentIcon } from "./symbol";
@@ -22,6 +22,7 @@ const FALLBACK_IMAGE_DIMENSIONS = { height: MAX_IMAGE_HEIGHT, width: MAX_IMAGE_W
 export const ImageNode = ({ node }: NodeRendererProps) => {
   const attrs = node.attrs as unknown as ImageNodeAttrs;
   const { assetBaseUrl, assetHeaders, onPressImage } = useTiptapContentOptions();
+  const guard = usePressGuard();
   const { width: viewportWidth } = useWindowDimensions();
   const { src, title, width, height, blurhash } = attrs;
   const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
@@ -46,7 +47,7 @@ export const ImageNode = ({ node }: NodeRendererProps) => {
       <Pressable
         className="overflow-hidden rounded-xl"
         style={{ aspectRatio, width: "100%" }}
-        onPress={onPressImage ? () => onPressImage(attrs) : undefined}
+        onPress={onPressImage ? guard(() => onPressImage(attrs)) : undefined}
         disabled={!onPressImage}
         accessibilityRole={onPressImage ? "imagebutton" : "image"}
         accessibilityLabel={attrs.alt ?? title ?? undefined}

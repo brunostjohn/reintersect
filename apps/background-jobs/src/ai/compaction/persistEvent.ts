@@ -1,4 +1,5 @@
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { buildSortPath, clampSortPath, createUlid } from "@reintersect/database/ulid";
 import { Clock, Duration, Effect, Option, Schedule } from "effect";
 
@@ -103,8 +104,8 @@ export const beginCompactionEvent = Effect.fn("ai.compaction.beginEvent")(functi
               },
             });
 
-            yield* db.memberAgentConversation.update({
-              where: { id: conversationId },
+            yield* updateConversationState({
+              conversationId,
               data: { eventCount: { increment: 1 } },
             });
 
@@ -163,8 +164,8 @@ export const abandonCompactionEvent = Effect.fn("ai.compaction.abandonEvent")(fu
         where: { systemEventId },
       });
       yield* db.memberAgentConversationSystemEvent.deleteMany({ where: { id: systemEventId } });
-      yield* db.memberAgentConversation.updateMany({
-        where: { id: conversationId },
+      yield* updateConversationState({
+        conversationId,
         data: { eventCount: { decrement: removed.count } },
       });
     }),

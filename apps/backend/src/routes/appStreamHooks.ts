@@ -11,6 +11,7 @@ import {
 } from "@effect/platform";
 import { ReintersectStreamEventResponseSchema } from "@reintersect/api";
 import { PrismaService } from "@reintersect/database";
+import { appStreamActivitySelect, recordAppStreamEvent } from "@reintersect/database/turnState";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { AppStreamSigningSecret, appUrl, verifyAppStreamToken } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, FiberRef, Option, pipe, Schema } from "effect";
@@ -41,6 +42,7 @@ const STREAM_INCLUDE = {
   secret: true,
   team: { select: { slug: true, orgId: true } },
   createdByMember: { select: { id: true, userId: true } },
+  activity: appStreamActivitySelect.activity,
 } as const;
 
 const jsonResponse = (body: string) =>
@@ -199,13 +201,7 @@ const handleHook = Effect.gen(function* () {
       Ping: () =>
         Clock.currentTimeMillis.pipe(
           Effect.flatMap((now) =>
-            db.appStream.updateMany({
-              where: {
-                id: stream.id,
-                OR: [{ lastEventAt: null }, { lastEventAt: { lt: new Date(now) } }],
-              },
-              data: { lastEventAt: new Date(now) },
-            }),
+            recordAppStreamEvent({ appStreamId: stream.id, at: new Date(now), eventDelta: 0 }),
           ),
           Effect.as(HttpServerResponse.unsafeJson({ ok: true, ignored: "ping" })),
         ),

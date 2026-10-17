@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { m } from "@reintersect/copy/messages";
+import { cn } from "@reintersect/ui-react-native";
 import { GripVertical } from "lucide-react-native";
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -12,7 +13,7 @@ import { ListRow } from "@/components/native/ListRow";
 import { haptics } from "@/lib/haptics";
 
 const ROW_HEIGHT = 44;
-const SETTLE = { damping: 28, stiffness: 320 };
+const SETTLE = { mass: 1, damping: 28, stiffness: 320 };
 
 export interface ReorderRow {
   readonly id: string;
@@ -40,15 +41,18 @@ const STEP_ACTIONS = [
   { label: m.sidebar_favourites_move_down(), name: "down" },
 ];
 
+export type ReorderSurface = "background" | "elevated";
+
 interface SortableRowProps {
   readonly row: ReorderRow;
   readonly count: number;
+  readonly surface: ReorderSurface;
   readonly drag: DragState;
   readonly onDrop: (id: string, order: string[], startIndex: number) => void;
   readonly onStep: (id: string, direction: StepDirection) => void;
 }
 
-const SortableRow = ({ row, count, drag, onDrop, onStep }: SortableRowProps) => {
+const SortableRow = ({ row, count, surface, drag, onDrop, onStep }: SortableRowProps) => {
   const { order, activeId, dragTop, startIndex } = drag;
   const { id } = row;
   const lift = haptics.press;
@@ -99,7 +103,7 @@ const SortableRow = ({ row, count, drag, onDrop, onStep }: SortableRowProps) => 
 
   return (
     <Animated.View
-      className="absolute inset-x-0 bg-background"
+      className={cn("absolute inset-x-0", surface === "elevated" ? "bg-elevated" : "bg-background")}
       style={[
         { height: ROW_HEIGHT, shadowOffset: { height: 4, width: 0 }, shadowRadius: 12 },
         style,
@@ -133,9 +137,17 @@ export interface FavouriteReorderListProps {
   readonly rows: readonly ReorderRow[];
   readonly onMove: (move: ReorderMove) => void;
   readonly onStep: (id: string, direction: StepDirection) => void;
+  readonly surface?: ReorderSurface;
+  readonly testID?: string;
 }
 
-export const FavouriteReorderList = ({ rows, onMove, onStep }: FavouriteReorderListProps) => {
+export const FavouriteReorderList = ({
+  rows,
+  onMove,
+  onStep,
+  surface = "background",
+  testID = "homeFavouritesReorder",
+}: FavouriteReorderListProps) => {
   const ids = rows.map((row) => row.id);
   const idsKey = ids.join(",");
   const order = useSharedValue(ids);
@@ -158,12 +170,13 @@ export const FavouriteReorderList = ({ rows, onMove, onStep }: FavouriteReorderL
   };
 
   return (
-    <View testID="homeFavouritesReorder" style={{ height: rows.length * ROW_HEIGHT }}>
+    <View testID={testID} style={{ height: rows.length * ROW_HEIGHT }}>
       {rows.map((row) => (
         <SortableRow
           key={row.id}
           row={row}
           count={rows.length}
+          surface={surface}
           drag={{ activeId, dragTop, order, startIndex }}
           onDrop={handleDrop}
           onStep={onStep}

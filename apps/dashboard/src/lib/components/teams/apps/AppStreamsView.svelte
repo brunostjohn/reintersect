@@ -3,6 +3,7 @@
   import type { AppConversation } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
+  import { appActivityAt } from "@reintersect/zero/helpers";
   import { Array, Option, pipe } from "effect";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -71,7 +72,7 @@
   const throughActivityAt = $derived(
     pipe(
       listController?.loadedRows ?? [],
-      Array.filterMap(({ lastAppActivityAt }) => Option.fromNullable(lastAppActivityAt)),
+      Array.filterMap((row) => Option.fromNullable(appActivityAt(row))),
       Array.match({ onEmpty: () => null, onNonEmpty: (times) => Math.max(...times) }),
     ),
   );

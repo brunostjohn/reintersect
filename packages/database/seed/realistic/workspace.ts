@@ -145,7 +145,9 @@ export const buildWorkspace = (profile: SeedProfile, nowMs: number) => {
   return {
     people: peopleRows(profile),
     teams: Array.map(teamTables, ({ team }) => team),
+    teamHeads: Array.map(teamTables, ({ head }) => head),
     teamMembers: Array.flatMap(teamTables, ({ members }) => members),
+    teamMemberReadStates: Array.flatMap(teamTables, ({ readStates }) => readStates),
     circleStatuses: Array.flatMap(teams, (team) =>
       circleStatusRows({
         team,
@@ -157,10 +159,11 @@ export const buildWorkspace = (profile: SeedProfile, nowMs: number) => {
         id,
       }),
     ),
-    posts: Array.map(posts, (post) => ({
-      ...post,
-      eventCount: eventsByPost[post.id]?.length ?? 0,
-    })),
+    posts,
+    postCounts: Array.map(
+      Array.flatMap(rows, ({ postCounts: values }) => values),
+      (counts) => ({ ...counts, eventCount: eventsByPost[counts.id]?.length ?? 0 }),
+    ),
     comments,
     entries,
     events,

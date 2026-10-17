@@ -11,6 +11,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { updateTeamHead } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
@@ -225,10 +226,7 @@ describe("[zero.server] post.create", () => {
         const circleHead = createUlid(EVENT_TEST_TIME + 10_000);
         const rawEventId = createUlid(EVENT_TEST_TIME);
 
-        yield* db.team.update({
-          where: { id: FRENS_TEAM_ID },
-          data: { latestActivityId: circleHead },
-        });
+        yield* updateTeamHead({ teamId: FRENS_TEAM_ID, data: { latestActivityId: circleHead } });
 
         yield* runMutator(postServerMutators.create, {
           args: {

@@ -5,6 +5,10 @@ import {
   assistantTextInclude,
   assistantTextParts,
 } from "@reintersect/database/agentTranscript/prisma";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { readDoIts, shareDoIt, updateDoIt } from "@reintersect/effect/calls";
 import { ExecuteSystemEventDataSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -42,9 +46,9 @@ export const RelayCallDoIt = createJob({
         data: true,
         conversation: {
           select: {
+            ...conversationTurnStateSelect,
             memberId: true,
             organizationId: true,
-            hasError: true,
             member: { select: { userId: true } },
           },
         },
@@ -87,7 +91,7 @@ export const RelayCallDoIt = createJob({
     const summary = Option.flatMap(Option.fromNullable(message), (row) =>
       callDoItSummary(assistantTextParts(row)),
     );
-    const outcome = finishedAs(event.conversation.hasError, summary);
+    const outcome = finishedAs(conversationTurnState(event.conversation).hasError, summary);
     const finishedAt = new Date(yield* Clock.currentTimeMillis);
     const finished: CallDoItWire = {
       ...current.value,

@@ -39,12 +39,12 @@ const recapTranscript = (ctx: RecapCtx, options: RecapTranscriptOptions) =>
   builder.callTranscriptSegment
     .where("callId", "=", options.callId)
     .where("transcriptVersion", "=", options.transcriptVersion)
-    .whereExists("call", endedVisibleCall(ctx, options), { scalar: true });
+    .whereExists("call", endedVisibleCall(ctx, options));
 
 const recapChat = (ctx: RecapCtx, options: RecapCallOptions) =>
   builder.callChatMessage
     .where("callId", "=", options.callId)
-    .whereExists("call", endedVisibleCall(ctx, options), { scalar: true })
+    .whereExists("call", endedVisibleCall(ctx, options))
     .related("reactions", (reactions) => reactions.orderBy("createdAt", "asc"));
 
 export const callRecapQueries = {

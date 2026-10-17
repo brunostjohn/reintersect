@@ -11,6 +11,7 @@ import { Alert, Platform, Share } from "react-native";
 import { deleteCallRecap, sendCallRecapToGuests } from "@/components/calls/callApi";
 import { copyCallLink, publicRecapUrl, webRecapUrl } from "@/components/calls/callLinks";
 import { confirmDestructive } from "@/lib/confirm";
+import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
 export interface RecapMenuItem {
@@ -96,17 +97,10 @@ export const useRecapMenu = ({ recap, onRetry, onDeleted }: RecapMenuOptions) =>
     await shareUrl(publicRecapUrl(token));
   };
 
-  const stopSharing = async () => {
-    const result = await z
-      .mutate(mutators.calls.unshareRecap({ callId: call.id }))
-      .server.catch((error: unknown) => {
-        captureException(error);
-        return { type: "error" as const };
-      });
-
-    if (result.type === "error")
-      showToast({ kind: "error", title: m.calls_recap_share_stop_failed() });
-  };
+  const stopSharing = () =>
+    runMutation(z.mutate(mutators.calls.unshareRecap({ callId: call.id })), {
+      title: m.calls_recap_share_stop_failed(),
+    });
 
   const sendToGuests = () =>
     Alert.alert(
@@ -157,7 +151,7 @@ export const useRecapMenu = ({ recap, onRetry, onDeleted }: RecapMenuOptions) =>
         key: "stopSharing",
         label: m.calls_recap_share_stop(),
         icon: "link-2-off",
-        onPress: () => void stopSharing(),
+        onPress: stopSharing,
       },
     guestSendShown && {
       key: "sendGuests",

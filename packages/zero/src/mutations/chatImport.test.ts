@@ -924,6 +924,7 @@ describe("[zero.client] chatImport.confirmCircles", () => {
         const args = confirmArgs(seeded);
         const foreignTeam = yield* db.team.create({
           data: {
+            head: { create: { createdAt: new Date() } },
             name: "Elsewhere",
             slug: "elsewhere",
             emoji: "🛰️",

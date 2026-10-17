@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import type { ColorValue } from "react-native";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import Swipeable from "react-native-gesture-handler/Swipeable";
 import { Icon } from "@/components/native/Icon";
@@ -81,6 +81,7 @@ const SwipePanel = ({ action, edge, dragX }: SwipePanelProps) => {
 };
 
 export interface NotificationSwipeableProps {
+  rowKey: string;
   leading: SwipeAction | undefined;
   trailing: SwipeAction | undefined;
   onDragChange: (dragging: boolean) => void;
@@ -88,6 +89,7 @@ export interface NotificationSwipeableProps {
 }
 
 export const NotificationSwipeable = ({
+  rowKey,
   leading,
   trailing,
   onDragChange,
@@ -95,6 +97,24 @@ export const NotificationSwipeable = ({
 }: NotificationSwipeableProps) => {
   const theme = useTheme();
   const swipeableRef = useRef<Swipeable>(null);
+  const shownRow = useRef(rowKey);
+  const moved = useRef(false);
+
+  useLayoutEffect(() => {
+    if (shownRow.current === rowKey) return;
+
+    shownRow.current = rowKey;
+    if (!moved.current) return;
+
+    moved.current = false;
+    swipeableRef.current?.reset();
+    onDragChange(false);
+  }, [rowKey, onDragChange]);
+
+  const startDrag = () => {
+    moved.current = true;
+    onDragChange(true);
+  };
 
   return (
     <Swipeable
@@ -117,9 +137,12 @@ export const NotificationSwipeable = ({
         (direction === "left" ? leading : trailing)?.onTrigger();
       }}
       onSwipeableOpen={() => swipeableRef.current?.close()}
-      onSwipeableOpenStartDrag={() => onDragChange(true)}
-      onSwipeableCloseStartDrag={() => onDragChange(true)}
-      onSwipeableClose={() => onDragChange(false)}
+      onSwipeableOpenStartDrag={startDrag}
+      onSwipeableCloseStartDrag={startDrag}
+      onSwipeableClose={() => {
+        moved.current = false;
+        onDragChange(false);
+      }}
       childrenContainerStyle={{ backgroundColor: theme.background }}
     >
       {children}

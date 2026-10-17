@@ -1,23 +1,22 @@
+import type { EnvironmentVariableItem } from "@/components/settings/agents/environmentVariableItems";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { Text } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
 import { useMutation } from "@tanstack/react-query";
-import { Effect } from "effect";
+import { Effect, Match } from "effect";
 import { Plus } from "lucide-react-native";
-import { useState } from "react";
+import { memo, useState } from "react";
+import { CardCell } from "@/components/lists/CardCell";
 import { Icon } from "@/components/native/Icon";
 import { ActionMenuRow } from "@/components/settings/agents/ActionMenuRow";
 import { AgentSettingsUnavailable } from "@/components/settings/agents/AgentSettingsUnavailable";
 import { EnvironmentVariableEditor } from "@/components/settings/agents/EnvironmentVariableEditor";
+import { environmentVariableItems } from "@/components/settings/agents/environmentVariableItems";
 import { SettingsMessageRow } from "@/components/settings/SettingsControls";
 import { SettingsItem } from "@/components/settings/SettingsItem";
-import {
-  SettingsCard,
-  SettingsFooter,
-  SettingsScaffold,
-  SettingsSectionLabel,
-} from "@/components/settings/SettingsScaffold";
+import { SettingsList } from "@/components/settings/SettingsList";
+import { SettingsFooter, SettingsSectionLabel } from "@/components/settings/SettingsScaffold";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useMe } from "@/hooks/useMe";
 import { confirmDestructive } from "@/lib/confirm";
@@ -47,6 +46,72 @@ const editorTitle = (editor: EditorTarget | null) => {
     ? m.mobile_settings_env_var_new_title()
     : m.mobile_settings_env_var_edit_title();
 };
+
+interface StoredVariable {
+  readonly id: string;
+  readonly key: string;
+}
+
+interface VariableCellProps {
+  item: EnvironmentVariableItem<StoredVariable>;
+  onRetry: () => void;
+  onEdit: (variable: StoredVariable) => void;
+  onDelete: (variable: StoredVariable) => void;
+  onAdd: () => void;
+}
+
+const VariableCellView = ({ item, onRetry, onEdit, onDelete, onAdd }: VariableCellProps) => (
+  <CardCell edge={item.edge} divided>
+    {Match.value(item).pipe(
+      Match.discriminatorsExhaustive("kind")({
+        failed: () => (
+          <SettingsMessageRow
+            tone="destructive"
+            title={m.settings_agents_env_vars_load_failed()}
+            actionLabel={m.common_actions_try_again()}
+            onAction={onRetry}
+          />
+        ),
+        variable: ({ variable }) => (
+          <ActionMenuRow
+            title={variable.key}
+            subtitle={m.settings_agents_env_vars_value_hidden()}
+            separator={false}
+            menuLabel={m.settings_agents_env_vars_edit_label({ key: variable.key })}
+            onPress={() => onEdit(variable)}
+            items={[
+              {
+                label: m.common_actions_edit(),
+                onPress: () => onEdit(variable),
+                icon: "pencil",
+              },
+              {
+                destructive: true,
+                label: m.settings_agents_env_vars_delete_confirm(),
+                onPress: () => onDelete(variable),
+                icon: "trash",
+              },
+            ]}
+          />
+        ),
+        add: () => (
+          <SettingsItem
+            testID="agentVariableAddButton"
+            size="regular"
+            tone="label"
+            title={m.settings_agents_env_vars_empty_add()}
+            leading={<Icon icon={Plus} size={16} tone="label" />}
+            leadingWidth={20}
+            separator={false}
+            onPress={onAdd}
+          />
+        ),
+      }),
+    )}
+  </CardCell>
+);
+
+const VariableCell = memo(VariableCellView);
 
 interface VariablesContentProps extends AgentEnvironmentVariablesProps {
   onRetry: () => void;
@@ -125,90 +190,73 @@ const VariablesContent = ({ workspace = false, onRetry }: VariablesContentProps)
     setEditor(target);
   };
 
+  const editVariable = (variable: StoredVariable) =>
+    openEditor({ id: variable.id, key: variable.key });
+
+  const addVariable = () => openEditor({});
+
+  const items = environmentVariableItems({
+    shown: showList,
+    failed: details.type === "error",
+    variables: variables ?? [],
+    canAdd: ready && count < VARIABLE_LIMIT && editor === null,
+  });
+
   return (
-    <SettingsScaffold
+    <SettingsList
       testID={workspace ? "workspaceAgentVariablesScreen" : "personalAgentVariablesScreen"}
       title={editorTitle(editor)}
-    >
-      {editor ? (
-        <EnvironmentVariableEditor
-          key={editor.id ?? "new"}
-          currentKey={editor.key}
-          workspace={workspace}
-          existingKeys={(variables ?? []).map((variable) => variable.key)}
-          failure={failure}
-          pending={save.isPending}
-          onClose={() => {
-            setEditor(null);
-            setFailure(null);
-          }}
-          onSave={(input) => save.mutate({ ...input, id: editor.id })}
-        />
-      ) : null}
-
-      {showList ? (
+      header={
         <>
-          <SettingsSectionLabel>
-            {workspace
-              ? m.settings_agents_env_vars_workspace_heading()
-              : m.settings_agents_env_vars_personal_heading()}
-          </SettingsSectionLabel>
-          <SettingsCard>
-            {details.type === "error" ? (
-              <SettingsMessageRow
-                tone="destructive"
-                title={m.settings_agents_env_vars_load_failed()}
-                actionLabel={m.common_actions_try_again()}
-                onAction={onRetry}
-              />
-            ) : null}
-            {(variables ?? []).map((variable) => (
-              <ActionMenuRow
-                key={variable.id}
-                title={variable.key}
-                subtitle={m.settings_agents_env_vars_value_hidden()}
-                separator
-                menuLabel={m.settings_agents_env_vars_edit_label({ key: variable.key })}
-                onPress={() => openEditor({ id: variable.id, key: variable.key })}
-                items={[
-                  {
-                    label: m.common_actions_edit(),
-                    onPress: () => openEditor({ id: variable.id, key: variable.key }),
-                    icon: "pencil",
-                  },
-                  {
-                    destructive: true,
-                    label: m.settings_agents_env_vars_delete_confirm(),
-                    onPress: () => requestDelete(variable),
-                    icon: "trash",
-                  },
-                ]}
-              />
-            ))}
-            {ready && count < VARIABLE_LIMIT && editor === null ? (
-              <SettingsItem
-                testID="agentVariableAddButton"
-                size="regular"
-                tone="label"
-                title={m.settings_agents_env_vars_empty_add()}
-                leading={<Icon icon={Plus} size={16} tone="label" />}
-                leadingWidth={20}
-                separator={false}
-                onPress={() => openEditor({})}
-              />
-            ) : null}
-          </SettingsCard>
-          <SettingsFooter>
-            {workspace
-              ? m.settings_agents_env_vars_workspace_scope_description({ nounPlural })
-              : m.settings_agents_env_vars_personal_scope_description({ nounPlural })}
-          </SettingsFooter>
+          {editor ? (
+            <EnvironmentVariableEditor
+              key={editor.id ?? "new"}
+              currentKey={editor.key}
+              workspace={workspace}
+              existingKeys={(variables ?? []).map((variable) => variable.key)}
+              failure={failure}
+              pending={save.isPending}
+              onClose={() => {
+                setEditor(null);
+                setFailure(null);
+              }}
+              onSave={(input) => save.mutate({ ...input, id: editor.id })}
+            />
+          ) : null}
+          {showList ? (
+            <SettingsSectionLabel>
+              {workspace
+                ? m.settings_agents_env_vars_workspace_heading()
+                : m.settings_agents_env_vars_personal_heading()}
+            </SettingsSectionLabel>
+          ) : null}
         </>
-      ) : null}
-      {failure && editor === null ? (
-        <Text className="mx-4 mt-2 text-destructive text-sm">{failure}</Text>
-      ) : null}
-    </SettingsScaffold>
+      }
+      items={items}
+      renderItem={(item) => (
+        <VariableCell
+          item={item}
+          onRetry={onRetry}
+          onEdit={editVariable}
+          onDelete={requestDelete}
+          onAdd={addVariable}
+        />
+      )}
+      footer={
+        <>
+          {showList ? (
+            <SettingsFooter>
+              {workspace
+                ? m.settings_agents_env_vars_workspace_scope_description({ nounPlural })
+                : m.settings_agents_env_vars_personal_scope_description({ nounPlural })}
+            </SettingsFooter>
+          ) : null}
+          {failure && editor === null ? (
+            <Text className="mx-4 mt-2 text-destructive text-sm">{failure}</Text>
+          ) : null}
+        </>
+      }
+    />
   );
 };
 

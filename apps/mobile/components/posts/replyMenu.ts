@@ -28,6 +28,7 @@ export interface CommentMenuTarget {
   rootReplyId: string;
   muted: boolean;
   onReply: () => void;
+  onShowReactions?: () => void;
 }
 
 const replyPermalink = (webPath: string, target: CommentMenuTarget) =>
@@ -50,6 +51,11 @@ const group = (items: NativeContextMenuItem[]): NativeContextMenuItem[] =>
   items.length === 0 ? [] : [{ inline: true, label: "", submenu: items }];
 
 const when = (enabled: boolean, item: NativeContextMenuItem) => (enabled ? [item] : []);
+
+const whenGiven = (
+  action: (() => void) | undefined,
+  item: Omit<NativeContextMenuItem, "onPress">,
+) => (action === undefined ? [] : [{ ...item, onPress: action }]);
 
 export const useCommentMenuItems = () => {
   const z = useZero();
@@ -125,6 +131,10 @@ export const useCommentMenuItems = () => {
         icon: "reply",
         onPress: target.onReply,
       }),
+      ...whenGiven(target.onShowReactions, {
+        label: m.mobile_chat_message_reactions(),
+        icon: "users",
+      }),
       ...when(link !== "" && Clipboard !== null, {
         label: m.common_actions_copy_link(),
         icon: "link",
@@ -141,7 +151,7 @@ export const useCommentMenuItems = () => {
       ...when(decision.available, {
         label: decision.decided ? m.circles_reply_update_decision() : m.circles_reply_resolve(),
         icon: "gavel",
-        disabled: decision.pending || decision.running,
+        disabled: decision.running,
         onPress: () => decision.resolveWithReply(target.id),
       }),
       ...when(execute.available, {

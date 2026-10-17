@@ -1,6 +1,7 @@
 import type { ExecuteRun } from "./types";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 import AgentRunsBlock from "./AgentRunsBlock.svelte";
 
 const zero = vi.hoisted(() => ({ rows: [] as unknown[] }));
@@ -24,9 +25,7 @@ const run = (id: string, ongoingStreamId: string | null = null) =>
   ({
     id,
     memberId: "member-1",
-    ongoingStreamId,
-    generationRequestedAt: null,
-    hasError: false,
+    ...turnStateFixture({ id, ongoingStreamId }),
     assistantMessages: [],
   }) as unknown as ExecuteRun;
 

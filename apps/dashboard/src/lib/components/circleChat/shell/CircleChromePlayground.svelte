@@ -5,6 +5,7 @@
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import { m } from "@reintersect/copy/messages";
   import { IsTabletOrBelow, Sidebar } from "@reintersect/ui";
+  import { teamMemberReadState } from "@reintersect/zero/helpers";
   import AppLog from "$lib/components/circleChat/apps/AppLog.svelte";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import ActivityViewport from "$lib/components/ui/sidebar/ActivityViewport.svelte";
@@ -70,8 +71,7 @@
                   <TeamsCollapsible
                     isOwner={false}
                     {team}
-                    lastSeenActivityId={member.lastSeenActivityId}
-                    chatReadEntryId={member.chatReadEntryId}
+                    {...teamMemberReadState(member)}
                     notificationMode={member.notificationMode}
                     notificationsMutedAt={member.notificationsMutedAt}
                     notificationsMutedUntil={member.notificationsMutedUntil}

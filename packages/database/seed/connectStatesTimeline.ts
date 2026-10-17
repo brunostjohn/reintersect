@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import type { CircleTimeline, SeedDecision } from "./types";
 import { deriveFeedEvents, deriveReplyEvents } from "@reintersect/database/events";
+import { ensureTeamHeadSql } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { Array, Option, Order, pipe } from "effect";
 import { earlier } from "./connectStatesKit";
@@ -31,15 +32,21 @@ const postRows = ({ teamId, posts, replies, decisions }: ResolvedTimeline) =>
     );
 
     return {
-      id: post.id,
-      teamId,
-      authorId: post.authorId,
-      title: textDocument(post.title),
-      content: textDocument(post.body),
-      createdAt: post.createdAt,
-      updatedAt: lastTouch,
-      commentCount: ownReplies.length,
-      eventCount: ownReplies.length + ownDecisions.length,
+      post: {
+        id: post.id,
+        teamId,
+        authorId: post.authorId,
+        title: textDocument(post.title),
+        content: textDocument(post.body),
+        createdAt: post.createdAt,
+        updatedAt: lastTouch,
+      },
+      counts: {
+        id: post.id,
+        commentCount: ownReplies.length,
+        eventCount: ownReplies.length + ownDecisions.length,
+        updatedAt: lastTouch,
+      },
     };
   });
 
@@ -150,7 +157,10 @@ export const writeCircleTimeline = async (
     })),
   ];
 
-  await tx.teamMessageBoardPost.createMany({ data: postRows(timeline) });
+  const rows = postRows(timeline);
+
+  await tx.teamMessageBoardPost.createMany({ data: Array.map(rows, ({ post }) => post) });
+  await tx.teamMessageBoardPostCounts.createMany({ data: Array.map(rows, ({ counts }) => counts) });
   await tx.teamMessageBoardPostComment.createMany({
     data: Array.map(replies, (reply) => ({
       id: reply.id,
@@ -184,7 +194,8 @@ export const writeCircleTimeline = async (
     })),
   });
   await tx.teamMessageBoardActivity.createMany({ data: activity });
-  await tx.team.update({
+  await tx.$queryRaw(ensureTeamHeadSql([teamId]));
+  await tx.teamHead.update({
     where: { id: teamId },
     data: {
       postCount: posts.length,

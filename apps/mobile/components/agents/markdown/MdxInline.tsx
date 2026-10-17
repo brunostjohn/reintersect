@@ -5,6 +5,7 @@ import { useTiptapContentOptions } from "@reintersect/tiptap/react-native";
 import { Badge, Text } from "@reintersect/ui-react-native";
 import { Text as InlineText, View } from "react-native";
 import { safeAgentLink, useOpenAgentLink } from "@/components/agents/AgentLink";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { enumAttr, numberAttr, stringAttr } from "./attrs";
 import { MdxMention } from "./MdxMention";
 
@@ -99,7 +100,7 @@ const MdxAssetRef = ({ attributes }: { attributes: MdxAttributes }) => {
       <InlineText
         accessibilityRole="link"
         className="font-medium underline"
-        onPress={() => onPressVideoMoment?.(moment)}
+        onPress={guardMenuPress(() => onPressVideoMoment?.(moment))}
       >
         {videoMomentText(moment).trim()}
       </InlineText>
@@ -112,9 +113,9 @@ const MdxAssetRef = ({ attributes }: { attributes: MdxAttributes }) => {
     <InlineText
       accessibilityRole="link"
       className="font-medium underline"
-      onPress={() =>
-        onPressFile?.({ id: assetId, title: null, size: null, type: null, file: null })
-      }
+      onPress={guardMenuPress(() =>
+        onPressFile?.({ id: assetId, title: null, size: null, type: null, file: null }),
+      )}
     >
       {label || fileLabel}
     </InlineText>

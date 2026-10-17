@@ -12,11 +12,14 @@ import { ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
 import { resolveImageSource, TiptapContentProvider } from "@reintersect/tiptap/react-native";
 import { queries } from "@reintersect/zero";
 import * as Sentry from "@sentry/react-native";
-import { useRouter } from "expo-router";
+import { useGlobalSearchParams, usePathname, useRouter, useSegments } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
+import { useLayoutEffect } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { renderIntegrationBlock } from "@/components/blocks/host/IntegrationBlockView";
+import { RingHost } from "@/components/calls/ring/RingHost";
+import { CircleAboutProvider } from "@/components/circleAbout/CircleAboutProvider";
 import { AgentBlockCard } from "@/components/content/AgentBlockCard";
 import { CallQuoteSource } from "@/components/content/CallQuoteSource";
 import { renderContentMention } from "@/components/content/ContentMention";
@@ -27,18 +30,24 @@ import { renderReferenceBlock } from "@/components/content/ReferenceBlock";
 import { renderReferenceIcon } from "@/components/content/referenceIcon";
 import { EmojiPickerProvider } from "@/components/emoji/EmojiPickerProvider";
 import { Toaster } from "@/components/feedback/Toaster";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { ProvenanceSheetScope } from "@/components/ProvenanceSheet";
+import { IdentityCardsProvider } from "@/components/profileCard/IdentityCardsProvider";
 import { PublicLinkSheetProvider } from "@/components/publicLinks/PublicLinkSheetProvider";
 import { WidgetBridge } from "@/components/WidgetBridge";
 import { useAppearancePreference } from "@/hooks/useAppearancePreference";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
-import { usePushNotifications } from "@/hooks/usePushNotifications";
-import { ZeroPreloads } from "@/hooks/useZeroPreloads";
+import { usePushDndGate, usePushNotifications } from "@/hooks/usePushNotifications";
 import { EMOJI_RUNG, entityImageUri } from "@/lib/apolloCdn";
+import { citedMessageRoute } from "@/lib/citedMessageRoute";
 import { API_URL } from "@/lib/constants";
 import { useMyMemberId } from "@/lib/member";
 import { MemberTimeZoneBridge } from "@/lib/memberTimeZone";
+import { AppPrefetches } from "@/lib/prefetch/AppPrefetches";
+import { PresenceProvider } from "@/lib/presence/context";
 import { RealtimeActivityProvider } from "@/lib/realtimeActivity/context";
+import { TouchActivityTracker } from "@/lib/realtimeActivity/touchActivity";
+import { publishRouteSnapshot } from "@/lib/routeSnapshot";
 import { redirectUrlToRoute } from "@/lib/routes";
 import { showToast } from "@/lib/toast";
 import { EditContentSheetProvider } from "./EditContentSheet";
@@ -105,17 +114,11 @@ const TiptapBridge = ({ children }: { children: ReactNode }) => {
       router.push(`/conversation/${source.id}`);
       return;
     }
-    z.run(queries.replies.location({ id: source.id }))
-      .then((reply) => {
-        if (reply?.postId) {
-          router.push({
-            pathname: "/conversation/[id]",
-            params: {
-              id: reply.postId,
-              replyId: reply.id,
-              ...(reply.repliesToId && { parentReplyId: reply.repliesToId }),
-            },
-          });
+    z.run(queries.citations.citedMessage({ ref: source.id }))
+      .then((message) => {
+        const route = message ? citedMessageRoute(message) : null;
+        if (route) {
+          router.push(route);
           return;
         }
         showReferenceFailure();
@@ -174,6 +177,7 @@ const TiptapBridge = ({ children }: { children: ReactNode }) => {
       assetHeaders={assetHeaders}
       highlightMemberId={myMemberId}
       resolveCustomEmoji={resolveCustomEmoji}
+      guardPress={guardMenuPress}
       onOpenLink={onOpenLink}
       onPressImage={onPressImage}
       onPressFile={onPressFile}
@@ -198,8 +202,26 @@ const TiptapBridge = ({ children }: { children: ReactNode }) => {
   );
 };
 
+const RouteSnapshotBridge = () => {
+  const pathname = usePathname();
+  const segments = useSegments();
+  const { view } = useGlobalSearchParams<{ view?: string }>();
+
+  useLayoutEffect(
+    () => publishRouteSnapshot({ pathname, segments, view }),
+    [pathname, segments, view],
+  );
+
+  return null;
+};
+
 const PushNotificationsBridge = () => {
   usePushNotifications();
+  return null;
+};
+
+const PushDndGateBridge = () => {
+  usePushDndGate();
   return null;
 };
 
@@ -210,20 +232,31 @@ const AppearanceBridge = () => {
 
 export const AppProviders = ({ children }: { children: ReactNode }) => (
   <GestureHandlerRootView style={{ flex: 1 }}>
+    <RouteSnapshotBridge />
     <AppearanceBridge />
     <ImageLightboxProvider>
       <PushNotificationsBridge />
       <MemberTimeZoneBridge />
-      <ZeroPreloads />
+      <AppPrefetches />
       <WidgetBridge />
       <RealtimeActivityProvider>
-        <TiptapBridge>
-          <EmojiPickerProvider>
-            <EditContentSheetProvider>
-              <PublicLinkSheetProvider>{children}</PublicLinkSheetProvider>
-            </EditContentSheetProvider>
-          </EmojiPickerProvider>
-        </TiptapBridge>
+        <TouchActivityTracker>
+          <PresenceProvider>
+            <PushDndGateBridge />
+            <TiptapBridge>
+              <EmojiPickerProvider>
+                <EditContentSheetProvider>
+                  <PublicLinkSheetProvider>
+                    <IdentityCardsProvider>
+                      <CircleAboutProvider>{children}</CircleAboutProvider>
+                      <RingHost />
+                    </IdentityCardsProvider>
+                  </PublicLinkSheetProvider>
+                </EditContentSheetProvider>
+              </EmojiPickerProvider>
+            </TiptapBridge>
+          </PresenceProvider>
+        </TouchActivityTracker>
       </RealtimeActivityProvider>
       <Toaster />
     </ImageLightboxProvider>

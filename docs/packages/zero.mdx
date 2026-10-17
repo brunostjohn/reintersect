@@ -72,16 +72,21 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 
 ### Selected thread navigation
 
-`replies.threadNotificationMute` resolves its authorized comment through a scalar lookup pinned
-to the literal root reply ID. Comment primary-key uniqueness proves resolvability; its nested
-post access check and caller membership filter remain required. The membership check cannot
-be scalar from `memberId` alone because one member can belong to multiple circles.
+`replies.threadNotificationMute` checks its authorized comment through a plain `EXISTS` pinned to
+the literal root reply ID, with the comment, post, circle and membership joins all hinted
+`{ flip: false }` (circle access through `hasNarrowedAccess(ctx)`) so the pinned comment drives
+them. It is not a scalar: comment primary-key uniqueness would prove resolvability, but the gate's
+post check makes every reply's write to the post row reset the client group (see
+[Scalar subqueries](/architecture/zero#scalar-subqueries)). The nested post access check and caller
+membership filter remain required. The membership check cannot be scalar from `memberId` alone
+because one member can belong to multiple circles.
 
 `events.threadReplyTail({ postId, teamId, rootReplyId })` returns at most one authorized,
 live reply event: the selected thread's latest subreply, or its root when it has no subreplies.
 The parent lookup resolves a scalar event ID from the literal `rootReplyId`; the unique
 `TeamMessageBoardPostEvent.replyId` constraint proves at-most-one-row cardinality. Keep the root
-post and live-reply checks in that lookup.
+post and live-reply checks in that lookup. Its companion includes the reply `EXISTS`, so an edit to
+the root reply comment still resets the client group; that is a known, low-frequency residual.
 The dashboard keeps this subscription active while following a thread. A loaded thread boundary
 supplies an immediate destination but does not prove continued live-query coverage: pagination can
 leave that boundary outside its subscribed windows. A newer tail result takes precedence over the
@@ -717,20 +722,23 @@ belong to the injected organization, read nothing.
 
 `referenceContexts.forPost({ postId })` returns the `ready` `ReferenceContext` rows of one post, the
 "Why it matters" lines of its blocks across the post and its replies, newest first and capped at
-eight (`REFERENCE_CONTEXTS_PER_POST_MAX`). The access guard pins the post id inside a scalar
-subquery (`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))` with
-`{ scalar: true }`), which is safe because `postId` is the row's own foreign key. The post view holds
+eight (`REFERENCE_CONTEXTS_PER_POST_MAX`). The access guard pins the post id inside a plain
+`EXISTS` (`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))`); it is not a scalar,
+because every reply rewrites the post row and a scalar on it resets the client group (see
+[Scalar subqueries](/architecture/zero#scalar-subqueries)). The post view holds
 this one subscription and every block reads its line from it by `hostKey` and `externalRef`, so a
 post with many blocks still costs one query. `ReferenceContextRow` is exported beside it.
 
 `referenceContexts.forMessage({ messageId })` returns the `ready` rows hosted by one chat message,
 filed or not, newest first and capped at eight (`REFERENCE_CONTEXTS_PER_MESSAGE_MAX`). A why line
 follows its message, so the row's `postId` is the message's current conversation or `null` while
-it is unfiled. The guard pins the comment id in a scalar subquery (`comment` is a `one` relation
-on the comment's primary key) and then accepts the caller through either the message's own circle
-or, for a legacy reply with no `teamId`, its conversation's circle; both inner legs stay plain
-`EXISTS`. Circle chat rows and pane rows subscribe only once they are interactive and their body
-holds a `referenceBlock`.
+it is unfiled. The guard pins the comment id in a plain `EXISTS` and then accepts the caller through
+either the message's own circle or, for a legacy reply with no `teamId`, its conversation's circle.
+Every join in the guard is hinted `{ flip: false }`, with circle access through
+`hasNarrowedAccess(ctx)` (`hasAccess` with its membership join hinted the same way), so the pinned
+comment drives the six joins and the planner has none to enumerate; the comment gate is not a scalar
+because its post leg would reset the client group on every reply. Circle chat rows and pane rows
+subscribe only once they are interactive and their body holds a `referenceBlock`.
 
 ### Circle feed page sizes
 
@@ -804,11 +812,13 @@ read amplification. The nested team access predicate is unchanged. `posts.author
 `replies.authoredByMe` also keep their outer access checks parent-driven so their small newest-first
 limits do not scan the full accessible-post population.
 
-`decisions.currentForPost`, `byId`, and `nextForPost` resolve their access-check post once with
-a scalar callback pinned to `Post.id = postId`. The current relation targets unique
-`Post.currentDecisionId`; history relations target the post primary key. Existing circle/session
-access filters stay inside the lookup. Populated comparisons preserved decision content while
-reducing reads from 17 to 14, 32 to 20, and 13 to 6 respectively.
+`decisions.currentForPost`, `byId`, and `nextForPost` check their access-check post through a
+plain `EXISTS` pinned to `Post.id = postId`. They were scalar callbacks (the current relation
+targets unique `Post.currentDecisionId`, history relations the post primary key), which reduced
+populated reads from 17 to 14, 32 to 20, and 13 to 6, but the post row is rewritten on every reply
+and a scalar on it resets the client group (see
+[Scalar subqueries](/architecture/zero#scalar-subqueries)). Existing circle/session access filters
+stay inside the lookup.
 
 ### Decision citations
 
@@ -934,10 +944,19 @@ mentions and waiting-on-you still reach them.
 
 `/circles/all` pages its Discover section through `circles.discoverPage({ search?, since,
 excludeTeamIds?, limit, dir, start })`, defined in `queries/circlesDiscover.ts` and merged into the
-`circles` namespace. It lists public, non-external circles in the caller's workspace where the
+`circles` namespace. It is rooted on `TeamHead`, the circle's 1:1 head row, because its sort key
+`latestActivityId` lives there and Zero can't order by a related column: the root is
+`builder.teamHead` with one `whereExists("team", …, { flip: true })` gate holding the filters and one
+`.related("team", …)` holding the payload. This is the one side-table root the fan-out guard allows
+(see [Zero: Side tables](/architecture/zero#side-tables)). A head has no `orgId`, so the gate is
+flipped: the matching circles drive the join instead of every workspace's heads in sort order, and
+Zero 1.10's flipped join passes `start` and `reverse` through to the parent fetch, so the cursors
+still work. The gate keeps public, non-external circles in the caller's workspace where the
 caller's own active membership is a peek (`isTeamMember` plus `joinedAt IS NULL`, a plain `EXISTS`
 because only `memberId` is a literal). Rows come latest activity first: the list is a backward
-list over `["latestActivityId", "createdAt", "id"]` with `start: { id, latestActivityId, createdAt }`.
+list over `["latestActivityId", "createdAt", "id"]` with `start: { id, latestActivityId, createdAt }`,
+all head columns. `TeamHead.createdAt` is the circle's own `createdAt`, so the tie-break is the same
+as when Discover was rooted on `Team`.
 `latestActivityId` is the one activity column every circle kind advances (posts, replies, calls,
 decisions, imports and chat messages once they're filed into a conversation); `latestStreamEntryId`
 stays null for posts circles, and Zero can't order by the greater of the two. Small talk that never
@@ -947,11 +966,14 @@ newest first. Zero's sync path (the client and zero-cache) compares a null curso
 the Postgres compiler behind `tx.run` and `runZQL` doesn't (`col > NULL` and `col IS NULL OR
 col < NULL`), so its tests never resume from a null-activity row. Every search term must match the
 name (`ILIKE` through `ilikeContains`). `excludeTeamIds`, at most
-`CIRCLE_DISCOVER_EXCLUDE_MAX` (50), drops the open circles that need the caller, which stay in
-Needs you. Each row brings the caller's membership (`teamMembers`, one row), `messageBoardActivity`,
-and up to `CIRCLE_DISCOVER_PARTICIPANTS_LIMIT` (12) `conversationMembers` written since `since`
-with their member and user, so a row renders whole when it lands. `circles.discoverRow({ teamId,
-...filters })` is the single-row twin. Build pages with `getCirclesDiscoverPageQuery` and
+`CIRCLE_DISCOVER_EXCLUDE_MAX` (50), drops the open circles that need the caller (a `NOT IN` on the
+head's `id`), which stay in Needs you. Each row is a head row with its `team`, which brings the
+caller's membership (`teamMembers`, one row, with its `readState`), `messageBoardActivity`, and up
+to `CIRCLE_DISCOVER_PARTICIPANTS_LIMIT` (12) `conversationMembers` written since `since` with their
+member and user, so a row renders whole when it lands. Consumers read `row.team`, and the list's
+`toStartRow` reads `row.id`, `row.latestActivityId` and `row.createdAt`. A circle without a head has
+no Discover row, which is why every circle creation inserts one. `circles.discoverRow({ teamId,
+...filters })` is the single-row twin, pinned by id. Build pages with `getCirclesDiscoverPageQuery` and
 `CIRCLES_DISCOVER_PAGE_SIZE` (30).
 
 People get the same treatment without a membership row to hang pins on: `MemberPersonPin`
@@ -1003,6 +1025,93 @@ three steps: the same message's attachments, then `files.byId`, then a search of
 `assets` index by id under the tenant token (`useAssetLookup` in
 `apps/dashboard/src/lib/search/assetLookup.svelte.ts`), which reaches post and reply files with the
 index's own access filter.
+
+### Turn state and counters
+
+Agent turn state, post counts, app stream activity, circle heads, members' circle read state and
+member presence live on 1:1 side tables (`memberAgentConversationState`,
+`teamMessageBoardPostCounts`, `appStreamActivity`, `teamHead`, `teamMemberReadState`,
+`memberPresence`), so turns, replies, app events, read markers and status changes stop editing rows
+that many synced rows point at. The rule and the guard
+tests are in [Zero: Write fan-out](/architecture/zero#write-fan-out); the schema and the legacy
+columns are in
+[Database: Turn state, post counts and app stream activity](/packages/database#turn-state-post-counts-and-app-stream-activity).
+
+`src/helpers/turnState.ts`, exported from `@reintersect/zero/helpers`:
+
+| Export | What it does |
+| --- | --- |
+| `withConversationState(q)`, `withPostCounts(q)`, `withAppStreamActivity(q)` | `q.related("state")`, `q.related("counts")` and `q.related("activity")`, keeping the query's return and pinned types. Use them only on a hop that pins one parent row. |
+| `conversationTurnState(row)` | The state row, or the ten `legacy*` columns under the plain names, when no state row exists yet. |
+| `postCounts(row)` | `commentCount`, `eventCount`, `appEventCount` and `lastAppEventAt` from the counts row or the legacy columns (`lastAppEventAt` falls back to the post's `lastAppActivityAt`). Unlike the Prisma resolver it has no `updatedAt`. |
+| `appStreamActivity(row)` | `lastEventAt` and `eventCount` from the activity row or the legacy columns. |
+| `runningConversations(q)`, `failedConversations(q)` | The `running` and `failed` agent list filters: a `{ flip: false }` `exists("state", …)` on a set `ongoingStreamId` or `generationRequestedAt` (running) or `hasError` (failed), OR the same test on the legacy columns. Each adds one join. |
+| `appStreamsWithEventsSince(q, since)` | Streams whose `lastEventAt` is after `since`: a `{ flip: false }` `exists("activity", …)` OR the legacy column. The OR is exact because the activity value is never below the legacy one. |
+| `LEGACY_CONVERSATION_INSERT_DEFAULTS`, `LEGACY_POST_INSERT_DEFAULTS`, `LEGACY_APP_STREAM_INSERT_DEFAULTS` | Values for the NOT NULL legacy columns in a Zero insert of the parent. |
+| `ConversationTurnStateSource`, `PostCountsSource`, `AppStreamActivitySource` | The resolvers' argument types. They require `state`, `counts` or `activity`, so a row from a query that doesn't relate the side table fails typecheck. `PostCountsSource` also needs the post's `lastAppActivityAt`. |
+
+`src/helpers/circleState.ts`, also exported from `@reintersect/zero/helpers`, does the same for the
+circle and member tables:
+
+| Export | What it does |
+| --- | --- |
+| `withTeamHead(q)`, `withReadState(q)`, `withMemberPresence(q)` | `q.related("head")` on a team, `q.related("readState")` on a membership and `q.related("presence")` on a member, keeping the query's return and pinned types. A membership must be pinned to the caller (or the hop pinned by circle and member) for the guard to accept it. |
+| `teamHead(row)` | `latestStreamEntryId`, `latestActivityId`, `postCount` and `eventCount` from the head or the legacy columns. |
+| `teamMemberReadState(row)` | `chatReadEntryId` and `lastSeenActivityId` from the read state or the legacy columns. |
+| `memberPresence(row)` | `presenceOverride`, `presenceOverrideUntil`, `customStatusEmoji`, `customStatusText`, `customStatusUntil` and `inCallSince` from the presence row or the legacy columns. |
+| `LEGACY_TEAM_INSERT_DEFAULTS` | `{ legacyPostCount: 0, legacyEventCount: 0 }` for `team.insert`. Read state and presence need none. |
+| `TeamHeadSource`, `TeamMemberReadStateSource`, `MemberPresenceSource` | The resolvers' argument types, requiring `head`, `readState` or `presence`. |
+
+Read moved fields only through the resolvers, never `row.state?.x` or a `legacy*` field.
+`relateConversation` relates `state`, which covers `ai.conversation`, `listedConversation`,
+`conversationsByIds`, `conversations` and `favourites.mine`. `ai.conversationsForPost`,
+`executionPreview`, `chatCard`, `sidebarConversations`, `unfinishedConversations`,
+`home.sinceAgentRuns`, `executeConversationsChip`, the `events` conversation event queries and the
+circle chat pane's agent rows relate it too. Post roots and single-row post hops relate `counts`:
+`posts.thisPost`, `posts.reference`, the `events.circleFeed` queries, the circle chat stream
+anchor, card summary and card detail, and `appStreams.conversations` and `conversationByPostId`.
+
+A screen that fires agent mutations (send, steer, queue, regenerate, edit, compaction) reads its
+conversation through a query that relates `state`. Without the row in the client cache the
+optimistic mutator builds one from the legacy columns, which the server already idled, so its
+guard passes, the server rejects, and the message appears and disappears.
+
+`src/mutations/turnState.ts`, exported from `@reintersect/zero/mutations`, runs on
+`TransactionService`:
+
+| Export | What it does |
+| --- | --- |
+| `ensureConversationState(id)` | Lock the state row (`lockConversationStateRow`), then read it; if it's missing, lock the conversation (`lockAgentConversationRow`), lock the state row again, read again, insert it from the legacy columns with the conversation's `updatedAt`, and idle the legacy lifecycle columns unless they already are. Returns `Option<ConversationStateRow>`, `None` only when the conversation doesn't exist. |
+| `updateConversationState({ id, ...fields })` | Ensure, then update the state row with `updatedAt` from `Clock`. |
+| `ensurePostCounts(postId)` | The same flow with `lockPostCountsRow` and `lockPostRow`, without touching the post. Returns `Option<PostCountsRow>`. |
+| `adjustPostCounts({ postId, commentDelta, eventDelta, appEventDelta?, activityAt? })` | Ensure, add the deltas clamped at 0, and set `updatedAt` to the later of the stored value and `activityAt` (ms) or now. When `appEventDelta > 0` it moves `lastAppEventAt` the same way. Fails with `NoSuchElementException` when the post doesn't exist. |
+| `ensureTeamHead(id)`, `ensureTeamMemberReadState(id)`, `ensureMemberPresence(id)` | The same flow as `ensurePostCounts`: `lockTeamHeadRow` then the team, `lockTeamMemberReadStateRow` then the membership. `ensureMemberPresence` takes no side-row lock and locks the member only when the row is missing, because no Zero writer computes from a presence row. Each returns `Option` of the side row, `None` only when the parent doesn't exist. |
+| `advanceTeamHead({ teamId, streamEntryId?, activityId? })`, `advanceReadState({ teamMemberId, chatReadEntryId?, lastSeenActivityId? })` | Ensure, then move each given watermark to the later id through `maxActivityId`, writing only on a change; `advanceTeamHead` writes only the watermark that moved. Return whether anything advanced; `false` when the parent is missing. |
+| `adjustTeamHeadCounters({ teamId, postDelta, eventDelta, activityId? })` | Ensure, add the deltas clamped at 0 and advance `latestActivityId`, writing only on a change. Fails with `NoSuchElementException` when the team is missing. |
+| `updateTeamHead({ id, ...fields })`, `updateTeamMemberReadState({ id, ...fields })`, `updateMemberPresence({ id, ...fields })` | Ensure, then a plain update with `updatedAt` from `Clock`: a head that moves back, a provisioning or re-enable watermark, a status change. |
+
+Creation sites insert the parent with the matching `LEGACY_*_INSERT_DEFAULTS`, then insert the side
+row, because its foreign key needs the parent first. `team.create` inserts the head with the
+circle's `createdAt`, and a new membership inserts its read state.
+
+### Circle chat cards per conversation
+
+Stream messages don't carry their conversation's card: `withChatMessage` doesn't relate `post`.
+Many messages point at one card, so a card under every message re-pushed all of them on each card
+edit (see [Zero: Per-conversation card reads](/architecture/zero#per-conversation-card-reads)).
+Two `.one()` queries read a card once per conversation instead, and Zero dedupes them by
+arguments; a third, `recentCards`, exists only to warm them. How each client holds a row until its
+card arrives is in [Circle chat: Cards per conversation](/architecture/circle-chat#cards-per-conversation).
+
+| Query | Returns |
+| --- | --- |
+| `circleChat.streamCard({ teamId, postId })` | `CircleChatStreamCardRow`: the card's columns, `circleStatus`, its newest status change with the `whyMessage` author's identity, and up to 8 `waitingOn` members with their users. Gated like the stream, on the circle's scalar team check. It has no `mergedIntoPostId` filter, like the relation it replaces. Stream chips, the "starts a conversation" mark and app log thread titles read it. |
+| `circleChat.recentCards({ teamId })` | `CircleChatRecentCardRow[]`: the circle's 50 most recently active cards (`lastMessageAt` then `id`, descending; `RECENT_CARDS_LIMIT`), from the same `streamCards` builder and gate as `streamCard`. Clients only preload it, once per prefetched circle at every priority (dashboard `useStreamCardsPrefetch`, mobile `circleChatPreload.ts`), so the per-conversation `streamCard` reads resolve from synced rows. |
+| `circleChat.relatedCard({ postId })` | `CircleChatRelatedCardRow`: the card's columns with `team` and `circleStatus`, in any circle the caller can see (`hasAccess`), or `undefined`. Proactive chips read it with `relatedPostId`, and Activity chat-message rows with the message's `postId`. |
+
+The three row types are exported from `@reintersect/zero`. `withProactive` no longer relates
+`relatedConversation`, an Activity item's `message.post` no longer relates `card`, and
+`circleChat.files` and `file` no longer relate the card.
 
 ### Execute conversations
 
@@ -1146,8 +1255,11 @@ conversation; page size does not need to serve as that fan-out limit.
 The dashboard reads an agent transcript in three tiers; the row model is in
 [Agent transcript tiers](/packages/database#agent-transcript-tiers). Every query below scopes through
 `accessibleAgentConversationEvents` or the same literal-pinned
-`accessibleAgentConversationById(ctx, conversationId)` scalar, so a share grantee sees what the
-owner sees and a bystander gets no rows. They add no scalar claims of their own.
+`accessibleAgentConversationById(ctx, conversationId)` gate, so a share grantee sees what the
+owner sees and a bystander gets no rows. The gate is a plain `EXISTS` pinned by `id`, hinted
+`{ flip: false }` on the transcript queries, not a scalar: every agent turn rewrites the
+conversation row, and a scalar on it resets the client group (see
+[Scalar subqueries](/architecture/zero#scalar-subqueries)).
 
 - `queries.ai.conversationEvents` pages the list rows flat by `sortPath`: top-level user, assistant
   turn and `compaction` events, plus every segment child event (`assistantSegmentId IS NOT NULL`).
@@ -1250,7 +1362,7 @@ cannot evaluate `not(exists())` on the client (rocicorp issue 3438), so a queued
 own files by `attachmentIds` instead of relying on the query to exclude committed ones. Rows
 arrive whole, and the fields a composer redraws its chips from are `id`, `fileName`, `mimeType`,
 `fileSize`, and `status`. Access runs through the same
-`accessibleAgentConversationById(ctx, conversationId)` scalar subquery that gates
+`accessibleAgentConversationById(ctx, conversationId)` gate that guards
 `queries.ai.queuedMessages`, so a share grantee sees the same rows as the owner and a bystander sees
 none.
 
@@ -1261,7 +1373,7 @@ message, and that first send is what creates the conversation row, so nothing is
 `queries.ai.codingPreviews({ conversationId })` returns that conversation's
 `memberAgentConversationCodingPreview` rows with their `sandbox` relation, ordered by `port`
 ascending. Access is the sandbox's conversation, reached through an `exists` on `sandbox` that
-carries the same `accessibleAgentConversationById(ctx, conversationId)` scalar subquery the other
+carries the same `accessibleAgentConversationById(ctx, conversationId)` gate the other
 conversation queries use, so the preview registry is visible to exactly the people who can read the
 conversation. The dashboard's `MdxPreview` card matches the `Preview` tag's URL against `hostname`
 and reads the row's `state` plus `sandbox.state` live, which is what lets a card that was written
@@ -1269,18 +1381,18 @@ into an old message still say whether that app is answering now.
 
 `queries.ai.codingSandbox({ conversationId })` returns that conversation's single
 `memberAgentConversationCodingSandbox` row (`conversationId` is unique) or `undefined`, behind the
-same `accessibleAgentConversationById` scalar gate. It is the liveness feed for the terminal panel:
+same `accessibleAgentConversationById` gate. It is the liveness feed for the terminal panel:
 `state`, `runtimeSessionId`, `lifecycleRevision`, `terminalIdleUntil`, and `wakeFailedAt`.
 `queries.panelTabs.forConversation({ conversationId })` returns the caller's own
 `memberAgentConversationPanelTab` rows for that conversation, ordered by `position` then `id`. Tabs
 are personal layout: a share grantee sees only the tabs they opened, never the owner's, and the
-`conversation` scalar gate empties the list once the conversation is deleted or unshared. Rename,
+`conversation` gate empties the list once the conversation is deleted or unshared. Rename,
 remove, and reorder only touch rows the caller owns and are silent no-ops otherwise. Tab mutations
 capture no analytics because panel layout is UI state, not a product outcome.
 
 `queries.reviewComments.forConversation({ conversationId })` returns the caller's own
 `memberAgentConversationReviewComment` rows for that conversation, oldest first, behind the same
-`conversation` scalar gate. These are the Review tab's unsent line comments: private to the member
+`conversation` gate. These are the Review tab's unsent line comments: private to the member
 who wrote them, synced to their other devices, and deleted by the client once the message that
 carries them is sent. `mutators.reviewComment` (`src/mutations/reviewComment.ts`) has no server
 override. `add` needs write access to the conversation, is idempotent on `id`, trims the body, and
@@ -1305,14 +1417,14 @@ host. There is one tab per preview and any number of blank ones. `panelTab.navig
 path, title })` points one of the caller's own `browser` tabs at a preview and page and is a silent
 no-op for any other row. Both backend overrides require the preview through
 `readableCodingPreviewById(ctx, { conversationId, previewId })` (`src/helpers/codingPreview.ts`):
-it must belong to that conversation's sandbox and the conversation must pass the scalar
+it must belong to that conversation's sandbox and the conversation must pass the
 `accessibleAgentConversationById` gate. Whether the page then loads is still decided per request by
 the preview proxy, not by the tab.
 
 `queries.ai.codingCommand({ conversationId, commandId })` returns one coding command row through
 `readableCodingCommandById(ctx, { conversationId, commandId })` (`src/helpers/codingCommand.ts`):
 the command must belong to that conversation's sandbox, the conversation must be accessible through
-the scalar `accessibleAgentConversationById` gate, and a command started with personal environment
+the `accessibleAgentConversationById` gate, and a command started with personal environment
 variables stays hidden unless the caller owns a conversation no one else has joined. It feeds the
 command terminal tab (`interactive`, `state`, `outputCursor`).
 `readableConversationTaskById(ctx, { conversationId, taskId, kind })`
@@ -1324,7 +1436,7 @@ task of a given kind; the `panelTab.add` override uses both.
 `CONVERSATION_TASKS_QUERY_LIMIT` (50). `queries.ai.conversationRunningTasks({ conversationId })`
 returns only its `Running` rows in the same order, limited to `CONVERSATION_RUNNING_TASKS_LIMIT`
 (50), so a task that started before the 50 newest rows still reaches the Activity tab while it
-runs. Both sit behind the scalar `accessibleAgentConversationById` gate, so a
+runs. Both sit behind the `accessibleAgentConversationById` gate, so a
 share grantee sees the owner's tasks. The dashboard's conversation activity runs both and merges
 them by task id
 (see [Dashboard: Activity tab](/apps/dashboard#activity-tab)).
@@ -1412,14 +1524,17 @@ overrides for profile update, dismissal, and completion.
 
 ### Member status
 
-`Member` carries a per-workspace status: `presenceOverride` (`idle`, `dnd` or `invisible`) with
-`presenceOverrideUntil`, a custom status (`customStatusEmoji`, `customStatusText`,
-`customStatusUntil`), `dndCallsRing` (default true) and `inCallSince`. A null `until` never expires;
+Each workspace member has a status on its `MemberPresence` row: `presenceOverride` (`idle`, `dnd`
+or `invisible`) with `presenceOverrideUntil`, a custom status (`customStatusEmoji`,
+`customStatusText`, `customStatusUntil`) and `inCallSince`. Queries relate it with
+`withMemberPresence` and readers resolve it with `memberPresence(row)`, which falls back to the
+legacy `Member` columns when the row doesn't exist yet. `dndCallsRing` (default true) stays on
+`Member`. A null `until` never expires;
 nothing sweeps expired values, so readers compare `until` with now through the helpers in
 `@reintersect/effect/schema` (`activePresenceOverride`, `activeCustomStatus`, `displayedStatus`).
 
-`mutators.member.setPresenceOverride({ override, until, duration? })` writes the caller's override;
-a null `override` clears both columns. `mutators.member.setCustomStatus({ emoji, text, until,
+`mutators.member.setPresenceOverride({ override, until, duration? })` writes the caller's override
+through `updateMemberPresence`; a null `override` clears both columns. `mutators.member.setCustomStatus({ emoji, text, until,
 duration? })` decodes `emoji` with `ReactionKeyFromString` (native emoji or `custom:<id>`), trims
 `text`, stores blank text as null and fails on more than `CUSTOM_STATUS_TEXT_MAX` (100) characters.
 `mutators.member.clearCustomStatus({})` clears all three custom status columns and
@@ -1438,8 +1553,9 @@ analytics. When an override moves to or from `invisible`, the override publishes
 member's online leases; see [Realtime](/architecture/realtime#member-status).
 
 `queries.people.memberStatuses()` returns the active members of the caller's workspace, the caller
-included, for the dashboard presence directory. `inCallSince` is written only by the calls presence
-path (`syncMembersInCall` in `@reintersect/effect/calls`), never by a mutator.
+included, with their `presence`, for the dashboard presence directory. `inCallSince` is written
+only by the calls presence path (`syncMembersInCall` in `@reintersect/effect/calls`, through
+`updateMemberPresenceMany`), never by a mutator.
 
 ### Member profiles
 
@@ -1584,8 +1700,8 @@ its own leg, so a link into a circle the member cannot see never arrives, and th
 gate because the post row itself is already authorized. None of the three legs takes
 `{ scalar: true }`: the varying related post is not independently resolvable from a literal ID.
 `queries.posts.replyHint({ postId, replyId })` returns the one `PostReplyHint` row of a reply; its
-access guard pins the post id inside the scalar subquery
-(`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))`), so the post lookup resolves independently of the outer hint row.
+access guard pins the post id inside a plain `EXISTS`
+(`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))`), not a scalar, because every reply rewrites the post row.
 
 `mutators.post.dismissResource` stamps `dismissedAt` on a bound row or inserts a `boundBy: dismissed`
 tombstone for a related one, `mutators.post.restoreResource` reverses either, and
@@ -1699,13 +1815,13 @@ circle. Every query gates on `hasAccessToTeam(ctx, teamId)` with a scalar hint p
 
 | Query | Returns |
 | --- | --- |
-| `forCircle({ teamId })` | The circle's streams, including revoked ones, oldest first, each with the caller's own `subscriptions` row. |
+| `forCircle({ teamId })` | The circle's streams, including revoked ones, oldest first, each with the caller's own `subscriptions` row and its `activity` row (`appStreamActivity(stream)` gives `lastEventAt` and `eventCount`). `mine` relates `activity` the same way. |
 | `byId({ teamId, appStreamId })` | One stream with the caller's subscription row. |
-| `conversations({ teamId, appStreamId?, excludedStreamIds, limit, dir, start })` | App conversations ordered by `lastAppActivityAt`, then `id`, with the actor-identity `author`, the `appStream`, the caller's post subscription, the `reactions` with their member users, and the `currentDecision` and `latestDecisionRun` the card's actions menu reads. |
+| `conversations({ teamId, appStreamId?, excludedStreamIds, limit, dir, start })` | App conversations ordered by `lastAppActivityAt`, then `id`, with the actor-identity `author`, the `appStream`, the caller's post subscription, the `reactions` with their member users, and the `currentDecision` and `latestDecisionRun` the card's actions menu reads, and the post's `counts` row. |
 | `conversationCursors(...)` | The same rows and ordering without relations, for pagination cursors. |
-| `conversationByPostId({ teamId, postId })` | One app conversation with the same relations. |
-| `unseenConversations({ teamId, appStreamId?, after, limit })` | Conversations with `lastAppActivityAt` after `after`, newest first; `limit` is 1 to `UNSEEN_APP_CONVERSATIONS_MAX_LIMIT` (500). |
-| `log({ teamId, streamIds?, search?, inclusive?, limit, dir, start })` | The circle's app event log (`appStreamLogEntry`), ordered by `id`, which is arrival order. Each row has its `appStream`, its thread as `post` (actor-identity `author`, `card`, `streamEntry`) and, for an event after the first, its `comment` with the actor-identity `author`. |
+| `conversationByPostId({ teamId, postId })` | One app conversation with the same relations. The App streams view reads a thread's event count here, as `postCounts(row).appEventCount`, one subscription per thread. |
+| `unseenConversations({ teamId, appStreamId?, after, limit })` | Conversations with an app event after `after` (`appActivityAfter`, below), ordered by `lastAppActivityAt`, newest first; `limit` is 1 to `UNSEEN_APP_CONVERSATIONS_MAX_LIMIT` (500). |
+| `log({ teamId, streamIds?, search?, inclusive?, limit, dir, start })` | The circle's app event log (`appStreamLogEntry`), ordered by `id`, which is arrival order. Each row has its `appStream`, its thread as `post` (actor-identity `author`, `reactions`, `streamEntry`) and, for an event after the first, its `comment` with the actor-identity `author`. The thread's card is not related; the view reads its title through `circleChat.streamCard`, once per thread. |
 | `logEntry({ teamId, key })` | One log row by its `id` or by its `commentId`, with the same relations. |
 
 `excludedStreamIds` (at most `EXCLUDED_APP_STREAMS_MAX`, 50, and possibly empty) is applied as
@@ -1717,6 +1833,14 @@ subscription row has `subscribed === false`. `getAppConversationPageQuery`, expo
 entrypoint, is the canonical builder the Apps list uses for its pages and takes the same
 `excludedStreamIds`. The list passes the unsubscribed ids only when no stream is selected and the
 "all" scope is off, and an empty list otherwise.
+
+"Unseen" means an app event after the reader's watermark. `appActivityAt(row)` (from
+`@reintersect/zero/helpers`) returns the conversation's `counts.lastAppEventAt`, or its
+`lastAppActivityAt` when there is no counts row or the column is null, and `appActivityAfter(after)`
+is the matching filter. `lastAppEventAt` is stamped by every app event and only moves forward, while
+`lastAppActivityAt` is the lists' sort key, written at most once per 60 s, so it can trail the newest
+event by up to a minute. A person's reply moves neither. A row passed to `appActivityAt` must come
+from a query that relates `counts`; its argument type requires the field.
 
 `log` pages like `circleChat.stream`: `start` is `{ id }`, `inclusive` keeps the start row, and
 `getAppStreamLogPageQuery`, exported from the root entrypoint with `APP_STREAM_LOG_PAGE_SIZE` (50),
@@ -1758,7 +1882,8 @@ writes nothing. The backend override schedules memory extraction and captures
 
 `post.promote({ postId, eventId, createdAt, subscriberId })` is the "Move to circle" action
 (internally the Discuss promotion). On an unpromoted app conversation it calls `promoteLockedAppConversation` (feed event, `promotedAt`,
-`promotedByMemberId`, team post and event counters, `latestActivityId`), writes an activity row,
+`promotedByMemberId`, and the circle head's post and event counters and `latestActivityId` through
+`adjustTeamHeadCounters`), writes an activity row,
 and makes the caller follow the post; on any other post it does nothing. `comment.create` promotes
 implicitly: a reply to an unpromoted app conversation runs the same helper in its transaction.
 The backend overrides add the search sync, memory extraction, analytics, and the "Move to circle"

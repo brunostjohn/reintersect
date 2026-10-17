@@ -4,6 +4,7 @@
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
+  import { teamMemberReadState } from "@reintersect/zero/helpers";
   import { Array, Option } from "effect";
   import { untrack } from "svelte";
   import { resolve } from "$app/paths";
@@ -145,8 +146,7 @@
         <TeamsCollapsible
           isOwner={membership.role === "owner"}
           {team}
-          lastSeenActivityId={membership.lastSeenActivityId}
-          chatReadEntryId={membership.chatReadEntryId}
+          {...teamMemberReadState(membership)}
           notificationMode={membership.notificationMode}
           notificationsMutedAt={membership.notificationsMutedAt}
           notificationsMutedUntil={membership.notificationsMutedUntil}
@@ -158,8 +158,7 @@
         <TeamsCollapsible
           isOwner={membership.role === "owner"}
           {team}
-          lastSeenActivityId={membership.lastSeenActivityId}
-          chatReadEntryId={membership.chatReadEntryId}
+          {...teamMemberReadState(membership)}
           notificationMode={membership.notificationMode}
           notificationsMutedAt={membership.notificationsMutedAt}
           notificationsMutedUntil={membership.notificationsMutedUntil}

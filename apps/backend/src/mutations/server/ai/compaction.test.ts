@@ -33,6 +33,7 @@ const seedConversation = Effect.fn("test.seedConversation")(function* () {
       title: "Compaction fixtures",
       modelProvider: "OpenAICodex",
       modelId: "gpt-5.5",
+      state: { create: {} },
     },
   });
 
@@ -69,11 +70,14 @@ describe("[zero.server] ai compaction", () => {
 
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: conversationId },
-          include: { systemEvents: true, events: true },
+          include: { systemEvents: true, events: true, state: true },
         });
 
-        expect(conversation.ongoingStreamId).toBeNull();
-        expect(conversation.generationRequestedAt).toBeNull();
+        expect(conversation.state).toMatchObject({
+          ongoingStreamId: null,
+          generationRequestedAt: null,
+          eventCount: 1,
+        });
         expect(conversation.systemEvents).toHaveLength(1);
         expect(conversation.systemEvents[0]).toMatchObject({
           id: args.systemEventId,

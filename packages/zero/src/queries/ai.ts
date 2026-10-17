@@ -114,13 +114,14 @@ export const aiQueries = {
               post
                 .where("id", "=", postId)
                 .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-            { scalar: true },
+            { flip: false },
           ),
       )
         .related("member", (member) => member.related("user"))
         .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
         .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
         .related("toolApprovals", pendingToolApprovals)
+        .related("state")
         .limit(EXECUTE_CONVERSATIONS_FOR_POST_LIMIT),
   ),
   executionPreview: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
@@ -130,6 +131,7 @@ export const aiQueries = {
       .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
       .related("toolApprovals", pendingToolApprovals)
       .related("initiatedFromPost", (post) => post.whereExists("team", hasAccess(ctx)).one())
+      .related("state")
       .one(),
   ),
   chatCard: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
@@ -148,6 +150,7 @@ export const aiQueries = {
       .related("summaries", (summary) =>
         summary.where("deletedAt", "IS", null).orderBy("createdAt", "desc").limit(1),
       )
+      .related("state")
       .one(),
   ),
   threadChat: defineQuery(Schema.Struct({ replyId: Schema.String }), ({ args: { replyId }, ctx }) =>
@@ -232,7 +235,8 @@ export const aiQueries = {
               .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
               .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
               .related("sharedWithMembers", (share) => share.limit(1))
-              .related("sharedWithCircles", (share) => share.limit(1)),
+              .related("sharedWithCircles", (share) => share.limit(1))
+              .related("state"),
           ),
         {
           limit,
@@ -260,7 +264,8 @@ export const aiQueries = {
           withCodingRelated(
             conversation
               .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
-              .related("toolApprovals", pendingToolApprovals),
+              .related("toolApprovals", pendingToolApprovals)
+              .related("state"),
           ),
         )
         .orderBy("lastParticipatedAt", "desc")
@@ -325,7 +330,7 @@ export const aiQueries = {
         .where("segmentId", "=", segmentId)
         .where("hidden", "=", false)
         .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
-          scalar: true,
+          flip: false,
         })
         .orderBy("partIndex", "asc"),
   ),
@@ -337,7 +342,7 @@ export const aiQueries = {
         .where("assistantMessageId", "=", messageId)
         .where("kind", "=", "text")
         .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
-          scalar: true,
+          flip: false,
         })
         .orderBy("anchor", "asc"),
   ),
@@ -348,7 +353,7 @@ export const aiQueries = {
         .where("itemId", "=", itemId)
         .where("conversationId", "=", conversationId)
         .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
-          scalar: true,
+          flip: false,
         })
         .one(),
   ),
@@ -361,9 +366,7 @@ export const aiQueries = {
         .where("conversationId", "=", conversationId)
         .where("kind", "IN", ["Queued", "Compact"])
         .where("status", "IN", ["Pending", "Claimed"])
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId))
         .related("author", (author) => author.related("user"))
         .orderBy("position", "asc")
         .orderBy("id", "asc"),
@@ -376,9 +379,7 @@ export const aiQueries = {
       builder.fileUpload
         .where("agentConversationId", "=", conversationId)
         .where("status", "IN", ["Pending", "Uploaded"])
-        .whereExists("agentConversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("agentConversation", accessibleAgentConversationById(ctx, conversationId))
         .orderBy("createdAt", "asc"),
   ),
   conversationEventByMessageId: defineQuery(
@@ -402,15 +403,10 @@ export const aiQueries = {
     }),
     ({ args: { conversationId }, ctx }) =>
       builder.memberAgentConversationCodingPreview
-        .whereExists(
-          "sandbox",
-          (sandbox) =>
-            sandbox
-              .where("conversationId", "=", conversationId)
-              .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-                scalar: true,
-              }),
-          { scalar: true },
+        .whereExists("sandbox", (sandbox) =>
+          sandbox
+            .where("conversationId", "=", conversationId)
+            .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId)),
         )
         .related("sandbox")
         .orderBy("port", "asc"),
@@ -422,9 +418,7 @@ export const aiQueries = {
     ({ args: { conversationId }, ctx }) =>
       builder.memberAgentConversationCodingSandbox
         .where("conversationId", "=", conversationId)
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId))
         .one(),
   ),
   codingCommand: defineQuery(
@@ -446,9 +440,7 @@ export const aiQueries = {
       builder.memberAgentConversationTask
         .where("id", "=", taskId)
         .where("conversationId", "=", conversationId)
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId))
         .one(),
   ),
   conversationTasks: defineQuery(
@@ -458,9 +450,7 @@ export const aiQueries = {
     ({ args: { conversationId }, ctx }) =>
       builder.memberAgentConversationTask
         .where("conversationId", "=", conversationId)
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId))
         .orderBy("startedAt", "desc")
         .orderBy("id", "desc")
         .limit(CONVERSATION_TASKS_QUERY_LIMIT),
@@ -473,9 +463,7 @@ export const aiQueries = {
       builder.memberAgentConversationTask
         .where("conversationId", "=", conversationId)
         .where("state", "=", "Running")
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId))
         .orderBy("startedAt", "desc")
         .orderBy("id", "desc")
         .limit(CONVERSATION_RUNNING_TASKS_LIMIT),

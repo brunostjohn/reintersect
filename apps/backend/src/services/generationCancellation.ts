@@ -1,4 +1,9 @@
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Effect, Option } from "effect";
 
@@ -21,10 +26,10 @@ const interruptLateStream = Effect.fn("chat.cancel.interruptLateStream")(functio
   const db = yield* PrismaService;
 
   const streamId = yield* db.memberAgentConversation
-    .findUnique({ where: { id: conversationId }, select: { ongoingStreamId: true } })
+    .findUnique({ where: { id: conversationId }, select: conversationTurnStateSelect })
     .pipe(
       Effect.map(Option.fromNullable),
-      Effect.map(Option.flatMapNullable((row) => row.ongoingStreamId)),
+      Effect.map(Option.flatMapNullable((row) => conversationTurnState(row).ongoingStreamId)),
     );
 
   return yield* Option.match(streamId, {
@@ -51,11 +56,8 @@ const cancelGeneration = Effect.fn("chat.cancel.generation")(function* (conversa
   const db = yield* PrismaService;
 
   const lifecycle = yield* db.memberAgentConversation
-    .findUnique({
-      where: { id: conversationId },
-      select: { generationRequestedAt: true, ongoingStreamId: true },
-    })
-    .pipe(Effect.map(Option.fromNullable));
+    .findUnique({ where: { id: conversationId }, select: conversationTurnStateSelect })
+    .pipe(Effect.map(Option.fromNullable), Effect.map(Option.map(conversationTurnState)));
 
   if (Option.isNone(lifecycle)) return "idle" as const;
 
@@ -66,12 +68,21 @@ const cancelGeneration = Effect.fn("chat.cancel.generation")(function* (conversa
 
   const now = yield* Clock.currentTimeMillis;
 
-  const cancelled = yield* db.memberAgentConversation.updateMany({
-    where: { id: conversationId, ongoingStreamId: null, generationRequestedAt },
-    data: { generationRequestedAt: null, queuePausedAt: new Date(now) },
-  });
+  const cancelled = yield* db.$transaction(
+    updateConversationState({
+      conversationId,
+      where: { ongoingStreamId: null, generationRequestedAt },
+      data: { generationRequestedAt: null, queuePausedAt: new Date(now) },
+    }).pipe(
+      Effect.tap((count) =>
+        db.memberAgentConversation
+          .update({ where: { id: conversationId }, data: { lastMessageAt: new Date(now) } })
+          .pipe(Effect.when(() => count > 0)),
+      ),
+    ),
+  );
 
-  if (cancelled.count === 0) return yield* interruptLateStream(conversationId);
+  if (cancelled === 0) return yield* interruptLateStream(conversationId);
 
   yield* releaseQueuedRun(conversationId);
 

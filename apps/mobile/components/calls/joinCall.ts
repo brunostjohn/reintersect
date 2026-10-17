@@ -8,6 +8,7 @@ export const CallJoinSource = Schema.Literal(
   "calls_block",
   "home",
   "direct",
+  "circle_chat",
 );
 
 export type CallJoinSource = typeof CallJoinSource.Type;

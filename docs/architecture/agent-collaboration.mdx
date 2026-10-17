@@ -51,13 +51,14 @@ decisions and their homes.
 Do not add a third policy home.
 
 <Warning>
-The event queries gate access with `whereExists("conversation", …, { scalar: true })`: the
-subquery is pinned by the literal conversation id, so it pre-resolves even though the widened
-policy contains non-scalar `exists` over the share tables (verified against zero 1.8.0 by the
-runZQL access suites). The grant `exists` branches inside the policy helper must stay non-scalar , 
-they are correlated to the outer row, never literal-pinned, and marking them scalar silently
-returns zero rows for grantees (the helper and query suites fail if you try). Keep a test with a
-non-matching identity next to the widened filter.
+The event queries gate access with a plain `whereExists("conversation", …, { flip: false })`,
+pinned by the literal conversation id. The gate is deliberately not `{ scalar: true }`: a scalar
+keeps a companion pipeline that resets every query in the client group whenever the conversation
+row is edited, and that row is rewritten several times per agent turn (see "Scalar subqueries" in
+`docs/architecture/zero.mdx`). The grant `exists` branches inside the policy helper must stay
+non-scalar too: they are correlated to the outer row, never literal-pinned, and marking them
+scalar silently returns zero rows for grantees (the helper and query suites fail if you try).
+Keep a test with a non-matching identity next to the widened filter.
 </Warning>
 
 ## Permission semantics
@@ -314,12 +315,13 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   the stale lifecycle, marks the turn failed, pauses the queue, and reclaims the row.
 - Two crons recover the runs a drain never reaches, because a conversation with no queued rows is
   never drained. `sweep-stale-generations` runs every ten minutes and hands each conversation whose
-  `ongoingStreamId` outlived a ten minute `updatedAt` to `reapDeadRun` in `services/queuedRunReaping.ts`,
+  state row has `ongoingStreamId` set and an `updatedAt` older than ten minutes to `reapDeadRun` in
+  `services/queuedRunReaping.ts`,
   which owns the probe-and-clear rule the blocked drain uses: mutex free means the run is dead, so
   the lifecycle is cleared, the turn is marked failed, the queue is paused, and the claims are
   released. `force-release-stuck-generations` runs every minute and once at worker startup. It
   calls a run dead when its generation heartbeat has lapsed, or, as a backstop for a key that
-  outlives its run, when the conversation's `updatedAt` is six hours old. For each dead run it
+  outlives its run, when the conversation state row's `updatedAt` is six hours old. For each dead run it
   clears `ongoingStreamId` without `hasError` (leaving a newer request's staged
   `generationRequestedAt`), records `agent_turn_failed` with
   `outcome: "worker_restart"`, and interrupts the stream. It never breaks a live turn's lock: it
@@ -368,9 +370,9 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
   conversation id in the chat route. `ongoingStreamId` is a single slot by design. A manual
   compaction holds the same mutex for its whole job, so it is serialized with turns without
   touching `ongoingStreamId` or `generationRequestedAt`.
-- `eventCount` and `messageCount` are authoritative only via `refreshConversationCounts`; the
-  optimistic client increments are cosmetic and may drift transiently. Never make product decisions
-  off the optimistic values.
+- `eventCount` and `messageCount` (on the conversation's state row) are authoritative only via
+  `recountConversationState`; the optimistic client increments are cosmetic and may drift
+  transiently. Never make product decisions off the optimistic values.
 - `sortPath` ordering is server-clamped (`clampSortPath`) and tie-broken by `id`. With multiple
   writers this makes history order server-arrival order, which is also what the model sees.
 

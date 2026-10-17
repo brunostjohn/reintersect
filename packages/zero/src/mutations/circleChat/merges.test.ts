@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Effect, Exit } from "effect";
-import { BRUNO_CTX, createAllDbsLayer, runMutator } from "#__test__/index";
+import { BRUNO_CTX, createAllDbsLayer, rowCtid, runMutator, runTransaction } from "#__test__/index";
+import { retireMergedConversation } from "#mutations/circleChat/merges";
 import { circleChatClientMutators, postClientMutators } from "#mutations/index";
 
 const createConversation = Effect.fn("test.createConversation")(function* (title: string) {
@@ -82,7 +84,12 @@ describe("[zero.client] circleChat.unmergeConversation", () => {
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
-        const before = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const before = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const { source, target, messageIds, mergeCorrectionId } = yield* mergeSetup();
         const correctionId = createId();
 
@@ -104,12 +111,21 @@ describe("[zero.client] circleChat.unmergeConversation", () => {
         });
 
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: source } });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+          where: { id: source },
+        });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const messages = yield* db.teamMessageBoardPostComment.findMany({
           where: { id: { in: messageIds } },
         });
 
-        expect(post).toMatchObject({ mergedIntoPostId: null, commentCount: 2 });
+        expect(post.mergedIntoPostId).toBeNull();
+        expect(counts.commentCount).toBe(2);
         expect(messages).toEqual([
           expect.objectContaining({ postId: source, filing: "corrected" }),
           expect.objectContaining({ postId: source, filing: "corrected" }),
@@ -225,6 +241,54 @@ describe("[zero.client] circleChat.unmergeConversation", () => {
         expect(
           yield* db.structuringTombstone.findMany({ where: { kind: "conversation" } }),
         ).toEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] circleChat.retireMergedConversation", () => {
+  it.effect(
+    "leaves the circle head untouched when the circle never counted the conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const createdAt = Date.now();
+
+        const target = yield* createConversation("Pricing");
+        const chatOnly = yield* db.teamMessageBoardPost.create({
+          data: {
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: BRUNO_CTX.memberId,
+            title: textDocument("Side thread"),
+            content: textDocument(""),
+            fromChat: true,
+            createdAt: new Date(createdAt),
+          },
+        });
+        const before = yield* rowCtid("TeamHead", ALL_HANDS_TEAM_ID);
+
+        yield* runTransaction(
+          retireMergedConversation({
+            post: {
+              id: chatOnly.id,
+              teamId: ALL_HANDS_TEAM_ID,
+              title: chatOnly.title,
+              aiGeneratedTitle: null,
+              appStreamId: null,
+              fromChat: true,
+              promotedAt: null,
+              createdAt,
+            },
+            targetPostId: target,
+            now: createdAt,
+          }),
+        );
+
+        expect(yield* rowCtid("TeamHead", ALL_HANDS_TEAM_ID)).toBe(before);
+        expect(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: chatOnly.id } }),
+        ).toMatchObject({ mergedIntoPostId: target });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

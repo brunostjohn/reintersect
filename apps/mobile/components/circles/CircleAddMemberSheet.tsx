@@ -1,43 +1,27 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { LegendListRef } from "@legendapp/list/react-native";
+import type { AddMemberCandidate } from "./useAddMemberCandidates";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
-import { useQuery } from "@reintersect/database/zero/react";
 import { cn } from "@reintersect/ui-react-native";
-import { queries } from "@reintersect/zero";
 import { Check } from "lucide-react-native";
-import { useRef, useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { EmptyState } from "@/components/EmptyState";
+import { ListFooterSpinner } from "@/components/ListFooterSpinner";
 import { Icon } from "@/components/native/Icon";
 import { ListRow } from "@/components/native/ListRow";
 import { NativeSheet } from "@/components/native/NativeSheet";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { useMe } from "@/hooks/useMe";
 import { useTheme } from "@/hooks/useTheme";
 import { haptics } from "@/lib/haptics";
-import { compareMembers, memberDisplayName } from "@/lib/people";
+import { memberDisplayName } from "@/lib/people";
+import { useAddMemberCandidates } from "./useAddMemberCandidates";
 
 const SEARCH_DEBOUNCE_MS = 150;
-
-type Candidate = QueryResultType<typeof queries.orgs.orgMembers>[number];
-
-const byName = compareMembers<Candidate>({
-  memberId: (candidate) => candidate.id,
-  myMemberId: undefined,
-  user: (candidate) => candidate.user,
-});
-
-const matchesExactly = (candidate: Candidate, query: string) =>
-  query !== "" &&
-  (memberDisplayName(candidate.user).toLocaleLowerCase() === query ||
-    candidate.user?.email?.toLocaleLowerCase() === query);
-
-const sortCandidates = (candidates: ReadonlyArray<Candidate>, search: string) => {
-  const query = search.trim().toLocaleLowerCase();
-  return [...candidates].sort(
-    (a, b) => Number(matchesExactly(b, query)) - Number(matchesExactly(a, query)) || byName(a, b),
-  );
-};
+const NO_EXCLUSIONS: ReadonlySet<string> = new Set();
+const LIST_PADDING = { paddingTop: 16, paddingBottom: 40 };
+const ROW_ESTIMATE = 56;
 
 const sameSelection = (selected: ReadonlySet<string>, initial: ReadonlyArray<string>) =>
   selected.size === initial.length && initial.every((memberId) => selected.has(memberId));
@@ -45,7 +29,9 @@ const sameSelection = (selected: ReadonlySet<string>, initial: ReadonlyArray<str
 export interface CircleAddMemberSheetProps {
   visible: boolean;
   title: string;
-  excludedMemberIds: ReadonlySet<string>;
+  circleSlug?: string;
+  memberOfCircleSlug?: string;
+  excludedMemberIds?: ReadonlySet<string>;
   initialSelection?: ReadonlyArray<string>;
   emptyMessage?: string;
   onConfirm: (memberIds: ReadonlyArray<string>) => void;
@@ -68,7 +54,7 @@ const SelectionMark = ({ selected }: { selected: boolean }) => {
 };
 
 interface CandidateRowProps {
-  candidate: Candidate;
+  candidate: AddMemberCandidate;
   selected: boolean;
   last: boolean;
   onToggle: () => void;
@@ -90,7 +76,13 @@ const CandidateRow = ({ candidate, selected, last, onToggle }: CandidateRowProps
           <ListRow
             title={name}
             subtitle={candidate.user?.email ?? undefined}
-            leading={<AvatarWrapper memberId={candidate.id} className="size-9" />}
+            leading={
+              <AvatarWrapper
+                memberId={candidate.id}
+                user={candidate.user ?? null}
+                className="size-9"
+              />
+            }
             leadingWidth={36}
             trailing={<SelectionMark selected={selected} />}
             separator={!last}
@@ -104,26 +96,26 @@ const CandidateRow = ({ candidate, selected, last, onToggle }: CandidateRowProps
 
 const AddMemberList = ({
   title,
-  excludedMemberIds,
+  circleSlug,
+  memberOfCircleSlug,
+  excludedMemberIds = NO_EXCLUSIONS,
   initialSelection = [],
   emptyMessage = m.mobile_circles_circleaddmembersheet_everyone_in_your_workspace_is(),
   onConfirm,
   onClose,
 }: Omit<CircleAddMemberSheetProps, "visible">) => {
-  const { me } = useMe();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(initialSelection));
   const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
-  const listRef = useRef<FlatList<Candidate>>(null);
-  const [members, details] = useQuery(
-    queries.orgs.orgMembers({ search: debouncedSearch.trim() || undefined }),
-  );
-  const candidates = sortCandidates(
-    (members ?? []).filter(
-      (member) => member.user && member.id !== me?.id && !excludedMemberIds.has(member.id),
-    ),
-    debouncedSearch,
-  );
+  const listRef = useRef<LegendListRef>(null);
+  const source = useAddMemberCandidates({
+    circleSlug,
+    memberOfCircleSlug,
+    excludedMemberIds,
+    search: debouncedSearch,
+  });
+  const { candidates } = source;
+  const rowInputs = useMemo(() => ({ selected, candidates }), [selected, candidates]);
 
   const toggle = (memberId: string) => {
     haptics.select();
@@ -156,21 +148,25 @@ const AddMemberList = ({
         placeholder: m.mobile_circles_circleaddmembersheet_search_people(),
         onChangeText: (text) => {
           setSearch(text);
-          listRef.current?.scrollToOffset({ animated: false, offset: 0 });
+          void listRef.current?.scrollToOffset({ animated: false, offset: 0 });
         },
       }}
     >
-      <FlatList<Candidate>
+      <LegendList
         ref={listRef}
         data={candidates}
-        extraData={selected}
+        extraData={rowInputs}
         keyExtractor={(candidate) => candidate.id}
+        estimatedItemSize={ROW_ESTIMATE}
+        recycleItems
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pt-4 pb-10"
+        contentContainerStyle={LIST_PADDING}
+        onEndReached={source.requestMore}
+        ListFooterComponent={source.growing ? <ListFooterSpinner /> : null}
         ListEmptyComponent={
-          details.type === "complete" ? (
+          source.settled ? (
             <EmptyState
               size="compact"
               message={

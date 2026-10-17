@@ -176,12 +176,15 @@ const harness = ({
             modelId,
             reasoningEffort: null,
           }),
-        update: ({ where, data }: GenerationRequestUpdate) =>
+      },
+      $queryRaw: () => Effect.succeed([{ created: 0 }]),
+      memberAgentConversationState: {
+        updateMany: ({ where, data }: GenerationRequestUpdate) =>
           Effect.sync(() => {
             requests.push({ chatId: where.id, ...data });
             order.push("requested");
 
-            return { id: where.id };
+            return { count: 1 };
           }),
       },
       memberAgentConversationEvent: {

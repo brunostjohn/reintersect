@@ -6,6 +6,7 @@ import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/native/Icon";
 import { useStatusColor } from "@/hooks/useStatusColor";
+import { haptics } from "@/lib/haptics";
 import { subscribeToToasts, type Toast } from "@/lib/toast";
 
 const AUTO_DISMISS_MS = 3500;
@@ -28,22 +29,73 @@ const ToastGlyph = ({ kind }: { kind: Toast["kind"] }) => {
   );
 };
 
+const keyOf = (toast: Toast) => (toast.kind === "loading" ? undefined : toast.key);
+
+interface ToastActionButtonProps {
+  toast: Toast;
+  onDone: () => void;
+}
+
+const ToastActionButton = ({ toast, onDone }: ToastActionButtonProps) => {
+  if (toast.kind === "loading" || toast.action === undefined) return null;
+
+  const { action } = toast;
+
+  return (
+    <Pressable
+      testID="toastAction"
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      hitSlop={6}
+      onPress={() => {
+        haptics.select();
+        onDone();
+        action.onPress();
+      }}
+      className="h-8 items-center justify-center rounded-full bg-muted px-3.5 active:opacity-70"
+    >
+      <Text className="font-semibold text-foreground text-subhead">{action.label}</Text>
+    </Pressable>
+  );
+};
+
 export const Toaster = () => {
   const insets = useSafeAreaInsets();
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  useEffect(
-    () =>
-      subscribeToToasts((toast) => {
-        const remove = () =>
-          setToasts((current) => current.filter((entry) => entry.id !== toast.id));
+  useEffect(() => {
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const unsubscribe = subscribeToToasts((event) => {
+      if (event.type === "dismiss") {
+        setToasts((current) => current.filter((entry) => keyOf(entry) !== event.key));
+        return;
+      }
 
-        setToasts((current) => [...current, toast]);
-        if (toast.kind === "loading") void toast.until.then(remove, remove);
-        else setTimeout(remove, AUTO_DISMISS_MS);
-      }),
-    [],
-  );
+      const { toast } = event;
+      const key = keyOf(toast);
+      const remove = () => setToasts((current) => current.filter((entry) => entry.id !== toast.id));
+
+      setToasts((current) => [
+        ...current.filter((entry) => key === undefined || keyOf(entry) !== key),
+        toast,
+      ]);
+      if (toast.kind === "loading") {
+        void toast.until.then(remove, remove);
+        return;
+      }
+
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        remove();
+      }, toast.durationMs ?? AUTO_DISMISS_MS);
+      timers.add(timer);
+    });
+
+    return () => {
+      unsubscribe();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, []);
 
   const dismiss = (id: number) => {
     setToasts((current) => current.filter((entry) => entry.id !== id));
@@ -75,6 +127,7 @@ export const Toaster = () => {
                 <Text className="text-footnote text-muted-foreground">{toast.detail}</Text>
               ) : null}
             </View>
+            <ToastActionButton toast={toast} onDone={() => dismiss(toast.id)} />
           </Pressable>
         </Animated.View>
       ))}

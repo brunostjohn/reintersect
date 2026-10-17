@@ -1,5 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
+import { postCounts } from "@reintersect/zero/helpers";
 import { View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { usePost } from "@/components/posts/postContext";
@@ -7,6 +8,7 @@ import { usePostPresence } from "@/hooks/useRealtimeActivity";
 
 const ReplyCounter = () => {
   const { post } = usePost();
+  const { commentCount } = postCounts(post);
 
   return (
     <View className="min-h-9 shrink-0 flex-row items-center gap-1.5 pl-1">
@@ -20,7 +22,7 @@ const ReplyCounter = () => {
         </View>
       ) : null}
       <Text className="text-muted-foreground text-sm tabular-nums">
-        {`${post.commentCount} ${m.circles_high_commenters_replies({ count: post.commentCount })}`}
+        {`${commentCount} ${m.circles_high_commenters_replies({ count: commentCount })}`}
       </Text>
     </View>
   );

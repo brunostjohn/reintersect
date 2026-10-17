@@ -1,7 +1,7 @@
 import type { ActorIdentitySource } from "@reintersect/effect/clientUtils";
 import type { ExternalAuthor } from "@/components/connect/externalAuthor";
 import { m } from "@reintersect/copy/messages";
-import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/database/circleAgent";
 import { decodeTextAnchor, textAnchorKey } from "@reintersect/tiptap/isomorphic";
 import { Array, Either, Option } from "effect";
 import { externalAuthor } from "@/components/connect/externalAuthor";

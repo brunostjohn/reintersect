@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { AvatarUser } from "@/components/AvatarWrapper";
 import type { CallLocation } from "@/components/calls/callLinks";
 import type { CallMirrorRecord } from "@/components/calls/callMirror";
 import type { CallJoinSource } from "@/components/calls/joinCall";
@@ -21,6 +22,7 @@ import { useCircleConnection } from "@/components/connect/useCircleConnection";
 import { captureMobileEvent } from "@/lib/analytics";
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
+const NO_USERS: ReadonlyMap<string, AvatarUser> = new Map();
 
 export interface ConnectedLiveCallScreenProps {
   mirror: CallMirrorRecord;
@@ -69,6 +71,7 @@ export const ConnectedLiveCallScreen = ({
         circleEmoji={emoji}
         snapshot={session.snapshot}
         names={NO_NAMES}
+        users={NO_USERS}
         offRecordLine={null}
         canEnd={false}
         onToggleMic={() => void session.toggleMic()}

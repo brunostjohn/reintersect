@@ -3,9 +3,9 @@ import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { recountConversationState } from "@reintersect/database/turnState";
 import { Array, Clock, Effect, Option, pipe } from "effect";
 import { insertAssistantPlaceholder } from "./persistAssistantResponse";
-import { refreshConversationCounts } from "./upsertChatAndGetMessages";
 
 export interface PrepareReplyMessageOptions {
   readonly chatId: string;
@@ -51,7 +51,7 @@ export const prepareReplyMessage = Effect.fn("ai.prepareReplyMessage")(function*
               modelId: options.modelId,
               reasoningEffort: options.reasoningEffort,
             });
-            yield* refreshConversationCounts(options.chatId);
+            yield* recountConversationState(options.chatId);
           }),
         );
 

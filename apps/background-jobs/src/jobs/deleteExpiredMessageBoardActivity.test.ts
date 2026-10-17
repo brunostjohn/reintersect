@@ -7,21 +7,37 @@ import {
   BRUNO_MEMBER_ID,
   PrismaService,
 } from "@reintersect/database";
+import {
+  teamMemberReadStateSelect,
+  updateTeamMemberReadStateMany,
+} from "@reintersect/database/turnState";
 import { deterministicUlid, ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Layer, Option, TestClock } from "effect";
+import { Array, Effect, Layer, Option, TestClock } from "effect";
 import { vi } from "vitest";
 import { DeleteExpiredMessageBoardActivity } from "#jobs/deleteExpiredMessageBoardActivity";
+
+const seenThrough = (lastSeenActivityId: string | null) => ({
+  legacyChatReadEntryId: null,
+  legacyLastSeenActivityId: null,
+  readState: { chatReadEntryId: null, lastSeenActivityId },
+});
+
+const activeMemberIds = Effect.flatMap(PrismaService, (db) =>
+  db.teamMember
+    .findMany({
+      where: { teamId: ALL_HANDS_TEAM_ID, disabled: false, member: { deactivated: false } },
+      select: { id: true },
+    })
+    .pipe(Effect.map(Array.map(({ id }) => id))),
+);
 
 describe("DeleteExpiredMessageBoardActivity", () => {
   it.effect("deletes fully seen activity before enforcing the three-month cap", () => {
     const findMany = vi.fn(() =>
       Effect.succeed([
-        {
-          id: "team-1",
-          teamMembers: [{ lastSeenActivityId: "activity-2" }, { lastSeenActivityId: "activity-1" }],
-        },
-        { id: "team-2", teamMembers: [{ lastSeenActivityId: null }] },
+        { id: "team-1", teamMembers: [seenThrough("activity-2"), seenThrough("activity-1")] },
+        { id: "team-2", teamMembers: [seenThrough(null)] },
         { id: "team-3", teamMembers: [] },
       ]),
     );
@@ -44,7 +60,7 @@ describe("DeleteExpiredMessageBoardActivity", () => {
           id: true,
           teamMembers: {
             where: { disabled: false, member: { deactivated: false } },
-            select: { lastSeenActivityId: true },
+            select: teamMemberReadStateSelect,
           },
         },
       });
@@ -90,12 +106,8 @@ describe("DeleteExpiredMessageBoardActivity", () => {
         const expiredPostActivityId = deterministicUlid(Date.UTC(2026, 0, 1), "expired-post");
         const subscriberId = createId();
 
-        yield* db.teamMember.updateMany({
-          where: {
-            teamId: ALL_HANDS_TEAM_ID,
-            disabled: false,
-            member: { deactivated: false },
-          },
+        yield* updateTeamMemberReadStateMany({
+          teamMemberIds: yield* activeMemberIds,
           data: { lastSeenActivityId: oldestSeenId },
         });
         yield* db.teamMessageBoardActivity.createMany({
@@ -158,10 +170,15 @@ describe("DeleteExpiredMessageBoardActivity", () => {
           }),
         ).toEqual({ hasUnreadActivity: false, notificationPreference: "following" });
 
-        yield* db.teamMember.update({
+        const bruno = yield* db.teamMember.findUniqueOrThrow({
           where: {
             teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
           },
+          select: { id: true },
+        });
+
+        yield* updateTeamMemberReadStateMany({
+          teamMemberIds: [bruno.id],
           data: { lastSeenActivityId: null },
         });
         yield* db.teamMessageBoardActivity.create({

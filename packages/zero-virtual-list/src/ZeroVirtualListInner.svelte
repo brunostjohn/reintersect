@@ -414,6 +414,7 @@
     pageSize: () => pageSize ?? DEFAULT_PAGE_SIZE,
     getScrollElement,
     distanceToEdgePx: (edge) => geometry.distanceTo(edge),
+    hiddenBeyond: (edge) => composite.hiddenBeyond(edge),
     viewportHeight: () => viewport.height,
     lookaheadViewports: () => lookaheadViewports,
     pageContentPx: () => geometry.pageContentPx,

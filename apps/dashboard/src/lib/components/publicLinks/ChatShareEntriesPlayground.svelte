@@ -14,6 +14,7 @@
   import { setContext } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { postCountsFixture } from "$lib/story/turnStateFixtures";
   import ConversationPublicLink from "./ConversationPublicLink.svelte";
   import ConversationPublicLinkMarker from "./ConversationPublicLinkMarker.svelte";
   import ConversationShareMenuItem from "./ConversationShareMenuItem.svelte";
@@ -92,7 +93,7 @@
     phaseChangedAt: SNAPSHOT_AT - 1000,
     post: {
       id: POST_ID,
-      commentCount: 18,
+      ...postCountsFixture({ id: POST_ID, commentCount: 18 }),
       currentDecisionId: null,
       appStreamId: null,
       author: earlierPostLink

@@ -21,8 +21,8 @@
     if (organization === undefined || circlesQuery.loading) return { status: "loading" };
 
     const circles = Array.filter(circlesQuery.current, isUnconnectedCircle);
-    const target = organization.agentChatAutoShareTeam;
-    const selectedId = target && isUnconnectedCircle(target) ? target.id : null;
+    const target = circles.find(({ id }) => id === organization.agentChatAutoShareTeamId);
+    const selectedId = target?.id ?? null;
 
     return {
       status: "ready",

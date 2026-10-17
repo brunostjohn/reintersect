@@ -221,6 +221,7 @@ describe("startCircleChat", () => {
             userMessages: true,
             assistantMessages: { include: { segments: { where: { kind: "text" } } } },
             sharedWithCircles: true,
+            state: true,
           },
         });
 
@@ -230,7 +231,7 @@ describe("startCircleChat", () => {
           initiatedFromPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
           initiatedFromReplyId: threadRootId,
           modelId: FIXTURE_MODEL_ID,
-          messageCount: 2,
+          state: { messageCount: 2 },
         });
         expect(conversation.title).not.toMatch(/^Execute: /);
         expect(conversation.title).toBeTruthy();

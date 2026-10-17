@@ -3,7 +3,9 @@ import { deterministicUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { builder } from "#builder";
+import { type TeamHeadSource, teamHead, teamMemberReadState } from "#helpers/index";
 import { createChatConversation, insertStreamEntry } from "#mutations/circleChat/surface";
+import { advanceReadState } from "#mutations/circleState";
 import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
 import { lockPostRow } from "#mutations/locking";
 import { movedContentForCircle } from "./moveQuotes.ts";
@@ -30,10 +32,8 @@ export interface MovedComment {
   readonly mentionedOutsideMemberIds: ReadonlyArray<string>;
 }
 
-interface MovedCircle {
+interface MovedCircle extends TeamHeadSource {
   readonly id: string;
-  readonly latestActivityId: string | null;
-  readonly latestStreamEntryId: string | null;
 }
 
 export interface WriteMovedConversationOptions {
@@ -57,24 +57,29 @@ const keepMoversCaughtUp = Effect.fn("dmExtras.keepMoversCaughtUp")(function* ({
 }: KeepMoversCaughtUpOptions) {
   const tx = yield* TransactionService;
 
-  const moved = yield* tx.run(builder.team.where("id", "=", team.id).one());
+  const moved = yield* tx.run(builder.team.where("id", "=", team.id).related("head").one());
   const memberships = yield* tx.run(
-    builder.teamMember.where("teamId", "=", team.id).where("memberId", "IN", [...moverMemberIds]),
+    builder.teamMember
+      .where("teamId", "=", team.id)
+      .where("memberId", "IN", [...moverMemberIds])
+      .related("readState"),
   );
-  const readBefore = Option.fromNullable(team.latestStreamEntryId);
-  const caughtUp = Array.filter(memberships, ({ chatReadEntryId }) =>
+  const readBefore = Option.fromNullable(teamHead(team).latestStreamEntryId);
+  const caughtUp = Array.filter(memberships, (membership) =>
     Option.match(readBefore, {
       onNone: () => true,
-      onSome: (before) => (chatReadEntryId ?? "") >= before,
+      onSome: (before) => (teamMemberReadState(membership).chatReadEntryId ?? "") >= before,
     }),
   );
 
   yield* Effect.transposeMapOption(
-    Option.fromNullable(moved?.latestStreamEntryId),
+    Option.flatMapNullable(Option.fromNullable(moved), (row) => teamHead(row).latestStreamEntryId),
     (chatReadEntryId) =>
-      Effect.forEach(caughtUp, ({ id }) => tx.mutate.teamMember.update({ id, chatReadEntryId }), {
-        discard: true,
-      }),
+      Effect.forEach(
+        caughtUp,
+        ({ id }) => advanceReadState({ teamMemberId: id, chatReadEntryId }),
+        { discard: true },
+      ),
   );
 });
 
@@ -134,7 +139,12 @@ export const writeMovedConversation = Effect.fn("dmExtras.writeMovedConversation
         id: commentId,
         saidAt: message.createdAt,
       });
-      yield* advanceReplyActivity({ postId, team, eventId, mintedParent: placement.mintedParent });
+      yield* advanceReplyActivity({
+        postId,
+        teamId: team.id,
+        eventId,
+        mintedParent: placement.mintedParent,
+      });
       yield* insertStreamEntry({
         id: eventId,
         teamId: team.id,

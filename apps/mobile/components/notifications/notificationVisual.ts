@@ -14,12 +14,17 @@ import {
   ClockAlert,
   Gavel,
   Hourglass,
+  ListChecks,
   Mail,
   MessageCircle,
   MessageCircleReply,
   MessageSquare,
   Phone,
+  PhoneIncoming,
+  PhoneMissed,
+  Reply,
   Share2,
+  Unplug,
   UserPlus,
 } from "lucide-react-native";
 import { facehashInitials } from "@/components/Facehash";
@@ -50,16 +55,21 @@ const WORKFLOW_ICONS: Record<string, LucideIcon> = {
   "agent-needs-attention-shared": Bot,
   "agent-task-outcome": Bot,
   "app-stream-activity": Blocks,
+  "call-missed": PhoneMissed,
   "call-moved": CalendarClock,
   "call-nudge": Phone,
   "call-recap-send": Mail,
   "call-reminder": Phone,
+  "call-ringing": PhoneIncoming,
   "call-scheduled": CalendarPlus,
   "call-started": Phone,
   "call-summary-ready": AudioLines,
+  "chat-inline-reply": Reply,
   "connect-call-started": Phone,
   "connect-call-summary-ready": AudioLines,
   "connect-conversion-reminder": Hourglass,
+  "conversation-loop-changes": ListChecks,
+  "conversation-waiting-on-you": Hourglass,
   "counterpart-promise-overdue": ClockAlert,
   "new-circle-post": MessageCircle,
   "new-direct-message": MessageSquare,
@@ -67,6 +77,7 @@ const WORKFLOW_ICONS: Record<string, LucideIcon> = {
   "person-mentioned": AtSign,
   "poll-closed": ChartBar,
   "post-decided": Gavel,
+  "workspace-integration-needs-reconnect": Unplug,
 };
 
 export const FALLBACK_ICON = Bell;
@@ -80,6 +91,7 @@ const MULTI_LINE_BODY_WORKFLOWS = new Set([
   "call-summary-ready",
   "connect-call-started",
   "connect-call-summary-ready",
+  "conversation-loop-changes",
 ]);
 
 const TrimmedNonEmpty = Schema.String.pipe(Schema.filter((value) => value.trim().length > 0));

@@ -149,6 +149,7 @@ describe("[zero.system] circleChat.postProactive", () => {
         const foreign = yield* createConversation("Hero copy at Sandbox", "bruno-only");
         const sandbox = yield* db.team.create({
           data: {
+            head: { create: { createdAt: new Date() } },
             name: "Sandbox design",
             emoji: "🎨",
             slug: "sandbox-design",

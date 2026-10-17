@@ -5,7 +5,12 @@ import { Array, Effect, Option, Predicate, pipe } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException } from "#effect/errors";
-import { isActiveTeamMemberBySession, type SessionCtx } from "#helpers/index";
+import {
+  isActiveTeamMemberBySession,
+  type SessionCtx,
+  teamHead,
+  teamMemberReadState,
+} from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
 import { clearActivityOnChatReply, clearActivityOnConversationOpen } from "#mutations/activityItem";
 import { clearChatActivityReadThrough } from "#mutations/activityRead";
@@ -20,6 +25,7 @@ import {
 } from "#mutations/circleChat/schemas";
 import { createChatConversation, insertStreamEntry } from "#mutations/circleChat/surface";
 import { joinCircle } from "#mutations/circleMembership";
+import { advanceReadState } from "#mutations/circleState";
 import {
   advanceReplyActivity,
   ensurePostFollow,
@@ -43,7 +49,12 @@ const findSessionTeamMember = Effect.fn("circleChat.findSessionTeamMember.client
   const tx = yield* TransactionService;
 
   return yield* tx
-    .run(isActiveTeamMemberBySession(ctx)(builder.teamMember).where("teamId", "=", teamId).one())
+    .run(
+      isActiveTeamMemberBySession(ctx)(builder.teamMember)
+        .where("teamId", "=", teamId)
+        .related("readState")
+        .one(),
+    )
     .pipe(Effect.andThen(Option.fromNullable));
 });
 
@@ -70,16 +81,11 @@ const keepSenderCaughtUp = Effect.fn("circleChat.keepSenderCaughtUp.client")(fun
   previousHead,
   entryId,
 }: KeepSenderCaughtUpOptions) {
-  const tx = yield* TransactionService;
-
   const teamMember = yield* lockSessionTeamMember({ teamId, ctx });
-  const readThrough = teamMember.chatReadEntryId;
+  const readThrough = teamMemberReadState(teamMember).chatReadEntryId;
   if (readThrough === null || (previousHead !== null && readThrough < previousHead)) return;
 
-  yield* tx.mutate.teamMember.update({
-    id: teamMember.id,
-    chatReadEntryId: maxActivityId(readThrough, entryId),
-  });
+  yield* advanceReadState({ teamMemberId: teamMember.id, chatReadEntryId: entryId });
 });
 
 const nothingRead = () => ({
@@ -159,9 +165,10 @@ export const circleChatMessageMutators = {
       const tx = yield* TransactionService;
 
       const team = yield* lockWritableCircle({ teamId, ctx, access: "member" });
+      const previousHead = teamHead(team).latestStreamEntryId;
       const eventId = clampSortPath({
         candidate: requestedEventId,
-        lastSortPath: team.latestStreamEntryId,
+        lastSortPath: previousHead,
         nowMs: requestedCreatedAt,
       });
       const createdAt = eventId === requestedEventId ? requestedCreatedAt : decodeUlidTime(eventId);
@@ -244,7 +251,7 @@ export const circleChatMessageMutators = {
           );
           yield* advanceReplyActivity({
             postId: filedPost.id,
-            team,
+            teamId: team.id,
             eventId,
             mintedParent: placement.mintedParent,
           });
@@ -265,12 +272,7 @@ export const circleChatMessageMutators = {
         messageId: id,
         createdAt,
       });
-      yield* keepSenderCaughtUp({
-        ctx,
-        teamId: team.id,
-        previousHead: team.latestStreamEntryId,
-        entryId: eventId,
-      });
+      yield* keepSenderCaughtUp({ ctx, teamId: team.id, previousHead, entryId: eventId });
 
       return { filed: Option.isSome(post) };
     }),
@@ -285,24 +287,29 @@ export const circleChatMessageMutators = {
       if (Option.isNone(membership)) return nothingRead();
 
       const teamMember = membership.value;
-      const team = yield* tx.run(builder.team.where("id", "=", teamId).one());
+      const readThrough = teamMemberReadState(teamMember).chatReadEntryId;
+      const team = yield* tx.run(builder.team.where("id", "=", teamId).related("head").one());
+      const latestHead = Option.flatMapNullable(
+        Option.fromNullable(team),
+        (row) => teamHead(row).latestStreamEntryId,
+      );
       const entry = yield* tx.run(
         builder.circleStreamEntry.where("id", "=", entryId).where("teamId", "=", teamId).one(),
       );
-      const chatReadEntryId = pipe(
+      const readUpTo = pipe(
         Option.fromNullable(entry),
-        Option.flatMap(() => Option.fromNullable(team?.latestStreamEntryId)),
-        Option.match({
-          onNone: () => teamMember.chatReadEntryId,
-          onSome: (latest) =>
-            maxActivityId(teamMember.chatReadEntryId, entryId < latest ? entryId : latest),
-        }),
+        Option.flatMap(() => latestHead),
+        Option.map((latest) => (entryId < latest ? entryId : latest)),
       );
-      const advanced = chatReadEntryId !== teamMember.chatReadEntryId;
+      const chatReadEntryId = Option.match(readUpTo, {
+        onNone: () => readThrough,
+        onSome: (candidate) => maxActivityId(readThrough, candidate),
+      });
+      const advanced = chatReadEntryId !== readThrough;
 
-      yield* tx.mutate.teamMember
-        .update({ id: teamMember.id, chatReadEntryId })
-        .pipe(Effect.when(() => advanced));
+      yield* Effect.transposeMapOption(readUpTo, (candidate) =>
+        advanceReadState({ teamMemberId: teamMember.id, chatReadEntryId: candidate }),
+      );
 
       if (team?.kind !== "chat" || chatReadEntryId == null) return nothingRead();
 
@@ -322,7 +329,7 @@ export const circleChatMessageMutators = {
       return {
         notificationIds,
         advancedTo: Option.liftPredicate(chatReadEntryId, () => advanced),
-        caughtUp: chatReadEntryId === team.latestStreamEntryId,
+        caughtUp: Option.contains(latestHead, chatReadEntryId),
       };
     }),
   ),

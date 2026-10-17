@@ -102,7 +102,6 @@
   const copyLink = async () => {
     try {
       await copyTextToClipboard(`${window.location.origin}${runPath}`);
-      toast.success(m.common_status_link_copied());
     } catch {
       toast.error(m.common_feedback_couldnt_copy_link());
     }

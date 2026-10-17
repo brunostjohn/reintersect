@@ -50,7 +50,7 @@ export const ComposerHeader = ({
             ? undefined
             : {
                 disabled: post.disabled,
-                icon: "send",
+                icon: "arrow-up",
                 label: m.mobile_composer_composerform_post_conversation(),
                 onPress: post.onPress,
               }

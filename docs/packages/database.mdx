@@ -77,6 +77,11 @@ Package exports include:
   version, PGlite's private fields make the two `PGlite` types incompatible
 - `@reintersect/database/effect`
 - `@reintersect/database/locking`
+- `@reintersect/database/turnState`: the Prisma side of the 1:1 side tables (agent turn state, post
+  counts, app stream activity, circle heads, members' circle read state and member presence):
+  selects and resolvers that fall back to the legacy columns, `where` fragments, the ensure
+  statements, and the writers. See
+  [Turn state, post counts and app stream activity](#turn-state-post-counts-and-app-stream-activity)
 - `@reintersect/database/seedIds`: seeded organization, member, circle, and post ids as a
   Prisma-free leaf, so fixtures and browser tests can import them without pulling `PrismaClient`
 - `@reintersect/database/seedRealistic`: the realistic workspace seed (`seedProfileWorkspace`,
@@ -379,6 +384,163 @@ Back-relations are `FileUpload.videoAsset`, `Organization.videoAssets` and
 delete, so deleting a `VideoAsset` removes its cues and reactions. `VideoAsset` and
 `VideoMomentReaction` sync through Zero. The migration is
 `20261007120000_video_assets`. See [Video](/architecture/video) for who writes each column.
+
+## Turn state, post counts and app stream activity
+
+Six 1:1 side tables hold the columns that agent turns, replies, app events, circle activity, read
+markers and presence write all the time, so those writes stop editing rows that many synced rows
+point at (see [Zero: Write fan-out](/architecture/zero#write-fan-out)). Each one's primary key is
+its parent's id, and it cascades with the parent. Migration
+`20261217100000_conversation_state_post_counts` creates the six tables, their foreign keys and one
+index, and copies no data. Migration `20261217100100_team_head_rows` then inserts a `TeamHead` for
+every circle from its legacy columns (`ON CONFLICT DO NOTHING`), because Discover is rooted on heads
+and a circle without one would not appear there.
+
+| Model | File | Parent relation | Columns |
+| --- | --- | --- | --- |
+| `MemberAgentConversationState` | `agents.prisma` | `MemberAgentConversation.state` | `ongoingStreamId`; `generationRequestedAt`; `generationRequestedById` (relation `AgentConversationStateGenerationRequestedBy` to `Member`, `SetNull`, indexed); `hasError`; `queuePausedAt`; `eventCount`; `messageCount`; `todos` (`/// [AgentConversationTodos]`); `todoListVersion`; `todoListCompletedAt`; `updatedAt` |
+| `TeamMessageBoardPostCounts` | `team.prisma` | `TeamMessageBoardPost.counts` | `commentCount`, `eventCount`, `appEventCount`, `lastAppEventAt`, `updatedAt` |
+| `AppStreamActivity` | `appStreams.prisma` | `AppStream.activity` | `lastEventAt`, `eventCount`, `updatedAt` |
+| `TeamHead` | `team.prisma` | `Team.head` | `latestStreamEntryId`, `latestActivityId`, `postCount`, `eventCount`, `createdAt` (no default), `updatedAt` |
+| `TeamMemberReadState` | `team.prisma` | `TeamMember.readState` | `chatReadEntryId`, `lastSeenActivityId`, `updatedAt` |
+| `MemberPresence` | `auth.prisma` | `Member.presence` | `presenceOverride`, `presenceOverrideUntil`, `customStatusEmoji`, `customStatusText`, `customStatusUntil`, `inCallSince`, `updatedAt` |
+
+Two stamps on the counts row only move forward. `updatedAt` is general activity: every
+`adjustPostCounts` sets it to the later of the stored value and the activity time, so references
+read it as `lastActivityAt`. `lastAppEventAt` is the exact time of the thread's newest app event:
+only an adjust with `appEventDelta > 0` sets it, to the later of the stored value and the event
+time, and app stream "unseen" compares it (see
+[App streams](/architecture/app-streams#what-an-event-writes)). The post's `lastAppActivityAt`
+stays as the app conversation lists' sort key, written at most once per 60 s.
+
+`TeamHead.createdAt` is the circle's own `createdAt`, copied when the head is created and never
+changed. Discover orders by `["latestActivityId", "createdAt", "id"]` on the head, so the copy keeps
+the order and the cursor `{ id, latestActivityId, createdAt }` the same as when Discover was rooted
+on `Team`. Every head insert, Prisma or Zero, passes it.
+
+All six sync to Zero. No query reads them on their own: queries reach them through their parent,
+as the [Zero package](/packages/zero#turn-state-and-counters) describes.
+
+### Legacy columns
+
+The moved columns are still on the parents, renamed in Prisma with `@map`, so the physical columns
+stay and the migration has no DDL on the parents:
+
+- `MemberAgentConversation`: `legacyOngoingStreamId`, `legacyGenerationRequestedAt`,
+  `legacyGenerationRequestedById`, `legacyHasError`, `legacyQueuePausedAt`, `legacyEventCount`,
+  `legacyMessageCount`, `legacyTodos`, `legacyTodoListVersion`, `legacyTodoListCompletedAt`. The
+  legacy `legacyGenerationRequestedBy` relation and its index stay, because Prisma names
+  constraints after the physical column.
+- `TeamMessageBoardPost`: `legacyCommentCount`, `legacyEventCount`, `legacyAppEventCount`.
+- `AppStream`: `legacyLastEventAt`, `legacyEventCount`.
+- `Team`: `legacyLatestStreamEntryId`, `legacyLatestActivityId`, `legacyPostCount`,
+  `legacyEventCount`. After this, only circle settings write `Team`.
+- `TeamMember`: `legacyChatReadEntryId`, `legacyLastSeenActivityId`. `lastVisitedAt` stays: it is a
+  sort key and its writes are already throttled.
+- `Member`: `legacyPresenceOverride`, `legacyPresenceOverrideUntil`, `legacyCustomStatusEmoji`,
+  `legacyCustomStatusText`, `legacyCustomStatusUntil`, `legacyInCallSince`. `dndCallsRing` stays:
+  it is a setting.
+
+The rename makes every reader that still names the old field fail typecheck. Readers go through
+the resolvers below, which use the side row when it exists and the legacy columns otherwise, and
+filters pair a condition on the side row with the same condition on the legacy columns for rows
+that have none. No code writes a `legacy*` field except the conversation ensure, which idles the
+legacy lifecycle columns. Zero inserts of a parent pass the NOT NULL legacy defaults through
+`LEGACY_CONVERSATION_INSERT_DEFAULTS`, `LEGACY_POST_INSERT_DEFAULTS`,
+`LEGACY_APP_STREAM_INSERT_DEFAULTS` and `LEGACY_TEAM_INSERT_DEFAULTS` from
+`@reintersect/zero/helpers`. Read state and presence need none, because their moved columns are
+nullable.
+
+The `legacy*` columns, those defaults and the legacy fallbacks are temporary. A follow-up PR drops
+them as soon as the `agent-conversation-state`, `post-counts`, `app-stream-activity`, `team-head`,
+`team-member-read-state` and `member-presence`
+[Backfill Central](/reference/backfill-central#turn-state-conversation-counts-and-app-stream-activity)
+runs are all `completed`; see
+[Deployment](/operations/deployment#turn-state-post-counts-and-app-stream-activity).
+
+### Ensure on first touch
+
+Every writer ensures the side row before it writes, so a row created before the deploy gets its
+side row on the first write after it. Ensure is one statement:
+
+1. Lock the parents that have no side row, in id order, `FOR NO KEY UPDATE`. Event inserts take
+   `KEY SHARE` on the parent through the foreign key, and `FOR UPDATE` would block them.
+2. `INSERT … SELECT` the physical legacy columns, the parent's `updatedAt` included,
+   `ON CONFLICT DO NOTHING`.
+3. For conversations only, set the legacy `ongoingStreamId`, `generationRequestedAt`,
+   `generationRequestedById`, `hasError` and `queuePausedAt` to idle on the rows it inserted, where
+   one isn't idle already. It is raw SQL, so the parent's `updatedAt` doesn't move. No other ensure
+   writes the parent.
+
+When the side row exists, nothing is locked or written. The new row's `updatedAt` is the parent's,
+except for a head, which takes now because `Team` has no `updatedAt`; a head also copies the
+circle's `createdAt`. Copying the parent's `updatedAt` keeps a legacy turn that is genuinely stuck
+visibly stale, so the sweepers can reap it straight after the backfill. Idling the legacy lifecycle columns keeps the Zero `running` and `failed` filters exact:
+their legacy branch only matches conversations that still have no state row.
+
+Zero mutators do the same through `ensureConversationState`, `ensurePostCounts`,
+`ensureTeamHead`, `ensureTeamMemberReadState` and `ensureMemberPresence` from
+`@reintersect/zero/mutations`: read the side row, lock the parent, read again, insert from the
+legacy columns, and for a conversation idle the legacy lifecycle columns unless they already are.
+
+Creation sites write the side row with the parent. Prisma creates nest it
+(`state: { create }`, `counts: { create }`, `head: { create: { createdAt } }`), and `createMany`
+paths add a matching `createMany` for the side table. The circle creation paths insert heads: a new
+workspace's General circle in `better-auth` (Drizzle `insert(TeamHead)`), Zero `team.create`, and
+chat-import circles (`createCirclesRows`). The claim and join paths
+(`chatImport/claimCircles.ts`, `workspaceDomains/memberJoin.ts`) write `TeamMemberReadState` rows
+with the memberships they create. Everything else ensures the side row on its first write, and
+reads fall back to the legacy columns until the backfills complete. Zero mutators insert the parent with the
+`LEGACY_*_INSERT_DEFAULTS`, then the side row, because its foreign key needs the parent first. A
+circle creation must insert its head: a circle without one is missing from Discover.
+
+### `@reintersect/database/turnState`
+
+Effects on `PrismaService` that join any surrounding `db.$transaction`, plus the selects and SQL
+they use. Several names (`ensureConversationState`, `updateConversationState`, `ensurePostCounts`,
+`adjustPostCounts`, `conversationTurnState`, `postCounts`, `appStreamActivity`) also exist in
+`@reintersect/zero/helpers` or `@reintersect/zero/mutations` with Zero types and millisecond times;
+a file that uses both aliases one side. Prisma and Effect code imports from here; Zero transactions,
+including backend server mutators, import the Zero ones.
+
+| Export | What it does |
+| --- | --- |
+| `conversationTurnStateSelect`, `conversationTurnState(row)` | Select the ten `legacy*` fields plus `state`, and resolve `state ?? legacy` under the plain names (`ongoingStreamId`, `hasError`, `eventCount`, …). |
+| `postCountsSelect`, `postCounts(row)` | `commentCount`, `eventCount`, `appEventCount`, `lastAppEventAt` and `updatedAt`. Without a counts row, `lastAppEventAt` is the post's `lastAppActivityAt` and `updatedAt` the post's own `updatedAt`. |
+| `teamHeadSelect`, `teamHead(row)` | `latestStreamEntryId`, `latestActivityId`, `postCount` and `eventCount`, from the head or the legacy columns. |
+| `teamMemberReadStateSelect`, `teamMemberReadState(row)` | `chatReadEntryId` and `lastSeenActivityId`, from the read state or the legacy columns. |
+| `memberPresenceSelect`, `memberPresence(row)` | The six presence columns under their plain names, from the presence row or the legacy columns. |
+| `chatReadThroughWhere(entryId)`, `presenceOverrideWhere(override)` | `where` fragments on `TeamMember` and `Member` that match the side row, or the legacy columns when there is none (read through `entryId` or later; a given override). |
+| `appStreamActivitySelect`, `appStreamActivity(row)` | `lastEventAt` and `eventCount`, from the activity row or the legacy columns. |
+| `liveGenerationStateWhere` | A state `where` for a set `ongoingStreamId` on a conversation that isn't deleted. |
+| `ensureConversationState(id)`, `ensurePostCounts(id)`, `ensureAppStreamActivity(id)`, `ensureTeamHead(id)`, `ensureTeamMemberReadState(id)`, `ensureMemberPresence(id)` | Ensure one side row; `true` when it created one. |
+| `ensureConversationStateMany(ids)`, `ensurePostCountsMany(ids)`, `ensureAppStreamActivityMany(ids)`, `ensureTeamHeadMany(ids)`, `ensureTeamMemberReadStateMany(ids)`, `ensureMemberPresenceMany(ids)` | Ensure a batch in one statement and return how many rows it created. |
+| `ensureConversationStateSql(ids)`, `ensurePostCountsSql(ids)`, `ensureAppStreamActivitySql(ids)`, `ensureTeamHeadSql(ids)`, `ensureTeamMemberReadStateSql(ids)`, `ensureMemberPresenceSql(ids)` | The same statements as `Prisma.Sql` for Promise code; `await tx.$queryRaw(…)` returns `[{ created }]`. |
+| `updateConversationState({ conversationId, where?, data })` | Ensure, then `updateMany` on the state row with `where` plus the id, and return the matched count, which the claim and release guards read. `data` takes `{ increment }`; Prisma's `@updatedAt` stamps `updatedAt`. |
+| `recountConversationState(conversationId)` | Ensure, then recount `eventCount` and `messageCount` from the conversation's root events (`messageCount` leaves out system events), and set `updatedAt` even when the counts don't change. |
+| `adjustPostCounts({ postId, commentDelta, eventDelta, appEventDelta?, activityAt? })` | Ensure, then add the deltas, clamped at 0, and set `updatedAt` to the later of the stored value and `activityAt` (or now). When `appEventDelta > 0` it also sets `lastAppEventAt` the same way; otherwise that column is untouched. A reply delete passes the current `updatedAt`, so a delete isn't activity. |
+| `recordAppStreamEvent({ appStreamId, at, eventDelta? })` | Ensure, then add `eventDelta` (default 1) to `eventCount` and set `lastEventAt` to the later of the stored value and `at`, so it never moves back. `eventDelta: 0` moves the clock without counting an event. |
+| `advanceTeamHead({ teamId, streamEntryId?, activityId? })`, `advanceReadState({ teamMemberId, chatReadEntryId?, lastSeenActivityId? })` | Ensure, then set each given watermark to the later of the stored id and the candidate, and write nothing when neither advances. Returns whether anything advanced. |
+| `adjustTeamHeadCounters({ teamId, postDelta, eventDelta, activityId? })` | Ensure, then add the deltas to `postCount` and `eventCount`, clamped at 0, and advance `latestActivityId`, in one statement that writes only when one of the three changes. Returns whether it wrote. |
+| `updateTeamHead({ teamId, where?, data })`, `updateTeamMemberReadStateMany({ teamMemberIds, where?, data })`, `updateMemberPresenceMany({ memberIds, where?, data })` | Ensure, then a plain `updateMany`, for a head that moves back, a reset to null, a set-if-null or the watermarks a new or re-enabled membership starts from. `where` takes relation filters. |
+| `advanceTeamHeadSql`, `advanceReadStateSql`, `adjustTeamHeadCountersSql` | The writers' statements, for Promise code after the matching ensure. |
+
+`state.updatedAt` is the generation heartbeat. `sweepStaleGenerations` and
+`forceReleaseStuckGenerations` read `MemberAgentConversationState` with `liveGenerationStateWhere`
+and order by its `updatedAt`. Every state write sets it, so the writes that kept a turn alive on the
+conversation row (the claim, recounts, steer, todos, compaction, system events) keep it alive on
+the state row. A legacy running conversation with no state row is invisible to both sweepers until
+something touches it or the backfill runs.
+
+Prisma's `advance*` and `adjustTeamHeadCounters` compare ids with SQL `GREATEST`, a collation
+compare like the old `lt` guards, while the Zero ones use `maxActivityId`, which validates ULIDs
+like `advancesActivity`. `advanceReadState` lifts a null watermark to the candidate, so a caller
+that must keep a null watermark null (a membership from before circle chat that never opened it)
+checks before calling it.
+
+The fan-out guard (`queries/turnStateFanout.test.ts`) allows exactly one query rooted on a side
+table: `circles.discoverPage` and `circles.discoverRow` root on `TeamHead`, with one `team` gate
+and one `team` relation. See [Zero: Write fan-out](/architecture/zero#side-tables).
 
 ## Agent conversation tasks
 
@@ -1353,10 +1515,13 @@ through `writeAppStreamLogEntries`, which inserts with `skipDuplicates` and retu
 it wrote.
 
 App conversations are ordinary `TeamMessageBoardPost` rows with `appStreamId` set, grouped by
-`@@unique([appStreamId, appThreadKey])`, and carry `lastAppActivityAt` and `appEventCount`. Until a
+`@@unique([appStreamId, appThreadKey])`, and carry `lastAppActivityAt`; their app event count is
+`appEventCount` on the post's `TeamMessageBoardPostCounts` row, and a stream's `lastEventAt` and
+`eventCount` are on its `AppStreamActivity` row (see
+[Turn state, post counts and app stream activity](#turn-state-post-counts-and-app-stream-activity)). Until a
 member promotes one (`promotedAt`, `promotedByMemberId`), it has no `TeamMessageBoardEvent` feed
 event and no `TeamMessageBoardActivity` rows, so it never touches the circle feed, badge, or
-ambient activity. `Team.postCount` counts posts that have a feed event, which excludes unpromoted
+ambient activity. The circle head's `postCount` (`TeamHead`) counts posts that have a feed event, which excludes unpromoted
 app conversations; the event materializer and verifier must apply the same rule. `engagedAt` records
 the first member engagement with an unpromoted app conversation (a reaction, a 15 second visible
 dwell, a copied link, or a full agent read). It makes the conversation eligible for memory
@@ -1989,7 +2154,7 @@ is explicit. See [Connect states](/development#connect-states).
 
 Event backfills and their verification live in `packages/database/scripts` and are wired as
 `db:backfill:events` (derive post/feed events, materialize `eventCount`/`postCount`/
-`messageCount`) and `db:verify:events` (recount against row-level truth; non-zero exit on any
+`messageCount`; the circle counters on `TeamHead`, the post counters on `TeamMessageBoardPostCounts`) and `db:verify:events` (recount against row-level truth; non-zero exit on any
 mismatch). Both require `DATABASE_URL`, are safe to rerun (`skipDuplicates` inserts, absolute
 counter overwrites), and are offline-window-only: the materializers take unserialized `count(*)`
 snapshots and `materializeConversationCounts` holds `FOR UPDATE` on the pair-lock member row,

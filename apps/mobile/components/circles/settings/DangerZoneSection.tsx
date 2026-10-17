@@ -7,6 +7,7 @@ import { SettingsRowDivider } from "@/components/settings/SettingsScaffold";
 export interface DangerZoneSectionProps {
   canLeave: boolean;
   canManage: boolean;
+  everyoneCircle: boolean;
   onLeave: () => void;
   onDelete: () => void;
 }
@@ -39,6 +40,7 @@ const DangerRow = ({ title, description, actionLabel, onPress, testID }: DangerR
 export const DangerZoneSection = ({
   canLeave,
   canManage,
+  everyoneCircle,
   onLeave,
   onDelete,
 }: DangerZoneSectionProps) => {
@@ -60,7 +62,15 @@ export const DangerZoneSection = ({
           />
         ) : null}
         {canLeave && canManage ? <SettingsRowDivider /> : null}
-        {canManage ? (
+        {canManage && everyoneCircle ? (
+          <Text
+            testID="circleSettingsEveryoneNote"
+            className="px-4 py-4 text-[13px] text-muted-foreground leading-[18px]"
+          >
+            {m.settings_circle_danger_zone_everyone_note()}
+          </Text>
+        ) : null}
+        {canManage && !everyoneCircle ? (
           <DangerRow
             testID="circleSettingsDelete"
             title={m.settings_circle_danger_zone_delete_title()}

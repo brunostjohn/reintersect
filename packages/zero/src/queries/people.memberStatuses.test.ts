@@ -10,6 +10,7 @@ import {
 } from "@reintersect/database";
 import { Effect } from "effect";
 import { BRUNO_CTX, createAllDbsLayer, runZQL } from "#__test__/index";
+import { memberPresence } from "#helpers/circleState";
 import { personQueries } from "#queries/people";
 
 const UNTIL = 1_800_000_000_000;
@@ -22,15 +23,18 @@ describe("people.memberStatuses", () => {
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
-      yield* db.member.update({
+      const status = {
+        presenceOverride: "dnd" as const,
+        presenceOverrideUntil: new Date(UNTIL),
+        customStatusEmoji: "🌴",
+        customStatusText: "On holiday",
+        inCallSince: new Date(UNTIL),
+      };
+
+      yield* db.memberPresence.upsert({
         where: { id: FABIA_MEMBER_ID },
-        data: {
-          presenceOverride: "dnd",
-          presenceOverrideUntil: new Date(UNTIL),
-          customStatusEmoji: "🌴",
-          customStatusText: "On holiday",
-          inCallSince: new Date(UNTIL),
-        },
+        create: { id: FABIA_MEMBER_ID, ...status },
+        update: status,
       });
       yield* db.member.update({ where: { id: AUSTIN_MEMBER_ID }, data: { deactivated: true } });
 
@@ -43,13 +47,36 @@ describe("people.memberStatuses", () => {
       expect(rows.map(({ id }) => id).sort()).toEqual(active.map(({ id }) => id).sort());
       expect(rows.map(({ id }) => id)).toContain(BRUNO_MEMBER_ID);
       expect(rows.map(({ id }) => id)).not.toContain(AUSTIN_MEMBER_ID);
-      expect(rows.find(({ id }) => id === FABIA_MEMBER_ID)).toMatchObject({
+      const fabia = rows.find(({ id }) => id === FABIA_MEMBER_ID);
+
+      expect(fabia?.dndCallsRing).toBe(true);
+      expect(fabia && memberPresence(fabia)).toMatchObject({
         presenceOverride: "dnd",
         presenceOverrideUntil: UNTIL,
         customStatusEmoji: "🌴",
         customStatusText: "On holiday",
-        dndCallsRing: true,
         inCallSince: UNTIL,
+      });
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("falls back to the legacy status columns for a member without a presence row", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* db.memberPresence.deleteMany({ where: { id: FABIA_MEMBER_ID } });
+      yield* db.member.update({
+        where: { id: FABIA_MEMBER_ID },
+        data: { legacyPresenceOverride: "idle", legacyCustomStatusText: "Back soon" },
+      });
+
+      const rows = yield* queryStatuses(BRUNO_CTX);
+      const fabia = rows.find(({ id }) => id === FABIA_MEMBER_ID);
+
+      expect(fabia?.presence ?? null).toBeNull();
+      expect(fabia && memberPresence(fabia)).toMatchObject({
+        presenceOverride: "idle",
+        customStatusText: "Back soon",
       });
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );

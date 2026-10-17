@@ -14,6 +14,7 @@ import { applyCardChanges, readCardAfterRefresh } from "#circleChat/cards/apply"
 import { settleCardTaskOutcomes } from "#circleChat/cards/log";
 import { cardTaskOutcomes, overriddenTasks } from "#circleChat/cards/logRows";
 import { refreshCause } from "#circleChat/cards/provenance";
+import { cardUpdateLanded } from "#circleChat/cards/readBack";
 import { isRoomWait, machinePhaseChange, whyText } from "#circleChat/cards/status";
 
 const whyOf = (resolved: ResolvedCardStatus, agreement: Option.Option<ConfirmedAgreement>) => ({
@@ -97,29 +98,30 @@ export const writeCardState = Effect.fn("circleChat.cards.writeState")(function*
       ...whyOf(resolved, outputs.agreement),
     }),
   );
+  const update = Option.map(revision, (next) => cardUpdateOf(options, next));
   const applied = yield* applyCardChanges({
     circle: context.circle,
     requestKey,
     authors: context.rows,
-    cardUpdates: Option.toArray(Option.map(revision, (next) => cardUpdateOf(options, next))),
+    cardUpdates: Option.toArray(update),
     phaseChange,
   });
   const writtenAtMs = yield* Clock.currentTimeMillis;
 
-  const card = yield* Effect.transposeMapOption(revision, () => readCardAfterRefresh(postId));
-  const cardApplied = Option.exists(Option.flatten(card), (row) =>
-    Option.contains(revision, row.revision),
+  const card = Option.flatten(
+    yield* Effect.transposeMapOption(update, () => readCardAfterRefresh(postId)),
   );
+  const cardApplied = Option.exists(update, (next) => cardUpdateLanded(card, next));
   const statusApplied = Option.isNone(phaseChange) || applied.phaseChanged;
 
-  yield* Effect.transposeMapOption(revision, (next) =>
+  yield* Effect.transposeMapOption(update, (next) =>
     settleCardTaskOutcomes({
       requestKey,
       postId,
       outcomes: cardTaskOutcomes({
         runs: outputs.runs,
-        revision: next,
-        card: Option.flatten(card),
+        update: next,
+        card,
         statusApplied,
         overridden: overriddenTasks({
           status: outputs.status,

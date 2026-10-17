@@ -8,6 +8,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
+  import { teamHead } from "@reintersect/zero/helpers";
   import { NOTIFICATION_MUTE_MAX_HORIZON } from "@reintersect/zero/mutations";
   import { Array } from "effect";
   import { analytics } from "$lib/analytics";
@@ -50,8 +51,10 @@
     Array.forEach(signals, ({ team }) => {
       void markActivityRead.mutate({ teamId: team.id });
 
-      if (chatFlag.flagValue === true && team.kind === "chat" && team.latestStreamEntryId != null) {
-        void markChatRead.mutate({ teamId: team.id, entryId: team.latestStreamEntryId });
+      const { latestStreamEntryId } = teamHead(team);
+
+      if (chatFlag.flagValue === true && team.kind === "chat" && latestStreamEntryId != null) {
+        void markChatRead.mutate({ teamId: team.id, entryId: latestStreamEntryId });
       }
     });
     analytics.capture("circles_bulk_action", { action: "mark_read", count: signals.length });

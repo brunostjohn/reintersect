@@ -1,6 +1,5 @@
 import { m } from "@reintersect/copy/messages";
 import { cn, Skeleton } from "@reintersect/ui-react-native";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { View } from "react-native";
 
 const SKELETON_TURNS = [0, 1];
@@ -34,12 +33,4 @@ export const AgentTranscriptSkeleton = ({ glass = false }: AgentTranscriptSkelet
   );
 };
 
-export const AgentScreenSkeleton = () => {
-  const headerHeight = useHeaderHeight();
-
-  return (
-    <View className="flex-1 bg-background px-4" style={{ paddingTop: headerHeight + 12 }}>
-      <AgentTranscriptSkeleton />
-    </View>
-  );
-};
+export const AgentScreenBlank = () => <View className="flex-1 bg-background" />;

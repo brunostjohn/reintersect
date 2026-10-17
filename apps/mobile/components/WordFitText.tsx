@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import type { TextProps } from "react-native";
-import { Text } from "@reintersect/ui-react-native";
-import { useState } from "react";
+import type { FitPhase } from "@/lib/wordFit";
+import { cn, Text } from "@reintersect/ui-react-native";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useWordFit } from "@/hooks/useWordFit";
 import { ELLIPSIS } from "@/lib/wordFit";
@@ -15,12 +16,34 @@ const OVERLAY = { position: "absolute", top: 0, left: 0, right: 0 } as const;
 
 const PROBE = { position: "absolute", top: 0, left: 0, opacity: 0 } as const;
 
+const SETTLED_FIT_LIMIT = 200;
+
+interface SettledFit {
+  readonly width: number;
+  readonly phase: FitPhase;
+}
+
+const settledFits = new Map<string, SettledFit>();
+
+const rememberFit = (key: string, fit: SettledFit) => {
+  settledFits.delete(key);
+  settledFits.set(key, fit);
+  if (settledFits.size <= SETTLED_FIT_LIMIT) return;
+
+  const oldest = settledFits.keys().next();
+  if (!oldest.done) settledFits.delete(oldest.value);
+};
+
+const settledPhase = (phase: FitPhase) =>
+  phase.kind === "fits" || phase.kind === "cut" || phase.kind === "overflow";
+
 export interface WordFitTextProps extends Omit<TextProps, "children" | "numberOfLines"> {
   text: string;
   numberOfLines: number;
   containerClassName?: string;
   fallback?: string;
   hug?: boolean;
+  fitKey?: string;
   renderSlice?: (end: number | undefined) => ReactNode;
 }
 
@@ -40,7 +63,7 @@ const HuggedText = ({
   ...textProps
 }: HuggedTextProps) => (
   <View
-    className={containerClassName}
+    className={cn(containerClassName, "shrink-0")}
     onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
   >
     <Text {...textProps} accessibilityLabel={accessibilityLabel ?? text}>
@@ -64,23 +87,54 @@ const ProbeText = ({ end, width, style, children, ...textProps }: ProbeTextProps
   </Text>
 );
 
+interface CachedWordFitOptions {
+  readonly text: string;
+  readonly numberOfLines: number;
+  readonly cutting: boolean;
+  readonly fitKey: string | undefined;
+}
+
+const useCachedWordFit = ({ text, numberOfLines, cutting, fitKey }: CachedWordFitOptions) => {
+  const cacheKey =
+    fitKey === undefined ? undefined : `${fitKey}:${numberOfLines}:${cutting}:${text}`;
+  const cached = cacheKey === undefined ? undefined : settledFits.get(cacheKey);
+  const [width, setWidth] = useState(cached?.width);
+  const seed = cached !== undefined && cached.width === width ? cached.phase : undefined;
+  const fit = useWordFit({ text, numberOfLines, width, cutting, seed });
+  const { phase } = fit;
+  const settled = settledPhase(phase);
+
+  useEffect(() => {
+    if (cacheKey === undefined || width === undefined || !settled || phase === seed) return;
+    rememberFit(cacheKey, { width, phase });
+  }, [cacheKey, phase, seed, settled, width]);
+
+  return { width, setWidth, phase, fit };
+};
+
 export const WordFitText = ({
   text,
   numberOfLines,
   containerClassName,
   fallback,
   hug = false,
+  fitKey,
   renderSlice,
   style,
   testID,
   accessibilityLabel,
   ...textProps
 }: WordFitTextProps) => {
-  const [width, setWidth] = useState<number>();
-  const fit = useWordFit({ text, numberOfLines, width, cutting: fallback === undefined });
+  const { width, setWidth, phase, fit } = useCachedWordFit({
+    text,
+    numberOfLines,
+    cutting: fallback === undefined,
+    fitKey,
+  });
   const slice = (end?: number) => (renderSlice ? renderSlice(end) : text.slice(0, end));
-  const cut = fit.phase.kind === "cut" ? fit.phase.cut : undefined;
-  const replaced = cut !== undefined || (fit.phase.kind === "overflow" && fallback !== undefined);
+  const cut = phase.kind === "cut" ? phase.cut : undefined;
+  const replaced = cut !== undefined || (phase.kind === "overflow" && fallback !== undefined);
+
   if (hug && cut !== undefined) {
     return (
       <HuggedText

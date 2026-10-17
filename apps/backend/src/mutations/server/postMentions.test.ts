@@ -11,8 +11,9 @@ import {
   SANDBOX_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
-import { Effect } from "effect";
+import { Duration, Effect, TestClock } from "effect";
 import {
   createServerTestLayer,
   MockConfigProvider,
@@ -68,11 +69,19 @@ const findMentionEvents = (rootPostId: string) =>
     ),
   );
 
-const targetEventCount = (postId: string) =>
+const targetCounts = (postId: string) =>
   PrismaService.pipe(
-    Effect.andThen((db) => db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } })),
-    Effect.map((post) => post.eventCount),
+    Effect.andThen((db) =>
+      db.teamMessageBoardPost.findUniqueOrThrow({
+        where: { id: postId },
+        select: postCountsSelect,
+      }),
+    ),
+    Effect.map(postCounts),
   );
+
+const targetEventCount = (postId: string) =>
+  targetCounts(postId).pipe(Effect.map(({ eventCount }) => eventCount));
 
 const feedActivitySortPath = (postId: string) =>
   PrismaService.pipe(
@@ -152,16 +161,22 @@ describe("[zero.server] post mention events", () => {
         });
         const countBefore = yield* targetEventCount(ALL_HANDS_DISCUSSION_POST_ID);
 
+        yield* TestClock.setTime(EVENT_TEST_TIME + Duration.toMillis(Duration.days(1)));
         yield* editSourcePost(contentWithPostMentions(ALL_HANDS_DISCUSSION_POST_ID));
-        expect(yield* targetEventCount(ALL_HANDS_DISCUSSION_POST_ID)).toBe(countBefore + 1);
+        const mentioned = yield* targetCounts(ALL_HANDS_DISCUSSION_POST_ID);
+        expect(mentioned.eventCount).toBe(countBefore + 1);
 
+        yield* TestClock.adjust(Duration.minutes(1));
         yield* runMutator(postServerMutators.delete, {
           args: { postId: source.id, teamSlug: source.team.slug },
           ctx,
         });
 
+        const restored = yield* targetCounts(ALL_HANDS_DISCUSSION_POST_ID);
+
         expect(yield* findMentionEvents(ALL_HANDS_DISCUSSION_POST_ID)).toEqual([]);
-        expect(yield* targetEventCount(ALL_HANDS_DISCUSSION_POST_ID)).toBe(countBefore);
+        expect(restored.eventCount).toBe(countBefore);
+        expect(restored.updatedAt).toEqual(mentioned.updatedAt);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

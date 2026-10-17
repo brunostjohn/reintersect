@@ -2,17 +2,19 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ClientTools } from "@reintersect/background-jobs/ai/clientTools";
 import type { AgentPendingClientPart } from "@/components/agents/AgentClientToolCard";
 import type { useAgentStream } from "@/hooks/agents/useAgentStream";
+import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
 import { mutators } from "@reintersect/zero";
 import { captureException } from "@sentry/react-native";
 import { Effect } from "effect";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { AppState } from "react-native";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { awaitAgentStreamOperation } from "@/lib/agents/streamResult";
 import { ReintersectClientRuntime } from "@/lib/effect/client";
 import { ConnectionsRPCClient } from "@/lib/effect/rpc";
+import { observeMutation } from "@/lib/optimisticMutation";
+import { showToast } from "@/lib/toast";
 
 interface AgentClientToolOptions {
   conversationId: string;
@@ -90,11 +92,15 @@ export const useAgentClientTools = ({
     respondedTools.current.add(toolCallId);
     try {
       if (!resume) {
-        await awaitAgentMutation(
+        void observeMutation(() =>
           zero.mutate(
             mutators.ai.rejectClientTool({ conversationId, messageId, toolCallId, toolName }),
           ),
-        );
+        ).confirmed.then((confirmed) => {
+          if (confirmed) return;
+          respondedTools.current.delete(toolCallId);
+          showToast({ kind: "error", title: m.mobile_agent_client_tool_failed() });
+        });
         return;
       }
       if (!holdsCall(chat.chat.messages, toolCallId))
@@ -124,7 +130,10 @@ export const useAgentClientTools = ({
   };
 
   const respondClientToolRef = useRef(respondClientTool);
-  respondClientToolRef.current = respondClientTool;
+
+  useLayoutEffect(() => {
+    respondClientToolRef.current = respondClientTool;
+  });
 
   useFocusEffect(
     useCallback(() => {

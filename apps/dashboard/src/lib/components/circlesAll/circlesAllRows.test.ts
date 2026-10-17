@@ -1,5 +1,6 @@
 import { Array } from "effect";
 import { describe, expect, it } from "vitest";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import { buildCircleSignals, type CircleMembershipInput } from "./circleSignals";
 import { discoverInfoByTeam, discoverOrder, rowLine, searchSignals } from "./circlesAllRows";
 
@@ -7,7 +8,7 @@ const NOW = Date.UTC(2026, 9, 11, 12);
 
 const membership = (
   name: string,
-  overrides: Partial<Omit<CircleMembershipInput, "team">> = {},
+  overrides: Partial<Omit<CircleMembershipInput, "team" | "readState">> = {},
   description: string | null = null,
 ): CircleMembershipInput => ({
   id: `tm-${name}`,
@@ -18,7 +19,7 @@ const membership = (
   pinPosition: null,
   notificationsMutedAt: null,
   notificationsMutedUntil: null,
-  lastSeenActivityId: null,
+  ...readStateFixture({ id: `tm-${name}` }),
   ...overrides,
   team: {
     id: name,
@@ -28,6 +29,7 @@ const membership = (
     description,
     visibility: "public",
     external: false,
+    ...teamHeadFixture({ id: name }),
   },
 });
 

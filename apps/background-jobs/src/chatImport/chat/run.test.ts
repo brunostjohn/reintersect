@@ -6,6 +6,14 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import {
+  teamHead,
+  teamHeadSelect,
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+  updateTeamHead,
+  updateTeamMemberReadStateMany,
+} from "@reintersect/database/turnState";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
 import { MeilisearchTest } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
@@ -27,6 +35,27 @@ import { MemoryFeatureGateOverride } from "#memory/flag";
 import { NotificationsTest } from "#testFixtures/notifications";
 
 const TEAM_ID = ALL_HANDS_TEAM_ID;
+
+const readHead = (teamId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.team.findUniqueOrThrow({ where: { id: teamId }, select: teamHeadSelect }),
+  ).pipe(Effect.map(teamHead));
+
+const readMarks = (teamId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.teamMember.findMany({
+      where: { teamId },
+      select: { id: true, ...teamMemberReadStateSelect },
+      orderBy: { id: "asc" },
+    }),
+  ).pipe(
+    Effect.map(
+      Array.map((row) => ({
+        id: row.id,
+        chatReadEntryId: teamMemberReadState(row).chatReadEntryId,
+      })),
+    ),
+  );
 
 const SCOPE = {
   provider: "slack",
@@ -99,12 +128,8 @@ describe("runChatCircleStep", () => {
           ctx: BRUNO_CTX,
         });
 
-        const before = yield* db.team.findUniqueOrThrow({ where: { id: TEAM_ID } });
-        const readBefore = yield* db.teamMember.findMany({
-          where: { teamId: TEAM_ID },
-          select: { id: true, chatReadEntryId: true },
-          orderBy: { id: "asc" },
-        });
+        const before = yield* readHead(TEAM_ID);
+        const readBefore = yield* readMarks(TEAM_ID);
 
         yield* seedChatImport({ teamId: TEAM_ID });
         yield* db.chatArchiveMessage.createMany({ data: threadRows(TEAM_ID) });
@@ -162,17 +187,11 @@ describe("runChatCircleStep", () => {
             .chatMessagesMaterialized,
         ).toBe(3);
 
-        const after = yield* db.team.findUniqueOrThrow({ where: { id: TEAM_ID } });
+        const after = yield* readHead(TEAM_ID);
 
         expect(before.latestStreamEntryId).not.toBeNull();
         expect(after.latestStreamEntryId).toBe(before.latestStreamEntryId);
-        expect(
-          yield* db.teamMember.findMany({
-            where: { teamId: TEAM_ID },
-            select: { id: true, chatReadEntryId: true },
-            orderBy: { id: "asc" },
-          }),
-        ).toEqual(readBefore);
+        expect(yield* readMarks(TEAM_ID)).toEqual(readBefore);
         expect(yield* (yield* NotificationsTest).getScheduledNotifications).toEqual([]);
       }).pipe(Effect.locally(MemoryFeatureGateOverride, true), Effect.provide(ChatImportTestLayer)),
     { timeout: 60_000 },
@@ -297,12 +316,9 @@ describe("runChatCircleStep", () => {
       Effect.gen(function* () {
         const db = yield* PrismaService;
 
-        yield* db.team.update({
-          where: { id: FRENS_TEAM_ID },
-          data: { latestStreamEntryId: null },
-        });
-        yield* db.teamMember.updateMany({
-          where: { teamId: FRENS_TEAM_ID },
+        yield* updateTeamHead({ teamId: FRENS_TEAM_ID, data: { latestStreamEntryId: null } });
+        yield* updateTeamMemberReadStateMany({
+          teamMemberIds: Array.map(yield* readMarks(FRENS_TEAM_ID), ({ id }) => id),
           data: { chatReadEntryId: null },
         });
         yield* seedChatImport({ teamId: FRENS_TEAM_ID });
@@ -310,7 +326,7 @@ describe("runChatCircleStep", () => {
 
         expect(yield* runCircleToEnd({ teamId: FRENS_TEAM_ID })).toBe("Done");
 
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: FRENS_TEAM_ID } });
+        const team = yield* readHead(FRENS_TEAM_ID);
         const newest = yield* db.circleStreamEntry.findFirstOrThrow({
           where: { teamId: FRENS_TEAM_ID },
           orderBy: { id: "desc" },
@@ -319,10 +335,11 @@ describe("runChatCircleStep", () => {
         expect(team.latestStreamEntryId).toBe(newest.id);
         expect(newest.messageId).toBe(commentIdFor(LOOSE_TS, FRENS_TEAM_ID));
         expect(
-          yield* db.teamMember.count({
-            where: { teamId: FRENS_TEAM_ID, chatReadEntryId: { not: newest.id } },
-          }),
-        ).toBe(0);
+          Array.every(
+            yield* readMarks(FRENS_TEAM_ID),
+            ({ chatReadEntryId }) => chatReadEntryId === newest.id,
+          ),
+        ).toBe(true);
       }).pipe(Effect.locally(MemoryFeatureGateOverride, true), Effect.provide(ChatImportTestLayer)),
     { timeout: 60_000 },
   );

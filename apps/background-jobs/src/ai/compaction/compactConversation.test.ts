@@ -106,6 +106,9 @@ const makeFixture = ({ status = "pending", events = [userEvent] }: FixtureOption
           organizationId: user.orgId,
           hasMultipleParticipants: false,
         }),
+    },
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
+    memberAgentConversationState: {
       updateMany: () => Effect.succeed({ count: 1 }),
     },
     memberAgentConversationSystemEvent: {

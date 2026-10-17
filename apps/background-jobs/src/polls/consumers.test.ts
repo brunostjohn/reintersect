@@ -43,7 +43,7 @@ const post = {
   reactions: [],
   team: { id: "team-1", orgId: "org-1", slug: "launch", name: "Launch", emoji: "🚀" },
   currentDecision: null,
-  commentCount: 1,
+  counts: { commentCount: 1, eventCount: 0, updatedAt: new Date("2026-09-01T12:01:00Z") },
   appStreamId: null,
   comments: [{ id: "reply-1", createdAt: new Date("2026-09-01T12:01:00Z") }],
 };

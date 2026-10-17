@@ -26,7 +26,6 @@
     queries,
   } from "@reintersect/zero";
   import { Array, Option, pipe } from "effect";
-  import { watch } from "runed";
   import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -46,6 +45,7 @@
   import ChatListMenu from "./ChatListMenu.svelte";
   import ChatTypingSlot, { CHAT_TYPING_SLOT_PX } from "./ChatTypingSlot.svelte";
   import CircleChatEntry from "./CircleChatEntry.svelte";
+  import { ChatEdges } from "./chatEdges.svelte";
   import { conversationMarks } from "./chatGrouping";
   import { useChatInteraction } from "./chatInteraction.svelte";
   import { useChatReadState } from "./chatReadState.svelte";
@@ -61,6 +61,9 @@
   } from "./chatScroller.svelte";
   import { conversationRails, NO_RAIL } from "./chatStructure";
   import { provideMessageReactions } from "./messageReactions.svelte";
+  import StreamCardReaders from "./StreamCardReaders.svelte";
+  import StreamCardsVeil from "./StreamCardsVeil.svelte";
+  import { StreamCards } from "./streamCards.svelte";
 
   interface Props {
     teamId: string;
@@ -98,36 +101,33 @@
 
   let scrollElement = $state<HTMLDivElement | null>(null);
   let controller = $state.raw<ZeroVirtualListController<CircleChatStreamRow>>();
-  let awayFromBottom = $state(false);
-  let fadeReach = $state(0);
   const invocationHeights = new AppInvocationRowHeights();
   const unreadLanding = { done: false };
 
   const rowKey = (entry: CircleChatStreamRow) => entry.messageId ?? entry.id;
 
-  const markItem = (entry: CircleChatStreamRow): StreamMarkItem => {
-    const card = entry.message?.post?.card;
-
-    return {
-      key: rowKey(entry),
-      kind: entry.kind === "conversation" ? "anchor" : entry.kind,
-      conversationId: entry.message?.postId ?? entry.postId ?? entry.call?.postId ?? null,
-      createdAt: entry.createdAt,
-      startsConversation:
-        entry.message !== undefined &&
-        card !== undefined &&
-        entry.message.createdAt <= card.createdAt,
-    };
-  };
+  const markItem = (entry: CircleChatStreamRow): StreamMarkItem => ({
+    key: rowKey(entry),
+    kind: entry.kind === "conversation" ? "anchor" : entry.kind,
+    conversationId: entry.message?.postId ?? entry.postId ?? entry.call?.postId ?? null,
+    createdAt: entry.createdAt,
+    startsConversation: cards.startsConversation(entry),
+  });
 
   const context = $derived({ viewerId: auth.memberId, teamSlug });
   const coverInset = $derived(fadeInset ?? 0);
-  const fadeMask = $derived(fadeInset === null ? undefined : chatFadeMaskStyle(fadeReach));
   const loadedRows = $derived(controller?.loadedRows ?? []);
+  const cards = new StreamCards({
+    entries: () => loadedRows,
+    keyOf: rowKey,
+    landing: () => controller?.openingPending === true,
+    target: () => permalink.id ?? controller?.navigationKey?.toString() ?? null,
+  });
   const views = new ChatRowViews({
     entries: () => loadedRows,
     context: () => context,
     toRow: streamRow,
+    decorate: cards.decorate,
   });
   const markItems = $derived(Array.map(loadedRows, markItem));
   const marks = $derived(
@@ -169,6 +169,7 @@
       (controller !== undefined &&
         !controller.openingPending &&
         !controller.navigationPending &&
+        !cards.veiled &&
         (controller.total > 0 || controller.complete)),
     "circleChat.chat",
   );
@@ -194,23 +195,16 @@
   const estimateRowSize = (entry: CircleChatStreamRow) =>
     untrack(() => estimates.get(rowKey(entry))) ?? CIRCLE_CHAT_ITEM_SIZE;
 
-  const distanceFromBottom = (element: HTMLElement) =>
-    element.scrollHeight - element.scrollTop - element.clientHeight;
+  const edges = new ChatEdges({
+    scrollElement: () => scrollElement,
+    fadeBand: () => fadeBand,
+    markLatestRead: () => read.markLatestRead(),
+    repaints: [() => read.idle, () => read.startupPending, () => loadedRows],
+  });
+  const fadeMask = $derived(fadeInset === null ? undefined : chatFadeMaskStyle(edges.fadeReach));
 
-  const syncEdges = (element: HTMLElement) => {
-    const distance = distanceFromBottom(element);
-    awayFromBottom = distance > Math.max(50, element.clientHeight / 2);
-    fadeReach = Math.min(fadeBand, Math.max(0, Math.round(distance)));
-
-    return distance;
-  };
-
-  const handleScroll = () => {
-    if (scrollElement === null) return;
-    if (syncEdges(scrollElement) <= 4) read.markLatestRead();
-  };
-
-  export const isAwayFromLatest = () => isChatAwayFromLatest({ awayFromBottom, controller });
+  export const isAwayFromLatest = () =>
+    isChatAwayFromLatest({ awayFromBottom: edges.awayFromBottom, controller });
 
   export const returnToLatest = () => {
     controller?.navigateToEnd();
@@ -259,27 +253,11 @@
     unreadLanding.done = true;
     untrack(() => controller?.ensureVisible(key));
   });
-
-  const edgeRead = { frame: 0 };
-
-  const syncEdgesAfterPaint = () => {
-    cancelAnimationFrame(edgeRead.frame);
-    edgeRead.frame = requestAnimationFrame(() => {
-      edgeRead.frame = requestAnimationFrame(() => {
-        if (scrollElement === null) return;
-
-        const distance = syncEdges(scrollElement);
-        if (distance <= 4 && document.hasFocus()) read.markLatestRead();
-      });
-    });
-  };
-
-  watch([() => read.idle, () => read.startupPending, () => loadedRows], syncEdgesAfterPaint);
-
-  $effect(() => () => cancelAnimationFrame(edgeRead.frame));
 </script>
 
 <svelte:window onkeydown={interaction.dismissOnEscape} />
+
+<StreamCardReaders {cards} {teamId} {context} />
 
 <ChatSelectionHost>
   <div class="relative h-full w-full min-w-0 overflow-hidden">
@@ -292,7 +270,8 @@
       style:mask-position={fadeMask?.position}
       style:mask-repeat={fadeMask?.repeat}
       style:bottom="{coverInset}px"
-      onscroll={handleScroll}
+      style:visibility={cards.veiled ? "hidden" : null}
+      onscroll={edges.handleScroll}
     >
       <div class="flex-grow"></div>
       <ChatListMenu>
@@ -317,6 +296,7 @@
                 options: { ttl: "1m" },
               })}
               getRowKey={rowKey}
+              hiddenRowKeys={cards.heldKeys}
               permalinkID={permalink.id}
               pageSize={CIRCLE_CHAT_PAGE_SIZE}
               itemSize={CIRCLE_CHAT_ITEM_SIZE}
@@ -404,5 +384,9 @@
         </div>
       {/if}
     </div>
+
+    {#if cards.veiled}
+      <StreamCardsVeil inset={coverInset} endInset={listEndInset} />
+    {/if}
   </div>
 </ChatSelectionHost>

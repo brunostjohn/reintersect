@@ -12,8 +12,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { postCounts, postCountsSelect, updateTeamHead } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Schema } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { CallNotScheduledError, callClientMutators } from "#mutations/calls";
@@ -23,6 +25,20 @@ const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId:
 const austinCtx = { memberId: AUSTIN_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: AUSTIN_USER_ID };
 
 const DAY_MS = 86_400_000;
+
+const FUTURE_ACTIVITY_ID = createUlid(Date.UTC(2099, 0, 1));
+
+const CtidRowsSchema = Schema.Tuple(Schema.Struct({ ctid: Schema.String }));
+
+const rowCtid = Effect.fn("test.rowCtid")(function* (table: string, id: string) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT ctid::text AS "ctid" FROM ${Prisma.raw(`"${table}"`)} WHERE "id" = ${id}`,
+  );
+
+  return Schema.decodeUnknownSync(CtidRowsSchema)(rows)[0].ctid;
+});
 
 interface ScheduleOptions {
   readonly callId: string;
@@ -48,6 +64,49 @@ const scheduleWithFabia = ({ callId, participantId, scheduledFor }: ScheduleOpti
 
 describe("[zero.client] calls.reschedule", () => {
   it.effect(
+    "leaves the circle and feed event untouched when their activity is already newer",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const callId = createId();
+        const scheduledFor = Date.now() + DAY_MS;
+        const eventId = createUlid(Date.now());
+
+        yield* scheduleWithFabia({ callId, participantId: createId(), scheduledFor });
+
+        const feedEvent = yield* db.teamMessageBoardEvent.update({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+          data: { activitySortPath: FUTURE_ACTIVITY_ID },
+        });
+
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
+          data: { latestActivityId: FUTURE_ACTIVITY_ID },
+        });
+
+        const before = {
+          feedEvent: yield* rowCtid("TeamMessageBoardEvent", feedEvent.id),
+          head: yield* rowCtid("TeamHead", ALL_HANDS_TEAM_ID),
+        };
+
+        yield* runMutator(callClientMutators.reschedule, {
+          args: { callId, eventId, scheduledFor: scheduledFor + DAY_MS },
+          ctx: brunoCtx,
+        });
+
+        expect({
+          feedEvent: yield* rowCtid("TeamMessageBoardEvent", feedEvent.id),
+          head: yield* rowCtid("TeamHead", ALL_HANDS_TEAM_ID),
+        }).toStrictEqual(before);
+        expect(
+          yield* db.teamMessageBoardActivity.findUnique({ where: { id: eventId } }),
+        ).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "moves the call, bumps the calendar sequence and asks everyone again",
     Effect.fn(
       function* () {
@@ -72,10 +131,12 @@ describe("[zero.client] calls.reschedule", () => {
           },
         });
 
-        const eventsBefore = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-          select: { eventCount: true },
-        });
+        const eventsBefore = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+            select: postCountsSelect,
+          }),
+        );
         const eventId = createUlid(Date.now());
 
         yield* runMutator(callClientMutators.reschedule, {
@@ -97,9 +158,8 @@ describe("[zero.client] calls.reschedule", () => {
         const event = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
           where: { id: eventId },
         });
-        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
           where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-          select: { eventCount: true },
         });
         const activity = yield* db.teamMessageBoardActivity.findUniqueOrThrow({
           where: { id: eventId },
@@ -122,7 +182,7 @@ describe("[zero.client] calls.reschedule", () => {
           callId,
           callScheduledFor: new Date(scheduledFor + DAY_MS),
         });
-        expect(post.eventCount).toBe(eventsBefore.eventCount + 1);
+        expect(counts.eventCount).toBe(eventsBefore.eventCount + 1);
         expect(activity).toMatchObject({
           postId: ALL_HANDS_DISCUSSION_POST_ID,
           teamId: ALL_HANDS_TEAM_ID,

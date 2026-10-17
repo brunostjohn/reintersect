@@ -117,7 +117,7 @@ it("keeps full-copy callers uncut and navigates after authoritative success", as
   expect(mocks.definition?.().settlement).toBe("authoritative");
   expect(mocks.definition?.().errorMessage).toBe("Couldn't copy this chat");
   expect(mocks.goto).toHaveBeenCalledWith(`/agents/${args?.newConversationId}`);
-  expect(mocks.success).toHaveBeenCalledWith("Chat copied", { action: undefined });
+  expect(mocks.success).not.toHaveBeenCalled();
   expect(mocks.dismiss).toHaveBeenCalledWith(123);
   expect(mocks.prefetch?.().id).toBeUndefined();
 
@@ -180,10 +180,7 @@ it("shows a successful fork for one second before navigating", async () => {
     expect(mocks.goto).toHaveBeenCalledWith(
       `/agents/${mocks.mutate.mock.calls[0]?.[0].newConversationId}`,
     );
-    expect(mocks.success).toHaveBeenCalledWith(
-      "You’re in the new chat. Replies here won’t change the original.",
-      { action: undefined },
-    );
+    expect(mocks.success).not.toHaveBeenCalled();
     expect(state.isSuccess).toBe(false);
   } finally {
     cleanup();
@@ -191,7 +188,7 @@ it("shows a successful fork for one second before navigating", async () => {
   }
 });
 
-it("offers Open when navigation is canceled and announces arrival only after retry", async () => {
+it("offers Open when navigation is canceled and stays quiet once the retry arrives", async () => {
   vi.useFakeTimers();
   const { cleanup, state } = createCopyState("conversation-source");
 
@@ -213,10 +210,7 @@ it("offers Open when navigation is canceled and announces arrival only after ret
     expect(mocks.page.url.pathname).toBe(
       `/agents/${mocks.mutate.mock.calls[0]?.[0].newConversationId}`,
     );
-    expect(mocks.success).toHaveBeenLastCalledWith(
-      "You’re in the new chat. Replies here won’t change the original.",
-      { action: undefined },
-    );
+    expect(mocks.success).toHaveBeenCalledTimes(1);
   } finally {
     cleanup();
     vi.useRealTimers();

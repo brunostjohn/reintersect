@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import Favourites from "$lib/components/ui/sidebar/favourites/Favourites.svelte";
+import { readStateFixture, teamHeadFixture, turnStateFixture } from "$lib/story/turnStateFixtures";
 
 const { favouritesState, mutate, anyStub } = vi.hoisted(() => {
   const stub: unknown = new Proxy(() => stub, {
@@ -87,11 +88,12 @@ const TEAM_ROW = {
     emoji: "🙌",
     visibility: "public",
     messageBoardActivity: undefined,
+    ...teamHeadFixture({ id: "team-1" }),
     teamMembers: {
       id: "team-member-1",
       teamId: "team-1",
       memberId: "member-me",
-      lastSeenActivityId: null,
+      ...readStateFixture({ id: "team-member-1" }),
       notificationMode: null,
       notificationsMutedAt: null,
       notificationsMutedUntil: null,
@@ -128,8 +130,7 @@ const CONVERSATION_ROW = {
     id: "conversation-1",
     title: "Ship the thing",
     memberId: "member-me",
-    ongoingStreamId: null,
-    hasError: false,
+    ...turnStateFixture({ id: "conversation-1" }),
     readStates: undefined,
     mutes: undefined,
     member: undefined,

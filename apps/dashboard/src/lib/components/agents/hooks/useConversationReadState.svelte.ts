@@ -3,6 +3,7 @@ import type { UnreadResponseOptions } from "./unreadResponse";
 import { createId } from "@paralleldrive/cuid2";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { mutators, type queries } from "@reintersect/zero";
+import { type ConversationTurnStateSource, conversationTurnState } from "@reintersect/zero/helpers";
 import { useZero } from "@reintersect/zero-svelte";
 import { isConversationGenerating } from "$lib/components/agents/model";
 import { useAuthContext } from "$lib/components/authGuard/context";
@@ -10,13 +11,9 @@ import { hasUnreadResponse, isResponseRead } from "./unreadResponse";
 
 type Conversation = Pick<
   QueryResultType<typeof queries.ai.conversations>[number],
-  | "id"
-  | "readStates"
-  | "lastRespondedAt"
-  | "lastRespondedById"
-  | "ongoingStreamId"
-  | "generationRequestedAt"
->;
+  "id" | "readStates" | "lastRespondedAt" | "lastRespondedById"
+> &
+  ConversationTurnStateSource;
 
 export type UnreadVariant = "self" | "other";
 
@@ -31,7 +28,9 @@ class ConversationReadState {
   constructor(conversation: () => Conversation) {
     this.#conversation = $derived(conversation());
     this.#lastRespondedById = $derived(this.#conversation.lastRespondedById ?? null);
-    this.#isStreaming = $derived(isConversationGenerating(this.#conversation));
+    this.#isStreaming = $derived(
+      isConversationGenerating(conversationTurnState(this.#conversation)),
+    );
     this.#facts = $derived({
       lastReadAt: this.#conversation.readStates?.lastReadAt ?? 0,
       markedUnreadAt: this.#conversation.readStates?.markedUnreadAt ?? null,

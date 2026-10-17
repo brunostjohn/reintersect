@@ -6,7 +6,7 @@ const SEARCH_FIELD = by.type("UISearchTextField");
 describe("search", () => {
   beforeAll(async () => {
     await ensureLoggedIn();
-    await openTab("Search");
+    await openTab("search");
     await waitFor(element(by.id("searchScreen")))
       .toExist()
       .withTimeout(15_000);

@@ -37,6 +37,7 @@ export const seedCircle = Effect.fn("test.appEvents.seedCircle")(function* ({
       teamMembers: {
         create: Array.map(memberIds, (memberId) => ({ memberId, role: "member" as const })),
       },
+      head: { create: { createdAt: new Date() } },
     },
   });
 

@@ -70,10 +70,13 @@ export const CommentReactions = ({
       myMemberId={myMemberId}
       onToggle={handleToggle}
       onAdd={() =>
-        pickEmoji((emoji) => {
-          capture("add", emoji, "reaction_picker");
-          createReaction(emoji);
-        })
+        pickEmoji(
+          (emoji) => {
+            capture("add", emoji, "reaction_picker");
+            createReaction(emoji);
+          },
+          { customEmoji: "reaction" },
+        )
       }
       size="compact"
       className={className}

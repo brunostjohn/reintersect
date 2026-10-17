@@ -1,10 +1,12 @@
 import type { RefObject } from "react";
 import type { GlassSheetHandle } from "@/components/native/GlassSheet";
 import type { TextReactionGroup, TextReactionGroupRow } from "@/components/textReactions/types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
+import { useFitListHeight } from "@/components/lists/useFitListHeight";
 import { GlassSheet, useGlassSheetHandle } from "@/components/native/GlassSheet";
 import { ReactionChip } from "@/components/reactions/ReactionChip";
 import { summarizeReactors } from "@/components/textReactions/textReactionGroups";
@@ -13,6 +15,8 @@ import { useMyMemberId } from "@/lib/member";
 const STACKED_FACES = 3;
 const FACE_SIZE = 24;
 const FACE_STEP = 16;
+const ROW_HEIGHT = 44;
+const HEADER_RESERVE = 120;
 
 const faceColumnWidth = (rows: readonly TextReactionGroupRow[]) =>
   FACE_SIZE +
@@ -55,6 +59,42 @@ const ReactionRow = ({ row, facesWidth }: ReactionRowProps) => {
   );
 };
 
+interface ReactionRowsProps {
+  group: TextReactionGroup;
+}
+
+const ReactionRows = ({ group }: ReactionRowsProps) => {
+  const facesWidth = faceColumnWidth(group.rows);
+  const list = useFitListHeight({
+    estimate: group.rows.length * ROW_HEIGHT,
+    reserved: HEADER_RESERVE,
+  });
+
+  return (
+    <View>
+      <View className="gap-1 px-4 pb-2">
+        <Text accessibilityRole="header" className="font-semibold text-headline">
+          {m.text_reactions_drawer_title()}
+        </Text>
+        <Text numberOfLines={2} className="text-[15px] text-muted-foreground leading-5">
+          {m.mobile_text_reaction_quote({ text: group.anchor.exact })}
+        </Text>
+      </View>
+      <View style={{ height: list.height }}>
+        <LegendList
+          data={group.rows}
+          extraData={facesWidth}
+          keyExtractor={(row) => row.emoji}
+          estimatedItemSize={ROW_HEIGHT}
+          recycleItems
+          onContentSizeChange={list.onContentSizeChange}
+          renderItem={({ item }) => <ReactionRow row={item} facesWidth={facesWidth} />}
+        />
+      </View>
+    </View>
+  );
+};
+
 export interface TextReactionSheetProps {
   sheetRef: RefObject<GlassSheetHandle | null>;
   group: TextReactionGroup | null;
@@ -66,21 +106,7 @@ export const TextReactionSheet = ({ sheetRef, group, onDismiss }: TextReactionSh
 
   return (
     <GlassSheet open={open} onClose={close} onDismiss={onDismiss} testID="textReactionSheet">
-      {group ? (
-        <ScrollView>
-          <View className="gap-1 px-4 pb-2">
-            <Text accessibilityRole="header" className="font-semibold text-headline">
-              {m.text_reactions_drawer_title()}
-            </Text>
-            <Text numberOfLines={2} className="text-[15px] text-muted-foreground leading-5">
-              {m.mobile_text_reaction_quote({ text: group.anchor.exact })}
-            </Text>
-          </View>
-          {group.rows.map((row) => (
-            <ReactionRow key={row.emoji} row={row} facesWidth={faceColumnWidth(group.rows)} />
-          ))}
-        </ScrollView>
-      ) : null}
+      {group ? <ReactionRows key={group.key} group={group} /> : null}
     </GlassSheet>
   );
 };

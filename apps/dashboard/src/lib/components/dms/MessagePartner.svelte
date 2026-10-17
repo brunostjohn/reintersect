@@ -6,6 +6,7 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import DmCallButton from "$lib/components/calls/dm/DmCallButton.svelte";
   import { IdentityName } from "$lib/components/identity";
   import CustomStatus from "$lib/components/memberStatus/CustomStatus.svelte";
@@ -24,7 +25,9 @@
   const { memberId, reason, afterName, trailing }: Props = $props();
 
   const personQuery = useZeroQuery(() => queries.people.person({ memberId }));
-  const memberStatus = useMemberStatus(() => personQuery.current);
+  const memberStatus = useMemberStatus(() =>
+    personQuery.current === undefined ? undefined : memberPresence(personQuery.current),
+  );
   const subtitle = $derived(memberStatus.displayed ? null : personQuery.current?.subtitle);
 </script>
 

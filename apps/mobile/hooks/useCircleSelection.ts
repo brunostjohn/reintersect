@@ -14,7 +14,7 @@ export interface SelectableCircle {
 export const useCircleSelection = (initialTeamId?: string | null) => {
   const params = useLocalSearchParams<{ circleSlug?: string }>();
   const [chosen, setChosen] = useState<SelectableCircle | null>(null);
-  const [memberships] = useQuery(queries.circles.myCircles());
+  const [memberships, membershipsDetails] = useQuery(queries.circles.myCircles());
   const [connected] = useQuery(queries.connect.mine());
 
   const circles: SelectableCircle[] = withoutReadOnlyCopies(memberships, connected).flatMap(
@@ -40,5 +40,7 @@ export const useCircleSelection = (initialTeamId?: string | null) => {
     circles.find((entry) => entry.teamId === initialTeamId) ??
     null;
 
-  return { circle, circles, setCircle: setChosen };
+  const settled = circles.length > 0 || membershipsDetails.type !== "unknown";
+
+  return { circle, circles, settled, setCircle: setChosen };
 };

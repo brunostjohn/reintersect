@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "../generatedClient/client";
+import { ensurePostCountsSql } from "@reintersect/database/turnState";
 import { Array } from "effect";
 
 export const textDocument = (paragraphs: string | ReadonlyArray<string>) => ({
@@ -119,7 +120,8 @@ export const seedReplies = async ({
     }),
   });
 
-  await db.teamMessageBoardPost.update({
+  await db.$queryRaw(ensurePostCountsSql([postId]));
+  await db.teamMessageBoardPostCounts.update({
     where: { id: postId },
     data: { commentCount: { increment: replies.length } },
   });

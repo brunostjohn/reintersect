@@ -13,6 +13,14 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import {
+  teamHead,
+  teamHeadSelect,
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+  updateTeamHead,
+  updateTeamMemberReadStateMany,
+} from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { type ActivityReasonEntry, activitySubjectKey } from "@reintersect/effect/schema";
 import { makeCallQuoteNode, type QuoteSource, quoteNode } from "@reintersect/tiptap/isomorphic";
@@ -889,23 +897,20 @@ describe("[zero.client] dm.resolveMove circle membership", () => {
 });
 
 describe("[zero.client] dm.resolveMove unread state", () => {
-  const readThrough = (memberId: string) =>
-    Effect.map(
-      Effect.flatMap(PrismaService, (db) =>
-        db.teamMember.findUniqueOrThrow({
-          where: { teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId } },
-          select: { chatReadEntryId: true },
-        }),
-      ),
-      ({ chatReadEntryId }) => chatReadEntryId,
+  const membership = (memberId: string) =>
+    Effect.flatMap(PrismaService, (db) =>
+      db.teamMember.findUniqueOrThrow({
+        where: { teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId } },
+        select: { id: true, ...teamMemberReadStateSelect },
+      }),
     );
 
+  const readThrough = (memberId: string) =>
+    Effect.map(membership(memberId), (row) => teamMemberReadState(row).chatReadEntryId);
+
   const setReadThrough = (memberId: string, chatReadEntryId: string) =>
-    Effect.flatMap(PrismaService, (db) =>
-      db.teamMember.update({
-        where: { teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId } },
-        data: { chatReadEntryId },
-      }),
+    Effect.flatMap(membership(memberId), ({ id }) =>
+      updateTeamMemberReadStateMany({ teamMemberIds: [id], data: { chatReadEntryId } }),
     );
 
   it.effect(
@@ -920,10 +925,7 @@ describe("[zero.client] dm.resolveMove unread state", () => {
         const request = requestArgs({ messageIds: [first, second, third] });
         const approval = resolveArgs(request.id, true);
 
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
-          data: { latestStreamEntryId: before },
-        });
+        yield* updateTeamHead({ teamId: ALL_HANDS_TEAM_ID, data: { latestStreamEntryId: before } });
         yield* setReadThrough(BRUNO_MEMBER_ID, before);
         yield* setReadThrough(FABIA_MEMBER_ID, earlier);
         yield* setReadThrough(AUSTIN_MEMBER_ID, before);
@@ -941,10 +943,12 @@ describe("[zero.client] dm.resolveMove unread state", () => {
           select: { id: true },
         });
         const latest = entries.at(-1)?.id;
-        const team = yield* db.team.findUniqueOrThrow({
-          where: { id: ALL_HANDS_TEAM_ID },
-          select: { latestStreamEntryId: true },
-        });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(entries).toHaveLength(3);
         expect(latest !== undefined && latest > before).toBe(true);

@@ -11,6 +11,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import { resolveAppendPosition } from "#mutations/position";
+import { ensureConversationState, updateConversationState } from "#mutations/turnState";
 import { guardAgentModel, guardCapability } from "./agentLock.ts";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
@@ -49,7 +50,9 @@ export const guardCompactable = Effect.fn("ai.compaction.guardCompactable")(func
     capability: "compact",
   });
 
-  if (isGenerationActive(conversation, now)) {
+  const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
+
+  if (isGenerationActive(state, now)) {
     return yield* new GenerationInProgressException({
       message: "Stop the current turn or wait for it to finish before compacting.",
     });
@@ -87,7 +90,6 @@ interface CompactionRowsOptions {
   readonly systemEventId: string;
   readonly eventId: string;
   readonly sortPath: string;
-  readonly conversation: { readonly eventCount: number };
   readonly now: number;
 }
 
@@ -98,7 +100,6 @@ export const insertCompactionRows = Effect.fn("ai.compaction.insertRows")(functi
   systemEventId,
   eventId,
   sortPath,
-  conversation,
   now,
 }: CompactionRowsOptions) {
   const tx = yield* TransactionService;
@@ -123,11 +124,9 @@ export const insertCompactionRows = Effect.fn("ai.compaction.insertRows")(functi
     systemEventId,
   });
 
-  yield* tx.mutate.memberAgentConversation.update({
-    id: conversationId,
-    eventCount: conversation.eventCount + 1,
-    updatedAt: now,
-  });
+  const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
+
+  yield* updateConversationState({ id: conversationId, eventCount: state.eventCount + 1 });
 });
 
 interface ConsumeBankedCompactionOptions {
@@ -205,7 +204,6 @@ export const aiCompactionClientMutators = {
         systemEventId,
         eventId,
         sortPath: eventId,
-        conversation,
         now,
       });
     }),

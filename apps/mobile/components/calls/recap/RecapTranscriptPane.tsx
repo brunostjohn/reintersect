@@ -1,7 +1,9 @@
+import type { LegendListRef } from "@legendapp/list/react-native";
 import type { CallRecapSegmentRow } from "@reintersect/zero";
-import type { ReactElement } from "react";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import type { ReactElement, Ref } from "react";
+import type { ScrollView } from "react-native";
 import type { CallPerson } from "@/components/calls/types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
 import { cn, Text } from "@reintersect/ui-react-native";
@@ -9,9 +11,8 @@ import {
   CALL_RECAP_TRANSCRIPT_PAGE_SIZE,
   getCallRecapTranscriptPageQuery,
 } from "@reintersect/zero";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Stack } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 import { CallFace } from "@/components/calls/CallFaces";
 import { RecapEmptyLine } from "@/components/calls/recap/RecapEmptyLine";
@@ -20,6 +21,7 @@ import { useGrowPagination } from "@/hooks/useGrowPagination";
 
 const TURN_GAP_MS = 3000;
 const SEARCH_LIMIT = 5000;
+const SEGMENT_ESTIMATE = 40;
 const FALLBACK_PERSON: CallPerson = { id: "", memberId: null, name: "" };
 
 const startsTurn = (segment: CallRecapSegmentRow, previous: CallRecapSegmentRow | undefined) =>
@@ -84,7 +86,7 @@ export interface RecapTranscriptPaneProps {
   search: string;
   onSearchChange: (search: string) => void;
   focusSeq: number | undefined;
-  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  scrollRef: Ref<ScrollView>;
 }
 
 export const RecapTranscriptPane = ({
@@ -97,9 +99,9 @@ export const RecapTranscriptPane = ({
   search,
   onSearchChange,
   focusSeq,
-  onScroll,
+  scrollRef,
 }: RecapTranscriptPaneProps) => {
-  const listRef = useRef<FlashListRef<CallRecapSegmentRow>>(null);
+  const listRef = useRef<LegendListRef>(null);
   const landed = useRef<number | undefined>(undefined);
   const term = search.trim().toLowerCase();
   const { details, growing, requestMore, rows } = useGrowPagination({
@@ -129,6 +131,10 @@ export const RecapTranscriptPane = ({
         );
   const focusIndex =
     focusSeq === undefined || term !== "" ? -1 : visible.findIndex(({ seq }) => seq === focusSeq);
+  const rowContext = useMemo(
+    () => ({ visible, people, focusSeq, term }),
+    [visible, people, focusSeq, term],
+  );
 
   useEffect(() => {
     if (focusIndex < 0 || landed.current === focusSeq) return;
@@ -160,23 +166,24 @@ export const RecapTranscriptPane = ({
 
   return (
     <>
-      {segments.length > 0 ? (
-        <Stack.SearchBar
-          hideNavigationBar={false}
-          placeholder={m.mobile_calls_transcript_search_placeholder()}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          onChangeText={(event) => onSearchChange(event.nativeEvent.text)}
-          onCancelButtonPress={() => onSearchChange("")}
-        />
-      ) : null}
-      <FlashList
+      <Stack.SearchBar
+        hideNavigationBar={false}
+        placeholder={m.mobile_calls_transcript_search_placeholder()}
+        autoCapitalize="none"
+        hideWhenScrolling={false}
+        onChangeText={(event) => onSearchChange(event.nativeEvent.text)}
+        onCancelButtonPress={() => onSearchChange("")}
+      />
+      <LegendList
         ref={listRef}
+        refScrollView={scrollRef}
         testID="recapTranscriptPane"
         data={visible}
+        extraData={rowContext}
+        recycleItems
+        estimatedItemSize={SEGMENT_ESTIMATE}
         contentInsetAdjustmentBehavior="automatic"
         scrollEventThrottle={16}
-        onScroll={onScroll}
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingBottom: 48 }}
         keyExtractor={(segment) => segment.id}

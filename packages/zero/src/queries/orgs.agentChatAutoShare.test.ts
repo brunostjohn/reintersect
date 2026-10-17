@@ -25,6 +25,7 @@ const seedCircle = Effect.fn("test.seedCircle")(function* ({
 }: SeedCircleOptions) {
   const db = yield* PrismaService;
   const id = createId();
+  const createdAt = new Date();
 
   yield* db.team.create({
     data: {
@@ -35,6 +36,8 @@ const seedCircle = Effect.fn("test.seedCircle")(function* ({
       orgId: REINTERSECT_ORG_ID,
       visibility,
       external,
+      createdAt,
+      head: { create: { createdAt } },
     },
   });
 
@@ -89,7 +92,8 @@ describe("orgs.agentChatAutoShare", () => {
         const candidateIds = Array.map(circles, ({ id }) => id);
         const pickableIds = Array.map(Array.filter(circles, isUnconnectedCircle), ({ id }) => id);
 
-        expect(settings?.agentChatAutoShareTeam?.id).toBe(publicId);
+        expect(settings?.agentChatAutoShareTeamId).toBe(publicId);
+        expect(settings).not.toHaveProperty("agentChatAutoShareTeam");
         expect(candidateIds).not.toContain(privateId);
         expect(candidateIds).not.toContain(externalId);
         expect(pickableIds).toContain(publicId);
@@ -109,9 +113,10 @@ describe("orgs.agentChatAutoShare", () => {
         yield* pointAutoShareAt(privateId);
 
         const settings = yield* autoShare(FABIA_CTX);
+        const circles = yield* autoShareCircles(FABIA_CTX);
 
         expect(settings?.agentChatAutoShareTeamId).toBe(privateId);
-        expect(settings?.agentChatAutoShareTeam).toBeNull();
+        expect(Array.map(circles, ({ id }) => id)).not.toContain(privateId);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

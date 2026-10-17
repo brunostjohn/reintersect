@@ -30,6 +30,12 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `public-circle-peek-rows` | Every active member has a membership of the public circle, peeking if they had none. | 4 |
 | `member-sort-name` | Every member's sort name matches their current display name. | 4 |
 | `circle-link-latest-shares` | Every circle's newest share of each link is marked, and no other share is. | 4 |
+| `agent-conversation-state` | Every agent chat created by the cutoff has a state row. | 4 |
+| `post-counts` | Every conversation in the circle created by the cutoff has a counts row. | 4 |
+| `app-stream-activity` | Every app stream created by the cutoff has an activity row. | 4 |
+| `team-head` | Every circle created by the cutoff has a head row. | 4 |
+| `team-member-read-state` | Every circle membership created by the cutoff has a read state row. | 4 |
+| `member-presence` | Every member created by the cutoff with a status, override or call stamp has a presence row. | 4 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`, and `circle-chat-unfiled-memory`, which takes
@@ -133,9 +139,9 @@ A record is one workspace and one transaction:
    `general` circle created at or before the cutoff (by `createdAt`, then `id`) becomes it. A
    workspace with neither is skipped as `no_public_general_circle`, which preview also reports.
 2. Memberships of that circle that are peeking (`joinedAt` null) or disabled are joined, for
-   members who are not deactivated. A membership that was disabled also gets its
-   `lastSeenActivityId` and `chatReadEntryId` moved to the circle's head, so it does not arrive with
-   a backlog.
+   members who are not deactivated. A membership that was disabled also gets the
+   `lastSeenActivityId` and `chatReadEntryId` on its read state moved to the circle's head, so it
+   does not arrive with a backlog.
 3. Active members with no membership get one (`id` is `<teamId>_<memberId>`, role `member`).
 
 A membership updated after the cutoff and a member created after the cutoff are left alone, so
@@ -173,8 +179,9 @@ least one active member (not deactivated, created at or before the cutoff) has n
 with that count as `attributes.missing`. Processing rechecks scope and visibility
 (`missing_or_out_of_scope`, `not_public`), reads the active members still without a membership and
 inserts a peek for each with `createMany({ skipDuplicates: true })`: role `member`,
-`notificationMode` `all`, not disabled, and `lastSeenActivityId` and `chatReadEntryId` at the
-circle's head, as `provisionTeamMembersForEveryone` writes them, so a peek arrives without a backlog.
+`notificationMode` `all`, not disabled, and a read state with `lastSeenActivityId` and
+`chatReadEntryId` at the circle's head, as `provisionTeamMembersForEveryone` writes them, so a peek
+arrives without a backlog.
 It never changes an existing membership: a disabled one means the member left or was removed, and
 it stays that way. A circle with nothing missing is skipped as `already_complete`, which is what a
 rerun reports. The success metric is `rowsCreated`. It adds no product event, since it only
@@ -370,6 +377,53 @@ function the triggers use, so it can never disagree with them. The cutoff isn't 
 after the migration are already right, so the refresh leaves them alone. A rerun finds nothing and
 reports `already_complete`. The metric is `rowsUpdated`. It's invisible to people and adds no
 product event.
+
+### Turn state, conversation counts and app stream activity
+
+`agent-conversation-state`, `post-counts` and `app-stream-activity` copy the legacy columns into the
+1:1 side tables `MemberAgentConversationState`, `TeamMessageBoardPostCounts` and
+`AppStreamActivity`. Every writer ensures its row on first touch, so the runs only matter for rows
+nothing has touched since the deploy. Run them, and the three circle runs below, for all workspaces
+straight after the deploy; the follow-up PR that drops the legacy columns lands only after all six
+runs are `completed`.
+Until then readers fall back to the legacy columns, so people see no difference.
+
+A record is one workspace for `agent-conversation-state` and `app-stream-activity`, and one circle
+for `post-counts`. Discovery lists the workspaces or circles that have rows created at or before
+the cutoff and no side row, with that count as `attributes.missing`. Processing rechecks scope
+(`missing_or_out_of_scope`), then takes up to 500 such rows by id after the checkpoint and runs the
+bulk ensure every writer uses (`ensureConversationStateMany`, `ensurePostCountsMany`,
+`ensureAppStreamActivityMany`), one statement per step, so it can never disagree with them. A full
+step returns `pending` with `{ after, created }`; the last step returns `succeeded` with the
+`created` metric. A record with nothing to create, including a rerun, reports `already_complete`.
+Ensuring a running agent chat also idles its legacy lifecycle columns, exactly as on first touch.
+It is invisible to people and adds no product event.
+
+`post-counts` also copies the post's `lastAppActivityAt` into the counts row's `lastAppEventAt`,
+the app-event stamp that app stream "unseen" reads, through the same `ensurePostCountsSql`.
+
+`team-head`, `team-member-read-state` and `member-presence` carry `TeamHead`, `TeamMemberReadState`
+and `MemberPresence` the same way. Like `agent-conversation-state`, a record is one workspace
+(memberships are grouped by their circle's workspace). Discovery counts the rows created at or
+before the cutoff that have no side row, as `attributes.missing`; for `member-presence` that is only
+members with a non-null legacy status, override or call stamp (`presenceOverride`,
+`presenceOverrideUntil`, `customStatusEmoji`, `customStatusText`, `customStatusUntil` or
+`inCallSince`), because a member whose legacy columns are all null resolves the same with or without
+a row and gets one on its first status change. Processing takes up to 500 ids per step through the
+shared `ensureWorkspaceRowsStep` (`ensureRowsStep.ts`, which `agent-conversation-state` and
+`app-stream-activity` also use), runs `ensureTeamHeadMany`, `ensureTeamMemberReadStateMany` or
+`ensureMemberPresenceMany`, and reports `created`. A rerun reports `already_complete`.
+
+`team-head` should normally report `already_complete` too: migration
+`20261217100100_team_head_rows` creates a head for every circle that exists when it runs, and every
+circle creation inserts one, so it only sweeps circles that a pod still running the previous build
+created during the deploy. The legacy `Team`, `TeamMember` and `Member` columns are dropped once all
+three are `completed`, with the rest of the legacy columns.
+
+The side tables, the ensure statement and the legacy columns are described in
+[Database: Turn state, post counts and app stream activity](/packages/database#turn-state-post-counts-and-app-stream-activity),
+and the rollout order in
+[Deployment](/operations/deployment#turn-state-post-counts-and-app-stream-activity).
 
 ## Scope and preview
 

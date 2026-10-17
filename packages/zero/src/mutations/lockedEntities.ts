@@ -36,6 +36,7 @@ export const findLockedAccessibleTeamById = Effect.fn(
   const teamQuery = builder.team
     .where("id", "=", teamId)
     .whereExists("teamMembers", hasTeamAccessBySession(ctx, access))
+    .related("head")
     .one();
   const candidate = yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
 
@@ -54,6 +55,7 @@ export const findLockedAccessibleTeamBySlug = Effect.fn(
     teamSlug,
   )(builder.team)
     .whereExists("teamMembers", hasTeamAccessBySession(ctx, access))
+    .related("head")
     .one();
   const candidate = yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
 
@@ -95,7 +97,7 @@ export const findLockedAccessiblePostWithTeam = Effect.fn(
   yield* lockPostRow(candidate.id);
 
   const team = yield* tx
-    .run(builder.team.where("id", "=", candidate.teamId).one())
+    .run(builder.team.where("id", "=", candidate.teamId).related("head").one())
     .pipe(Effect.andThen(Option.fromNullable));
   const post = yield* tx.run(postQuery).pipe(Effect.andThen(Option.fromNullable));
 

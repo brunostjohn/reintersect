@@ -117,12 +117,17 @@ const seedKitchenSink = async ({ db, memberId, organizationId }: AgentSeedContex
       modelId: "claude-opus-4-5",
       reasoningEffort: "high",
       contextWindow: 200_000,
-      eventCount: timeline.length,
-      messageCount: timeline.length - 1,
       lastRespondedAt: new Date(lastAt),
       lastMessageAt: new Date(lastAt),
       createdAt: new Date(BASE_MS),
       updatedAt: new Date(lastAt),
+      state: {
+        create: {
+          eventCount: timeline.length,
+          messageCount: timeline.length - 1,
+          updatedAt: new Date(lastAt),
+        },
+      },
     },
   });
 
@@ -245,12 +250,11 @@ const seedPendingConversation = async (
       conversationType: "reintersect",
       modelProvider: "AnthropicClaudeCode",
       modelId: "claude-opus-4-5",
-      eventCount: 2,
-      messageCount: 2,
       lastRespondedAt: new Date(answeredAt),
       lastMessageAt: new Date(answeredAt),
       createdAt: new Date(askedAt),
       updatedAt: new Date(answeredAt),
+      state: { create: { eventCount: 2, messageCount: 2, updatedAt: new Date(answeredAt) } },
     },
   });
 

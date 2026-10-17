@@ -2,6 +2,7 @@ import type { DecisionCard } from "#connect/decisionCard";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
 import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
@@ -62,6 +63,7 @@ const setup = Effect.gen(function* () {
       },
     ],
   });
+  yield* ensureTeamHeadMany([HOST_TEAM_ID, GUEST_TEAM_ID, LONE_TEAM_ID]);
   yield* db.teamConnection.create({
     data: {
       id: CONNECTION_ID,

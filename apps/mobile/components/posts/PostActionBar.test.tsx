@@ -9,7 +9,7 @@ const mockMutate = jest.fn();
 const mockOpenDecision = jest.fn();
 const mockOpenExecute = jest.fn();
 const mockState = {
-  decisions: { available: true, decided: false, running: false, pending: false },
+  decisions: { available: true, decided: false, running: false },
   executeAvailable: true,
   inCircle: true,
   callItems: [{ label: "Start a call", icon: "phone", onPress: jest.fn() }],
@@ -75,6 +75,7 @@ jest.mock("@/components/posts/PostDecisionProvider", () => ({
 }));
 jest.mock("@/components/posts/PostExecuteSheet", () => ({
   usePostExecute: () => ({ available: mockState.executeAvailable, open: mockOpenExecute }),
+  usePostExecuteAgentName: () => undefined,
 }));
 jest.mock("@/components/posts/postContext", () => ({
   usePost: () => ({
@@ -89,7 +90,7 @@ beforeEach(() => {
   mockMutate.mockReset();
   mockOpenDecision.mockReset();
   mockOpenExecute.mockReset();
-  mockState.decisions = { available: true, decided: false, running: false, pending: false };
+  mockState.decisions = { available: true, decided: false, running: false };
   mockState.executeAvailable = true;
   mockState.inCircle = true;
   mockState.liveCall = undefined;

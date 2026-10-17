@@ -1,9 +1,11 @@
 // i18n-ignore-file: storybook fixtures standing in for workspace members, circle members and invites
+import type { MemberPresenceSource } from "@reintersect/zero/helpers";
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
 import { Array, Option, Order, Schema } from "effect";
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
 import { matchesRoleFilter } from "$lib/components/ui/settings/parts/members/roles";
 import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
+import { presenceFixture } from "$lib/story/turnStateFixtures";
 
 export type StoryRows<Row> = "loading" | "error" | ReadonlyArray<Row>;
 
@@ -28,7 +30,7 @@ export interface StoryStatusColumns {
   readonly inCallSince: number | null;
 }
 
-export interface StoryWorkspaceMember extends StoryStatusColumns {
+export interface StoryWorkspaceMember extends MemberPresenceSource {
   readonly id: string;
   readonly organizationId: string;
   readonly role: "owner" | "admin" | "member";
@@ -59,13 +61,6 @@ export interface StoryInvite {
   readonly user: Pick<StoryPerson, "firstName" | "lastName" | "name">;
 }
 
-const NO_STATUS: StoryStatusColumns = {
-  customStatusEmoji: null,
-  customStatusText: null,
-  customStatusUntil: null,
-  inCallSince: null,
-};
-
 interface StoryMemberOptions {
   readonly id: string;
   readonly firstName: string;
@@ -93,8 +88,7 @@ export const storyMember = ({
   subtitle,
   createdAt: STORY_NOW - joinedDaysAgo * DAY,
   deactivated: false,
-  ...NO_STATUS,
-  ...status,
+  ...presenceFixture({ id, ...status }),
   user: {
     firstName,
     lastName,

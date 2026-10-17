@@ -7,9 +7,11 @@ import { useQuery, useZero } from "@reintersect/database/zero/react";
 import {
   buildDocFromText,
   plainTextFromContent,
+  textDocument,
   trimJsonContent,
 } from "@reintersect/tiptap/isomorphic";
 import { TiptapContent } from "@reintersect/tiptap/react-native";
+import { cn } from "@reintersect/ui-react-native";
 import { mutators, queries } from "@reintersect/zero";
 import { captureException } from "@sentry/react-native";
 import * as Haptics from "expo-haptics";
@@ -19,6 +21,11 @@ import { useCircleWritable } from "@/components/connect/circleConnectionContext"
 import { useEditContentSheet } from "@/components/EditContentSheet";
 import { ConversationNudge } from "@/components/nudges/ConversationNudge";
 import { useConversationNudges } from "@/components/nudges/useConversationNudges";
+import {
+  conversationTitle,
+  isBlankDocument,
+  MACHINE_TITLE_TONE,
+} from "@/components/posts/conversationText";
 import { DecisionPanel } from "@/components/posts/DecisionPanel";
 import { FlashHighlight } from "@/components/posts/FlashHighlight";
 import { PostActionBar } from "@/components/posts/PostActionBar";
@@ -28,15 +35,12 @@ import { PostBody } from "@/components/posts/PostBody";
 import { PostCallsSection } from "@/components/posts/PostCallsSection";
 import { buildPostMenuItems, Clipboard, PostHeader } from "@/components/posts/PostHeader";
 import { PostResources } from "@/components/posts/PostResources";
-import { PostToolbar } from "@/components/posts/PostToolbar";
 import { usePost } from "@/components/posts/postContext";
-import { postPublicLinkSource } from "@/components/posts/postPublicLinkSource";
 import { usePublicLinkMenuItem } from "@/components/publicLinks/usePublicLinkMenuItem";
 import { useMe } from "@/hooks/useMe";
 import { usePostActivityRead } from "@/hooks/usePostActivityRead";
 import { confirmDestructive } from "@/lib/confirm";
 import { DASHBOARD_URL } from "@/lib/constants";
-import { useMyMemberId } from "@/lib/member";
 import { runMutation } from "@/lib/runMutation";
 
 export interface PostMenuPublicLink {
@@ -77,7 +81,8 @@ export const usePostMenu = ({
   const { isAdminOrOwner } = useMe();
   const sharePublicly = usePublicLinkMenuItem(publicLink?.source, publicLink?.entry ?? "post_menu");
   const [circles] = useQuery(queries.circles.myCircles());
-  const circleRole = circles.find((row) => row.team?.slug === teamSlug)?.role;
+  const circle = circles.find((row) => row.team?.slug === teamSlug);
+  const circleRole = circle?.role;
   const circleAdmin = circleRole === "owner" || circleRole === "admin";
   const writable = useCircleWritable();
 
@@ -175,7 +180,17 @@ export const usePostMenu = ({
     onCopyLink: copyLink,
     onDelete: confirmDelete,
     onEdit: openEdit,
-    onInvite: () => router.push("/settings/invites"),
+    onInvite: () =>
+      router.push({
+        pathname: "/settings/members",
+        params: {
+          invite: "true",
+          ...(teamSlug === undefined
+            ? {}
+            : { landing: `/circles/${teamSlug}/conversation/${postId}` }),
+          ...(circle?.team ? { circle: circle.team.id } : {}),
+        },
+      }),
     onShare: shareLink,
     onToggleSubscription: toggleSubscription,
     onToggleRead: toggleRead,
@@ -199,32 +214,29 @@ export const PostBlock = ({
   bodyFlash = 0,
   onBodyLayout,
 }: PostBlockProps = {}) => {
-  const router = useRouter();
   const { post } = usePost();
-  const myMemberId = useMyMemberId();
   const nudges = useConversationNudges();
-  const postMenu = usePostMenu({
-    content: post.content as JSONContent | undefined,
-    currentActivityId: post.feedEvent?.activitySortPath,
-    isMine: post.authorId === myMemberId,
-    isSubscribed: post.subscribers?.notificationPreference === "following",
-    isUnread: post.subscribers?.hasUnreadActivity === true,
-    onDeleted: () => router.back(),
-    postId: post.id,
-    publicLink: { source: postPublicLinkSource(post), entry: "post_menu" },
-    teamSlug: post.team?.slug,
-    title: post.title as JSONContent | undefined,
-  });
   usePostActivityRead(post.id, post.feedEvent?.activitySortPath);
+  const title = conversationTitle(post);
+  const byMachine = title.origin === "machine";
 
   return (
     <View testID="postBlock" className="gap-6 pt-4 pb-3">
-      <PostToolbar menu={postMenu} />
       <PostHeader />
-      <View testID="postTitle" className="px-4">
+      <View
+        testID="postTitle"
+        className="px-4"
+        accessible={byMachine}
+        accessibilityHint={byMachine ? m.circle_chat_machine_written() : undefined}
+      >
         <TiptapContent
-          content={post.title as JSONContent}
-          textClassName="font-semibold text-2xl tracking-[-0.6px]"
+          content={
+            title.origin === "person" ? (post.title as JSONContent) : textDocument(title.text)
+          }
+          textClassName={cn(
+            "font-semibold text-2xl tracking-[-0.6px]",
+            byMachine && MACHINE_TITLE_TONE,
+          )}
         />
       </View>
       <DecisionPanel
@@ -232,9 +244,11 @@ export const PostBlock = ({
         onLayout={onDecisionLayout}
       />
       <ConversationNudge nudges={nudges} kind="decide" />
-      <FlashHighlight flash={bodyFlash} onLayout={onBodyLayout}>
-        <PostBody />
-      </FlashHighlight>
+      {isBlankDocument(post.content) ? null : (
+        <FlashHighlight flash={bodyFlash} onLayout={onBodyLayout}>
+          <PostBody />
+        </FlashHighlight>
+      )}
       <PostAgentRuns />
       <PostResources />
       <PostCallsSection revealCallId={revealCallId} onRevealOffset={onCallRevealOffset} />

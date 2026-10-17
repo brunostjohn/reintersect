@@ -3,7 +3,9 @@ import type { AccountStatus, ProviderAccount } from "@/components/settings/agent
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Ellipsis, RotateCcw } from "lucide-react-native";
+import { memo } from "react";
 import { Pressable, View } from "react-native";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
@@ -12,8 +14,8 @@ import { UsageMeter } from "@/components/settings/agents/UsageMeter";
 interface ProviderAccountRowProps {
   account: ProviderAccount;
   now: number;
-  onReconnect: () => void;
-  onDisconnect: () => void;
+  onReconnect: (account: ProviderAccount) => void;
+  onDisconnect: (account: ProviderAccount) => void;
 }
 
 const WARNING_PILL = "bg-amber-500/10 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300";
@@ -38,22 +40,23 @@ const Pill = ({ label, className }: { label: string; className: string }) => (
   </Text>
 );
 
-export const ProviderAccountRow = ({
+const ProviderAccountRowView = ({
   account,
   now,
   onReconnect,
   onDisconnect,
 }: ProviderAccountRowProps) => {
   const needsReconnect = account.status === "needsReconnect";
+  const reconnect = () => onReconnect(account);
   const items: NativeDropdownItem[] = [
     ...(needsReconnect
-      ? [{ icon: "rotate-ccw" as const, label: m.common_actions_reconnect(), onPress: onReconnect }]
+      ? [{ icon: "rotate-ccw" as const, label: m.common_actions_reconnect(), onPress: reconnect }]
       : []),
     {
       destructive: true,
       icon: "unplug",
       label: m.common_actions_disconnect(),
-      onPress: onDisconnect,
+      onPress: () => onDisconnect(account),
     },
   ];
 
@@ -81,7 +84,7 @@ export const ProviderAccountRow = ({
           <View className="h-7 flex-row items-center gap-1.5">
             {needsReconnect ? (
               <Pressable
-                onPress={onReconnect}
+                onPress={guardMenuPress(reconnect)}
                 accessibilityRole="button"
                 accessibilityLabel={m.settings_agents_account_reconnect_label({
                   account: account.accessibleName,
@@ -111,11 +114,16 @@ export const ProviderAccountRow = ({
             ))}
           </View>
         ) : (
-          <Text className="text-muted-foreground text-xs">
-            {m.settings_agents_usage_none_yet()}
-          </Text>
+          <View className="gap-1.5 pb-0.5">
+            <Text className="text-muted-foreground text-xs">
+              {m.settings_agents_usage_none_yet()}
+            </Text>
+            <View className="h-1" />
+          </View>
         )}
       </View>
     </NativeContextMenu>
   );
 };
+
+export const ProviderAccountRow = memo(ProviderAccountRowView);

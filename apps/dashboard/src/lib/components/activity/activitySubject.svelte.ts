@@ -11,12 +11,24 @@ export const useNamedActivityEntry = (source: () => ActivityEntry) => {
       ? queries.dmExtras.moveRequest({ id: source().subjectId })
       : undefined,
   );
+  const refiledCardQuery = useZeroQuery(() => {
+    const postId = source().refiledPostId;
+
+    return postId === null ? undefined : queries.circleChat.relatedCard({ postId });
+  });
 
   const moveRequest = $derived(
     moveRequestQuery.current?.id === source().subjectId ? moveRequestQuery.current : undefined,
   );
+  const refiledCard = $derived(
+    refiledCardQuery.current?.id === source().refiledPostId ? refiledCardQuery.current : undefined,
+  );
   const entry = $derived(
-    activityEntryNamedBySubject(source(), { promiseText: promise.current?.text, moveRequest }),
+    activityEntryNamedBySubject(source(), {
+      promiseText: promise.current?.text,
+      moveRequest,
+      refiledCard,
+    }),
   );
 
   return {

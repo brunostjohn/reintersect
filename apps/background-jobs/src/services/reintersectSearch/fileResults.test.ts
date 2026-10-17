@@ -70,6 +70,7 @@ const seedFiles = Effect.gen(function* () {
       ...CIRCLE,
       orgId: REINTERSECT_ORG_ID,
       teamMembers: { create: { memberId: BRUNO_MEMBER_ID, role: "owner" } },
+      head: { create: { createdAt: new Date() } },
     },
   });
   yield* db.teamMessageBoardPost.create({

@@ -5,6 +5,7 @@ import {
   PrismaService,
   teamAccessibleBy,
 } from "@reintersect/database";
+import { memberPresence, memberPresenceSelect } from "@reintersect/database/turnState";
 import { Effect, Option } from "effect";
 import { DbError } from "#errors/index";
 
@@ -131,11 +132,11 @@ export class RealtimeActivityAccessPolicy extends Effect.Service<RealtimeActivit
           const member = yield* db.member
             .findFirst({
               where: activeSessionMemberWhere(session),
-              select: { presenceOverride: true, presenceOverrideUntil: true },
+              select: memberPresenceSelect,
             })
             .pipe(Effect.mapError(toDbError("Failed to validate active member")));
 
-          return Option.fromNullable(member);
+          return Option.map(Option.fromNullable(member), memberPresence);
         }),
 
         allowedCircles: Effect.fn("realtimeActivityAccess.allowedCircles")(function* (

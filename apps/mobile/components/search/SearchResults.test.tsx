@@ -1,9 +1,12 @@
 /// <reference types="jest" />
 
+import type { OpenHandlers, RecordSearchSelection } from "@/components/search/types";
 import type { SearchSections } from "@/lib/meilisearch/types";
 import { m } from "@reintersect/copy/messages";
 import { fireEvent, render } from "@testing-library/react-native";
-import { SearchResults } from "./SearchResults";
+import { View } from "react-native";
+import { SearchListRow } from "./SearchResults";
+import { useSearchResultItems, useSearchRowContext } from "./useSearchItems";
 
 const mockPush = jest.fn();
 
@@ -24,15 +27,52 @@ jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
 jest.mock("@/components/brand/BrandLogo", () => ({ BrandLogo: () => null }));
 jest.mock("@/components/Blobatar", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
-  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const native = jest.requireActual<typeof import("react-native")>("react-native");
 
   return {
-    Blobatar: ({ id }: { id: string }) => createElement(View, { testID: `blobatar-${id}` }),
+    Blobatar: ({ id }: { id: string }) => createElement(native.View, { testID: `blobatar-${id}` }),
   };
 });
 jest.mock("@/hooks/useAgentNoun", () => ({
   useAgentNoun: () => ({ title: "Agent", titlePlural: "Agents", lower: "agent" }),
 }));
+jest.mock("@/components/circleChat/useCircleChatIntent", () => ({
+  useCircleChatIntentById: () => jest.fn(),
+  useDmChatIntent: () => jest.fn(),
+}));
+jest.mock("@/components/search/RecentSearches", () => ({
+  RecentRow: () => null,
+  RecentsTop: () => null,
+  SearchActionRow: () => null,
+}));
+
+interface ResultsProps {
+  sections: SearchSections;
+  open: OpenHandlers;
+  recordSearch: (selection: RecordSearchSelection) => void;
+}
+
+const SearchResults = ({ sections, open, recordSearch }: ResultsProps) => {
+  const results = useSearchResultItems(sections);
+  const context = useSearchRowContext({
+    open,
+    recordSearch,
+    onShowAllPeople: results.showAllPeople,
+    query: "",
+    scope: "everything",
+    agents: false,
+    onRetry: jest.fn(),
+    prefetch: { memberships: [], preloadConversation: jest.fn(), preloadAgent: jest.fn() },
+  });
+
+  return (
+    <View>
+      {results.items.map((item) => (
+        <SearchListRow key={item.key} item={item} context={context} />
+      ))}
+    </View>
+  );
+};
 
 const emptySections = (): SearchSections => ({
   circles: [],

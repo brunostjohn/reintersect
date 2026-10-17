@@ -6,6 +6,7 @@ import {
   bumpLatestStreamEntryId,
   recordConversationReply,
 } from "@reintersect/database/circleChat/prisma";
+import { adjustPostCounts, advanceTeamHead } from "@reintersect/database/turnState";
 import { buildSortPath, clampSortPath, createUlid } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option } from "effect";
@@ -108,9 +109,11 @@ export const createChatMessages = async ({ circle, messages }: CreateChatMessage
                     teamId: circle.id,
                   },
                 });
-                yield* db.teamMessageBoardPost.update({
-                  where: { id: filedPostId },
-                  data: { commentCount: { increment: 1 }, eventCount: { increment: 1 } },
+                yield* adjustPostCounts({
+                  postId: filedPostId,
+                  commentDelta: 1,
+                  eventDelta: 1,
+                  activityAt: message.sentAt,
                 });
                 yield* db.teamMessageBoardEvent.updateMany({
                   where: {
@@ -119,13 +122,7 @@ export const createChatMessages = async ({ circle, messages }: CreateChatMessage
                   },
                   data: { activitySortPath: message.entryId },
                 });
-                yield* db.team.updateMany({
-                  where: {
-                    id: circle.id,
-                    OR: [{ latestActivityId: null }, { latestActivityId: { lt: message.entryId } }],
-                  },
-                  data: { latestActivityId: message.entryId },
-                });
+                yield* advanceTeamHead({ teamId: circle.id, activityId: message.entryId });
                 yield* recordConversationReply({
                   postId: filedPostId,
                   teamId: circle.id,

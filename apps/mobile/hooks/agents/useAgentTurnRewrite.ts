@@ -8,6 +8,7 @@ import { captureException } from "@sentry/react-native";
 import { useEffect, useState } from "react";
 import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { awaitAgentStreamOperation } from "@/lib/agents/streamResult";
+import { runMutation } from "@/lib/runMutation";
 
 interface RegenerateRequest {
   assistantMessageId: string;
@@ -166,9 +167,10 @@ export const useAgentTurnRewrite = ({
     });
   };
 
-  const continueResponse = async (assistantMessageId: string) => {
-    if (!(canWrite && providerReady) || isGenerating || latestTurnCompacted) return;
-    await awaitAgentMutation(
+  const continueResponse = (assistantMessageId: string) => {
+    if (!(canWrite && providerReady) || isGenerating || latestTurnCompacted)
+      return Promise.resolve();
+    runMutation(
       zero.mutate(
         mutators.ai.continueGeneration({
           conversationId,
@@ -177,6 +179,7 @@ export const useAgentTurnRewrite = ({
         }),
       ),
     );
+    return Promise.resolve();
   };
 
   return { regenerate, retry, retryPending, regenerating, saveEditedMessage, continueResponse };

@@ -1,4 +1,4 @@
-const { hairlineWidth } = require("nativewind/theme");
+const { hairlineWidth, platformSelect } = require("nativewind/theme");
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -7,7 +7,7 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Geist"],
+        sans: platformSelect({ ios: "System", default: "Geist" }),
       },
       fontSize: {
         largetitle: ["34px", { lineHeight: "41px" }],
@@ -73,6 +73,10 @@ module.exports = {
         grouped: "hsl(var(--grouped))",
         cell: "hsl(var(--cell))",
         tertiary: "hsl(var(--tertiary))",
+        "swipe-action": {
+          DEFAULT: "hsl(var(--swipe-action))",
+          foreground: "hsl(var(--swipe-action-foreground))",
+        },
         info: {
           DEFAULT: "hsl(var(--info))",
           foreground: "hsl(var(--info-foreground))",

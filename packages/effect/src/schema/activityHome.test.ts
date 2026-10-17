@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Duration, Option } from "effect";
+import { afterEach, vi } from "vitest";
+import { splitZoneOffsetsLikeHermes } from "#testFixtures/hermesDateParts";
 import {
   AWAY_AFTER,
   freshMemberActivityState,
@@ -17,6 +19,37 @@ import {
 } from "./activityHome";
 
 const MONDAY_9AM_DUBLIN = Date.UTC(2026, 9, 12, 8, 0);
+
+const LOCAL_MORNINGS = [
+  {
+    preset: "tomorrow",
+    timeZone: "America/Los_Angeles",
+    now: "2026-10-16T01:15:00.000Z",
+    expected: "2026-10-16T16:00:00.000Z",
+  },
+  {
+    preset: "nextWeek",
+    timeZone: "America/Los_Angeles",
+    now: "2026-10-16T01:15:00.000Z",
+    expected: "2026-10-19T16:00:00.000Z",
+  },
+  {
+    preset: "tomorrow",
+    timeZone: "Asia/Tokyo",
+    now: "2026-10-15T20:00:00.000Z",
+    expected: "2026-10-17T00:00:00.000Z",
+  },
+  {
+    preset: "nextWeek",
+    timeZone: "Asia/Tokyo",
+    now: "2026-10-15T20:00:00.000Z",
+    expected: "2026-10-19T00:00:00.000Z",
+  },
+] as const;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const HOUR = Duration.toMillis(Duration.hours(1));
 
@@ -349,5 +382,35 @@ describe("snoozeUntil", () => {
     expect(
       snoozeUntil({ preset: "untilReply", now: MONDAY_9AM_DUBLIN, timeZone: null }),
     ).toStrictEqual(Option.none());
+  });
+
+  it.each(LOCAL_MORNINGS)(
+    "$preset wakes at 9:00 in $timeZone (now $now)",
+    ({ preset, timeZone, now, expected }) => {
+      expect(snoozeUntil({ preset, now: Date.parse(now), timeZone })).toStrictEqual(
+        Option.some(Date.parse(expected)),
+      );
+    },
+  );
+
+  it.each(LOCAL_MORNINGS)(
+    "$preset wakes at 9:00 in $timeZone when the engine splits the offset out of the zone name",
+    ({ preset, timeZone, now, expected }) => {
+      splitZoneOffsetsLikeHermes();
+
+      expect(snoozeUntil({ preset, now: Date.parse(now), timeZone })).toStrictEqual(
+        Option.some(Date.parse(expected)),
+      );
+    },
+  );
+
+  it("wakes at 9:00 after midnight springs forward", () => {
+    expect(
+      snoozeUntil({
+        preset: "tomorrow",
+        now: Date.parse("2026-09-06T04:23:00.000Z"),
+        timeZone: "America/Santiago",
+      }),
+    ).toStrictEqual(Option.some(Date.parse("2026-09-07T12:00:00.000Z")));
   });
 });

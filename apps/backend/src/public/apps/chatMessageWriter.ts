@@ -6,6 +6,7 @@ import {
   recordConversationReply,
 } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustPostCounts, teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import {
   buildSortPath,
   clampSortPath,
@@ -22,10 +23,9 @@ const streamFloor = Effect.fn("appChatMessages.streamFloor")(function* (
 
   yield* db.$queryRaw(Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${target.teamId} FOR UPDATE`);
 
-  const team = yield* db.team.findUniqueOrThrow({
-    where: { id: target.teamId },
-    select: { latestStreamEntryId: true, latestActivityId: true },
-  });
+  const team = teamHead(
+    yield* db.team.findUniqueOrThrow({ where: { id: target.teamId }, select: teamHeadSelect }),
+  );
   const tail = yield* Effect.transposeMapOption(Option.fromNullable(target.postId), (postId) =>
     db.teamMessageBoardPostEvent.findFirst({
       where: { rootPostId: postId },
@@ -74,14 +74,7 @@ const fileChatMessage = Effect.fn("appChatMessages.file")(function* ({
       replyId: commentId,
     },
   });
-  yield* db.teamMessageBoardPost.update({
-    where: { id: postId },
-    data: {
-      commentCount: { increment: 1 },
-      eventCount: { increment: 1 },
-      updatedAt: createdAt,
-    },
-  });
+  yield* adjustPostCounts({ postId, commentDelta: 1, eventDelta: 1, activityAt: createdAt });
   yield* recordAppActivity({
     teamId: target.teamId,
     postId,

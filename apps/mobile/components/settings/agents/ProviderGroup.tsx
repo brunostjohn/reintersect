@@ -113,8 +113,8 @@ export const ProviderGroup = ({
               <ProviderAccountRow
                 account={account}
                 now={now}
-                onReconnect={() => onReconnect(account)}
-                onDisconnect={() => onDisconnect(account)}
+                onReconnect={onReconnect}
+                onDisconnect={onDisconnect}
               />
             </Fragment>
           ))}

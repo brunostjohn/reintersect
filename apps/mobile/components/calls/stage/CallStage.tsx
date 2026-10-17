@@ -1,3 +1,4 @@
+import type { AvatarUser } from "@/components/AvatarWrapper";
 import type { LiveCallSnapshot } from "@/components/calls/stage/types";
 import { m } from "@reintersect/copy/messages";
 import { useState } from "react";
@@ -19,6 +20,7 @@ export interface CallStageProps {
   circleEmoji: string;
   snapshot: LiveCallSnapshot;
   names: ReadonlyMap<string, string>;
+  users: ReadonlyMap<string, AvatarUser>;
   offRecordLine: string | null;
   canEnd: boolean;
   onToggleMic: () => void;
@@ -35,6 +37,7 @@ export const CallStage = ({
   circleEmoji,
   snapshot,
   names,
+  users,
   offRecordLine,
   canEnd,
   onToggleMic,
@@ -116,6 +119,7 @@ export const CallStage = ({
         open={peopleOpen}
         participants={ordered}
         names={names}
+        users={users}
         presenterIdentity={screenShare?.identity ?? null}
         onClose={() => setPeopleOpen(false)}
       />

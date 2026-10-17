@@ -70,8 +70,13 @@ const createDecidedPost = Effect.gen(function* () {
       content: textDocument(PUBLIC_POST_BODY),
       createdAt: PUBLIC_POST_CREATED_AT,
       updatedAt: PUBLIC_DECIDED_AT,
-      commentCount: PUBLIC_REPLIES.length,
-      eventCount: PUBLIC_REPLIES.length,
+      counts: {
+        create: {
+          commentCount: PUBLIC_REPLIES.length,
+          eventCount: PUBLIC_REPLIES.length,
+          updatedAt: PUBLIC_DECIDED_AT,
+        },
+      },
     },
   });
   yield* db.teamMessageBoardPostComment.createMany({
@@ -125,12 +130,17 @@ const createChat = Effect.gen(function* () {
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
       title: PUBLIC_CHAT_TITLE,
-      eventCount: CHAT_TURN_COUNT,
-      messageCount: CHAT_TURN_COUNT,
       lastRespondedAt: PUBLIC_CHAT_ANSWER_AT,
       lastMessageAt: PUBLIC_CHAT_ANSWER_AT,
       createdAt: PUBLIC_CHAT_PROMPT_AT,
       updatedAt: PUBLIC_CHAT_ANSWER_AT,
+      state: {
+        create: {
+          eventCount: CHAT_TURN_COUNT,
+          messageCount: CHAT_TURN_COUNT,
+          updatedAt: PUBLIC_CHAT_ANSWER_AT,
+        },
+      },
     },
   });
   yield* db.memberAgentConversationUserMessage.create({

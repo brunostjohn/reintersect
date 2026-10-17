@@ -1,3 +1,5 @@
+import { isDevice } from "expo-device";
+
 const stage = process.env.EXPO_PUBLIC_APP_STAGE ?? process.env.EXPO_APP_STAGE;
 
 export const dev = stage === "development" || process.env.NODE_ENV === "development";
@@ -17,8 +19,13 @@ const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sh
   return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
 };
 
+const physicalDeviceUrl = (url: string | undefined) => (isDevice && url ? url : undefined);
+
 export const API_URL = dev
-  ? (process.env.EXPO_PUBLIC_API_URL ?? process.env.STACK_BACKEND_URL ?? "http://localhost:3000")
+  ? (physicalDeviceUrl(process.env.EXPO_PUBLIC_DEVICE_API_URL) ??
+    process.env.EXPO_PUBLIC_API_URL ??
+    process.env.STACK_BACKEND_URL ??
+    "http://localhost:3000")
   : resolveRootSubdomain("api");
 
 export const DASHBOARD_URL = dev
@@ -28,11 +35,15 @@ export const DASHBOARD_URL = dev
   : resolveRootSubdomain("dashboard");
 
 export const ZERO_URL = dev
-  ? (process.env.EXPO_PUBLIC_ZERO_URL ?? process.env.STACK_ZERO_URL ?? "http://localhost:4848")
+  ? (physicalDeviceUrl(process.env.EXPO_PUBLIC_DEVICE_ZERO_URL) ??
+    process.env.EXPO_PUBLIC_ZERO_URL ??
+    process.env.STACK_ZERO_URL ??
+    "http://localhost:4848")
   : resolveRootSubdomain("panopticon");
 
 export const MEILISEARCH_URL = dev
-  ? (process.env.EXPO_PUBLIC_MEILISEARCH_URL ??
+  ? (physicalDeviceUrl(process.env.EXPO_PUBLIC_DEVICE_MEILISEARCH_URL) ??
+    process.env.EXPO_PUBLIC_MEILISEARCH_URL ??
     process.env.STACK_MEILISEARCH_URL ??
     "http://localhost:7700")
   : resolveRootSubdomain("sherlock");

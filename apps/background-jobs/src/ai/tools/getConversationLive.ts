@@ -3,6 +3,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import type { GetConversation } from "#ai/tools/getConversation";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
@@ -66,7 +67,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         aiGeneratedTitle: true,
         content: true,
         createdAt: true,
-        commentCount: true,
+        ...postCountsSelect,
         appStreamId: true,
         promotedAt: true,
         engagedAt: true,
@@ -181,7 +182,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
           where: { postId: conversation.id, ...replyScope },
         }),
       ),
-    onFalse: () => Effect.succeed(conversation.commentCount),
+    onFalse: () => Effect.succeed(postCounts(conversation).commentCount),
   });
   const result = {
     id: conversation.id,

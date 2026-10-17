@@ -9,6 +9,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect } from "effect";
 import {
@@ -36,7 +37,12 @@ describe("[zero.client] comment.create on an app conversation", () => {
           appStreamId: streamId,
           lastAppActivityAt: new Date("2030-01-01T00:05:00.000Z"),
         });
-        const teamBefore = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamBefore = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const reader = {
           memberId: BRUNO_MEMBER_ID,
           userId: BRUNO_USER_ID,
@@ -70,14 +76,22 @@ describe("[zero.client] comment.create on an app conversation", () => {
         yield* reply(firstAt + 1000, secondEventId);
 
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+        const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+          where: { id: postId },
+        });
         const feedEvents = yield* db.teamMessageBoardEvent.findMany({ where: { postId } });
-        const teamAfter = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamAfter = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(post).toMatchObject({
           promotedAt: new Date(firstAt),
           promotedByMemberId: FABIA_MEMBER_ID,
-          commentCount: 2,
         });
+        expect(counts.commentCount).toBe(2);
         expect(feedEvents).toMatchObject([
           { id: firstEventId, sortPath: firstEventId, activitySortPath: secondEventId },
         ]);

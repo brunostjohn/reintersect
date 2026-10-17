@@ -11,9 +11,10 @@ import {
   NoActionsOnYourselfException,
   NotAllowedException,
 } from "#effect/errors";
-import { isActiveTeamMemberBySession } from "#helpers/index";
+import { isActiveTeamMemberBySession, teamHead } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
 import { logCircleTombstones } from "#mutations/circleChat/serverHooks";
+import { advanceReadState, updateTeamMemberReadState } from "#mutations/circleState";
 import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
 import { lockTeamMemberRow, lockTeamRow } from "#mutations/locking";
 import {
@@ -144,10 +145,14 @@ export const teamMemberClientMutators = {
         return yield* new NotAllowedException({ message: "Cannot add a member to a public team" });
       }
 
-      const chatReadEntryId = initialChatReadEntryId({
-        latestStreamEntryId: team.latestStreamEntryId,
-        at: createdAt,
-      });
+      const head = teamHead(team);
+      const readState = {
+        lastSeenActivityId: head.latestActivityId,
+        chatReadEntryId: initialChatReadEntryId({
+          latestStreamEntryId: head.latestStreamEntryId,
+          at: createdAt,
+        }),
+      };
 
       yield* assertActiveOrganizationMember({ memberId: addedMemberId, orgId: ctx.orgId });
 
@@ -168,11 +173,10 @@ export const teamMemberClientMutators = {
             id: member.id,
             disabled: false,
             role: "member",
-            lastSeenActivityId: team.latestActivityId,
-            chatReadEntryId,
             joinedAt: createdAt,
             updatedAt: createdAt,
           });
+          yield* updateTeamMemberReadState({ id: member.id, ...readState });
           return;
         }
         // Member exists and is not disabled
@@ -192,10 +196,9 @@ export const teamMemberClientMutators = {
         disabled: false,
         notificationMode: "all",
         chatNotificationMode: "conversations",
-        lastSeenActivityId: team.latestActivityId,
-        chatReadEntryId,
         joinedAt: createdAt,
       });
+      yield* tx.mutate.teamMemberReadState.insert({ id, ...readState, updatedAt: createdAt });
     }),
   ),
   batchAdd: defineEffectMutator(
@@ -226,10 +229,14 @@ export const teamMemberClientMutators = {
         return yield* new NotAllowedException({ message: "Cannot add members to a public team" });
       }
 
-      const chatReadEntryId = initialChatReadEntryId({
-        latestStreamEntryId: team.latestStreamEntryId,
-        at: createdAt,
-      });
+      const head = teamHead(team);
+      const readState = {
+        lastSeenActivityId: head.latestActivityId,
+        chatReadEntryId: initialChatReadEntryId({
+          latestStreamEntryId: head.latestStreamEntryId,
+          at: createdAt,
+        }),
+      };
 
       yield* Effect.forEach(
         members,
@@ -248,11 +255,10 @@ export const teamMemberClientMutators = {
               id: existing.id,
               disabled: false,
               role: entry.role,
-              lastSeenActivityId: team.latestActivityId,
-              chatReadEntryId,
               joinedAt: createdAt,
               updatedAt: createdAt,
             });
+            yield* updateTeamMemberReadState({ id: existing.id, ...readState });
           }
           continue;
         }
@@ -267,9 +273,12 @@ export const teamMemberClientMutators = {
           disabled: false,
           notificationMode: "all",
           chatNotificationMode: "conversations",
-          lastSeenActivityId: team.latestActivityId,
-          chatReadEntryId,
           joinedAt: createdAt,
+        });
+        yield* tx.mutate.teamMemberReadState.insert({
+          id: entry.id,
+          ...readState,
+          updatedAt: createdAt,
         });
       }
     }),
@@ -298,18 +307,18 @@ export const teamMemberClientMutators = {
           builder.team
             .where("id", "=", teamId)
             .whereExists("teamMembers", isActiveTeamMemberBySession(ctx))
+            .related("head")
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+      const { latestActivityId } = teamHead(team);
 
-      if (team.latestActivityId === null) return;
+      if (latestActivityId === null) return;
 
-      const observedActivityId =
-        throughActivityId > team.latestActivityId ? team.latestActivityId : throughActivityId;
-
-      yield* tx.mutate.teamMember.update({
-        id: teamMember.id,
-        lastSeenActivityId: maxActivityId(teamMember.lastSeenActivityId, observedActivityId),
+      yield* advanceReadState({
+        teamMemberId: teamMember.id,
+        lastSeenActivityId:
+          throughActivityId > latestActivityId ? latestActivityId : throughActivityId,
       });
     }),
   ),
@@ -334,9 +343,11 @@ export const teamMemberClientMutators = {
           builder.team
             .where("id", "=", teamId)
             .whereExists("teamMembers", isActiveTeamMemberBySession(ctx))
+            .related("head")
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+      const { latestActivityId } = teamHead(team);
 
       const subscriptions = yield* tx.run(
         builder.teamMessageBoardPostSubscriber
@@ -347,19 +358,19 @@ export const teamMemberClientMutators = {
         id: subscription.id,
         hasUnreadActivity: false,
         lastSeenActivityId:
-          team.latestActivityId === null
+          latestActivityId === null
             ? subscription.lastSeenActivityId
-            : maxActivityId(subscription.lastSeenActivityId, team.latestActivityId),
+            : maxActivityId(subscription.lastSeenActivityId, latestActivityId),
       }));
 
       if (subscriptionUpdates.length > 0) {
         yield* tx.mutate.teamMessageBoardPostSubscriber.updateMany(subscriptionUpdates);
       }
 
-      if (team.latestActivityId !== null) {
-        yield* tx.mutate.teamMember.update({
-          id: teamMember.id,
-          lastSeenActivityId: maxActivityId(teamMember.lastSeenActivityId, team.latestActivityId),
+      if (latestActivityId !== null) {
+        yield* advanceReadState({
+          teamMemberId: teamMember.id,
+          lastSeenActivityId: latestActivityId,
         });
       }
 

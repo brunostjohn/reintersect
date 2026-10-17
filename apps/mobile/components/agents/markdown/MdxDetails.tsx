@@ -2,9 +2,10 @@ import type { MdxBlockProps, MdxToken, RenderBlocks } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { ChevronRight } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 import { boolAttr, mdxChildren, stringAttr } from "./attrs";
 
 interface DisclosureProps {
@@ -14,7 +15,7 @@ interface DisclosureProps {
 }
 
 const Disclosure = ({ token, renderBlocks, grouped = false }: DisclosureProps) => {
-  const [open, setOpen] = useState(boolAttr(token.attributes.open));
+  const [open, setOpen] = useRowOwnedState(boolAttr(token.attributes.open));
   const title = stringAttr(token.attributes.title) ?? m.agents_mdx_details_default_title();
 
   return (
@@ -22,7 +23,7 @@ const Disclosure = ({ token, renderBlocks, grouped = false }: DisclosureProps) =
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((current) => !current)}
+        onPress={guardMenuPress(() => setOpen(!open))}
         className="min-h-11 flex-row items-center gap-2 px-3 py-2.5 active:opacity-60"
       >
         <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>

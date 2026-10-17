@@ -5,6 +5,7 @@ import {
   ReintersectApiReplyNotFoundError,
 } from "@reintersect/api/errors";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { postCountsSelect } from "@reintersect/database/turnState";
 import { Effect, Option } from "effect";
 import { internalError, invalidCursor, reintersectApiErrorFields } from "./errors";
 
@@ -64,7 +65,7 @@ export const loadAccessibleConversation = Effect.fn("reintersectApi.access.conve
             teamMembers: { some: { memberId: principal.memberId, disabled: false } },
           },
         },
-        include: { author: { select: ACTOR_IDENTITY_SELECT } },
+        include: { author: { select: ACTOR_IDENTITY_SELECT }, counts: postCountsSelect.counts },
       })
       .pipe(
         Effect.catchTag("PrismaConnectionError", () =>

@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import {
   createProductionDecisionRenderContext,
@@ -120,7 +121,7 @@ export const ComposePostDecision = createJob({
           where: { id: run.postId },
           select: {
             latestDecisionRunId: true,
-            team: { select: { latestActivityId: true } },
+            team: { select: teamHeadSelect },
             events: {
               where: { parentId: null },
               orderBy: { sortPath: "desc" },
@@ -141,7 +142,7 @@ export const ComposePostDecision = createJob({
         }
 
         const priorEventIds = Array.filterMap(
-          [currentPost.team.latestActivityId, currentPost.events[0]?.id],
+          [teamHead(currentPost.team).latestActivityId, currentPost.events[0]?.id],
           (id) => Option.fromNullable(id).pipe(Option.filter(isUlid)),
         );
         const publicationTime = Math.max(

@@ -2,6 +2,7 @@ import type { AppStream } from "@/components/circles/types";
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
+import { appStreamActivity } from "@reintersect/zero/helpers";
 import { Ellipsis } from "lucide-react-native";
 import { View } from "react-native";
 import { AppStreamAvatar } from "@/components/circles/AppStreamAvatar";
@@ -18,19 +19,19 @@ interface CircleAppStreamRowProps {
   separator: boolean;
 }
 
-const isFailing = (stream: AppStream) =>
-  stream.lastFailureAt !== null &&
-  (stream.lastEventAt === null || stream.lastFailureAt > stream.lastEventAt);
+const isFailing = (lastFailureAt: number | null, lastEventAt: number | null) =>
+  lastFailureAt !== null && (lastEventAt === null || lastFailureAt > lastEventAt);
 
 export const CircleAppStreamRow = ({ stream, items, separator }: CircleAppStreamRowProps) => {
-  const failing = isFailing(stream);
+  const { lastEventAt } = appStreamActivity(stream);
+  const failing = isFailing(stream.lastFailureAt, lastEventAt);
   const revoked = stream.revokedAt !== null;
-  const lastEvent = useTimestamp(stream.lastEventAt ?? Date.now());
+  const lastEvent = useTimestamp(lastEventAt ?? Date.now());
   const delivery =
     stream.delivery === "instant"
       ? m.settings_circle_apps_delivery_instant()
       : m.settings_circle_apps_delivery_digest();
-  const activity = stream.lastEventAt === null ? m.settings_circle_apps_no_events() : lastEvent;
+  const activity = lastEventAt === null ? m.settings_circle_apps_no_events() : lastEvent;
   const status = revoked ? m.common_status_revoked() : delivery;
   const detail = failing ? status : `${status} · ${activity}`;
 

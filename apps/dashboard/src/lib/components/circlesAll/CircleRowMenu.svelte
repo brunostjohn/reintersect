@@ -2,6 +2,7 @@
   import type { CirclesAllSignal } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu, useIsPhone } from "@reintersect/ui";
+  import { teamHead, teamMemberReadState } from "@reintersect/zero/helpers";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import {
     useCircleAmbientActivity,
@@ -21,6 +22,8 @@
   const phone = useIsPhone();
   const chatFlag = useCircleChatFlag();
   const membership = $derived(signal.membership);
+  const head = $derived(teamHead(signal.team));
+  const readState = $derived(teamMemberReadState(membership));
   const chatSurface = $derived(chatFlag.flagValue === true && signal.team.kind === "chat");
   const circleMute = useCircleNotificationMute(() => ({
     member: {
@@ -30,19 +33,19 @@
     teamSlug: signal.team.slug,
   }));
   const ambientActivity = useCircleAmbientActivity(() => ({
-    lastSeenActivityId: membership.lastSeenActivityId,
+    lastSeenActivityId: readState.lastSeenActivityId,
     team: signal.team,
     chat: chatSurface
       ? {
-          latestStreamEntryId: signal.team.latestStreamEntryId,
-          chatReadEntryId: membership.chatReadEntryId,
+          latestStreamEntryId: head.latestStreamEntryId,
+          chatReadEntryId: readState.chatReadEntryId,
         }
       : null,
   }));
   const circleRead = useCircleReadState(() => ({
     isUnread: signal.unreadCount > 0 || ambientActivity.isUnread,
     teamId: signal.teamId,
-    chatEntryId: chatSurface ? (signal.team.latestStreamEntryId ?? null) : null,
+    chatEntryId: chatSurface ? head.latestStreamEntryId : null,
   }));
 </script>
 

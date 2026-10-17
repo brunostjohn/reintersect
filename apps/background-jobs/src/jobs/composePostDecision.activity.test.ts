@@ -13,6 +13,13 @@ import {
   BRUNO_MEMBER_ID,
   PrismaService,
 } from "@reintersect/database";
+import {
+  postCounts,
+  postCountsSelect,
+  teamHead,
+  teamHeadSelect,
+  updateTeamHead,
+} from "@reintersect/database/turnState";
 import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
 import { COMPOSITION_PROMPT_VERSION, DECISION_PIPELINE_VERSION } from "@reintersect/decisions";
 import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
@@ -158,10 +165,12 @@ describe("decision publication activity", () => {
         const analytics = yield* PosthogTest;
 
         const run = yield* createRun;
-        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: run.postId },
-          select: { eventCount: true },
-        });
+        const before = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: run.postId },
+            select: postCountsSelect,
+          }),
+        );
         const futureTime = new Date("2028-01-01T12:00:00.000Z").getTime();
         const activityId = deterministicUlid(futureTime, "future-activity");
         const mentionId = deterministicUlid(futureTime + 1, "future-mention");
@@ -169,8 +178,8 @@ describe("decision publication activity", () => {
           where: { postId: run.postId },
           data: { activitySortPath: activityId },
         });
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
           data: { latestActivityId: activityId },
         });
         yield* db.teamMessageBoardPostEvent.create({
@@ -197,17 +206,23 @@ describe("decision publication activity", () => {
         });
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: run.postId },
-          include: { feedEvent: true },
+          select: {
+            ...postCountsSelect,
+            currentDecisionId: true,
+            feedEvent: { select: { activitySortPath: true } },
+          },
         });
         expect(post.currentDecisionId).toBe(decision.id);
-        expect(post.eventCount).toBe(before.eventCount + 1);
+        expect(postCounts(post).eventCount).toBe(before.eventCount + 1);
         expect(post.feedEvent?.activitySortPath).toBe(decision.event?.id);
         expect(
-          yield* db.team.findUniqueOrThrow({
-            where: { id: ALL_HANDS_TEAM_ID },
-            select: { latestActivityId: true },
-          }),
-        ).toEqual({ latestActivityId: decision.event?.id });
+          teamHead(
+            yield* db.team.findUniqueOrThrow({
+              where: { id: ALL_HANDS_TEAM_ID },
+              select: teamHeadSelect,
+            }),
+          ).latestActivityId,
+        ).toBe(decision.event?.id);
         expect(
           (yield* analytics.getCapturedEvents).filter(
             ({ event }) => event === "decision_published",
@@ -228,11 +243,13 @@ describe("decision publication activity", () => {
           yield* db.teamMessageBoardActivity.count({ where: { id: decision.event?.id } }),
         ).toBe(1);
         expect(
-          yield* db.teamMessageBoardPost.findUniqueOrThrow({
-            where: { id: run.postId },
-            select: { eventCount: true },
-          }),
-        ).toEqual({ eventCount: before.eventCount + 1 });
+          postCounts(
+            yield* db.teamMessageBoardPost.findUniqueOrThrow({
+              where: { id: run.postId },
+              select: postCountsSelect,
+            }),
+          ).eventCount,
+        ).toBe(before.eventCount + 1);
       }).pipe(Effect.provide(Layer.mergeAll(createAllDbsLayer({ seed: true }), fixtureLayers))),
   );
 

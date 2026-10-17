@@ -7,6 +7,7 @@
     getConversationEventPageQuery,
     queries,
   } from "@reintersect/zero";
+  import { postCounts } from "@reintersect/zero/helpers";
   import { ZeroVirtualList } from "$lib/components/zero";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import ConversationEventRow from "./ConversationEventRow.svelte";
@@ -40,6 +41,7 @@
   };
 
   const hasRows = $derived((controller?.total ?? 0) > 0);
+  const hasEvents = $derived(postCounts(post).eventCount > 0);
 
   let painted = $state(false);
   $effect(() => {
@@ -105,7 +107,7 @@
   {/snippet}
 
   {#snippet listSkeleton()}
-    {#if post.eventCount > 0}
+    {#if hasEvents}
       <ReplySkeleton />
       <ReplySkeleton />
       <ReplySkeleton />

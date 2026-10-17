@@ -62,9 +62,8 @@ export const useCopyConversation = (conversationId: string | undefined) => {
     showToast({ kind: "error", title, detail: m.common_feedback_please_try_again() });
   };
 
-  const open = (newConversationId: string, title: string) => {
+  const open = (newConversationId: string) => {
     router.push({ pathname: "/agent/[id]", params: { id: newConversationId } });
-    showToast({ kind: "success", title });
     setPhase("idle");
   };
 
@@ -78,7 +77,7 @@ export const useCopyConversation = (conversationId: string | undefined) => {
       until: started.copied,
     });
     if (!(await started.copied)) return fail(m.agents_copy_conversation_failed());
-    open(started.newConversationId, m.agents_copy_conversation_opened());
+    open(started.newConversationId);
   };
 
   const fork = async (assistantMessageId: string) => {
@@ -88,7 +87,7 @@ export const useCopyConversation = (conversationId: string | undefined) => {
 
     setPhase("success");
     await Effect.runPromise(Effect.sleep(FORK_SUCCESS_DURATION));
-    open(started.newConversationId, m.agents_fork_opened());
+    open(started.newConversationId);
   };
 
   return {

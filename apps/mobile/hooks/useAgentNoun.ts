@@ -1,31 +1,16 @@
 import { m } from "@reintersect/copy/messages";
-import * as SecureStore from "expo-secure-store";
-import { useSyncExternalStore } from "react";
+import { Schema } from "effect";
 import { auth } from "@/lib/auth";
+import { createPreferenceStore, usePreference } from "@/lib/preferenceStore";
 
-export type AgentNoun = "agent" | "clanker" | "meeseeks";
+const AgentNounSchema = Schema.Literal("agent", "clanker", "meeseeks");
 
-const DEFAULT_NOUN: AgentNoun = "agent";
-const listeners = new Set<() => void>();
-const storageKey = (userId: string) => `reintersect.preferences.agent-noun.${userId}`;
+export type AgentNoun = typeof AgentNounSchema.Type;
 
-const readNoun = (userId: string | undefined): AgentNoun => {
-  if (!userId) return DEFAULT_NOUN;
-  try {
-    const saved = SecureStore.getItem(storageKey(userId));
-    if (saved === "clanker" || saved === "meeseeks") return saved;
-  } catch {
-    return DEFAULT_NOUN;
-  }
-  return DEFAULT_NOUN;
-};
+const agentNouns = createPreferenceStore({ schema: AgentNounSchema, fallback: "agent" });
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+const storageKey = (userId: string | undefined) =>
+  `reintersect::preferences::agent-noun::${userId ?? ""}`;
 
 const formsFor = (noun: AgentNoun) => {
   const titlePlural = {
@@ -52,17 +37,22 @@ const formsFor = (noun: AgentNoun) => {
   };
 };
 
+const nounForms = new Map<AgentNoun, ReturnType<typeof formsFor>>();
+
+const cachedForms = (noun: AgentNoun) => {
+  const cached = nounForms.get(noun);
+  if (cached) return cached;
+
+  const forms = formsFor(noun);
+  nounForms.set(noun, forms);
+
+  return forms;
+};
+
 export const useAgentNoun = () => {
   const userId = auth.useSession().data?.user.id;
-  const current = useSyncExternalStore(
-    subscribe,
-    () => readNoun(userId),
-    () => DEFAULT_NOUN,
-  );
-  const choose = async (noun: AgentNoun) => {
-    if (!userId) return;
-    await SecureStore.setItemAsync(storageKey(userId), noun);
-    for (const listener of listeners) listener();
-  };
-  return { current, choose, ...formsFor(current) };
+  const current = usePreference(agentNouns, storageKey(userId));
+  const choose = (noun: AgentNoun) => !!userId && agentNouns.write(storageKey(userId), noun);
+
+  return { current, choose, ...cachedForms(current) };
 };

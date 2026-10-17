@@ -5,7 +5,9 @@ import type {
   PublicLinkKind,
   PublicLinkListKind,
 } from "@reintersect/effect/publicLinks";
-import type { NotificationAnalyticsType } from "@reintersect/effect/schema";
+import type { CircleView, NotificationAnalyticsType } from "@reintersect/effect/schema";
+import type { FilePreviewKind } from "@reintersect/effect/types/filePreviewKind";
+import type { PinnedKind, TabBarSection, TabDestinationKey } from "@/lib/tabBar/types";
 import { posthog } from "@/lib/posthog";
 
 interface MobileAnalyticsContext {
@@ -72,6 +74,10 @@ export interface MobileAnalyticsEvents {
     conversation_id: string;
     agent_kind: ConversationType;
     source: "agent" | "card" | "picker";
+  };
+  agent_transport_error_shown: {
+    conversation_id?: string;
+    reason: "lost_connection" | "network" | "server";
   };
   post_create_failed: {
     target_circle_id: string;
@@ -204,8 +210,9 @@ export interface MobileAnalyticsEvents {
   };
   video_moment_reply_started: {
     file_upload_id: string;
-    post_id: string;
-    target: "post_composer" | "thread_composer";
+    post_id?: string;
+    message_id?: string;
+    target: "post_composer" | "thread_composer" | "chat_composer";
     time_ms: number;
     source: "overlay" | "transcript_quote" | "transcript_reply";
   };
@@ -270,21 +277,35 @@ export interface MobileAnalyticsEvents {
     provider: "klipy";
   };
   reintersect_mention_inserted: {
-    mention_surface: "conversation" | "reply";
+    mention_surface: "conversation" | "reply" | "circle_chat" | "circle_chat_pane" | "dm";
     editing: boolean;
     method: "picked";
     model_ready: boolean;
+  };
+  agent_conversation_mention_share_gate_resolved: {
+    conversation_count: number;
+    decision: "shared" | "posted_without_sharing";
+    share_surface: "reply";
   };
   import_archive_opened: {
     provider: "slack" | "discord";
     source: "circle_entry" | "post_marker" | "search";
   };
   call_join_requested: {
-    post_id: string;
-    target_circle_id: string;
+    post_id?: string;
+    target_circle_id?: string;
     call_id: string;
     mode: "instant" | "scheduled";
-    source: "actions_bar" | "floating_header" | "calls_block" | "home" | "direct";
+    source:
+      | "actions_bar"
+      | "floating_header"
+      | "calls_block"
+      | "home"
+      | "direct"
+      | "dm_header"
+      | "dm_ring"
+      | "dm_chat"
+      | "circle_chat";
     preview_skipped: boolean;
     mic_enabled: boolean;
     camera_enabled: boolean;
@@ -339,18 +360,21 @@ export interface MobileAnalyticsEvents {
   conversation_nudge_clicked: ConversationNudgeEventProperties;
   conversation_nudge_dismissed: ConversationNudgeEventProperties;
   post_hint_shown: {
-    post_id: string;
+    post_id: string | null;
     reply_id: string;
     citation_count: number;
+    hint_surface?: ReplyHintSurface;
   };
   post_hint_clicked: {
-    post_id: string;
+    post_id: string | null;
     reply_id: string;
     kind: "decision" | "memory";
+    hint_surface?: ReplyHintSurface;
   };
   post_hint_dismissed: {
-    post_id: string;
+    post_id: string | null;
     reply_id: string;
+    hint_surface?: ReplyHintSurface;
   };
   post_thread_follow_requested: {
     post_id: string;
@@ -388,8 +412,12 @@ export interface MobileAnalyticsEvents {
     filter: "agent_conversations";
     query_length: number;
     result_count: number;
-    search_mode: "instant";
+    search_mode: "instant" | "keyword" | "hybrid";
     search_surface: "agent_conversations";
+  };
+  custom_emoji_picked: {
+    picked_from: "reaction" | "composer" | "status";
+    source: "workspace" | "circle";
   };
   notification_opened: {
     notification_id: string;
@@ -406,7 +434,87 @@ export interface MobileAnalyticsEvents {
   };
   public_link_copied: PublicLinkShareEventProperties;
   public_link_shared: PublicLinkShareEventProperties;
+  circle_chat_view_opened: {
+    target_circle_id: string;
+    view: CircleView;
+  };
+  circle_chat_conversation_opened: {
+    target_circle_id: string;
+    from: CircleChatConversationSource;
+  };
+  circle_chat_focus_used: {
+    target_circle_id: string;
+    via: "label" | "tag" | "loop_strip";
+  };
+  circle_bookmark_opened: {
+    target_circle_id: string;
+    bookmark_id: string;
+    bookmark_surface: "header" | "about";
+  };
+  circle_about_opened: {
+    target_circle_id: string;
+    from: "header" | "hover_card" | "url";
+  };
+  connect_invite_link_copied: {
+    target_connection_id: string;
+  };
+  home_brief_shown: {
+    away_hours: number;
+    sentences: number;
+    fallback: boolean;
+  };
+  activity_opened: {
+    from: "tab_bar" | "home_needs_line" | "home_brief" | "push";
+  };
+  sidebar_active_toggled: {
+    hidden: boolean;
+  };
+  circles_bulk_action: {
+    action: "mute" | "mark_read" | "leave";
+    count: number;
+  };
+  people_bulk_action: {
+    action: "mute" | "unmute" | "mark_read";
+    count: number;
+  };
+  tab_bar_item_moved: {
+    item: TabDestinationKey | PinnedKind;
+    from_section: TabBarSection;
+    to_section: TabBarSection;
+    from_position: number;
+    to_position: number;
+    via: "drag" | "accessibility";
+  };
+  conversation_text_copied: {
+    source: "post" | "reply";
+  };
+  image_gallery_opened: {
+    image_count: number;
+    source: "circle_chat";
+  };
+  file_preview_opened: {
+    kind: FilePreviewKind;
+    source: "circle_chat";
+    trigger: "click";
+  };
+  dm_context_panel_opened: {
+    placement: "side" | "drawer";
+  };
 }
+
+export type ReplyHintSurface = "post" | "chat" | "pane";
+
+export type CircleChatConversationSource =
+  | "label"
+  | "tag"
+  | "anchor"
+  | "reply_line"
+  | "message_action"
+  | "conversations_list"
+  | "pane_link"
+  | "proactive"
+  | "agreed_nudge"
+  | "app_log";
 
 export interface PublicLinkShareEventProperties {
   link_kind: PublicLinkListKind;

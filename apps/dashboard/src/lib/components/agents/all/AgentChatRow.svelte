@@ -6,6 +6,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, Timestamp, useIsPhone } from "@reintersect/ui";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import { resolve } from "$app/paths";
   import {
     useConversationArchive,
@@ -80,8 +81,9 @@
   const title = $derived(conversationTitle(conversation.title));
   const untitled = $derived(isUntitledConversation(conversation.title));
   const group = $derived(recencyGroupStart(conversation, previousConversation, now));
+  const turn = $derived(conversationTurnState(conversation));
   const waiting = $derived(isConversationAwaitingApproval(conversation));
-  const generating = $derived(isConversationGenerating(conversation));
+  const generating = $derived(isConversationGenerating(turn));
   const menuOpen = $derived(dropdownOpen || contextMenuOpen);
 
   const trackRow: Attachment<HTMLElement> = (node) => {
@@ -132,7 +134,7 @@
               kind={conversation.conversationType}
               {waiting}
               {generating}
-              failed={conversation.hasError}
+              failed={turn.hasError}
               class="mr-1.5"
             />
             {#if rename.isEditing}

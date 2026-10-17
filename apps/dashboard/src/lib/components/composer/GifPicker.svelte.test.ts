@@ -240,7 +240,7 @@ it("clears emoji search and jumps to a category", async () => {
   };
   const search = screen.getByPlaceholderText<HTMLInputElement>("Search for an emoji...");
   await fireEvent.input(search, { target: { value: "cat" } });
-  await screen.findAllByText("Search Results");
+  await screen.findAllByText("Search results");
 
   const category = screen.getByRole("button", { name: "Food & Drink" });
   await fireEvent.click(category);
@@ -248,5 +248,5 @@ it("clears emoji search and jumps to a category", async () => {
   await waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
   await fireEvent.scroll(viewport);
   await waitFor(() => expect(category.getAttribute("aria-current")).toBe("true"));
-  expect(screen.queryAllByText("Search Results")).toHaveLength(0);
+  expect(screen.queryAllByText("Search results")).toHaveLength(0);
 });

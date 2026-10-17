@@ -1,29 +1,28 @@
 import type { ReactNode } from "react";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { haptics } from "@/lib/haptics";
 
-export interface ListSectionProps {
+export interface ListSectionHeaderProps {
   title: string;
-  children: ReactNode;
-  collapsible?: boolean;
+  open: boolean;
+  onToggle?: () => void;
   trailing?: ReactNode;
   testID?: string;
   className?: string;
 }
 
-export const ListSection = ({
+export const ListSectionHeader = ({
   title,
-  children,
-  collapsible = false,
+  open,
+  onToggle,
   trailing,
   testID,
   className,
-}: ListSectionProps) => {
-  const [open, setOpen] = useState(true);
+}: ListSectionHeaderProps) => {
+  const collapsible = onToggle !== undefined;
 
   return (
     <View testID={testID} className={cn("pt-5", className)}>
@@ -31,7 +30,7 @@ export const ListSection = ({
         disabled={!collapsible}
         onPress={() => {
           haptics.select();
-          setOpen((current) => !current);
+          onToggle?.();
         }}
         accessibilityRole={collapsible ? "button" : "header"}
         accessibilityState={collapsible ? { expanded: open } : undefined}
@@ -45,7 +44,6 @@ export const ListSection = ({
           <Icon icon={open ? ChevronDown : ChevronRight} size={18} tone="secondary" />
         ) : null}
       </Pressable>
-      {open ? children : null}
     </View>
   );
 };

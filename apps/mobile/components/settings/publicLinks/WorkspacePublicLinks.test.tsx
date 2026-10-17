@@ -129,10 +129,10 @@ jest.mock("@reintersect/ui-react-native", () => {
     cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
   };
 });
-jest.mock("@shopify/flash-list", () => {
+jest.mock("@legendapp/list/react-native", () => {
   const { View } = require("react-native") as typeof import("react-native");
   return {
-    FlashList: ({
+    LegendList: ({
       testID,
       data,
       renderItem,
@@ -195,7 +195,7 @@ jest.mock("@/components/publicLinks/publicLinkActions", () => ({
   copyPublicLink: jest.fn(() => Promise.resolve(true)),
   sharePublicLink: jest.fn(() => Promise.resolve()),
 }));
-jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
+jest.mock("@/components/native/Icon", () => ({ Icon: () => null, useIconColor: () => "#000000" }));
 jest.mock("@/components/calls/callLinks", () => ({
   publicRecapUrl: (token: string) => `https://shared.test/call/${token}`,
 }));

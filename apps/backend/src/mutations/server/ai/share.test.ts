@@ -216,9 +216,8 @@ describe("[zero.server] ai share mutators", () => {
         const db = yield* PrismaService;
         const conversationId = yield* seedConversation();
 
-        yield* db.memberAgentConversation.update({
-          where: { id: conversationId },
-          data: { ongoingStreamId: createId() },
+        yield* db.memberAgentConversationState.create({
+          data: { id: conversationId, ongoingStreamId: createId() },
         });
 
         const result = yield* runMutator(aiShareServerMutators.addMemberShare, {

@@ -74,6 +74,8 @@ const messageWithPart = (part: unknown) => ({
 const assistantMessage = (state: "input-available" | "output-available") =>
   messageWithPart(multiChoicePart(state));
 
+const IDLE_TURN = { ongoingStreamId: null };
+
 interface StoredReply {
   readonly parts: ReadonlyArray<unknown>;
 }
@@ -116,7 +118,8 @@ const makePrismaLayer = ({
 }: PrismaLayerOptions = {}) =>
   Layer.succeed(PrismaService, {
     memberAgentConversation: {
-      findFirst: () => Effect.succeed(conversation),
+      findFirst: () =>
+        Effect.succeed(conversation === null ? null : { ...conversation, state: IDLE_TURN }),
     },
     memberAgentConversationEvent: {
       findFirst: () =>
@@ -287,7 +290,8 @@ describe("AgentNeedsAttentionNotification", () => {
 
     const prismaLayer = Layer.succeed(PrismaService, {
       memberAgentConversation: {
-        findFirst: () => Effect.succeed({ memberId: OWNER_ID, title: "Ship the thing" }),
+        findFirst: () =>
+          Effect.succeed({ memberId: OWNER_ID, title: "Ship the thing", state: IDLE_TURN }),
       },
       memberAgentConversationEvent: {
         findFirst: () => Effect.succeed({ assistantMessage: nextReply(remaining.shift()) }),

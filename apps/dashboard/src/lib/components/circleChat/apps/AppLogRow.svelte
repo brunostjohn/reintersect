@@ -11,26 +11,18 @@
   const WRAPPED_CLASS = "min-w-0 flex-1 whitespace-normal break-words";
 
   const BODY_CLASS = "relative z-10 pb-2 pt-1";
-
-  const TOPIC_TOOLTIP_DELAY_MS = 700;
-
-  const CONVERSATION_TOPIC_CLASS =
-    "inline-flex h-5 min-w-0 max-w-full items-center gap-0.5 rounded-full border border-border/70 pe-1 ps-2 text-[11px] font-medium leading-none text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-  const RAIL_CLASS =
-    "app-log-topic relative -my-1 hidden self-stretch before:absolute before:inset-y-0 before:start-1 before:w-px before:bg-border @[36rem]/log-row:block";
 </script>
 
 <script lang="ts">
   import type { AppLogEvent, AppLogNeighbour } from "./types";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { m } from "@reintersect/copy/messages";
   import { MaybeStaticContent, READ_ONLY_COMPACT_CONFIG } from "@reintersect/tiptap-svelte";
   import { REPLY_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
-  import { Collapsible, cn, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Collapsible, cn, DropdownContextMenu, mergeProps } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { fade } from "svelte/transition";
@@ -38,11 +30,13 @@
   import ChatReactions from "$lib/components/circleChat/chat/ChatReactions.svelte";
   import ChatTimestamp from "$lib/components/circleChat/chat/ChatTimestamp.svelte";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
-  import { SwitchTag } from "$lib/components/circleChat/primitives";
   import DividerLine from "$lib/components/circleChat/primitives/DividerLine.svelte";
+  import { conversationTitle } from "$lib/components/circleChat/rowLabels";
   import { ActorAvatar } from "$lib/components/identity";
+  import { useZeroQuery } from "$lib/components/zero";
   import { useHover, useRowInteractive } from "$lib/hooks";
   import AppLogRowPill from "./AppLogRowPill.svelte";
+  import AppLogTopic from "./AppLogTopic.svelte";
   import { LOG_ICON_SLOT_CLASS, LOG_ROW_CLASS } from "./appLogGrid";
   import { useAppLogReactions } from "./appLogReactions.svelte";
   import { repeatsLogTime, showsLogTopic, startsLogDay, startsLogRun } from "./appLogRows";
@@ -50,13 +44,14 @@
   import "$lib/components/circleChat/chat/chatFocus.css";
 
   interface Props {
+    teamId: string;
     event: AppLogEvent;
     previous: AppLogNeighbour;
     newAbove?: boolean;
     now?: number;
   }
 
-  const { event, previous, newAbove = false, now }: Props = $props();
+  const { teamId, event, previous, newAbove = false, now }: Props = $props();
 
   const interaction = useChatInteraction();
   const { menu, actions, expansion, hoverPill } = useAppLog();
@@ -71,10 +66,22 @@
 
   const interactive = useRowInteractive(() => rowElement);
   const hover = useHover(() => interactive.ready);
+  const cardQuery = useZeroQuery(
+    () =>
+      event.thread.moved
+        ? queries.circleChat.streamCard({ teamId, postId: event.thread.id })
+        : undefined,
+    { ttl: "1m" },
+  );
 
   const key = $derived(event.key);
   const thread = $derived(event.thread);
   const threadId = $derived(thread.id);
+  const title = $derived(
+    cardQuery.current?.id === threadId
+      ? conversationTitle(cardQuery.current.titleText)
+      : thread.title,
+  );
   const hasConversation = $derived(thread.moved);
   const placed = $derived({
     id: event.key,
@@ -159,7 +166,7 @@
       <a
         href={actions.openHref(thread.id)}
         class={TEXT_CLASS}
-        aria-label={event.text === "" ? thread.title : undefined}
+        aria-label={event.text === "" ? title : undefined}
         onclick={openThread}
         data-app-log-text=""
         data-sveltekit-preload-data="off"
@@ -171,7 +178,7 @@
     {:else}
       <Collapsible.Trigger
         class={TEXT_CLASS}
-        aria-label={event.text === "" ? thread.title : undefined}
+        aria-label={event.text === "" ? title : undefined}
         data-app-log-text=""
         data-app-log-toggle=""
       >
@@ -182,61 +189,6 @@
 
     {@render pill()}
   </div>
-{/snippet}
-
-{#snippet topic()}
-  {#if !showTopic}
-    <span class={RAIL_CLASS} aria-hidden="true" data-app-log-rail=""></span>
-  {:else if hasConversation}
-    <span
-      class="app-log-topic relative z-10 flex min-w-0 flex-1 items-center"
-      data-app-log-topic="conversation"
-    >
-      <Tooltip.Root delayDuration={TOPIC_TOOLTIP_DELAY_MS}>
-        <Tooltip.Trigger>
-          {#snippet child({ props })}
-            <a
-              {...mergeProps(props, { onclick: openThread })}
-              href={actions.openHref(thread.id)}
-              class={CONVERSATION_TOPIC_CLASS}
-              tabindex={-1}
-              aria-label={m.circle_chat_label_open({ title: thread.title })}
-              data-app-log-open=""
-              data-sveltekit-preload-data="off"
-              {@attach interaction.paneIntent?.attach({ postId: threadId })}
-            >
-              <span class="min-w-0 truncate">{thread.title}</span>
-              <ChevronRight class="size-3 shrink-0 opacity-70" aria-hidden="true" />
-            </a>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content>{m.circle_chat_stream_action_open_conversation()}</Tooltip.Content>
-      </Tooltip.Root>
-    </span>
-  {:else}
-    <span
-      class="app-log-topic relative z-10 flex min-w-0 flex-1 items-center"
-      data-app-log-topic="topic"
-    >
-      <SwitchTag
-        label={{ conversationId: thread.id, title: thread.title }}
-        variant="inline"
-        pressed={focused}
-        tabindex={-1}
-        accessibleName={m.circles_apps_log_topic_label({
-          title: thread.title,
-          count: thread.eventCount,
-        })}
-        tooltip={m.circles_apps_log_topic_tooltip({
-          title: thread.title,
-          count: thread.eventCount,
-        })}
-        class="max-w-full text-[11px] font-normal"
-        onselect={() => interaction.toggleFocus(thread.id, "tag")}
-        onpreview={(previewing) => interaction.preview(thread.id, previewing)}
-      />
-    </span>
-  {/if}
 {/snippet}
 
 {#snippet meta()}
@@ -258,7 +210,16 @@
     {#if showTopic}
       <span class="shrink-0 @[36rem]/log-row:hidden" aria-hidden="true">·</span>
     {/if}
-    {@render topic()}
+    <AppLogTopic
+      {teamId}
+      {threadId}
+      {title}
+      moved={hasConversation}
+      shown={showTopic}
+      {focused}
+      href={actions.openHref(thread.id)}
+      onopen={openThread}
+    />
   </span>
 {/snippet}
 

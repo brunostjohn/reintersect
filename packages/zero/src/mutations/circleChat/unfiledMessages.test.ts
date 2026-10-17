@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Effect } from "effect";
@@ -65,8 +66,12 @@ describe("[zero.client] comment edit and delete on unfiled chat messages", () =>
         const latest = yield* sendUnfiled(SENT_AT + 1000);
 
         expect(
-          (yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } }))
-            .latestStreamEntryId,
+          teamHead(
+            yield* db.team.findUniqueOrThrow({
+              where: { id: ALL_HANDS_TEAM_ID },
+              select: teamHeadSelect,
+            }),
+          ).latestStreamEntryId,
         ).toBe(latest.eventId);
 
         yield* runMutator(commentClientMutators.delete, {
@@ -81,8 +86,12 @@ describe("[zero.client] comment edit and delete on unfiled chat messages", () =>
           yield* db.circleStreamEntry.findUnique({ where: { id: latest.eventId } }),
         ).toBeNull();
         expect(
-          (yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } }))
-            .latestStreamEntryId,
+          teamHead(
+            yield* db.team.findUniqueOrThrow({
+              where: { id: ALL_HANDS_TEAM_ID },
+              select: teamHeadSelect,
+            }),
+          ).latestStreamEntryId,
         ).toBe(earlier.eventId);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),

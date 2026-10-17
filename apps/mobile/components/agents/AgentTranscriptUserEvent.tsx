@@ -29,7 +29,6 @@ export const AgentTranscriptUserEvent = ({
   event,
   userMessage,
   turn,
-  onLayout,
 }: AgentTranscriptUserEventProps) => {
   const editSheet = useEditContentSheet();
   const reaction = useAgentMessageReaction({
@@ -54,7 +53,7 @@ export const AgentTranscriptUserEvent = ({
     });
 
   return (
-    <View onLayout={onLayout}>
+    <View>
       <AgentUserMessage
         id={userMessage.id}
         content={userMessage.content}

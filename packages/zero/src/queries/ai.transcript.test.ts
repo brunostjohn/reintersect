@@ -17,6 +17,7 @@ import {
   createAllDbsLayer,
   fabiaContext,
   grantMemberShare,
+  queryJoins,
   runZQL,
   seedConversation,
   validParagraphContent,
@@ -492,4 +493,61 @@ describe("ai.conversationEventByMessageId transcript tiers", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+});
+
+const PAGE = { dir: "backward", limit: 50, start: null } as const;
+
+describe("agent transcript conversation gates", () => {
+  it("keeps the conversation gate a planned join, since every turn rewrites the conversation row", () => {
+    const args = { conversationId: "conversation-1" };
+    const gates = [
+      queryJoins(
+        aiQueries.conversationEvents.fn({ args: { ...args, ...PAGE }, ctx: brunoContext }),
+      ),
+      queryJoins(aiQueries.queuedMessages.fn({ args, ctx: brunoContext })),
+      queryJoins(aiQueries.conversationTasks.fn({ args, ctx: brunoContext })),
+    ];
+
+    for (const joins of gates) {
+      const gate = joins.find(({ path }) => path.endsWith(">conversation"));
+
+      expect(gate).toMatchObject({ scalar: undefined, pins: ["id"] });
+    }
+  });
+
+  it("drives each transcript's conversation gate from its own rows", () => {
+    const conversationId = "conversation-1";
+    const transcripts = [
+      queryJoins(
+        aiQueries.conversationEvents.fn({ args: { conversationId, ...PAGE }, ctx: brunoContext }),
+      ),
+      queryJoins(
+        aiQueries.conversationMessages.fn({ args: { conversationId, ...PAGE }, ctx: brunoContext }),
+      ),
+      queryJoins(
+        aiQueries.chainItems.fn({
+          args: { conversationId, segmentId: "segment-1" },
+          ctx: brunoContext,
+        }),
+      ),
+      queryJoins(
+        aiQueries.turnTextSegments.fn({
+          args: { conversationId, messageId: "message-1" },
+          ctx: brunoContext,
+        }),
+      ),
+      queryJoins(
+        aiQueries.chainItemDetail.fn({
+          args: { conversationId, itemId: "item-1" },
+          ctx: brunoContext,
+        }),
+      ),
+    ];
+
+    for (const joins of transcripts) {
+      const gate = joins.find(({ path }) => path.endsWith(">conversation"));
+
+      expect(gate).toMatchObject({ flip: false, scalar: undefined, pins: ["id"] });
+    }
+  });
 });

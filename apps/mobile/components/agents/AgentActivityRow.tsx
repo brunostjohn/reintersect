@@ -2,11 +2,14 @@ import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import type { LabelSegment } from "@/lib/agents/types";
 import { Text } from "@reintersect/ui-react-native";
-import { ChevronDown, ChevronRight } from "lucide-react-native";
-import { useState } from "react";
+import { ChevronRight } from "lucide-react-native";
 import { Text as InlineText, Pressable, View } from "react-native";
+import { ChainRail, ChainStepDetail } from "@/components/agents/chain/ChainRail";
+import { ChainReveal } from "@/components/agents/chain/ChainReveal";
+import { ToggleChevron } from "@/components/agents/chain/ToggleChevron";
 import { Icon } from "@/components/native/Icon";
 import { withoutOrphan } from "@/lib/agents/activityLabels";
+import { useListRowKey, useRowOwnedState } from "@/lib/lists/listRowKey";
 
 const HIT_SLOP = { top: 6, bottom: 6 };
 
@@ -17,6 +20,7 @@ export interface AgentActivityRowProps {
   failed?: boolean;
   leading?: ReactNode;
   aside?: ReactNode;
+  footnote?: ReactNode;
   testID?: string;
   children?: ReactNode;
 }
@@ -26,6 +30,8 @@ const SEGMENT_CLASSES: Readonly<Record<LabelSegment["kind"], string | undefined>
   subject: "font-[Menlo] text-[13px] text-foreground/90",
   phrase: "text-foreground/90",
 };
+
+const isShown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
 
 const LabelText = ({ parts }: { parts: readonly LabelSegment[] }) =>
   parts.map((segment, index) => (
@@ -42,13 +48,13 @@ export const AgentActivityRow = ({
   failed = false,
   leading,
   aside,
+  footnote,
   testID,
   children,
 }: AgentActivityRowProps) => {
-  const [expanded, setExpanded] = useState(false);
-  const expandable = children !== undefined && children !== null && children !== false;
-  const trailing =
-    aside === undefined || aside === null ? null : <View className="mt-1 mb-1 pl-6">{aside}</View>;
+  const rowKey = useListRowKey();
+  const [expanded, setExpanded] = useRowOwnedState(false);
+  const expandable = isShown(children);
   const header = (
     <View className="min-h-8 flex-row items-start gap-2 py-1.5">
       <View className="h-5 justify-center">
@@ -64,34 +70,43 @@ export const AgentActivityRow = ({
         {parts === undefined ? withoutOrphan(title) : <LabelText parts={parts} />}
       </Text>
       {expandable ? (
-        <View className="h-5 justify-center">
-          <Icon icon={expanded ? ChevronDown : ChevronRight} size={12} tone="tertiary" />
-        </View>
+        <ToggleChevron
+          open={expanded}
+          icon={ChevronRight}
+          size={12}
+          tone="tertiary"
+          openTurn="90deg"
+        />
       ) : null}
     </View>
   );
 
-  if (!expandable)
-    return (
-      <View testID={testID} className="py-0.5">
-        {header}
-        {trailing}
-      </View>
-    );
   return (
     <View testID={testID} className="py-0.5">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        accessibilityState={{ expanded }}
-        hitSlop={HIT_SLOP}
-        onPress={() => setExpanded((current) => !current)}
-        className="active:opacity-60"
-      >
-        {header}
-      </Pressable>
-      {expanded ? <View className="mt-1 mb-2 gap-2 pl-6">{children}</View> : null}
-      {trailing}
+      <ChainRail />
+      {expandable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          accessibilityState={{ expanded }}
+          hitSlop={HIT_SLOP}
+          onPress={() => setExpanded(!expanded)}
+          className="active:opacity-60"
+        >
+          {header}
+        </Pressable>
+      ) : (
+        header
+      )}
+      <ChainStepDetail>
+        {expandable ? (
+          <ChainReveal key={rowKey} open={expanded}>
+            <View className="mt-1 mb-2 gap-2 pl-6">{children}</View>
+          </ChainReveal>
+        ) : null}
+        {isShown(aside) ? <View className="mt-1 mb-1 pl-6">{aside}</View> : null}
+        {isShown(footnote) ? <View className="-mt-0.5 pl-6">{footnote}</View> : null}
+      </ChainStepDetail>
     </View>
   );
 };

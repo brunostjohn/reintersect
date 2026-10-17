@@ -85,7 +85,7 @@ const seedApp = Effect.fn("seed.integrationBlocks.app")(function* (now: Date) {
   });
 });
 
-const seedCircle = Effect.gen(function* () {
+const seedCircle = Effect.fn("seed.integrationBlocks.circle")(function* (now: Date) {
   const db = yield* PrismaService;
 
   yield* db.team.upsert({
@@ -99,6 +99,8 @@ const seedCircle = Effect.gen(function* () {
       description: "App blocks to vote in, act on, copy from and reopen.",
       orgId: REINTERSECT_ORG_ID,
       visibility: "private",
+      createdAt: now,
+      head: { create: { createdAt: now } },
     },
   });
   yield* Effect.forEach(
@@ -112,6 +114,7 @@ const seedCircle = Effect.gen(function* () {
           teamId: BLOCKS_PLAYGROUND_TEAM_ID,
           memberId,
           role: memberId === BRUNO_MEMBER_ID ? "owner" : "member",
+          readState: { create: {} },
         },
       }),
     { discard: true },
@@ -349,7 +352,7 @@ export const seedIntegrationBlocksPlayground = Effect.gen(function* () {
       ),
     );
   yield* seedApp(new Date(now));
-  yield* seedCircle;
+  yield* seedCircle(new Date(now));
 
   const fixtures = blockFixtures(now);
   const posts = yield* Effect.forEach(fixtures, (fixture, index) =>

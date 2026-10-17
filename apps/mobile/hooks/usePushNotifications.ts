@@ -8,19 +8,52 @@ import { type Href, router, usePathname } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AppState, Platform } from "react-native";
+import { dndSilencesPush, type SilencesAlert } from "@/components/memberStatus/pushDnd";
 import { auth } from "@/lib/auth";
 import { APIClient } from "@/lib/effect/api";
 import { ReintersectClientRuntime } from "@/lib/effect/client";
+import { usePresenceReader } from "@/lib/presence/context";
 import { redirectUrlToRoute } from "@/lib/routes";
 
 const PushNotificationData = Schema.Struct({
   notificationId: Schema.optional(Schema.String),
   redirectUrl: Schema.optional(Schema.String),
   organizationId: Schema.optional(Schema.String),
+  threadKey: Schema.optional(Schema.String),
 });
+
+type PushNotificationData = typeof PushNotificationData.Type;
 
 const decodePushData = (value: unknown) =>
   Option.getOrNull(Schema.decodeUnknownOption(PushNotificationData)(value));
+
+const sharesThread = (request: Notifications.NotificationRequest, data: PushNotificationData) => {
+  const other = decodePushData(request.content.data);
+  return (
+    (data.threadKey !== undefined && other?.threadKey === data.threadKey) ||
+    (data.notificationId !== undefined && other?.notificationId === data.notificationId)
+  );
+};
+
+interface DismissThreadOptions {
+  readonly data: PushNotificationData | null;
+  readonly keepIdentifier?: string;
+}
+
+const dismissThread = ({ data, keepIdentifier }: DismissThreadOptions) => {
+  if (!(data?.threadKey || data?.notificationId)) return;
+  Notifications.getPresentedNotificationsAsync()
+    .then((presented) =>
+      Promise.all(
+        presented
+          .filter(
+            ({ request }) => request.identifier !== keepIdentifier && sharesThread(request, data),
+          )
+          .map(({ request }) => Notifications.dismissNotificationAsync(request.identifier)),
+      ),
+    )
+    .catch((error) => Sentry.captureException(error));
+};
 
 interface PushState {
   lastKnownPathname: string | null;
@@ -28,6 +61,7 @@ interface PushState {
   inboxPrompted: boolean;
   pendingNavigation: PendingPushNavigation | null;
   coldStartHandled: boolean;
+  silencesAlert: SilencesAlert | null;
 }
 
 const pushState: PushState = {
@@ -36,6 +70,7 @@ const pushState: PushState = {
   inboxPrompted: false,
   pendingNavigation: null,
   coldStartHandled: false,
+  silencesAlert: null,
 };
 
 const routePathname = (route: Href | null) => {
@@ -50,20 +85,41 @@ const routePathname = (route: Href | null) => {
 Notifications.setNotificationHandler({
   handleNotification: (notification) => {
     const data = decodePushData(notification.request.content.data);
-    const route = redirectUrlToRoute(data?.redirectUrl);
+    const pathname = routePathname(redirectUrlToRoute(data?.redirectUrl));
+    const inActiveWorkspace =
+      !data?.organizationId || data.organizationId === pushState.lastKnownOrganizationId;
     const targetsCurrentScreen =
       pushState.lastKnownPathname !== null &&
-      routePathname(route) === pushState.lastKnownPathname &&
-      (!data?.organizationId || data.organizationId === pushState.lastKnownOrganizationId);
+      pathname === pushState.lastKnownPathname &&
+      inActiveWorkspace;
+    const silenced = dndSilencesPush({
+      silencesAlert: pushState.silencesAlert,
+      inActiveWorkspace,
+      pathname,
+    });
+    const shown = !(targetsCurrentScreen || silenced);
+
+    dismissThread({ data, keepIdentifier: notification.request.identifier });
 
     return Promise.resolve({
       shouldPlaySound: false,
       shouldSetBadge: false,
-      shouldShowBanner: !targetsCurrentScreen,
-      shouldShowList: !targetsCurrentScreen,
+      shouldShowBanner: shown,
+      shouldShowList: shown,
     });
   },
 });
+
+export const usePushDndGate = () => {
+  const { silencesAlert } = usePresenceReader();
+
+  useEffect(() => {
+    pushState.silencesAlert = silencesAlert;
+    return () => {
+      pushState.silencesAlert = null;
+    };
+  }, [silencesAlert]);
+};
 
 const clearAppBadge = () => {
   Notifications.setBadgeCountAsync(0).catch((error) => Sentry.captureException(error));
@@ -167,6 +223,7 @@ const routeFromResponse = (response: Notifications.NotificationResponse | null) 
   if (seenResponses.has(responseId)) return null;
   seenResponses.add(responseId);
   const data = decodePushData(response.notification.request.content.data);
+  dismissThread({ data });
   const route = redirectUrlToRoute(data?.redirectUrl);
   if (!route) {
     if (data?.redirectUrl) Alert.alert(m.mobile_push_open_failed());

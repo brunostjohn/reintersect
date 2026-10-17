@@ -1,5 +1,6 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { RedisClientService, validateModelSelection } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
@@ -45,8 +46,8 @@ const withCompactionScheduleRollback = <A, E, R>(
             yield* db.memberAgentConversationSystemEvent.deleteMany({
               where: { id: systemEventId },
             });
-            yield* db.memberAgentConversation.updateMany({
-              where: { id: conversationId },
+            yield* updateConversationState({
+              conversationId,
               data: { eventCount: { decrement: removed.count } },
             });
             yield* db.memberAgentConversationQueuedMessage
@@ -129,7 +130,6 @@ export const aiCompactionServerMutators = {
         systemEventId,
         eventId,
         sortPath,
-        conversation,
         now,
       });
 

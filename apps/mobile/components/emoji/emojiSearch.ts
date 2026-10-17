@@ -1,4 +1,5 @@
 import type { Emoji, EmojiCategory } from "@/lib/emoji/types";
+import type { CustomEmojiItem } from "./types";
 import Fuse from "fuse.js";
 import { emojiData } from "@/lib/emoji/data";
 
@@ -9,10 +10,13 @@ const NAME_MATCH_LIMIT = 1;
 const CATEGORY_EVIDENCE = 2;
 const WORD_SEPARATOR = /[\s_-]+/;
 
+const CUSTOM_ALIASES_WEIGHT = 0.8;
+
 const memo: {
   fuse: Fuse<Emoji> | null;
   categoryById: ReadonlyMap<string, EmojiCategory> | null;
-} = { fuse: null, categoryById: null };
+  custom: { items: ReadonlyArray<CustomEmojiItem>; fuse: Fuse<CustomEmojiItem> } | null;
+} = { fuse: null, categoryById: null, custom: null };
 
 const getFuse = () => {
   memo.fuse ??= new Fuse(Object.values(emojiData.emojis), {
@@ -89,3 +93,27 @@ export const searchEmoji = (query: string): Emoji[] => {
     )
     .map(({ emoji }) => emoji);
 };
+
+const getCustomFuse = (items: ReadonlyArray<CustomEmojiItem>) => {
+  const cached = memo.custom;
+  if (cached !== null && cached.items === items) return cached.fuse;
+
+  const fuse = new Fuse(items, {
+    keys: [
+      { name: "name", weight: 1 },
+      { name: "aliases", weight: CUSTOM_ALIASES_WEIGHT },
+    ],
+    shouldSort: true,
+    threshold: FUSE_THRESHOLD,
+    isCaseSensitive: false,
+    minMatchCharLength: 1,
+  });
+  memo.custom = { items, fuse };
+
+  return fuse;
+};
+
+export const searchCustomEmoji = (items: ReadonlyArray<CustomEmojiItem>, query: string) =>
+  getCustomFuse(items)
+    .search(query)
+    .map((result) => result.item);

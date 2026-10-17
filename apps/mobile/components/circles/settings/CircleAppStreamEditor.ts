@@ -97,27 +97,21 @@ export const useCircleAppStreamEditor = (slug: string) => {
     }
   };
 
-  const copyUrl = async (url: string) => {
-    try {
-      await Clipboard.setStringAsync(url);
-      showToast({ kind: "success", title: m.settings_circle_apps_url_copied() });
-    } catch {
-      showToast({ kind: "error", title: m.settings_circle_apps_copy_url_failed() });
-    }
-  };
+  const copyUrl = (url: string) =>
+    Clipboard.setStringAsync(url).then(
+      () => true,
+      () => {
+        showToast({ kind: "error", title: m.settings_circle_apps_copy_url_failed() });
+        return false;
+      },
+    );
 
   const saveEdits = async (id: string, trimmedName: string) => {
     if (avatarAsset) await avatarMutation.mutateAsync({ id, asset: avatarAsset });
-    const result = z.mutate(mutators.appStream.update({ id, name: trimmedName }));
-    runMutation(result);
-    const committed = await result.server;
-    if (committed.type === "error") return false;
-    const deliveryResult = z.mutate(mutators.appStream.setDelivery({ id, delivery }));
-    runMutation(deliveryResult);
-    const deliveryCommitted = await deliveryResult.server;
-    if (deliveryCommitted.type === "error") return false;
+    const title = m.settings_circle_apps_edit_save_failed();
+    runMutation(z.mutate(mutators.appStream.update({ id, name: trimmedName })), { title });
+    runMutation(z.mutate(mutators.appStream.setDelivery({ id, delivery })), { title });
     setEditingId(null);
-    return true;
   };
 
   const create = async (trimmedName: string) => {
@@ -139,8 +133,7 @@ export const useCircleAppStreamEditor = (slug: string) => {
     setPending(true);
     try {
       if (editingId) {
-        const saved = await saveEdits(editingId, trimmedName);
-        if (!saved) return false;
+        await saveEdits(editingId, trimmedName);
       } else {
         await create(trimmedName);
       }

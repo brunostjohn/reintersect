@@ -269,7 +269,9 @@ describe("[zero.client] publicLinks.create for a chat conversation", () => {
           data: { titleText: "Launch plan, round two" },
         });
 
-        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+        const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+          where: { id: postId },
+        });
         const { id } = yield* share({
           ctx: AUSTIN_CTX,
           kind: "chatConversation",
@@ -284,7 +286,7 @@ describe("[zero.client] publicLinks.create for a chat conversation", () => {
           postId,
           messageId: null,
           title: "Launch plan, round two",
-          sourceCountAtSnapshot: post.commentCount,
+          sourceCountAtSnapshot: counts.commentCount,
           createdById: AUSTIN_MEMBER_ID,
         });
       },

@@ -1,4 +1,5 @@
 import { PrismaService } from "@reintersect/database";
+import { teamMemberReadState, teamMemberReadStateSelect } from "@reintersect/database/turnState";
 import { ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
 import { Array, DateTime, Effect, Number, Option, Order, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
@@ -16,13 +17,13 @@ export const DeleteExpiredMessageBoardActivity = createJob({
         id: true,
         teamMembers: {
           where: { disabled: false, member: { deactivated: false } },
-          select: { lastSeenActivityId: true },
+          select: teamMemberReadStateSelect,
         },
       },
     });
     const seenByAllCounts = yield* Effect.forEach(teams, ({ id: teamId, teamMembers }) => {
-      const seenActivityIds = Array.filterMap(teamMembers, ({ lastSeenActivityId }) =>
-        Option.fromNullable(lastSeenActivityId),
+      const seenActivityIds = Array.filterMap(teamMembers, (teamMember) =>
+        Option.fromNullable(teamMemberReadState(teamMember).lastSeenActivityId),
       );
 
       if (

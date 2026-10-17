@@ -1,0 +1,8 @@
+{
+  "mobile_status_profile_load_failed": "Couldn't load this profile.",
+  "mobile_status_profile_unavailable": "This profile isn't available.",
+  "mobile_status_profile_circle_unavailable": "This circle isn't available.",
+  "mobile_status_profile_section_description": "What people in {workspace} see when they tap your name. Only people in {workspace} can see it.",
+  "mobile_status_account_menu": "Account",
+  "mobile_status_until_custom": "Custom…"
+}

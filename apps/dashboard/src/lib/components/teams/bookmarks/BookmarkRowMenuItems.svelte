@@ -29,10 +29,7 @@
   const showMoveToFolder = $derived(isLink && folders.length > 0);
 
   const copyLink = (href: string) => {
-    void copyTextToClipboard(href).then(
-      () => toast.success(m.common_status_link_copied()),
-      () => toast.error(m.common_feedback_couldnt_copy_link()),
-    );
+    void copyTextToClipboard(href).catch(() => toast.error(m.common_feedback_couldnt_copy_link()));
   };
 
   const moveToFolder = (folderId: string | null) => {

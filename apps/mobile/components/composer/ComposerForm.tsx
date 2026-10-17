@@ -1,11 +1,14 @@
 import type { JSONContent } from "@tiptap/core";
+import type { ToolbarItem } from "@/components/editor/toolbarItems";
 import type { GlassSheetHandle } from "@/components/native/GlassSheet";
 import type { ComposerDraftSnapshot } from "./useComposerDraftSave";
 import { m } from "@reintersect/copy/messages";
 import { buildDocFromText, trimJsonContent } from "@reintersect/tiptap/isomorphic";
 import { Text } from "@reintersect/ui-react-native";
 import * as Sentry from "@sentry/react-native";
+import { Array } from "effect";
 import { useRouter } from "expo-router";
+import { SmilePlus } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
@@ -13,6 +16,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EnrichedEditor } from "@/components/editor/EnrichedEditor";
 import { EnrichedToolbarHeader } from "@/components/editor/EnrichedToolbar";
 import { composerToolbarItems } from "@/components/editor/toolbarItems";
+import { useResolveCustomEmojiShortcodes } from "@/components/emoji/useCustomEmojiSections";
+import { useEmojiAtCursor } from "@/components/emoji/useEmojiAtCursor";
 import { GifPickerSheet } from "@/components/gifs/GifPickerSheet";
 import { appendAttachments } from "@/hooks/editor/appendAttachments";
 import { useEnrichedComposer } from "@/hooks/editor/useEnrichedComposer";
@@ -30,6 +35,7 @@ import { ComposerTray } from "./ComposerTray";
 import { useBeforePost } from "./useBeforePost";
 import { useComposerClose } from "./useComposerClose";
 import { useComposerDraftSave } from "./useComposerDraftSave";
+import { useComposerOpenFocus } from "./useComposerOpenFocus";
 import { useComposerRevision } from "./useComposerRevision";
 import { useDraftOwnership } from "./useDraftOwnership";
 
@@ -67,11 +73,13 @@ export const ComposerForm = ({
   const [bodyText, setBodyText] = useState("");
   const bodyHtmlRef = useRef(initialBodyHtml);
   const beforePostSheetRef = useRef<GlassSheetHandle>(null);
+  const titleRef = useRef<TextInput>(null);
+  const resolveShortcodes = useResolveCustomEmojiShortcodes();
 
   const [title, setTitle] = useState(initialTitle);
   const [gifPickerOpen, setGifPickerOpen] = useState(false);
   const [trailingAttachments, setTrailingAttachments] = useState([...initialTrailingAttachments]);
-  const { circle, circles, setCircle } = useCircleSelection(initialTeamId);
+  const { circle, circles, settled: circlesSettled, setCircle } = useCircleSelection(initialTeamId);
   const images = useImageAttachments({ draftKey: attachmentDraftKey });
   const { attachments, buildImageNodes, pickImages, ready, removeAttachment, reset } = images;
   const files = useFileAttachments({ draftKey: `${attachmentDraftKey}:files` });
@@ -131,6 +139,7 @@ export const ComposerForm = ({
     buildAttachmentNodes,
     circle,
     getBodyDoc: composer.getContentForSubmit,
+    resolveContent: resolveShortcodes,
     draftId: draftSave.publishedDraftId,
     isCurrentOwner,
     getDraftRevision: revision.getRevision,
@@ -144,6 +153,7 @@ export const ComposerForm = ({
     title,
   });
   const busy = pending || draftSave.saving;
+  const openFocus = useComposerOpenFocus({ bodyRef: composer.ref, initialTitle, titleRef });
   const keyboardShown = useKeyboardVisible();
   const keyboardHeight = useKeyboardHeight();
   const keyboardInset = useAnimatedStyle(() => ({ paddingBottom: keyboardHeight.value }));
@@ -180,14 +190,30 @@ export const ComposerForm = ({
     setTrailingAttachments((current) => current.filter((_, position) => position !== index));
   };
 
-  const toolbarItems = composerToolbarItems({
-    onAddImages: () => void pickImages().catch(Sentry.captureException),
-    onAttachFile: () => void files.pickFiles(),
-    onAddGif: () => {
-      Keyboard.dismiss();
-      setGifPickerOpen(true);
-    },
-  });
+  const pickEmojiAtCursor = useEmojiAtCursor({ composer, teamId: circle?.teamId });
+
+  const toolbarItems = Array.flatMap(
+    composerToolbarItems({
+      onAddImages: () => void pickImages().catch(Sentry.captureException),
+      onAttachFile: () => void files.pickFiles(),
+      onAddGif: () => {
+        Keyboard.dismiss();
+        setGifPickerOpen(true);
+      },
+    }),
+    (item): ToolbarItem[] =>
+      item.key === "gif"
+        ? [
+            {
+              action: { kind: "press", onPress: pickEmojiAtCursor },
+              icon: SmilePlus,
+              key: "emoji",
+              label: m.common_actions_insert_emoji(),
+            },
+            item,
+          ]
+        : [item],
+  );
 
   return (
     <>
@@ -225,14 +251,14 @@ export const ComposerForm = ({
           )}
           <ComposerCircleNotice
             hasCircles={circles.length > 0}
-            hint={
-              circle === null && (title.trim().length > 0 || !composer.isEmpty)
-                ? m.mobile_composer_pick_circle_hint()
-                : undefined
-            }
+            circlesSettled={circlesSettled}
+            awaitingCircle={circle === null}
+            hinted={circle === null && (title.trim().length > 0 || !composer.isEmpty)}
           />
           <TextInput
+            ref={titleRef}
             testID="composerTitleInput"
+            autoFocus={openFocus === "title"}
             value={title}
             onChangeText={handleTitleChange}
             editable={!busy}

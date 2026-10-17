@@ -191,7 +191,7 @@ describe("[zero.client] workspace auto-share on new agent chats", () => {
       const db = yield* PrismaService;
 
       yield* seedAutoShareCircle({ visibility: "public" });
-      yield* db.memberAgentConversation.update({
+      yield* db.memberAgentConversationState.update({
         where: { id: conversationId },
         data: { generationRequestedAt: null },
       });

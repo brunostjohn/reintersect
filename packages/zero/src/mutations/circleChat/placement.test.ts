@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { updateTeamHead } from "@reintersect/database/turnState";
 import { createUlid, deterministicUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { documentNode, makePollNode, textDocument } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, Equal, Exit, Ref } from "effect";
+import { Array, Effect, Equal, Exit, Ref, Schema } from "effect";
 import { BRUNO_CTX, createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
 import { InvalidArgumentException } from "#effect/errors";
 import { placeMessages } from "#mutations/circleChat/placement";
@@ -16,6 +18,20 @@ import {
   type PlacementLogEntry,
   postClientMutators,
 } from "#mutations/index";
+
+const FUTURE_ACTIVITY_ID = createUlid(Date.UTC(2099, 0, 1));
+
+const CtidRowsSchema = Schema.Tuple(Schema.Struct({ ctid: Schema.String }));
+
+const rowCtid = Effect.fn("test.rowCtid")(function* (table: string, id: string) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT ctid::text AS "ctid" FROM ${Prisma.raw(`"${table}"`)} WHERE "id" = ${id}`,
+  );
+
+  return Schema.decodeUnknownSync(CtidRowsSchema)(rows)[0].ctid;
+});
 
 const ensureAgentActor = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -104,9 +120,10 @@ const moveMessages = (messageIds: ReadonlyArray<string>, toPostId: string | null
 const postCounters = Effect.fn("test.postCounters")(function* (postId: string) {
   const db = yield* PrismaService;
 
-  const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
-
-  return { commentCount: post.commentCount, eventCount: post.eventCount };
+  return yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+    where: { id: postId },
+    select: { commentCount: true, eventCount: true },
+  });
 });
 
 const message = Effect.fn("test.message")(function* (id: string) {
@@ -252,8 +269,10 @@ describe("[zero.client] circleChat placement", () => {
         expect(post).toMatchObject({
           fromChat: true,
           authorId: CIRCLE_AGENT_ACTOR_ID,
-          commentCount: 2,
+          legacyCommentCount: 0,
+          legacyEventCount: 0,
         });
+        expect((yield* postCounters(postId)).commentCount).toBe(2);
         expect(card).toMatchObject({ titleText: "Friday ship date", titleSource: "machine" });
         expect(feedEvent).toBeNull();
         expect(anchor).toBeNull();
@@ -325,6 +344,42 @@ describe("[zero.client] circleChat placement", () => {
   );
 
   it.effect(
+    "leaves the circle and target feed event untouched when their activity is already newer",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const source = yield* createConversation("Launch plan");
+        const target = yield* createConversation("Pricing");
+        const filed = yield* sendMessage(source);
+
+        const feedEvent = yield* db.teamMessageBoardEvent.update({
+          where: { postId: target },
+          data: { activitySortPath: FUTURE_ACTIVITY_ID },
+        });
+
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
+          data: { latestActivityId: FUTURE_ACTIVITY_ID },
+        });
+
+        const before = {
+          feedEvent: yield* rowCtid("TeamMessageBoardEvent", feedEvent.id),
+          head: yield* rowCtid("TeamHead", ALL_HANDS_TEAM_ID),
+        };
+
+        yield* moveMessages([filed], target);
+
+        expect(yield* message(filed)).toMatchObject({ postId: target });
+        expect({
+          feedEvent: yield* rowCtid("TeamMessageBoardEvent", feedEvent.id),
+          head: yield* rowCtid("TeamHead", ALL_HANDS_TEAM_ID),
+        }).toStrictEqual(before);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "turns a thread reply moved without its parent into an inline reply",
     Effect.fn(
       function* () {
@@ -354,6 +409,10 @@ describe("[zero.client] circleChat placement", () => {
         const source = yield* createConversation("Launch plan");
         const filed = yield* sendMessage(source);
         const before = yield* postCounters(source);
+        const activityBefore = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+          where: { id: source },
+          select: { updatedAt: true },
+        });
 
         yield* moveMessages([filed], null);
 
@@ -371,6 +430,12 @@ describe("[zero.client] circleChat placement", () => {
           commentCount: before.commentCount - 1,
           eventCount: before.eventCount - 1,
         });
+        expect(
+          yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+            where: { id: source },
+            select: { updatedAt: true },
+          }),
+        ).toStrictEqual(activityBefore);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

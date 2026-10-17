@@ -7,12 +7,13 @@ import { useZero } from "@reintersect/database/zero/react";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { Button, Text } from "@reintersect/ui-react-native";
 import { mutators } from "@reintersect/zero";
+import { appActivityAt, postCounts } from "@reintersect/zero/helpers";
 import { Option } from "effect";
 import { useRouter } from "expo-router";
 import { ArrowRight, CircleCheck } from "lucide-react-native";
-import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { AppStreamAvatar } from "@/components/circles/AppStreamAvatar";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import {
@@ -44,34 +45,26 @@ const ConversationAvatar = ({ conversation }: { conversation: AppConversation })
 
 const usePromote = (postId: string) => {
   const z = useZero();
-  const [promoting, setPromoting] = useState(false);
 
-  const promote = () => {
-    if (promoting) return;
-    setPromoting(true);
+  return () => {
     const createdAt = Date.now();
-    const result = z.mutate(
-      mutators.post.promote({
-        postId,
-        eventId: createUlid(createdAt),
-        createdAt,
-        subscriberId: createId(),
-      }),
-    );
-    runMutation(result);
-    void result.server.then(
-      () => setPromoting(false),
-      () => setPromoting(false),
+    runMutation(
+      z.mutate(
+        mutators.post.promote({
+          postId,
+          eventId: createUlid(createdAt),
+          createdAt,
+          subscriberId: createId(),
+        }),
+      ),
     );
   };
-
-  return { promote, promoting };
 };
 
 export const AppConversationCard = ({ conversation, slug }: AppConversationCardProps) => {
   const router = useRouter();
   const myMemberId = useMyMemberId();
-  const { promote, promoting } = usePromote(conversation.id);
+  const promote = usePromote(conversation.id);
   const menu = usePostMenu({
     postId: conversation.id,
     teamSlug: slug,
@@ -85,12 +78,13 @@ export const AppConversationCard = ({ conversation, slug }: AppConversationCardP
   const repeatsTitle = plainTextFromContent(content).trim() === titleText.trim();
   const author =
     authorName(conversation.author) || conversation.appStream?.name || m.circles_apps_app_chip();
+  const { commentCount } = postCounts(conversation);
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[author, titleText].filter((part) => part !== "").join(", ")}
-      onPress={() => router.push(`/conversation/${conversation.id}`)}
+      onPress={guardMenuPress(() => router.push(`/conversation/${conversation.id}`))}
       className="pb-2 active:bg-accent"
     >
       <NativeContextMenu items={menu.items} title={titleText || undefined}>
@@ -99,7 +93,7 @@ export const AppConversationCard = ({ conversation, slug }: AppConversationCardP
             avatar={<ConversationAvatar conversation={conversation} />}
             name={author}
             subtitle={authorSubtitle(conversation.author)}
-            timestamp={conversation.lastAppActivityAt ?? conversation.createdAt}
+            timestamp={appActivityAt(conversation) ?? conversation.createdAt}
           />
           <FeedRowTitle
             title={titleText}
@@ -109,9 +103,9 @@ export const AppConversationCard = ({ conversation, slug }: AppConversationCardP
         </View>
       </NativeContextMenu>
       <View className="mx-4 -mt-2 min-h-11 flex-row flex-wrap items-center gap-x-3">
-        {conversation.commentCount > 0 ? (
+        {commentCount > 0 ? (
           <Text className="text-footnote text-muted-foreground tabular-nums">
-            {m.circles_apps_preview_updates({ count: conversation.commentCount })}
+            {m.circles_apps_preview_updates({ count: commentCount })}
           </Text>
         ) : null}
         <PostReactions postId={conversation.id} reactions={conversation.reactions} />
@@ -120,7 +114,6 @@ export const AppConversationCard = ({ conversation, slug }: AppConversationCardP
             <Button
               variant="outline"
               size="sm"
-              disabled={promoting}
               accessibilityHint={m.circles_apps_discuss_tooltip()}
               onPress={promote}
             >

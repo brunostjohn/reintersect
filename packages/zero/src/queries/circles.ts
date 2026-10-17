@@ -17,6 +17,8 @@ import {
   paginate,
   SEARCH_TERM_MAX_LENGTH,
   withConnectionPeers,
+  withReadState,
+  withTeamHead,
 } from "#helpers/index";
 
 export const CIRCLE_MENTION_NOTIFICATION_TYPES = [
@@ -63,7 +65,8 @@ const joinedCircleMembers = (
     ),
   )
     .where("joinedAt", "IS NOT", null)
-    .related("member", (member) => member.related("user"));
+    .related("member", (member) => member.related("user"))
+    .related("readState");
   const searched =
     (search?.trim() ?? "").length > 0
       ? joined.whereExists("member", (member) =>
@@ -135,10 +138,11 @@ export const circleQueries = {
       teamSlug: Schema.String,
     }),
     ({ args: { teamSlug }, ctx }) =>
-      builder.teamMember
-        .where("memberId", "=", ctx.memberId)
-        .whereExists("team", bySlug(ctx, teamSlug))
-        .one(),
+      withReadState(
+        builder.teamMember
+          .where("memberId", "=", ctx.memberId)
+          .whereExists("team", bySlug(ctx, teamSlug)),
+      ).one(),
   ),
   myCircles: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.teamMember
@@ -151,8 +155,9 @@ export const circleQueries = {
       )
       .where("teamId", "!=", "null")
       .orderBy("createdAt", "desc")
+      .related("readState")
       .related("team", (q) =>
-        q.related("messageBoardActivity", (q) =>
+        withTeamHead(q).related("messageBoardActivity", (q) =>
           q.where("actorId", "!=", ctx.memberId).orderBy("id", "desc").one(),
         ),
       ),
@@ -232,14 +237,16 @@ export const circleQueries = {
       circleSlug: Schema.String,
     }),
     ({ args: { circleSlug }, ctx }) =>
-      withConnectionPeers(
-        builder.team
-          .where("slug", "=", circleSlug)
-          .where("orgId", "=", ctx.orgId)
-          .whereExists("teamMembers", isTeamMember(ctx)),
+      withTeamHead(
+        withConnectionPeers(
+          builder.team
+            .where("slug", "=", circleSlug)
+            .where("orgId", "=", ctx.orgId)
+            .whereExists("teamMembers", isTeamMember(ctx)),
+        ),
       )
         .related("teamMembers", (q) =>
-          isActiveTeamMember(q)
+          withReadState(isActiveTeamMember(q))
             .related("member", (q) => q.related("user").one())
             .where("memberId", "!=", ctx.memberId)
             .where("joinedAt", "IS NOT", null)

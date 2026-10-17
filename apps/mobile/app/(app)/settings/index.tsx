@@ -14,7 +14,6 @@ import {
   CreditCard,
   Globe,
   Key,
-  Mail,
   Phone,
   Plug,
   Settings,
@@ -25,21 +24,30 @@ import {
   User,
   Users,
 } from "lucide-react-native";
-import { View } from "react-native";
 import { useCallsEnabled } from "@/components/calls/useCallsEnabled";
+import { CardCell } from "@/components/lists/CardCell";
+import { cardSectionItems } from "@/components/lists/cardSectionItems";
 import { useAgentsEnabled } from "@/components/PosthogTracker";
 import { SettingsActionRow, SettingsDetailRow } from "@/components/settings/SettingsControls";
-import { SettingsLinkGroup } from "@/components/settings/SettingsLinkGroup";
-import {
-  SettingsCard,
-  SettingsRowDivider,
-  SettingsScaffold,
-} from "@/components/settings/SettingsScaffold";
+import { SettingsList } from "@/components/settings/SettingsList";
+import { SettingsRow } from "@/components/settings/SettingsScaffold";
+import { SettingsSectionChrome } from "@/components/settings/SettingsSectionChrome";
 import { usePublicLinksFlag } from "@/hooks/publicLinks/usePublicLinksFlag";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useMe } from "@/hooks/useMe";
 import { useSignOut } from "@/hooks/useSignOut";
 import { confirmDestructive } from "@/lib/confirm";
+
+type SettingsIndexRow =
+  | { readonly kind: "link"; readonly link: SettingsLink }
+  | { readonly kind: "version" }
+  | { readonly kind: "signOut" };
+
+const settingsIndexRowKey = (row: SettingsIndexRow) =>
+  row.kind === "link" ? row.link.id : row.kind;
+
+const linkRows = (links: ReadonlyArray<SettingsLink>): ReadonlyArray<SettingsIndexRow> =>
+  links.map((link) => ({ kind: "link", link }));
 
 const ROADMAP_URL = "https://roadmap.reintersect.com";
 const CHANGELOG_URL = `${ROADMAP_URL}/changelog`;
@@ -182,31 +190,17 @@ export default function SettingsScreen() {
             ]
           : []),
         {
+          badge: pendingInvitesCount > 0 ? pendingInvitesCount : undefined,
           icon: Users,
           id: "members",
           label: m.common_labels_members(),
           onPress: () => router.push("/settings/members"),
           testID: "settingsMembersRow",
         },
-        {
-          badge: pendingInvitesCount > 0 ? pendingInvitesCount : undefined,
-          icon: Mail,
-          id: "invites",
-          label: m.common_labels_invites(),
-          onPress: () => router.push("/settings/invites"),
-          testID: "settingsInvitesRow",
-        },
       ]
     : [];
 
   const workspace: SettingsLink[] = [
-    {
-      icon: Users,
-      id: "workspace-profile",
-      label: m.settings_user_nav_workspace_profile(),
-      onPress: () => router.push("/settings/workspace-profile"),
-      testID: "settingsWorkspaceProfileRow",
-    },
     {
       icon: SmilePlus,
       id: "emoji",
@@ -280,25 +274,50 @@ export default function SettingsScreen() {
     },
   ];
 
+  const items = cardSectionItems<SettingsIndexRow>({
+    rowKey: settingsIndexRowKey,
+    sections: [
+      { key: "general", header: m.common_labels_general(), rows: linkRows(general) },
+      { key: "workspace", header: m.common_labels_workspace(), rows: linkRows(workspace) },
+      { key: "circles", header: m.settings_user_nav_your_circles(), rows: linkRows(circles) },
+      { key: "developer", header: m.settings_user_nav_developer(), rows: linkRows(developer) },
+      { key: "product", rows: linkRows(productLinks) },
+      { key: "account", rows: [{ kind: "version" }, { kind: "signOut" }] },
+    ],
+  });
+
+  const renderRow = (row: SettingsIndexRow) => {
+    if (row.kind === "link") return <SettingsRow {...row.link} />;
+    if (row.kind === "version") {
+      return <SettingsDetailRow label={m.mobile_settings_version()} detail={version} />;
+    }
+
+    return (
+      <SettingsActionRow
+        testID="settingsSignOutButton"
+        label={m.auth_sign_out()}
+        tone="destructive"
+        disabled={signOutMutation.isPending}
+        onPress={confirmSignOut}
+      />
+    );
+  };
+
   return (
-    <SettingsScaffold testID="settingsScreen" title={m.common_labels_settings()} index>
-      <SettingsLinkGroup header={m.common_labels_general()} links={general} />
-      <SettingsLinkGroup header={m.common_labels_workspace()} links={workspace} />
-      <SettingsLinkGroup header={m.settings_user_nav_your_circles()} links={circles} />
-      <SettingsLinkGroup header={m.settings_user_nav_developer()} links={developer} />
-      <SettingsLinkGroup links={productLinks} />
-      <View className="h-8" />
-      <SettingsCard>
-        <SettingsDetailRow label={m.mobile_settings_version()} detail={version} />
-        <SettingsRowDivider />
-        <SettingsActionRow
-          testID="settingsSignOutButton"
-          label={m.auth_sign_out()}
-          tone="destructive"
-          disabled={signOutMutation.isPending}
-          onPress={confirmSignOut}
-        />
-      </SettingsCard>
-    </SettingsScaffold>
+    <SettingsList
+      testID="settingsScreen"
+      title={m.common_labels_settings()}
+      index
+      items={items}
+      renderItem={(item) =>
+        item.kind === "row" ? (
+          <CardCell edge={item.edge} divided>
+            {renderRow(item.row)}
+          </CardCell>
+        ) : (
+          <SettingsSectionChrome item={item} />
+        )
+      }
+    />
   );
 }

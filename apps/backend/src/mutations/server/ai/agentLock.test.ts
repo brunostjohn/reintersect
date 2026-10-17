@@ -89,7 +89,7 @@ const seedAgentConversation = Effect.fn("test.seedAgentConversation")(function* 
       conversationType,
       modelProvider,
       modelId,
-      ...(active && { ongoingStreamId: createId() }),
+      state: { create: { ongoingStreamId: active ? createId() : null } },
     },
   });
 

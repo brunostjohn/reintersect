@@ -7,6 +7,7 @@ import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { teamHead } from "@reintersect/zero/helpers";
 import {
   ConfirmAgreedArgsSchema,
   CreateCircleStatusArgsSchema,
@@ -111,12 +112,13 @@ export const circleChatServerMutators = {
           )
           .pipe(Effect.map((event) => event?.id)),
       );
+      const head = teamHead(team);
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
         createdAt: rawCreatedAt,
         floorMs: Math.max(
-          ulidMs(team.latestStreamEntryId),
-          ulidMs(team.latestActivityId),
+          ulidMs(head.latestStreamEntryId),
+          ulidMs(head.latestActivityId),
           ulidMs(Option.getOrUndefined(tailEventId)),
         ),
       });
@@ -643,7 +645,7 @@ export const circleChatServerMutators = {
       const { createdAt, eventId: entryId } = yield* clampEventArgs({
         eventId: rawEntryId,
         createdAt: rawCreatedAt,
-        floorMs: ulidMs(team.latestStreamEntryId),
+        floorMs: ulidMs(teamHead(team).latestStreamEntryId),
       });
       const titleText = call.title ?? "";
 

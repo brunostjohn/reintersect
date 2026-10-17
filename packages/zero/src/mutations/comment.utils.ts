@@ -7,12 +7,18 @@ import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { hasTeamAccessBySession, type SessionCtx } from "#helpers/index";
-import { maxActivityId } from "#mutations/activity";
+import { advancesActivity } from "#mutations/activity";
 import { touchConversation } from "#mutations/circleChat/participants";
 import {
   insertLegacyStreamEntry,
   promoteLockedChatConversation,
 } from "#mutations/circleChat/surface";
+import { advanceTeamHead } from "#mutations/circleState";
+import {
+  type AdjustPostCountsOptions,
+  adjustPostCounts,
+  ensurePostCounts,
+} from "#mutations/turnState";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -74,27 +80,14 @@ export const computeEventPlacement = Effect.fn("comment.computeEventPlacement.cl
   };
 });
 
-interface AdjustPostCountersOptions {
-  postId: string;
-  commentDelta: number;
-  eventDelta: number;
-}
+export const removeFromPostCounts = Effect.fn("comment.removeFromPostCounts.client")(function* (
+  options: Omit<AdjustPostCountsOptions, "activityAt">,
+) {
+  const ensured = yield* ensurePostCounts(options.postId);
+  const counts = yield* ensured;
 
-export const adjustLockedPostCounters = Effect.fn("comment.adjustLockedPostCounters.client")(
-  function* ({ postId, commentDelta, eventDelta }: AdjustPostCountersOptions) {
-    const tx = yield* TransactionService;
-
-    const post = yield* tx
-      .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
-      .pipe(Effect.andThen(Option.fromNullable));
-
-    yield* tx.mutate.teamMessageBoardPost.update({
-      id: postId,
-      commentCount: Math.max(0, post.commentCount + commentDelta),
-      eventCount: Math.max(0, post.eventCount + eventDelta),
-    });
-  },
-);
+  yield* adjustPostCounts({ ...options, activityAt: counts.updatedAt });
+});
 
 interface InsertReplyEventRowsOptions {
   id: string;
@@ -127,6 +120,7 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
 }: InsertReplyEventRowsOptions) {
   const tx = yield* TransactionService;
 
+  yield* ensurePostCounts(postId);
   yield* tx.mutate.teamMessageBoardPostComment.insert({
     id,
     content,
@@ -187,41 +181,34 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
 
 interface AdvanceReplyActivityOptions {
   postId: string;
-  team: { id: string; latestActivityId: string | null };
+  teamId: string;
   eventId: string;
   mintedParent: boolean;
 }
 
 export const advanceReplyActivity = Effect.fn("comment.advanceReplyActivity.client")(function* ({
   postId,
-  team,
+  teamId,
   eventId,
   mintedParent,
 }: AdvanceReplyActivityOptions) {
   const tx = yield* TransactionService;
 
-  const feedEvent = yield* tx
-    .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
-    .pipe(Effect.map(Option.fromNullable));
-
-  yield* Option.match(feedEvent, {
-    onNone: () => Effect.void,
-    onSome: (event) =>
-      tx.mutate.teamMessageBoardEvent.update({
-        id: event.id,
-        activitySortPath: maxActivityId(event.activitySortPath, eventId),
-      }),
-  });
-  yield* tx.mutate.team.update({
-    id: team.id,
-    latestActivityId: maxActivityId(team.latestActivityId, eventId),
-  });
-
-  yield* adjustLockedPostCounters({
+  yield* adjustPostCounts({
     postId,
     commentDelta: 1,
     eventDelta: mintedParent ? 2 : 1,
   });
+
+  const feedEvent = yield* tx
+    .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Effect.transposeMapOption(
+    Option.filter(feedEvent, (event) => advancesActivity(event.activitySortPath, eventId)),
+    (event) => tx.mutate.teamMessageBoardEvent.update({ id: event.id, activitySortPath: eventId }),
+  );
+  yield* advanceTeamHead({ teamId, activityId: eventId });
 });
 
 interface EnsurePostFollowOptions {

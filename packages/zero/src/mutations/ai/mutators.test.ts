@@ -1,3 +1,4 @@
+import type { Prisma } from "@reintersect/database";
 import type { TranscriptPart } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
@@ -59,10 +60,28 @@ const seedConversation = Effect.fn("test.seedConversation")(function* (memberId:
       organizationId: REINTERSECT_ORG_ID,
       title: "New Chat",
       lastMessageAt: SEEDED_LAST_MESSAGE_AT,
+      state: { create: {} },
     },
   });
 
   return id;
+});
+
+const readTurnState = Effect.fn("test.readTurnState")(function* (conversationId: string) {
+  const db = yield* PrismaService;
+
+  return yield* db.memberAgentConversationState.findUniqueOrThrow({
+    where: { id: conversationId },
+  });
+});
+
+const setTurnState = Effect.fn("test.setTurnState")(function* (
+  conversationId: string,
+  data: Prisma.MemberAgentConversationStateUpdateInput,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversationState.update({ where: { id: conversationId }, data });
 });
 
 const seedTurn = Effect.fn("test.seedTurn")(function* (memberId: string) {
@@ -79,8 +98,7 @@ const seedTurn = Effect.fn("test.seedTurn")(function* (memberId: string) {
       memberId,
       organizationId: REINTERSECT_ORG_ID,
       title: "New Chat",
-      eventCount: 2,
-      messageCount: 2,
+      state: { create: { eventCount: 2, messageCount: 2 } },
     },
   });
 
@@ -212,10 +230,7 @@ describe("[zero.client] ai.continueGeneration", () => {
         const db = yield* PrismaService;
         const turn = yield* seedTurn(BRUNO_MEMBER_ID);
 
-        yield* db.memberAgentConversation.update({
-          where: { id: turn.conversationId },
-          data: { hasError: true },
-        });
+        yield* setTurnState(turn.conversationId, { hasError: true });
 
         const result = yield* runMutator(aiClientMutators.continueGeneration, {
           args: {
@@ -228,13 +243,11 @@ describe("[zero.client] ai.continueGeneration", () => {
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
-        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
-          where: { id: turn.conversationId },
-        });
+        const state = yield* readTurnState(turn.conversationId);
 
-        expect(conversation.generationRequestedAt).not.toBeNull();
-        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
-        expect(conversation.hasError).toBe(false);
+        expect(state.generationRequestedAt).not.toBeNull();
+        expect(state.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(state.hasError).toBe(false);
 
         const events = yield* db.memberAgentConversationEvent.findMany({
           where: { conversationId: turn.conversationId },
@@ -250,13 +263,9 @@ describe("[zero.client] ai.continueGeneration", () => {
     "refuses to continue while a generation is running",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
         const turn = yield* seedTurn(BRUNO_MEMBER_ID);
 
-        yield* db.memberAgentConversation.update({
-          where: { id: turn.conversationId },
-          data: { ongoingStreamId: "stream-owned-by-the-job" },
-        });
+        yield* setTurnState(turn.conversationId, { ongoingStreamId: "stream-owned-by-the-job" });
 
         const result = yield* runMutator(aiClientMutators.continueGeneration, {
           args: {
@@ -320,11 +329,9 @@ describe("[zero.client] ai.continueGeneration", () => {
           ),
         );
 
-        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
-          where: { id: turn.conversationId },
-        });
+        const state = yield* readTurnState(turn.conversationId);
 
-        expect(conversation.generationRequestedAt).toBeNull();
+        expect(state.generationRequestedAt).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -391,12 +398,10 @@ describe("[zero.client] ai turn rewrite mutators", () => {
 
         expect(assistantMessage).toBeNull();
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: turn.conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readTurnState(turn.conversationId);
 
-        expect(conversation.eventCount).toBe(1);
-        expect(conversation.messageCount).toBe(1);
+        expect(state.eventCount).toBe(1);
+        expect(state.messageCount).toBe(1);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -409,10 +414,7 @@ describe("[zero.client] ai turn rewrite mutators", () => {
         const db = yield* PrismaService;
         const turn = yield* seedTurn(BRUNO_MEMBER_ID);
 
-        yield* db.memberAgentConversation.update({
-          where: { id: turn.conversationId },
-          data: { ongoingStreamId: "stream-owned-by-the-job" },
-        });
+        yield* setTurnState(turn.conversationId, { ongoingStreamId: "stream-owned-by-the-job" });
 
         const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
           args: {
@@ -633,12 +635,10 @@ describe("[zero.client] ai turn rewrite mutators", () => {
 
         expect(assistantMessage).toBeNull();
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: turn.conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readTurnState(turn.conversationId);
 
-        expect(conversation.eventCount).toBe(1);
-        expect(conversation.messageCount).toBe(1);
+        expect(state.eventCount).toBe(1);
+        expect(state.messageCount).toBe(1);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -651,10 +651,7 @@ describe("[zero.client] ai turn rewrite mutators", () => {
         const db = yield* PrismaService;
         const turn = yield* seedTurn(BRUNO_MEMBER_ID);
 
-        yield* db.memberAgentConversation.update({
-          where: { id: turn.conversationId },
-          data: { ongoingStreamId: "stream-owned-by-the-job" },
-        });
+        yield* setTurnState(turn.conversationId, { ongoingStreamId: "stream-owned-by-the-job" });
 
         const result = yield* runMutator(aiClientMutators.editUserMessage, {
           args: {
@@ -964,8 +961,9 @@ describe("[zero.client] ai conversation mutators", () => {
         yield* runMutator(aiClientMutators.createConversation, { args, ctx: brunoContext });
         yield* db.memberAgentConversation.update({
           where: { id },
-          data: { title: "Named by the model", eventCount: 4, messageCount: 4 },
+          data: { title: "Named by the model" },
         });
+        yield* setTurnState(id, { eventCount: 4, messageCount: 4 });
 
         const replay = yield* runMutator(aiClientMutators.createConversation, {
           args,
@@ -975,12 +973,11 @@ describe("[zero.client] ai conversation mutators", () => {
         expect(replay).toStrictEqual(Exit.succeed(undefined));
 
         const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id } })
+          .findFirst({ where: { id }, include: { state: true } })
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(conversation.title).toBe("Named by the model");
-        expect(conversation.eventCount).toBe(4);
-        expect(conversation.messageCount).toBe(4);
+        expect(conversation.state).toMatchObject({ eventCount: 4, messageCount: 4 });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1056,19 +1053,17 @@ describe("[zero.client] ai conversation mutators", () => {
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
         const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
+          .findFirst({ where: { id: conversationId }, include: { state: true } })
           .pipe(Effect.andThen(Option.fromNullable));
 
-        expect(conversation.ongoingStreamId).toBeNull();
-        expect(conversation.generationRequestedAt).not.toBeNull();
-        expect(conversation.hasError).toBe(false);
+        expect(conversation.state?.ongoingStreamId).toBeNull();
+        expect(conversation.state?.generationRequestedAt).not.toBeNull();
+        expect(conversation.state?.hasError).toBe(false);
+        expect(conversation.state?.eventCount).toBe(2);
+        expect(conversation.state?.messageCount).toBe(2);
         expect(conversation.modelProvider).toBe("OpenAICodex");
         expect(conversation.modelId).toBe("gpt-5.5");
-        expect(conversation.eventCount).toBe(2);
-        expect(conversation.messageCount).toBe(2);
-        expect(conversation.lastMessageAt.getTime()).toBeGreaterThan(
-          SEEDED_LAST_MESSAGE_AT.getTime(),
-        );
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
 
         const events = yield* db.memberAgentConversationEvent.findMany({
           where: { conversationId, parentId: null },
@@ -1175,15 +1170,17 @@ describe("[zero.client] ai conversation mutators", () => {
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
         const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
+          .findFirst({ where: { id: conversationId }, include: { state: true } })
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(conversation.memberId).toBe(BRUNO_MEMBER_ID);
         expect(conversation.title).toBe("New Chat");
         expect(conversation.conversationType).toBe("reintersect");
-        expect(conversation.generationRequestedAt).not.toBeNull();
-        expect(conversation.eventCount).toBe(2);
-        expect(conversation.messageCount).toBe(2);
+        expect(conversation.legacyGenerationRequestedAt).toBeNull();
+        expect(conversation.state?.generationRequestedAt).not.toBeNull();
+        expect(conversation.state?.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(conversation.state?.eventCount).toBe(2);
+        expect(conversation.state?.messageCount).toBe(2);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1221,12 +1218,10 @@ describe("[zero.client] ai conversation mutators", () => {
           }),
         ).toBe(2);
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readTurnState(conversationId);
 
-        expect(conversation.eventCount).toBe(2);
-        expect(conversation.messageCount).toBe(2);
+        expect(state.eventCount).toBe(2);
+        expect(state.messageCount).toBe(2);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1236,13 +1231,9 @@ describe("[zero.client] ai conversation mutators", () => {
     "rejects a send while a generation is already pending",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
         const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
 
-        yield* db.memberAgentConversation.update({
-          where: { id: conversationId },
-          data: { generationRequestedAt: new Date() },
-        });
+        yield* setTurnState(conversationId, { generationRequestedAt: new Date() });
 
         const result = yield* runMutator(aiClientMutators.startGeneration, {
           args: startGenerationArgs(conversationId),
@@ -1265,14 +1256,10 @@ describe("[zero.client] ai conversation mutators", () => {
     "treats a stale pending generation as dead and sends anyway",
     Effect.fn(
       function* () {
-        const db = yield* PrismaService;
         const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
 
-        yield* db.memberAgentConversation.update({
-          where: { id: conversationId },
-          data: {
-            generationRequestedAt: new Date(Date.now() - GENERATION_REQUEST_STALE_MS - 1000),
-          },
+        yield* setTurnState(conversationId, {
+          generationRequestedAt: new Date(Date.now() - GENERATION_REQUEST_STALE_MS - 1000),
         });
 
         const result = yield* runMutator(aiClientMutators.startGeneration, {
@@ -1287,10 +1274,153 @@ describe("[zero.client] ai conversation mutators", () => {
   );
 
   it.effect(
-    "does not touch or shadow another member's conversation",
+    "leaves the conversation row alone on a send that changes nothing it owns",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const settledAt = new Date("2026-01-02T00:00:00.000Z");
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { modelProvider: "OpenAICodex", modelId: "gpt-5.5", updatedAt: settledAt },
+        });
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+          include: { state: true },
+        });
+
+        expect(conversation.updatedAt).toStrictEqual(settledAt);
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
+        expect(conversation.state).toMatchObject({
+          generationRequestedById: BRUNO_MEMBER_ID,
+          eventCount: 2,
+          messageCount: 2,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "brings an archived conversation back on send without moving its sort key",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { modelProvider: "OpenAICodex", modelId: "gpt-5.5", archivedAt: new Date() },
+        });
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        });
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.archivedAt).toBeNull();
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "moves a conversation that predates its state row onto one when it sends",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = createId();
+
+        yield* db.memberAgentConversation.create({
+          data: {
+            id: conversationId,
+            memberId: BRUNO_MEMBER_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            title: "Legacy chat",
+            lastMessageAt: SEEDED_LAST_MESSAGE_AT,
+            legacyEventCount: 6,
+            legacyMessageCount: 6,
+            legacyHasError: true,
+          },
+        });
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+          include: { state: true },
+        });
+
+        expect(conversation.state).toMatchObject({
+          generationRequestedById: BRUNO_MEMBER_ID,
+          hasError: false,
+          eventCount: 8,
+          messageCount: 8,
+        });
+        expect(conversation.legacyHasError).toBe(false);
+        expect(conversation.legacyGenerationRequestedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects a send while a turn that predates the state row is still streaming",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = createId();
+
+        yield* db.memberAgentConversation.create({
+          data: {
+            id: conversationId,
+            memberId: BRUNO_MEMBER_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            title: "Legacy running chat",
+            legacyOngoingStreamId: "stream-owned-by-the-job",
+          },
+        });
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new GenerationInProgressException({
+              message: "A generation is already running for this conversation.",
+            }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "does not touch or shadow another member's conversation",
+    Effect.fn(
+      function* () {
         const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
 
         const result = yield* runMutator(aiClientMutators.startGeneration, {
@@ -1304,12 +1434,10 @@ describe("[zero.client] ai conversation mutators", () => {
           ),
         );
 
-        const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
-          .pipe(Effect.andThen(Option.fromNullable));
+        const state = yield* readTurnState(conversationId);
 
-        expect(conversation.generationRequestedAt).toBeNull();
-        expect(conversation.ongoingStreamId).toBeNull();
+        expect(state.generationRequestedAt).toBeNull();
+        expect(state.ongoingStreamId).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -2345,11 +2473,11 @@ describe("[zero.client] ai sharing send path", () => {
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
         const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
+          .findFirst({ where: { id: conversationId }, include: { state: true } })
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(conversation.hasMultipleParticipants).toBe(true);
-        expect(conversation.generationRequestedById).toBe(FABIA_MEMBER_ID);
+        expect(conversation.state?.generationRequestedById).toBe(FABIA_MEMBER_ID);
 
         const participant = yield* db.memberAgentConversationParticipant.findFirst({
           where: { conversationId, memberId: FABIA_MEMBER_ID },
@@ -2378,24 +2506,23 @@ describe("[zero.client] ai sharing send path", () => {
           .findFirst({ where: { conversationId, memberId: BRUNO_MEMBER_ID } })
           .pipe(Effect.andThen(Option.fromNullable));
 
-        yield* db.memberAgentConversation.update({
-          where: { id: conversationId },
-          data: { generationRequestedAt: null },
-        });
+        yield* setTurnState(conversationId, { generationRequestedAt: null });
         yield* runMutator(aiClientMutators.startGeneration, {
           args: { ...startGenerationArgs(conversationId), participantId: createId() },
           ctx: brunoContext,
         });
 
         const conversation = yield* db.memberAgentConversation
-          .findFirst({ where: { id: conversationId } })
+          .findFirst({ where: { id: conversationId }, include: { state: true } })
           .pipe(Effect.andThen(Option.fromNullable));
         const second = yield* db.memberAgentConversationParticipant
           .findFirst({ where: { conversationId, memberId: BRUNO_MEMBER_ID } })
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(conversation.hasMultipleParticipants).toBe(false);
-        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(conversation.state?.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(conversation.state?.eventCount).toBe(4);
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
         expect(second.id).toBe(first.id);
         expect(second.lastParticipatedAt.getTime()).toBeGreaterThanOrEqual(
           first.lastParticipatedAt.getTime(),
@@ -2713,11 +2840,12 @@ describe("[zero.client] ai agent lock", () => {
 
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: conversationId },
+          include: { state: true },
         });
 
         expect(conversation.conversationType).toBe("claudeCode");
         expect(conversation.modelProvider).toBe("AnthropicClaudeCode");
-        expect(conversation.eventCount).toBe(2);
+        expect(conversation.state?.eventCount).toBe(2);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -2848,6 +2976,7 @@ describe("[zero.client] ai agent lock", () => {
         const codexId = yield* seedConversation(BRUNO_MEMBER_ID);
 
         yield* lockAgent(codexId, "codex");
+        yield* setTurnState(reintersectId, { eventCount: 5, messageCount: 4, hasError: true });
 
         const copyArgs = (sourceConversationId: string) => ({
           sourceConversationId,
@@ -2872,10 +3001,12 @@ describe("[zero.client] ai agent lock", () => {
 
         const copy = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: reintersectCopy.newConversationId },
+          include: { state: true },
         });
 
         expect(copy.conversationType).toBe("reintersect");
         expect(copy.copiedFromId).toBe(reintersectId);
+        expect(copy.state).toMatchObject({ eventCount: 5, messageCount: 4, hasError: false });
         expect(
           yield* db.memberAgentConversation.findUnique({
             where: { id: codexCopy.newConversationId },

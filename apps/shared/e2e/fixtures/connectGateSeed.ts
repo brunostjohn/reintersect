@@ -59,6 +59,7 @@ const seedGatedConnectionEffect = Effect.fn("e2e.shared.seedGatedConnection")(fu
       visibility: "private",
       kind,
       createdAt: now,
+      head: { create: { createdAt: now } },
       teamMembers: {
         create: [{ memberId: BRUNO_MEMBER_ID, role: "owner", notificationMode: "relevant" }],
       },

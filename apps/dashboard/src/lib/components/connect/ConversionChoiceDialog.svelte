@@ -8,7 +8,6 @@
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { watch } from "runed";
-  import { toast } from "svelte-sonner";
   import { eq } from "$lib/effect";
   import { ConnectRPCClient } from "./connectRpc";
   import {
@@ -43,10 +42,7 @@
 
           return yield* client.ChooseConversionPath({ peerId: transition.peerId, choice });
         }).pipe(Effect.provide(ConnectRPCClient.Default)),
-      onSuccess: ({ choice }) => {
-        toast.success(
-          choice === "reintersect" ? copy.switched({ channel: transition.channel }) : copy.stayed(),
-        );
+      onSuccess: () => {
         onOpenChange(false);
       },
     }),

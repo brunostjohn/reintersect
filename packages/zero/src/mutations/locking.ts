@@ -19,7 +19,18 @@ interface LockPostMentionParticipantsOptions {
   ctx: SessionCtx;
 }
 
-type LockableTable = "organization" | "member" | "team" | "teamMember" | "teamMessageBoardPost";
+type LockableTable =
+  | "organization"
+  | "member"
+  | "team"
+  | "teamMember"
+  | "teamMessageBoardPost"
+  | "memberAgentConversation"
+  | "integrationBlock"
+  | "teamHead"
+  | "teamMessageBoardPostCounts"
+  | "teamMemberReadState"
+  | "memberAgentConversationState";
 
 const lockRow = Effect.fn("locking.lockRow")(function* (table: LockableTable, id: string) {
   const tx = yield* TransactionService;
@@ -53,6 +64,42 @@ export const lockTeamMemberRow = Effect.fn("locking.lockTeamMemberRow.client")(f
 export const lockPostRow = Effect.fn("locking.lockPostRow.client")(function* (postId: string) {
   yield* lockRow("teamMessageBoardPost", postId);
 });
+
+export const lockIntegrationBlockRow = Effect.fn("locking.lockIntegrationBlockRow.client")(
+  function* (blockId: string) {
+    yield* lockRow("integrationBlock", blockId);
+  },
+);
+
+export const lockAgentConversationRow = Effect.fn("locking.lockAgentConversationRow.client")(
+  function* (conversationId: string) {
+    yield* lockRow("memberAgentConversation", conversationId);
+  },
+);
+
+export const lockTeamHeadRow = Effect.fn("locking.lockTeamHeadRow.client")(function* (
+  teamId: string,
+) {
+  yield* lockRow("teamHead", teamId);
+});
+
+export const lockPostCountsRow = Effect.fn("locking.lockPostCountsRow.client")(function* (
+  postId: string,
+) {
+  yield* lockRow("teamMessageBoardPostCounts", postId);
+});
+
+export const lockTeamMemberReadStateRow = Effect.fn("locking.lockTeamMemberReadStateRow.client")(
+  function* (teamMemberId: string) {
+    yield* lockRow("teamMemberReadState", teamMemberId);
+  },
+);
+
+export const lockConversationStateRow = Effect.fn("locking.lockConversationStateRow.client")(
+  function* (conversationId: string) {
+    yield* lockRow("memberAgentConversationState", conversationId);
+  },
+);
 
 export const lockPostMentionParticipants = Effect.fn("locking.lockPostMentionParticipants.client")(
   function* ({ sourcePostId, content, ctx }: LockPostMentionParticipantsOptions) {

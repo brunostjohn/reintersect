@@ -8,6 +8,8 @@ import {
   isActive,
   isMember,
   withConversationRelated,
+  withReadState,
+  withTeamHead,
 } from "#helpers/index";
 
 export const favouriteQueries = {
@@ -35,12 +37,14 @@ export const favouriteQueries = {
         ),
       )
       .related("team", (team) =>
-        team
+        withTeamHead(team)
           .related("messageBoardActivity", (activity) =>
             activity.where("actorId", "!=", ctx.memberId).orderBy("id", "desc").one(),
           )
           .related("teamMembers", (membership) =>
-            membership.where("memberId", "=", ctx.memberId).where("disabled", "=", false).one(),
+            withReadState(
+              membership.where("memberId", "=", ctx.memberId).where("disabled", "=", false),
+            ).one(),
           ),
       )
       .related("person", (person) =>

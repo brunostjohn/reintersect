@@ -68,6 +68,9 @@ describe("[zero.client] circleChat.startConversation", () => {
         });
 
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+        const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+          where: { id: postId },
+        });
         const message = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
           where: { id: messageId },
         });
@@ -78,10 +81,11 @@ describe("[zero.client] circleChat.startConversation", () => {
         expect(post).toMatchObject({
           fromChat: true,
           authorId: BRUNO_MEMBER_ID,
-          commentCount: 1,
-          eventCount: 1,
+          legacyCommentCount: 0,
+          legacyEventCount: 0,
           promotedAt: null,
         });
+        expect(counts).toMatchObject({ commentCount: 1, eventCount: 1 });
         expect(post.createdAt.getTime()).toBe(message.createdAt.getTime());
         expect(message).toMatchObject({ postId, filing: "corrected" });
         expect(event.rootPostId).toBe(postId);

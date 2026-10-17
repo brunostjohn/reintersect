@@ -21,6 +21,7 @@ import {
   storyCards,
   view,
 } from "$lib/components/circleChat/pane/paneStoryViews";
+import { teamHeadFixture } from "$lib/story/turnStateFixtures";
 
 export type ConversationsStoryState = "populated" | "loading" | "error" | "empty";
 
@@ -195,7 +196,7 @@ const circleMembers = (crowd: boolean): ReadonlyArray<StoryCircleMember> =>
 const circleView = (state: ConversationsStoryState, crowd: boolean) =>
   view({
     ...circleRow,
-    ...(state === "empty" ? { postCount: 0 } : {}),
+    ...(state === "empty" ? teamHeadFixture({ id: circleRow.id, postCount: 0 }) : {}),
     teamMembers: Array.take(circleMembers(crowd), STORY_SHOWN_MEMBERS),
   });
 

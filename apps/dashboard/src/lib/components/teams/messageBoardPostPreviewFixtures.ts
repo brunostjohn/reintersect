@@ -1,5 +1,6 @@
 import type { CirclePost } from "./types";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 
 export const CREATED_AT = Date.UTC(2026, 8, 24, 12);
 export const POST_EVENT_ID = deterministicUlid(CREATED_AT, "post");
@@ -27,7 +28,7 @@ export const POST = {
       },
     ],
   },
-  commentCount: 0,
+  ...postCountsFixture({ id: "post-preview-story" }),
   reactions: [],
   currentDecision: null,
   subscribers: null,

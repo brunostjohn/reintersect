@@ -15,7 +15,7 @@ import {
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { Array, Effect, Option } from "effect";
 import { createAllDbsLayer, runZQL, seedDecision, validParagraphContent } from "#__test__/index";
-import { circleChatQueries } from "#queries/circleChat";
+import { circleChatQueries, RECENT_CARDS_LIMIT } from "#queries/circleChat";
 
 interface CircleCtx {
   memberId: string;
@@ -145,6 +145,12 @@ const conversationIds = ({ ctx, teamId, tab }: ConversationsOptions) =>
 
 const cardFor = (ctx: CircleCtx, args: { teamId: string; postId: string }) =>
   runZQL(circleChatQueries.card.fn({ args, ctx }));
+
+const relatedCardFor = (ctx: CircleCtx, postId: string) =>
+  runZQL(circleChatQueries.relatedCard.fn({ args: { postId }, ctx }));
+
+const streamCardFor = (ctx: CircleCtx, args: { teamId: string; postId: string }) =>
+  runZQL(circleChatQueries.streamCard.fn({ args, ctx }));
 
 const membershipFor = (ctx: CircleCtx, teamId: string) =>
   runZQL(circleChatQueries.membership.fn({ args: { teamId }, ctx }));
@@ -807,7 +813,16 @@ describe("circleChat view rows", () => {
         expect(nudges[0]?.agreedProposalScore).toBe(STRONG_PROPOSAL_MIN);
         expect(nudges[0]?.post?.latestDecisionRun?.status).toBe("composing");
         expect(files.map(({ id }) => id)).toStrictEqual([fileId]);
-        expect(files[0]?.comment?.post?.card?.titleText).toBe("launch-plan");
+        expect(files[0]?.comment?.postId).toBe(postId);
+        expect(files[0]?.comment?.post).not.toHaveProperty("card");
+        expect(
+          (yield* runZQL(
+            circleChatQueries.streamCard.fn({
+              args: { teamId: ALL_HANDS_TEAM_ID, postId },
+              ctx: fabiaCtx,
+            }),
+          ))?.titleText,
+        ).toBe("launch-plan");
         expect(media.map(({ id }) => id)).toStrictEqual([fileId]);
         expect(documents).toStrictEqual([]);
       },
@@ -880,16 +895,96 @@ describe("circleChat message links", () => {
 
         expect(bruno?.id).toBe(entryId);
         expect(bruno?.message?.proactive?.decision?.post?.team?.id).toBe(ALL_HANDS_TEAM_ID);
-        expect(bruno?.message?.proactive?.relatedConversation?.team?.id).toBe(FRENS_TEAM_ID);
+        expect(bruno?.message?.proactive?.relatedPostId).toBe(relatedPostId);
+        expect(bruno?.message?.proactive).not.toHaveProperty("relatedConversation");
+        expect((yield* relatedCardFor(brunoCtx, relatedPostId))?.team?.id).toBe(FRENS_TEAM_ID);
         expect(bruno?.message?.continuedInConversations?.map(({ id }) => id)).toStrictEqual([
           runId,
         ]);
         expect(bruno?.message?.continuedInConversations?.[0]?.member?.id).toBe(BRUNO_MEMBER_ID);
         expect(fabia?.message?.proactive?.decision?.titleText).toBe("Keep weekly releases");
-        expect(fabia?.message?.proactive?.relatedConversation ?? null).toBeNull();
+        expect(yield* relatedCardFor(fabiaCtx, relatedPostId)).toBeUndefined();
         expect(fabia?.message?.continuedInConversations).toStrictEqual([]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
+  );
+});
+
+describe("circleChat.streamCard", () => {
+  it.effect(
+    "gives a member the card for a message's conversation with its waiting people, and hides it outside the circle",
+    Effect.fn(
+      function* () {
+        const postId = yield* seedConversation({
+          teamId: FRENS_TEAM_ID,
+          label: "stream-card",
+          lastMessageAt: SENT_AT,
+          members: [
+            { memberId: BRUNO_MEMBER_ID, waitingOn: true },
+            { memberId: FABIA_MEMBER_ID, waitingOn: false },
+          ],
+        });
+
+        const card = yield* streamCardFor(brunoCtx, { teamId: FRENS_TEAM_ID, postId });
+        const crossCircle = yield* streamCardFor(brunoCtx, { teamId: ALL_HANDS_TEAM_ID, postId });
+        const outsider = yield* streamCardFor(fabiaCtx, { teamId: FRENS_TEAM_ID, postId });
+
+        expect(card?.id).toBe(postId);
+        expect(card?.titleText).toBe("stream-card");
+        expect(card?.members.map(({ memberId }) => memberId)).toStrictEqual([BRUNO_MEMBER_ID]);
+        expect(card?.members[0]?.member?.user).toBeDefined();
+        expect(card?.statusChanges).toStrictEqual([]);
+        expect(crossCircle).toBeUndefined();
+        expect(outsider).toBeUndefined();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const RECENT_BASE = Date.UTC(2031, 0, 1);
+
+describe("circleChat.recentCards", () => {
+  it.effect(
+    "preloads the circle's 50 most recently active cards behind the circle gate",
+    Effect.fn(
+      function* () {
+        const frensPostIds = yield* Effect.forEach(
+          Array.makeBy(RECENT_CARDS_LIMIT + 1, (index) => index),
+          (index) =>
+            seedConversation({
+              teamId: FRENS_TEAM_ID,
+              label: `recent-${index}`,
+              lastMessageAt: RECENT_BASE + index * 1000,
+              members: [{ memberId: BRUNO_MEMBER_ID, waitingOn: index % 2 === 0 }],
+            }),
+        );
+        const otherCircle = yield* seedConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          label: "recent-elsewhere",
+          lastMessageAt: RECENT_BASE + 1_000_000,
+          members: [{ memberId: BRUNO_MEMBER_ID, waitingOn: false }],
+        });
+        const recentFor = (ctx: CircleCtx) =>
+          runZQL(circleChatQueries.recentCards.fn({ args: { teamId: FRENS_TEAM_ID }, ctx }));
+
+        const cards = yield* recentFor(brunoCtx);
+        const outsider = yield* recentFor(fabiaCtx);
+        const [newest] = cards;
+
+        expect(cards.map(({ id }) => id)).toStrictEqual(
+          Array.take(Array.reverse(frensPostIds), RECENT_CARDS_LIMIT),
+        );
+        expect(cards.map(({ id }) => id)).not.toContain(otherCircle);
+        expect(cards.map(({ id }) => id)).not.toContain(frensPostIds[0]);
+        expect(newest?.members.map(({ memberId }) => memberId)).toStrictEqual([BRUNO_MEMBER_ID]);
+        expect(newest?.members[0]?.member?.user).toBeDefined();
+        expect(newest).toHaveProperty("statusChanges");
+        expect(outsider).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 60_000 },
   );
 });

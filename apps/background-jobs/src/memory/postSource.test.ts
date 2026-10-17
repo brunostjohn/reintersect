@@ -10,6 +10,7 @@ import {
   ALL_HANDS_OWNER_TEAM_MEMBER_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
+import { adjustPostCounts } from "@reintersect/database/turnState";
 import { normalizeLinkUrl } from "@reintersect/effect/links";
 import {
   CIRCLE_AGENT_ACTOR_ID,
@@ -864,14 +865,8 @@ const bumpReply = Effect.fn("test.bumpReply")(function* (reply: PostReplyOptions
   });
 });
 
-const bumpPost = Effect.fn("test.bumpPost")(function* (postId: string) {
-  const db = yield* PrismaService;
-
-  yield* db.teamMessageBoardPost.update({
-    where: { id: postId },
-    data: { commentCount: { increment: 1 }, updatedAt: EDITED_AT },
-  });
-});
+const bumpPost = (postId: string) =>
+  adjustPostCounts({ postId, commentDelta: 1, eventDelta: 0, activityAt: EDITED_AT });
 
 interface AddReplyOptions extends PostReplyOptions {
   readonly text: string;
@@ -1046,7 +1041,7 @@ describe("loadPostMemoryWindow", () => {
   );
 
   it.effect(
-    "keeps the cursor when a mirrored reply bumps the post's updatedAt without an edit",
+    "keeps the cursor when a mirrored reply bumps the post's activity without an edit",
     () =>
       Effect.gen(function* () {
         yield* seedPost({ postId: BUMPED_POST_ID, replies: THREE_REPLIES });

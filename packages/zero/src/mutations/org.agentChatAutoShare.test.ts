@@ -35,6 +35,7 @@ const seedCircle = Effect.fn("test.seedCircle")(function* ({
 
   yield* db.team.create({
     data: {
+      head: { create: { createdAt: new Date() } },
       id,
       name: "Everyone",
       emoji: "🌍",

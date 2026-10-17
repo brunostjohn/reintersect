@@ -5,15 +5,19 @@ import { Stack, useRouter } from "expo-router";
 import { WifiOff } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { CreateWorkspaceForm } from "@/components/auth/CreateWorkspaceForm";
 import { WorkspacePickerList } from "@/components/auth/WorkspacePickerList";
 import { EmptyState } from "@/components/EmptyState";
+import { PRESENCE_SLOW_MS, presenceFadeIn } from "@/components/native/presenceMotion";
 import { useCreateWorkspace } from "@/components/onboarding/useCreateWorkspace";
 import { useNativeHeaderOptions } from "@/hooks/useNativeHeaderOptions";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useTheme } from "@/hooks/useTheme";
 import { auth } from "@/lib/auth";
 import { haptics } from "@/lib/haptics";
+
+const FILL = { flex: 1 };
 
 export default function PickOrg() {
   const router = useRouter();
@@ -28,6 +32,9 @@ export default function PickOrg() {
   const canCreate =
     workspaceName.trim().length > 0 && !workspace.missingInviteCode && !workspace.isPending;
   const theme = useTheme();
+  const reduceMotion = useReducedMotion();
+  const [pendingAtOpen] = useState(isPending);
+  const arrival = pendingAtOpen ? presenceFadeIn(reduceMotion, PRESENCE_SLOW_MS) : undefined;
 
   const pickMutation = useMutation({
     mutationKey: ["pickOrganization"],
@@ -76,12 +83,14 @@ export default function PickOrg() {
       );
     }
     return (
-      <WorkspacePickerList
-        workspaces={orgs ?? []}
-        pendingId={pickMutation.isPending ? pickMutation.variables : undefined}
-        onPick={(organizationId) => pickMutation.mutate(organizationId)}
-        onCreate={() => setCreating(true)}
-      />
+      <Animated.View style={FILL} entering={arrival}>
+        <WorkspacePickerList
+          workspaces={orgs ?? []}
+          pendingId={pickMutation.isPending ? pickMutation.variables : undefined}
+          onPick={(organizationId) => pickMutation.mutate(organizationId)}
+          onCreate={() => setCreating(true)}
+        />
+      </Animated.View>
     );
   };
 

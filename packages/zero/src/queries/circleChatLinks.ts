@@ -57,7 +57,6 @@ const withLinkShareRow =
         post
           .where("teamId", "=", teamId)
           .related("author", withActorIdentity)
-          .related("card")
           .related("referenceContexts", (context) =>
             context.where("commentId", "IS", null).where("status", "=", "ready"),
           ),

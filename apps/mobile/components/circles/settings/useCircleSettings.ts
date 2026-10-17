@@ -7,7 +7,9 @@ export const CIRCLE_NOT_FOUND_MESSAGE =
 
 export const useCircleSettings = (slug: string) => {
   const [circle, circleDetails] = useQuery(queries.circles.thisCircle({ circleSlug: slug }));
-  const [meTeamMember] = useQuery(queries.circles.meMember({ teamSlug: slug }));
+  const [meTeamMember, meTeamMemberDetails] = useQuery(
+    queries.circles.meMember({ teamSlug: slug }),
+  );
 
   const myRole = meTeamMember?.role;
   const notFound = circleDetails.type === "complete" && !circle;
@@ -17,6 +19,7 @@ export const useCircleSettings = (slug: string) => {
     circle,
     iAmOwner: myRole === "owner",
     isLoading: !notFound && circle === undefined,
+    meMemberSettled: meTeamMember !== undefined || meTeamMemberDetails.type !== "unknown",
     notFound,
   };
 };

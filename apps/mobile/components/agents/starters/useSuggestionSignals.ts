@@ -2,6 +2,7 @@ import type { StarterEntities, StarterPost, UnfinishedConversationRow } from "./
 import { useQuery as useZeroQuery } from "@reintersect/database/zero/react";
 import { JsonContentSchema, plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { queries } from "@reintersect/zero";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { isGenerationActive } from "@reintersect/zero/mutations";
 import { useQuery } from "@tanstack/react-query";
 import { Array, Duration, Effect, Option, pipe, Schema } from "effect";
@@ -17,7 +18,7 @@ import { startOfLocalDay } from "./localDate";
 import { CONTINUITY_WINDOW, isOpenPullRequestState } from "./rankConversations";
 
 const POST_HYDRATION_LIMIT = 20;
-const RECENT_SEARCHES_LIMIT = 10;
+export const RECENT_SEARCHES_LIMIT = 10;
 const RECENT_ACTIVITY_STALE_TIME_MS = 60_000;
 const CODING_REPOSITORIES_STALE_TIME_MS = 10 * 60_000;
 const CODING_AGENT_FLAG = "vercel-sandbox-coding-agent";
@@ -27,6 +28,16 @@ const listRecentActivity = Effect.fnUntraced(function* () {
   const client = yield* AgentsRPCClient;
   return yield* client.ListRecentActivity();
 });
+
+export const suggestionSince = (now: number) =>
+  startOfLocalDay(now) - Duration.toMillis(CONTINUITY_WINDOW);
+
+export const recentActivityQuery = (memberId: string) =>
+  eq.queryOptions({
+    queryKey: ["agents", "recent-activity", memberId],
+    queryFn: listRecentActivity,
+    staleTime: RECENT_ACTIVITY_STALE_TIME_MS,
+  });
 
 const listCodingRepositories = Effect.fnUntraced(function* () {
   const client = yield* AgentsRPCClient;
@@ -47,7 +58,8 @@ const activityPostId = (entry: RecentActivityEntry) =>
 
 const decodePostTitle = Schema.decodeUnknownOption(JsonContentSchema);
 
-const zeroSettled = (details: { type: string }) => details.type !== "unknown";
+const zeroSettled = (details: { type: string }, rows: ReadonlyArray<unknown> | undefined) =>
+  details.type !== "unknown" || (rows?.length ?? 0) > 0;
 
 const useCodingEnabled = () => {
   const flag = useFeatureFlagResult(CODING_AGENT_FLAG, posthog);
@@ -57,9 +69,7 @@ const useCodingEnabled = () => {
 
 export const useSuggestionSignals = () => {
   const { memberId, orgId } = useActiveMemberIds();
-  const [since] = useState(
-    () => startOfLocalDay(Date.now()) - Duration.toMillis(CONTINUITY_WINDOW),
-  );
+  const [since] = useState(() => suggestionSince(Date.now()));
   const [unfinished, unfinishedDetails] = useZeroQuery(
     queries.ai.unfinishedConversations({ since }),
     SUGGESTION_QUERY_OPTIONS,
@@ -85,13 +95,7 @@ export const useSuggestionSignals = () => {
     queries.integrations.workspaceIntegrations({}),
     SUGGESTION_QUERY_OPTIONS,
   );
-  const recentActivity = useQuery(
-    eq.queryOptions({
-      queryKey: ["agents", "recent-activity", memberId],
-      queryFn: listRecentActivity,
-      staleTime: RECENT_ACTIVITY_STALE_TIME_MS,
-    }),
-  );
+  const recentActivity = useQuery(recentActivityQuery(memberId));
   const codingEnabled = useCodingEnabled();
   const githubConnected = integrations.some(
     (row) => row.provider === "Github" && row.status === "Active",
@@ -146,16 +150,17 @@ export const useSuggestionSignals = () => {
 
   const candidates = conversations.map(
     ({ conversation, lastParticipatedAt }): UnfinishedConversationRow => {
-      const isRunning = isGenerationActive(conversation, Date.now());
+      const turn = conversationTurnState(conversation);
+      const isRunning = isGenerationActive(turn, Date.now());
 
       return {
         id: conversation.id,
         title: conversation.title ?? null,
         lastMessageAt: conversation.lastMessageAt,
         lastParticipatedAt,
-        hasError: conversation.hasError,
+        hasError: turn.hasError,
         isRunning,
-        todos: conversation.todos,
+        todos: turn.todos,
         hasUnreadReply: conversationHasUnread(conversation, isRunning),
         repositories: (conversation.codingSandbox?.repositories ?? []).map((repository) => ({
           owner: repository.owner,
@@ -223,10 +228,12 @@ export const useSuggestionSignals = () => {
 
   const startersSettled =
     !(recentActivity.isPending || (repositoriesEnabled && repositories.isPending)) &&
-    (hydrationPostIds.length === 0 || zeroSettled(postsDetails)) &&
-    [unreadDetails, decisionsDetails, searchesDetails, circlesDetails, integrationsDetails].every(
-      zeroSettled,
-    );
+    (hydrationPostIds.length === 0 || zeroSettled(postsDetails, posts)) &&
+    zeroSettled(unreadDetails, unread) &&
+    zeroSettled(decisionsDetails, decisions) &&
+    zeroSettled(searchesDetails, searches) &&
+    zeroSettled(circlesDetails, circles) &&
+    zeroSettled(integrationsDetails, integrations);
 
   return {
     entities,
@@ -238,7 +245,7 @@ export const useSuggestionSignals = () => {
     ),
     codingEnabled,
     githubConnected,
-    continuityReady: unfinishedDetails.type === "complete",
+    continuityReady: zeroSettled(unfinishedDetails, unfinished),
     startersSettled,
   };
 };

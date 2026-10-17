@@ -3,6 +3,8 @@ import { m } from "@reintersect/copy/messages";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { STREAM_CARD_WAIT_MS } from "$lib/components/circleChat/chat/streamCards.svelte";
+import { appStreamActivityFixture } from "$lib/story/turnStateFixtures";
 import AppLog from "./AppLog.svelte";
 
 interface StreamsQuery {
@@ -14,13 +16,36 @@ interface StreamsQuery {
   details: unknown;
 }
 
+interface CardQuery {
+  current: unknown;
+  complete: boolean;
+  error: unknown;
+}
+
+interface QueryRequest {
+  readonly query: { readonly queryName: string };
+  readonly args: { readonly postId?: string };
+}
+
 const world = vi.hoisted(() => ({
   streams: undefined as unknown,
+  cards: undefined as unknown,
   list: undefined as unknown,
   ready: [] as Array<() => boolean>,
+  cardPosts: [] as Array<string | undefined>,
 }));
 
-vi.mock("$lib/components/zero", () => ({ useZeroQuery: () => world.streams }));
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: (request: () => QueryRequest | undefined) => {
+    const named = request();
+
+    if (named?.query.queryName !== "circleChat.streamCard") return world.streams;
+
+    world.cardPosts.push(named.args.postId);
+
+    return world.cards;
+  },
+}));
 
 vi.mock("./AppLogList.svelte", async () => {
   const Fixture = (await import("./AppLogListFixture.test.svelte")).default as unknown as (
@@ -35,6 +60,10 @@ vi.mock("./AppLogList.svelte", async () => {
 });
 
 vi.mock("./AppLogToolbar.svelte", () => ({ default: () => undefined }));
+
+vi.mock("$lib/components/circleChat/chat/useStreamCardsPrefetch.svelte", () => ({
+  useStreamCardsPrefetch: () => undefined,
+}));
 
 vi.mock("./appStreamSubscriptions.svelte", () => ({
   provideAppStreamSubscriptions: () => undefined,
@@ -88,7 +117,7 @@ const STREAM = {
   name: "GitHub",
   createdAt: 0,
   revokedAt: null,
-  lastEventAt: 1,
+  ...appStreamActivityFixture({ id: "stream-github", lastEventAt: 1 }),
   subscriptions: undefined,
 };
 
@@ -101,14 +130,29 @@ const mountLog = () => {
     error: undefined,
     details: { type: "unknown" },
   });
+  const cards = $state<CardQuery>({ current: undefined, complete: false, error: undefined });
   const list = $state<AppLogListFixtureState>({ landed: false, failed: false });
 
   world.streams = streams;
+  world.cards = cards;
   world.list = list;
   render(AppLog, { teamSlug: "product" });
   flushSync();
 
-  return { streams, list };
+  return { streams, cards, list };
+};
+
+const landMovedThreads = (list: AppLogListFixtureState) => {
+  const moved = { promotedAt: 1 };
+
+  list.rows = [
+    { id: "event-1", postId: "post-deploys", post: moved },
+    { id: "event-2", postId: "post-deploys", post: moved },
+    { id: "event-3", postId: "post-ci", post: { promotedAt: null } },
+    { id: "event-4", postId: "post-release", post: moved },
+  ];
+  list.landed = true;
+  flushSync();
 };
 
 const settleStreams = (streams: StreamsQuery) => {
@@ -126,9 +170,12 @@ const startupReady = () => world.ready.every((read) => read());
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   world.streams = undefined;
+  world.cards = undefined;
   world.list = undefined;
   world.ready.length = 0;
+  world.cardPosts.length = 0;
 });
 
 describe("AppLog first load", () => {
@@ -165,6 +212,46 @@ describe("AppLog first load", () => {
     expect(appScreen()?.inert).toBe(false);
     expect(appScreen()?.classList.contains("invisible")).toBe(false);
     expect(document.querySelector("[data-app-log-row]")).not.toBeNull();
+    expect(startupReady()).toBe(true);
+  });
+
+  it("keeps the cover until the first page's conversation titles have loaded", () => {
+    const { streams, cards, list } = mountLog();
+
+    settleStreams(streams);
+    landMovedThreads(list);
+
+    expect(world.cardPosts).toStrictEqual(["post-deploys", "post-release"]);
+    expect(loadingCover()).not.toBeNull();
+    expect(startupReady()).toBe(false);
+
+    cards.complete = true;
+    flushSync();
+
+    expect(loadingCover()).toBeNull();
+    expect(appScreen()?.classList.contains("invisible")).toBe(false);
+    expect(startupReady()).toBe(true);
+  });
+
+  it("lifts the cover once the card wait runs out, even when a card read never settles", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { streams, list } = mountLog();
+
+    settleStreams(streams);
+    landMovedThreads(list);
+    vi.advanceTimersByTime(STREAM_CARD_WAIT_MS - 1);
+    flushSync();
+
+    expect(loadingCover()).not.toBeNull();
+    expect(appScreen()?.inert).toBe(true);
+    expect(startupReady()).toBe(false);
+
+    vi.advanceTimersByTime(1);
+    flushSync();
+
+    expect(loadingCover()).toBeNull();
+    expect(appScreen()?.inert).toBe(false);
+    expect(appScreen()?.classList.contains("invisible")).toBe(false);
     expect(startupReady()).toBe(true);
   });
 

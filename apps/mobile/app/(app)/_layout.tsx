@@ -5,45 +5,86 @@ import { AppProviders } from "@/components/AppProviders";
 import { ToolkitLogoProfiler } from "@/components/brand/ToolkitLogoProfiler";
 import { useOnboardingSetupLaunch } from "@/components/onboarding/setupLaunch";
 import { PosthogTracker } from "@/components/PosthogTracker";
+import { FloatingTabBarHost } from "@/components/tabBar/FloatingTabBar";
+import {
+  TabBarProvider,
+  useStackBarLayout,
+  useStackBarListeners,
+} from "@/components/tabBar/TabBarProvider";
 import { useNativeHeaderOptions } from "@/hooks/useNativeHeaderOptions";
 import { posthog } from "@/lib/posthog";
 import { ZeroProvider } from "@/lib/zero";
 
 export const unstable_settings = { anchor: "(tabs)" };
 
+const MODAL_ROUTES: ReadonlySet<string> = new Set([
+  "composer",
+  "call/schedule",
+  "call/[callId]/invite",
+  "call/[callId]/live",
+  "person/[id]/call/[callId]/index",
+]);
+
+const AppNavigator = () => {
+  const headerOptions = useNativeHeaderOptions();
+  const screenListeners = useStackBarListeners("app", MODAL_ROUTES);
+  const screenLayout = useStackBarLayout("app", MODAL_ROUTES);
+
+  return (
+    <>
+      <Stack
+        screenOptions={headerOptions}
+        screenListeners={screenListeners}
+        screenLayout={screenLayout}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="conversation/[id]" dangerouslySingular />
+        <Stack.Screen name="person/[id]" dangerouslySingular />
+        <Stack.Screen name="agent/[id]" dangerouslySingular />
+        <Stack.Screen name="file/[id]" dangerouslySingular />
+        <Stack.Screen name="video/[id]" dangerouslySingular />
+        <Stack.Screen name="call/[callId]/summary" dangerouslySingular />
+        <Stack.Screen name="person/[id]/call/[callId]/summary" dangerouslySingular />
+        <Stack.Screen
+          name="composer"
+          options={{ headerTransparent: false, presentation: "modal" }}
+        />
+        <Stack.Screen name="web" options={{ animation: "none", headerShown: false }} />
+        <Stack.Screen
+          name="call/schedule"
+          options={({ route }) => ({
+            headerShown: true,
+            presentation: "modal",
+            title:
+              "callId" in (route.params ?? {}) ? m.calls_move_title() : m.calls_schedule_title(),
+          })}
+        />
+        <Stack.Screen
+          name="call/[callId]/invite"
+          options={{ headerShown: false, presentation: "modal" }}
+        />
+        <Stack.Screen
+          name="call/[callId]/live"
+          options={{ gestureEnabled: false, headerShown: false, presentation: "fullScreenModal" }}
+        />
+        <Stack.Screen
+          name="person/[id]/call/[callId]/index"
+          options={{ gestureEnabled: false, headerShown: false, presentation: "fullScreenModal" }}
+        />
+      </Stack>
+      <FloatingTabBarHost />
+    </>
+  );
+};
+
 const AppStack = () => {
   const router = useRouter();
-  const headerOptions = useNativeHeaderOptions();
   useOnboardingSetupLaunch(() => router.push("/setup"));
 
   return (
-    <Stack screenOptions={headerOptions}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="conversation/[id]" dangerouslySingular />
-      <Stack.Screen name="person/[id]" dangerouslySingular />
-      <Stack.Screen name="agent/[id]" dangerouslySingular />
-      <Stack.Screen name="file/[id]" dangerouslySingular />
-      <Stack.Screen name="video/[id]" dangerouslySingular />
-      <Stack.Screen name="call/[callId]/summary" dangerouslySingular />
-      <Stack.Screen name="composer" options={{ headerTransparent: false, presentation: "modal" }} />
-      <Stack.Screen name="web" options={{ animation: "none", headerShown: false }} />
-      <Stack.Screen
-        name="call/schedule"
-        options={({ route }) => ({
-          headerShown: true,
-          presentation: "modal",
-          title: "callId" in (route.params ?? {}) ? m.calls_move_title() : m.calls_schedule_title(),
-        })}
-      />
-      <Stack.Screen
-        name="call/[callId]/invite"
-        options={{ headerShown: false, presentation: "modal" }}
-      />
-      <Stack.Screen
-        name="call/[callId]/live"
-        options={{ gestureEnabled: false, headerShown: false, presentation: "fullScreenModal" }}
-      />
-    </Stack>
+    <TabBarProvider>
+      <AppNavigator />
+    </TabBarProvider>
   );
 };
 

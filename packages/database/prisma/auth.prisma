@@ -189,140 +189,142 @@ enum MemberPresenceOverride {
 }
 
 model Member {
-  id                                            String                                    @id @default(cuid())
-  organizationId                                String
-  organization                                  Organization                              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  userId                                        String
-  user                                          User                                      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role                                          String
-  subtitle                                      String?
-  teamId                                        String?
-  slug                                          String?
-  timeZone                                      String?
-  deactivated                                   Boolean                                   @default(false)
-  agentInitiationsEnabled                       Boolean                                   @default(true)
-  setupChecklistDismissedAt                     DateTime?
-  setupChecklistCompletedAt                     DateTime?
-  setupSkippedItems                             String[]                                  @default([])
-  presenceOverride                              MemberPresenceOverride?
-  presenceOverrideUntil                         DateTime?
-  customStatusEmoji                             String?
-  customStatusText                              String?
-  customStatusUntil                             DateTime?
-  dndCallsRing                                  Boolean                                   @default(true)
-  inCallSince                                   DateTime?
-  sortName                                      String                                    @default("")
-  createdAt                                     DateTime                                  @default(now())
-  updatedAt                                     DateTime                                  @updatedAt
-  profile                                       MemberProfile?
-  teamMessageBoardPostEvents                    TeamMessageBoardPostEvent[]
-  teamMember                                    TeamMember[]
-  fromChatMessages                              MemberChatMessage[]                       @relation("fromMember")
-  toChatMessages                                MemberChatMessage[]                       @relation("toMember")
-  fromConversations                             MemberChatConversation[]                  @relation("fromMember")
-  toConversations                               MemberChatConversation[]                  @relation("toMember")
-  isFavourite                                   MemberFavourite[]                         @relation(name: "person")
-  favourites                                    MemberFavourite[]                         @relation(name: "owner")
-  personPins                                    MemberPersonPin[]                         @relation("MemberPersonPinOwner")
-  pinnedBy                                      MemberPersonPin[]                         @relation("MemberPersonPinTarget")
-  conversationNudgeDismissals                   MemberConversationNudgeDismissal[]
-  messageReactions                              MemberChatMessageReaction[]
-  notifications                                 Notification[]
-  polls                                         Poll[]
-  pollVotes                                     PollVote[]
-  searches                                      SearchQuery[]
-  searchedFor                                   SearchQuery[]                             @relation("searches")
-  resolvedPostDecisions                         TeamMessageBoardPostDecision[]
-  representedPostDecisions                      TeamMessageBoardPostDecisionParticipant[]
-  requestedPostDecisionRuns                     TeamMessageBoardPostDecisionRun[]
-  topCommenterEntries                           TeamMessageBoardPostTopCommenter[]
-  fileUploads                                   FileUpload[]
-  memberAgentConversations                      MemberAgentConversation[]
-  memberAgentConversationsGenerationRequested   MemberAgentConversation[]                 @relation("AgentConversationGenerationRequestedBy")
-  memberAgentConversationsLastRespondedTo       MemberAgentConversation[]                 @relation("AgentConversationLastRespondedBy")
-  memberAgentConversationParticipants           MemberAgentConversationParticipant[]
-  sharedMemberToMemberAgentConversations        SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantee")
-  sharedMemberToMemberAgentConversationsGranted SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantedBy")
-  sharedCircleToMemberAgentConversationsGranted SharedCircleToMemberAgentConversation[]
-  memberAgentConversationMessageFeedback        MemberAgentConversationMessageFeedback[]
-  memberAgentConversationMessageReactions       MemberAgentConversationMessageReaction[]
-  memberAgentConversationReads                  MemberAgentConversationRead[]
-  memberAgentConversationMutes                  MemberAgentConversationMute[]
-  memberAgentConversationUserMessages           MemberAgentConversationUserMessage[]
-  memberAgentConversationQueuedMessages         MemberAgentConversationQueuedMessage[]
-  memberAgentConversationAssistantMessages      MemberAgentConversationAssistantMessage[]
-  memberAgentConversationSystemEvents           MemberAgentConversationSystemEvent[]
-  initiatedCodingCommands                       MemberAgentConversationCodingCommand[]    @relation("CodingCommandInitiatedBy")
-  agentTasksInitiated                           MemberAgentConversationTask[]             @relation("AgentTaskInitiatedBy")
-  panelTabs                                     MemberAgentConversationPanelTab[]
-  reviewComments                                MemberAgentConversationReviewComment[]
-  agentEnvironmentVariables                     AgentEnvironmentVariable[]
-  integrationConnections                        IntegrationConnection[]
-  installedWorkspaceIntegrations                WorkspaceIntegration[]
-  postDrafts                                    PostDraft[]
-  editorDrafts                                  EditorDraft[]
-  agentMemories                                 AgentMemory[]                             @relation("AgentMemoryScopeMember")
-  forgottenAgentMemories                        AgentMemory[]                             @relation("AgentMemoryForgottenBy")
-  agentMemoryEntities                           AgentMemoryEntity[]
-  agentMemoryEntityAliases                      AgentMemoryEntityAlias[]
-  agentMemoryProvenance                         AgentMemoryProvenance[]                   @relation("AgentMemoryProvenanceAuthor")
-  agentMemoryProfiles                           AgentMemoryScopeProfile[]                 @relation("AgentMemoryProfileMember")
-  agentCodingSessions                           AgentCodingSession[]
-  agentMemoryContradictions                     AgentMemoryContradiction[]
-  agentInitiations                              MemberAgentInitiation[]
-  dismissedPostResources                        PostResource[]
-  dismissedPostLinks                            PostLink[]
-  createdCalls                                  Call[]                                    @relation("CallCreatedBy")
-  endedCalls                                    Call[]                                    @relation("CallEndedBy")
-  dmCallsAsA                                    Call[]                                    @relation("CallDmMemberA")
-  dmCallsAsB                                    Call[]                                    @relation("CallDmMemberB")
-  callParticipants                              CallParticipant[]
-  sentCallInvites                               CallInvite[]
-  addedCustomEmojis                             CustomEmoji[]
-  addedTeamBookmarks                            TeamBookmark[]                            @relation("TeamBookmarkAddedBy")
-  actor                                         Actor?
-  createdAppStreams                             AppStream[]                               @relation("AppStreamCreatedBy")
-  promotedAppConversations                      TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")
-  authoredReferenceOccurrences                  ReferenceOccurrence[]
-  videoMomentReactions                          VideoMomentReaction[]
-  createdChatImports                            ChatImport[]                              @relation("ChatImportCreatedBy")
-  circlesConfirmedChatImports                   ChatImport[]                              @relation("ChatImportCirclesConfirmedBy")
-  chatImportPeople                              ChatImportPerson[]                        @relation("ChatImportPersonMember")
-  chatImportSuggestions                         ChatImportPerson[]                        @relation("ChatImportPersonSuggestedMember")
-  uploadedSlackExportParts                      ChatImportExportPart[]                    @relation("SlackExportPartUploader")
-  triggeredReplies                              TeamMessageBoardPostComment[]             @relation("CommentTriggeredBy")
-  triggeredCircleAgentTurns                     CircleAgentTurn[]
-  requestedCircleAgentCheckBacks                CircleAgentCheckBack[]
-  circleAgentModel                              CircleAgentMemberModel?
-  createdTeamConnections                        TeamConnection[]                          @relation("TeamConnectionCreatedBy")
-  createdConnectInvites                         ConnectInvite[]                           @relation("ConnectInviteCreatedBy")
-  claimedActors                                 Actor[]                                   @relation("ActorClaimedBy")
-  createdPublicLinks                            PublicLink[]                              @relation("PublicLinkCreatedBy")
-  passportPublicLink                            PublicLink?                               @relation("PublicLinkPassport")
-  conversationMemberships                       ConversationMember[]
-  conversationStatusChanges                     ConversationStatusChange[]
-  reviewedCircleStatuses                        CircleStatus[]                            @relation("CircleStatusReviewedBy")
-  dismissedProactiveMessages                    ProactiveMessage[]                        @relation("ProactiveMessageDismissedBy")
-  proactiveMessageFeedback                      ProactiveMessage[]                        @relation("ProactiveMessageFeedbackBy")
-  activityItems                                 ActivityItem[]                            @relation("ActivityItemMember")
-  activityReasonItems                           ActivityItem[]                            @relation("ActivityItemReasonActor")
-  activityState                                 MemberActivityState?
-  homeBriefs                                    MemberBrief[]
-  ownedApps                                     App[]                                     @relation("AppOwner")
-  createdAppVersions                            AppVersion[]                              @relation("AppVersionCreatedBy")
-  devAppInstalls                                AppInstall[]                              @relation("AppDevInstall")
-  installedApps                                 AppInstall[]                              @relation("AppInstalledBy")
-  requestedAppPublishRequests                   AppPublishRequest[]                       @relation("AppPublishRequestRequestedBy")
-  decidedAppPublishRequests                     AppPublishRequest[]                       @relation("AppPublishRequestDecidedBy")
-  createdIntegrationBlocks                      IntegrationBlock[]                        @relation("IntegrationBlockCreatedBy")
-  invokedAppInvocations                         AppInvocation[]                           @relation("AppInvocationInvoker")
-  partnerAppInvocations                         AppInvocation[]                           @relation("AppInvocationPartner")
-  integrationBlockViewerValues                  IntegrationBlockViewerValue[]
-  createdIntegrationBlockAudienceSlots          IntegrationBlockAudienceSlot[]            @relation("IntegrationBlockAudienceSlotCreator")
-  integrationBlockAudienceMemberships           IntegrationBlockAudienceMember[]
-  mcpConnections                                McpConnection[]
-  agentToolApprovals                            AgentToolApproval[]
-  connectorResourceAccess                       ConnectorResourceMemberAccess[]
+  id                                               String                                    @id @default(cuid())
+  organizationId                                   String
+  organization                                     Organization                              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId                                           String
+  user                                             User                                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                                             String
+  subtitle                                         String?
+  teamId                                           String?
+  slug                                             String?
+  timeZone                                         String?
+  deactivated                                      Boolean                                   @default(false)
+  agentInitiationsEnabled                          Boolean                                   @default(true)
+  setupChecklistDismissedAt                        DateTime?
+  setupChecklistCompletedAt                        DateTime?
+  setupSkippedItems                                String[]                                  @default([])
+  legacyPresenceOverride                           MemberPresenceOverride?                   @map("presenceOverride")
+  legacyPresenceOverrideUntil                      DateTime?                                 @map("presenceOverrideUntil")
+  legacyCustomStatusEmoji                          String?                                   @map("customStatusEmoji")
+  legacyCustomStatusText                           String?                                   @map("customStatusText")
+  legacyCustomStatusUntil                          DateTime?                                 @map("customStatusUntil")
+  dndCallsRing                                     Boolean                                   @default(true)
+  legacyInCallSince                                DateTime?                                 @map("inCallSince")
+  presence                                         MemberPresence?
+  sortName                                         String                                    @default("")
+  createdAt                                        DateTime                                  @default(now())
+  updatedAt                                        DateTime                                  @updatedAt
+  profile                                          MemberProfile?
+  teamMessageBoardPostEvents                       TeamMessageBoardPostEvent[]
+  teamMember                                       TeamMember[]
+  fromChatMessages                                 MemberChatMessage[]                       @relation("fromMember")
+  toChatMessages                                   MemberChatMessage[]                       @relation("toMember")
+  fromConversations                                MemberChatConversation[]                  @relation("fromMember")
+  toConversations                                  MemberChatConversation[]                  @relation("toMember")
+  isFavourite                                      MemberFavourite[]                         @relation(name: "person")
+  favourites                                       MemberFavourite[]                         @relation(name: "owner")
+  personPins                                       MemberPersonPin[]                         @relation("MemberPersonPinOwner")
+  pinnedBy                                         MemberPersonPin[]                         @relation("MemberPersonPinTarget")
+  conversationNudgeDismissals                      MemberConversationNudgeDismissal[]
+  messageReactions                                 MemberChatMessageReaction[]
+  notifications                                    Notification[]
+  polls                                            Poll[]
+  pollVotes                                        PollVote[]
+  searches                                         SearchQuery[]
+  searchedFor                                      SearchQuery[]                             @relation("searches")
+  resolvedPostDecisions                            TeamMessageBoardPostDecision[]
+  representedPostDecisions                         TeamMessageBoardPostDecisionParticipant[]
+  requestedPostDecisionRuns                        TeamMessageBoardPostDecisionRun[]
+  topCommenterEntries                              TeamMessageBoardPostTopCommenter[]
+  fileUploads                                      FileUpload[]
+  memberAgentConversations                         MemberAgentConversation[]
+  memberAgentConversationsGenerationRequested      MemberAgentConversation[]                 @relation("AgentConversationGenerationRequestedBy")
+  memberAgentConversationStatesGenerationRequested MemberAgentConversationState[]            @relation("AgentConversationStateGenerationRequestedBy")
+  memberAgentConversationsLastRespondedTo          MemberAgentConversation[]                 @relation("AgentConversationLastRespondedBy")
+  memberAgentConversationParticipants              MemberAgentConversationParticipant[]
+  sharedMemberToMemberAgentConversations           SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantee")
+  sharedMemberToMemberAgentConversationsGranted    SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantedBy")
+  sharedCircleToMemberAgentConversationsGranted    SharedCircleToMemberAgentConversation[]
+  memberAgentConversationMessageFeedback           MemberAgentConversationMessageFeedback[]
+  memberAgentConversationMessageReactions          MemberAgentConversationMessageReaction[]
+  memberAgentConversationReads                     MemberAgentConversationRead[]
+  memberAgentConversationMutes                     MemberAgentConversationMute[]
+  memberAgentConversationUserMessages              MemberAgentConversationUserMessage[]
+  memberAgentConversationQueuedMessages            MemberAgentConversationQueuedMessage[]
+  memberAgentConversationAssistantMessages         MemberAgentConversationAssistantMessage[]
+  memberAgentConversationSystemEvents              MemberAgentConversationSystemEvent[]
+  initiatedCodingCommands                          MemberAgentConversationCodingCommand[]    @relation("CodingCommandInitiatedBy")
+  agentTasksInitiated                              MemberAgentConversationTask[]             @relation("AgentTaskInitiatedBy")
+  panelTabs                                        MemberAgentConversationPanelTab[]
+  reviewComments                                   MemberAgentConversationReviewComment[]
+  agentEnvironmentVariables                        AgentEnvironmentVariable[]
+  integrationConnections                           IntegrationConnection[]
+  installedWorkspaceIntegrations                   WorkspaceIntegration[]
+  postDrafts                                       PostDraft[]
+  editorDrafts                                     EditorDraft[]
+  agentMemories                                    AgentMemory[]                             @relation("AgentMemoryScopeMember")
+  forgottenAgentMemories                           AgentMemory[]                             @relation("AgentMemoryForgottenBy")
+  agentMemoryEntities                              AgentMemoryEntity[]
+  agentMemoryEntityAliases                         AgentMemoryEntityAlias[]
+  agentMemoryProvenance                            AgentMemoryProvenance[]                   @relation("AgentMemoryProvenanceAuthor")
+  agentMemoryProfiles                              AgentMemoryScopeProfile[]                 @relation("AgentMemoryProfileMember")
+  agentCodingSessions                              AgentCodingSession[]
+  agentMemoryContradictions                        AgentMemoryContradiction[]
+  agentInitiations                                 MemberAgentInitiation[]
+  dismissedPostResources                           PostResource[]
+  dismissedPostLinks                               PostLink[]
+  createdCalls                                     Call[]                                    @relation("CallCreatedBy")
+  endedCalls                                       Call[]                                    @relation("CallEndedBy")
+  dmCallsAsA                                       Call[]                                    @relation("CallDmMemberA")
+  dmCallsAsB                                       Call[]                                    @relation("CallDmMemberB")
+  callParticipants                                 CallParticipant[]
+  sentCallInvites                                  CallInvite[]
+  addedCustomEmojis                                CustomEmoji[]
+  addedTeamBookmarks                               TeamBookmark[]                            @relation("TeamBookmarkAddedBy")
+  actor                                            Actor?
+  createdAppStreams                                AppStream[]                               @relation("AppStreamCreatedBy")
+  promotedAppConversations                         TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")
+  authoredReferenceOccurrences                     ReferenceOccurrence[]
+  videoMomentReactions                             VideoMomentReaction[]
+  createdChatImports                               ChatImport[]                              @relation("ChatImportCreatedBy")
+  circlesConfirmedChatImports                      ChatImport[]                              @relation("ChatImportCirclesConfirmedBy")
+  chatImportPeople                                 ChatImportPerson[]                        @relation("ChatImportPersonMember")
+  chatImportSuggestions                            ChatImportPerson[]                        @relation("ChatImportPersonSuggestedMember")
+  uploadedSlackExportParts                         ChatImportExportPart[]                    @relation("SlackExportPartUploader")
+  triggeredReplies                                 TeamMessageBoardPostComment[]             @relation("CommentTriggeredBy")
+  triggeredCircleAgentTurns                        CircleAgentTurn[]
+  requestedCircleAgentCheckBacks                   CircleAgentCheckBack[]
+  circleAgentModel                                 CircleAgentMemberModel?
+  createdTeamConnections                           TeamConnection[]                          @relation("TeamConnectionCreatedBy")
+  createdConnectInvites                            ConnectInvite[]                           @relation("ConnectInviteCreatedBy")
+  claimedActors                                    Actor[]                                   @relation("ActorClaimedBy")
+  createdPublicLinks                               PublicLink[]                              @relation("PublicLinkCreatedBy")
+  passportPublicLink                               PublicLink?                               @relation("PublicLinkPassport")
+  conversationMemberships                          ConversationMember[]
+  conversationStatusChanges                        ConversationStatusChange[]
+  reviewedCircleStatuses                           CircleStatus[]                            @relation("CircleStatusReviewedBy")
+  dismissedProactiveMessages                       ProactiveMessage[]                        @relation("ProactiveMessageDismissedBy")
+  proactiveMessageFeedback                         ProactiveMessage[]                        @relation("ProactiveMessageFeedbackBy")
+  activityItems                                    ActivityItem[]                            @relation("ActivityItemMember")
+  activityReasonItems                              ActivityItem[]                            @relation("ActivityItemReasonActor")
+  activityState                                    MemberActivityState?
+  homeBriefs                                       MemberBrief[]
+  ownedApps                                        App[]                                     @relation("AppOwner")
+  createdAppVersions                               AppVersion[]                              @relation("AppVersionCreatedBy")
+  devAppInstalls                                   AppInstall[]                              @relation("AppDevInstall")
+  installedApps                                    AppInstall[]                              @relation("AppInstalledBy")
+  requestedAppPublishRequests                      AppPublishRequest[]                       @relation("AppPublishRequestRequestedBy")
+  decidedAppPublishRequests                        AppPublishRequest[]                       @relation("AppPublishRequestDecidedBy")
+  createdIntegrationBlocks                         IntegrationBlock[]                        @relation("IntegrationBlockCreatedBy")
+  invokedAppInvocations                            AppInvocation[]                           @relation("AppInvocationInvoker")
+  partnerAppInvocations                            AppInvocation[]                           @relation("AppInvocationPartner")
+  integrationBlockViewerValues                     IntegrationBlockViewerValue[]
+  createdIntegrationBlockAudienceSlots             IntegrationBlockAudienceSlot[]            @relation("IntegrationBlockAudienceSlotCreator")
+  integrationBlockAudienceMemberships              IntegrationBlockAudienceMember[]
+  mcpConnections                                   McpConnection[]
+  agentToolApprovals                               AgentToolApproval[]
+  connectorResourceAccess                          ConnectorResourceMemberAccess[]
 
   memberPromisesOwned       MemberPromise[]            @relation("MemberPromiseOwner")
   memberPromiseCounterparts MemberPromiseCounterpart[] @relation("MemberPromiseCounterpart")
@@ -356,6 +358,18 @@ model MemberProfile {
   updatedAt           DateTime  @updatedAt
 
   @@index([bannerImage])
+}
+
+model MemberPresence {
+  id                    String                  @id
+  member                Member                  @relation(fields: [id], references: [id], onDelete: Cascade)
+  presenceOverride      MemberPresenceOverride?
+  presenceOverrideUntil DateTime?
+  customStatusEmoji     String?
+  customStatusText      String?
+  customStatusUntil     DateTime?
+  inCallSince           DateTime?
+  updatedAt             DateTime                @default(now()) @updatedAt
 }
 
 model Invitation {

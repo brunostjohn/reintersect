@@ -1,16 +1,22 @@
 <script lang="ts">
   import type { ConnectChatProvider } from "@reintersect/effect/schema";
-  import Copy from "@lucide/svelte/icons/copy";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { m } from "@reintersect/copy/messages";
-  import { AlertDialog, Button, buttonVariants, Skeleton } from "@reintersect/ui";
+  import {
+    AlertDialog,
+    Button,
+    buttonVariants,
+    copyTextToClipboard,
+    Skeleton,
+  } from "@reintersect/ui";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
+  import CopyFeedbackButton from "$lib/components/copyFeedback/CopyFeedbackButton.svelte";
   import { eq } from "$lib/effect";
   import { ConnectRPCClient } from "./connectRpc";
-  import { copyReadOnlyLink, readOnlyLinkQueryOptions } from "./readOnlyLink";
+  import { readOnlyLinkQueryOptions } from "./readOnlyLink";
 
   interface Props {
     connectionId: string;
@@ -57,7 +63,6 @@
           readOnlyLinkQueryOptions({ connectionId: id, enabled: true }).queryKey,
           result,
         );
-        toast.success(m.connect_settings_rotated());
       },
       onError: () => {
         toast.error(m.connect_settings_rotate_failed());
@@ -84,10 +89,16 @@
       >
         {url}
       </code>
-      <Button variant="ghost" size="sm" class="shrink-0" onclick={() => void copyReadOnlyLink(url)}>
-        <Copy class="size-4" />
+      <CopyFeedbackButton
+        variant="ghost"
+        size="sm"
+        class="shrink-0"
+        label={m.connect_settings_copy()}
+        errorToast={m.connect_settings_copy_failed()}
+        copy={() => copyTextToClipboard(url)}
+      >
         {m.connect_settings_copy()}
-      </Button>
+      </CopyFeedbackButton>
     </div>
   {:else if link.isError}
     <div

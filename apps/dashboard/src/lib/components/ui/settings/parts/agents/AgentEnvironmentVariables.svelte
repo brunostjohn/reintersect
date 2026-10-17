@@ -12,7 +12,6 @@
   import { queries } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
-  import { toast } from "svelte-sonner";
   import { useZeroQuery } from "$lib/components/zero";
   import { AgentEnvironmentVariablesRPCClient, eq } from "$lib/effect";
   import { useAgentNoun } from "$lib/preferences";
@@ -79,7 +78,6 @@
       onSuccess: () => {
         saveFailure = null;
         closeEditor();
-        toast.success(m.settings_agents_env_vars_added_toast());
       },
       onError: (error) => {
         saveFailure = agentEnvironmentVariableFailure(
@@ -106,7 +104,6 @@
       onSuccess: () => {
         saveFailure = null;
         closeEditor();
-        toast.success(m.settings_agents_env_vars_updated_toast());
       },
       onError: (error) => {
         saveFailure = agentEnvironmentVariableFailure(
@@ -128,7 +125,6 @@
         deleteOpen = false;
         deleteTarget = undefined;
         deleteFailure = null;
-        toast.success(m.settings_agents_env_vars_deleted_toast());
       },
       onError: (error) => {
         const failure = agentEnvironmentVariableFailure(

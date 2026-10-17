@@ -18,6 +18,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Drawer, Skeleton, SkeletonContext, useInterval } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { upcomingWindow } from "$lib/components/calls/home/upcomingCalls";
   import { reintersectClosedSince } from "$lib/components/dms/promises/promises";
@@ -196,7 +197,11 @@
     {:else}
       <div class="flex flex-col gap-6">
         {#if partner}
-          <DmProfileHeader {partnerId} person={partner} profile={profileQuery.current ?? null} />
+          <DmProfileHeader
+            {partnerId}
+            person={{ ...partner, ...memberPresence(partner) }}
+            profile={profileQuery.current ?? null}
+          />
         {/if}
         {#if empty}
           <p class="text-[13px] leading-5 text-muted-foreground">

@@ -1,4 +1,4 @@
-import type { FlashListProps } from "@shopify/flash-list";
+import type { ViewabilityConfigCallbackPairs } from "@legendapp/list/react-native";
 import { Array } from "effect";
 import {
   createContext,
@@ -12,11 +12,11 @@ import {
 
 export const ROW_LIVE_AFTER_MS = 250;
 
+const ROW_VISIBLE_PERCENT = 1;
+
 interface ViewableRows {
   readonly viewableItems: ReadonlyArray<{ readonly key: string }>;
 }
-
-type ViewabilityPairs<Item> = NonNullable<FlashListProps<Item>["viewabilityConfigCallbackPairs"]>;
 
 export class RowLiveness {
   readonly #listeners = new Set<() => void>();
@@ -67,13 +67,21 @@ export const RowLivenessContext = createContext<RowLiveness | undefined>(undefin
 export const useRowLiveness = <Item>(listKey = "list") => {
   const [liveness] = useState(() => new RowLiveness());
   const viewabilityConfigCallbackPairs = useMemo(
-    (): ViewabilityPairs<Item> => [
+    (): ViewabilityConfigCallbackPairs<Item> => [
       {
-        viewabilityConfig: { minimumViewTime: 0 },
+        viewabilityConfig: {
+          id: "rowOpening",
+          minimumViewTime: 0,
+          itemVisiblePercentThreshold: ROW_VISIBLE_PERCENT,
+        },
         onViewableItemsChanged: liveness.opening(listKey),
       },
       {
-        viewabilityConfig: { minimumViewTime: ROW_LIVE_AFTER_MS },
+        viewabilityConfig: {
+          id: "rowLive",
+          minimumViewTime: ROW_LIVE_AFTER_MS,
+          itemVisiblePercentThreshold: ROW_VISIBLE_PERCENT,
+        },
         onViewableItemsChanged: liveness.track,
       },
     ],

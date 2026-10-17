@@ -6,6 +6,7 @@
   import { setContext } from "svelte";
   import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
   import ContinuityRow from "./ContinuityRow.svelte";
 
   type ContinuityStoryState = "awaitingApproval" | "running" | "failed" | "recent";
@@ -43,14 +44,15 @@
     title: "File the replication-lag follow-ups in Linear",
     memberId: SESSION.memberId,
     conversationType: "reintersect",
-    ongoingStreamId: running ? "stream-story" : null,
-    generationRequestedAt: null,
-    hasError: state === "failed",
+    ...turnStateFixture({
+      id: "continuity-story",
+      ongoingStreamId: running ? "stream-story" : null,
+      hasError: state === "failed",
+    }),
     lastMessageAt: now - 60_000,
     lastRespondedAt: now - 60_000,
     lastRespondedById: SESSION.memberId,
     readStates: { lastReadAt: now, markedUnreadAt: null },
-    todos: null,
     codingSandbox: undefined,
     toolApprovals: awaiting
       ? [{ id: "approval-story", status: "Pending", expiresAt: now + APPROVAL_WINDOW_MS }]

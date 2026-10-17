@@ -53,7 +53,9 @@ export const applySessionJoined = Effect.fn("calls.applySessionJoined")(function
 
       yield* Effect.when(
         db.call.update({ where: { id: options.callId }, data: { lastMemberLeftAt: null } }),
-        () => Option.exists(participant, ({ kind }) => isCircleSideKind(kind)),
+        () =>
+          call.lastMemberLeftAt !== null &&
+          Option.exists(participant, ({ kind }) => isCircleSideKind(kind)),
       );
 
       return { call, participant, counts };

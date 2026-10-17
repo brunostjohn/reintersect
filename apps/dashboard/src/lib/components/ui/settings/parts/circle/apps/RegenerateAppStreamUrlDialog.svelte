@@ -1,13 +1,11 @@
 <script lang="ts">
   import type { AppStreamSettingsRowData } from "./types";
-  import Check from "@lucide/svelte/icons/check";
-  import Copy from "@lucide/svelte/icons/copy";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { AlertDialog, Button, buttonVariants, copyTextToClipboard } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { watch } from "runed";
-  import { toast } from "svelte-sonner";
+  import CopyFeedbackButton from "$lib/components/copyFeedback/CopyFeedbackButton.svelte";
   import { eq } from "$lib/effect";
   import { rotateAppStreamUrl } from "./appStreamApi";
 
@@ -20,8 +18,6 @@
 
   const { open, slug, stream, onOpenChange }: Props = $props();
 
-  let copied = $state(false);
-
   const rotate = createMutation(() =>
     eq.mutationOptions({
       mutationFn: () => rotateAppStreamUrl({ slug, streamId: stream.id }),
@@ -33,19 +29,9 @@
     (isOpen) => {
       if (!isOpen) return;
 
-      copied = false;
       rotate.reset();
     },
   );
-
-  const copyUrl = async (url: string) => {
-    try {
-      await copyTextToClipboard(url);
-      copied = true;
-    } catch {
-      toast.error(m.settings_circle_apps_copy_url_failed());
-    }
-  };
 </script>
 
 <AlertDialog.Root {open} {onOpenChange}>
@@ -68,15 +54,15 @@
         <Button variant="outline" onclick={() => onOpenChange(false)}
           >{m.common_actions_done()}</Button
         >
-        <Button class="bg-brand-600 text-white hover:bg-brand-700" onclick={() => copyUrl(url)}>
-          {#if copied}
-            <Check class="size-4" />
-            {m.common_status_copied()}
-          {:else}
-            <Copy class="size-4" />
-            {m.settings_circle_apps_copy_url()}
-          {/if}
-        </Button>
+        <CopyFeedbackButton
+          class="bg-brand-600 text-white hover:bg-brand-700"
+          iconTone="inherit"
+          label={m.settings_circle_apps_copy_url()}
+          errorToast={m.settings_circle_apps_copy_url_failed()}
+          copy={() => copyTextToClipboard(url)}
+        >
+          {m.settings_circle_apps_copy_url()}
+        </CopyFeedbackButton>
       </AlertDialog.Footer>
     {:else}
       {#if rotate.isError}

@@ -25,6 +25,10 @@ const mockLive = { flagOn: true, workspaceEnabled: true };
 const mockSheet: { props?: FakeSheetProps } = {};
 const mockMenu: { current?: PostMenu } = {};
 
+jest.mock("@/hooks/useCircleChatFlag", () => ({
+  useCircleChatFlag: () => true,
+  useCircleChatEnabled: () => true,
+}));
 jest.mock("@sentry/react-native", () => ({ captureException: jest.fn() }));
 jest.mock("expo-haptics", () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: {} }));
 jest.mock("expo-router", () => ({
@@ -49,6 +53,9 @@ jest.mock("@reintersect/zero", () => ({
   },
   mutators: {},
 }));
+jest.mock("@reintersect/zero/helpers", () =>
+  jest.requireActual("../../../../packages/zero/src/helpers/turnState"),
+);
 jest.mock("@reintersect/tiptap/isomorphic", () => ({
   buildDocFromText: jest.fn(),
   plainTextFromContent: () => "",
@@ -98,7 +105,18 @@ jest.mock("@/lib/toast", () => ({ showToast: jest.fn() }));
 const MEMBER_POST = {
   id: "post-1",
   teamId: "circle-1",
-  commentCount: 4,
+  legacyCommentCount: 0,
+  legacyEventCount: 0,
+  legacyAppEventCount: 0,
+  lastAppActivityAt: null,
+  counts: {
+    id: "post-1",
+    commentCount: 4,
+    eventCount: 4,
+    appEventCount: 0,
+    lastAppEventAt: null,
+    updatedAt: 0,
+  },
   appStreamId: null,
   author: { kind: "member" },
 };

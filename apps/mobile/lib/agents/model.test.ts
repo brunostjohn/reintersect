@@ -1,15 +1,9 @@
 // biome-ignore-all lint/correctness/noUndeclaredVariables: Jest supplies its mock API at runtime.
 import type { ModelDetails } from "@reintersect/effect/schema";
-import * as SecureStore from "expo-secure-store";
-import {
-  readAgentKind,
-  readAgentModelSelection,
-  saveAgentKind,
-  saveAgentModelSelection,
-} from "./model";
 
-jest.mock("expo-secure-store", () => ({ getItem: jest.fn(), setItem: jest.fn() }));
-jest.mock("@sentry/react-native", () => ({ captureException: jest.fn() }));
+const mockStorage = { getItemSync: jest.fn(), setItemSync: jest.fn() };
+
+jest.mock("expo-sqlite/kv-store", () => ({ __esModule: true, default: mockStorage }));
 jest.mock("@/lib/effect/client", () => ({ ReintersectClientRuntime: {} }));
 jest.mock("@/lib/effect/rpc", () => ({ ModelRPCClient: {} }));
 jest.mock("@reintersect/effect/schema", () => {
@@ -21,6 +15,8 @@ jest.mock("@reintersect/effect/schema", () => {
   };
 });
 
+const loadModel = (): typeof import("./model") => require("./model");
+
 const model = {
   id: "codex-test",
   provider: "OpenAICodex",
@@ -29,36 +25,39 @@ const model = {
   defaultReasoningEffort: "medium",
 } as ModelDetails;
 
-describe("agent model preference", () => {
-  beforeEach(() => jest.clearAllMocks());
+const scope = { userId: "user-a", orgId: "org-a" };
 
-  it("uses an available model when SecureStore cannot be read", () => {
-    jest.mocked(SecureStore.getItem).mockImplementation(() => {
+describe("agent model preference", () => {
+  beforeEach(() => {
+    jest.resetModules();
+    jest.clearAllMocks();
+    mockStorage.getItemSync.mockReturnValue(null);
+    mockStorage.setItemSync.mockReturnValue(undefined);
+  });
+
+  it("uses an available model when storage cannot be read", () => {
+    mockStorage.getItemSync.mockImplementation(() => {
       throw new Error("storage unavailable");
     });
 
-    expect(readAgentModelSelection([model], { userId: "user-a", orgId: "org-a" })).toEqual({
+    expect(loadModel().readAgentModelSelection([model], scope)).toEqual({
       model,
       reasoningEffort: "medium",
     });
   });
 
   it("reports a failed preference write to the caller", () => {
-    jest.mocked(SecureStore.setItem).mockImplementation(() => {
+    mockStorage.setItemSync.mockImplementation(() => {
       throw new Error("storage unavailable");
     });
 
-    expect(
-      saveAgentModelSelection(
-        { model, reasoningEffort: "low" },
-        { userId: "user-a", orgId: "org-a" },
-      ),
-    ).toBe(false);
+    expect(loadModel().saveAgentModelSelection({ model, reasoningEffort: "low" }, scope)).toBe(
+      false,
+    );
   });
 
   it("keeps a separate model preference for each harness kind", () => {
-    jest.mocked(SecureStore.setItem).mockImplementation(() => undefined);
-    const scope = { userId: "user-a", orgId: "org-a" };
+    const { saveAgentModelSelection } = loadModel();
 
     saveAgentModelSelection({ model, reasoningEffort: "low" }, scope);
     saveAgentModelSelection(
@@ -66,25 +65,41 @@ describe("agent model preference", () => {
       { ...scope, conversationType: "codex" },
     );
 
-    expect(jest.mocked(SecureStore.setItem).mock.calls.map(([key]) => key)).toEqual([
-      "reintersect_agent_model_user-a_org-a",
-      "reintersect_agent_model_user-a_org-a_codex",
+    expect(mockStorage.setItemSync.mock.calls.map(([key]) => key)).toEqual([
+      "reintersect::preferences::agent-model::user-a::org-a",
+      "reintersect::preferences::agent-model::user-a::org-a::codex",
     ]);
   });
 
-  it("remembers the last agent kind and ignores unknown stored values", () => {
-    jest.mocked(SecureStore.setItem).mockImplementation(() => undefined);
-    const scope = { userId: "user-a", orgId: "org-a" };
+  it("reads storage once per preference and serves later renders from memory", () => {
+    const { readAgentModelSelection, saveAgentModelSelection } = loadModel();
+
+    readAgentModelSelection([model], scope);
+    saveAgentModelSelection({ model, reasoningEffort: "low" }, scope);
+
+    expect(readAgentModelSelection([model], scope)).toEqual({ model, reasoningEffort: "low" });
+    expect(mockStorage.getItemSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("remembers the last agent kind", () => {
+    const { readAgentKind, saveAgentKind } = loadModel();
 
     expect(saveAgentKind("claudeCode", scope)).toBe(true);
-    expect(SecureStore.setItem).toHaveBeenCalledWith(
-      "reintersect_agent_kind_user-a_org-a",
-      "claudeCode",
+    expect(mockStorage.setItemSync).toHaveBeenCalledWith(
+      "reintersect::preferences::agent-kind::user-a::org-a",
+      JSON.stringify("claudeCode"),
     );
-
-    jest.mocked(SecureStore.getItem).mockReturnValueOnce("codex").mockReturnValueOnce("gemini");
-    expect(readAgentKind(scope)).toBe("codex");
-    expect(readAgentKind(scope)).toBeUndefined();
+    expect(readAgentKind(scope)).toBe("claudeCode");
     expect(readAgentKind({ userId: undefined, orgId: "org-a" })).toBeUndefined();
+  });
+
+  it("ignores unknown stored agent kinds", () => {
+    mockStorage.getItemSync.mockImplementation((key: string) =>
+      key.endsWith("user-a::org-a") ? JSON.stringify("codex") : JSON.stringify("gemini"),
+    );
+    const { readAgentKind } = loadModel();
+
+    expect(readAgentKind(scope)).toBe("codex");
+    expect(readAgentKind({ userId: "user-b", orgId: "org-a" })).toBeUndefined();
   });
 });

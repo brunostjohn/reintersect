@@ -261,10 +261,9 @@
     else toast.error(m.calls_recap_quote_handoff_failed());
   };
 
-  const copy = async (text: string, done: string) => {
+  const copyLink = async (text: string) => {
     try {
       await copyTextToClipboard(text);
-      toast.success(done);
     } catch {
       toast.error(m.calls_recap_copy_failed());
     }
@@ -397,7 +396,7 @@
               transcriptVersion,
               people: recapPeople,
             })}
-          onCopyLink={() => void copy(shareableRecapUrl(), m.common_status_link_copied())}
+          onCopyLink={() => void copyLink(shareableRecapUrl())}
           onPanel={deleted ? undefined : panel.open}
           followUp={writable && counterpart !== null && followUp.enabled
             ? { pending: followUp.pending, onSelect: () => draftFollowUp(recap, counterpart) }

@@ -1,16 +1,25 @@
 import type { ImageAttachment } from "@/hooks/useImageAttachments";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
-import { cn, RemoteImage } from "@reintersect/ui-react-native";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { RotateCw, TriangleAlert } from "lucide-react-native";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { useMemo } from "react";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { RemoveBadge } from "./RemoveBadge";
+
+const TILE_SIZE = 80;
+const STRIP_PADDING_VERTICAL = 8;
+const STRIP_STYLE = { flexGrow: 0, height: TILE_SIZE + STRIP_PADDING_VERTICAL * 2 };
+const STRIP_PADDING = { paddingHorizontal: 4, paddingVertical: STRIP_PADDING_VERTICAL };
+const TILE_SPACING = { gap: 8 } as const;
+
+const tileWidth = () => TILE_SIZE;
 
 export interface AttachmentStripProps {
   attachments: ImageAttachment[];
   onRemove: (localId: string) => void;
   onRetry?: (localId: string) => void;
-  className?: string;
   disabled?: boolean;
 }
 
@@ -18,20 +27,29 @@ export const AttachmentStrip = ({
   attachments,
   onRemove,
   onRetry,
-  className,
   disabled = false,
 }: AttachmentStripProps) => {
+  const tileInputs = useMemo(
+    () => ({ disabled, onRemove, onRetry }),
+    [disabled, onRemove, onRetry],
+  );
+
   if (!attachments.length) return null;
 
   return (
-    <ScrollView
+    <LegendList
       horizontal
+      style={STRIP_STYLE}
+      data={attachments}
+      extraData={tileInputs}
+      keyExtractor={(attachment) => attachment.localId}
+      getFixedItemSize={tileWidth}
+      recycleItems
       showsHorizontalScrollIndicator={false}
-      className={cn("grow-0", className)}
-      contentContainerClassName="gap-2 px-1 py-2"
-    >
-      {attachments.map((attachment) => (
-        <View key={attachment.localId} className="relative">
+      contentContainerStyle={STRIP_PADDING}
+      columnWrapperStyle={TILE_SPACING}
+      renderItem={({ item: attachment }) => (
+        <View className="relative">
           <Pressable
             disabled={disabled || attachment.status !== "error" || onRetry === undefined}
             onPress={() => onRetry?.(attachment.localId)}
@@ -44,6 +62,7 @@ export const AttachmentStrip = ({
           >
             <RemoteImage
               source={{ uri: attachment.uri }}
+              recyclingKey={attachment.localId}
               contentFit="cover"
               style={{ height: "100%", width: "100%" }}
             />
@@ -69,7 +88,7 @@ export const AttachmentStrip = ({
             <RemoveBadge />
           </Pressable>
         </View>
-      ))}
-    </ScrollView>
+      )}
+    />
   );
 };

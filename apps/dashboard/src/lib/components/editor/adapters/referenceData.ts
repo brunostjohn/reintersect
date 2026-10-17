@@ -14,6 +14,7 @@ import { callReferenceHref } from "@reintersect/tiptap-svelte/callReference";
 import { screenStudioMediaUrl } from "@reintersect/tiptap-svelte/embedPoster";
 import { faviconSrc, linkImageUrl } from "@reintersect/tiptap-svelte/webImages";
 import { queries } from "@reintersect/zero";
+import { conversationTurnState, postCounts } from "@reintersect/zero/helpers";
 import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
 import { Array, Option } from "effect";
 import { wrapApollo } from "$lib/utils";
@@ -129,7 +130,7 @@ export const provideZeroReferenceData = () => {
             aiGeneratedTitle: post.aiGeneratedTitle,
             content: post.content,
             createdAt: post.createdAt,
-            replyCount: post.commentCount,
+            replyCount: postCounts(post).commentCount,
             currentDecisionId: post.currentDecisionId,
             currentDecisionTitle: post.currentDecision?.titleText,
             href: post.team?.slug
@@ -187,7 +188,7 @@ export const provideZeroReferenceData = () => {
           transformData: (conversation) => ({
             title: conversation.title,
             ownerName: userDisplayName(conversation.member?.user, ""),
-            messageCount: conversation.messageCount,
+            messageCount: conversationTurnState(conversation).messageCount,
             lastMessageAt: conversation.lastMessageAt,
             href: agentConversationPath({ conversationId: conversation.id }),
           }),

@@ -2,6 +2,7 @@ import type * as ContextMenu from "zeego/context-menu";
 import type * as DropdownMenu from "zeego/dropdown-menu";
 import type { NativeMenuItem } from "@/components/native/types";
 import { menuIconStyle, mutedMenuIconStyle } from "@/components/menus/menuIconStyle";
+import { whenMenusClose } from "@/components/menus/menuPressGuard";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 
 type MenuPrimitives = typeof ContextMenu | typeof DropdownMenu;
@@ -36,12 +37,23 @@ const menuItemKey = ({ item, parentKey, index }: MenuItemKeyOptions) => {
   return parentKey === "" ? item.label : `${parentKey}/${item.label}`;
 };
 
-const renderMenuItem = (Menu: MenuPrimitives, item: NativeMenuItem, key: string) => {
+interface RenderMenuItemOptions {
+  Menu: MenuPrimitives;
+  item: NativeMenuItem;
+  key: string;
+  parentKey: string;
+}
+
+const renderMenuItem = ({ Menu, item, key, parentKey }: RenderMenuItemOptions) => {
   if (item.submenu && item.inline) {
     return (
       <Menu.Group key={key}>
         {item.label === "" ? null : <Menu.Label>{item.label}</Menu.Label>}
-        {renderMenuItems({ Menu, items: item.submenu, parentKey: key })}
+        {renderMenuItems({
+          Menu,
+          items: item.submenu,
+          parentKey: item.label === "" ? parentKey : key,
+        })}
       </Menu.Group>
     );
   }
@@ -72,7 +84,7 @@ const renderMenuItem = (Menu: MenuPrimitives, item: NativeMenuItem, key: string)
         value={item.checked ? "on" : "off"}
         destructive={item.destructive}
         disabled={item.disabled}
-        onValueChange={() => item.onPress?.()}
+        onValueChange={whenMenusClose(() => item.onPress?.())}
       >
         <Menu.ItemIndicator />
         <Menu.ItemTitle>{item.label}</Menu.ItemTitle>
@@ -87,7 +99,7 @@ const renderMenuItem = (Menu: MenuPrimitives, item: NativeMenuItem, key: string)
       key={key}
       destructive={item.destructive}
       disabled={item.disabled}
-      onSelect={item.onPress}
+      onSelect={item.onPress && whenMenusClose(item.onPress)}
     >
       <Menu.ItemTitle>{item.label}</Menu.ItemTitle>
       {itemSubtitle(Menu, item)}
@@ -97,4 +109,6 @@ const renderMenuItem = (Menu: MenuPrimitives, item: NativeMenuItem, key: string)
 };
 
 export const renderMenuItems = ({ Menu, items, parentKey = "" }: MenuItemsOptions) =>
-  items.map((item, index) => renderMenuItem(Menu, item, menuItemKey({ index, item, parentKey })));
+  items.map((item, index) =>
+    renderMenuItem({ Menu, item, key: menuItemKey({ index, item, parentKey }), parentKey }),
+  );

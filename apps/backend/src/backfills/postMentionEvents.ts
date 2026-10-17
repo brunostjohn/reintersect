@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustPostCounts } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { getMentionedPostIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Effect, HashMap, HashSet, Option, Order, pipe } from "effect";
@@ -134,12 +135,11 @@ const insertMentionCandidate = Effect.fn("postMentionEventsBackfill.insert")(fun
         skipDuplicates: true,
       });
 
-      yield* db.teamMessageBoardPost
-        .update({
-          where: { id: candidate.targetPostId },
-          data: { eventCount: { increment: 1 } },
-        })
-        .pipe(Effect.when(() => inserted.count === 1));
+      yield* adjustPostCounts({
+        postId: candidate.targetPostId,
+        commentDelta: 0,
+        eventDelta: 1,
+      }).pipe(Effect.when(() => inserted.count === 1));
 
       return inserted.count;
     }),

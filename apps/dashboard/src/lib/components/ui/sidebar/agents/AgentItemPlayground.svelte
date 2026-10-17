@@ -7,6 +7,7 @@
   import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import { useSidebarSections } from "$lib/preferences";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
 
@@ -90,9 +91,10 @@
       conversationType: "reintersect",
       memberId: SESSION.memberId,
       organizationId: SESSION.orgId,
-      hasError: false,
-      ongoingStreamId: row.awaitingApproval ? "stream-awaiting" : null,
-      generationRequestedAt: null,
+      ...turnStateFixture({
+        id: row.id,
+        ongoingStreamId: row.awaitingApproval ? "stream-awaiting" : null,
+      }),
       lastMessageAt: RESPONDED_AT,
       lastRespondedAt: RESPONDED_AT,
       lastRespondedById: row.lastRespondedById,

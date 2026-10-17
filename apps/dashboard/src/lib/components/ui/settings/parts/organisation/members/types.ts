@@ -1,7 +1,5 @@
-import type {
-  MemberRowUser,
-  MemberStatusColumns,
-} from "$lib/components/ui/settings/parts/members/types";
+import type { MemberPresenceSource } from "@reintersect/zero/helpers";
+import type { MemberRowUser } from "$lib/components/ui/settings/parts/members/types";
 
 export const WORKSPACE_MEMBERS_FILTERS = ["admins", "members", "pending"] as const;
 
@@ -12,7 +10,7 @@ export interface CreatedAtStartRow {
   readonly createdAt: number;
 }
 
-export interface WorkspaceMemberRowData extends MemberStatusColumns {
+export interface WorkspaceMemberRowData extends MemberPresenceSource {
   readonly id: string;
   readonly role: string;
   readonly subtitle?: string | null;

@@ -107,6 +107,10 @@
       "types": "./src/react-native/index.ts",
       "default": "./src/react-native/index.ts"
     },
+    "./react-native/blockSpacing": {
+      "types": "./src/react-native/staticRenderer/blockSpacing.ts",
+      "default": "./src/react-native/staticRenderer/blockSpacing.ts"
+    },
     "./server": {
       "types": "./src/server/index.ts",
       "default": "./src/server/index.ts"
@@ -200,7 +204,6 @@
     "@rnx-kit/metro-resolver-symlinks": "catalog:react-native",
     "@sentry/effect": "catalog:",
     "@sentry/react-native": "catalog:react-native",
-    "@shopify/flash-list": "catalog:react-native",
     "@standard-schema/spec": "catalog:",
     "@storybook/addon-a11y": "catalog:react-native",
     "@storybook/addon-docs": "catalog:react-native",

@@ -4,6 +4,7 @@ import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
+import { conversationTurnState } from "@reintersect/zero/helpers";
 import { isGenerationActive } from "@reintersect/zero/mutations";
 import { useRouter } from "expo-router";
 import { Bot, Check, CircleAlert } from "lucide-react-native";
@@ -30,10 +31,12 @@ const messageOf = (run: Run) =>
   run.assistantMessages[0]?.message as unknown as AgentUIMessage | undefined;
 
 const phaseFor = (run: Run, waitsOnMember: boolean): Phase => {
+  const turn = conversationTurnState(run);
+
   if (waitsOnMember) return "awaiting";
-  if (run.ongoingStreamId !== null) return "running";
-  if (isGenerationActive(run, Date.now())) return "queued";
-  if (run.hasError) return "failed";
+  if (turn.ongoingStreamId !== null) return "running";
+  if (isGenerationActive(turn, Date.now())) return "queued";
+  if (turn.hasError) return "failed";
   if (runAwaitsAnswer(messageOf(run))) return "awaiting";
   return "finished";
 };

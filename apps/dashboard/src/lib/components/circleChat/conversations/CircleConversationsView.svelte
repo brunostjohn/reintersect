@@ -7,6 +7,7 @@
     getCircleChatConversationsPageQuery,
     queries,
   } from "@reintersect/zero";
+  import { teamHead, teamMemberReadState } from "@reintersect/zero/helpers";
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { Array } from "effect";
   import { untrack } from "svelte";
@@ -51,9 +52,15 @@
   const since = startOfWeek(untrack(() => now) ?? Date.now());
 
   const statuses = $derived(Array.map(statusesQuery.current ?? [], circleStatusOption));
-  const readAt = $derived(chatReadAt(membershipQuery.current?.chatReadEntryId));
+  const readAt = $derived(
+    membershipQuery.current === undefined
+      ? null
+      : chatReadAt(teamMemberReadState(membershipQuery.current).chatReadEntryId),
+  );
   const knownNonEmpty = $derived(
-    filters.tab === "needsMe" ? needsMe.count > 0 : (circle.circle?.postCount ?? 0) > 0,
+    filters.tab === "needsMe"
+      ? needsMe.count > 0
+      : circle.circle !== undefined && teamHead(circle.circle).postCount > 0,
   );
 
   const tabIntents: Readonly<Record<ConversationsTab, ReturnType<typeof usePrefetchIntent>>> = {

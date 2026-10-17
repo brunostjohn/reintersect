@@ -30,15 +30,15 @@ const writerWith = (seal: () => Effect.Effect<void, TranscriptSealFailure>) => (
 const bookkeepingFixture = () => {
   const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
   const updateMany = vi.fn(() => Effect.succeed({ count: 1 }));
+  const parentUpdate = vi.fn(() => Effect.succeed({ id: CHAT_ID }));
   const upsert = vi.fn(() => Effect.succeed({ id: "assistant-2" }));
   const segmentCreateMany = vi.fn(() => Effect.succeed({ count: 2 }));
   const layer = Layer.succeed(PrismaService, {
     $executeRaw: () => Effect.succeed(1),
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
     $transaction: transaction,
-    memberAgentConversation: {
-      update: () => Effect.succeed({ id: CHAT_ID }),
-      updateMany,
-    },
+    memberAgentConversation: { update: parentUpdate },
+    memberAgentConversationState: { updateMany },
     memberAgentConversationAssistantMessage: { upsert },
     memberAgentConversationAssistantSegment: { createMany: segmentCreateMany },
     memberAgentConversationEvent: {
@@ -48,7 +48,7 @@ const bookkeepingFixture = () => {
     },
   } as never);
 
-  return { transaction, updateMany, upsert, segmentCreateMany, layer };
+  return { transaction, updateMany, parentUpdate, upsert, segmentCreateMany, layer };
 };
 
 const responseOptions = {
@@ -90,13 +90,21 @@ describe("persistAssistantResponse", () => {
               timeout: 15_000,
             });
             expect(fixture.upsert).not.toHaveBeenCalled();
-            expect(fixture.updateMany).toHaveBeenCalledOnce();
+            expect(fixture.updateMany).toHaveBeenCalledTimes(2);
             expect(fixture.updateMany).toHaveBeenCalledWith({
-              where: { id: CHAT_ID, ongoingStreamId: STREAM_ID },
+              where: { id: CHAT_ID },
+              data: { hasError: false },
+            });
+            expect(fixture.updateMany).toHaveBeenCalledWith({
+              where: { ongoingStreamId: STREAM_ID, id: CHAT_ID },
+              data: { ongoingStreamId: null, generationRequestedAt: null, queuePausedAt: null },
+            });
+            expect(fixture.parentUpdate).toHaveBeenCalledOnce();
+            expect(fixture.parentUpdate).toHaveBeenCalledWith({
+              select: { id: true },
+              where: { id: CHAT_ID },
               data: {
-                ongoingStreamId: null,
-                generationRequestedAt: null,
-                queuePausedAt: null,
+                lastMessageAt: expect.any(Date),
                 lastRespondedAt: expect.any(Date),
                 lastRespondedById: MEMBER_ID,
               },
@@ -119,6 +127,28 @@ describe("persistAssistantResponse", () => {
           expect(failure).toStrictEqual(sealFailure);
           expect(fixture.transaction).not.toHaveBeenCalled();
           expect(fixture.updateMany).not.toHaveBeenCalled();
+          expect(fixture.parentUpdate).not.toHaveBeenCalled();
+        }),
+      ),
+    );
+  });
+
+  it.effect("writes only lastMessageAt on the parent when a newer stream holds the turn", () => {
+    const fixture = bookkeepingFixture();
+    const writer = writerWith(() => Effect.void);
+
+    fixture.updateMany.mockImplementation(() => Effect.succeed({ count: 0 }));
+
+    return persistAssistantResponse({ ...responseOptions, writer }).pipe(
+      Effect.provide(fixture.layer),
+      Effect.tap(() =>
+        Effect.sync(() => {
+          expect(fixture.parentUpdate).toHaveBeenCalledOnce();
+          expect(fixture.parentUpdate).toHaveBeenCalledWith({
+            select: { id: true },
+            where: { id: CHAT_ID },
+            data: { lastMessageAt: expect.any(Date) },
+          });
         }),
       ),
     );
@@ -163,6 +193,7 @@ describe("persistAssistantSegment", () => {
           expect(fixture.segmentCreateMany).toHaveBeenCalledWith(
             expect.objectContaining({ skipDuplicates: true }),
           );
+          expect(fixture.parentUpdate).not.toHaveBeenCalled();
         }),
       ),
     );

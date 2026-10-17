@@ -21,7 +21,6 @@
 
     try {
       await copyTextToClipboard(new URL(href, document.baseURI).href);
-      toast.success(m.common_status_link_copied());
     } catch {
       toast.error(m.common_feedback_couldnt_copy_link());
     }

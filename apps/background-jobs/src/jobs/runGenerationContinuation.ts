@@ -1,4 +1,5 @@
 import { COMPACTION_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { Effect, Option } from "effect";
 import { consumeAgentTaskContinuations } from "#exports/services/agentTaskContinuations";
 
@@ -38,23 +39,19 @@ export const skipContinuation = Effect.fn("jobs.runGeneration.skipContinuation")
   requestedAt,
   requestedById,
 }: SkipContinuationOptions) {
-  const db = yield* PrismaService;
-
   yield* consumeAgentTaskContinuations({ taskIds, claimId: streamId });
   yield* Option.match(Option.fromNullable(requestedAt), {
     onNone: () => Effect.void,
     onSome: (generationRequestedAt) =>
-      db.memberAgentConversation
-        .updateMany({
-          where: {
-            id: chatId,
-            ongoingStreamId: null,
-            generationRequestedAt,
-            generationRequestedById: requestedById,
-          },
-          data: { generationRequestedAt: null, generationRequestedById: null },
-        })
-        .pipe(Effect.asVoid),
+      updateConversationState({
+        conversationId: chatId,
+        where: {
+          ongoingStreamId: null,
+          generationRequestedAt,
+          generationRequestedById: requestedById,
+        },
+        data: { generationRequestedAt: null, generationRequestedById: null },
+      }).pipe(Effect.asVoid),
   });
   yield* Effect.annotateCurrentSpan({ "chat.continuation_skipped": true });
   yield* Effect.logInfo("Skipped a task continuation without new conversation context", {

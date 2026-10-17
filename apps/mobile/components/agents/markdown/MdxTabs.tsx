@@ -1,12 +1,14 @@
 import type { MdxBlockProps } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
-import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 import { mdxChildren, stringAttr } from "./attrs";
+import { tabGroup } from "./blockPath";
 
 export const MdxTabs = ({ token, renderBlocks }: MdxBlockProps) => {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useRowOwnedState(0);
   const tabs = mdxChildren(token, "Tab");
   const panel = tabs[Math.min(active, tabs.length - 1)];
   if (panel === undefined) return null;
@@ -28,7 +30,7 @@ export const MdxTabs = ({ token, renderBlocks }: MdxBlockProps) => {
               key={index}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              onPress={() => setActive(index)}
+              onPress={guardMenuPress(() => setActive(index))}
               className={cn(
                 "-mb-px min-h-10 justify-center border-b-2 px-3",
                 selected ? "border-foreground" : "border-transparent",
@@ -47,7 +49,7 @@ export const MdxTabs = ({ token, renderBlocks }: MdxBlockProps) => {
           );
         })}
       </ScrollView>
-      {renderBlocks(panel.tokens)}
+      {renderBlocks(panel.tokens, undefined, tabGroup(active))}
     </View>
   );
 };

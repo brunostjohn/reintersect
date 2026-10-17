@@ -9,21 +9,29 @@ import { queries } from "@reintersect/zero";
 import { Match } from "effect";
 import { useCircleConnection } from "@/components/connect/useCircleConnection";
 import { usePublicLinksFlag } from "@/hooks/publicLinks/usePublicLinksFlag";
+import { useCircleChatFlag } from "@/hooks/useCircleChatFlag";
 import { useMyMemberId } from "@/lib/member";
 
 interface GateTargetOptions {
   readonly source: PublicLinkSource;
   readonly viewerMemberId: string;
   readonly circle: PublicLinkGateCircle;
+  readonly chatSurface: boolean;
 }
 
 const circleIdOf = (source: PublicLinkSource | undefined) =>
-  source?.kind === "post" || source?.kind === "decision" ? source.teamId : undefined;
+  source === undefined || source.kind === "agentChat" || source.kind === "passport"
+    ? undefined
+    : source.teamId;
+
+const isChatSource = (source: PublicLinkSource | undefined) =>
+  source?.kind === "chatMessage" || source?.kind === "chatConversation";
 
 const gateTargetOf = ({
   source,
   viewerMemberId,
   circle,
+  chatSurface,
 }: GateTargetOptions): PublicLinkGateTarget =>
   Match.value(source).pipe(
     Match.discriminatorsExhaustive("kind")({
@@ -39,19 +47,15 @@ const gateTargetOf = ({
         ownerMemberId: memberId,
         viewerMemberId,
       }),
-      chatMessage: ({ kind, unsupported }) => ({ kind, circle, unsupported, chatSurface: false }),
-      chatConversation: ({ kind, unsupported }) => ({
-        kind,
-        circle,
-        unsupported,
-        chatSurface: false,
-      }),
+      chatMessage: ({ kind, unsupported }) => ({ kind, circle, unsupported, chatSurface }),
+      chatConversation: ({ kind, unsupported }) => ({ kind, circle, unsupported, chatSurface }),
     }),
   );
 
 export const usePublicLinkGate = (source: PublicLinkSource | undefined) => {
   const memberId = useMyMemberId();
   const flag = usePublicLinksFlag();
+  const chatFlag = useCircleChatFlag();
   const circleId = circleIdOf(source);
   const connection = useCircleConnection(circleId);
   const [org, orgDetails] = useQuery(queries.orgs.current());
@@ -65,7 +69,8 @@ export const usePublicLinkGate = (source: PublicLinkSource | undefined) => {
   const workspaceEnabled = org?.publicLinksEnabled === true;
   const circleReady =
     circleId === undefined || (circleDetails.type === "complete" && connection.complete);
-  const ready = flag.resolved && orgDetails.type === "complete" && circleReady;
+  const chatReady = !isChatSource(source) || chatFlag !== undefined;
+  const ready = flag.resolved && orgDetails.type === "complete" && circleReady && chatReady;
   const shareable =
     source !== undefined &&
     ready &&
@@ -79,6 +84,7 @@ export const usePublicLinkGate = (source: PublicLinkSource | undefined) => {
           external: circle?.external ?? true,
           connected: connection.identity !== undefined,
         },
+        chatSurface: chatFlag === true && circle?.kind === "chat",
       }),
     });
 

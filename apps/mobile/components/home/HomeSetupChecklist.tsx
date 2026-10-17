@@ -1,6 +1,5 @@
 import type { SetupItemSlug } from "@reintersect/zero";
 import type { LucideIcon } from "lucide-react-native";
-import type { useSetupChecklist } from "@/components/home/useSetupChecklist";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Array } from "effect";
@@ -16,6 +15,7 @@ import {
   X,
 } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import { useHomeChecklist } from "@/components/home/HomeListProvider";
 import { Icon } from "@/components/native/Icon";
 import { ListRow } from "@/components/native/ListRow";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
@@ -53,12 +53,9 @@ const SetupProgress = ({ doneCount, total }: SetupProgressProps) => (
   </View>
 );
 
-export interface HomeSetupChecklistProps {
-  checklist: ReturnType<typeof useSetupChecklist>;
-}
-
-export const HomeSetupChecklist = ({ checklist }: HomeSetupChecklistProps) => {
+export const HomeSetupChecklist = () => {
   const router = useRouter();
+  const checklist = useHomeChecklist();
 
   if (!checklist.visible) return null;
 

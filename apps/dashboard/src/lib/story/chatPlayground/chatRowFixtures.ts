@@ -12,6 +12,7 @@ import type {
 import type { TeamReactionActorSource } from "$lib/components/reactions/reactionActors";
 import type { ActorSource } from "$lib/identity/actorIdentity";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 import { scriptContent } from "./scriptContent";
 
 export interface FixturePerson {
@@ -118,7 +119,6 @@ export interface MessageOptions extends CitedOptions {
   readonly postId: string | null;
   readonly filing: MessageFiling;
   readonly editedAt?: number | null;
-  readonly card?: CardDetailSource | undefined;
   readonly replyTo?: (CitedSource & { readonly streamEntry?: { readonly id: string } }) | undefined;
   readonly reactions?: ReadonlyArray<TeamReactionActorSource>;
 }
@@ -133,7 +133,6 @@ export const messageSource = (options: MessageOptions): MessageSource => ({
   attachments: [],
   replyToMessage: options.replyTo,
   proactive: undefined,
-  post: options.card === undefined ? undefined : { card: options.card },
 });
 
 export const messageEntry = (entryId: string, message: MessageSource): FakeStreamRow => ({
@@ -197,7 +196,11 @@ export const cardRow = (options: CardOptions): CardFixture => ({
   post: {
     id: postIdOf(options.conversation),
     authorId: actorIdOf(options.starter),
-    commentCount: options.commentCount,
+    ...postCountsFixture({
+      id: postIdOf(options.conversation),
+      commentCount: options.commentCount,
+      updatedAt: options.lastMessageAt,
+    }),
     currentDecisionId: options.decided ? `decision-${options.conversation}` : null,
     liveCallId: null,
     author: actorRow(options.starter),

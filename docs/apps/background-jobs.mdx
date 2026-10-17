@@ -1102,8 +1102,9 @@ on it. A hard kill runs no finalizer, which is exactly when the TTL does the wor
 `ForceReleaseStuckGenerations` runs every minute (`force-release-stuck-generations-frequent`) and
 once more at worker startup through `StuckGenerationSweepLive`, a `Layer.effectDiscard` built after
 `JobsLive` whose failures only log and whose run is capped at thirty seconds. It selects up to 100
-conversations with `ongoingStreamId` set, newest-updated last, and calls a stream dead when its
-heartbeat key is missing or when `updatedAt` is older than six hours. The six-hour rule is kept as a
+conversation state rows (`MemberAgentConversationState`, `liveGenerationStateWhere`: `ongoingStreamId`
+set on a conversation that isn't deleted), newest-updated last, and calls a stream dead when its
+heartbeat key is missing or when the state row's `updatedAt` is older than six hours. The six-hour rule is kept as a
 backstop for a key that outlives its run; a Redis read failure counts as alive, so a Redis outage
 cannot reap the whole table.
 

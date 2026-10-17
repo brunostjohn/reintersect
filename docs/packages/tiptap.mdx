@@ -30,6 +30,7 @@ the server commits an independent copy and replaces the image ID and source.
 - `@reintersect/tiptap/isomorphic/blockUiView`
 - `@reintersect/tiptap/lib`
 - `@reintersect/tiptap/react-native`
+- `@reintersect/tiptap/react-native/blockSpacing`
 - `@reintersect/tiptap/server`
 - `@reintersect/tiptap/errors`
 
@@ -49,6 +50,7 @@ the server commits an independent copy and replaces the image ID and source.
 | `lib` | `createMarkBase`/`createNodeBase` factories that platform node-view adapters build on. | Platform runtimes. |
 | `server` | Server rendering, conversion, backend helpers. | Svelte components. |
 | `react-native` | Expo/React Native editor usage. | Svelte/browser DOM assumptions. |
+| `react-native/blockSpacing` | The static renderer's block gaps (`blockGap`, `blockGapClass`) without the barrel, for size estimators. | Anything beyond `@tiptap/core` types. |
 | `utils` | Legacy/general utility bridge. | Prefer narrower imports for new consumers. |
 
 No entrypoint in this package may import Svelte, `@reintersect/ui`, `@reintersect/zero`, or `@reintersect/zero-svelte`; editor UI belongs in `@reintersect/tiptap-svelte`.
@@ -1023,7 +1025,7 @@ Dialect rules the code relies on:
 
 `@reintersect/tiptap/react-native` exports the read path and theming:
 
-- `TiptapContent` / `TiptapContentProvider` — the read-only static renderer (built on `@tiptap/static-renderer`) maps every current schema node and mark to RN elements, styled with the iOS text styles (`text-body` paragraphs, `text-title2`/`text-title3`/`text-headline` headings, tinted links and mentions, a 3pt rail for blockquotes and quotes, Menlo code). The provider accepts link, image, file, mention, video, video-moment, quote-source, and provenance press handlers. It also accepts `resolveCustomEmoji(id)`; the mobile app resolves the ID from its workspace-scoped Zero query to a CDN URI. Missing or failed images fall back to the stored shortcode.
+- `TiptapContent` / `TiptapContentProvider`: the read-only static renderer (built on `@tiptap/static-renderer`) maps every current schema node and mark to RN elements, styled with the iOS text styles (`text-body` paragraphs, `text-title2`/`text-title3`/`text-headline` headings, tinted links and mentions, a 3pt rail for blockquotes and quotes, Menlo code). The provider accepts link, image, file, mention, video, video-moment, quote-source, and provenance press handlers. Every press the renderer attaches, including the `Linking` fallbacks for links and references and the text-reaction marks, goes through the optional `guardPress` (a `PressGuard`), which defaults to calling the handler; `usePressGuard()` reads it for app slots. The mobile app passes its context-menu press guard so a long-press that opens a menu never also opens a link. It also accepts `resolveCustomEmoji(id)`; the mobile app resolves the ID from its workspace-scoped Zero query to a CDN URI. Missing or failed images fall back to the stored shortcode.
 - Render slots keep the package free of Zero: `renderPoll(attrs)`, `renderAgentBlock(attrs)`, `renderIntegrationBlock(attrs)` and `renderCallQuoteSource(source)` replace the poll, agent block, app block, and call-quote source line with the app's live components. An app block with invalid attributes renders nothing; without the slot it renders `IntegrationBlockFallback` (the web fallback frame: title, the summary when it differs, an optional notice and an optional `footer` for the attribution), with the card spacing of a reference block. Without a slot the renderer shows a read-only poll (`PollFallback`), the agent block's fallback card (`AgentBlockFallback`), and a call source line built from the quote attributes alone. `onPressQuoteSource` only fires for `post`, `reply`, and `video` sources; call sources have no press handler until the app has a call recap route.
 - Tables render as a horizontally scrollable grid in a hairline-bordered rounded frame. Stored column widths are clamped to 64–320pt, other columns are sized from their longest single-column cell (64–220pt), merged cells are placed once with `tableGrid`, and every column grows proportionally when the table is narrower than the screen. Cells get an explicit `width` (the column width times the fill scale measured from the frame's `onLayout`), never `flexBasis`/`flexGrow`, because Yoga let each row size its cells from their content and the dividers stopped lining up.
 - Block spacing follows the web's post rhythm through `blockGapClass` (`staticRenderer/blockSpacing.ts`): consecutive paragraphs are 12pt apart, a list and the block after it 16pt (two adjacent lists never read as one), and blocks inside a list item 6pt. Inline code pads itself with narrow no-break spaces (U+202F) so a wrap never leaves an empty grey chip at the line end.

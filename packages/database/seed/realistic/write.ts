@@ -25,7 +25,9 @@ const writePeopleAndCircles = Effect.fn("seed.realistic.writePeopleAndCircles")(
   yield* db.member.createMany({ data: [...rows.people.members], skipDuplicates: true });
   yield* db.actor.createMany({ data: [...rows.people.actors], skipDuplicates: true });
   yield* db.team.createMany({ data: [...rows.teams] });
+  yield* db.teamHead.createMany({ data: [...rows.teamHeads] });
   yield* db.teamMember.createMany({ data: [...rows.teamMembers] });
+  yield* db.teamMemberReadState.createMany({ data: [...rows.teamMemberReadStates] });
   yield* db.circleStatus.createMany({ data: [...rows.circleStatuses] });
 });
 
@@ -35,6 +37,7 @@ const writeConversations = Effect.fn("seed.realistic.writeConversations")(functi
   const db = yield* PrismaService;
 
   yield* inChunks(rows.posts, (data) => db.teamMessageBoardPost.createMany({ data }));
+  yield* inChunks(rows.postCounts, (data) => db.teamMessageBoardPostCounts.createMany({ data }));
   yield* inChunks(Array.sort(rows.comments, byCreatedAt), (data) =>
     db.teamMessageBoardPostComment.createMany({ data }),
   );
@@ -97,6 +100,10 @@ const writeAgentChats = Effect.fn("seed.realistic.writeAgentChats")(function* (
   yield* inChunks(
     Array.map(chats, ({ conversation }) => conversation),
     (data) => db.memberAgentConversation.createMany({ data }),
+  );
+  yield* inChunks(
+    Array.map(chats, ({ state }) => state),
+    (data) => db.memberAgentConversationState.createMany({ data }),
   );
   yield* inChunks(
     Array.flatMap(chats, ({ users }) => users),

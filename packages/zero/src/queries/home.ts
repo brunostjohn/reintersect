@@ -6,6 +6,8 @@ import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
   accessibleNarrowedAgentConversation,
+  appActivityAfter,
+  appStreamsWithEventsSince,
   hasAccess,
   inAccessiblePost,
   withActivityItemContext,
@@ -123,6 +125,7 @@ export const homeQueries = {
           .limit(HOME_BRIEF_MESSAGE_IDS_MAX)
           .related("userMessage"),
       )
+      .related("state")
       .orderBy("lastRespondedAt", "desc")
       .limit(HOME_SINCE_AGENT_RUNS_LIMIT),
   ),
@@ -178,15 +181,13 @@ export const homeQueries = {
               .limit(HOME_AROUND_ENTRIES_PER_CIRCLE),
           )
           .related("appStreams", (stream) =>
-            stream
-              .where("revokedAt", "IS", null)
-              .where("lastEventAt", ">", since)
-              .related("conversations", (conversation) =>
-                conversation
-                  .where("lastAppActivityAt", ">", since)
+            appStreamsWithEventsSince(stream.where("revokedAt", "IS", null), since).related(
+              "conversations",
+              (conversation) =>
+                appActivityAfter(since)(conversation)
                   .orderBy("lastAppActivityAt", "desc")
                   .limit(HOME_AROUND_APP_CONVERSATIONS_PER_STREAM),
-              ),
+            ),
           ),
       ),
   ),

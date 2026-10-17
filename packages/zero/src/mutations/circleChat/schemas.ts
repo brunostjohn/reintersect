@@ -213,6 +213,8 @@ const OpenQuestionSchema = Schema.Struct({
   addressedTo: Schema.Array(Schema.String),
 });
 
+export const OpenQuestionsSchema = Schema.Array(OpenQuestionSchema);
+
 const CardUpdateSchema = Schema.Struct({
   postId: Schema.String,
   revision: Schema.Int,
@@ -222,9 +224,7 @@ const CardUpdateSchema = Schema.Struct({
   agreedMessageId: Schema.optional(Schema.NullOr(Schema.String)),
   agreedEvidenceMessageIds: Schema.optional(Schema.Array(Schema.String)),
   agreedProposalScore: Schema.optional(Schema.NullOr(Schema.Number.pipe(Schema.between(0, 1)))),
-  openQuestions: Schema.optional(
-    Schema.Array(OpenQuestionSchema).pipe(Schema.maxItems(OPEN_QUESTIONS_MAX)),
-  ),
+  openQuestions: Schema.optional(OpenQuestionsSchema.pipe(Schema.maxItems(OPEN_QUESTIONS_MAX))),
 });
 
 export type CardUpdate = typeof CardUpdateSchema.Type;

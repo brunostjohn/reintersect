@@ -224,6 +224,7 @@ describe("startCircleRun", () => {
 
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: turn.runConversationId },
+          include: { state: true },
         });
         const timelineRow = yield* db.teamMessageBoardPostEvent.findFirst({
           where: { agentConversationId: turn.runConversationId, kind: "agentExecutionStarted" },
@@ -240,7 +241,7 @@ describe("startCircleRun", () => {
           memberId: FABIA_MEMBER_ID,
           initiatedFromPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
           modelId: FIXTURE_MODEL_ID,
-          hasError: false,
+          state: { hasError: false },
         });
         expect(timelineRow?.actorMemberId).toBe(FABIA_MEMBER_ID);
         expect(systemEvent.data).toMatchObject({
@@ -381,7 +382,7 @@ describe("startCircleRun", () => {
           Effect.provide(runTestLayer({ refs, failGeneration: true })),
         );
 
-        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        const conversation = yield* db.memberAgentConversationState.findUniqueOrThrow({
           where: { id: turn.runConversationId },
           select: { generationRequestedAt: true, hasError: true },
         });
@@ -419,11 +420,11 @@ describe("startCircleRun", () => {
           Effect.provide(runTestLayer({ refs })),
         );
 
-        const conversation = yield* db.memberAgentConversation.findUnique({
+        const state = yield* db.memberAgentConversationState.findUnique({
           where: { id: turn.runConversationId },
         });
 
-        expect(conversation?.hasError).toBe(false);
+        expect(state?.hasError).toBe(false);
         expect(yield* Ref.get(refs.generations)).toHaveLength(1);
       }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
     { timeout: 30_000 },

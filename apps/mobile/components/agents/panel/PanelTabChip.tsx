@@ -6,6 +6,7 @@ import { X } from "lucide-react-native";
 import { Alert, Pressable, View } from "react-native";
 import { AgentSpinner } from "@/components/agents/AgentMessageParts";
 import { CAN_PROMPT_RENAME } from "@/components/agents/agentConversationActions";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { WordFitText } from "@/components/WordFitText";
@@ -123,7 +124,7 @@ export const PanelTabChip = ({ tab, panel }: PanelTabChipProps) => {
             accessibilityRole="button"
             accessibilityLabel={m.agents_panel_close_tab({ title: tab.title })}
             hitSlop={CLOSE_HIT_SLOP}
-            onPress={() => panel.closeTab(tab.id)}
+            onPress={guardMenuPress(() => panel.closeTab(tab.id))}
             className="size-5 items-center justify-center rounded active:bg-muted"
           >
             <Icon icon={X} size={12} />

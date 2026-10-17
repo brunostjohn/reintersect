@@ -5,12 +5,11 @@ import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
 import { conversationTypeAllowsProvider } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
-import { useState } from "react";
 import { AgentRunSettings } from "@/components/agents/AgentRunSettings";
 import { formatAgentModelName } from "@/components/agents/agentConversationMeta";
 import { modelMenuStatus } from "@/components/models/ModelPicker";
 import { resolveSelectedModel } from "@/components/models/modelMenuTree";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
 
 interface AgentModelControlsProps {
@@ -20,7 +19,6 @@ interface AgentModelControlsProps {
 
 export const AgentModelControls = ({ conversation, models }: AgentModelControlsProps) => {
   const zero = useZero();
-  const [pending, setPending] = useState(false);
   const agent = conversation.conversationType;
   const available = (models.data?.models ?? []).filter((model) =>
     conversationTypeAllowsProvider(agent, model.provider),
@@ -29,21 +27,15 @@ export const AgentModelControls = ({ conversation, models }: AgentModelControlsP
   const efforts = selectedModel?.reasoningEfforts ?? [];
   const effort = conversation.reasoningEffort ?? undefined;
 
-  const settle = async (mutation: MutatorResult) => {
-    if (pending) return;
-    setPending(true);
-    try {
-      await awaitAgentMutation(mutation);
-    } catch {
+  const settle = (mutation: MutatorResult) =>
+    observeMutation(() => mutation).confirmed.then((confirmed) => {
+      if (confirmed) return;
       showToast({
         title: m.agents_native_load_failed(),
         detail: m.common_feedback_please_try_again(),
         kind: "error",
       });
-    } finally {
-      setPending(false);
-    }
-  };
+    });
 
   return (
     <AgentRunSettings

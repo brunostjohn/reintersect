@@ -7,6 +7,7 @@ import { normalizeNotificationType } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { useRouter } from "expo-router";
 import { Archive, ArchiveRestore, BellDot, BellMinus } from "lucide-react-native";
+import { useMemo } from "react";
 import { captureMobileEvent } from "@/lib/analytics";
 import { redirectUrlToRoute } from "@/lib/routes";
 import { runMutation } from "@/lib/runMutation";
@@ -22,39 +23,40 @@ export const useNotificationActions = () => {
   const router = useRouter();
   const zero = useZero();
 
-  const actions: NotificationActions = {
-    open: (notification) => {
-      if (!notification.isRead) {
+  return useMemo(
+    (): NotificationActions => ({
+      open: (notification) => {
+        if (!notification.isRead) {
+          runMutation(
+            zero.mutate(
+              mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }),
+            ),
+            { silent: true },
+          );
+        }
+        const route = redirectUrlToRoute(notification.redirectUrl);
+        if (route === null) return;
+
+        router.push(route);
+        captureMobileEvent("notification_opened", {
+          channel: "notification_center",
+          notification_id: notification.id,
+          notification_type: normalizeNotificationType(notification.notificationType),
+        });
+      },
+      setArchived: (notification, isArchived) =>
         runMutation(
           zero.mutate(
-            mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }),
+            mutators.notifications.changeArchivedStatus({ id: notification.id, isArchived }),
           ),
-          { silent: true },
-        );
-      }
-      const route = redirectUrlToRoute(notification.redirectUrl);
-      if (route === null) return;
-
-      router.push(route);
-      captureMobileEvent("notification_opened", {
-        channel: "notification_center",
-        notification_id: notification.id,
-        notification_type: normalizeNotificationType(notification.notificationType),
-      });
-    },
-    setArchived: (notification, isArchived) =>
-      runMutation(
-        zero.mutate(
-          mutators.notifications.changeArchivedStatus({ id: notification.id, isArchived }),
         ),
-      ),
-    setRead: (notification, isRead) =>
-      runMutation(
-        zero.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead })),
-      ),
-  };
-
-  return actions;
+      setRead: (notification, isRead) =>
+        runMutation(
+          zero.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead })),
+        ),
+    }),
+    [router, zero],
+  );
 };
 
 export const notificationMenuItems = (notification: Notification, actions: NotificationActions) => {

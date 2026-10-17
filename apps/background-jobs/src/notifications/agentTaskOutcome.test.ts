@@ -87,6 +87,7 @@ const defaultConversation = {
   memberId: OWNER_ID,
   organizationId: "org-1",
   title: "Execute: Rename the Boards tab",
+  state: { ongoingStreamId: null },
   participants: [{ memberId: PARTICIPANT_ID }],
   sharedWithMembers: [{ memberId: PARTICIPANT_ID }],
   sharedWithCircles: [],

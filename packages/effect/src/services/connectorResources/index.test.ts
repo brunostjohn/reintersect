@@ -209,11 +209,11 @@ const prisma = (options: FixtureOptions) =>
           options.onDelete?.();
           return { id: "row_1" };
         }),
-      upsert: (call: UpsertCall) => {
-        options.onUpsert?.(call);
-
-        return Effect.succeed({ id: "row_1" });
-      },
+      upsert: (call: UpsertCall) =>
+        Effect.sync(() => {
+          options.onUpsert?.(call);
+          return { id: "row_1" };
+        }),
     },
     postResource: {
       findMany: () => Effect.succeed([]),
@@ -1031,5 +1031,75 @@ describe("ConnectorResources.writeConnectorResourceSnapshot for crawled and inte
 
         expect(moves).toEqual([expected]);
       }),
+  );
+});
+
+describe("ConnectorResources.writeConnectorResourceSnapshot without a change", () => {
+  const PULL_REQUEST_TARGET = {
+    provider: "github",
+    kind: "pull_request",
+    owner: "acme",
+    repo: "repo",
+    number: 12,
+    url: "https://github.com/acme/repo/pull/12",
+  } as ExternalReferenceTarget;
+
+  const writeAt = (now: Date, options: FixtureOptions) =>
+    withService(
+      (service) =>
+        service.writeConnectorResourceSnapshot({
+          details: PULL_REQUEST,
+          now,
+          organizationId: "org_1",
+          target: PULL_REQUEST_TARGET,
+        }),
+      options,
+    );
+
+  it.effect("skips the upsert until the stored sync stamp is old enough to renew", () =>
+    Effect.gen(function* () {
+      const first: UpsertCall[] = [];
+      const written = yield* writeAt(NOW, { onUpsert: (call) => first.push(call) });
+      const stored = {
+        ...first[0]?.update,
+        externalRef: written.externalRef,
+      } as NonNullable<FixtureOptions["stored"]>[number];
+      const repeated: UpsertCall[] = [];
+      const renewed: UpsertCall[] = [];
+
+      yield* writeAt(new Date(NOW.getTime() + 10_000), {
+        stored: [stored],
+        onUpsert: (call) => repeated.push(call),
+      });
+      yield* writeAt(new Date(NOW.getTime() + 60_000), {
+        stored: [stored],
+        onUpsert: (call) => renewed.push(call),
+      });
+
+      expect(first).toHaveLength(1);
+      expect(repeated).toStrictEqual([]);
+      expect(renewed).toHaveLength(1);
+      expect(renewed[0]?.update).toMatchObject({ syncedAt: new Date(NOW.getTime() + 60_000) });
+    }),
+  );
+
+  it.effect("writes a row whose stored content differs from the snapshot", () =>
+    Effect.gen(function* () {
+      const first: UpsertCall[] = [];
+      const written = yield* writeAt(NOW, { onUpsert: (call) => first.push(call) });
+      const stored = {
+        ...first[0]?.update,
+        externalRef: written.externalRef,
+        title: "An older title",
+      } as NonNullable<FixtureOptions["stored"]>[number];
+      const upserts: UpsertCall[] = [];
+
+      yield* writeAt(new Date(NOW.getTime() + 10_000), {
+        stored: [stored],
+        onUpsert: (call) => upserts.push(call),
+      });
+
+      expect(upserts).toHaveLength(1);
+    }),
   );
 });

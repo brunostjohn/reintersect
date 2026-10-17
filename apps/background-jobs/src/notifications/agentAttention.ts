@@ -1,6 +1,10 @@
 import type { TaskOutcome } from "#ai/taskOutcome";
 import { PrismaService, READABLE_SHARE_PERMISSIONS } from "@reintersect/database";
 import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
+import {
   agentConversationViewingRedisKey,
   REALTIME_ACTIVITY_VIEWING_TTL,
 } from "@reintersect/effect/schema";
@@ -137,17 +141,28 @@ export const describePendingTool = Effect.fn("agentAttention.describePendingTool
     ),
 );
 
+export const loadSettledConversation = Effect.fn("agentAttention.loadSettledConversation")(
+  function* (conversationId: string) {
+    const db = yield* PrismaService;
+
+    const conversation = yield* db.memberAgentConversation.findFirst({
+      where: { id: conversationId, deletedAt: null },
+      select: { ...conversationTurnStateSelect, memberId: true, organizationId: true, title: true },
+    });
+
+    return Option.fromNullable(conversation).pipe(
+      Option.filter((row) => conversationTurnState(row).ongoingStreamId === null),
+      Option.map(({ memberId, organizationId, title }) => ({ memberId, organizationId, title })),
+    );
+  },
+);
+
 export const loadPendingAttention = Effect.fn("agentAttention.loadPendingAttention")(function* (
   conversationId: string,
 ) {
   const db = yield* PrismaService;
 
-  const conversation = yield* db.memberAgentConversation
-    .findFirst({
-      where: { id: conversationId, deletedAt: null, ongoingStreamId: null },
-      select: { memberId: true, organizationId: true, title: true },
-    })
-    .pipe(Effect.map(Option.fromNullable));
+  const conversation = yield* loadSettledConversation(conversationId);
 
   if (Option.isNone(conversation)) return Option.none<PendingAttention>();
 
@@ -187,12 +202,7 @@ export const loadTaskOutcome = Effect.fn("agentAttention.loadTaskOutcome")(funct
 ) {
   const db = yield* PrismaService;
 
-  const conversation = yield* db.memberAgentConversation
-    .findFirst({
-      where: { id: conversationId, deletedAt: null, ongoingStreamId: null },
-      select: { memberId: true, organizationId: true, title: true },
-    })
-    .pipe(Effect.map(Option.fromNullable));
+  const conversation = yield* loadSettledConversation(conversationId);
 
   if (Option.isNone(conversation)) return Option.none<TaskOutcomeAttention>();
 

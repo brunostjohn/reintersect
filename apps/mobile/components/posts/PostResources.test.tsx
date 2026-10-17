@@ -101,6 +101,6 @@ it("keeps a resource attached when the server rejects unlink", async () => {
   act(() => unlink?.());
 
   await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByText("Undo")).toBeNull());
   expect(screen.getByText("Roadmap")).toBeTruthy();
-  expect(screen.queryByText("Undo")).toBeNull();
 });

@@ -1,18 +1,21 @@
+import type { LegendListProps, LegendListRef } from "@legendapp/list/react-native";
 import type { QueryErrorDetails } from "@reintersect/database/zero";
 import type { ReactElement, Ref } from "react";
-import {
-  FlashList,
-  type FlashListProps,
-  type FlashListRef,
-  type RenderTarget,
-} from "@shopify/flash-list";
-import { View } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
+import { StyleSheet, View } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets as useSafeAreaInsetsHook } from "react-native-safe-area-context";
 import { ListFooterSpinner } from "@/components/ListFooterSpinner";
+import { presenceFadeIn, presenceFadeOut } from "@/components/native/presenceMotion";
 import { OfflineBanner, OfflineState } from "@/components/OfflineState";
+import { useTabBarInset } from "@/components/tabBar/TabBarProvider";
 import { type GetQueryReturnType, useGrowPagination } from "@/hooks/useGrowPagination";
+import { useSettledHeaderHeight } from "@/hooks/useSettledHeaderHeight";
+import { withListRowKey } from "@/lib/lists/listRowKey";
 
 export const ZERO_LIST_PAGE_SIZE = 20;
+
+const ZERO_LIST_MVCP = { data: true };
 
 export type GetPageQuery<TRow, TStartRow> = (
   limit: number,
@@ -22,23 +25,20 @@ export type GetPageQuery<TRow, TStartRow> = (
 
 export type RenderItemProps<TStartRow> = {
   item: TStartRow;
-  index: number;
-  previousItem?: TStartRow | undefined;
-  nextItem?: TStartRow | undefined;
-  target: RenderTarget;
-  // biome-ignore lint/suspicious/noExplicitAny: i'm doin the same shit as the flashlist ppl
+  // biome-ignore lint/suspicious/noExplicitAny: i'm doin the same shit as the legend list ppl
   extraData: any;
 };
 
 export interface ZeroListProps<TRow, TStartRow>
-  extends Omit<FlashListProps<TRow>, "data" | "renderItem"> {
+  extends Omit<LegendListProps<TRow>, "data" | "renderItem"> {
   getPageQuery: GetPageQuery<TRow, TStartRow>;
   getRowKey: (row: TRow) => string;
   pageSize?: number;
   renderItem: (data: RenderItemProps<TStartRow>) => ReactElement;
+  estimatedItemSize: number;
   dir?: "forward" | "backward";
   startRow?: TStartRow | null;
-  listRef?: Ref<FlashListRef<TRow>>;
+  listRef?: Ref<LegendListRef>;
   basePageSize?: number;
   loadingMoreItems?: () => ReactElement;
   empty?: () => ReactElement;
@@ -68,9 +68,13 @@ export const ZeroList = <TRow, TStartRow>({
   loadingMoreWhenScrolledByPercentage = 2,
   useSafeAreaInsets = false,
   contentContainerStyle,
+  extraData,
   ...props
 }: ZeroListProps<TRow, TStartRow>) => {
   const { top, bottom, left, right } = useSafeAreaInsetsHook();
+  const tabBarInset = useTabBarInset();
+  const headerHeight = useSettledHeaderHeight();
+  const reduceMotion = useReducedMotion();
   const {
     details,
     growing,
@@ -100,42 +104,47 @@ export const ZeroList = <TRow, TStartRow>({
 
   return (
     <View className="flex-1">
-      {offline ? <OfflineBanner /> : null}
-      <FlashList
+      <LegendList
+        maintainVisibleContentPosition={ZERO_LIST_MVCP}
         {...props}
         ref={listRef}
+        recycleItems
+        extraData={extraData}
         ListHeaderComponent={beforeItems?.()}
         data={query as TRow[]}
-        keyExtractor={(item) => getRowKey(item as TRow)}
+        keyExtractor={getRowKey}
         onEndReachedThreshold={loadingMoreWhenScrolledByPercentage}
         onEndReached={requestMore}
-        contentContainerStyle={[
+        contentContainerStyle={StyleSheet.flatten([
           useSafeAreaInsets
             ? { paddingBottom: bottom, paddingLeft: left, paddingRight: right, paddingTop: top }
             : null,
           contentContainerStyle,
-        ]}
+        ])}
         ListFooterComponent={
-          growing && (query as TRow[] | undefined)?.length ? (
-            <>
-              {afterItems?.()}
-              {loadingMoreItems?.() ?? <ListFooterSpinner />}
-            </>
-          ) : (
-            afterItems?.()
-          )
+          <>
+            {afterItems?.()}
+            {growing && (query as TRow[] | undefined)?.length
+              ? (loadingMoreItems?.() ?? <ListFooterSpinner />)
+              : null}
+            {tabBarInset > 0 ? <View style={{ height: tabBarInset }} /> : null}
+          </>
         }
-        renderItem={({ item, index, target, extraData }) =>
-          renderItem({
-            item: item as unknown as TStartRow,
-            index,
-            previousItem: (query as TStartRow[])[index - 1],
-            nextItem: (query as TStartRow[])[index + 1],
-            target,
-            extraData,
-          })
-        }
+        renderItem={withListRowKey(getRowKey, ({ item }) =>
+          renderItem({ item: item as unknown as TStartRow, extraData }),
+        )}
       />
+      {offline ? (
+        <Animated.View
+          pointerEvents="none"
+          className="absolute inset-x-0"
+          style={{ top: headerHeight }}
+          entering={presenceFadeIn(reduceMotion)}
+          exiting={presenceFadeOut(reduceMotion)}
+        >
+          <OfflineBanner />
+        </Animated.View>
+      ) : null}
     </View>
   );
 };

@@ -25,6 +25,7 @@
     useIsPhone,
   } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { postCounts } from "@reintersect/zero/helpers";
   import { useResizeObserver } from "runed";
   import CallsCountChip from "$lib/components/calls/CallsCountChip.svelte";
   import LiveCallPill from "$lib/components/calls/LiveCallPill.svelte";
@@ -80,6 +81,7 @@
   const activityVisit = useCircleActivityVisitContext();
   const author = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
   const byline = $derived(conversationHasByline(author.kind));
+  const replies = $derived(postCounts(post).commentCount);
   const titleContent = $derived(conversationTitleContent(post, m.common_labels_untitled_post()));
   const decision = $derived(post.currentDecision);
   const decisionSummary = $derived(
@@ -315,7 +317,7 @@
           class:mb-6={!expandComments}
         >
           <div class="flex items-center gap-2">
-            {#if post.commentCount > 0}
+            {#if replies > 0}
               <HighCommenters {post} />
             {/if}
             {#if viewerCount > 0}
@@ -325,7 +327,7 @@
               <AgentRunsChip count={executeCount} class="text-xs" />
             {/if}
           </div>
-          {#if post.reactions.length > 0 && (post.commentCount > 0 || viewerCount > 0 || executeCount > 0)}
+          {#if post.reactions.length > 0 && (replies > 0 || viewerCount > 0 || executeCount > 0)}
             <Separator orientation="vertical" class="mx-2 h-4" />
           {/if}
 

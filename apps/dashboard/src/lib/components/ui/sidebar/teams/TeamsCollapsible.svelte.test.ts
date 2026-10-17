@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
 import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import TeamsCollapsibleHarness from "./TeamsCollapsibleHarness.test.svelte";
 import TeamsCollapsiblePlayground from "./TeamsCollapsiblePlayground.svelte";
 
@@ -39,13 +40,10 @@ const TEAM = {
   visibility: "public",
   joinPolicy: "open",
   external: false,
-  postCount: 1,
-  eventCount: 1,
   orgId: SESSION.orgId,
-  latestActivityId: null,
   kind: "posts",
-  latestStreamEntryId: null,
   messageBoardActivity: undefined,
+  ...teamHeadFixture({ id: "team-1", postCount: 1, eventCount: 1, createdAt: 1 }),
 } satisfies RowProps["team"];
 
 const ROW_PROPS = {
@@ -91,7 +89,7 @@ const materializedCircleQueryResult = (
     return unseenActivityRows(queryArgs?.teamId ?? TEAM.id);
   }
   if (queryName === "circles.meMember") {
-    return { teamId: TEAM.id, lastSeenActivityId: null, role: "member" };
+    return { teamId: TEAM.id, ...readStateFixture({ id: "team-member-1" }), role: "member" };
   }
 };
 

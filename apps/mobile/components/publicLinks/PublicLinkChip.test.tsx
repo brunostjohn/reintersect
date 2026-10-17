@@ -5,6 +5,7 @@ import type { NativeMenuItem } from "@/components/native/types";
 import { m } from "@reintersect/copy/messages";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
+import { publishRouteSnapshot } from "@/lib/routeSnapshot";
 import { PublicLinkChip } from "./PublicLinkChip";
 import { PublicLinkSheetProvider } from "./PublicLinkSheetProvider";
 import { usePublicLinkMenuItem } from "./usePublicLinkMenuItem";
@@ -19,12 +20,10 @@ interface FakeSheetProps {
 
 const mockStore = { link: undefined as unknown, shareable: false };
 const mockSheet: { props?: FakeSheetProps } = {};
-const mockRoute = { pathname: "/conversation/post-1" };
 
 jest.mock("@reintersect/ui-react-native", () => ({ Text: require("react-native").Text }));
 jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
 jest.mock("@/lib/haptics", () => ({ haptics: { select: jest.fn() } }));
-jest.mock("expo-router", () => ({ usePathname: () => mockRoute.pathname }));
 jest.mock("@/hooks/publicLinks/usePublicLink", () => ({ usePublicLink: () => mockStore }));
 jest.mock("@/hooks/publicLinks/usePublicLinkGate", () => ({
   usePublicLinkGate: () => ({ shareable: mockStore.shareable }),
@@ -55,7 +54,7 @@ beforeEach(() => {
   mockStore.link = undefined;
   mockStore.shareable = false;
   mockSheet.props = undefined;
-  mockRoute.pathname = "/conversation/post-1";
+  publishRouteSnapshot({ pathname: "/conversation/post-1", segments: [] });
   menuHolder.item = undefined;
 });
 
@@ -130,7 +129,7 @@ describe("usePublicLinkMenuItem", () => {
 
   it("closes the sheet once the person navigates elsewhere", () => {
     mockStore.shareable = true;
-    const view = render(
+    render(
       <PublicLinkSheetProvider>
         <MenuProbe source={POST} />
       </PublicLinkSheetProvider>,
@@ -139,12 +138,7 @@ describe("usePublicLinkMenuItem", () => {
     act(() => menuHolder.item?.onPress?.());
     expect(mockSheet.props?.open).toBe(true);
 
-    mockRoute.pathname = "/agent/chat-1";
-    view.rerender(
-      <PublicLinkSheetProvider>
-        <MenuProbe source={POST} />
-      </PublicLinkSheetProvider>,
-    );
+    act(() => publishRouteSnapshot({ pathname: "/agent/chat-1", segments: [] }));
 
     expect(mockSheet.props?.open).toBe(false);
   });

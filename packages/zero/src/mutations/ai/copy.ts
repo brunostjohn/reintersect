@@ -2,7 +2,11 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Option } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { accessibleAgentConversationById } from "#helpers/index";
+import {
+  accessibleAgentConversationById,
+  conversationTurnState,
+  LEGACY_CONVERSATION_INSERT_DEFAULTS,
+} from "#helpers/index";
 import { guardCapability } from "./agentLock.ts";
 import { CopyConversationArgsSchema } from "./schemas.ts";
 
@@ -33,11 +37,14 @@ export const aiCopyClientMutators = {
           accessibleAgentConversationById(
             { memberId },
             sourceConversationId,
-          )(builder.memberAgentConversation).one(),
+          )(builder.memberAgentConversation.related("state")).one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* guardCapability({ conversationType: source.conversationType, capability: "copy" });
+
+      const sourceState = conversationTurnState(source);
+      const wholeCopy = throughAssistantMessageId === undefined;
 
       yield* tx.mutate.memberAgentConversation.insert({
         id: newConversationId,
@@ -50,16 +57,20 @@ export const aiCopyClientMutators = {
         modelId: source.modelId,
         reasoningEffort: source.reasoningEffort,
         contextWindow: source.contextWindow,
-        eventCount: throughAssistantMessageId === undefined ? source.eventCount : 0,
-        messageCount: throughAssistantMessageId === undefined ? source.messageCount : 0,
-        hasError: false,
+        ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
         hasMultipleParticipants: source.hasMultipleParticipants,
-        lastRespondedAt: throughAssistantMessageId === undefined ? source.lastRespondedAt : null,
-        lastRespondedById:
-          throughAssistantMessageId === undefined ? source.lastRespondedById : null,
-        lastMessageAt: throughAssistantMessageId === undefined ? source.lastMessageAt : now,
+        lastRespondedAt: wholeCopy ? source.lastRespondedAt : null,
+        lastRespondedById: wholeCopy ? source.lastRespondedById : null,
+        lastMessageAt: wholeCopy ? source.lastMessageAt : now,
         copiedFromId: source.id,
         createdAt: now,
+        updatedAt: now,
+      });
+      yield* tx.mutate.memberAgentConversationState.insert({
+        id: newConversationId,
+        hasError: false,
+        eventCount: wholeCopy ? sourceState.eventCount : 0,
+        messageCount: wholeCopy ? sourceState.messageCount : 0,
         updatedAt: now,
       });
 

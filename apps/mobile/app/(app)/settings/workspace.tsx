@@ -15,7 +15,7 @@ import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 import { APIClient } from "@/lib/effect/api";
 import { eq } from "@/lib/effect/client";
 import { createImagePickerUpload } from "@/lib/imagePickerUpload";
-import { runMutation } from "@/lib/runMutation";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
 
 const updateWorkspaceImage = Effect.fnUntraced(function* (payload: FormData) {
@@ -29,25 +29,21 @@ export default function WorkspaceSettingsScreen() {
   const [org, orgDetails] = useQuery(queries.orgs.current());
   const name = useDraftField(org?.name);
 
-  const saveName = async () => {
+  const saveName = () => {
     if (!(name.dirty && isAdminOrOwner)) return;
     const submitted = name.value.trim();
     if (submitted.length === 0) {
       name.onChange(org?.name ?? "");
       return;
     }
-    try {
-      const result = z.mutate(mutators.org.update({ name: submitted }));
-      runMutation(result, { silent: true });
-      const settled = await result.server;
-      if (settled.type === "error") {
+    void observeMutation(() => z.mutate(mutators.org.update({ name: submitted }))).confirmed.then(
+      (confirmed) => {
+        if (confirmed) return;
         showToast({ kind: "error", title: m.settings_workspace_profile_update_failed() });
-        return;
-      }
-      name.acknowledge(submitted);
-    } catch {
-      showToast({ kind: "error", title: m.settings_workspace_profile_update_failed() });
-    }
+        name.revert(submitted);
+      },
+    );
+    name.acknowledge(submitted);
   };
 
   const logoMutation = useMutation(
@@ -98,9 +94,7 @@ export default function WorkspaceSettingsScreen() {
         }
         value={name.value}
         onChangeText={name.onChange}
-        onEndEditing={() => {
-          void saveName();
-        }}
+        onEndEditing={saveName}
         placeholder={m.mobile_settings_workspace_workspace_name()}
         autoCapitalize="words"
         returnKeyType="done"

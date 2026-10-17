@@ -3,6 +3,11 @@ import type { RedisMutex } from "@reintersect/effect/services";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Effect, Option, Schema } from "effect";
 import { GenerationScheduler } from "#services/generationScheduling";
@@ -44,9 +49,9 @@ export const loadResumeCandidate = Effect.fn("jobs.forceRelease.loadResumeCandid
   const conversation = yield* db.memberAgentConversation.findUnique({
     where: { id: conversationId },
     select: {
+      ...conversationTurnStateSelect,
       conversationType: true,
       deletedAt: true,
-      generationRequestedById: true,
       memberId: true,
       modelId: true,
       modelProvider: true,
@@ -99,7 +104,10 @@ export const loadResumeCandidate = Effect.fn("jobs.forceRelease.loadResumeCandid
     assistantMessageId: reply.id,
     conversationType: conversation.conversationType,
     persistedParts: reply.persistedParts,
-    memberId: conversation.generationRequestedById ?? reply.triggeredById ?? conversation.memberId,
+    memberId:
+      conversationTurnState(conversation).generationRequestedById ??
+      reply.triggeredById ??
+      conversation.memberId,
     message: reply.message as AgentUIMessage,
     modelId,
     modelProvider,
@@ -150,7 +158,6 @@ export const resumeStuckGeneration = Effect.fn("jobs.forceRelease.resumeGenerati
   mutex,
   streamId,
 }: ResumeStuckGenerationOptions) {
-  const db = yield* PrismaService;
   const redis = yield* RedisClientService;
   const generations = yield* GenerationScheduler;
 
@@ -161,9 +168,8 @@ export const resumeStuckGeneration = Effect.fn("jobs.forceRelease.resumeGenerati
   yield* Effect.gen(function* () {
     yield* markAssistantMessageResumed({ candidate, conversationId, resumedAt, streamId });
     yield* mutex.passLock(unlockId);
-    yield* db.memberAgentConversation.update({
-      select: { id: true },
-      where: { id: conversationId },
+    yield* updateConversationState({
+      conversationId,
       data: {
         generationRequestedAt: new Date(resumedAt),
         generationRequestedById: candidate.memberId,
@@ -186,12 +192,11 @@ export const resumeStuckGeneration = Effect.fn("jobs.forceRelease.resumeGenerati
   }).pipe(
     Effect.onError(() =>
       Effect.all([
-        db.memberAgentConversation
-          .updateMany({
-            where: { id: conversationId, ongoingStreamId: null },
-            data: { generationRequestedAt: null },
-          })
-          .pipe(Effect.ignore),
+        updateConversationState({
+          conversationId,
+          where: { ongoingStreamId: null },
+          data: { generationRequestedAt: null },
+        }).pipe(Effect.ignore),
         mutex.unlock.pipe(Effect.ignore),
         redis.synchronizedMutex(conversationId, { unlockId }).unlock.pipe(Effect.ignore),
       ]),

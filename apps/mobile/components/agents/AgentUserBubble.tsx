@@ -7,6 +7,7 @@ import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { copyAgentText } from "@/components/agents/AgentMessageActions";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { useTheme } from "@/hooks/useTheme";
+import { haptics } from "@/lib/haptics";
 
 export interface AgentMessageAuthor {
   memberId: string;
@@ -37,7 +38,10 @@ export const AgentUserBubble = ({
   const theme = useTheme();
   const copyItem: NativeContextMenuItem = {
     label: m.common_actions_copy(),
-    onPress: () => copyAgentText(copyText),
+    onPress: () =>
+      void copyAgentText(copyText).then((written) => {
+        if (written) haptics.success();
+      }),
     icon: "copy",
   };
   const editItem: NativeContextMenuItem = {

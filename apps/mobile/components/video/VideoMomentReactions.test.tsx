@@ -38,6 +38,7 @@ jest.mock("@/components/reactions/ReactionList", () => ({
 jest.mock("@/lib/member", () => ({ useMyMemberId: () => "member-a" }));
 jest.mock("@/lib/analytics", () => ({ captureMobileEvent: jest.fn() }));
 jest.mock("@/lib/toast", () => ({ showToast: jest.fn() }));
+jest.mock("@sentry/react-native", () => ({ captureException: jest.fn() }));
 
 const mockCapture = jest.mocked(captureMobileEvent);
 const mockToast = jest.mocked(showToast);

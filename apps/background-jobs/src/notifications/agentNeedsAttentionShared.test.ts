@@ -114,6 +114,7 @@ const makePrismaLayer = ({
           memberId: OWNER_ID,
           organizationId: ORG_ID,
           title: "Ship the thing",
+          state: { ongoingStreamId: null },
           participants,
           sharedWithMembers,
           sharedWithCircles:

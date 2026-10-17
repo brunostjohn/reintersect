@@ -26,10 +26,9 @@ export const replyTargetOf = (row: ChatMessageRow): ChatReplyTarget => ({
 });
 
 const copyLink = (link: string) => {
-  void navigator.clipboard.writeText(link).then(
-    () => toast.success(m.circle_chat_stream_link_copied()),
-    () => toast.error(m.common_feedback_couldnt_copy_link()),
-  );
+  void navigator.clipboard
+    .writeText(link)
+    .catch(() => toast.error(m.common_feedback_couldnt_copy_link()));
 };
 
 export const copyMessageLink = ({ teamSlug, messageId }: MessageLinkOptions) =>

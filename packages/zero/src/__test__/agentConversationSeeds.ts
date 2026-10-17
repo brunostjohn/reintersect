@@ -55,11 +55,10 @@ export const seedConversation = Effect.fn("test.seedConversation")(function* ({
       parentId,
       archivedAt,
       deletedAt,
-      ongoingStreamId,
-      hasError,
       purpose,
       title: `Conversation ${id}`,
       lastMessageAt,
+      state: { create: { ongoingStreamId, hasError } },
     },
   });
 

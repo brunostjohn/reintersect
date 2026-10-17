@@ -198,14 +198,19 @@ const seedSharedConversation = async (
       modelProvider: "AnthropicClaudeCode",
       modelId: "claude-opus-4-5",
       reasoningEffort: "medium",
-      eventCount: spec.turns.length * 2,
-      messageCount: spec.turns.length * 2,
       hasMultipleParticipants: distinctAuthors.length > 1,
       lastRespondedAt: new Date(lastReplyAt),
       lastRespondedById: lastTurn.authorId,
       lastMessageAt: new Date(lastReplyAt),
       createdAt: new Date(spec.startMs),
       updatedAt: new Date(lastReplyAt),
+      state: {
+        create: {
+          eventCount: spec.turns.length * 2,
+          messageCount: spec.turns.length * 2,
+          updatedAt: new Date(lastReplyAt),
+        },
+      },
     },
   });
 

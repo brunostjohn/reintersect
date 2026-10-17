@@ -28,7 +28,12 @@ const Face = ({ person, size }: Required<Pick<CallFaceProps, "person" | "size">>
     return <Facehash id={person.id} initials={facehashInitials(person.name)} size={size} />;
   }
   return (
-    <AvatarWrapper memberId={person.memberId} className="size-full" imageWidth={avatarRung(size)} />
+    <AvatarWrapper
+      memberId={person.memberId}
+      user={person.user}
+      className="size-full"
+      imageWidth={avatarRung(size)}
+    />
   );
 };
 

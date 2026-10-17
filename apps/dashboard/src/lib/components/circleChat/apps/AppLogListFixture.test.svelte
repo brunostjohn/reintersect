@@ -2,6 +2,11 @@
   export interface AppLogListFixtureState {
     landed: boolean;
     failed: boolean;
+    rows?: ReadonlyArray<{
+      readonly id: string;
+      readonly postId: string;
+      readonly post?: { readonly promotedAt: number | null };
+    }>;
   }
 </script>
 
@@ -20,7 +25,9 @@
 
   $effect.pre(() => {
     controller = {
-      loadedRows: [],
+      get loadedRows() {
+        return list.landed ? (list.rows ?? []) : [];
+      },
       get total() {
         return list.landed ? 1 : 0;
       },

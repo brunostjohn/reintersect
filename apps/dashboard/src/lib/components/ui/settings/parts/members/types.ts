@@ -9,13 +9,6 @@ export interface MemberRowUser {
   readonly imageTransformedAt?: number | null;
 }
 
-export interface MemberStatusColumns {
-  readonly customStatusEmoji?: string | null;
-  readonly customStatusText?: string | null;
-  readonly customStatusUntil?: number | null;
-  readonly inCallSince?: number | null;
-}
-
 export interface MemberRowRemoval {
   readonly label: string;
   readonly onremove: () => void;

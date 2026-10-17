@@ -1,6 +1,7 @@
 import type { ComponentProps } from "svelte";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { presenceFixture } from "$lib/story/turnStateFixtures";
 import WorkspaceMemberRow from "./WorkspaceMemberRowTestHost.svelte";
 
 const { goto, gotoWithinSettings, mutate } = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ const ADA = {
   role: "member",
   subtitle: "Founding engineer",
   user: { firstName: "Ada", lastName: "Lovelace", email: "ada@example.com", image: null },
+  ...presenceFixture({ id: "member-ada" }),
 };
 
 const renderRow = (props: Partial<ComponentProps<typeof WorkspaceMemberRow>> = {}) =>

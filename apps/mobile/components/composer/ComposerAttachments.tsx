@@ -3,14 +3,35 @@ import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import type { FileAttachment } from "@/hooks/useFileAttachments";
 import type { ImageAttachment } from "@/hooks/useImageAttachments";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { RemoteImage, Text } from "@reintersect/ui-react-native";
+import { Match } from "effect";
 import { FileIcon, Paperclip, RotateCw } from "lucide-react-native";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { useMemo } from "react";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { RemoveBadge } from "@/components/uploads/RemoveBadge";
+import { composerAttachmentItems } from "./composerAttachmentItems";
 
 const TILE_STYLE = { borderCurve: "continuous" } as const;
+const STRIP_PADDING_TOP = 4;
+const STRIP_PADDING_BOTTOM = 8;
+const STRIP_PADDING = {
+  paddingBottom: STRIP_PADDING_BOTTOM,
+  paddingHorizontal: 8,
+  paddingTop: STRIP_PADDING_TOP,
+};
+const REMOVE_BADGE_INSET = 8;
+const FILE_TILE_WIDTH = 176;
+const IMAGE_TILE_SIZE = 64;
+const STRIP_STYLE = {
+  height: IMAGE_TILE_SIZE + REMOVE_BADGE_INSET + STRIP_PADDING_TOP + STRIP_PADDING_BOTTOM,
+};
+const TILE_SPACING = { gap: 6 } as const;
+
+const tileWidth = ({ kind }: { kind: "trailing" | "image" | "file" }) =>
+  (kind === "image" ? IMAGE_TILE_SIZE : FILE_TILE_WIDTH) + REMOVE_BADGE_INSET;
 
 interface RemovableTileProps {
   readonly accessibilityLabel: string;
@@ -98,6 +119,7 @@ const ImageTile = ({ attachment, onRetry }: ImageTileProps) => (
   >
     <RemoteImage
       source={{ uri: attachment.uri }}
+      recyclingKey={attachment.localId}
       contentFit="cover"
       style={{ height: "100%", width: "100%" }}
     />
@@ -141,48 +163,67 @@ export const ComposerAttachments = ({
   onRemoveTrailing,
   onRetryImage,
   onRetryFile,
-}: ComposerAttachmentsProps) => (
-  <ScrollView
-    horizontal
-    keyboardShouldPersistTaps="always"
-    showsHorizontalScrollIndicator={false}
-    contentContainerClassName="gap-1.5 px-2 pt-1 pb-2"
-  >
-    {trailing.map((attachment, index) => (
-      <RemovableTile
-        // biome-ignore lint/suspicious/noArrayIndexKey: trailing attachment nodes have no stable ID before persistence
-        key={`${attachment.attrs?.id ?? attachment.type}-${index}`}
-        accessibilityLabel={m.mobile_files_remove({ name: trailingName(attachment) })}
-        disabled={disabled}
-        onRemove={() => onRemoveTrailing(index)}
-      >
-        <FileTile name={trailingName(attachment)} icon={Paperclip} />
-      </RemovableTile>
-    ))}
-    {images.map((attachment) => (
-      <RemovableTile
-        key={attachment.localId}
-        accessibilityLabel={m.ui_attachment_remove_attachment()}
-        disabled={disabled}
-        onRemove={() => onRemoveImage(attachment.localId)}
-      >
-        <ImageTile attachment={attachment} onRetry={() => onRetryImage(attachment.localId)} />
-      </RemovableTile>
-    ))}
-    {files.map((file) => (
-      <RemovableTile
-        key={file.localId}
-        accessibilityLabel={m.mobile_files_remove({ name: file.name })}
-        disabled={disabled}
-        onRemove={() => onRemoveFile(file.localId)}
-      >
-        <FileTile
-          name={file.name}
-          icon={FileIcon}
-          status={file.status}
-          onRetry={() => onRetryFile(file.localId)}
-        />
-      </RemovableTile>
-    ))}
-  </ScrollView>
-);
+}: ComposerAttachmentsProps) => {
+  const tileInputs = useMemo(
+    () => ({ disabled, onRemoveImage, onRemoveFile, onRemoveTrailing, onRetryImage, onRetryFile }),
+    [disabled, onRemoveImage, onRemoveFile, onRemoveTrailing, onRetryImage, onRetryFile],
+  );
+
+  return (
+    <LegendList
+      horizontal
+      data={composerAttachmentItems({ trailing, images, files })}
+      extraData={tileInputs}
+      keyExtractor={(item) => item.key}
+      getItemType={(item) => item.kind}
+      getFixedItemSize={tileWidth}
+      recycleItems
+      keyboardShouldPersistTaps="always"
+      showsHorizontalScrollIndicator={false}
+      style={STRIP_STYLE}
+      contentContainerStyle={STRIP_PADDING}
+      columnWrapperStyle={TILE_SPACING}
+      renderItem={({ item }) =>
+        Match.value(item).pipe(
+          Match.discriminatorsExhaustive("kind")({
+            trailing: ({ attachment, index }) => (
+              <RemovableTile
+                accessibilityLabel={m.mobile_files_remove({ name: trailingName(attachment) })}
+                disabled={disabled}
+                onRemove={() => onRemoveTrailing(index)}
+              >
+                <FileTile name={trailingName(attachment)} icon={Paperclip} />
+              </RemovableTile>
+            ),
+            image: ({ attachment }) => (
+              <RemovableTile
+                accessibilityLabel={m.ui_attachment_remove_attachment()}
+                disabled={disabled}
+                onRemove={() => onRemoveImage(attachment.localId)}
+              >
+                <ImageTile
+                  attachment={attachment}
+                  onRetry={() => onRetryImage(attachment.localId)}
+                />
+              </RemovableTile>
+            ),
+            file: ({ file }) => (
+              <RemovableTile
+                accessibilityLabel={m.mobile_files_remove({ name: file.name })}
+                disabled={disabled}
+                onRemove={() => onRemoveFile(file.localId)}
+              >
+                <FileTile
+                  name={file.name}
+                  icon={FileIcon}
+                  status={file.status}
+                  onRetry={() => onRetryFile(file.localId)}
+                />
+              </RemovableTile>
+            ),
+          }),
+        )
+      }
+    />
+  );
+};

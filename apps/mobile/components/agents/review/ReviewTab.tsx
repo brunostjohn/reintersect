@@ -1,15 +1,15 @@
+import type { LegendListRef } from "@legendapp/list/react-native";
 import type { ConversationType } from "@reintersect/database/browser";
-import type { FlashListRef } from "@shopify/flash-list";
+import type { ReactNode } from "react";
 import type {
   ReviewAnnotation,
   ReviewComment,
   ReviewFile,
-  ReviewRow,
   ReviewTransport,
 } from "@/lib/agents/review/types";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { PanelErrorState } from "@/components/agents/panel/PanelStates";
 import { reviewTotals } from "@/lib/agents/review/reviewFiles";
@@ -29,6 +29,7 @@ import { useSandboxWake, useStoredSince } from "./useSandboxWake";
 const PATCH_PREFETCH_FILES = 12;
 const NO_COMMENTS: ReadonlyArray<ReviewComment> = [];
 const NO_PATHS: ReadonlyArray<string> = [];
+const HIDDEN_UNDER_TREE = { opacity: 0 };
 
 interface ScrollTarget {
   readonly key: string;
@@ -42,6 +43,26 @@ export interface ReviewTabProps {
   readonly active: boolean;
   readonly transport?: ReviewTransport;
 }
+
+const samePaths = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
+  left.length === right.length && left.every((path) => right.includes(path));
+
+interface UnderTreeProps {
+  readonly covered: boolean;
+  readonly children: ReactNode;
+}
+
+const UnderTree = ({ covered, children }: UnderTreeProps) => (
+  <View
+    className="flex-1"
+    pointerEvents={covered ? "none" : "auto"}
+    accessibilityElementsHidden={covered}
+    importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+    style={covered ? HIDDEN_UNDER_TREE : undefined}
+  >
+    {children}
+  </View>
+);
 
 const toggled = (set: ReadonlySet<string>, key: string) => {
   const next = new Set(set);
@@ -61,7 +82,7 @@ export const ReviewTab = ({
   const { session, snapshot } = useReviewSession({ conversationId, active, transport });
   const { sandboxState, waking, wake } = useSandboxWake({ conversationId, session, snapshot });
   const comments = useReviewComments();
-  const listRef = useRef<FlashListRef<ReviewRow>>(null);
+  const listRef = useRef<LegendListRef>(null);
   const [treeOpen, setTreeOpen] = useState(false);
   const [activePath, setActivePath] = useState<string>();
   const [scrollTarget, setScrollTarget] = useState<ScrollTarget>();
@@ -79,16 +100,19 @@ export const ReviewTab = ({
     snapshot,
     onOpened: (draft) => focusRow(annotationRowKey(draft.path, draft.key)),
   });
-  const rows = reviewRows({
-    files,
-    patchOf,
-    collapsed,
-    drafts: drafts.drafts,
-    comments: savedComments,
-  });
-  const commentCounts = savedComments.reduce(
-    (counts, comment) => counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1),
-    new Map<string, number>(),
+  const shownDrafts = drafts.drafts;
+  const rows = useMemo(
+    () => reviewRows({ files, patchOf, collapsed, drafts: shownDrafts, comments: savedComments }),
+    [files, patchOf, collapsed, shownDrafts, savedComments],
+  );
+  const latest = useRef({ save: drafts.save, close: drafts.close, focusRow });
+  const commentCounts = useMemo(
+    () =>
+      savedComments.reduce(
+        (counts, comment) => counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1),
+        new Map<string, number>(),
+      ),
+    [savedComments],
   );
   const browsingTree = treeOpen && status === "ready" && files.length > 0;
   const showToolbar =
@@ -141,18 +165,37 @@ export const ReviewTab = ({
     setScrollTarget({ key: annotationRowKey(path, id), lead: 1 });
   }, [revealRequest, active, consumeReveal]);
 
-  const renderAnnotation = (annotation: ReviewAnnotation) => {
-    const path = annotation.kind === "draft" ? annotation.draft.path : annotation.comment.path;
+  useLayoutEffect(() => {
+    latest.current = { save: drafts.save, close: drafts.close, focusRow };
+  });
 
-    return (
-      <ReviewAnnotationView
-        annotation={annotation}
-        onSave={drafts.save}
-        onClose={drafts.close}
-        onFocus={() => focusRow(annotationRowKey(path, annotation.key))}
-      />
-    );
-  };
+  const { editor } = drafts;
+  const renderAnnotation = useCallback(
+    (annotation: ReviewAnnotation) => {
+      const path = annotation.kind === "draft" ? annotation.draft.path : annotation.comment.path;
+
+      return (
+        <ReviewAnnotationView
+          key={annotation.key}
+          annotation={annotation}
+          editor={editor}
+          onSave={(draft, body) => latest.current.save(draft, body)}
+          onClose={(key) => latest.current.close(key)}
+          onFocus={() => latest.current.focusRow(annotationRowKey(path, annotation.key))}
+        />
+      );
+    },
+    [editor],
+  );
+  const showVisiblePaths = useCallback(
+    (next: ReadonlyArray<string>) =>
+      setVisiblePaths((current) => (samePaths(current, next) ? current : next)),
+    [],
+  );
+  const toggleFile = useCallback(
+    (path: string) => setCollapsed((current) => toggled(current, path)),
+    [],
+  );
 
   const selectFile = (file: ReviewFile) => {
     setTreeOpen(false);
@@ -202,9 +245,9 @@ export const ReviewTab = ({
         listRef={listRef}
         canComment={canComment}
         commentCounts={commentCounts}
-        onToggle={(path) => setCollapsed((current) => toggled(current, path))}
+        onToggle={toggleFile}
         onDraft={drafts.open}
-        onVisiblePaths={setVisiblePaths}
+        onVisiblePaths={showVisiblePaths}
         renderAnnotation={renderAnnotation}
       />
     );
@@ -235,17 +278,19 @@ export const ReviewTab = ({
           {m.agents_review_truncated()}
         </Text>
       ) : null}
-      <View className="flex-1" style={{ display: browsingTree ? "none" : "flex" }}>
-        {content()}
+      <View className="flex-1">
+        <UnderTree covered={browsingTree}>{content()}</UnderTree>
+        {browsingTree ? (
+          <View className="absolute inset-0">
+            <ReviewFileTree
+              files={files}
+              activePath={activePath}
+              commentCounts={commentCounts}
+              onSelect={selectFile}
+            />
+          </View>
+        ) : null}
       </View>
-      {browsingTree ? (
-        <ReviewFileTree
-          files={files}
-          activePath={activePath}
-          commentCounts={commentCounts}
-          onSelect={selectFile}
-        />
-      ) : null}
     </View>
   );
 };

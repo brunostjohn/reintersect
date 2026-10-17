@@ -5,20 +5,13 @@ import type { PublicLinkListItem, PublicLinksSettingsSurface } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Array, Predicate } from "effect";
 import { useRouter } from "expo-router";
-import {
-  BookUser,
-  Bot,
-  Ellipsis,
-  Gavel,
-  MessageSquare,
-  MessagesSquare,
-  Phone,
-} from "lucide-react-native";
+import { BookUser, Bot, Gavel, MessageSquare, MessagesSquare, Phone } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { CopyFeedbackIcon } from "@/components/publicLinks/CopyFeedbackIcon";
+import { ELLIPSIS_GLYPH } from "@/components/publicLinks/morphGlyphs";
 import { copyPublicLink, sharePublicLink } from "@/components/publicLinks/publicLinkActions";
 import { useCopyFeedback } from "@/components/publicLinks/useCopyFeedback";
 import { SettingsItem } from "@/components/settings/SettingsItem";
@@ -142,7 +135,7 @@ export const PublicLinkRow = ({
               onPress={claimMenuTouch}
               className="-mr-2 size-11 items-center justify-center"
             >
-              <CopyFeedbackIcon copied={feedback.copied} idle={Ellipsis} tone="secondary" />
+              <CopyFeedbackIcon copied={feedback.copied} idle={ELLIPSIS_GLYPH} tone="secondary" />
             </Pressable>
           </NativeDropdown>
         }

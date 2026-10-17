@@ -63,10 +63,14 @@ const seedConversation = Effect.fn("test.seedCompactionConversation")(function* 
       title: "Compaction fixtures",
       modelProvider: "OpenAICodex",
       modelId: "gpt-5",
-      eventCount: 1,
-      messageCount: 1,
-      ...(active === true && { ongoingStreamId: createId() }),
       ...(conversationType !== undefined && { conversationType }),
+      state: {
+        create: {
+          eventCount: 1,
+          messageCount: 1,
+          ...(active === true && { ongoingStreamId: createId() }),
+        },
+      },
     },
   });
 
@@ -146,12 +150,14 @@ describe("[zero.client] ai compaction", () => {
 
       const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
         where: { id: conversationId },
-        include: { systemEvents: true, events: true, participants: true },
+        include: { state: true, systemEvents: true, events: true, participants: true },
       });
 
-      expect(conversation.eventCount).toBe(2);
-      expect(conversation.ongoingStreamId).toBeNull();
-      expect(conversation.generationRequestedAt).toBeNull();
+      expect(conversation.state).toMatchObject({
+        eventCount: 2,
+        ongoingStreamId: null,
+        generationRequestedAt: null,
+      });
       expect(conversation.systemEvents).toHaveLength(1);
       expect(conversation.systemEvents[0]).toMatchObject({
         id: args.systemEventId,
@@ -176,6 +182,77 @@ describe("[zero.client] ai compaction", () => {
     "refuses to compact while a generation is active",
     Effect.fn(function* () {
       const { conversationId } = yield* seedConversation({ active: true });
+      const { exit } = yield* compact(conversationId);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new GenerationInProgressException({
+            message: "Stop the current turn or wait for it to finish before compacting.",
+          }),
+        ),
+      );
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "moves a conversation that predates its state row onto one before counting the compaction",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const conversationId = createId();
+
+      yield* db.memberAgentConversation.create({
+        data: {
+          id: conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          organizationId: REINTERSECT_ORG_ID,
+          title: "Legacy compaction",
+          modelProvider: "OpenAICodex",
+          modelId: "gpt-5",
+          legacyEventCount: 3,
+          legacyMessageCount: 3,
+          legacyHasError: true,
+        },
+      });
+
+      const { exit } = yield* compact(conversationId);
+
+      expect(exit).toStrictEqual(Exit.succeed(undefined));
+
+      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        where: { id: conversationId },
+        include: { state: true },
+      });
+
+      expect(conversation.state).toMatchObject({
+        eventCount: 4,
+        messageCount: 3,
+        hasError: true,
+        ongoingStreamId: null,
+      });
+      expect(conversation.legacyHasError).toBe(false);
+    }, Effect.provide(layer())),
+  );
+
+  it.effect(
+    "refuses to compact a conversation that predates its state row while its turn runs",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const conversationId = createId();
+
+      yield* db.memberAgentConversation.create({
+        data: {
+          id: conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          organizationId: REINTERSECT_ORG_ID,
+          title: "Legacy running compaction",
+          modelProvider: "OpenAICodex",
+          modelId: "gpt-5",
+          legacyOngoingStreamId: createId(),
+        },
+      });
+
       const { exit } = yield* compact(conversationId);
 
       expect(exit).toStrictEqual(

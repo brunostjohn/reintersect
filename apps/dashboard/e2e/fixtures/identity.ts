@@ -1,6 +1,11 @@
 import type { MemberPresenceOverride } from "@reintersect/effect/schema";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { PrismaService } from "@reintersect/database";
+import {
+  memberPresence,
+  memberPresenceSelect,
+  updateMemberPresenceMany,
+} from "@reintersect/database/turnState";
 import { Effect } from "effect";
 import { circleChatTest, openMenuFrom } from "$e2e/fixtures/circleChat";
 import { createChatMessages } from "$e2e/fixtures/circleChatMessageSeed";
@@ -154,16 +159,25 @@ export const getMemberStatus = (memberId: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    return yield* db.member.findUniqueOrThrow({
+    const member = yield* db.member.findUniqueOrThrow({
       where: { id: memberId },
-      select: {
-        presenceOverride: true,
-        presenceOverrideUntil: true,
-        customStatusEmoji: true,
-        customStatusText: true,
-        customStatusUntil: true,
-      },
+      select: memberPresenceSelect,
     });
+    const {
+      presenceOverride,
+      presenceOverrideUntil,
+      customStatusEmoji,
+      customStatusText,
+      customStatusUntil,
+    } = memberPresence(member);
+
+    return {
+      presenceOverride,
+      presenceOverrideUntil,
+      customStatusEmoji,
+      customStatusText,
+      customStatusUntil,
+    };
   }).pipe(TestRuntime.runPromise);
 
 interface SetMemberCustomStatusOptions {
@@ -173,13 +187,9 @@ interface SetMemberCustomStatusOptions {
 }
 
 export const setMemberCustomStatus = ({ memberId, emoji, text }: SetMemberCustomStatusOptions) =>
-  Effect.gen(function* () {
-    const db = yield* PrismaService;
-
-    yield* db.member.update({
-      where: { id: memberId },
-      data: { customStatusEmoji: emoji, customStatusText: text, customStatusUntil: null },
-    });
+  updateMemberPresenceMany({
+    memberIds: [memberId],
+    data: { customStatusEmoji: emoji, customStatusText: text, customStatusUntil: null },
   }).pipe(TestRuntime.runPromise);
 
 export const getMemberProfileCard = (memberId: string) =>

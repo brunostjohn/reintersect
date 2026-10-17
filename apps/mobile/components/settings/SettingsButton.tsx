@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { ActivityIndicator, Pressable } from "react-native";
 import { Icon } from "@/components/native/Icon";
@@ -12,6 +13,7 @@ export interface SettingsButtonProps {
   variant?: SettingsButtonVariant;
   size?: "default" | "sm";
   icon?: LucideIcon;
+  leading?: ReactNode;
   disabled?: boolean;
   pending?: boolean;
   testID?: string;
@@ -39,6 +41,7 @@ export const SettingsButton = ({
   variant = "outline",
   size = "default",
   icon,
+  leading,
   disabled = false,
   pending = false,
   testID,
@@ -47,6 +50,11 @@ export const SettingsButton = ({
 }: SettingsButtonProps) => {
   const theme = useTheme();
   const filled = variant === "default" || variant === "destructive";
+  const glyph =
+    leading ??
+    (icon ? (
+      <Icon icon={icon} size={16} tone="label" color={filled ? theme.brandForeground : undefined} />
+    ) : null);
 
   return (
     <Pressable
@@ -66,15 +74,9 @@ export const SettingsButton = ({
     >
       {pending ? (
         <ActivityIndicator size="small" color={filled ? theme.brandForeground : undefined} />
-      ) : null}
-      {icon && !pending ? (
-        <Icon
-          icon={icon}
-          size={16}
-          tone="label"
-          color={filled ? theme.brandForeground : undefined}
-        />
-      ) : null}
+      ) : (
+        glyph
+      )}
       <Text
         className={cn("font-medium", size === "sm" ? "text-[13px]" : "text-sm", LABEL[variant])}
       >

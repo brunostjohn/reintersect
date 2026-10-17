@@ -6,6 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID } from "@reintersect/database/seedIds";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { ResumableStreams } from "@reintersect/effect/services";
 import {
   Array,
@@ -66,8 +67,6 @@ const openedReply = (replyMessageId: string): ReadonlyArray<AgentUIMessageChunk>
 ];
 
 const prepareTurn = Effect.gen(function* () {
-  const db = yield* PrismaService;
-
   const streamId = createId();
 
   yield* seedTurnConversation("codex");
@@ -80,8 +79,8 @@ const prepareTurn = Effect.gen(function* () {
     modelId: FIXTURE_MODELS.codex,
   });
 
-  yield* db.memberAgentConversation.update({
-    where: { id: CONVERSATION_ID },
+  yield* updateConversationState({
+    conversationId: CONVERSATION_ID,
     data: { ongoingStreamId: streamId },
   });
 
@@ -94,7 +93,7 @@ const prepareTurn = Effect.gen(function* () {
 });
 
 const ongoingStreamId = Effect.flatMap(PrismaService, (db) =>
-  db.memberAgentConversation
+  db.memberAgentConversationState
     .findUniqueOrThrow({ where: { id: CONVERSATION_ID }, select: { ongoingStreamId: true } })
     .pipe(Effect.map((row) => row.ongoingStreamId)),
 );

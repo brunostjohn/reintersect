@@ -82,7 +82,184 @@ The types track pins through `Query`'s `TPinned` parameter, which a helper typed
 
 zero-cache decides eligibility from the replica, not from the client schema: `resolveSimpleScalarSubqueries` matches the callback's literal `=` columns against the SQLite replica's unique indexes, so a key the replica lacks (for example a unique index that zero-cache skipped at sync, described under the index audit below) leaves the hint ignored even though the types accept it. The server resolves every honored scalar to a literal filter before it plans, so honored scalars never count toward the planner's budget of nine flippable joins per graph, and their one-row lookups still show up in `readRowCountsByQuery`.
 
+Never put a scalar on a table whose rows are written in normal use, however tight the uniqueness proof. zero-cache keeps each honored scalar's subquery running as a companion pipeline and resets every pipeline in the client group when that companion pushes a remove (`resetting pipelines: Scalar subquery value changed for <Table>`). Ordinary edits push one: a table source splits an edit into remove plus add whenever any connection on the table has a split key whose value differs, and its SQL-null comparison counts a column that is NULL before and after as different ([Write fan-out](#write-fan-out) has the code path and what a split costs without a scalar). Circle screens always hold such connections (a post's `currentDecision`, `latestDecisionRun` or `appStream` relation, a post's `memberAgentConversations` chip partitioned by `initiatedFromPostId`, the transcript grant's `exists("parent")`), so every agent turn's writes to `MemberAgentConversation` and every reply's writes to `TeamMessageBoardPost` reset the whole group while a scalar points at that row. On QA that was 28 full resets in twenty minutes, about 210,000 re-hydrated rows in one ten-minute window. A second signature, `undefined -> <id>`, comes from a scalar resolved before a just-created row existed.
+
+Gates on those two tables therefore run as plain `EXISTS` pinned by id, usually around a scalar `team` gate that still resolves first: the transcript, queued-message, task, panel-tab, review-comment and coding gates on the conversation, and the card, pane, decision, poll, reply and reference gates on the post. A scalar that wraps such a gate goes too (the coding `sandbox`, the reply `comment`, the file attachment), or its companion inherits the join and resets under its own table name. Prefer `{ flip: false }` from the pinned side to restoring a scalar when the gate leaves flippable joins behind, and keep every graph under the planner's nine: `files.byId` checks `accessibleNarrowedAgentConversation` with every join hinted, and `referenceContexts.forMessage`, `replies.threadNotificationMute`, `ai.conversationsForPost` and the transcript gates hint their gates the same way. On QA the transcript events query's median hydration rose from 6.5 ms to 14.9 ms after the scalar went (small samples, light traffic), against a median of 272 queries, about 9,000 rows and 1.2 s of summed hydration for each full-group reset it replaces. Known residual: `events.threadReplyTail` keeps a scalar `parent` gate whose callback contains a reply `EXISTS`, so an edit to the thread's root reply comment can still reset the group; reply edits are rare enough to leave it.
+
 Do not use scalar subqueries for search, many-side membership listings, or intentional multi-row existence checks. The installed IVM resolver leaves unsupported non-simple scalar forms correlated, while the SQL executor can choose an unrelated first match. Multi-circle subscription and reply regressions reproduce this difference; do not describe every unsupported hint as always returning zero rows.
+
+## Write fan-out
+
+An edit to one row costs every query window that joins to it. Two mechanisms in Zero's IVM decide
+how much, and both run in zero-cache as well as in the client. The references below are to the
+installed `@rocicorp/zero` 1.10.0 (`out/zql/src/…`); the QA zero-cache, `1.11.0-canary.35`, runs
+the same code at different line numbers.
+
+### Many-to-one paths
+
+A many-to-one path is a join where many rows point at one row: an agent chat's events at the
+conversation their gate checks, stream messages at their post, card or author, a circle's rows at
+their `team` gate. In Zero's `Join` operator the many side is the parent and the shared row is the
+child. When the child changes, `#pushChildChange` (`zql/src/ivm/join.js:106`) fetches every parent
+row whose join key matches it and pushes a child change through each one. An edit to a
+conversation therefore re-processes every event in every window that joins events to that
+conversation, even when the edit is not split and changes nothing those rows render.
+
+Measured on seeded local data on 2026-10-16, before the side tables below existed:
+
+- An agent chat with 622 events: about 350 ms of zero-cache sync time per viewing client group per
+  conversation edit, a 170 to 200 ms long task in every open tab, and about six conversation edits
+  per turn.
+- A post `updatedAt` bump in a chat circle: 297 ms of server time per edit across every group
+  holding circle chat queries, with 8,084 index lookups. `circleChat.paneEvents` alone was 74.5 ms
+  of it.
+- A Team `latestActivityId` edit (the column now lives on `TeamHead`): about 90 ms of server time
+  and about 350 pipeline advances, one for every team-gated query in every group.
+
+### Null split keys
+
+Before a source pushes an edit, `genPushAndWriteWithSplitEdit`
+(`zql/src/ivm/memory-source.js:247-248`) compares the old and new value of every split key of every
+connection on the table with `valuesEqual`. When one differs, the edit becomes a remove followed by
+an add, which tears the row's whole subtree down in every window and builds it again. `valuesEqual`
+(`zql/src/ivm/data.js:54-57`) returns false when either value is null, so a row with a NULL split
+key splits on every edit, even when that key did not change. zero-cache's `TableSource`
+(`zqlite/src/table-source.js:187`) pushes through the same function.
+
+A connection's split keys are its partition key plus the `parentField` of every `exists`
+correlation and every `.related` correlation on that table in the query (`buildPipelineInternal`,
+`zql/src/builder/builder.js:122-128`). So one nullable relation in any held query, such as a post's
+`currentDecision` or `appStream`, or a card's `circleStatus`, makes every edit of a row whose key is
+NULL split, for every connection on that table.
+
+On a circle chat card, a split edit cost 66 ms of server time and 1,061 index lookups against
+29 ms and 326 for the same edit with both nullable keys set: 2.3 times the server time. Clients
+paid 12 to 17 ms either way, because re-rendering the stream rows that point at the card
+dominates. On a 390 px viewport at 4x CPU throttle a split card edit cost 58 ms on the client. A
+split costs server time; the many-to-one push costs server and client time.
+
+### The rule
+
+- **Hot columns live on 1:1 side tables.** A column is hot when ordinary use writes it per message,
+  per turn or per event: counters, last-activity stamps, read watermarks, turn state, presence.
+  The side table's primary key is the parent's id and it cascades with the parent. Its only split
+  key is `id`, which is never null, so its edits never split.
+- **Reach a side table only through a single-row hop.** That is the parent's own relation
+  (`conversation.state`, `post.counts`, `appStream.activity`), or a hop whose correlation plus the
+  parent's literal `=` filters cover the parent's primary key or a unique key. Join it with
+  `{ flip: false }`, never as a scalar, and keep it a leaf: no `.related` or `exists` under it.
+- **Never relate a hot row under a many-to-one path.** When many rows need something from one
+  shared row, read the shared row once per distinct id with its own `.one()` query, as the circle
+  chat cards below do.
+- **Writers skip no-op writes.** A write that changes no value still pushes an edit through every
+  window.
+- **Side rows are locked before they are read, in one order.** The worker updates side rows
+  without locking the parent, so the Zero `ensure*` helpers lock the side row first and compute
+  only from what they read under that lock. Across side rows the order is post counts, then team
+  head, then read state. A post write takes its counts row before the post's feed event, card or
+  the head; Zero reply paths do this at the top of `insertReplyEventRows`, and `post.delete` before
+  it removes the conversation surface.
+- **A sort key that has to stay on a shared row is written at most once per action, or
+  throttled.** Zero can't order a query by a related column, so a column that orders a list can
+  only leave its row when the list is re-rooted on the side table.
+
+### Side tables
+
+| Table | Parent | Columns | Reached through |
+| --- | --- | --- | --- |
+| `MemberAgentConversationState` | `MemberAgentConversation` | `ongoingStreamId`, `generationRequestedAt`, `generationRequestedById`, `hasError`, `queuePausedAt`, `eventCount`, `messageCount`, `todos`, `todoListVersion`, `todoListCompletedAt`, `updatedAt` | `conversation.state`; `teamMessageBoardPostEvent.agentConversation.state` (`agentConversationId` is unique); a message's `continuedInConversations.state`; a participant row pinned to the caller |
+| `TeamMessageBoardPostCounts` | `TeamMessageBoardPost` | `commentCount`, `eventCount`, `appEventCount`, `lastAppEventAt`, `updatedAt` | `post.counts` on a post root, `circleStreamEntry.post` (`postId` is unique), a card's `post`, or `appStreams.conversationByPostId` |
+| `AppStreamActivity` | `AppStream` | `lastEventAt`, `eventCount`, `updatedAt` | `appStream.activity` on a stream root, or `team.appStreams` pinned by `team.id` |
+| `TeamHead` | `Team` | `latestStreamEntryId`, `latestActivityId`, `postCount`, `eventCount`, `createdAt` (the circle's own), `updatedAt` | `team.head`, including a membership pinned to the caller (`teamMember.team.head`); Discover is rooted on it (below) |
+| `TeamMemberReadState` | `TeamMember` | `chatReadEntryId`, `lastSeenActivityId`, `updatedAt` | `teamMember.readState` on a membership pinned to the caller, or `team.teamMembers` pinned to the caller |
+| `MemberPresence` | `Member` | `presenceOverride`, `presenceOverrideUntil`, `customStatusEmoji`, `customStatusText`, `customStatusUntil`, `inCallSince`, `updatedAt` | `member.presence` on a member root, or a `teamMember` pinned by circle and member |
+
+The schema, the ensure-on-first-touch rule and the Prisma helpers are in
+[Database: Turn state, post counts and app stream activity](/packages/database#turn-state-post-counts-and-app-stream-activity);
+the Zero helpers are in [Zero package: Turn state and counters](/packages/zero#turn-state-and-counters).
+
+Forbidden hops include an event's `conversation` (`home.briefAgentMessages`), a stream message's
+`post`, an app log row's `post` or `appStream`, a post's or an actor's `appStream`, a post's
+`team` (for the head), a reply author's `member` (for presence), a reaction's
+`createdByTeamMember` (for read state), a caller's membership's `member` (for presence), and
+anything under `rootPost`.
+
+**The Discover exception.** `circles.discoverPage` and `circles.discoverRow` are rooted on
+`TeamHead`, because `latestActivityId` is Discover's sort key and Zero can't order a query by a
+related column. The root carries exactly one `exists("team", …)` gate and one `.related("team", …)`
+payload, neither scalar, and everything under `team` follows the ordinary rule. The gate is
+`{ flip: true }`: a head has no `orgId`, so an unflipped root would walk every workspace's heads
+in sort order before filtering. Any other query rooted on a side table fails the guard. Because a
+circle without a head has no Discover row at all, the data migration
+`20261217100100_team_head_rows` creates a head for every circle, and every circle creation inserts
+one.
+
+What stays on the parent:
+
+- `MemberAgentConversation` keeps `lastMessageAt`, `lastRespondedAt` and `lastRespondedById`, the
+  agent lists' sort keys. The worker writes them once per turn, at turn end, in one statement, so
+  agent lists reorder when a turn ends. `title`, `archivedAt`, `hasMultipleParticipants` and the
+  model fields are written only when their value changes.
+- `TeamMessageBoardPost` keeps `lastAppActivityAt`, the sort key of app conversation lists, written
+  at most once per 60 s per thread. It is a sort key only: "unseen" reads the counts row's
+  `lastAppEventAt`, which every app event stamps. Replies no longer bump the post's `updatedAt`:
+  activity stamps `counts.updatedAt`, which only moves forward and is what references read as
+  `lastActivityAt`.
+- `Team` keeps its settings; its head and counters moved to `TeamHead`. `TeamMember` keeps
+  `lastVisitedAt`, a sort key whose writes are already throttled, and `Member` keeps
+  `dndCallsRing`, a setting.
+- Head and read-state watermarks move only forward: `advanceTeamHead` and `advanceReadState` write
+  the later id and skip the write when nothing advances, and `adjustTeamHeadCounters` writes only
+  when a counter or the activity head changes. `applyCardUpdate` writes nothing when the title,
+  `whereStands` and `openQuestions` are unchanged and there is no agreement.
+
+### Per-conversation card reads
+
+Circle chat stream rows used to carry `message.post.card`: every message in view pointed at its
+conversation's card, so one card edit re-pushed every one of them. `withChatMessage` no longer
+relates `post`, and an app log row's thread no longer relates `card`. Stream card chips and app log
+thread titles read `queries.circleChat.streamCard({ teamId, postId })`, one `.one()` subscription per
+distinct conversation in view, which Zero dedupes by arguments, so a card edit reaches only its own
+chips. Proactive chips and Activity chat-message rows read
+`queries.circleChat.relatedCard({ postId })` the same way. The App streams view reads a thread's
+event count from `appStreams.conversationByPostId` as `postCounts(row).appEventCount`, never through
+`appStreamLogEntry.post`.
+
+`circleChat.recentCards({ teamId })`, the circle's 50 most recently active cards from the same
+builder as `streamCard`, is preloaded once per prefetched circle at every priority on both clients,
+so most per-conversation reads resolve locally. A chip still paints on the first frame of every
+window change. The dashboard leaves message rows whose card reads haven't settled out of the list
+through `ZeroVirtualList`'s `hiddenRowKeys` and veils the list until the window settles, capped at
+2 s; mobile's `useHeldStreamWindow` keeps showing the previous window until every card of the new
+one has resolved, capped at `OPEN_TIMEOUT_MS` (3 s). The details are in
+[Circle chat: Cards per conversation](/architecture/circle-chat#cards-per-conversation).
+
+### Guard tests
+
+Both guards walk every registered query with twelve argument sets sampled from each validator's
+schema, through the shared `packages/zero/src/__test__/queryFanout.ts` (registry mirror, argument
+sampling, edge walk, `pinsOneParentRow` and `unbuildableQueries`). Each fails when its mirror of
+`queries/index.ts` drifts from the registry or when a query builds from none of its sampled
+arguments.
+
+- `packages/zero/src/queries/turnStateFanout.test.ts` covers `memberAgentConversationState`,
+  `teamMessageBoardPostCounts`, `appStreamActivity`, `teamHead`, `teamMemberReadState` and
+  `memberPresence`. It fails when one is reached through a hop that doesn't pin one parent row, is
+  joined with anything other than `{ flip: false }` or as a scalar, has a child, or roots a query.
+  The one allowed root is the Discover exception: `teamHead` under `circles.discoverPage` and
+  `circles.discoverRow`, with exactly one unscalared `team` gate and one `team` relation. Add a new
+  side table to its `TURN_STATE_TABLES`.
+- `packages/zero/src/queries/cardFanout.test.ts` fails when any path, from any root, reaches
+  `conversationCard` after a hop that doesn't pin one parent row. Its `RESIDUAL_CARD_PATHS` holds
+  the accepted residuals: `activityItem.card` (one Activity item per member and conversation),
+  `conversationStatusChange.card` and `conversationStatusChange>card` (at most 7 status changes per
+  conversation in the seeded data), and the search-only title filters
+  `fileUpload>comment>post>card` and `appStreamLogEntry>post>card`, which only exist while a search
+  is active. It fails when a listed residual no longer exists, and asserts that stream and app log
+  rows don't relate a card.
+
+A hop pins one row when its `correlation.parentField` together with the parent's literal `=`
+filters covers the parent table's primary key or one of its unique keys.
 
 ## Frontend bindings
 
@@ -772,9 +949,9 @@ AST with exactly the hints the code now carries; the rest come from the named qu
 | --- | --- | --- |
 | `circleChat.stream`, 100 entries | 84.6, 1,362, 256, 2,011 | 58.0, 970, 256, 1,108 |
 | `circleChat.streamEntry` | 6.5, 23, 9, 130 | 3.9, 19, 9, 123 |
-| `circleChat.paneEvents`, 50 events | 12.7, 386, 68, 688 | 8.6, 134, 68, 184 |
+| `circleChat.paneEvents`, 50 events (after: with the since-removed `rootPost` scalar) | 12.7, 386, 68, 688 | 8.6, 134, 68, 184 |
 | `circleChat.paneEvent` | 2.6, 36, 10, 82 | 3.1, 22, 10, 54 |
-| `circleChat.card` | 4.7, 55, 31, 66 | 3.4, 51, 31, 55 |
+| `circleChat.card` (after: with the since-removed `post` scalar) | 4.7, 55, 31, 66 | 3.4, 51, 31, 55 |
 | `circleChat.conversations`, `agentWorking` | 6.8, 36, 3, 245 | 2.7, 8, 3, 8 |
 | `circleChat.conversations`, `needsMe`, 10 rows (the sub-nav count) | 2.4, 25, 3, 43 | 0.6, 6, 3, 6 |
 | `circles.waitingOnMe` | 2.0, 30, 1, 403 | 1.7, 2, 1, 2 |
@@ -787,9 +964,11 @@ AST with exactly the hints the code now carries; the rest come from the named qu
 
 What changed, and the evidence for each:
 
-- **Scalar.** `circleChat.card` and `conversation` pin the `post` gate to the requested id. The
-  generated `ConversationCard.post` relation is a `one` on `id`, so the literal covers
-  `TeamMessageBoardPost`'s primary key and the gate leaves the planner's graph.
+- **Scalar, since removed.** `circleChat.card` and `conversation` pinned the `post` gate, and
+  `paneEvents` its `rootPost` gate, to the requested id as a scalar. The proof held, but every
+  reply rewrites the post row and reset the client group, as "Scalar subqueries" above describes.
+  The gates now run as plain `EXISTS` pinned by `id` around the scalar `team` gate, and the two
+  rows above have not been re-measured without the scalar.
 - **Flips.** `agentWorking` flips its `post` gate and `needsMe` its `members` gate, so the few
   running runs or waiting rows drive the join. `dmContext.waitingConversations` flips `members`
   for the same reason. `circles.waitingOnMe` keeps its `team` gate and the membership check

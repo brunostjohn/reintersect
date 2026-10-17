@@ -4,6 +4,7 @@
   import { setContext, untrack } from "svelte";
   import { COMPLETE, type StoryZeroMutation, setStoryZero } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
   import ShareConversationPopover from "./ShareConversationPopover.svelte";
 
   interface Props {
@@ -36,7 +37,7 @@
     id: "conversation-story",
     title: "Plan the Q4 launch review",
     memberId: OWNER,
-    eventCount: EVENT_COUNT,
+    ...turnStateFixture({ id: "conversation-story", eventCount: EVENT_COUNT }),
     member: { id: OWNER, user: person("Bruno", "St John") },
     sharedWithCircles: shares === "circle" || shares === "circleAndMember" ? [circleGrant] : [],
     sharedWithMembers:

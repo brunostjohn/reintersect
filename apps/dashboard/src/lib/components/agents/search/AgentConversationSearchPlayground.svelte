@@ -11,6 +11,7 @@
     STORY_UNKNOWN,
     STORY_ZERO_SESSION,
   } from "$lib/components/zero/storyZero";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
   interface StoryConversation {
     readonly id: string;
@@ -40,15 +41,10 @@
       lastMessageAt: LAST_MESSAGE_AT,
       createdAt: LAST_MESSAGE_AT,
       updatedAt: LAST_MESSAGE_AT,
-      messageCount: 4,
-      eventCount: 4,
-      hasError: false,
+      ...turnStateFixture({ id, messageCount: 4, eventCount: 4, updatedAt: LAST_MESSAGE_AT }),
       hasMultipleParticipants: false,
-      ongoingStreamId: null,
-      generationRequestedAt: null,
       lastRespondedAt: null,
       lastRespondedById: null,
-      todos: null,
       archivedAt: null,
       summaries: [],
       member: { id: STORY_ZERO_SESSION.memberId, user: { firstName: "Ada", lastName: "Lovelace" } },

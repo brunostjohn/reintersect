@@ -20,6 +20,7 @@ const CHAT_MESSAGE: ActivityEntry = {
   agentKind: null,
   circle: CIRCLE,
   postId: null,
+  refiledPostId: null,
   phase: null,
   title: "Launch-week tangle",
   titleByMachine: false,

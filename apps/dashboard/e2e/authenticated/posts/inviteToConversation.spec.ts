@@ -225,7 +225,7 @@ test.describe("Invite people to this conversation", () => {
     await expect(sendInvite).toBeEnabled();
     await sendInvite.click();
 
-    await expect(adminPage.getByText("Added to circle")).toBeVisible({ timeout: 30_000 });
+    await expect(inviteDialog).toBeHidden({ timeout: 30_000 });
     await awaitServerMutations(adminPage);
 
     await post.navigateTo({ page: userPage });

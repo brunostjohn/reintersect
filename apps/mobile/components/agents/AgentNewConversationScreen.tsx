@@ -5,7 +5,6 @@ import { useZero } from "@reintersect/database/zero/react";
 import { conversationTypeAllowsProvider } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useMemo, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { AgentAutoShareChip } from "@/components/agents/AgentAutoShareChip";
@@ -17,11 +16,13 @@ import { AgentRunSettings } from "@/components/agents/AgentRunSettings";
 import { AgentStarters } from "@/components/agents/AgentStarters";
 import { GlassSurface } from "@/components/GlassButton";
 import { modelMenuStatus } from "@/components/models/ModelPicker";
+import { Presence } from "@/components/native/Presence";
 import { useAgentKindSelection } from "@/hooks/agents/useAgentKindSelection";
 import { useAgentModelProviderGate } from "@/hooks/agents/useAgentModelProviderGate";
 import { useDraftAutoShare } from "@/hooks/agents/useDraftAutoShare";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useModalKeyboardOffset } from "@/hooks/useModalKeyboardOffset";
+import { useSettledHeaderHeight } from "@/hooks/useSettledHeaderHeight";
 import { buildGenerationArgs } from "@/lib/agents/generation";
 import {
   type AgentModelSelection,
@@ -29,8 +30,8 @@ import {
   saveAgentModelSelection,
   useAgentModels,
 } from "@/lib/agents/model";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { auth } from "@/lib/auth";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
 
 interface Prefill {
@@ -82,7 +83,7 @@ const AgentNewConversationBody = () => {
     revision: 0,
   });
   const [footerHeight, setFooterHeight] = useState(0);
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useSettledHeaderHeight();
   const scrollRef = useRef<ScrollView>(null);
   const { keyboardShown, keyboardVerticalOffset, measureOffset, rootRef } =
     useModalKeyboardOffset();
@@ -95,7 +96,7 @@ const AgentNewConversationBody = () => {
   const startConversation = async (text: string, attachmentIds: string[]) => {
     if (!(model && providerGate.ready)) throw new Error("Agent model unavailable");
     const id = createId();
-    await awaitAgentMutation(
+    const outcome = observeMutation(() =>
       zero.mutate(
         mutators.ai.startGeneration(
           buildGenerationArgs({
@@ -110,6 +111,10 @@ const AgentNewConversationBody = () => {
         ),
       ),
     );
+    if (!(await outcome.applied)) throw new Error("Agent conversation was not started");
+    void outcome.confirmed.then((confirmed) => {
+      if (!confirmed) showToast({ kind: "error", title: m.palette_start_agent_chat_failed() });
+    });
     router.replace({ pathname: "/agent/[id]", params: { id } });
   };
 
@@ -138,24 +143,29 @@ const AgentNewConversationBody = () => {
           scrollIndicatorInsets={{ top: headerHeight, bottom: footerHeight }}
         >
           <AgentStarters
-            startersHidden={!providerGate.ready}
+            startersHidden={!providerGate.displayReady}
             onPick={(text) => setPrefill((current) => ({ text, revision: current.revision + 1 }))}
           />
         </ScrollView>
         <AgentFloatingFooter keyboardShown={keyboardShown} onHeight={setFooterHeight}>
-          {isProviderBlocked(providerGate.blockedBy) ? (
-            <View className="px-3 pt-1 pb-2">
-              <GlassSurface radius={26}>
-                <AgentProviderNotice
-                  composer
-                  blockedBy={providerGate.blockedBy}
-                  requiredProvider={model?.provider}
-                  staleProviders={providerGate.staleProviders}
-                  agent={kind.agent}
-                />
-              </GlassSurface>
-            </View>
-          ) : null}
+          <Presence
+            value={isProviderBlocked(providerGate.blockedBy) ? providerGate.blockedBy : null}
+            variant="glass"
+          >
+            {(blockedBy) => (
+              <View className="px-3 pt-1 pb-2">
+                <GlassSurface radius={26}>
+                  <AgentProviderNotice
+                    composer
+                    blockedBy={blockedBy}
+                    requiredProvider={model?.provider}
+                    staleProviders={providerGate.staleProviders}
+                    agent={kind.agent}
+                  />
+                </GlassSurface>
+              </View>
+            )}
+          </Presence>
           {userId && orgId && !isProviderBlocked(providerGate.blockedBy) ? (
             <AgentPrompt
               key={`${userId}:${orgId}:${prefill.revision}`}

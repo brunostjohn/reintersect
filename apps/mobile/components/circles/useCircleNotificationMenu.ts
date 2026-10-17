@@ -54,9 +54,13 @@ export const useCircleNotificationActions = ({
   streams,
 }: CircleNotificationActionsOptions) => {
   const z = useZero();
+  const ready = membership !== undefined;
   const mutedAt = membership?.notificationsMutedAt ?? null;
   const mutedUntil = membership?.notificationsMutedUntil ?? null;
-  const muted = isNotificationMuteActive(membership, Date.now());
+  const muted = isNotificationMuteActive(
+    { notificationsMutedAt: mutedAt, notificationsMutedUntil: mutedUntil },
+    Date.now(),
+  );
   const mode: TeamNotificationMode = membership?.notificationMode === "all" ? "all" : "relevant";
 
   const setMode = (next: TeamNotificationMode) => {
@@ -90,7 +94,7 @@ export const useCircleNotificationActions = ({
     mode,
     muteDescription: describeNotificationMute({ mutedAt, mutedUntil }),
     muted,
-    ready: membership !== undefined,
+    ready,
     setMode,
     setMute,
     streams: activeStreams,

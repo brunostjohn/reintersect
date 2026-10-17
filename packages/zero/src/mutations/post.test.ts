@@ -17,6 +17,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { createUlid, deterministicUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { createTextAnchor, projectAnchorText } from "@reintersect/tiptap/isomorphic";
@@ -555,13 +556,30 @@ describe("[zero.client] post.create", () => {
         expect(createdPost.content).toEqual(content);
         expect(createdPost.authorId).toBe(BRUNO_MEMBER_ID);
         expect(createdPost.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(createdPost).toMatchObject({ legacyCommentCount: 0, legacyEventCount: 0 });
 
+        const counts = yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
+          where: { id: postId },
+        });
         const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
           where: { postId },
         });
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const activity = yield* db.teamMessageBoardActivity.findUniqueOrThrow({
           where: { id: eventId },
+        });
+        expect(counts).toStrictEqual({
+          id: postId,
+          commentCount: 0,
+          eventCount: 0,
+          appEventCount: 0,
+          lastAppEventAt: null,
+          updatedAt: new Date(createdAt),
         });
         expect(feedEvent.sortPath).toBe(eventId);
         expect(feedEvent.activitySortPath).toBe(eventId);
@@ -726,7 +744,12 @@ describe("[zero.client] post.delete", () => {
           },
         });
 
-        const afterFirst = yield* db.team.findUniqueOrThrow({ where: { id: FRENS_TEAM_ID } });
+        const afterFirst = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: FRENS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const repeated = yield* runMutator(postClientMutators.delete, {
           args: { postId: testPostId(0), teamSlug: "frens" },
           ctx: {
@@ -735,7 +758,12 @@ describe("[zero.client] post.delete", () => {
             userId: BRUNO_USER_ID,
           },
         }).pipe(Effect.exit);
-        const afterRepeated = yield* db.team.findUniqueOrThrow({ where: { id: FRENS_TEAM_ID } });
+        const afterRepeated = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: FRENS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(repeated).toStrictEqual(Exit.fail(new NoSuchElementException()));
         expect(afterRepeated.postCount).toBe(afterFirst.postCount);

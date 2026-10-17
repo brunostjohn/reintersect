@@ -11,7 +11,7 @@ import { useEmojiPicker } from "@/components/emoji/EmojiPickerProvider";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { usePostDecision } from "@/components/posts/PostDecisionProvider";
-import { usePostExecute } from "@/components/posts/PostExecuteSheet";
+import { usePostExecute, usePostExecuteAgentName } from "@/components/posts/PostExecuteSheet";
 import { PostReactions, usePostReactionMutations } from "@/components/posts/PostReactions";
 import { isInCircle, usePost } from "@/components/posts/postContext";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
@@ -104,6 +104,7 @@ export const PostActionBar = () => {
   const { post } = usePost();
   const decisions = usePostDecision();
   const execute = usePostExecute();
+  const agentName = usePostExecuteAgentName();
   const agentNoun = useAgentNoun();
   const { pickEmoji } = useEmojiPicker();
   const reactions = usePostReactionMutations({ postId: post.id, teamId: post.teamId });
@@ -126,7 +127,10 @@ export const PostActionBar = () => {
             icon={SmilePlus}
             label={m.common_actions_add_reaction()}
             onPress={() =>
-              pickEmoji((emoji) => reactions.add({ emoji, source: "reaction_picker" }))
+              pickEmoji((emoji) => reactions.add({ emoji, source: "reaction_picker" }), {
+                customEmoji: "reaction",
+                teamId: post.teamId,
+              })
             }
           />
         ) : null}
@@ -136,7 +140,7 @@ export const PostActionBar = () => {
             icon={Gavel}
             label={decideLabel(decisions)}
             active={decisions.running}
-            disabled={decisions.running || decisions.pending}
+            disabled={decisions.running}
             onPress={() => decisions.open("decide")}
           />
         ) : null}
@@ -145,8 +149,8 @@ export const PostActionBar = () => {
             testID="postActionExecute"
             icon={Bot}
             label={
-              execute.agentName
-                ? m.circles_execute_with_agent({ agent: execute.agentName })
+              agentName
+                ? m.circles_execute_with_agent({ agent: agentName })
                 : m.circles_execute_with_noun({ noun: agentNoun.lower })
             }
             onPress={() => execute.open({ source: "actions_bar" })}

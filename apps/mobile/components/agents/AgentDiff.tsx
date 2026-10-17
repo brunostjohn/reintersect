@@ -1,6 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
-import { ScrollView, View } from "react-native";
+import { Text as InlineText, ScrollView, View } from "react-native";
 
 interface FileChange {
   path: string;
@@ -17,8 +17,30 @@ interface AgentDiffProps {
 }
 
 const DIFF_LINE_TONES: Record<string, string> = {
-  "+": "font-mono text-caption1 text-emerald-600",
-  "-": "font-mono text-caption1 text-destructive",
+  "+": "text-emerald-600",
+  "-": "text-destructive",
+};
+
+const DIFF_MAX_HEIGHT = 384;
+
+const DIFF_BOX_STYLE = { maxHeight: DIFF_MAX_HEIGHT };
+
+const PatchText = ({ patch }: { patch: string }) => {
+  const lines = patch.split("\n");
+
+  return (
+    <Text className="font-mono text-caption1 text-muted-foreground">
+      {lines.map((line, index) => (
+        <InlineText
+          // biome-ignore lint/suspicious/noArrayIndexKey: rendered patch lines have no stable identity
+          key={index}
+          className={DIFF_LINE_TONES[line.charAt(0)]}
+        >
+          {index === lines.length - 1 ? line || " " : `${line}\n`}
+        </InlineText>
+      ))}
+    </Text>
+  );
 };
 
 const statusLabel = (status: FileChange["status"]) => {
@@ -50,21 +72,10 @@ export const AgentDiff = ({ changes, summary }: AgentDiffProps) => (
             {m.agents_activity_file_binary_no_diff()}
           </Text>
         ) : (
-          <ScrollView horizontal contentContainerClassName="p-3">
-            <View>
-              {change.patch.split("\n").map((line, index) => (
-                <Text
-                  // biome-ignore lint/suspicious/noArrayIndexKey: rendered patch lines have no stable identity
-                  key={index}
-                  className={
-                    DIFF_LINE_TONES[line.charAt(0)] ??
-                    "font-mono text-caption1 text-muted-foreground"
-                  }
-                >
-                  {line || " "}
-                </Text>
-              ))}
-            </View>
+          <ScrollView nestedScrollEnabled style={DIFF_BOX_STYLE}>
+            <ScrollView horizontal nestedScrollEnabled contentContainerClassName="p-3">
+              <PatchText patch={change.patch} />
+            </ScrollView>
           </ScrollView>
         )}
       </View>

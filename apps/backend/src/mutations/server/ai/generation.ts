@@ -16,7 +16,10 @@ import {
   GenerationInProgressException,
   NotAllowedException,
 } from "@reintersect/zero/effect/errors";
-import { writableAgentConversationById } from "@reintersect/zero/helpers";
+import {
+  LEGACY_CONVERSATION_INSERT_DEFAULTS,
+  writableAgentConversationById,
+} from "@reintersect/zero/helpers";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
@@ -24,12 +27,15 @@ import {
   bumpSharedParticipants,
   ContinueGenerationArgsSchema,
   clearActivityItemOnAct,
+  ensureConversationState,
   guardAgentLock,
   guardAgentModel,
   isGenerationActive,
   pendingAssistantTurn,
   StartGenerationArgsSchema,
   stampSharedReply,
+  updateConversationOnSend,
+  updateConversationState,
   upsertTranscriptRows,
 } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
@@ -105,12 +111,17 @@ export const aiGenerationServerMutators = {
               modelProvider,
               modelId,
               reasoningEffort,
-              hasError: false,
+              ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
               hasMultipleParticipants: false,
-              eventCount: 0,
-              messageCount: 0,
               lastMessageAt: now,
               createdAt: now,
+              updatedAt: now,
+            });
+            yield* tx.mutate.memberAgentConversationState.insert({
+              id,
+              hasError: false,
+              eventCount: 0,
+              messageCount: 0,
               updatedAt: now,
             });
 
@@ -251,14 +262,19 @@ export const aiGenerationServerMutators = {
               modelProvider,
               modelId,
               reasoningEffort,
+              ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
+              hasMultipleParticipants: false,
+              lastMessageAt: now,
+              createdAt: now,
+              updatedAt: now,
+            });
+            yield* tx.mutate.memberAgentConversationState.insert({
+              id: conversationId,
               generationRequestedAt: now,
               generationRequestedById: memberId,
               hasError: false,
-              hasMultipleParticipants: false,
               eventCount: 2,
               messageCount: 2,
-              lastMessageAt: now,
-              createdAt: now,
               updatedAt: now,
             });
 
@@ -271,27 +287,27 @@ export const aiGenerationServerMutators = {
           }),
         onSome: (current) =>
           Effect.gen(function* () {
-            if (isGenerationActive(current, now)) {
+            const state = yield* ensureConversationState(conversationId).pipe(Effect.flatten);
+
+            if (isGenerationActive(state, now)) {
               return yield* new GenerationInProgressException({
                 message: "A generation is already running for this conversation.",
               });
             }
 
-            yield* tx.mutate.memberAgentConversation.update({
+            yield* updateConversationState({
               id: conversationId,
               generationRequestedAt: now,
               generationRequestedById: memberId,
               hasError: false,
-              ...(current.memberId !== memberId &&
-                !current.hasMultipleParticipants && { hasMultipleParticipants: true }),
-              modelProvider,
-              modelId,
-              ...(reasoningEffort !== undefined && { reasoningEffort }),
-              eventCount: current.eventCount + 2,
-              messageCount: current.messageCount + 2,
-              lastMessageAt: now,
-              archivedAt: null,
-              updatedAt: now,
+              eventCount: state.eventCount + 2,
+              messageCount: state.messageCount + 2,
+            });
+            yield* updateConversationOnSend({
+              conversation: current,
+              joinsAnotherMember: current.memberId !== memberId,
+              model: { modelProvider, modelId, reasoningEffort },
+              now,
             });
 
             return Option.none();

@@ -1,18 +1,20 @@
+import type { QueryResultType } from "@reintersect/database/zero";
+import type { CodingMemoryRow } from "@/components/settings/agents/codingMemoryItems";
 import { m } from "@reintersect/copy/messages";
 import { useQuery as useZeroQuery } from "@reintersect/database/zero/react";
 import { queries } from "@reintersect/zero";
 import { useQuery } from "@tanstack/react-query";
-import { Effect } from "effect";
+import { Effect, Match } from "effect";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import {
+  codingMemoryItems,
+  personalCodingRows,
+  workspaceCodingRows,
+} from "@/components/settings/agents/codingMemoryItems";
 import { SettingsActionRow, SettingsMessageRow } from "@/components/settings/SettingsControls";
 import { SettingsItem } from "@/components/settings/SettingsItem";
-import {
-  SettingsCard,
-  SettingsFooter,
-  SettingsSectionLabel,
-} from "@/components/settings/SettingsScaffold";
 import { Timestamp } from "@/components/Timestamp";
 import { eq } from "@/lib/effect/client";
 import { AgentsRPCClient } from "@/lib/effect/rpc";
@@ -24,6 +26,14 @@ const readWorkspaceCodingMemory = Effect.fnUntraced(function* () {
   const client = yield* AgentsRPCClient;
   return yield* client.WorkspaceCodingMemory();
 });
+
+type CodingSession = QueryResultType<typeof queries.memories.codingSessions>[number];
+
+type CodingRepository = Effect.Effect.Success<
+  ReturnType<typeof readWorkspaceCodingMemory>
+>["repositories"][number];
+
+type CodingRow = CodingMemoryRow<CodingSession, CodingRepository>;
 
 const codingHostLabel = (host: string) => {
   if (host === "claudeCode") return m.mobile_agent_provider_claude_code();
@@ -62,22 +72,78 @@ const CodingLoading = () => (
   </View>
 );
 
-const PersonalCodingContent = ({
-  nounPlural,
-  onRetry,
-}: {
+export interface CodingMemoryOptions {
+  readonly workspace: boolean;
+  readonly enabled: boolean;
+}
+
+export const useCodingMemory = ({ workspace, enabled }: CodingMemoryOptions) => {
+  const { orgId } = useActiveMemberIds();
+  const [showAll, setShowAll] = useState(false);
+  const [sessions, details] = useZeroQuery(
+    enabled && !workspace && queries.memories.codingSessions({}),
+  );
+  const coding = useQuery(
+    eq.queryOptions({
+      queryKey: ["agents", "workspace-coding-memory", orgId],
+      queryFn: readWorkspaceCodingMemory,
+      staleTime: 5 * 60_000,
+      enabled: enabled && workspace,
+    }),
+  );
+  const repositories = coding.data?.repositories ?? [];
+  const totals = coding.data?.totals;
+  const hidden = workspace && coding.data?.enabled === false;
+  const rows = workspace
+    ? workspaceCodingRows<CodingSession, CodingRepository>({
+        failed: coding.isError && !coding.data,
+        loaded: coding.data !== undefined,
+        repositories,
+        showAll,
+        previewLimit: WORKSPACE_REPOSITORY_PREVIEW_LIMIT,
+      })
+    : personalCodingRows<CodingSession, CodingRepository>({
+        failed: details.type === "error",
+        loading: details.type === "unknown",
+        sessions: sessions ?? [],
+      });
+  const workspaceFooter =
+    totals && repositories.length > 0 ? workspaceTotalsLine(totals) : undefined;
+
+  return {
+    items: hidden
+      ? []
+      : codingMemoryItems({
+          header: m.settings_agents_coding_heading(),
+          footer: workspace ? workspaceFooter : m.settings_agents_coding_sessions_description(),
+          rows,
+        }),
+    onRetry: () => {
+      if (workspace) {
+        void coding.refetch();
+        return;
+      }
+      if (details.type === "error") details.retry();
+    },
+    onToggle: () => setShowAll((current) => !current),
+  };
+};
+
+export interface CodingRowViewProps {
+  row: CodingRow;
   nounPlural: string;
   onRetry: () => void;
-}) => {
-  const router = useRouter();
-  const [sessions, details] = useZeroQuery(queries.memories.codingSessions({}));
+  onToggle: () => void;
+}
 
-  const renderSessions = () => {
-    if (details.type === "error" && sessions.length === 0)
-      return <CodingFailure onRetry={onRetry} />;
-    if (details.type === "unknown" && sessions.length === 0) return <CodingLoading />;
-    if (sessions.length === 0) {
-      return (
+const CodingRowContent = ({ row, nounPlural, onRetry, onToggle }: CodingRowViewProps) => {
+  const router = useRouter();
+
+  return Match.value(row).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      failed: () => <CodingFailure onRetry={onRetry} />,
+      loading: () => <CodingLoading />,
+      sessionsEmpty: () => (
         <SettingsMessageRow
           tone="secondary"
           title={m.settings_agents_coding_sessions_empty_title()}
@@ -85,116 +151,55 @@ const PersonalCodingContent = ({
           actionLabel={m.common_actions_install_the_plugin()}
           onAction={() => router.push("/settings/mcp")}
         />
-      );
-    }
-    return sessions.map((session, index) => (
-      <SettingsItem
-        key={session.id}
-        size="regular"
-        title={session.repositoryFullName ?? m.settings_agents_coding_no_repository()}
-        subtitle={
-          session.branch
-            ? `${codingHostLabel(session.host)} · ${session.branch}`
-            : codingHostLabel(session.host)
-        }
-        separator={index < sessions.length - 1}
-        trailing={<Timestamp timestamp={session.lastEventAt} variant="compact" size="xs" />}
-      />
-    ));
-  };
-
-  return (
-    <>
-      <SettingsSectionLabel>{m.settings_agents_coding_heading()}</SettingsSectionLabel>
-      <SettingsCard>{renderSessions()}</SettingsCard>
-      <SettingsFooter>{m.settings_agents_coding_sessions_description()}</SettingsFooter>
-    </>
-  );
-};
-
-export const PersonalCodingSection = ({ nounPlural }: { nounPlural: string }) => {
-  const [retry, setRetry] = useState(0);
-  return (
-    <PersonalCodingContent
-      key={retry}
-      nounPlural={nounPlural}
-      onRetry={() => setRetry((current) => current + 1)}
-    />
-  );
-};
-
-export const WorkspaceCodingSection = () => {
-  const router = useRouter();
-  const { orgId } = useActiveMemberIds();
-  const [showAll, setShowAll] = useState(false);
-  const coding = useQuery(
-    eq.queryOptions({
-      queryKey: ["agents", "workspace-coding-memory", orgId],
-      queryFn: readWorkspaceCodingMemory,
-      staleTime: 5 * 60_000,
-    }),
-  );
-  if (coding.data?.enabled === false) return null;
-  const repositories = coding.data?.repositories ?? [];
-  const listed = showAll ? repositories : repositories.slice(0, WORKSPACE_REPOSITORY_PREVIEW_LIMIT);
-  const remaining = Math.max(repositories.length - WORKSPACE_REPOSITORY_PREVIEW_LIMIT, 0);
-  const totals = coding.data?.totals;
-
-  const renderRepositories = () => {
-    if (coding.isError && !coding.data)
-      return <CodingFailure onRetry={() => void coding.refetch()} />;
-    if (!coding.data) return <CodingLoading />;
-    if (repositories.length === 0) {
-      return (
+      ),
+      repositoriesEmpty: () => (
         <SettingsMessageRow
           tone="secondary"
           title={m.settings_agents_coding_empty()}
           actionLabel={m.common_actions_install_the_plugin()}
           onAction={() => router.push("/settings/mcp")}
         />
-      );
-    }
-    return (
-      <>
-        {listed.map((repository, index) => (
-          <SettingsItem
-            key={repository.repositoryId}
-            size="regular"
-            title={repository.fullName}
-            subtitle={[
-              m.settings_agents_coding_session_count({ count: repository.sessionCount }),
-              ...(repository.branchCount > 0
-                ? [m.settings_agents_coding_branch_count({ count: repository.branchCount })]
-                : []),
-              m.settings_agents_coding_person_count({ count: repository.contributorCount }),
-            ].join(" · ")}
-            separator={index < listed.length - 1 || remaining > 0}
-            trailing={
-              <Timestamp timestamp={repository.lastActivityAt} variant="compact" size="xs" />
-            }
-          />
-        ))}
-        {remaining > 0 ? (
-          <SettingsActionRow
-            label={
-              showAll
-                ? m.common_actions_show_fewer()
-                : m.common_counts_show_more_repositories({ count: remaining })
-            }
-            onPress={() => setShowAll((current) => !current)}
-          />
-        ) : null}
-      </>
-    );
-  };
-
-  return (
-    <>
-      <SettingsSectionLabel>{m.settings_agents_coding_heading()}</SettingsSectionLabel>
-      <SettingsCard>{renderRepositories()}</SettingsCard>
-      {totals && repositories.length > 0 ? (
-        <SettingsFooter>{workspaceTotalsLine(totals)}</SettingsFooter>
-      ) : null}
-    </>
+      ),
+      session: ({ session }) => (
+        <SettingsItem
+          size="regular"
+          title={session.repositoryFullName ?? m.settings_agents_coding_no_repository()}
+          subtitle={
+            session.branch
+              ? `${codingHostLabel(session.host)} · ${session.branch}`
+              : codingHostLabel(session.host)
+          }
+          separator={false}
+          trailing={<Timestamp timestamp={session.lastEventAt} variant="compact" size="xs" />}
+        />
+      ),
+      repository: ({ repository }) => (
+        <SettingsItem
+          size="regular"
+          title={repository.fullName}
+          subtitle={[
+            m.settings_agents_coding_session_count({ count: repository.sessionCount }),
+            ...(repository.branchCount > 0
+              ? [m.settings_agents_coding_branch_count({ count: repository.branchCount })]
+              : []),
+            m.settings_agents_coding_person_count({ count: repository.contributorCount }),
+          ].join(" · ")}
+          separator={false}
+          trailing={<Timestamp timestamp={repository.lastActivityAt} variant="compact" size="xs" />}
+        />
+      ),
+      toggle: ({ showAll, remaining }) => (
+        <SettingsActionRow
+          label={
+            showAll
+              ? m.common_actions_show_fewer()
+              : m.common_counts_show_more_repositories({ count: remaining })
+          }
+          onPress={onToggle}
+        />
+      ),
+    }),
   );
 };
+
+export const CodingRowView = memo(CodingRowContent);

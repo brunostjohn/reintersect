@@ -1,6 +1,8 @@
 const { by, element, expect, waitFor } = require("detox");
 const { openSettings } = require("./flows");
-const { ensureLoggedIn, goBack, waitForHome } = require("./helpers");
+const { ensureLoggedIn, goBack, tapNative, waitForHome } = require("./helpers");
+
+const INVITE_PEOPLE_LABEL = "Invite people";
 
 describe("settings", () => {
   beforeAll(async () => {
@@ -13,12 +15,12 @@ describe("settings", () => {
     await waitFor(element(by.id("settingsProfileRow")))
       .toBeVisible()
       .withTimeout(10_000);
-    await expect(element(by.id("settingsWorkspaceProfileRow"))).toExist();
+    await expect(element(by.id("settingsWorkspaceProfileRow"))).not.toExist();
     await waitFor(element(by.id("settingsWorkspaceRow")))
       .toExist()
       .withTimeout(15_000);
     await expect(element(by.id("settingsMembersRow"))).toExist();
-    await expect(element(by.id("settingsInvitesRow"))).toExist();
+    await expect(element(by.id("settingsInvitesRow"))).not.toExist();
 
     await waitFor(element(by.id("settingsSignOutButton")))
       .toBeVisible()
@@ -78,23 +80,22 @@ describe("settings", () => {
     await waitFor(element(by.type("UISearchBarTextField")))
       .toExist()
       .withTimeout(10_000);
-
-    await goBack(by.id("settingsMembersScreen"));
-    await waitFor(element(by.id("settingsInvitesRow")))
-      .toBeVisible()
-      .whileElement(by.id("settingsScreen"))
-      .scroll(200, "down");
-    await element(by.id("settingsInvitesRow")).tap();
-    await waitFor(element(by.id("settingsInvitesScreen")))
+    await waitFor(element(by.id("settingsMembersFilter")))
       .toExist()
-      .withTimeout(15_000);
+      .withTimeout(10_000);
+
+    await tapNative(by.label(INVITE_PEOPLE_LABEL));
     await waitFor(element(by.id("settingsInviteEmailInput")))
       .toBeVisible()
       .withTimeout(10_000);
     await expect(element(by.id("settingsSendInviteButton"))).toBeVisible();
+    await element(by.id("inviteSheetCancel")).tap();
+    await waitFor(element(by.id("settingsInviteEmailInput")))
+      .not.toExist()
+      .withTimeout(10_000);
 
-    await goBack(by.id("settingsInvitesScreen"));
-    await waitFor(element(by.id("settingsInvitesRow")))
+    await goBack(by.id("settingsMembersScreen"));
+    await waitFor(element(by.id("settingsMembersRow")))
       .toBeVisible()
       .withTimeout(10_000);
     await goBack(by.id("settingsScreen"));

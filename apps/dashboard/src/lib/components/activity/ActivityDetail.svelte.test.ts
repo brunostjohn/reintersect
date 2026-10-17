@@ -49,6 +49,7 @@ const dmEntry = (partnerId: string): ActivityEntry => ({
   agentKind: null,
   circle: null,
   postId: null,
+  refiledPostId: null,
   phase: null,
   title: null,
   titleByMachine: false,

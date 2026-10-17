@@ -2,7 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess } from "#helpers/index";
+import { hasAccess, hasNarrowedAccess } from "#helpers/index";
 
 export const REFERENCE_CONTEXTS_PER_POST_MAX = 8;
 
@@ -13,10 +13,8 @@ export const referenceContextQueries = {
     builder.referenceContext
       .where("postId", "=", postId)
       .where("status", "=", "ready")
-      .whereExists(
-        "post",
-        (post) => post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
-        { scalar: true },
+      .whereExists("post", (post) =>
+        post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
       )
       .orderBy("updatedAt", "desc")
       .limit(REFERENCE_CONTEXTS_PER_POST_MAX),
@@ -32,11 +30,15 @@ export const referenceContextQueries = {
           (comment) =>
             comment.where("id", "=", messageId).where(({ exists, or }) =>
               or(
-                exists("team", hasAccess(ctx)),
-                exists("post", (post) => post.whereExists("team", hasAccess(ctx))),
+                exists("team", hasNarrowedAccess(ctx), { flip: false }),
+                exists(
+                  "post",
+                  (post) => post.whereExists("team", hasNarrowedAccess(ctx), { flip: false }),
+                  { flip: false },
+                ),
               ),
             ),
-          { scalar: true },
+          { flip: false },
         )
         .orderBy("updatedAt", "desc")
         .limit(REFERENCE_CONTEXTS_PER_MESSAGE_MAX),

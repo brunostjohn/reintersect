@@ -106,8 +106,8 @@ export const GroupedSwitchRow = ({
         disabled={disabled}
         accessibilityLabel={label}
         style={{ alignSelf: "center", opacity: disabled ? 0.4 : 1 }}
-        trackColor={{ true: theme.primary }}
-        thumbColor={shown ? theme.primaryForeground : undefined}
+        trackColor={{ true: theme.brand }}
+        thumbColor={shown ? theme.brandForeground : undefined}
         onValueChange={(next) => {
           setToggle({ from: value, next });
           onValueChange(next);

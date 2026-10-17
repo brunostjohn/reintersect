@@ -11,6 +11,7 @@ import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
+import { LEGACY_CONVERSATION_INSERT_DEFAULTS } from "#helpers/index";
 import { guardAgentModel } from "#mutations/ai/agentLock";
 import { AGENT_MESSAGE_SCHEMA_VERSION, pendingAssistantTurn } from "#mutations/ai/generation";
 import { upsertTranscriptRows } from "#mutations/ai/transcript";
@@ -110,14 +111,19 @@ export const startDmAgentRun = defineEffectMutator(
       modelProvider,
       modelId,
       reasoningEffort,
+      ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
+      hasMultipleParticipants: false,
+      lastMessageAt: startedAt,
+      createdAt: startedAt,
+      updatedAt: startedAt,
+    });
+    yield* tx.mutate.memberAgentConversationState.insert({
+      id: conversationId,
       generationRequestedAt: startedAt,
       generationRequestedById: ctx.memberId,
       hasError: false,
-      hasMultipleParticipants: false,
       eventCount: 2,
       messageCount: 2,
-      lastMessageAt: startedAt,
-      createdAt: startedAt,
       updatedAt: startedAt,
     });
     yield* tx.mutate.memberAgentConversationParticipant.insert({

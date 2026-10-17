@@ -3,6 +3,7 @@ import { queries } from "@reintersect/zero";
 import { flushSync } from "svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
+import { readStateFixture } from "$lib/story/turnStateFixtures";
 import { useCircleEntryPrefetch } from "./useCircleEntryPrefetch.svelte";
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ test.each([null, "01K9JYS1400000000000000000"])(
   "warms header data and the catch-up query using baseline %s without entering the circle",
   (lastSeenActivityId) => {
     const member = $state({
-      current: undefined as { teamId: string; lastSeenActivityId: string | null } | undefined,
+      current: undefined as unknown,
       stale: false,
     });
     const state = $state({ active: true });
@@ -55,7 +56,10 @@ test.each([null, "01K9JYS1400000000000000000"])(
       { queries: undefined, ttl: "2m" },
     ]);
 
-    member.current = { teamId: "team", lastSeenActivityId };
+    member.current = {
+      teamId: "team",
+      ...readStateFixture({ id: "team-member", lastSeenActivityId }),
+    };
     flushSync();
     const expected =
       lastSeenActivityId === null
@@ -87,7 +91,10 @@ test.each([null, "01K9JYS1400000000000000000"])(
 test("preserves a null visit baseline after the persisted watermark advances", () => {
   mocks.visit?.baseline({ circleSlug: "same", teamId: "team", persistedActivityId: null });
   mocks.read.mockReturnValue({
-    current: { teamId: "team", lastSeenActivityId: "01K9JYS1400000000000000000" },
+    current: {
+      teamId: "team",
+      ...readStateFixture({ id: "team-member", lastSeenActivityId: "01K9JYS1400000000000000000" }),
+    },
     stale: false,
   });
   const dispose = $effect.root(() => {
@@ -102,7 +109,10 @@ test("preserves a null visit baseline after the persisted watermark advances", (
 
 test("skips the catch-up reads for a chat circle, which never shows the catch-up strip", () => {
   mocks.read.mockReturnValue({
-    current: { teamId: "team", lastSeenActivityId: null },
+    current: {
+      teamId: "team",
+      ...readStateFixture({ id: "team-member", lastSeenActivityId: null }),
+    },
     stale: false,
   });
   const dispose = $effect.root(() => {

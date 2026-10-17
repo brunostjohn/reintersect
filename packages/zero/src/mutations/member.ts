@@ -14,6 +14,7 @@ import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException } from "#effect/errors";
+import { updateMemberPresence } from "#mutations/circleState";
 import { CircleAgentModelArgsSchema } from "#mutations/org";
 import { decisionQueries } from "#queries/decisions";
 import { postQueries } from "#queries/posts";
@@ -150,12 +151,10 @@ export const memberClientMutators = {
   setPresenceOverride: defineEffectMutator(
     PresenceOverrideArgsSchema,
     Effect.fn("member.setPresenceOverride.client")(function* ({ args: { override, until }, ctx }) {
-      const tx = yield* TransactionService;
-
       yield* requireSelfMember(ctx);
       yield* requireStatusUntil(override === null ? null : until);
 
-      yield* tx.mutate.member.update({
+      yield* updateMemberPresence({
         id: ctx.memberId,
         presenceOverride: override,
         presenceOverrideUntil: override === null ? null : until,
@@ -165,14 +164,12 @@ export const memberClientMutators = {
   setCustomStatus: defineEffectMutator(
     CustomStatusArgsSchema,
     Effect.fn("member.setCustomStatus.client")(function* ({ args: { emoji, text, until }, ctx }) {
-      const tx = yield* TransactionService;
-
       yield* requireSelfMember(ctx);
       yield* requireStatusEmoji(emoji);
       yield* requireStatusUntil(until);
       const customStatusText = yield* normalizeStatusText(text);
 
-      yield* tx.mutate.member.update({
+      yield* updateMemberPresence({
         id: ctx.memberId,
         customStatusEmoji: emoji,
         customStatusText,
@@ -183,11 +180,9 @@ export const memberClientMutators = {
   clearCustomStatus: defineEffectMutator(
     Schema.Struct({}),
     Effect.fn("member.clearCustomStatus.client")(function* ({ ctx }) {
-      const tx = yield* TransactionService;
-
       yield* requireSelfMember(ctx);
 
-      yield* tx.mutate.member.update({
+      yield* updateMemberPresence({
         id: ctx.memberId,
         customStatusEmoji: null,
         customStatusText: null,

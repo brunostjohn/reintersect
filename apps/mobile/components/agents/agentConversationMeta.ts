@@ -76,21 +76,3 @@ export const UNREAD_DOT_LABELS: Record<UnreadDotKind, () => string> = {
   response: m.agents_unread_response,
   teammate: m.agents_unread_from_teammate,
 };
-
-interface SubtitleFacts {
-  hasError: boolean;
-  modelId: string | null;
-  messageCount: number;
-}
-
-export const conversationSubtitle = (conversation: SubtitleFacts, generating: boolean) => {
-  if (generating) return m.agents_native_response_in_progress();
-  if (conversation.hasError) return m.agents_status_last_reply_failed();
-  const parts = [
-    formatAgentModelName(conversation.modelId),
-    conversation.messageCount > 0
-      ? m.common_counts_messages({ count: conversation.messageCount })
-      : undefined,
-  ].filter((part): part is string => part !== undefined);
-  return parts.length > 0 ? parts.join(" · ") : undefined;
-};

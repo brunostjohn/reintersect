@@ -5,6 +5,7 @@ import { Bot } from "lucide-react-native";
 import { View } from "react-native";
 import { AgentActivityRow } from "@/components/agents/AgentActivityRow";
 import { AgentHarnessStep } from "@/components/agents/AgentHarnessStep";
+import { ChainStep } from "@/components/agents/chain/ChainRail";
 import { taskPhase } from "@/components/agents/panel/conversationTasks";
 import { useAgentPanel } from "@/components/agents/panel/panelContext";
 import { itemDetailId } from "@/lib/agents/chainRows";
@@ -29,25 +30,29 @@ export const AgentSubagentGroup = ({ conversationId, members, live }: AgentSubag
   const label = countedText(summary.label);
 
   return (
-    <View>
-      <AgentActivityRow icon={Bot} title={label}>
-        <View>
-          {members.map((member) => (
+    <AgentActivityRow
+      icon={Bot}
+      title={label}
+      footnote={
+        summary.unfinished > 0 ? (
+          <Text className="text-caption1 text-muted-foreground">
+            {m.agents_activity_subagent_group_unfinished({ count: summary.unfinished })}
+          </Text>
+        ) : undefined
+      }
+    >
+      <View className="gap-2">
+        {members.map((member, index) => (
+          <ChainStep key={member.item.key} continues={index < members.length - 1}>
             <AgentHarnessStep
-              key={member.item.key}
               conversationId={conversationId}
               itemId={itemDetailId(member.item)}
               part={member.part}
               live={live}
             />
-          ))}
-        </View>
-      </AgentActivityRow>
-      {summary.unfinished > 0 ? (
-        <Text className="-mt-1 pl-6 text-caption1 text-muted-foreground">
-          {m.agents_activity_subagent_group_unfinished({ count: summary.unfinished })}
-        </Text>
-      ) : null}
-    </View>
+          </ChainStep>
+        ))}
+      </View>
+    </AgentActivityRow>
   );
 };

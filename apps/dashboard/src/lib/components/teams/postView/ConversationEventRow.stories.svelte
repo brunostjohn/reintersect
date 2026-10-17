@@ -5,6 +5,7 @@
   import { createUlid } from "@reintersect/database/ulid";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, within } from "storybook/test";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
   import DecisionStoryProvider from "$storybook/DecisionStoryProvider.svelte";
   import {
     AGENT_REPLY_STORY_TEAM,
@@ -123,7 +124,7 @@
             ? {
                 id: "agent-run-story",
                 title: "Release helper",
-                messageCount: 3,
+                ...turnStateFixture({ id: "agent-run-story", messageCount: 3 }),
                 lastMessageAt: NOW + index * 60_000,
               }
             : null,

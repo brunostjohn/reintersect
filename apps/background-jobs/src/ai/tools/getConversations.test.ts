@@ -267,7 +267,7 @@ describe("GetConversations against the database", () => {
             organizationId: REINTERSECT_ORG_ID,
             purpose: "execute",
             initiatedFromPostId: "agent-working",
-            ongoingStreamId: "stream-1",
+            state: { create: { ongoingStreamId: "stream-1" } },
           },
         });
 

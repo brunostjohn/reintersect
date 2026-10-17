@@ -5,7 +5,11 @@ import type {
   FakeStructuringEvent,
   Gold,
 } from "@reintersect/chat-structuring";
-import type { CardDetailSource, NudgeSource } from "$lib/components/circleChat/rowSources";
+import type {
+  CardDetailSource,
+  NudgeSource,
+  ProactiveRelatedSource,
+} from "$lib/components/circleChat/rowSources";
 import type { FiledMessage } from "./cards";
 import type { FakeStreamRow, FixturePerson } from "./chatRowFixtures";
 import type { LocalEdits, Placement } from "./placement";
@@ -30,7 +34,7 @@ import {
   reactionRow,
 } from "./chatRowFixtures";
 import { localPlacement, placementsAt } from "./placement";
-import { proactiveRows } from "./proactiveRows";
+import { proactiveRelatedCards, proactiveRows } from "./proactiveRows";
 
 export interface ProjectionInput {
   readonly script: ChatScript;
@@ -43,6 +47,7 @@ export interface ProjectionInput {
 export interface Projection {
   readonly stream: ReadonlyArray<FakeStreamRow>;
   readonly cards: ReadonlyArray<CardDetailSource>;
+  readonly relatedCards: ReadonlyArray<ProactiveRelatedSource>;
   readonly nudges: ReadonlyArray<NudgeSource>;
   readonly gold: ReadonlyMap<string, Gold>;
   readonly predicted: ReadonlyMap<string, Gold>;
@@ -159,7 +164,7 @@ const reactionsOf = (scope: Scope, message: Visible) => [
   ),
 ];
 
-const streamMessages = ({ scope, visible, cards }: StreamInput) => {
+const streamMessages = ({ scope, visible }: StreamInput) => {
   const byComment = new Map(Array.map(visible, (message) => [message.commentId, message] as const));
   const entryOf = (message: Visible) => entryIdOf(scope.at(message.atMs), message.commentId);
   const cited = (message: Visible) =>
@@ -183,7 +188,6 @@ const streamMessages = ({ scope, visible, cards }: StreamInput) => {
         postId: conversation === null ? null : postIdOf(conversation),
         filing: message.placement.filing,
         editedAt: message.editedAtMs === null ? null : scope.at(message.editedAtMs),
-        card: conversation === null ? undefined : cards.get(conversation),
         replyTo: pipe(
           Option.fromNullable(message.replyToId),
           Option.flatMap((id) => Option.fromNullable(byComment.get(id))),
@@ -245,17 +249,15 @@ export const project = (input: ProjectionInput): Projection => {
   );
   const cards = cardsAt({ ...input, filed, people });
   const streamInput = { scope, visible, cards };
+  const proactiveInput = { ...scope, cards, filed };
 
   return {
     stream: Array.sort(
-      [
-        ...streamMessages(streamInput),
-        ...callRows(scope),
-        ...proactiveRows({ ...scope, cards, filed }),
-      ],
+      [...streamMessages(streamInput), ...callRows(scope), ...proactiveRows(proactiveInput)],
       byId,
     ),
     cards: Array.fromIterable(cards.values()),
+    relatedCards: proactiveRelatedCards(proactiveInput),
     nudges: nudgeRows(streamInput),
     gold: new Map(
       Array.map(

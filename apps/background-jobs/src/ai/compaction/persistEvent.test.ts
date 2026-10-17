@@ -42,12 +42,8 @@ const makeLayer = (options: {
 
   const layer = Layer.succeed(PrismaService, {
     $transaction: (effect: Effect.Effect<unknown>) => effect,
-    memberAgentConversation: {
-      update: (args: { data: unknown }) => {
-        counts(args.data);
-
-        return Effect.succeed({ id: CONVERSATION_ID });
-      },
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
+    memberAgentConversationState: {
       updateMany: (args: { data: unknown }) => {
         counts(args.data);
 

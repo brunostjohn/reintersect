@@ -31,7 +31,7 @@ export const lockSystemCircle = Effect.fn("circleChat.lockSystemCircle.client")(
   yield* lockTeamRow(teamId);
 
   return yield* tx
-    .run(builder.team.where("id", "=", teamId).one())
+    .run(builder.team.where("id", "=", teamId).related("head").one())
     .pipe(Effect.andThen(Option.fromNullable));
 });
 

@@ -1,6 +1,5 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ConversationType } from "@reintersect/database/browser";
-import type { LayoutChangeEvent } from "react-native";
 import type { useAgentTurnRewrite } from "@/hooks/agents/useAgentTurnRewrite";
 import type { LiveAnchor } from "@/lib/agents/liveParts";
 import type { AgentEvent } from "@/lib/agents/types";
@@ -39,5 +38,4 @@ export interface AgentTranscriptEventProps {
   event: AgentEvent;
   turn: AgentTurnContext;
   nextReply?: AgentReplyModel;
-  onLayout?: (event: LayoutChangeEvent) => void;
 }

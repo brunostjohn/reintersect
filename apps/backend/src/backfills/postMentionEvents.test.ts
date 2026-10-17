@@ -8,6 +8,7 @@ import {
   PrismaService,
   testPostId,
 } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { Effect } from "effect";
 import { createServerTestLayer, MockConfigProvider } from "#__test__/index";
@@ -51,10 +52,12 @@ describe("post mention event backfill", () => {
           },
         });
 
-        const inaccessibleCountBefore = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: inaccessiblePostId },
-          select: { eventCount: true },
-        });
+        const inaccessibleCountBefore = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: inaccessiblePostId },
+            select: postCountsSelect,
+          }),
+        );
 
         yield* db.teamMessageBoardPostComment.create({
           data: {
@@ -94,9 +97,12 @@ describe("post mention event backfill", () => {
         const eventCountAfterFirst = yield* db.teamMessageBoardPostEvent.count({
           where: { rootPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
         });
-        const targetAfterFirst = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
-        });
+        const targetAfterFirst = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+            select: postCountsSelect,
+          }),
+        );
 
         const second = yield* backfillPostMentionEvents;
         const mentionEventsAfterSecond = yield* db.teamMessageBoardPostEvent.findMany({
@@ -106,13 +112,18 @@ describe("post mention event backfill", () => {
             sourcePostId,
           },
         });
-        const targetAfterSecond = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
-        });
-        const inaccessibleTargetAfter = yield* db.teamMessageBoardPost.findUniqueOrThrow({
-          where: { id: inaccessiblePostId },
-          select: { eventCount: true },
-        });
+        const targetAfterSecond = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+            select: postCountsSelect,
+          }),
+        );
+        const inaccessibleTargetAfter = postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: inaccessiblePostId },
+            select: postCountsSelect,
+          }),
+        );
         const inaccessibleEvents = yield* db.teamMessageBoardPostEvent.findMany({
           where: {
             rootPostId: inaccessiblePostId,

@@ -50,28 +50,33 @@ const resumeFixture = ({
 
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
+      $queryRaw: () => Effect.succeed([{ created: 0 }]),
       memberAgentConversation: {
         findFirst: (request: Record<string, unknown>) =>
           Effect.sync(() => {
             lookups.push(request);
 
-            return writable && ongoingStreamId === null
+            return writable
               ? {
                   conversationType: "claudeCode",
                   modelProvider: ModelProvider.AnthropicClaudeCode,
                   modelId: "claude-opus-5-5",
                   reasoningEffort: null,
+                  state: { ongoingStreamId, generationRequestedAt: null },
                 }
               : null;
           }),
-        update: (request: Record<string, unknown>) =>
+      },
+      memberAgentConversationState: {
+        updateMany: (request: { readonly data: Record<string, unknown> }) =>
           Effect.sync(() => {
+            if (!("generationRequestedById" in request.data)) return { count: 1 };
+
             requested.push(request);
             calls.push("request");
 
-            return { id: CONVERSATION_ID };
+            return { count: 1 };
           }),
-        updateMany: () => Effect.succeed({ count: 1 }),
       },
       memberAgentConversationEvent: {
         findFirst: () =>

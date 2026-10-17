@@ -1,11 +1,15 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
+import type { ConversationTurnState } from "@reintersect/zero/helpers";
 import type { ExecuteRun, RunPhase } from "./types";
 import { isGenerationActive } from "@reintersect/zero/mutations";
 import { Option, pipe } from "effect";
 
 interface RunPhaseOptions {
-  readonly run: Pick<ExecuteRun, "ongoingStreamId" | "generationRequestedAt" | "hasError">;
+  readonly run: Pick<
+    ConversationTurnState,
+    "ongoingStreamId" | "generationRequestedAt" | "hasError"
+  >;
   readonly summary: TranscriptSummary | undefined;
   readonly nowMs: number;
   readonly waitsOnMember?: boolean;

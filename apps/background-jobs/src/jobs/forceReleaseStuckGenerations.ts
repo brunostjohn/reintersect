@@ -1,5 +1,6 @@
 import type { RedisMutex } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
+import { liveGenerationStateWhere, updateConversationState } from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import { deleteStalePendingCompactions } from "#ai/compaction/index";
@@ -65,30 +66,28 @@ const releaseStuckGeneration = Effect.fn("jobs.forceRelease.releaseGeneration")(
   conversationId,
   streamId,
 }: StuckGenerationOptions) {
-  const db = yield* PrismaService;
-
-  const cleared = yield* db.memberAgentConversation.updateMany({
-    where: { id: conversationId, ongoingStreamId: streamId },
+  const cleared = yield* updateConversationState({
+    conversationId,
+    where: { ongoingStreamId: streamId },
     data: { ongoingStreamId: null },
   });
 
-  return cleared.count === 1;
+  return cleared === 1;
 });
 
 const failStuckGeneration = Effect.fn("jobs.forceRelease.failGeneration")(function* (
   conversationId: string,
 ) {
-  const db = yield* PrismaService;
-
   const pausedAt = new Date(yield* Clock.currentTimeMillis);
 
-  const failed = yield* db.memberAgentConversation.updateMany({
-    where: { id: conversationId, ongoingStreamId: null },
+  const failed = yield* updateConversationState({
+    conversationId,
+    where: { ongoingStreamId: null },
     data: { hasError: true, queuePausedAt: pausedAt },
   });
 
   yield* scheduleRunAbandoned({ runId: conversationId, atMs: pausedAt.getTime() }).pipe(
-    Effect.when(() => failed.count > 0),
+    Effect.when(() => failed > 0),
   );
 });
 
@@ -266,8 +265,8 @@ export const ForceReleaseStuckGenerations = createJob({
     const staleBefore = new Date(
       (yield* Clock.currentTimeMillis) - Duration.toMillis(STUCK_GENERATION_THRESHOLD),
     );
-    const ongoing = yield* db.memberAgentConversation.findMany({
-      where: { ongoingStreamId: { not: null }, deletedAt: null },
+    const ongoing = yield* db.memberAgentConversationState.findMany({
+      where: liveGenerationStateWhere,
       select: { id: true, ongoingStreamId: true, updatedAt: true },
       orderBy: { updatedAt: "asc" },
       take: SWEEP_BATCH_SIZE,

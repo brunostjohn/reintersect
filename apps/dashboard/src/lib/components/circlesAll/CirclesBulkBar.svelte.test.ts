@@ -112,7 +112,7 @@ describe("bulk mark read", () => {
 
     expect(circlesMarkedRead()).toEqual(["team-minutes", "team-studio"]);
     expect(sentTo("circleChat.markRead")).toEqual([
-      { teamId: "team-studio", entryId: storyMembership(STUDIO).team.latestStreamEntryId },
+      { teamId: "team-studio", entryId: storyMembership(STUDIO).team.head.latestStreamEntryId },
     ]);
   });
 

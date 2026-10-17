@@ -49,7 +49,7 @@ const seedReply = Effect.gen(function* () {
       id: CONVERSATION_ID,
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
-      eventCount: 1,
+      state: { create: { eventCount: 1 } },
     },
   });
   yield* db.memberAgentConversationAssistantMessage.create({
@@ -86,7 +86,7 @@ describe("appendConversationSystemEvent", () => {
         where: { conversationId: CONVERSATION_ID, parentId: null },
         orderBy: { sortPath: "asc" },
       });
-      const { eventCount } = yield* db.memberAgentConversation.findUniqueOrThrow({
+      const { eventCount } = yield* db.memberAgentConversationState.findUniqueOrThrow({
         where: { id: CONVERSATION_ID },
         select: { eventCount: true },
       });

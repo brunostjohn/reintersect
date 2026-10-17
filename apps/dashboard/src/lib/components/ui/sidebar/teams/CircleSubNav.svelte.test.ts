@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
 import { useCircleNavExpansion } from "$lib/preferences/circleNavExpansion.svelte";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import TeamsCollapsibleHarness from "./TeamsCollapsibleHarness.test.svelte";
 
 type RowProps = ComponentProps<typeof TeamsCollapsible>;
@@ -50,13 +51,10 @@ const TEAM = {
   visibility: "public",
   joinPolicy: "open",
   external: false,
-  postCount: 1,
-  eventCount: 1,
   orgId: SESSION.orgId,
-  latestActivityId: null,
-  latestStreamEntryId: null,
   kind: "chat",
   messageBoardActivity: undefined,
+  ...teamHeadFixture({ id: "team-1", postCount: 1, eventCount: 1, createdAt: 1 }),
 } satisfies RowProps["team"];
 
 const ROW_PROPS = {
@@ -81,7 +79,14 @@ const zeroRows = (queryName: string | undefined, needsMe: number) => {
     return Array.from({ length: needsMe }, (_, index) => ({ id: `card-${index}` }));
   }
   if (queryName === "circles.meMember") {
-    return { id: "team-member-me", teamId: TEAM.id, role: "member", createdAt: 1, joinedAt: 1 };
+    return {
+      id: "team-member-me",
+      teamId: TEAM.id,
+      role: "member",
+      createdAt: 1,
+      joinedAt: 1,
+      ...readStateFixture({ id: "team-member-me" }),
+    };
   }
   if (queryName === "appStreams.forCircle") {
     return STREAM_IDS.slice(0, apps.streams).map((id) => ({
@@ -119,6 +124,17 @@ const zeroRows = (queryName: string | undefined, needsMe: number) => {
 
   return undefined;
 };
+
+const streamedTo = <T extends { readonly id: string }>(team: T, latestStreamEntryId: string) => ({
+  ...team,
+  ...teamHeadFixture({
+    id: team.id,
+    latestStreamEntryId,
+    postCount: 1,
+    eventCount: 1,
+    createdAt: 1,
+  }),
+});
 
 const DERIVED_CONVERSATION = {
   ...TEAM,
@@ -323,7 +339,7 @@ test("shows what is waiting on you beside Conversations", async () => {
 
 test("shows no dot in a chat circle the member has read, whatever Reintersect derived", async () => {
   const view = await setup({
-    team: { ...DERIVED_CONVERSATION, latestStreamEntryId: "entry-2" },
+    team: streamedTo(DERIVED_CONVERSATION, "entry-2"),
     chatReadEntryId: "entry-2",
   });
 
@@ -332,7 +348,7 @@ test("shows no dot in a chat circle the member has read, whatever Reintersect de
 
 test("shows the dot on Chat and the circle row while a chat message is unread", async () => {
   const view = await setup({
-    team: { ...TEAM, latestStreamEntryId: "entry-3" },
+    team: streamedTo(TEAM, "entry-3"),
     chatReadEntryId: "entry-2",
   });
 
@@ -343,7 +359,7 @@ test("leaves the dot off while the chat it stands for is on screen", async () =>
   route.pathname = "/circles/product";
 
   const view = await setup({
-    team: { ...TEAM, latestStreamEntryId: "entry-3" },
+    team: streamedTo(TEAM, "entry-3"),
     chatReadEntryId: "entry-2",
   });
 
@@ -354,7 +370,7 @@ test("keeps the board's activity rule when the chat flag is off", async () => {
   flag.value = false;
 
   const view = await setup({
-    team: { ...DERIVED_CONVERSATION, latestStreamEntryId: "entry-2" },
+    team: streamedTo(DERIVED_CONVERSATION, "entry-2"),
     chatReadEntryId: "entry-2",
   });
 

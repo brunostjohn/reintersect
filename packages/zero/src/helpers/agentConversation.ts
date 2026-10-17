@@ -69,12 +69,20 @@ const rootGrant = (options: GrantArmsOptions, conditions: ConversationConditions
 const rootOrSubagentGrant = (options: GrantArmsOptions, conditions: ConversationConditions) =>
   conditions.or(
     rootGrant(options, conditions),
-    conditions.exists("parent", (parent) =>
-      parent
-        .where("deletedAt", "IS", null)
-        .where((parentConditions) =>
-          rootGrant({ ctx: options.ctx, permissions: options.permissions }, parentConditions),
+    conditions.exists(
+      "parent",
+      (parent) =>
+        parent.where("deletedAt", "IS", null).where((parentConditions) =>
+          rootGrant(
+            {
+              ctx: options.ctx,
+              permissions: options.permissions,
+              conversationFirst: options.conversationFirst,
+            },
+            parentConditions,
+          ),
         ),
+      shareJoin(options.conversationFirst),
     ),
   );
 
@@ -99,9 +107,10 @@ const agentConversationWithGrantById =
       .where("id", "=", conversationId)
       .where("deletedAt", "IS", null)
       .where((conditions) =>
-        subagents
-          ? rootOrSubagentGrant({ ctx, permissions, conversationId }, conditions)
-          : rootGrant({ ctx, permissions, conversationId }, conditions),
+        (subagents ? rootOrSubagentGrant : rootGrant)(
+          { ctx, permissions, conversationId, conversationFirst: true },
+          conditions,
+        ),
       );
 
 export const ownedAgentConversation =

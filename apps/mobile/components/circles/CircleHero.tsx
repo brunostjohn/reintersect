@@ -19,16 +19,30 @@ import { useCircleConnectionState } from "@/components/connect/circleConnectionC
 import { circleHeaderTitle } from "@/components/connect/circleConnectionMark";
 import { Icon } from "@/components/native/Icon";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
+import { useCircleMemberCount } from "@/hooks/useCircleMemberCount";
 import { useTheme } from "@/hooks/useTheme";
 import { useMyMemberId } from "@/lib/member";
 import { hslWithAlpha } from "@/lib/theme";
 
 const BANNER_BELOW_STATUS_BAR = 140;
 const EMOJI_OVERLAP = 26;
+const HERO_MARK_HEIGHT = 52;
 const FACEPILE_LIMIT = 5;
 const STATUS_BAR_SCRIM = ["rgba(0,0,0,0.5)", "rgba(0,0,0,0.22)", "rgba(0,0,0,0)"] as const;
 
 export const HERO_TITLE_SCROLL_THRESHOLD = BANNER_BELOW_STATUS_BAR + 16;
+export const HERO_TITLE_LINE_HEIGHT = 34;
+
+export const heroTitleTop = (safeTop: number) =>
+  safeTop + BANNER_BELOW_STATUS_BAR - EMOJI_OVERLAP + HERO_MARK_HEIGHT;
+
+interface MemberCountTextOptions {
+  count: number;
+  capped: boolean;
+}
+
+const memberCountText = ({ count, capped }: MemberCountTextOptions) =>
+  capped ? m.circle_about_members_capped({ count }) : m.circle_about_members({ count });
 
 const bannerStretch = (scrollY: Animated.Value, height: number) => ({
   transform: [
@@ -98,6 +112,7 @@ export const CircleHero = ({ scrollY, onPressMembers, section, onPressName }: Ci
   const { circle, slug } = useCircle();
   const connection = useCircleConnectionState();
   const myMemberId = useMyMemberId();
+  const memberCount = useCircleMemberCount(slug);
   const bannerHeight = insets.top + BANNER_BELOW_STATUS_BAR;
   const stretch = useMemo(() => bannerStretch(scrollY, bannerHeight), [scrollY, bannerHeight]);
 
@@ -120,7 +135,7 @@ export const CircleHero = ({ scrollY, onPressMembers, section, onPressName }: Ci
     myMemberId,
     ...circle.teamMembers.map((teamMember) => teamMember.memberId),
   ].slice(0, FACEPILE_LIMIT);
-  const memberCount = circle.teamMembers.length + 1;
+  const memberCountLabel = memberCount ? memberCountText(memberCount) : undefined;
   const description = circle.description?.trim() ?? "";
 
   return (
@@ -176,9 +191,11 @@ export const CircleHero = ({ scrollY, onPressMembers, section, onPressName }: Ci
             </View>
           ))}
         </View>
-        <Text className="text-muted-foreground text-subhead tabular-nums">
-          {m.mobile_circle_member_count({ count: memberCount })}
-        </Text>
+        {memberCountLabel === undefined ? null : (
+          <Text className="text-muted-foreground text-subhead tabular-nums">
+            {memberCountLabel}
+          </Text>
+        )}
       </Pressable>
       <View className="mx-4">
         <CircleCallsPill teamId={circle.id} teamSlug={slug} />

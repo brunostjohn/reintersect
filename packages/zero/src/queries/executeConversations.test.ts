@@ -15,7 +15,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, queryRelations, runZQL } from "#__test__/index";
 import { builder } from "#builder";
 import { EXECUTE_CONVERSATIONS_CHIP_LIMIT, executeConversationsChip } from "#helpers/index";
 import { aiQueries } from "#queries/ai";
@@ -66,6 +66,7 @@ const seedExecuteConversation = Effect.fn("test.seedExecuteConversation")(functi
       title: `Execute: ${id}`,
       createdAt,
       lastMessageAt: createdAt,
+      state: { create: {} },
     },
   });
 
@@ -262,6 +263,7 @@ describe("executeConversationsChip", () => {
 
         expect(rows).toHaveLength(EXECUTE_CONVERSATIONS_CHIP_LIMIT);
         expect(rows.map(({ id }) => id)).not.toContain(ids[0]);
+        expect(rows.every(({ id, state }) => state?.id === id)).toBe(true);
       }).pipe(Effect.provide(layer())),
     { timeout: 30_000 },
   );
@@ -282,7 +284,7 @@ describe("ai.executionPreview", () => {
         const olderMessageId = createId();
         const latestMessageId = createId();
 
-        yield* db.memberAgentConversation.update({
+        yield* db.memberAgentConversationState.update({
           where: { id: conversationId },
           data: { ongoingStreamId: "stream-preview" },
         });
@@ -313,7 +315,7 @@ describe("ai.executionPreview", () => {
         );
 
         expect(asOwner?.id).toBe(conversationId);
-        expect(asOwner?.ongoingStreamId).toBe("stream-preview");
+        expect(asOwner?.state?.ongoingStreamId).toBe("stream-preview");
         expect(asOwner?.assistantMessages.map(({ id }) => id)).toStrictEqual([latestMessageId]);
         expect(asOwner?.assistantMessages[0]?.message).toEqual({
           id: latestMessageId,
@@ -413,6 +415,35 @@ describe("ai.executionPreview", () => {
       expect(rows).toStrictEqual([undefined, undefined, undefined]);
     }).pipe(Effect.provide(layer())),
   );
+});
+
+describe("ai.conversationsForPost plan", () => {
+  it("drives the post gate from the post's own runs over a scalar circle check", () => {
+    const joins = queryJoins(
+      aiQueries.conversationsForPost.fn({
+        args: { postId: "post-1", teamId: "team-1" },
+        ctx: brunoContext,
+      }),
+    );
+
+    expect(
+      joins.find(({ path }) => path === "memberAgentConversation>initiatedFromPost"),
+    ).toMatchObject({ flip: false, scalar: undefined, pins: ["id"] });
+    expect(
+      joins.find(({ path }) => path === "memberAgentConversation>initiatedFromPost>team"),
+    ).toMatchObject({ scalar: true, pins: ["id"] });
+  });
+
+  it("relates each run's turn state", () => {
+    const relations = queryRelations(
+      aiQueries.conversationsForPost.fn({
+        args: { postId: "post-1", teamId: "team-1" },
+        ctx: brunoContext,
+      }),
+    );
+
+    expect(relations).toContain("memberAgentConversation.state");
+  });
 });
 
 describe("run rows' pending tool approvals", () => {

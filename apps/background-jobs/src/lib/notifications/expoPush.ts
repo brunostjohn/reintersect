@@ -4,9 +4,9 @@ import type { PushBadgeDefinition } from "#lib/notifications/badge";
 import type { NotificationActor } from "#lib/notifications/types";
 import { createHash } from "node:crypto";
 import { PrismaService } from "@reintersect/database";
-import { Expo, RedisClientService } from "@reintersect/effect/services";
+import { Expo, RedisClientService, redactExpoPushTokens } from "@reintersect/effect/services";
 import { backendUrl } from "@reintersect/effect/utils";
-import { Clock, Duration, Effect, Option, Schema } from "effect";
+import { Cause, Clock, Duration, Effect, Option, Schema } from "effect";
 import { resolveBadgeCounts } from "#lib/notifications/badge";
 import { captureSentNotification } from "#lib/notifications/notificationSent";
 import { PushReceiptsQueue } from "#services/pushReceiptsQueue";
@@ -223,7 +223,14 @@ export const sendExpoNotificationPushes = Effect.fn("notifications.sendExpoNotif
       const memberIdsWithTokens = [...tokensByMemberId]
         .filter(([, tokens]) => tokens.length > 0)
         .map(([memberId]) => memberId);
-      if (memberIdsWithTokens.length === 0) return;
+      if (memberIdsWithTokens.length === 0) {
+        yield* Effect.logDebug("No live-session Expo push tokens for notification recipients", {
+          memberCount: memberIds.length,
+          membersWithTokens: members.filter(({ user }) => user.pushTokens.length > 0).length,
+          membersWithLiveSessionTokens: memberIdsWithTokens.length,
+        });
+        return;
+      }
 
       const badgeDefinition = options.badge ?? "unread-count";
       const badgeByMemberId =
@@ -261,8 +268,9 @@ export const sendExpoNotificationPushes = Effect.fn("notifications.sendExpoNotif
       );
       yield* receiptsQueue.schedule(pendingReceipts);
     }).pipe(
-      Effect.catchAllCause(() =>
+      Effect.catchAllCause((cause) =>
         Effect.logError("Failed to send Expo notification pushes", {
+          cause: redactExpoPushTokens(Cause.pretty(cause)),
           notificationCount: notifications.length,
         }),
       ),

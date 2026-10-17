@@ -1,11 +1,13 @@
 import type {
   ActivitySnapshot,
   ActivityState,
+  CircleViewing,
   TypingScope,
 } from "@reintersect/effect/schema/realtimeActivity";
 import type { AppStateStatus } from "react-native";
 import {
   activityScopeKey,
+  circleViewingKey,
   OBSERVED_ACTIVITY_POSTS_CAP,
   WATCHED_ACTIVITY_TYPING_SCOPES_CAP,
 } from "@reintersect/effect/schema/realtimeActivity";
@@ -13,13 +15,13 @@ import { Duration } from "effect";
 import { AppState } from "react-native";
 import { dev } from "@/lib/constants";
 import { RealtimeActivityConnection } from "./connection";
+import { OnlinePresence } from "./onlinePresence";
+import { decrementAndDeleteAtZero, firstN, firstOf, incrementCount } from "./refCounts";
+import { EMPTY_MEMBER_IDS, sameMemberIds, TypingSnapshots } from "./typingSnapshots";
 
 const TYPING_REFRESH = Duration.seconds(2);
 const TYPING_IDLE = Duration.seconds(3);
 const IDLE_CLOSE = Duration.seconds(10);
-const MIN_TYPING_DISPLAY = Duration.seconds(1);
-
-const EMPTY_MEMBER_IDS: ReadonlyArray<string> = [];
 
 interface ActiveTypingState {
   readonly key: string;
@@ -32,37 +34,10 @@ interface RealtimeActivityStoreOptions {
   readonly selfMemberId: string;
 }
 
-const incrementCount = (counts: Map<string, number>, key: string) => {
-  counts.set(key, (counts.get(key) ?? 0) + 1);
-};
-
-const decrementAndDeleteAtZero = (counts: Map<string, number>, key: string) => {
-  const next = (counts.get(key) ?? 1) - 1;
-  if (next <= 0) {
-    counts.delete(key);
-    return true;
-  }
-
-  counts.set(key, next);
-  return false;
-};
-
-const firstN = <T>(iterable: Iterable<T>, limit: number) => {
-  const items: T[] = [];
-  for (const item of iterable) {
-    if (items.length >= limit) break;
-    items.push(item);
-  }
-  return items;
-};
-
-const sameMemberIds = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
-  a.length === b.length && a.every((memberId, index) => memberId === b[index]);
-
 export class RealtimeActivityStore {
-  #typingByScopeKey: Record<string, ReadonlyArray<string>> = {};
   #viewersByPostId: Record<string, ReadonlyArray<string>> = {};
   #listeners = new Set<() => void>();
+  #typers = new TypingSnapshots(() => this.#emit());
 
   #activityStateSendPending = false;
   #activityStateSendQueued = false;
@@ -78,11 +53,12 @@ export class RealtimeActivityStore {
   });
   #focused = AppState.currentState === "active";
   #observedPostRefs = new Map<string, number>();
+  #presence = new OnlinePresence(() => this.#queueActivityStateSend());
   #selfMemberId: string;
-  #typingClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  #typingFirstSeenAt = new Map<string, number>();
-  #viewingDmRefs = new Map<string, number>();
   #viewingAgentConversationRefs = new Map<string, number>();
+  #viewingCircleRefs = new Map<string, number>();
+  #viewingCircles = new Map<string, CircleViewing>();
+  #viewingDmRefs = new Map<string, number>();
   #viewingPostRefs = new Map<string, number>();
   #watchedTypingRefs = new Map<string, number>();
   #watchedTypingScopes = new Map<string, TypingScope>();
@@ -90,6 +66,7 @@ export class RealtimeActivityStore {
   constructor(options: RealtimeActivityStoreOptions) {
     this.#selfMemberId = options.selfMemberId;
     this.#appStateSubscription = AppState.addEventListener("change", this.#handleAppStateChange);
+    if (this.#focused) this.#goOnline();
   }
 
   dispose() {
@@ -99,7 +76,12 @@ export class RealtimeActivityStore {
 
     this.#clearActiveTypingLocally();
     this.#clearSnapshots();
+    this.#presence.dispose();
     this.#connection.dispose();
+  }
+
+  get presence() {
+    return this.#presence;
   }
 
   subscribe = (listener: () => void) => {
@@ -111,6 +93,10 @@ export class RealtimeActivityStore {
 
   scopeKey(scope: TypingScope) {
     return activityScopeKey(scope, this.#selfMemberId);
+  }
+
+  markActivity() {
+    this.#presence.markActivity();
   }
 
   registerObservedPost(postId: string) {
@@ -138,6 +124,15 @@ export class RealtimeActivityStore {
     return this.#registerInterest(this.#viewingAgentConversationRefs, conversationId);
   }
 
+  registerViewingCircle(target: CircleViewing) {
+    const key = circleViewingKey(target);
+
+    this.#viewingCircles.set(key, target);
+    return this.#registerInterest(this.#viewingCircleRefs, key, () => {
+      this.#viewingCircles.delete(key);
+    });
+  }
+
   registerTypingScope(scope: TypingScope) {
     const key = this.scopeKey(scope);
 
@@ -154,7 +149,7 @@ export class RealtimeActivityStore {
     this.#watchedTypingScopes.set(key, scope);
     return this.#registerInterest(this.#watchedTypingRefs, key, () => {
       this.#watchedTypingScopes.delete(key);
-      this.#clearTypingSnapshot(key);
+      this.#typers.clear(key);
     });
   }
 
@@ -163,12 +158,13 @@ export class RealtimeActivityStore {
   }
 
   getTypers(scope: TypingScope) {
-    return this.#typingByScopeKey[this.scopeKey(scope)] ?? EMPTY_MEMBER_IDS;
+    return this.#typers.get(this.scopeKey(scope));
   }
 
   pulseTyping(scope: TypingScope) {
     const key = this.scopeKey(scope);
 
+    this.#presence.markActivity();
     if (this.#activeTyping && this.#activeTyping.key !== key) {
       this.#stopActiveTypingAndNotifyServer();
     }
@@ -238,13 +234,6 @@ export class RealtimeActivityStore {
     for (const listener of this.#listeners) listener();
   }
 
-  #setTypersSnapshot(key: string, memberIds: ReadonlyArray<string>) {
-    const previous = this.#typingByScopeKey[key];
-    if (previous && sameMemberIds(previous, memberIds)) return;
-    this.#typingByScopeKey[key] = memberIds;
-    this.#emit();
-  }
-
   #setViewersSnapshot(postId: string, memberIds: ReadonlyArray<string>) {
     const previous = this.#viewersByPostId[postId];
     if (previous && sameMemberIds(previous, memberIds)) return;
@@ -258,16 +247,6 @@ export class RealtimeActivityStore {
     this.#emit();
   }
 
-  #clearTypingSnapshot(key: string) {
-    const timer = this.#typingClearTimers.get(key);
-    if (timer) clearTimeout(timer);
-    this.#typingClearTimers.delete(key);
-    this.#typingFirstSeenAt.delete(key);
-    if (!(key in this.#typingByScopeKey)) return;
-    delete this.#typingByScopeKey[key];
-    this.#emit();
-  }
-
   #ensureConnected() {
     if (this.#closeTimer) clearTimeout(this.#closeTimer);
     this.#closeTimer = null;
@@ -275,11 +254,14 @@ export class RealtimeActivityStore {
   }
 
   #handleSnapshot(snapshot: ActivitySnapshot) {
+    if (snapshot.kind === "onlineSnapshot" || snapshot.kind === "onlineChanged") {
+      this.#presence.apply(snapshot);
+      return;
+    }
     if (snapshot.kind === "typingSnapshot") {
       this.#handleTypingSnapshot(snapshot.scope, snapshot.memberIds);
       return;
     }
-    if (snapshot.kind !== "viewingSnapshot") return;
 
     this.#setViewersSnapshot(snapshot.postId, this.#filterSelfMemberId(snapshot.memberIds));
   }
@@ -290,48 +272,17 @@ export class RealtimeActivityStore {
   }
 
   #clearSnapshots() {
-    for (const timer of this.#typingClearTimers.values()) clearTimeout(timer);
-    this.#typingClearTimers.clear();
-    this.#typingFirstSeenAt.clear();
-
-    const hadSnapshots =
-      Object.keys(this.#typingByScopeKey).length > 0 ||
-      Object.keys(this.#viewersByPostId).length > 0;
-    this.#typingByScopeKey = {};
+    const hadTypers = this.#typers.clearAllSilently();
+    const hadViewers = Object.keys(this.#viewersByPostId).length > 0;
     this.#viewersByPostId = {};
-    if (hadSnapshots) this.#emit();
+    if (hadTypers || hadViewers) this.#emit();
   }
 
   #handleTypingSnapshot(scope: TypingScope, memberIds: ReadonlyArray<string>) {
     const key = this.scopeKey(scope);
     if (!this.#watchedTypingScopes.has(key)) return;
 
-    const filtered = this.#filterSelfMemberId(memberIds);
-    const clearTimer = this.#typingClearTimers.get(key);
-    if (clearTimer) clearTimeout(clearTimer);
-    this.#typingClearTimers.delete(key);
-
-    if (filtered.length > 0) {
-      if (!this.#typingFirstSeenAt.has(key)) this.#typingFirstSeenAt.set(key, Date.now());
-      this.#setTypersSnapshot(key, filtered);
-      return;
-    }
-
-    if (!this.#typingByScopeKey[key]?.length) return;
-    this.#scheduleMinDisplayClear(key);
-  }
-
-  #scheduleMinDisplayClear(key: string) {
-    const firstSeenAt = this.#typingFirstSeenAt.get(key) ?? Date.now();
-    const remaining = Duration.toMillis(MIN_TYPING_DISPLAY) - (Date.now() - firstSeenAt);
-    if (remaining <= 0) {
-      this.#clearTypingSnapshot(key);
-      return;
-    }
-    this.#typingClearTimers.set(
-      key,
-      setTimeout(() => this.#clearTypingSnapshot(key), remaining),
-    );
+    this.#typers.apply(key, this.#filterSelfMemberId(memberIds));
   }
 
   #filterSelfMemberId(memberIds: ReadonlyArray<string>) {
@@ -345,23 +296,10 @@ export class RealtimeActivityStore {
       this.#viewingPostRefs.size > 0 ||
       this.#viewingDmRefs.size > 0 ||
       this.#viewingAgentConversationRefs.size > 0 ||
-      this.#activeTyping !== null
+      this.#viewingCircleRefs.size > 0 ||
+      this.#activeTyping !== null ||
+      this.#presence.online
     );
-  }
-
-  get #currentViewingPostId(): string | null {
-    const [first] = this.#viewingPostRefs.keys();
-    return first ?? null;
-  }
-
-  get #currentViewingDmMemberId(): string | null {
-    const [first] = this.#viewingDmRefs.keys();
-    return first ?? null;
-  }
-
-  get #currentViewingAgentConversationId(): string | null {
-    const [first] = this.#viewingAgentConversationRefs.keys();
-    return first ?? null;
   }
 
   get #observedPostIds() {
@@ -377,22 +315,29 @@ export class RealtimeActivityStore {
     );
   }
 
+  #goOnline() {
+    this.#presence.markActivity();
+    this.#presence.setOnline(true);
+    this.#queueActivityStateSend();
+    this.#ensureConnected();
+  }
+
   #handleAppStateChange = (state: AppStateStatus) => {
     const focused = state === "active";
     if (focused === this.#focused) return;
     this.#focused = focused;
 
-    if (!focused) {
-      if (this.#closeTimer) clearTimeout(this.#closeTimer);
-      this.#closeTimer = null;
-      this.#clearActiveTypingLocally();
-      this.#clearSnapshots();
-      this.#connection.disconnect();
+    if (focused) {
+      this.#goOnline();
       return;
     }
 
-    this.#queueActivityStateSend();
-    if (this.#hasDesiredState) this.#ensureConnected();
+    this.#presence.setOnline(false);
+    if (this.#closeTimer) clearTimeout(this.#closeTimer);
+    this.#closeTimer = null;
+    this.#clearActiveTypingLocally();
+    this.#clearSnapshots();
+    this.#connection.disconnect();
   };
 
   #queueActivityStateSend = () => {
@@ -407,14 +352,19 @@ export class RealtimeActivityStore {
   get #desiredState(): ActivityState {
     return {
       focused: this.#focused,
+      online: this.#presence.online,
+      idle: this.#presence.idle,
       observedPostIds: this.#observedPostIds,
       watchedTypingScopes: firstN(
         this.#watchedTypingScopes.values(),
         WATCHED_ACTIVITY_TYPING_SCOPES_CAP,
       ),
-      viewingPostId: this.#focused ? this.#currentViewingPostId : null,
-      viewingDmMemberId: this.#focused ? this.#currentViewingDmMemberId : null,
-      viewingAgentConversationId: this.#focused ? this.#currentViewingAgentConversationId : null,
+      viewingPostId: this.#focused ? firstOf(this.#viewingPostRefs.keys()) : null,
+      viewingCircle: this.#focused ? firstOf(this.#viewingCircles.values()) : null,
+      viewingDmMemberId: this.#focused ? firstOf(this.#viewingDmRefs.keys()) : null,
+      viewingAgentConversationId: this.#focused
+        ? firstOf(this.#viewingAgentConversationRefs.keys())
+        : null,
     };
   }
 

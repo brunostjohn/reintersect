@@ -2,6 +2,10 @@ import type { AgentTaskKind, ConversationType, ModelProvider } from "@reintersec
 import type { AgentConversationPurpose } from "@reintersect/effect/schema";
 import type { AgentTurnTrigger } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Match, Option, Order } from "effect";
@@ -34,9 +38,8 @@ const lastTranscriptWrite = Effect.fn("jobs.forceRelease.lastTranscriptWrite")(f
   const conversation = yield* db.memberAgentConversation.findUnique({
     where: { id: conversationId },
     select: {
+      ...conversationTurnStateSelect,
       conversationType: true,
-      ongoingStreamId: true,
-      generationRequestedAt: true,
       assistantMessages: { orderBy: { updatedAt: "desc" }, take: 1, select: { updatedAt: true } },
       tasks: {
         where: { state: "Running", kind: { in: WAIT_HOLD_TASK_KINDS } },
@@ -47,19 +50,22 @@ const lastTranscriptWrite = Effect.fn("jobs.forceRelease.lastTranscriptWrite")(f
   });
 
   return Option.fromNullable(conversation).pipe(
-    Option.filter(({ ongoingStreamId }) => ongoingStreamId === streamId),
+    Option.filter((row) => conversationTurnState(row).ongoingStreamId === streamId),
     Option.filter(({ tasks }) => Array.isEmptyReadonlyArray(tasks)),
-    Option.flatMap(({ conversationType, generationRequestedAt, assistantMessages }) =>
+    Option.flatMap((row) =>
       Array.match(
         Array.filterMap(
-          [generationRequestedAt, ...Array.map(assistantMessages, ({ updatedAt }) => updatedAt)],
+          [
+            conversationTurnState(row).generationRequestedAt,
+            ...Array.map(row.assistantMessages, ({ updatedAt }) => updatedAt),
+          ],
           Option.fromNullable,
         ),
         {
           onEmpty: () => Option.none(),
           onNonEmpty: (writes) =>
             Option.some({
-              agentKind: conversationType,
+              agentKind: row.conversationType,
               lastWriteAt: Array.max(writes, Order.Date),
             }),
         },
@@ -113,16 +119,26 @@ export const loadDeadTurn = Effect.fn("jobs.forceRelease.loadDeadTurn")(function
   const conversation = yield* db.memberAgentConversation.findUnique({
     where: { id: conversationId },
     select: {
+      ...conversationTurnStateSelect,
       conversationType: true,
       purpose: true,
       modelId: true,
       modelProvider: true,
       organizationId: true,
-      generationRequestedAt: true,
       member: { select: { id: true, userId: true } },
-      generationRequestedBy: { select: { id: true, userId: true } },
     },
   });
+  const turnState = Option.map(Option.fromNullable(conversation), conversationTurnState);
+  const requestedBy = yield* Option.match(
+    Option.flatMapNullable(turnState, ({ generationRequestedById }) => generationRequestedById),
+    {
+      onNone: () => Effect.succeedNone,
+      onSome: (memberId) =>
+        db.member
+          .findUnique({ where: { id: memberId }, select: { id: true, userId: true } })
+          .pipe(Effect.map(Option.fromNullable)),
+    },
+  );
   const queuedClaims = yield* db.memberAgentConversationQueuedMessage.count({
     where: { conversationId, claimId: streamId },
   });
@@ -144,7 +160,7 @@ export const loadDeadTurn = Effect.fn("jobs.forceRelease.loadDeadTurn")(function
         modelProvider: Option.fromNullable(row.modelProvider),
       }).pipe(
         Option.map(({ modelId, modelProvider }): DeadTurn => {
-          const requester = row.generationRequestedBy ?? row.member;
+          const requester = Option.getOrElse(requestedBy, () => row.member);
 
           return {
             conversationId,
@@ -154,7 +170,10 @@ export const loadDeadTurn = Effect.fn("jobs.forceRelease.loadDeadTurn")(function
             trigger,
             agentKind: row.conversationType,
             purpose: row.purpose,
-            requestedAt: Option.fromNullable(row.generationRequestedAt),
+            requestedAt: Option.flatMapNullable(
+              turnState,
+              ({ generationRequestedAt }) => generationRequestedAt,
+            ),
             subject: {
               memberId: requester.id,
               orgId: row.organizationId,

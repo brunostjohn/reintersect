@@ -8,6 +8,7 @@ import {
   createAllDbsLayer,
   fabiaContext,
   grantMemberShare,
+  queryJoins,
   runZQL,
   seedConversation,
 } from "#__test__/index";
@@ -152,4 +153,25 @@ describe("files.byId", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+});
+
+describe("[zero.queries] files.byId plan", () => {
+  it("drives every grant join from the pinned file, leaving the planner nothing to flip", () => {
+    const joins = queryJoins(fileQueries.byId.fn({ args: { id: "file-1" }, ctx: brunoContext }));
+    const planned = joins.filter(({ flip, scalar }) => flip === undefined && scalar !== true);
+
+    expect(planned).toEqual([]);
+    expect(joins.find(({ path }) => path === "fileUpload>agentConversation")?.flip).toBe(false);
+    expect(
+      joins.find(
+        ({ path }) => path === "fileUpload>agentConversationAttachment>userMessage>conversation",
+      )?.flip,
+    ).toBe(false);
+    expect(
+      joins.find(
+        ({ path }) =>
+          path === "fileUpload>agentConversationAttachment>assistantMessage>conversation",
+      )?.flip,
+    ).toBe(false);
+  });
 });

@@ -6,6 +6,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID } from "@reintersect/database/seedIds";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { AiGenerationError, AiMessageStreamOpaqueCause } from "@reintersect/effect/errors";
 import { Array, Effect, Option, Ref, Stream } from "effect";
 import { accountSwitchNote } from "#ai/agentErrorCards";
@@ -42,8 +43,6 @@ const discardingWriter: UIMessageStreamWriter<AgentUIMessage> = {
 };
 
 const prepareSettlement = Effect.gen(function* () {
-  const db = yield* PrismaService;
-
   const streamId = createId();
 
   yield* seedTurnConversation("codex");
@@ -58,8 +57,8 @@ const prepareSettlement = Effect.gen(function* () {
   const streamEnd = yield* Ref.make(Option.none<AgentStreamEnd>());
   const transcript = yield* makeTranscriptWriter({ conversationId: CONVERSATION_ID, streamId });
 
-  yield* db.memberAgentConversation.update({
-    where: { id: CONVERSATION_ID },
+  yield* updateConversationState({
+    conversationId: CONVERSATION_ID,
     data: { ongoingStreamId: streamId },
   });
 
@@ -129,7 +128,7 @@ const switchedReply = (id: string): AgentUIMessage => {
 };
 
 const ongoingStreamId = Effect.flatMap(PrismaService, (db) =>
-  db.memberAgentConversation
+  db.memberAgentConversationState
     .findUniqueOrThrow({ where: { id: CONVERSATION_ID }, select: { ongoingStreamId: true } })
     .pipe(Effect.map((row) => row.ongoingStreamId)),
 );

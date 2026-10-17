@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Ref } from "effect";
 import { at, createAllDbsLayer, seedConversation } from "#__test__/index";
@@ -19,16 +20,13 @@ const UNLOCK_ID = "unlock-1";
 const seedPendingGeneration = Effect.fn("test.seedPendingGeneration")(function* ({
   ongoingStreamId,
 }: SeedPendingGenerationOptions) {
-  const db = yield* PrismaService;
-
   const conversationId = yield* seedConversation({
     memberId: BRUNO_MEMBER_ID,
     lastMessageAt: at(0),
-    ongoingStreamId,
   });
-  yield* db.memberAgentConversation.update({
-    where: { id: conversationId },
-    data: { generationRequestedAt: at(1) },
+  yield* updateConversationState({
+    conversationId,
+    data: { generationRequestedAt: at(1), ongoingStreamId: ongoingStreamId ?? null },
   });
 
   return conversationId;
@@ -38,7 +36,7 @@ const readConversation = (conversationId: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    return yield* db.memberAgentConversation.findUniqueOrThrow({
+    return yield* db.memberAgentConversationState.findUniqueOrThrow({
       where: { id: conversationId },
       select: { generationRequestedAt: true, hasError: true },
     });
@@ -97,6 +95,46 @@ describe("[zero.server] withScheduleRollback", () => {
           hasError: true,
         });
         expect(yield* Ref.get(unlocks)).toStrictEqual([{ conversationId, unlockId: UNLOCK_ID }]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "marks a conversation that predates its state row failed on its new state row",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const unlocks = yield* Ref.make<ReadonlyArray<UnlockCall>>([]);
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+        });
+
+        yield* db.memberAgentConversationState.deleteMany({ where: { id: conversationId } });
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: {
+            legacyGenerationRequestedAt: at(1),
+            legacyGenerationRequestedById: BRUNO_MEMBER_ID,
+          },
+        });
+
+        yield* withScheduleRollback(Effect.fail("queue unavailable"), {
+          conversationId,
+          unlockId: UNLOCK_ID,
+        }).pipe((effect) => withFakeRedis(effect, unlocks));
+
+        expect(yield* readConversation(conversationId)).toStrictEqual({
+          generationRequestedAt: null,
+          hasError: true,
+        });
+        expect(
+          yield* db.memberAgentConversation.findUniqueOrThrow({
+            where: { id: conversationId },
+            select: { legacyGenerationRequestedAt: true, legacyHasError: true },
+          }),
+        ).toStrictEqual({ legacyGenerationRequestedAt: null, legacyHasError: false });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

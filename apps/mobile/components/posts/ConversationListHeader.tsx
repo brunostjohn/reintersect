@@ -2,14 +2,12 @@ import type { QueryResultDetails } from "@reintersect/database/zero";
 import type { Post } from "@/components/posts/postContext";
 import { m } from "@reintersect/copy/messages";
 import { ListError } from "@/components/ListError";
-import { OfflineBanner } from "@/components/OfflineState";
 import { PostBlock } from "@/components/posts/PostBlock";
 import { PostBlockSkeleton } from "@/components/posts/PostSkeletons";
 
 export interface ConversationListHeaderProps {
   post: Post | undefined;
   postDetails: QueryResultDetails;
-  offline: boolean;
   decisionId: string | undefined;
   revealCallId: string | undefined;
   onDecisionOffset: (offsetY: number) => void;
@@ -21,7 +19,6 @@ export interface ConversationListHeaderProps {
 export const ConversationListHeader = ({
   post,
   postDetails,
-  offline,
   decisionId,
   revealCallId,
   onDecisionOffset,
@@ -31,17 +28,14 @@ export const ConversationListHeader = ({
 }: ConversationListHeaderProps) => {
   if (post) {
     return (
-      <>
-        {offline ? <OfflineBanner /> : null}
-        <PostBlock
-          decisionId={decisionId}
-          onDecisionLayout={(event) => onDecisionOffset(event.nativeEvent.layout.y)}
-          revealCallId={revealCallId}
-          onCallRevealOffset={onCallOffset}
-          bodyFlash={bodyFlash}
-          onBodyLayout={(event) => onBodyOffset(event.nativeEvent.layout.y)}
-        />
-      </>
+      <PostBlock
+        decisionId={decisionId}
+        onDecisionLayout={(event) => onDecisionOffset(event.nativeEvent.layout.y)}
+        revealCallId={revealCallId}
+        onCallRevealOffset={onCallOffset}
+        bodyFlash={bodyFlash}
+        onBodyLayout={(event) => onBodyOffset(event.nativeEvent.layout.y)}
+      />
     );
   }
 

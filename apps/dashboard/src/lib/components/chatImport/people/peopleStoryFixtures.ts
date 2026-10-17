@@ -1,5 +1,6 @@
 import type { ChatImportPersonRow } from "$lib/components/chatImport/types";
 import { Array } from "effect";
+import { presenceFixture } from "$lib/story/turnStateFixtures";
 
 const CREATED_AT = Date.UTC(2026, 8, 24);
 
@@ -69,13 +70,8 @@ export const storyMember = ({ id, name, email }: StoryMemberOptions) => ({
   setupChecklistDismissedAt: null,
   setupChecklistCompletedAt: null,
   setupSkippedItems: [],
-  presenceOverride: null,
-  presenceOverrideUntil: null,
-  customStatusEmoji: null,
-  customStatusText: null,
-  customStatusUntil: null,
+  ...presenceFixture({ id: id }),
   dndCallsRing: true,
-  inCallSince: null,
   sortName: name.toLowerCase(),
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,

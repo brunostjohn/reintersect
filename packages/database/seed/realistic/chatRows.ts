@@ -111,7 +111,6 @@ export const postRow = (plan: InstancePlan, conversation: ConversationPlan) => {
     authorId: CIRCLE_AGENT_ACTOR_ID,
     createdAt: date(conversation.createdAt),
     updatedAt: date(card.lastMessageAt),
-    commentCount: conversation.messages.length,
     fromChat: true,
     mergedIntoPostId: Option.getOrNull(
       Option.flatMap(conversation.mergedIntoKey, (key) => HashMap.get(postIds(plan), key)),
@@ -122,6 +121,13 @@ export const postRow = (plan: InstancePlan, conversation: ConversationPlan) => {
     }),
   } satisfies Prisma.TeamMessageBoardPostCreateManyInput;
 };
+
+export const postCountsRow = ({ postId, messages, card }: ConversationPlan) =>
+  ({
+    id: postId,
+    commentCount: messages.length,
+    updatedAt: date(card.lastMessageAt),
+  }) satisfies Prisma.TeamMessageBoardPostCountsCreateManyInput;
 
 export const cardRow = (plan: InstancePlan, { postId, card }: ConversationPlan) =>
   ({

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn, TEXTAREA_MIN_HEIGHT, Text } from "@reintersect/ui-react-native";
+import { useRef } from "react";
 import { TextInput, type TextInputProps, View } from "react-native";
 import { useResolvedScheme, useTheme } from "@/hooks/useTheme";
 
@@ -21,11 +22,20 @@ export const TextField = ({
   className,
   containerClassName,
   style,
+  selectTextOnFocus,
+  onFocus,
   ...props
 }: TextFieldProps) => {
   const theme = useTheme();
   const scheme = useResolvedScheme();
+  const input = useRef<TextInput>(null);
   const multilineStyle = multiline ? { minHeight: TEXTAREA_MIN_HEIGHT } : undefined;
+
+  const focus: TextInputProps["onFocus"] = (event) => {
+    onFocus?.(event);
+    const text = props.value ?? props.defaultValue;
+    if (selectTextOnFocus && text) input.current?.setSelection(0, text.length);
+  };
 
   return (
     <View
@@ -63,6 +73,9 @@ export const TextField = ({
         )}
         style={[multilineStyle, style]}
         {...props}
+        ref={input}
+        selectTextOnFocus={selectTextOnFocus}
+        onFocus={focus}
       />
       {trailing}
     </View>

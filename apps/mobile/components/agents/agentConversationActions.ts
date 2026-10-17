@@ -10,9 +10,10 @@ import * as Clipboard from "expo-clipboard";
 import { Alert, Platform } from "react-native";
 import { conversationHasUnread } from "@/components/agents/agentConversationMeta";
 import { useCopyConversation } from "@/hooks/agents/useCopyConversation";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { confirmDestructive } from "@/lib/confirm";
 import { DASHBOARD_URL } from "@/lib/constants";
+import { haptics } from "@/lib/haptics";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
@@ -30,17 +31,19 @@ const showFailure = (title: string) =>
   showToast({ title, detail: m.common_feedback_please_try_again(), kind: "error" });
 
 const settle = (mutation: MutatorResult, failure: string) =>
-  awaitAgentMutation(mutation).then(
-    () => true,
-    () => {
-      showFailure(failure);
-      return false;
-    },
-  );
+  observeMutation(() => mutation).confirmed.then((confirmed) => {
+    if (!confirmed) showFailure(failure);
+    return confirmed;
+  });
+
+interface AgentConversationActionsOptions {
+  onDeleted?: () => void;
+  confirmArchive?: boolean;
+}
 
 export const useAgentConversationActions = (
   conversation: ActionConversation,
-  onDeleted?: () => void,
+  { onDeleted, confirmArchive = false }: AgentConversationActionsOptions = {},
 ) => {
   const zero = useZero();
   const copier = useCopyConversation(conversation.id);
@@ -121,7 +124,8 @@ export const useAgentConversationActions = (
       zero.mutate(mutators.ai.archiveConversation({ id: conversation.id })),
       m.agents_archive_failed(),
     ).then((archived) => {
-      if (archived) showToast({ title: m.agents_archived_toast(), kind: "success" });
+      if (archived && confirmArchive)
+        showToast({ title: m.agents_archived_toast(), kind: "success" });
     });
 
   const unarchive = () =>
@@ -135,18 +139,18 @@ export const useAgentConversationActions = (
       title: m.common_actions_delete_conversation(),
       message: m.agents_delete_description(),
       confirmLabel: m.common_actions_delete(),
-      onConfirm: () =>
+      onConfirm: () => {
         void settle(
           zero.mutate(mutators.ai.deleteConversation({ id: conversation.id })),
           m.agents_list_error_title(),
-        ).then((deleted) => {
-          if (deleted) onDeleted?.();
-        }),
+        );
+        onDeleted?.();
+      },
     });
 
   const copyLink = () =>
     void Clipboard.setStringAsync(`${DASHBOARD_URL}/agents/${conversation.id}`).then(
-      () => showToast({ title: m.common_status_link_copied(), kind: "success" }),
+      () => haptics.success(),
       () => showFailure(m.common_feedback_couldnt_copy_link()),
     );
 

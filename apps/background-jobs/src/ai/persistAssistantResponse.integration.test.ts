@@ -14,7 +14,7 @@ import {
 import { AiObservabilityTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { readUIMessageStream } from "ai";
-import { Array, Chunk, Effect, Exit, Layer, Option, Ref, Stream } from "effect";
+import { Array, Chunk, Clock, Effect, Exit, Layer, Option, Ref, Stream } from "effect";
 import { makeTranscriptWriter } from "#ai/transcript/index";
 import { settleContinuedTail } from "./continuedReply";
 import {
@@ -116,7 +116,7 @@ const createConversation = Effect.gen(function* () {
       id: CHAT_ID,
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
-      ongoingStreamId: STREAM_ID,
+      state: { create: { ongoingStreamId: STREAM_ID } },
     },
   });
   yield* insertAssistantPlaceholder({
@@ -148,6 +148,13 @@ const storedReply = (messageId: string) =>
       include: assistantTranscriptInclude,
     }),
   );
+
+const storedChat = Effect.flatMap(PrismaService, (db) =>
+  db.memberAgentConversation.findUniqueOrThrow({
+    where: { id: CHAT_ID },
+    include: { state: true },
+  }),
+);
 
 const topLevelEvents = Effect.flatMap(PrismaService, (db) =>
   db.memberAgentConversationEvent.findMany({
@@ -191,14 +198,16 @@ describe("assistant response persistence transaction", () => {
         yield* persistResponse.pipe(Effect.provideService(PrismaService, delayedDb));
         yield* expectSealedReply;
 
-        const chat = yield* db.memberAgentConversation.findUniqueOrThrow({
-          where: { id: CHAT_ID },
-        });
+        const chat = yield* storedChat;
 
-        expect(chat.ongoingStreamId).toBeNull();
+        expect(chat.state).toMatchObject({
+          ongoingStreamId: null,
+          hasError: false,
+          messageCount: 1,
+          eventCount: 1,
+        });
         expect(chat.lastRespondedById).toBe(BRUNO_MEMBER_ID);
-        expect(chat.messageCount).toBe(1);
-        expect(chat.eventCount).toBe(1);
+        expect(chat.lastMessageAt.getTime()).toBe(chat.lastRespondedAt?.getTime());
 
         yield* persistResponse;
 
@@ -212,19 +221,20 @@ describe("assistant response persistence transaction", () => {
       const db = yield* PrismaService;
 
       yield* createConversation;
-      yield* db.memberAgentConversation.update({
+      yield* db.memberAgentConversationState.update({
         where: { id: CHAT_ID },
         data: { ongoingStreamId: "newer-stream" },
       });
+
+      const respondedAt = yield* Clock.currentTimeMillis;
+
       yield* persistResponse;
 
-      const chat = yield* db.memberAgentConversation.findUniqueOrThrow({
-        where: { id: CHAT_ID },
-      });
+      const chat = yield* storedChat;
 
-      expect(chat.ongoingStreamId).toBe("newer-stream");
+      expect(chat.state).toMatchObject({ ongoingStreamId: "newer-stream", messageCount: 1 });
       expect(chat.lastRespondedById).toBeNull();
-      expect(chat.messageCount).toBe(1);
+      expect(chat.lastMessageAt.getTime()).toBe(respondedAt);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
@@ -234,9 +244,7 @@ describe("assistant response persistence transaction", () => {
 
       yield* createConversation;
 
-      const before = yield* db.memberAgentConversation.findUniqueOrThrow({
-        where: { id: CHAT_ID },
-      });
+      const before = yield* storedChat;
       const failedDb = {
         ...db,
         $executeRaw: () => Effect.dieMessage("simulated counter update failure"),
@@ -252,13 +260,12 @@ describe("assistant response persistence transaction", () => {
 
       expect(yield* topLevelEvents).toStrictEqual([{ assistantMessageId: REPLY_ID }]);
 
-      const chat = yield* db.memberAgentConversation.findUniqueOrThrow({
-        where: { id: CHAT_ID },
-      });
+      const chat = yield* storedChat;
 
-      expect(chat.ongoingStreamId).toBe(STREAM_ID);
+      expect(chat.state?.ongoingStreamId).toBe(STREAM_ID);
       expect(chat.lastRespondedById).toBeNull();
       expect(chat.lastMessageAt).toStrictEqual(before.lastMessageAt);
+      expect(chat.updatedAt).toStrictEqual(before.updatedAt);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });
@@ -268,6 +275,7 @@ describe("assistant segment persistence", () => {
     Effect.gen(function* () {
       yield* createConversation;
 
+      const before = yield* storedChat;
       const writer = yield* makeTranscriptWriter({ conversationId: CHAT_ID, streamId: STREAM_ID });
 
       yield* persistAssistantSegment({
@@ -310,6 +318,12 @@ describe("assistant segment persistence", () => {
         { assistantMessageId: REPLY_ID },
         { assistantMessageId: NEXT_SEGMENT_ID },
       ]);
+
+      const afterSplit = yield* storedChat;
+
+      expect(afterSplit.state).toMatchObject({ eventCount: 2, messageCount: 2 });
+      expect(afterSplit.lastMessageAt).toStrictEqual(before.lastMessageAt);
+      expect(afterSplit.updatedAt).toStrictEqual(before.updatedAt);
 
       yield* writer.step(nextSegmentMessage);
 

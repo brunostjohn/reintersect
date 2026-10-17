@@ -6,7 +6,7 @@ import {
   type MemberActivityStateFields,
   markHomeCaughtUp,
 } from "@reintersect/effect/schema";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Data, Effect, Equal, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 
@@ -76,15 +76,16 @@ export const homeClientMutators = {
     Effect.fn("home.lookedAt.client")(function* ({ ctx }) {
       const now = yield* Clock.currentTimeMillis;
       const current = yield* loadMemberActivityState(ctx);
+      const fields = lookAtHome(
+        Option.getOrElse(current, () => freshMemberActivityState(now)),
+        now,
+      );
 
-      yield* writeMemberActivityState({
-        ctx,
-        fields: lookAtHome(
-          Option.getOrElse(current, () => freshMemberActivityState(now)),
-          now,
+      yield* writeMemberActivityState({ ctx, fields, exists: Option.isSome(current) }).pipe(
+        Effect.unless(() =>
+          Option.exists(current, (state) => Equal.equals(Data.struct(state), Data.struct(fields))),
         ),
-        exists: Option.isSome(current),
-      });
+      );
     }),
   ),
   markCaughtUp: defineEffectMutator(

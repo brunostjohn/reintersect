@@ -76,7 +76,16 @@ jest.mock("@reintersect/tiptap/react-native", () => {
     ),
   };
 });
-jest.mock("@reintersect/ui-react-native", () => ({ Text: require("react-native").Text }));
+jest.mock("@reintersect/ui-react-native", () => ({
+  Text: require("react-native").Text,
+  cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+}));
+jest.mock(
+  "@react-native-masked-view/masked-view",
+  () =>
+    ({ children }: { children: ReactNode }) =>
+      children,
+);
 jest.mock("@sentry/react-native", () => ({
   ErrorBoundary: ({ children }: { children: ReactNode }) => children,
 }));

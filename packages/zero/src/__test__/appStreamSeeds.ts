@@ -21,7 +21,9 @@ export const seedAppStream = Effect.fn("test.seedAppStream")(function* ({
   const db = yield* PrismaService;
   const id = createId();
 
-  yield* db.appStream.create({ data: { id, teamId, name, createdAt, revokedAt } });
+  yield* db.appStream.create({
+    data: { id, teamId, name, createdAt, revokedAt, activity: { create: {} } },
+  });
   yield* db.actor.create({
     data: { id: appStreamActorId(id), kind: "app", appStreamId: id, personaKey: "", createdAt },
   });
@@ -55,7 +57,13 @@ export const seedAppConversation = Effect.fn("test.seedAppConversation")(functio
       appThreadKey: id,
       createdAt: lastAppActivityAt,
       lastAppActivityAt,
-      appEventCount: 1,
+      counts: {
+        create: {
+          appEventCount: 1,
+          lastAppEventAt: lastAppActivityAt,
+          updatedAt: lastAppActivityAt,
+        },
+      },
     },
   });
 

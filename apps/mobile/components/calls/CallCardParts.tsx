@@ -8,6 +8,7 @@ import { Pressable, View } from "react-native";
 import { isLiveState, isUpcomingState } from "@/components/calls/CallCardRow";
 import { CallFaces } from "@/components/calls/CallFaces";
 import { decodeCallSummary, summaryCountsLabel } from "@/components/calls/callSummary";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { WordFitText } from "@/components/WordFitText";
 import { useTimestamp } from "@/hooks/useTimestamp";
@@ -115,7 +116,7 @@ export const CallSummarySection = ({
         {onTranscript ? (
           <Pressable
             accessibilityRole="link"
-            onPress={onTranscript}
+            onPress={guardMenuPress(onTranscript)}
             hitSlop={CONTROL_HIT_SLOP}
             className="ml-auto h-7 flex-row items-center gap-1.5 rounded-md px-2 active:bg-muted"
           >

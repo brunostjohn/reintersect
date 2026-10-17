@@ -12,6 +12,11 @@ import {
   assembleAssistantMessageRow,
   assistantTranscriptInclude,
 } from "@reintersect/database/agentTranscript/prisma";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  ensureConversationStateSql,
+} from "@reintersect/database/turnState";
 import { isStaticToolUIPart, UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Array, Either, identity, Option, pipe } from "effect";
 
@@ -168,9 +173,9 @@ export const createUnfinishedAgentConversation = async ({
       memberId,
       organizationId,
       title,
-      hasError,
       lastMessageAt: now,
       participants: { create: { memberId, lastParticipatedAt: now } },
+      state: { create: { hasError } },
     },
     select: { id: true },
   });
@@ -183,11 +188,14 @@ export const createUnfinishedAgentConversation = async ({
   };
 };
 
-export const setOngoingStreamId = async (conversationId: string, streamId: string | null) =>
-  prisma.memberAgentConversation.update({
+export const setOngoingStreamId = async (conversationId: string, streamId: string | null) => {
+  await prisma.$queryRaw(ensureConversationStateSql([conversationId]));
+
+  return prisma.memberAgentConversationState.update({
     where: { id: conversationId },
     data: { ongoingStreamId: streamId },
   });
+};
 
 interface DisconnectFixtureModelAuthOptions {
   userId: string;
@@ -206,17 +214,21 @@ export const countConversationEvents = async (conversationId: string) =>
 export const countConversationUserMessages = async (conversationId: string) =>
   prisma.memberAgentConversationUserMessage.count({ where: { conversationId } });
 
-export const getConversationGenerationState = async (conversationId: string) =>
-  prisma.memberAgentConversation.findUniqueOrThrow({
+export const getConversationGenerationState = async (conversationId: string) => {
+  const conversation = await prisma.memberAgentConversation.findUniqueOrThrow({
     where: { id: conversationId },
     select: {
-      generationRequestedAt: true,
+      ...conversationTurnStateSelect,
       modelId: true,
       modelProvider: true,
-      ongoingStreamId: true,
       reasoningEffort: true,
     },
   });
+  const { generationRequestedAt, ongoingStreamId } = conversationTurnState(conversation);
+  const { modelId, modelProvider, reasoningEffort } = conversation;
+
+  return { generationRequestedAt, modelId, modelProvider, ongoingStreamId, reasoningEffort };
+};
 
 export const getConversationAgent = (conversationId: string) =>
   prisma.memberAgentConversation.findUnique({
@@ -238,10 +250,14 @@ export const waitForGenerationSettled = (conversationId: string) =>
       async () => {
         const conversation = await prisma.memberAgentConversation.findUnique({
           where: { id: conversationId },
-          select: { ongoingStreamId: true, lastRespondedAt: true },
+          select: { ...conversationTurnStateSelect, lastRespondedAt: true },
         });
 
-        return conversation?.ongoingStreamId === null && conversation.lastRespondedAt !== null;
+        return (
+          conversation !== null &&
+          conversationTurnState(conversation).ongoingStreamId === null &&
+          conversation.lastRespondedAt !== null
+        );
       },
       { timeout: 30_000 },
     )

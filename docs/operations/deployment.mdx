@@ -372,6 +372,45 @@ to 120 columns by 40 rows, and carries the memory hooks (see
 [Sandbox image](/operations/sandbox-image#harness-clis-and-memory-hooks)). It pins the agent-plugins
 `v0.4.0` bundle by its digest in `AGENT_PLUGIN_SHA256`.
 
+### Turn state, post counts and app stream activity
+
+The deploy that moves turn state, post counts, app stream activity, circle heads, members' circle
+read state and member presence onto `MemberAgentConversationState`, `TeamMessageBoardPostCounts`,
+`AppStreamActivity`, `TeamHead`, `TeamMemberReadState` and `MemberPresence` (see
+[Database](/packages/database#turn-state-post-counts-and-app-stream-activity)) goes in this order:
+
+1. **Two migrations.** `20261217100000_conversation_state_post_counts` is additive: it creates the
+   six tables, their foreign keys and one index. It copies no data and changes nothing on the parent tables: the moved columns stay, renamed
+   `legacy*` in Prisma with `@map`. `20261217100100_team_head_rows` is data only: it inserts a
+   `TeamHead` for every circle from its legacy columns, because Discover is rooted on heads and a
+   circle without one would vanish from it. `migrate-monorepo` applies both before any activation,
+   as for every release.
+2. **The apps deploy, at a quiet hour.** There is no dual-write. While the backend and worker run
+   different versions, one writes turn state to the new table and the other still reads and writes
+   the legacy columns, so a turn can drop. That gap was accepted instead of a compatibility path;
+   deploy when few turns are running and expect a few turns to drop. The same gap applies to
+   Discover: heads created at migrate time miss what pods on the previous build write afterwards,
+   so a circle can sit lower in Discover until its next activity, and a circle such a pod creates
+   has no head until the `team-head` run.
+3. **Every Backfill Central definition, straight after.** Start `agent-conversation-state`,
+   `post-counts`, `app-stream-activity`, `team-head`, `team-member-read-state` and `member-presence`
+   for all workspaces as soon as the backend and worker are live, still in the quiet hour (see
+   [Backfill Central](/reference/backfill-central#turn-state-conversation-counts-and-app-stream-activity)).
+   Writers create a side row on first touch and readers fall back to the legacy columns, so people
+   see no difference before the runs finish. One exception: a conversation that was running at the
+   deploy and has no state row yet is invisible to `sweepStaleGenerations` and
+   `forceReleaseStuckGenerations` until something touches it or `agent-conversation-state` reaches
+   it.
+4. **Drop the legacy columns straight after.** As soon as all six runs are `completed`, the
+   follow-up PR drops the `legacy*` columns, `LEGACY_CONVERSATION_INSERT_DEFAULTS`,
+   `LEGACY_POST_INSERT_DEFAULTS`, `LEGACY_APP_STREAM_INSERT_DEFAULTS`, `LEGACY_TEAM_INSERT_DEFAULTS`
+   and the legacy branches of the resolvers, filters and `where` fragments. It does not wait for a
+   later cleanup.
+
+After this deploy, agent lists reorder when a turn ends, because `lastMessageAt`,
+`lastRespondedAt` and `lastRespondedById` are written once per turn, and app conversation lists
+reorder at most once a minute per thread.
+
 ## Release recovery
 
 - Preparation failure: no database, search, Vercel, or Railway state has changed.

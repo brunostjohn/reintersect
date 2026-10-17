@@ -63,7 +63,6 @@ const useDecisionContextValue = () => {
   const requestDecision = useDecisionRequest();
   const [request, setRequest] = useState<SheetRequest | null>(null);
   const [note, setNote] = useState("");
-  const [pending, setPending] = useState(false);
   const session = useRef(0);
 
   const decision = post?.currentDecision ?? null;
@@ -75,7 +74,7 @@ const useDecisionContextValue = () => {
   const canManage = writable && (flagEnabled || decided);
 
   const open = (intent: DecisionIntent) => {
-    if (!canManage || pending || state.running) return;
+    if (!canManage || state.running) return;
     const next = sheetRequest(intent, decided);
     session.current += 1;
     if (next.mode === "retry" && note.trim() === "") setNote(notePlainText(run?.resolutionNote));
@@ -83,33 +82,36 @@ const useDecisionContextValue = () => {
   };
 
   const close = () => {
-    if (pending) return;
     session.current += 1;
     setRequest(null);
   };
 
-  const submit = async () => {
-    if (!request || pending || state.running) return;
-    const opened = session.current;
-    setPending(true);
-    const submitted = await requestDecision({ note, source: request.source, mode: request.mode });
-    setPending(false);
-    if (submitted && session.current === opened) {
-      setRequest(null);
-      setNote("");
-    }
+  const submit = () => {
+    if (!request || state.running) return;
+    const submitted = { request, note };
+    session.current += 1;
+    const closed = session.current;
+    setRequest(null);
+    setNote("");
+    void requestDecision({
+      note: submitted.note,
+      source: submitted.request.source,
+      mode: submitted.request.mode,
+    }).then((confirmed) => {
+      if (confirmed || session.current !== closed) return;
+      setNote(submitted.note);
+      setRequest(submitted.request);
+    });
   };
 
-  const resolveWithReply = async (replyId: string) => {
-    if (!canManage || pending) return;
-    setPending(true);
-    await requestDecision({
+  const resolveWithReply = (replyId: string) => {
+    if (!canManage) return;
+    void requestDecision({
       anchorReplyId: replyId,
       mode: "reply_and_resolve",
       note: "",
       source: "reply_menu",
     });
-    setPending(false);
   };
 
   const removeRun = ({ expectedDecisionId, expectedDecisionRunId }: RemovalTarget) => {
@@ -153,13 +155,12 @@ const useDecisionContextValue = () => {
       decided,
       available: inCircle && canManage,
       canManage,
-      pending,
       open,
-      resolveWithReply: (replyId: string) => void resolveWithReply(replyId),
+      resolveWithReply,
       remove,
       cancelRun,
     },
-    sheet: { request, note, pending, setNote, close, submit },
+    sheet: { request, note, setNote, close, submit },
   };
 };
 
@@ -183,10 +184,9 @@ export const PostDecisionProvider = ({ children }: { children: ReactNode }) => {
         open={sheet.request !== null}
         mode={sheet.request?.mode ?? "resolve"}
         note={sheet.note}
-        pending={sheet.pending}
         onChangeNote={sheet.setNote}
         onClose={sheet.close}
-        onConfirm={() => void sheet.submit()}
+        onConfirm={sheet.submit}
       />
     </PostDecisionContext.Provider>
   );

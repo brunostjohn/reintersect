@@ -5,6 +5,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Popover } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import AvatarStack from "$lib/components/agents/rows/AvatarStack.svelte";
   import {
     conversationHasShares,
@@ -49,7 +50,7 @@
       kind: "agentChat",
       conversationId,
       ownerMemberId: convo.current.memberId,
-      eventCount: convo.current.eventCount,
+      eventCount: conversationTurnState(convo.current).eventCount,
     },
   );
   const publicLink = usePublicLink(() => publicSource);

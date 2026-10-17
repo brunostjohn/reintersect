@@ -48,6 +48,27 @@ interface MockMenuItem {
 jest.mock("@sentry/react-native", () => ({
   ErrorBoundary: ({ children }: { children: ReactNode }) => children,
 }));
+jest.mock("@legendapp/list/react-native", () => {
+  const { View } = require("react-native") as typeof import("react-native");
+
+  return {
+    LegendList: <Item,>({
+      data,
+      keyExtractor,
+      renderItem,
+    }: {
+      data: ReadonlyArray<Item>;
+      keyExtractor: (item: Item, index: number) => string;
+      renderItem: (info: { item: Item; index: number }) => ReactNode;
+    }) => (
+      <View>
+        {data.map((item, index) => (
+          <View key={keyExtractor(item, index)}>{renderItem({ item, index })}</View>
+        ))}
+      </View>
+    ),
+  };
+});
 jest.mock("@reintersect/tiptap/react-native", () => {
   const passthrough = ({ children }: { children?: ReactNode }) => children;
 

@@ -1188,6 +1188,9 @@ catalogs:
     '@hookform/resolvers':
       specifier: ^5.2.2
       version: 5.2.2
+    '@legendapp/list':
+      specifier: 3.6.0
+      version: 3.6.0
     '@livekit/react-native':
       specifier: 3.0.0
       version: 3.0.0
@@ -1314,9 +1317,6 @@ catalogs:
     '@sentry/react-native':
       specifier: ~7.11.0
       version: 7.11.0
-    '@shopify/flash-list':
-      specifier: 2.0.2
-      version: 2.0.2
     '@storybook/addon-a11y':
       specifier: 10.6.1
       version: 10.6.1
@@ -1383,6 +1383,9 @@ catalogs:
     expo-application:
       specifier: ~57.0.2
       version: 57.0.3
+    expo-audio:
+      specifier: ~57.0.5
+      version: 57.0.5
     expo-blur:
       specifier: ~57.0.2
       version: 57.0.3
@@ -1622,14 +1625,16 @@ patchedDependencies:
   '@effect/experimental': 564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c
   '@egoist/tipc': bcd0d85c42de5139a6766921e4070b4325777adfea71489580c20a8826d31352
   '@hexclave/js@1.0.130': fa2fc3e4c59fa839d2ac5a6ea9593cf996027db5aa29aa3ea3f00b953f82eac5
+  '@legendapp/list@3.6.0': 8ab634230d92c6c360eabf74dfc1dba8614e0aa61f578b69f1ffce02398b5669
   '@reintersect/svelte-check@4.8.1': f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2
   '@reintersect/svelte-language-server@0.19.2': 3b0c3f5df61acc5a28c2cab816f7bc71c4662ab6b04c3d8c6da644bc2d824750
   '@rivetkit/framework-base': 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
-  '@rocicorp/zero@1.10.0': 5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741
+  '@rocicorp/zero@1.10.0': 48e44db21784e28b0b31780560f1516b559ab07161c85a1b5f0826bc74fe1269
   ai@7.0.123: 657434696e8eccba76136678a58cc88dffec4ff558e4fc5b7cfb24cd7ea3fd4b
   better-auth: 1e88d8992dca485f5eb880272443015dfa0bd5c5e35c80a53745f7b28fa8584d
   bits-ui: 63b53f34a165cc3cd097751ebe5a0fd28411f7c45481cd8ae7d07bc864c337f0
   effect-prisma-generator@0.7.1: 61f096d876b6959fec9aae5d6f9a5037736468200b2dc338c74b686db3547b4f
+  expo-server-sdk@6.0.0: d55465d5e6da7dd321ff6e0dab714ef7b8ea76a8d4f6564214f8a1ec9bc8ee7f
   photoswipe@5.4.4: 072ccef05ac5579b396e01ecb0d4abbf0df661b511e3f6bbaa277a53922cf377
   prisma-zero@0.1.3: 56a2702cf4e7f70cd0595f99b149072c246c899e23d027672be32130bc7b6f59
   react-native-ios-context-menu@3.2.1: 0de8d1d84c0ef7d0c0c909ead602f8a62a8a86b5b763611c06b13792dceb5ea2
@@ -2135,7 +2140,7 @@ importers:
         version: 10.6.0
       expo-server-sdk:
         specifier: 'catalog:'
-        version: 6.0.0
+        version: 6.0.0(patch_hash=d55465d5e6da7dd321ff6e0dab714ef7b8ea76a8d4f6564214f8a1ec9bc8ee7f)
       exsolve:
         specifier: ^1.0.8
         version: 1.0.8
@@ -3470,6 +3475,9 @@ importers:
       '@formatjs/intl-segmenter':
         specifier: 'catalog:'
         version: 12.2.15
+      chrono-node:
+        specifier: ^2.9.0
+        version: 2.9.0
       expo:
         specifier: catalog:react-native
         version: 57.0.25(764a120c5b5b5f6aa8b3a4dd394a6bc6)
@@ -3558,6 +3566,9 @@ importers:
       '@jest/test-sequencer':
         specifier: ~29.7.0
         version: 29.7.0
+      '@legendapp/list':
+        specifier: catalog:react-native
+        version: 3.6.0(patch_hash=8ab634230d92c6c360eabf74dfc1dba8614e0aa61f578b69f1ffce02398b5669)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)
       '@livekit/react-native':
         specifier: catalog:react-native
         version: 3.0.0(@livekit/krisp-noise-filter@0.4.4(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22)))(@livekit/react-native-webrtc@144.2.0(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(supports-color@10.2.2))(livekit-client@2.22.3(@types/dom-mediacapture-record@1.0.22))(react-dom@19.2.3(react@19.2.3))(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(tslib@2.8.1)
@@ -3722,16 +3733,13 @@ importers:
         version: 0.2.11(oxc-resolver@11.24.2)
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.10.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
+        version: 1.10.0(patch_hash=48e44db21784e28b0b31780560f1516b559ab07161c85a1b5f0826bc74fe1269)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
       '@sentry/effect':
         specifier: 'catalog:'
         version: 10.46.0(@opentelemetry/api@1.9.1)(@opentelemetry/context-async-hooks@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/instrumentation@0.218.0(@opentelemetry/api@1.9.1)(supports-color@10.2.2))(@opentelemetry/resources@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@3.22.1)
       '@sentry/react-native':
         specifier: catalog:react-native
         version: 7.11.0(encoding@0.1.13)(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2)
-      '@shopify/flash-list':
-        specifier: catalog:react-native
-        version: 2.0.2(@babel/runtime@7.29.2)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)
       '@standard-schema/spec':
         specifier: 'catalog:'
         version: 1.1.0
@@ -3837,6 +3845,9 @@ importers:
       expo-application:
         specifier: catalog:react-native
         version: 57.0.3(expo@57.0.25)
+      expo-audio:
+        specifier: catalog:react-native
+        version: 57.0.5(expo-asset@57.0.18(@typescript/typescript6@6.0.2)(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)
       expo-blur:
         specifier: catalog:react-native
         version: 57.0.3(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)
@@ -3957,6 +3968,9 @@ importers:
       metro-cache:
         specifier: catalog:react-native
         version: 0.84.0(supports-color@10.2.2)
+      morphicons:
+        specifier: 'catalog:'
+        version: 1.4.2(react-native-svg@15.15.4(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3))(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       nativewind:
         specifier: catalog:react-native
         version: 4.2.7(8d54c7ea23abeb5df1f1981e47901c8e)
@@ -4935,7 +4949,7 @@ importers:
         version: link:../../config/typescript-config
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.10.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
+        version: 1.10.0(patch_hash=48e44db21784e28b0b31780560f1516b559ab07161c85a1b5f0826bc74fe1269)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
       '@types/bun':
         specifier: 1.3.12
         version: 1.3.12
@@ -5283,7 +5297,7 @@ importers:
         version: 0.38.55
       expo-server-sdk:
         specifier: 'catalog:'
-        version: 6.0.0
+        version: 6.0.0(patch_hash=d55465d5e6da7dd321ff6e0dab714ef7b8ea76a8d4f6564214f8a1ec9bc8ee7f)
       firecrawl:
         specifier: 'catalog:'
         version: 4.40.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
@@ -6257,9 +6271,6 @@ importers:
       '@sentry/react-native':
         specifier: catalog:react-native
         version: 7.11.0(encoding@0.1.13)(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2)
-      '@shopify/flash-list':
-        specifier: catalog:react-native
-        version: 2.0.2(@babel/runtime@7.29.2)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)
       '@standard-schema/spec':
         specifier: 'catalog:'
         version: 1.1.0
@@ -7249,7 +7260,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.24.2)
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.10.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
+        version: 1.10.0(patch_hash=48e44db21784e28b0b31780560f1516b559ab07161c85a1b5f0826bc74fe1269)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
       '@rolldown/plugin-babel':
         specifier: catalog:react-native
         version: 0.2.3(@babel/core@7.29.0(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.2.0)(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
@@ -7259,9 +7270,6 @@ importers:
       '@sentry/react-native':
         specifier: catalog:react-native
         version: 7.11.0(encoding@0.1.13)(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2)
-      '@shopify/flash-list':
-        specifier: catalog:react-native
-        version: 2.0.2(@babel/runtime@7.29.2)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)
       '@standard-schema/spec':
         specifier: 'catalog:'
         version: 1.1.0
@@ -12765,6 +12773,18 @@ packages:
 
   '@layerstack/utils@2.0.0-next.19':
     resolution: {integrity: sha512-HyXCEz9pge4rFWklrSgFr3YIwdE1gP8WM6GPetmnKPDfYLF1/oetRFKI9FqiE+dw4brnULGPKJsVhjM3vQfD4A==}
+
+  '@legendapp/list@3.6.0':
+    resolution: {integrity: sha512-ndGQjSYdA32LWErJYbXEm4+eta+4bo0NxQO7eA3Xcvh0rXSb1mTGPbUtUkpea5w4MYciLKaE+0hoPxlMcaMtrw==}
+    peerDependencies:
+      react: '*'
+      react-dom: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      react-dom:
+        optional: true
+      react-native:
+        optional: true
 
   '@lemonadejs/calendar@5.9.3':
     resolution: {integrity: sha512-kUK2WLuIVN9H1r79CEk0hQ0KG2tfe3zjcsVAoxZwGZJXHlmx9bF5jNh+G7aiT/gDmt2lehllt3Ng0Yv0JWF0Ig==}
@@ -18853,13 +18873,6 @@ packages:
   '@shikijs/vscode-textmate@10.0.2':
     resolution: {integrity: sha512-83yeghZ2xxin3Nj8z1NMd/NCuca+gsYXswywDy5bHvwlWL8tpTQmzGeUuHd9FC3E/SBEMvzJRwWEOz5gGes9Qg==}
 
-  '@shopify/flash-list@2.0.2':
-    resolution: {integrity: sha512-zhlrhA9eiuEzja4wxVvotgXHtqd3qsYbXkQ3rsBfOgbFA9BVeErpDE/yEwtlIviRGEqpuFj/oU5owD6ByaNX+w==}
-    peerDependencies:
-      '@babel/runtime': '*'
-      react: '*'
-      react-native: '*'
-
   '@shuding/opentype.js@1.4.0-beta.0':
     resolution: {integrity: sha512-3NgmNyH3l/Hv6EvsWJbsvpcpUba6R8IREQ83nH83cyakCw7uM1arZKNfHwv1Wz6jgqrF/j4x5ELvR6PnK9nTcA==}
     engines: {node: '>= 8.0.0'}
@@ -24623,6 +24636,14 @@ packages:
     resolution: {integrity: sha512-zDIQkUr0NM2S7YRj98Zohf/OBuM1q0o4ctxLz1C1oe4/33lHNLjp+2v3qUtBWVwn0zKka8UGADmS8M+83Wi6pw==}
     peerDependencies:
       expo: '*'
+      react: '*'
+      react-native: '*'
+
+  expo-audio@57.0.5:
+    resolution: {integrity: sha512-39fX5JC5zDvELB4/eDJPj2XAYRN0W9+K2DfDWm5N3aC5WZ7HRrhupWtT6hbH09NlfYpsRSqYOwEZnocFM42ynQ==}
+    peerDependencies:
+      expo: '*'
+      expo-asset: '*'
       react: '*'
       react-native: '*'
 
@@ -41430,6 +41451,14 @@ snapshots:
       d3-time: 3.1.0
       d3-time-format: 4.1.0
 
+  '@legendapp/list@3.6.0(patch_hash=8ab634230d92c6c360eabf74dfc1dba8614e0aa61f578b69f1ffce02398b5669)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)':
+    dependencies:
+      react: 19.2.3
+      use-sync-external-store: 1.6.0(react@19.2.3)
+    optionalDependencies:
+      react-dom: 19.2.3(react@19.2.3)
+      react-native: 0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2)
+
   '@lemonadejs/calendar@5.9.3':
     dependencies:
       '@jsuites/utils': 6.0.7
@@ -48022,7 +48051,7 @@ snapshots:
     dependencies:
       node-gyp-build: 4.8.4
 
-  '@rocicorp/zero@1.10.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)':
+  '@rocicorp/zero@1.10.0(patch_hash=48e44db21784e28b0b31780560f1516b559ab07161c85a1b5f0826bc74fe1269)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -49168,13 +49197,6 @@ snapshots:
       '@types/hast': 3.0.5
 
   '@shikijs/vscode-textmate@10.0.2': {}
-
-  '@shopify/flash-list@2.0.2(@babel/runtime@7.29.2)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)':
-    dependencies:
-      '@babel/runtime': 7.29.2
-      react: 19.2.3
-      react-native: 0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2)
-      tslib: 2.8.1
 
   '@shuding/opentype.js@1.4.0-beta.0':
     dependencies:
@@ -56777,6 +56799,13 @@ snapshots:
       - typescript
     optional: true
 
+  expo-audio@57.0.5(expo-asset@57.0.18(@typescript/typescript6@6.0.2)(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3):
+    dependencies:
+      expo: 57.0.25(764a120c5b5b5f6aa8b3a4dd394a6bc6)
+      expo-asset: 57.0.18(@typescript/typescript6@6.0.2)(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2)
+      react: 19.2.3
+      react-native: 0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2)
+
   expo-blur@57.0.3(expo@57.0.25)(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3):
     dependencies:
       expo: 57.0.25(764a120c5b5b5f6aa8b3a4dd394a6bc6)
@@ -57428,7 +57457,7 @@ snapshots:
     dependencies:
       expo: 57.0.25(764a120c5b5b5f6aa8b3a4dd394a6bc6)
 
-  expo-server-sdk@6.0.0:
+  expo-server-sdk@6.0.0(patch_hash=d55465d5e6da7dd321ff6e0dab714ef7b8ea76a8d4f6564214f8a1ec9bc8ee7f):
     dependencies:
       promise-limit: 2.7.0
       promise-retry: 2.0.1
@@ -62280,6 +62309,13 @@ snapshots:
     optional: true
 
   moo@0.5.3: {}
+
+  morphicons@1.4.2(react-native-svg@15.15.4(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3))(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
+    optionalDependencies:
+      react: 19.2.3
+      react-native: 0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2)
+      react-native-svg: 15.15.4(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.3)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.3)(supports-color@10.2.2))(react@19.2.3)
+      svelte: 5.56.8(@typescript-eslint/types@8.64.0)
 
   morphicons@1.4.2(react-native-svg@15.15.4(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.7)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7))(react-native@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/jest-preset@0.86.2(@babel/core@7.29.0(supports-color@10.2.2))(react@19.2.7)(supports-color@10.2.2))(@react-native/metro-config@0.86.3(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
     optionalDependencies:

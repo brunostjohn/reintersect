@@ -4,19 +4,10 @@ import { Duration } from "effect";
 import { useEffect, useState } from "react";
 import { useCallsEnabled } from "@/components/calls/useCallsEnabled";
 import { useChatImportFlags } from "@/components/chatArchive/useChatImportFlags";
+import { listSettled, rowSettled } from "@/components/home/querySettled";
 import { upcomingWindow } from "@/components/home/upcomingCalls";
 
 const HOME_HOLD_MAX_MS = Duration.toMillis(Duration.seconds(4));
-
-interface QueryDetails {
-  readonly type: string;
-}
-
-const listSettled = (rows: readonly unknown[] | undefined, details: QueryDetails) =>
-  details.type !== "unknown" || (rows?.length ?? 0) > 0;
-
-const rowSettled = (row: unknown, details: QueryDetails) =>
-  details.type !== "unknown" || row !== undefined;
 
 const useHoldExpired = () => {
   const [expired, setExpired] = useState(false);
@@ -29,7 +20,17 @@ const useHoldExpired = () => {
   return expired;
 };
 
-export const useHomeReady = (checklistSettled: boolean) => {
+interface HomeReadyOptions {
+  readonly checklistSettled: boolean;
+  readonly catchUpSettled: boolean;
+  readonly bodySettled: boolean;
+}
+
+export const useHomeReady = ({
+  checklistSettled,
+  catchUpSettled,
+  bodySettled,
+}: HomeReadyOptions) => {
   const callsEnabled = useCallsEnabled();
   const chatImportEnabled = useChatImportFlags().any;
   const [subscription, subscriptionDetails] = useQuery(queries.orgs.subscriptions());
@@ -46,6 +47,8 @@ export const useHomeReady = (checklistSettled: boolean) => {
 
   const settled =
     checklistSettled &&
+    catchUpSettled &&
+    bodySettled &&
     rowSettled(subscription, subscriptionDetails) &&
     (!chatImportEnabled || rowSettled(chatImport, chatImportDetails)) &&
     (!callsEnabled || listSettled(calls, callsDetails)) &&

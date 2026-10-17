@@ -1,29 +1,30 @@
-import type { Conversation } from "@/components/dms/dmContext";
+import type { ReactNode } from "react";
 import type { NotificationMuteControls } from "@/components/notifications/notificationMute";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
-import { useZero } from "@reintersect/database/zero/react";
+import { useQuery, useZero } from "@reintersect/database/zero/react";
 import { getPersonPermalink, NotificationKeys } from "@reintersect/effect/schema";
-import { mutators } from "@reintersect/zero";
+import { mutators, queries } from "@reintersect/zero";
 import * as Clipboard from "expo-clipboard";
 import { Stack } from "expo-router";
 import { useRef } from "react";
 import { personMuteRequest, personMuteState } from "@/components/dms/personMute";
 import { notificationMuteToolbarMenu } from "@/components/notifications/notificationMuteToolbarMenu";
 import { useFavouriteActions } from "@/hooks/useFavouriteActions";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { DASHBOARD_URL } from "@/lib/constants";
+import { haptics } from "@/lib/haptics";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
 interface DMThreadMenuProps {
   partnerId: string;
-  conversation: Conversation | undefined;
+  leading?: ReactNode;
 }
 
-export const DMThreadMenu = ({ partnerId, conversation }: DMThreadMenuProps) => {
+export const DMThreadMenu = ({ partnerId, leading }: DMThreadMenuProps) => {
   const zero = useZero();
+  const [conversation] = useQuery(queries.people.conversation({ fromMemberId: partnerId }));
   const favourites = useFavouriteActions();
   const favourite = { _tag: "person" as const, personId: partnerId };
   const favourited = favourites.ready && favourites.rowFor(favourite) !== undefined;
@@ -43,34 +44,37 @@ export const DMThreadMenu = ({ partnerId, conversation }: DMThreadMenuProps) => 
     }
   };
 
-  const toggleRead = () =>
-    void settle(async () => {
-      if (unread) {
-        await awaitAgentMutation(
-          zero.mutate(mutators.message.readMessages({ fromMemberId: partnerId })),
-        );
-        runMutation(
-          zero.mutate(
-            mutators.notifications.markReadByReadKey({
-              readKey: NotificationKeys.conversation(partnerId),
-            }),
-          ),
-          { silent: true },
-        );
-        return;
-      }
-      await awaitAgentMutation(
+  const toggleRead = () => {
+    const title = m.mobile_dm_action_failed();
+    if (unread) {
+      runMutation(zero.mutate(mutators.message.readMessages({ fromMemberId: partnerId })), {
+        title,
+      });
+      runMutation(
         zero.mutate(
-          mutators.message.markUnread({ conversationId: createId(), fromMemberId: partnerId }),
+          mutators.notifications.markReadByReadKey({
+            readKey: NotificationKeys.conversation(partnerId),
+          }),
         ),
+        { silent: true },
       );
-    });
+      return;
+    }
+    runMutation(
+      zero.mutate(
+        mutators.message.markUnread({ conversationId: createId(), fromMemberId: partnerId }),
+      ),
+      { title },
+    );
+  };
 
   const muteControls: NotificationMuteControls = {
     muted,
     muteDescription,
     setMute: (preset) =>
-      void settle(() => awaitAgentMutation(zero.mutate(personMuteRequest(partnerId, preset)))),
+      runMutation(zero.mutate(personMuteRequest(partnerId, preset)), {
+        title: m.mobile_dm_action_failed(),
+      }),
   };
 
   const copyLink = () =>
@@ -78,11 +82,12 @@ export const DMThreadMenu = ({ partnerId, conversation }: DMThreadMenuProps) => 
       await Clipboard.setStringAsync(
         getPersonPermalink({ origin: DASHBOARD_URL, personId: partnerId }),
       );
-      showToast({ kind: "success", title: m.common_status_link_copied() });
+      haptics.success();
     });
 
   return (
     <Stack.Toolbar placement="right">
+      {leading}
       <Stack.Toolbar.Menu
         icon={NATIVE_ICONS.ellipsis}
         iconRenderingMode="template"

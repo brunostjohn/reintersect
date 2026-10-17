@@ -2,6 +2,7 @@ import type { NewConversation, StructuringPlacement } from "#mutations/circleCha
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
@@ -332,8 +333,13 @@ describe("[zero.client] circleChat structuring preconditions", () => {
         yield* db.teamMessageBoardPostComment.findUniqueOrThrow({ where: { id: currentId } }),
       ).toMatchObject({ postId, filing: "machine" });
       expect(
-        yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } }),
-      ).toMatchObject({ commentCount: 1 });
+        postCounts(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: postId },
+            select: postCountsSelect,
+          }),
+        ).commentCount,
+      ).toBe(1);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 

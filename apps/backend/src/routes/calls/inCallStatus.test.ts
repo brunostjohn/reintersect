@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { memberPresence, memberPresenceSelect } from "@reintersect/database/turnState";
 import {
   applySessionJoined,
   applySessionLeft,
@@ -17,10 +18,10 @@ const inCallSince = Effect.fn("inCallStatusTest.inCallSince")(function* () {
 
   const member = yield* db.member.findUniqueOrThrow({
     where: { id: FABIA_MEMBER_ID },
-    select: { inCallSince: true },
+    select: memberPresenceSelect,
   });
 
-  return member.inCallSince;
+  return memberPresence(member).inCallSince;
 });
 
 interface SessionOptions {

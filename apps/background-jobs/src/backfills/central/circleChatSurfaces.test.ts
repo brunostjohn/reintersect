@@ -5,6 +5,7 @@ import { QUIET_AFTER } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
 import { anchorEntryId, conversationMemberId } from "@reintersect/database/circleChat";
 import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { surfaceTitle } from "@reintersect/zero/mutations";
 import { createAllDbsLayer, PgliteTestService } from "@reintersect/zero/test";
@@ -476,7 +477,10 @@ const readSurfaces = Effect.gen(function* () {
   const anchors = yield* db.circleStreamEntry.findMany({
     select: { id: true, teamId: true, kind: true, postId: true, createdAt: true },
   });
-  const circles = yield* db.team.findMany({ select: { id: true, latestStreamEntryId: true } });
+  const circles = Array.map(
+    yield* db.team.findMany({ select: { id: true, ...teamHeadSelect } }),
+    (circle) => ({ id: circle.id, latestStreamEntryId: teamHead(circle).latestStreamEntryId }),
+  );
   const replies = yield* db.teamMessageBoardPostComment.findMany({
     select: { id: true, teamId: true },
   });

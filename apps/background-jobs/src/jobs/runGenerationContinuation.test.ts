@@ -22,7 +22,8 @@ const contextFixture = (options: ContextFixtureOptions = {}) => {
           return newestEvent;
         }),
     },
-    memberAgentConversation: {
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
+    memberAgentConversationState: {
       updateMany: (request: Record<string, unknown>) =>
         Effect.sync(() => {
           conversationUpdates.push(request);

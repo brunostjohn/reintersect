@@ -12,9 +12,7 @@ export const panelTabQueries = {
       builder.memberAgentConversationPanelTab
         .where("memberId", "=", ctx.memberId)
         .where("conversationId", "=", conversationId)
-        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-          scalar: true,
-        })
+        .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId))
         .orderBy("position", "asc")
         .orderBy("id", "asc"),
   ),

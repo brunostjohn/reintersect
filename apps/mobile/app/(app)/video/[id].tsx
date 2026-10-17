@@ -6,6 +6,12 @@ import { Effect, Schema } from "effect";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
+import {
+  PRESENCE_SLOW_MS,
+  presenceFadeIn,
+  presenceFadeOut,
+} from "@/components/native/presenceMotion";
 import { useVideoOrigin } from "@/components/video/useVideoOrigin";
 import { VideoPlaybackStatus } from "@/components/video/VideoPlaybackStatus";
 import { VideoPlayerScreen } from "@/components/video/VideoPlayerScreen";
@@ -17,6 +23,7 @@ const PENDING_POLL_MS = 5000;
 const TOKEN_REFRESH_LEAD_MS = 60_000;
 
 const isFileUploadId = Schema.is(Cuid2Schema);
+const FILL = { flex: 1 };
 
 const getPlayback = (fileUploadId: string) =>
   Effect.if(isFileUploadId(fileUploadId), {
@@ -81,6 +88,9 @@ export default function VideoScreen() {
       ? `https://stream.mux.com/${encodeURIComponent(playbackId)}.m3u8?token=${encodeURIComponent(tokens.playback)}`
       : null;
   const cues = transcript.data?.cues ?? [];
+  const reduceMotion = useReducedMotion();
+  const [playableAtOpen] = useState(uri !== null);
+  const statusShown = !playback.isPending && uri === null;
   const retryPlayback = () => {
     void playback.refetch().then((result) => {
       if (result.isSuccess) setPlayerAttempt((attempt) => attempt + 1);
@@ -89,34 +99,42 @@ export default function VideoScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: uri ? "" : name }} />
+      <Stack.Screen options={{ title: statusShown ? name : "" }} />
       {uri ? (
-        <VideoPlayerScreen
-          key={`${id}:${startMs}:${playerAttempt}`}
-          fileUploadId={id}
-          uri={uri}
-          startMs={startMs}
-          durationMs={playback.data?.durationMs ?? null}
-          aspectRatio={playback.data?.aspectRatio ?? null}
-          cues={cues}
-          transcriptState={transcriptStateOf({
-            isPending: transcript.isPending,
-            isError: transcript.isError,
-            status: transcript.data?.transcriptStatus,
-            cueCount: cues.length,
-          })}
-          onTranscriptRetry={() => {
-            void transcript.refetch();
-          }}
-          onPlaybackRetry={retryPlayback}
-        />
+        <Animated.View
+          key="player"
+          style={FILL}
+          entering={playableAtOpen ? undefined : presenceFadeIn(reduceMotion, PRESENCE_SLOW_MS)}
+        >
+          <VideoPlayerScreen
+            key={`${id}:${startMs}:${playerAttempt}`}
+            fileUploadId={id}
+            uri={uri}
+            startMs={startMs}
+            durationMs={playback.data?.durationMs ?? null}
+            aspectRatio={playback.data?.aspectRatio ?? null}
+            cues={cues}
+            transcriptState={transcriptStateOf({
+              isPending: transcript.isPending,
+              isError: transcript.isError,
+              status: transcript.data?.transcriptStatus,
+              cueCount: cues.length,
+            })}
+            onTranscriptRetry={() => {
+              void transcript.refetch();
+            }}
+            onPlaybackRetry={retryPlayback}
+          />
+        </Animated.View>
       ) : (
-        <VideoPlaybackStatus
-          unavailable={playback.data === null}
-          isError={playback.isError}
-          status={playback.data?.status}
-          onRetry={retryPlayback}
-        />
+        <Animated.View key="status" style={FILL} exiting={presenceFadeOut(reduceMotion)}>
+          <VideoPlaybackStatus
+            unavailable={playback.data === null}
+            isError={playback.isError}
+            status={playback.data?.status}
+            onRetry={retryPlayback}
+          />
+        </Animated.View>
       )}
     </View>
   );

@@ -6,7 +6,7 @@ import { Option, Schema } from "effect";
 
 const decodeReactionKey = Schema.decodeUnknownOption(ReactionKeyFromString);
 
-export const useReactionLabel = (reactionKey: string) => {
+export const useReactionInfo = (reactionKey: string) => {
   const customEmojiId = Option.flatMap(decodeReactionKey(reactionKey), (key) =>
     key._tag === "custom" ? Option.some(key.customEmojiId) : Option.none(),
   );
@@ -15,10 +15,15 @@ export const useReactionLabel = (reactionKey: string) => {
   );
 
   return Option.match(customEmojiId, {
-    onNone: () => reactionKey,
+    onNone: () => ({ label: reactionKey, deleted: false }),
     onSome: (id) => {
       const record = customEmoji?.find((emoji) => emoji.id === id);
-      return record ? `:${record.name}:` : m.composer_reaction_unavailable_custom_emoji();
+
+      return record
+        ? { label: `:${record.name}:`, deleted: record.deletedAt !== null }
+        : { label: m.composer_reaction_unavailable_custom_emoji(), deleted: false };
     },
   });
 };
+
+export const useReactionLabel = (reactionKey: string) => useReactionInfo(reactionKey).label;

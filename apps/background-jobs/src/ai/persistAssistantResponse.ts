@@ -3,6 +3,7 @@ import type { TranscriptWriter } from "#ai/transcript/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { type ModelProvider, PrismaService } from "@reintersect/database";
 import { pendingTurnRows, type TranscriptParentEvent } from "@reintersect/database/agentTranscript";
+import { recountConversationState, updateConversationState } from "@reintersect/database/turnState";
 import { clampSortPath, createUlid } from "@reintersect/database/ulid";
 import { Clock, Duration, Effect, Option, pipe, Schedule } from "effect";
 import { createTranscriptRows } from "#ai/transcript/index";
@@ -10,7 +11,6 @@ import { endedInFailure } from "./agentError";
 import { settleMessageTiming } from "./settleMessageTiming";
 import { settleStreamingParts } from "./settleStreamingParts";
 import { withTraceId } from "./traceMetadata";
-import { refreshConversationCounts } from "./upsertChatAndGetMessages";
 
 const PERSISTENCE_TRANSACTION_TIMEOUT_MS = 15_000;
 
@@ -154,13 +154,7 @@ export const persistAssistantSegment = Effect.fn("ai.persistAssistantSegment")(f
           reasoningEffort,
         });
 
-        yield* db.memberAgentConversation.update({
-          select: { id: true },
-          where: { id: chatId },
-          data: { lastMessageAt: new Date(boundaryNow) },
-        });
-
-        yield* refreshConversationCounts(chatId);
+        yield* recountConversationState(chatId);
       }),
       { timeout: PERSISTENCE_TRANSACTION_TIMEOUT_MS },
     )
@@ -194,27 +188,30 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
 
   yield* db.$transaction(
     Effect.gen(function* () {
+      yield* updateConversationState({
+        conversationId: chatId,
+        data: { hasError: endedInFailure(settledMessage) },
+      });
+
+      const released = yield* updateConversationState({
+        conversationId: chatId,
+        where: { ongoingStreamId: streamId },
+        data: { ongoingStreamId: null, generationRequestedAt: null, queuePausedAt: null },
+      });
+
+      yield* recountConversationState(chatId);
+
       yield* db.memberAgentConversation.update({
         select: { id: true },
         where: { id: chatId },
         data: {
-          hasError: endedInFailure(settledMessage),
           lastMessageAt: new Date(respondedAt),
+          ...(released === 1 && {
+            lastRespondedAt: new Date(respondedAt),
+            lastRespondedById: memberId,
+          }),
         },
       });
-
-      yield* db.memberAgentConversation.updateMany({
-        where: { id: chatId, ongoingStreamId: streamId },
-        data: {
-          ongoingStreamId: null,
-          generationRequestedAt: null,
-          queuePausedAt: null,
-          lastRespondedAt: new Date(respondedAt),
-          lastRespondedById: memberId,
-        },
-      });
-
-      yield* refreshConversationCounts(chatId);
     }),
     { timeout: PERSISTENCE_TRANSACTION_TIMEOUT_MS },
   );

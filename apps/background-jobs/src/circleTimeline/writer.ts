@@ -16,6 +16,13 @@ import {
   unfileStreamMessages,
   writeConversationSurface,
 } from "@reintersect/database/circleChat/prisma";
+import {
+  adjustPostCounts,
+  adjustTeamHeadCounters,
+  postCounts,
+  teamHead,
+  teamHeadSelect,
+} from "@reintersect/database/turnState";
 import { buildSortPath, subtreeRange } from "@reintersect/database/ulid";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { surfaceTitle } from "@reintersect/zero/mutations";
@@ -52,7 +59,7 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
         yield* Effect.annotateCurrentSpan({ "circle.id": teamId });
 
         const team = yield* db.team
-          .findUnique({ where: { id: teamId }, select: { latestActivityId: true } })
+          .findUnique({ where: { id: teamId }, select: teamHeadSelect })
           .pipe(
             Effect.andThen(Option.fromNullable),
             Effect.catchTag(
@@ -64,7 +71,7 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
         const { eventId, createdAt } = yield* mintEventId({
           createdAt: requestedAt,
           eventId: Option.fromNullable(requestedEventId),
-          floor: [team.latestActivityId],
+          floor: [teamHead(team).latestActivityId],
           nowMs,
         });
         const slug = yield* slugifyPostTitle(title);
@@ -82,10 +89,10 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
             aiGeneratedTitle: aiGeneratedTitle ?? null,
             createdAt,
             updatedAt: createdAt,
-            commentCount: 0,
-            eventCount: 0,
-            appEventCount: 0,
             seeded: false,
+            counts: {
+              create: { commentCount: 0, eventCount: 0, appEventCount: 0, updatedAt: createdAt },
+            },
           },
         });
         yield* db.teamMessageBoardEvent.create({
@@ -94,14 +101,12 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
         yield* db.teamMessageBoardActivity.create({
           data: { id: eventId, createdAt, teamId, postId, actorId: authorActorId },
         });
-        yield* db.team.update({
-          where: { id: teamId },
-          data: {
-            postCount: { increment: 1 },
-            eventCount: { increment: 1 },
-            latestActivityId: eventId,
-          },
-        });
+        yield* adjustTeamHeadCounters({
+          teamId,
+          postDelta: 1,
+          eventDelta: 1,
+          activityId: eventId,
+        }).pipe(withDb);
         yield* writeConversationSurface({
           postId,
           title: surfaceTitle({ title, aiGeneratedTitle: aiGeneratedTitle ?? null }),
@@ -138,7 +143,7 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
         const { eventId, createdAt } = yield* mintEventId({
           createdAt: requestedAt,
           eventId: Option.fromNullable(requestedEventId),
-          floor: [post.team.latestActivityId, tail?.id ?? null],
+          floor: [teamHead(post.team).latestActivityId, tail?.id ?? null],
           nowMs,
         });
         const commentId = requestedCommentId ?? createId();
@@ -170,14 +175,12 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
             replyId: commentId,
           },
         });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: postId },
-          data: {
-            commentCount: { increment: 1 },
-            eventCount: { increment: 1 },
-            updatedAt: createdAt,
-          },
-        });
+        yield* adjustPostCounts({
+          postId,
+          commentDelta: 1,
+          eventDelta: 1,
+          activityAt: createdAt,
+        }).pipe(withDb);
 
         yield* recordActivity({
           eventId,
@@ -257,18 +260,14 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
 
         const team = yield* db.team.findUniqueOrThrow({
           where: { id: post.teamId },
-          select: { orgId: true, postCount: true, eventCount: true },
+          select: { orgId: true },
         });
-        const postDelta = countsInFeed(post) ? 1 : 0;
-        const eventDelta = post.feedEvent === null ? 0 : 1;
 
-        yield* db.team.update({
-          where: { id: post.teamId },
-          data: {
-            postCount: Math.max(0, team.postCount - postDelta),
-            eventCount: Math.max(0, team.eventCount - eventDelta),
-          },
-        });
+        yield* adjustTeamHeadCounters({
+          teamId: post.teamId,
+          postDelta: countsInFeed(post) ? -1 : 0,
+          eventDelta: post.feedEvent === null ? 0 : -1,
+        }).pipe(withDb);
         yield* Effect.when(
           recordConversationTombstone({
             organizationId: team.orgId,
@@ -311,15 +310,13 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
         }).pipe(withDb);
         yield* db.teamMessageBoardPostComment.delete({ where: { id: commentId } });
         yield* Effect.transposeMapOption(post, (filed) =>
-          db.teamMessageBoardPost.update({
-            where: { id: filed.id },
-            data: {
-              commentCount: Math.max(0, filed.commentCount - Math.max(1, removedEvents)),
-              eventCount: Math.max(0, filed.eventCount - removedEvents),
-              appEventCount: Math.max(0, filed.appEventCount - removedAppReplies),
-              updatedAt: filed.updatedAt,
-            },
-          }),
+          adjustPostCounts({
+            postId: filed.id,
+            commentDelta: -Math.max(1, removedEvents),
+            eventDelta: -removedEvents,
+            appEventDelta: -removedAppReplies,
+            activityAt: postCounts(filed).updatedAt,
+          }).pipe(withDb),
         );
       }, withTransaction);
 

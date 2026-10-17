@@ -13,9 +13,12 @@ import type {
   ChatCallRow,
   ChatMessageRow,
   ChatRow,
+  ConversationLabel,
   InlineReplyTarget,
+  RelatedConversation,
 } from "./types";
 import { plainTextFromContent, QUOTE_NODE_TYPE } from "@reintersect/tiptap/isomorphic";
+import { postCounts } from "@reintersect/zero/helpers";
 import { Array, Match, Option, pipe, Schema } from "effect";
 import { invokedByOf } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import { hostedIntegrationBlocksOf } from "$lib/components/editor/adapters/integrationBlockRows";
@@ -59,7 +62,7 @@ const replyTarget = (message: MessageSource, viewerId: string) =>
     Option.getOrNull,
   );
 
-const streamLabel = (card: StreamCardSource, context: RowContext) =>
+export const streamLabel = (card: StreamCardSource, context: RowContext) =>
   conversationLabel({
     ...context,
     card,
@@ -71,12 +74,19 @@ const streamLabel = (card: StreamCardSource, context: RowContext) =>
     latest: card.statusChanges?.[0],
   });
 
-const cardLabel = (card: StreamCardSource | undefined, context: RowContext) =>
-  pipe(
-    Option.fromNullable(card),
-    Option.map((found) => streamLabel(found, context)),
-    Option.getOrNull,
-  );
+export interface MessageCards {
+  readonly conversation: ConversationLabel | null;
+  readonly related: RelatedConversation | null;
+}
+
+export const withMessageCards = (
+  row: ChatMessageRow,
+  { conversation, related }: MessageCards,
+): ChatMessageRow => ({
+  ...row,
+  conversation,
+  proactive: row.proactive === null ? null : { ...row.proactive, related },
+});
 
 interface MessageRowOptions extends RowContext {
   readonly entryId: string;
@@ -110,7 +120,7 @@ export const messageRow = (
     attachments: trayItems({ attachments: message.attachments, content }),
     reactions: groupReactionActors(message.reactions, teamReactionActor),
     filing: filingState(message),
-    conversation: cardLabel(message.post?.card, context),
+    conversation: null,
     proactive: pipe(
       Option.fromNullable(message.proactive),
       Option.map((proactive) => proactiveMessage(proactive, context)),
@@ -162,7 +172,7 @@ const anchorFrom = ({ row, post, card, context }: AnchorOptions): ChatAnchorRow 
     conversation: streamLabel(card, context),
     opening,
     openingText: plainTextFromContent(opening),
-    replyCount: post.commentCount,
+    replyCount: postCounts(post).commentCount,
     repliers: anchorRepliers({ post, card, context }),
     lastReplyAt: card.lastMessageAt,
     reactions: groupReactionActors(post.reactions, teamReactionActor),

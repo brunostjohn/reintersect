@@ -5,6 +5,11 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { getUserContent } from "@reintersect/background-jobs/ai";
 import { assertAgentWritesAllowed, HarnessSessions } from "@reintersect/background-jobs/services";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { toSSEStream } from "@reintersect/effect";
 import { GenericError, InvalidTiptapContentError, NotFoundError } from "@reintersect/effect/errors";
 import {
@@ -126,7 +131,12 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
                 }),
               ],
             },
-            select: { id: true, memberId: true, conversationType: true },
+            select: {
+              id: true,
+              memberId: true,
+              conversationType: true,
+              hasMultipleParticipants: true,
+            },
           })
           .pipe(
             Effect.catchTag("PrismaConnectionError", (error) => Effect.die(error)),
@@ -152,15 +162,20 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         const stageAndSchedule = Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
-          const staged = yield* db.memberAgentConversation
-            .updateMany({
-              where: { id },
-              data: {
-                generationRequestedAt: new Date(now),
-                generationRequestedById: member.id,
-                ...(member.id !== chat.memberId && { hasMultipleParticipants: true }),
-              },
-            })
+          const joinsAnotherMember = member.id !== chat.memberId && !chat.hasMultipleParticipants;
+          const staged = yield* db
+            .$transaction(
+              updateConversationState({
+                conversationId: id,
+                data: { generationRequestedAt: new Date(now), generationRequestedById: member.id },
+              }).pipe(
+                Effect.tap((requested) =>
+                  db.memberAgentConversation
+                    .updateMany({ where: { id }, data: { hasMultipleParticipants: true } })
+                    .pipe(Effect.when(() => requested > 0 && joinsAnotherMember)),
+                ),
+              ),
+            )
             .pipe(
               Effect.tapError((error) =>
                 Effect.logError("Failed to stage pending generation", error),
@@ -170,7 +185,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
               ),
             );
 
-          if (staged.count === 0) {
+          if (staged === 0) {
             return yield* new NotFoundError({ message: "Chat not found" });
           }
 
@@ -196,12 +211,11 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           }).pipe(
             Effect.tapError((error) => Effect.logError("Failed to schedule job", error)),
             Effect.tapError(() =>
-              db.memberAgentConversation
-                .updateMany({
-                  where: { id, ongoingStreamId: null },
-                  data: { generationRequestedAt: null, hasError: true },
-                })
-                .pipe(Effect.ignore),
+              updateConversationState({
+                conversationId: id,
+                where: { ongoingStreamId: null },
+                data: { generationRequestedAt: null, hasError: true },
+              }).pipe(Effect.ignore),
             ),
             Effect.mapError(() => new GenericError({ message: "Failed to schedule job" })),
           );
@@ -280,6 +294,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
                   }),
                 ],
               },
+              select: conversationTurnStateSelect,
             })
             .pipe(
               Effect.catchTags({
@@ -287,13 +302,14 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
                 PrismaConnectionError: (error) => Effect.die(error),
               }),
             );
+          const { ongoingStreamId, generationRequestedAt } = conversationTurnState(chat);
           const now = yield* Clock.currentTimeMillis;
 
           return {
-            streamId: Option.fromNullable(chat.ongoingStreamId),
+            streamId: Option.fromNullable(ongoingStreamId),
             isPending:
-              chat.generationRequestedAt !== null &&
-              now - chat.generationRequestedAt.getTime() < GENERATION_REQUEST_STALE_MS,
+              generationRequestedAt !== null &&
+              now - generationRequestedAt.getTime() < GENERATION_REQUEST_STALE_MS,
           };
         });
 
@@ -459,6 +475,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
                 }),
               ],
             },
+            select: conversationTurnStateSelect,
           })
           .pipe(
             Effect.catchTags({
@@ -466,13 +483,14 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
               PrismaConnectionError: (error) => Effect.die(error),
             }),
           );
+        const { ongoingStreamId } = conversationTurnState(chat);
 
-        if (chat.ongoingStreamId !== null) {
-          const stopLinks = yield* generationTraceLinks(chat.ongoingStreamId);
+        if (ongoingStreamId !== null) {
+          const stopLinks = yield* generationTraceLinks(ongoingStreamId);
 
           yield* Effect.linkSpanCurrent(stopLinks);
           yield* Effect.annotateCurrentSpan({
-            "chat.stream_id": chat.ongoingStreamId,
+            "chat.stream_id": ongoingStreamId,
             "chat.trace_continued": stopLinks.length > 0,
             "gen_ai.conversation.id": id,
           });

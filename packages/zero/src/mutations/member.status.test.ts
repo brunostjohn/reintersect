@@ -6,6 +6,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { memberPresence, memberPresenceSelect } from "@reintersect/database/turnState";
 import { CUSTOM_STATUS_TEXT_MAX } from "@reintersect/effect/schema";
 import { Effect, Equal, Exit } from "effect";
 import { NoSuchElementException } from "effect/Cause";
@@ -32,22 +33,17 @@ const statusOf = (memberId: string) =>
   Effect.flatMap(PrismaService, (db) =>
     db.member.findUniqueOrThrow({
       where: { id: memberId },
-      select: {
-        presenceOverride: true,
-        presenceOverrideUntil: true,
-        customStatusEmoji: true,
-        customStatusText: true,
-        customStatusUntil: true,
-        dndCallsRing: true,
-      },
+      select: { dndCallsRing: true, ...memberPresenceSelect },
     }),
-  );
+  ).pipe(Effect.map((row) => ({ ...memberPresence(row), dndCallsRing: row.dndCallsRing })));
 
 describe("[zero.client] member.setPresenceOverride", () => {
   it.effect(
     "sets the caller's override and its end, then clears both",
     Effect.fn(
       function* () {
+        const db = yield* PrismaService;
+
         yield* runMutator(memberClientMutators.setPresenceOverride, {
           args: { override: "dnd", until: UNTIL, duration: "4h" },
           ctx: BRUNO_CTX,
@@ -57,6 +53,9 @@ describe("[zero.client] member.setPresenceOverride", () => {
           presenceOverride: "dnd",
           presenceOverrideUntil: new Date(UNTIL),
         });
+        expect(
+          yield* db.memberPresence.findUniqueOrThrow({ where: { id: BRUNO_MEMBER_ID } }),
+        ).toMatchObject({ presenceOverride: "dnd", presenceOverrideUntil: new Date(UNTIL) });
 
         yield* runMutator(memberClientMutators.setPresenceOverride, {
           args: { override: null, until: UNTIL },

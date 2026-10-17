@@ -360,7 +360,14 @@ describe("AppStreamLogBackfill", () => {
             appThreadKey: id,
             createdAt: BEFORE,
             lastAppActivityAt: BEFORE,
+          })),
+        });
+        yield* db.teamMessageBoardPostCounts.createMany({
+          data: Array.map(postIds, (id) => ({
+            id,
             appEventCount: 1,
+            lastAppEventAt: BEFORE,
+            updatedAt: BEFORE,
           })),
         });
 

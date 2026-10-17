@@ -4,7 +4,12 @@ import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { getMentionedPostIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { builder } from "@reintersect/zero";
-import { findLockedAccessiblePost, lockPostRow } from "@reintersect/zero/mutations";
+import {
+  adjustPostCounts,
+  ensurePostCounts,
+  findLockedAccessiblePost,
+  lockPostRow,
+} from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, Order, pipe } from "effect";
 
 interface RecordPostMentionEventsOptions {
@@ -22,7 +27,7 @@ interface RecordMentionForTargetOptions {
 }
 
 interface InsertFirstMentionEventOptions {
-  target: { id: string; eventCount: number };
+  target: { id: string };
   sourcePostId: string;
   sourceCommentId: string | null;
   ctx: SessionCtx;
@@ -64,10 +69,7 @@ const insertFirstMentionEvent = Effect.fn("postMentions.insertFirstMentionEvent.
         sourceCommentId,
         actorMemberId: ctx.memberId,
       });
-      yield* tx.mutate.teamMessageBoardPost.update({
-        id: target.id,
-        eventCount: target.eventCount + 1,
-      });
+      yield* adjustPostCounts({ postId: target.id, commentDelta: 0, eventDelta: 1 });
     }).pipe(Effect.when(() => Option.isNone(existing)));
   },
 );
@@ -124,18 +126,22 @@ export const removePostMentionEventsBySource = Effect.fn("postMentions.removeByS
     );
 
     yield* Effect.forEach(targetPostIds, lockPostRow, { discard: true });
-
-    const targets = yield* tx.run(builder.teamMessageBoardPost.where("id", "IN", targetPostIds));
-
     yield* Effect.forEach(events, ({ id }) => tx.mutate.teamMessageBoardPostEvent.delete({ id }), {
       discard: true,
     });
     yield* Effect.forEach(
-      targets,
-      (target) =>
-        tx.mutate.teamMessageBoardPost.update({
-          id: target.id,
-          eventCount: Math.max(0, target.eventCount - 1),
+      targetPostIds,
+      (targetPostId) =>
+        Effect.gen(function* () {
+          const ensured = yield* ensurePostCounts(targetPostId);
+          const counts = yield* ensured;
+
+          yield* adjustPostCounts({
+            postId: targetPostId,
+            commentDelta: 0,
+            eventDelta: -1,
+            activityAt: counts.updatedAt,
+          });
         }),
       { discard: true },
     );

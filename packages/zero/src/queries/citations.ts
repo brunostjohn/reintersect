@@ -39,16 +39,12 @@ export const citationQueries = {
         Match.when("post", () => cited(builder.teamMessageBoardPost.where("id", "=", ref))),
         Match.when("reply", () =>
           cited(
-            builder.teamMessageBoardPost.whereExists("comments", (q) => q.where("id", "=", ref), {
-              scalar: true,
-            }),
+            builder.teamMessageBoardPost.whereExists("comments", (q) => q.where("id", "=", ref)),
           ),
         ),
         Match.when("resolution_note", () =>
           cited(
-            builder.teamMessageBoardPost.whereExists("decisions", (q) => q.where("id", "=", ref), {
-              scalar: true,
-            }),
+            builder.teamMessageBoardPost.whereExists("decisions", (q) => q.where("id", "=", ref)),
           ),
         ),
         Match.exhaustive,

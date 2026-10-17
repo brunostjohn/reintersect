@@ -11,6 +11,7 @@
     DropdownContextMenu,
     Timestamp,
   } from "@reintersect/ui";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import { resolve } from "$app/paths";
   import { agentKindName } from "$lib/components/agents/composer/agentKind";
   import { useGenerationControl } from "$lib/components/agents/hooks/useGenerationControl.svelte";
@@ -55,7 +56,7 @@
     chat: activity.watch.chat,
     stopLocal: activity.watch.stopReading,
     conversationId: run.id,
-    ongoingStreamId: run.ongoingStreamId,
+    ongoingStreamId: conversationTurnState(run).ongoingStreamId,
     isPendingGeneration: activity.phase === "queued",
   }));
 

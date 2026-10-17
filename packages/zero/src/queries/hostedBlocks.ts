@@ -16,6 +16,7 @@ import {
   topCommenters,
   WithPagination,
   withActorIdentity,
+  withPostCounts,
 } from "#helpers/index";
 
 const withPostBodyBlocks =
@@ -40,7 +41,7 @@ export const hostedBlockQueries = {
           .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
           .related("post", (post) =>
             withPostBodyBlocks({ ctx, teamId })(
-              post
+              withPostCounts(post)
                 .related("reactions", postReactions)
                 .related("author", withActorIdentity)
                 .related("subscribers", myPostSubByTeamId(ctx, teamId))

@@ -47,6 +47,7 @@ const entry = (overrides: Partial<ActivityEntry>): ActivityEntry => ({
   agentKind: null,
   circle: CIRCLE,
   postId: null,
+  refiledPostId: null,
   phase: null,
   title: null,
   titleByMachine: false,

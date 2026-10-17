@@ -12,13 +12,10 @@ export const readableCodingPreviewById =
   <TReturn, TPinned extends string = never>(
     q: Query<"memberAgentConversationCodingPreview", LiveSchema, TReturn, TPinned>,
   ) =>
-    q.where("id", "=", previewId).whereExists(
-      "sandbox",
-      (sandbox) =>
+    q
+      .where("id", "=", previewId)
+      .whereExists("sandbox", (sandbox) =>
         sandbox
           .where("conversationId", "=", conversationId)
-          .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId), {
-            scalar: true,
-          }),
-      { scalar: true },
-    );
+          .whereExists("conversation", accessibleAgentConversationById(ctx, conversationId)),
+      );

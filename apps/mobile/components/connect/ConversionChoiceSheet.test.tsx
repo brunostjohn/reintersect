@@ -14,7 +14,6 @@ interface CapturedMutation {
 }
 
 const mockMutate = jest.fn();
-const mockToast = jest.fn();
 const mockCaptured: { options?: CapturedMutation } = {};
 
 jest.mock("ics", () => ({ createEvent: jest.fn() }));
@@ -31,8 +30,7 @@ jest.mock("@/components/native/GlassSheet", () => ({
     open ? children : null,
 }));
 jest.mock("./ConversionChoiceGlyph", () => ({ ConversionChoiceGlyph: () => null }));
-jest.mock("@/lib/haptics", () => ({ haptics: { select: jest.fn() } }));
-jest.mock("@/lib/toast", () => ({ showToast: (toast: unknown) => mockToast(toast) }));
+jest.mock("@/lib/haptics", () => ({ haptics: { select: jest.fn(), success: jest.fn() } }));
 jest.mock("@/lib/effect/client", () => ({
   eq: { mutationOptions: (options: unknown) => options },
 }));
@@ -67,7 +65,6 @@ const renderSheet = (onClose = jest.fn()) =>
 
 beforeEach(() => {
   mockMutate.mockReset();
-  mockToast.mockReset();
 });
 
 it("submits the option the admin picked", () => {
@@ -99,15 +96,11 @@ it("sends the choice for this copy's peer through ChooseConversionPath", async (
   expect(result).toEqual({ choice: "reintersect" });
 });
 
-it("confirms the outcome and closes once the choice is saved", () => {
+it("closes once the choice is saved", () => {
   const onClose = jest.fn();
   renderSheet(onClose);
 
   mockCaptured.options?.onSuccess({ choice: "stay" });
 
-  expect(mockToast).toHaveBeenCalledWith({
-    kind: "success",
-    title: m.connect_conversion_chosen_slack(),
-  });
   expect(onClose).toHaveBeenCalled();
 });

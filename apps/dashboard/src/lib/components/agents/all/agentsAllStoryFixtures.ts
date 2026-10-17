@@ -3,6 +3,7 @@ import type { AgentConversationTodo, ConversationType } from "@reintersect/datab
 import type { AgentConversationRow } from "./types";
 import { Array } from "effect";
 import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -52,7 +53,7 @@ interface StoryRowOptions {
   readonly owner?: StoryPerson;
   readonly sharedWith?: ReadonlyArray<StoryPerson>;
   readonly sharedCircles?: ReadonlyArray<StoryCircle>;
-  readonly todos?: ReadonlyArray<AgentConversationTodo> | null;
+  readonly todos?: ReadonlyArray<Pick<AgentConversationTodo, "id" | "title" | "status">> | null;
   readonly pullRequest?: StoryPullRequest | null;
   readonly summary?: string | null;
 }
@@ -108,12 +109,15 @@ export const storyAgentConversation = ({
     modelProvider: providerFor(model),
     modelId: model,
     reasoningEffort: effort,
-    todos,
-    messageCount: messages,
-    eventCount: messages * 3,
-    ongoingStreamId: running ? `stream-${id}` : null,
-    generationRequestedAt: null,
-    hasError: failed,
+    ...turnStateFixture({
+      id,
+      todos,
+      messageCount: messages,
+      eventCount: messages * 3,
+      ongoingStreamId: running ? `stream-${id}` : null,
+      hasError: failed,
+      updatedAt: lastMessageAt,
+    }),
     hasMultipleParticipants: sharedWith.length > 0,
     lastRespondedAt: lastMessageAt,
     lastRespondedById: respondedBy,

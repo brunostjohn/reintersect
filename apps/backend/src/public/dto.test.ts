@@ -240,7 +240,17 @@ describe("public document responses", () => {
           sourcePeer: null,
           appInstall: null,
         },
-        commentCount: 3,
+        legacyCommentCount: 0,
+        legacyEventCount: 0,
+        legacyAppEventCount: 0,
+        lastAppActivityAt: null,
+        counts: {
+          commentCount: 3,
+          eventCount: 3,
+          appEventCount: 0,
+          lastAppEventAt: null,
+          updatedAt: createdAt,
+        },
         content: { content: [{ type: "paragraph" }], type: "doc" },
         createdAt,
         id: "conversation-derived",
@@ -272,6 +282,53 @@ describe("public document responses", () => {
         content: [{ content: [{ text: "Planning", type: "text" }], type: "paragraph" }],
         type: "doc",
       });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("reads the reply count and latest activity from the counts row", () =>
+    Effect.gen(function* () {
+      const createdAt = new Date("2026-10-12T09:00:00.000Z");
+      const repliedAt = new Date("2026-10-12T09:30:00.000Z");
+      const row = {
+        author: {
+          id: CIRCLE_AGENT_ACTOR_ID,
+          kind: "agent" as const,
+          displayName: null,
+          avatarUrl: null,
+          externalWorkspaceName: null,
+          member: null,
+          appStream: null,
+          sourcePeer: null,
+          appInstall: null,
+        },
+        legacyCommentCount: 7,
+        legacyEventCount: 7,
+        legacyAppEventCount: 0,
+        lastAppActivityAt: null,
+        counts: {
+          commentCount: 2,
+          eventCount: 2,
+          appEventCount: 0,
+          lastAppEventAt: null,
+          updatedAt: repliedAt,
+        },
+        content: { content: [{ type: "paragraph" }], type: "doc" },
+        createdAt,
+        id: "conversation-counted",
+        teamId: "circle-id",
+        title: {
+          content: [{ content: [{ text: "Planning", type: "text" }], type: "paragraph" }],
+          type: "doc",
+        },
+        aiGeneratedTitle: null,
+        updatedAt: createdAt,
+      };
+
+      const counted = yield* toReintersectConversationSummary(row);
+      const legacy = yield* toReintersectConversationSummary({ ...row, counts: null });
+
+      expect(counted).toMatchObject({ replyCount: 2, updatedAt: repliedAt });
+      expect(legacy).toMatchObject({ replyCount: 7, updatedAt: createdAt });
     }).pipe(Effect.provide(S3TestLayer)),
   );
 

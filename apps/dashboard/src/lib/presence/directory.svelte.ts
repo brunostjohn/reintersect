@@ -10,7 +10,7 @@ import {
 } from "@reintersect/effect/schema";
 import { ExpiryClock } from "./customStatus.svelte";
 
-export interface MemberPresenceRow extends PresenceOverrideSource, Partial<MemberStatusSource> {
+export interface MemberPresenceRow extends PresenceOverrideSource, MemberStatusSource {
   readonly id: string;
   readonly dndCallsRing: boolean;
 }

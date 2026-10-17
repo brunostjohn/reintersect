@@ -6,12 +6,24 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Option } from "effect";
 import { backfillPostExecutionEvents } from "#backfills/postExecutionEvents";
 
 const CREATED_AT = new Date("2026-08-29T12:00:00.000Z");
+
+const readCounts = Effect.fn("test.readCounts")(function* (postId: string) {
+  const db = yield* PrismaService;
+
+  const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+    where: { id: postId },
+    select: postCountsSelect,
+  });
+
+  return postCounts(post);
+});
 
 describe("post execution event backfill", () => {
   it.effect(
@@ -26,9 +38,10 @@ describe("post execution event backfill", () => {
             authorId: BRUNO_MEMBER_ID,
             title: { type: "doc", content: [] },
             content: { type: "doc", content: [] },
-            eventCount: 1,
+            counts: { create: { eventCount: 1 } },
           },
         });
+        const countsBefore = yield* readCounts(post.id);
         const liveId = createId();
         const historicalId = createId();
         const deletedId = createId();
@@ -79,6 +92,7 @@ describe("post execution event backfill", () => {
         expect(
           yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: post.id } }),
         ).toEqual(post);
+        expect(yield* readCounts(post.id)).toEqual(countsBefore);
         expect(
           yield* db.teamMessageBoardPostEvent.findMany({ where: { rootPostId: post.id } }),
         ).toEqual([liveEvent]);
@@ -113,8 +127,9 @@ describe("post execution event backfill", () => {
         const postAfter = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: post.id },
         });
-        expect(postAfter.eventCount).toBe(3);
-        expect(postAfter.commentCount).toBe(post.commentCount);
+        const countsAfter = yield* readCounts(post.id);
+        expect(countsAfter.eventCount).toBe(3);
+        expect(countsAfter.commentCount).toBe(countsBefore.commentCount);
         expect(yield* backfillPostExecutionEvents({ apply: true })).toMatchObject({
           missingEvents: 0,
           createdEvents: 0,
@@ -128,6 +143,7 @@ describe("post execution event backfill", () => {
         expect(
           yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: post.id } }),
         ).toEqual(postAfter);
+        expect(yield* readCounts(post.id)).toEqual(countsAfter);
         expect(yield* db.teamMessageBoardActivity.findMany({ orderBy: { id: "asc" } })).toEqual(
           activityBefore,
         );
@@ -176,7 +192,10 @@ describe("post execution event backfill", () => {
         });
         expect(
           yield* db.teamMessageBoardPost.count({
-            where: { id: { in: Array.map(posts, ({ id }) => id) }, eventCount: 1 },
+            where: {
+              id: { in: Array.map(posts, ({ id }) => id) },
+              counts: { is: { eventCount: 1 } },
+            },
           }),
         ).toBe(101);
       },

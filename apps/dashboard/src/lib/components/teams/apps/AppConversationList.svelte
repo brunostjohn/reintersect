@@ -8,6 +8,7 @@
     getAppConversationPageQuery,
     queries,
   } from "@reintersect/zero";
+  import { appActivityAt } from "@reintersect/zero/helpers";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
@@ -62,8 +63,8 @@
   const getRowKey = (row: AppConversation) => row.id;
 
   const shouldHoldLiveRow = (current: AppConversation | undefined, incoming: AppConversation) =>
-    incoming.lastAppActivityAt !== null &&
-    incoming.lastAppActivityAt !== current?.lastAppActivityAt;
+    appActivityAt(incoming) !== null &&
+    (current === undefined || appActivityAt(incoming) !== appActivityAt(current));
 
   const mergeHeldLiveRow = (current: AppConversation, incoming: AppConversation) => ({
     ...incoming,

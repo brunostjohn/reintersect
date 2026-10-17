@@ -6,6 +6,7 @@ import {
   insertTranscriptRows,
   transcriptMessageData,
 } from "@reintersect/database/agentTranscript/prisma";
+import { ensureConversationStateSql } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { codingTurn } from "./codingTurnParts";
 
@@ -157,12 +158,12 @@ const main = async () => {
 
   await db.memberAgentConversation.update({
     where: { id: CONVERSATION_ID },
-    data: {
-      eventCount: TURN_COUNT * 2,
-      messageCount: TURN_COUNT * 2,
-      lastRespondedAt,
-      lastMessageAt: lastRespondedAt,
-    },
+    data: { lastRespondedAt, lastMessageAt: lastRespondedAt },
+  });
+  await db.$queryRaw(ensureConversationStateSql([CONVERSATION_ID]));
+  await db.memberAgentConversationState.update({
+    where: { id: CONVERSATION_ID },
+    data: { eventCount: TURN_COUNT * 2, messageCount: TURN_COUNT * 2 },
   });
 
   console.log(`Replaced ${removed} and wrote ${TURN_COUNT} coding turns to ${CONVERSATION_ID}.`);

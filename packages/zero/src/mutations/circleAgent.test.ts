@@ -10,6 +10,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect, updateTeamHead } from "@reintersect/database/turnState";
 import {
   buildSortPath,
   createUlid,
@@ -38,7 +39,7 @@ const seedPost = Effect.fn("test.seedPost")(function* () {
   const db = yield* PrismaService;
 
   yield* ensureAgentActor();
-  yield* db.team.update({ where: { id: ALL_HANDS_TEAM_ID }, data: { latestActivityId: null } });
+  yield* updateTeamHead({ teamId: ALL_HANDS_TEAM_ID, data: { latestActivityId: null } });
 
   const post = yield* db.teamMessageBoardPost.create({
     data: {
@@ -146,7 +147,7 @@ const writtenReply = Effect.fn("test.writtenReply")(function* (replyId: string) 
 const postCounters = Effect.fn("test.postCounters")(function* (postId: string) {
   const db = yield* PrismaService;
 
-  return yield* db.teamMessageBoardPost.findUniqueOrThrow({
+  return yield* db.teamMessageBoardPostCounts.findUniqueOrThrow({
     where: { id: postId },
     select: { commentCount: true, eventCount: true },
   });
@@ -165,7 +166,12 @@ describe("[zero.client] circleAgent.postReply", () => {
           Effect.exit,
         );
         const { comment, event, activity } = yield* writtenReply(args.id);
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
         expect(comment.authorId).toBe(CIRCLE_AGENT_ACTOR_ID);
@@ -337,8 +343,8 @@ describe("[zero.client] circleAgent.postReply", () => {
         const circleActivityAt = Date.now() + 120_000;
         const circleActivityId = createUlid(circleActivityAt);
 
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
           data: { latestActivityId: circleActivityId },
         });
 
@@ -347,7 +353,12 @@ describe("[zero.client] circleAgent.postReply", () => {
         yield* runMutator(circleAgentMutators.postReply, { args, ctx: fabia });
 
         const { event } = yield* writtenReply(args.id);
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const team = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(decodeUlidTime(event.id)).toBe(circleActivityAt + 1);
         expect(team.latestActivityId).toBe(event.id);

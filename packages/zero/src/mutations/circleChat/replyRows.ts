@@ -8,35 +8,6 @@ import {
   recordCorrection,
 } from "#mutations/circleChat/serverHooks";
 
-interface AdjustPlacedPostOptions {
-  readonly postId: string;
-  readonly commentDelta: number;
-  readonly eventDelta: number;
-  readonly now: number;
-}
-
-export const adjustPlacedPost = Effect.fn("circleChat.adjustPlacedPost.client")(function* ({
-  postId,
-  commentDelta,
-  eventDelta,
-  now,
-}: AdjustPlacedPostOptions) {
-  const tx = yield* TransactionService;
-
-  const post = yield* tx
-    .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
-    .pipe(Effect.map(Option.fromNullable));
-
-  yield* Effect.transposeMapOption(post, (row) =>
-    tx.mutate.teamMessageBoardPost.update({
-      id: row.id,
-      commentCount: Math.max(0, row.commentCount + commentDelta),
-      eventCount: Math.max(0, row.eventCount + eventDelta),
-      updatedAt: now,
-    }),
-  );
-});
-
 export const removeReplyRows = Effect.fn("circleChat.removeReplyRows.client")(function* (
   messageIds: ReadonlyArray<string>,
 ) {

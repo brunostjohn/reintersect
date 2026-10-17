@@ -3,12 +3,25 @@ import type { ModelMenuStatus, ModelProvider } from "@/components/models/types";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { ChevronDown, ChevronsUpDown } from "lucide-react-native";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { BrandLogo, MODEL_PROVIDER_BRANDS } from "@/components/brand/BrandLogo";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { modelMenuItems, reverseForBottomAnchor } from "@/components/models/modelMenuItems";
 import { modelLeafLabel } from "@/components/models/modelMenuTree";
 import { Icon, useIconColor } from "@/components/native/Icon";
+import {
+  PRESENCE_EASE,
+  PRESENCE_FAST_MS,
+  presenceFadeIn,
+  presenceFadeOut,
+} from "@/components/native/presenceMotion";
 
 interface ModelQueryState {
   data?: unknown;
@@ -56,23 +69,63 @@ interface StatusTriggerProps {
   onRetry: () => void;
 }
 
+const LABEL_SIZER = { height: 0, overflow: "hidden" } as const;
+const STATUS_LABEL_CLASS = "text-[15px] text-muted-foreground";
+
 export const StatusTrigger = ({ status, appearance, onRetry }: StatusTriggerProps) => {
   const spinnerColor = useIconColor("secondary");
+  const reduceMotion = useReducedMotion();
   const loading = status === "loading";
+  const loadingLabel = m.agents_model_menu_loading();
+  const unavailableLabel = m.agents_model_menu_unavailable();
+  const failed = useSharedValue(loading ? 0 : 1);
+  const loadingStyle = useAnimatedStyle(() => ({ opacity: 1 - failed.get() }));
+  const unavailableStyle = useAnimatedStyle(() => ({ opacity: failed.get() }));
+
+  useEffect(() => {
+    failed.set(withTiming(loading ? 0 : 1, { duration: PRESENCE_FAST_MS, easing: PRESENCE_EASE }));
+  }, [failed, loading]);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: loading, busy: loading }}
-      disabled={loading}
-      onPress={onRetry}
-      className={MODEL_PICKER_CLASSES[appearance]}
-    >
-      {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
-      <Text numberOfLines={1} className="shrink text-[15px] text-muted-foreground">
-        {loading ? m.agents_model_menu_loading() : m.agents_model_menu_unavailable()}
-      </Text>
-    </Pressable>
+    <Animated.View className="min-w-0 shrink" exiting={presenceFadeOut(reduceMotion)}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={loading ? loadingLabel : unavailableLabel}
+        accessibilityState={{ disabled: loading, busy: loading }}
+        disabled={loading}
+        onPress={onRetry}
+        className={MODEL_PICKER_CLASSES[appearance]}
+      >
+        <Animated.View style={loadingStyle}>
+          <ActivityIndicator
+            size="small"
+            color={spinnerColor}
+            animating={loading}
+            hidesWhenStopped={false}
+          />
+        </Animated.View>
+        <View className="min-w-0 shrink">
+          <View style={LABEL_SIZER}>
+            <Text numberOfLines={1} className={STATUS_LABEL_CLASS}>
+              {loadingLabel}
+            </Text>
+            <Text numberOfLines={1} className={STATUS_LABEL_CLASS}>
+              {unavailableLabel}
+            </Text>
+          </View>
+          <Animated.View style={loadingStyle}>
+            <Text numberOfLines={1} className={STATUS_LABEL_CLASS}>
+              {loadingLabel}
+            </Text>
+          </Animated.View>
+          <Animated.View style={[StyleSheet.absoluteFill, unavailableStyle]}>
+            <Text numberOfLines={1} className={STATUS_LABEL_CLASS}>
+              {unavailableLabel}
+            </Text>
+          </Animated.View>
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 };
 
@@ -88,6 +141,9 @@ export const ModelPicker = ({
   onSelectModel,
   onRetry,
 }: ModelPickerProps) => {
+  const reduceMotion = useReducedMotion();
+  const [readyAtMount] = useState(status === "ready");
+
   if (status !== "ready")
     return <StatusTrigger status={status} appearance={appearance} onRetry={onRetry} />;
   if (models.length === 0) return null;
@@ -103,8 +159,9 @@ export const ModelPicker = ({
       label={m.agents_model_menu_label()}
       items={anchoredBelow ? reverseForBottomAnchor(items) : items}
     >
-      <View
+      <Animated.View
         testID={testID}
+        entering={readyAtMount ? undefined : presenceFadeIn(reduceMotion, PRESENCE_FAST_MS)}
         accessibilityRole="button"
         accessibilityLabel={m.agents_model_menu_label()}
         accessibilityValue={{ text: label }}
@@ -121,7 +178,7 @@ export const ModelPicker = ({
         ) : (
           <Icon icon={ChevronsUpDown} size={field ? 16 : 13} tone="secondary" />
         )}
-      </View>
+      </Animated.View>
     </NativeDropdown>
   );
 };

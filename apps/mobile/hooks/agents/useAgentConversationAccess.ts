@@ -1,6 +1,6 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
-import { hasSharePermission } from "@reintersect/zero/helpers";
+import { conversationTurnState, hasSharePermission } from "@reintersect/zero/helpers";
 import { useAgentConversationRead } from "@/hooks/agents/useAgentConversationRead";
 
 type AgentConversationRow = NonNullable<QueryResultType<typeof queries.ai.conversation>>;
@@ -47,7 +47,8 @@ export const useAgentConversationAccess = ({
   const runStartedByMe = !!(
     conversation &&
     myMemberId &&
-    (conversation.generationRequestedById ?? conversation.memberId) === myMemberId
+    (conversationTurnState(conversation).generationRequestedById ?? conversation.memberId) ===
+      myMemberId
   );
 
   return { shareKind, isOwner, canWrite, runStartedByMe };

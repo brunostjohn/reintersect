@@ -1,9 +1,11 @@
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
 import { m } from "@reintersect/copy/messages";
+import { useBlockFrame } from "@reintersect/tiptap/react-native";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Check, ChevronDown, Settings2 } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { useTheme } from "@/hooks/useTheme";
@@ -96,7 +98,7 @@ const PollOptionRow = ({
         option.selected && "border border-foreground/20",
       )}
       disabled={disabled}
-      onPress={onPress}
+      onPress={guardMenuPress(onPress)}
       accessibilityRole={allowMultiple ? "checkbox" : "radio"}
       accessibilityState={{ checked: option.selected, disabled }}
       accessibilityLabel={option.label}
@@ -124,18 +126,22 @@ const PollOptionRow = ({
   );
 };
 
-const PollResponses = ({ options }: { options: ReadonlyArray<PollOptionResult> }) => (
-  <View className="gap-2 border-border border-t px-4 py-3">
-    {options
-      .filter((option) => option.voters.length > 0)
-      .map((option) => (
-        <View key={option.id} className="gap-0.5">
-          <Text className="text-[13px] text-muted-foreground">{option.label}</Text>
-          <Text className="text-[13px] text-foreground/85">{option.voters.join(", ")}</Text>
-        </View>
-      ))}
-  </View>
-);
+const PollResponses = ({ options }: { options: ReadonlyArray<PollOptionResult> }) => {
+  const frame = useBlockFrame();
+
+  return (
+    <View className={cn("gap-2 border-t px-4 py-3", frame.rule)}>
+      {options
+        .filter((option) => option.voters.length > 0)
+        .map((option) => (
+          <View key={option.id} className="gap-0.5">
+            <Text className="text-[13px] text-muted-foreground">{option.label}</Text>
+            <Text className="text-[13px] text-foreground/85">{option.voters.join(", ")}</Text>
+          </View>
+        ))}
+    </View>
+  );
+};
 
 export const PollCard = (props: PollCardProps) => {
   const {
@@ -149,11 +155,12 @@ export const PollCard = (props: PollCardProps) => {
     actions,
     onToggle,
   } = props;
+  const frame = useBlockFrame();
   const [showResponses, setShowResponses] = useState(false);
   const leading = Math.max(0, ...options.map((option) => option.voters.length));
 
   return (
-    <View className="my-3 overflow-hidden rounded-xl border border-border bg-background">
+    <View className={cn("my-3 overflow-hidden rounded-xl border", frame.edge, frame.fill)}>
       <View className="px-4 pt-3.5 pb-3">
         <Text className="font-medium text-[15px] leading-[20px]">
           {question || m.editor_poll_question_placeholder()}
@@ -180,7 +187,7 @@ export const PollCard = (props: PollCardProps) => {
           />
         ))}
       </View>
-      <View className="min-h-10 flex-row items-center gap-1 border-border border-t px-2.5 py-1">
+      <View className={cn("min-h-10 flex-row items-center gap-1 border-t px-2.5 py-1", frame.rule)}>
         <Text className="px-1.5 text-[13px] text-muted-foreground tabular-nums">
           {m.editor_poll_respondents({ count: respondents })}
         </Text>
@@ -192,7 +199,7 @@ export const PollCard = (props: PollCardProps) => {
             )}
             accessibilityRole="button"
             accessibilityState={{ expanded: showResponses }}
-            onPress={() => setShowResponses((shown) => !shown)}
+            onPress={guardMenuPress(() => setShowResponses((shown) => !shown))}
           >
             <Text
               className={cn(
@@ -223,7 +230,7 @@ export const PollCard = (props: PollCardProps) => {
       </View>
       {showResponses && respondents > 0 ? <PollResponses options={options} /> : null}
       {error ? (
-        <Text className="border-border border-t px-4 py-2 text-[13px] text-destructive">
+        <Text className={cn("border-t px-4 py-2 text-[13px] text-destructive", frame.rule)}>
           {error}
         </Text>
       ) : null}

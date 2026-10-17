@@ -70,10 +70,10 @@ jest.mock("@reintersect/ui-react-native", () => {
     cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
   };
 });
-jest.mock("@shopify/flash-list", () => {
+jest.mock("@legendapp/list/react-native", () => {
   const { View } = require("react-native") as typeof import("react-native");
   return {
-    FlashList: ({
+    LegendList: ({
       testID,
       data,
       renderItem,
@@ -136,7 +136,7 @@ jest.mock("@/components/publicLinks/publicLinkActions", () => ({
   copyPublicLink: jest.fn(() => Promise.resolve(true)),
   sharePublicLink: jest.fn(() => Promise.resolve()),
 }));
-jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
+jest.mock("@/components/native/Icon", () => ({ Icon: () => null, useIconColor: () => "#000000" }));
 jest.mock("@/components/calls/useNow", () => ({ useNow: () => MOCK_NOW }));
 jest.mock("@/components/calls/callLinks", () => ({
   publicRecapUrl: (token: string) => `https://shared.test/call/${token}`,
@@ -270,9 +270,9 @@ describe("PersonalPublicLinks rows", () => {
     render(<PersonalPublicLinks />);
 
     const check = () =>
-      within(screen.getByTestId("publicLinkRowMenu-link-post")).getByTestId("copyFeedbackCheck");
+      within(screen.getByTestId("publicLinkRowMenu-link-post")).queryByTestId("copyFeedbackCheck");
 
-    expect(check()).toHaveStyle({ opacity: 0 });
+    expect(check()).toBeNull();
 
     act(() => menuItem("link-post", m.common_actions_copy_link())?.onPress?.());
     await act(() => Promise.resolve());
@@ -281,12 +281,12 @@ describe("PersonalPublicLinks rows", () => {
       url: `https://shared.test/post/${TOKEN}`,
       event: { link_kind: "post", target_link_id: "link-post", link_surface: "settings_personal" },
     });
-    expect(check()).toHaveStyle({ opacity: 1 });
+    expect(check()).not.toBeNull();
     expect(haptics.success).toHaveBeenCalledTimes(1);
     expect(mockToast).not.toHaveBeenCalled();
 
     act(() => jest.advanceTimersByTime(1200));
-    expect(check()).toHaveStyle({ opacity: 0 });
+    expect(check()).toBeNull();
     jest.useRealTimers();
   });
 
@@ -312,8 +312,8 @@ describe("PersonalPublicLinks rows", () => {
 
     expect(haptics.success).not.toHaveBeenCalled();
     expect(
-      within(screen.getByTestId("publicLinkRowMenu-link-post")).getByTestId("copyFeedbackCheck"),
-    ).toHaveStyle({ opacity: 0 });
+      within(screen.getByTestId("publicLinkRowMenu-link-post")).queryByTestId("copyFeedbackCheck"),
+    ).toBeNull();
   });
 
   it("shares the recap's public URL from its row menu", () => {

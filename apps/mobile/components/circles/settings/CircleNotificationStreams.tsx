@@ -6,14 +6,12 @@ import { GroupedSwitchRow } from "@/components/settings/GroupedRows";
 export interface CircleNotificationStreamsProps {
   streams: ReadonlyArray<AppStream>;
   overrides: ReadonlyMap<string, boolean>;
-  pending: boolean;
   onToggle: (streamId: string, subscribed: boolean) => void;
 }
 
 export const CircleNotificationStreams = ({
   streams,
   overrides,
-  pending,
   onToggle,
 }: CircleNotificationStreamsProps) => {
   const activeStreams = streams.filter((stream) => stream.revokedAt === null);
@@ -29,7 +27,6 @@ export const CircleNotificationStreams = ({
           key={stream.id}
           label={stream.name}
           value={overrides.get(stream.id) ?? stream.subscriptions?.subscribed ?? true}
-          disabled={pending}
           separator={index < activeStreams.length - 1}
           onValueChange={(subscribed) => onToggle(stream.id, subscribed)}
         />

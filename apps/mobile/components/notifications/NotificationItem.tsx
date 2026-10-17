@@ -96,7 +96,7 @@ export const NotificationItem = ({ notification, actions, now }: NotificationIte
 
   return (
     <NotificationSwipeable
-      key={notification.id}
+      rowKey={notification.id}
       leading={leading}
       trailing={trailing}
       onDragChange={(next) => {

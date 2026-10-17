@@ -56,6 +56,11 @@ export const resolveAgentModelProviderGate = ({
   return null;
 };
 
+export const displayGateStatus = (
+  rows: readonly ProviderRecord[] | undefined,
+  status: ProviderGateInput["status"],
+) => (status === "unknown" && rows?.length ? "complete" : status);
+
 export const useAgentModelProviderGate = (
   requiredProvider?: ModelProvider | null,
   lockedAgent?: ConversationType,
@@ -64,9 +69,16 @@ export const useAgentModelProviderGate = (
   const lockedProvider = Option.getOrNull(
     Option.flatMap(Option.fromNullable(lockedAgent), lockedModelProvider),
   );
+  const status = details?.type ?? "unknown";
   const blockedBy = resolveAgentModelProviderGate({
     rows,
-    status: details?.type ?? "unknown",
+    status,
+    requiredProvider,
+    lockedProvider,
+  });
+  const displayBlockedBy = resolveAgentModelProviderGate({
+    rows,
+    status: displayGateStatus(rows, status),
     requiredProvider,
     lockedProvider,
   });
@@ -74,6 +86,7 @@ export const useAgentModelProviderGate = (
   return {
     blockedBy,
     ready: blockedBy === null,
+    displayReady: displayBlockedBy === null,
     loading: blockedBy === "loading",
     connectedProviders: connected,
     staleProviders: stale.filter(

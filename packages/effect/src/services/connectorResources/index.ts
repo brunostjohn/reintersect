@@ -22,12 +22,14 @@ import { canonicalResolvedRef, migrateConnectorResourceRef } from "./canonical";
 import { snapshotWriteOf } from "./details";
 import { keepsGrantedIntegration } from "./integrationAccess";
 import { referenceContextRevision } from "./revision";
+import { connectorResourceWriteUnchanged } from "./unchanged";
 
 export * from "./canonical";
 export * from "./integrationAccess";
 export * from "./memberAccess";
 export * from "./resolution";
 export * from "./revision";
+export * from "./unchanged";
 
 const DEFAULT_WEB_CRAWL_TRIGGER: WebCrawlTrigger = "sweep";
 
@@ -204,6 +206,15 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
                 authorLogin: true,
                 authorName: true,
                 authorAvatarUrl: true,
+                url: true,
+                externalCreatedAt: true,
+                externalUpdatedAt: true,
+                webPageId: true,
+                restricted: true,
+                syncedAt: true,
+                goneAt: true,
+                resolveAttemptedAt: true,
+                resolveAttempts: true,
               },
             });
             const movable = Array.findFirst(stored, (row) => row.externalRef === storedRef);
@@ -238,6 +249,12 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
               details,
               now,
             });
+            const unchanged = Option.exists(
+              Option.fromNullable(storedRow),
+              (row) =>
+                row.externalRef === externalRef &&
+                connectorResourceWriteUnchanged({ stored: row, write, now }),
+            );
 
             yield* migrateConnectorResourceRef({
               from: storedRef,
@@ -248,11 +265,13 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
               Effect.when(() => storedRef !== externalRef && Option.isSome(movable)),
             );
 
-            yield* db.connectorResource.upsert({
-              where: { organizationId_externalRef: { organizationId, externalRef } },
-              create: { organizationId, provider: link.provider, externalRef, ...write },
-              update: write,
-            });
+            yield* db.connectorResource
+              .upsert({
+                where: { organizationId_externalRef: { organizationId, externalRef } },
+                create: { organizationId, provider: link.provider, externalRef, ...write },
+                update: write,
+              })
+              .pipe(Effect.unless(() => unchanged));
 
             return {
               externalRef,

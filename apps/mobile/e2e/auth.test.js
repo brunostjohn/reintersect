@@ -11,12 +11,12 @@ describe("auth", () => {
     await ensureLoggedIn();
 
     await expect(element(HOME)).toExist();
-    await openTab("Inbox");
+    await openTab("inbox");
     await waitFor(element(by.label("Filter notifications")).atIndex(0))
       .toExist()
       .withTimeout(15_000);
 
-    await openTab("Home");
+    await openTab("home");
     await waitForHome(15_000);
 
     await waitFor(element(by.text("Reintersect")).atIndex(0))

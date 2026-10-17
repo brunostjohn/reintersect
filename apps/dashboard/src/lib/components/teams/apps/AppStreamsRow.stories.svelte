@@ -27,11 +27,16 @@
   const streams = (count: number) => Array.from({ length: count }, (_, index) => streamAt(index));
 
   const unseenRows = (count: number, streamCount: number) =>
-    Array.from({ length: count }, (_, index) => ({
-      id: `post-${index}`,
-      appStreamId: `stream-${index % streamCount}`,
-      lastAppActivityAt: JOINED_AT + (index + 1) * 60_000,
-    }));
+    Array.from({ length: count }, (_, index) => {
+      const activityAt = JOINED_AT + (index + 1) * 60_000;
+
+      return {
+        id: `post-${index}`,
+        appStreamId: `stream-${index % streamCount}`,
+        lastAppActivityAt: activityAt,
+        counts: { lastAppEventAt: activityAt },
+      };
+    });
 </script>
 
 <Story name="Loading">

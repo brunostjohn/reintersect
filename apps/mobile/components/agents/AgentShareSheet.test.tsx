@@ -29,6 +29,9 @@ jest.mock("@reintersect/zero", () => ({
   },
   mutators: { ai: {} },
 }));
+jest.mock("@reintersect/zero/helpers", () =>
+  jest.requireActual("../../../../packages/zero/src/helpers/turnState"),
+);
 jest.mock("@reintersect/ui-react-native", () => ({
   Text: require("react-native").Text,
   Button: require("react-native").Pressable,
@@ -60,7 +63,7 @@ jest.mock("@/lib/people", () => ({
 const conversation = {
   id: "conversation",
   memberId: "owner",
-  eventCount: 6,
+  state: { id: "conversation", eventCount: 6 },
   member: { user: { name: "Owner" } },
   sharedWithMembers: [],
   sharedWithCircles: [],

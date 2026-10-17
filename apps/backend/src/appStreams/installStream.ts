@@ -42,25 +42,38 @@ export const ensureInstallAppStream = Effect.fn("appStreams.ensureInstallStream"
         .pipe(Effect.andThen(Option.fromNullable));
       const identity = { name: install.app.name, avatarKey: install.app.iconAssetId };
       const avatarTransformedAt = install.app.iconTransformedAt;
-      const stream = yield* transaction.appStream.upsert({
-        where: { teamId_appInstallId: { teamId, appInstallId: installId } },
-        create: {
-          teamId,
-          appInstallId: installId,
-          createdByMemberId: install.installedByMemberId,
-          ...identity,
-          avatarTransformedAt,
-        },
-        update: { name: identity.name },
-        select: INSTALL_STREAM_SELECT,
-      });
+      const where = { teamId_appInstallId: { teamId, appInstallId: installId } };
+      const existing = yield* transaction.appStream
+        .findUnique({ where, select: { ...INSTALL_STREAM_SELECT, name: true } })
+        .pipe(Effect.map(Option.fromNullable));
 
-      if (stream.avatarKey === identity.avatarKey) return stream;
-
-      return yield* transaction.appStream.update({
-        where: { id: stream.id },
-        data: { avatarKey: identity.avatarKey, avatarTransformedAt },
-        select: INSTALL_STREAM_SELECT,
+      return yield* Option.match(existing, {
+        onNone: () =>
+          transaction.appStream.upsert({
+            where,
+            create: {
+              teamId,
+              appInstallId: installId,
+              createdByMemberId: install.installedByMemberId,
+              ...identity,
+              avatarTransformedAt,
+            },
+            update: { ...identity, avatarTransformedAt },
+            select: INSTALL_STREAM_SELECT,
+          }),
+        onSome: ({ name, ...stream }) =>
+          Effect.if(name === identity.name && stream.avatarKey === identity.avatarKey, {
+            onTrue: () => Effect.succeed(stream),
+            onFalse: () =>
+              transaction.appStream.update({
+                where,
+                data:
+                  stream.avatarKey === identity.avatarKey
+                    ? { name: identity.name }
+                    : { ...identity, avatarTransformedAt },
+                select: INSTALL_STREAM_SELECT,
+              }),
+          }),
       });
     }),
   );

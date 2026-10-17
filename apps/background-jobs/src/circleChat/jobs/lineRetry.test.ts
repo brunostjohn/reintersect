@@ -38,6 +38,15 @@ const ANSWERS: Record<string, unknown> = {
   settled: { agreed: false, statement: "", evidenceMessageIds: [], confidence: 0.9 },
 };
 
+const DRAFT_TEXT = "the draft is in the launch doc";
+
+const DRAFTED_LINE = { line: "Fabia put the launch email draft in the launch doc for review" };
+
+const answerFor = <A, I extends Record<string, unknown>>(request: CardModelRequest<A, I>) =>
+  request.context.task === "line" && JSON.stringify(request.prompt).includes(DRAFT_TEXT)
+    ? DRAFTED_LINE
+    : ANSWERS[request.context.task];
+
 const testLayer = Layer.mergeAll(
   StructuringTestLayer,
   Layer.succeed(
@@ -45,7 +54,7 @@ const testLayer = Layer.mergeAll(
     new CardTaskModel({
       generate: <A, I extends Record<string, unknown>>(request: CardModelRequest<A, I>) =>
         Effect.succeed<CardModelResponse<A>>({
-          value: Schema.decodeUnknownOption(request.schema)(ANSWERS[request.context.task]),
+          value: Schema.decodeUnknownOption(request.schema)(answerFor(request)),
           costUsd: Option.some(0.001),
         }),
     }),
@@ -144,7 +153,7 @@ describe("short line regeneration", () => {
         yield* TestClock.setTime(retryAt);
         yield* runCardRefreshJob(retry);
 
-        expect(yield* revisionOf(postId)).toBe(revision + 1);
+        expect(yield* revisionOf(postId)).toBe(revision);
         expect(yield* lineRows(postId)).toEqual([
           { lineRetryAt: new Date(startMs), task: "line" },
           { lineRetryAt: null, task: "line" },
@@ -167,7 +176,7 @@ describe("short line regeneration", () => {
 
         const revision = yield* revisionOf(postId);
 
-        yield* send({ text: "the draft is in the launch doc", postId, createdAt: startMs + 1000 });
+        yield* send({ text: DRAFT_TEXT, postId, createdAt: startMs + 1000 });
         yield* refreshThroughWindow(postId, startMs + RETRY_MS / 2);
         yield* TestClock.setTime(startMs + RETRY_MS);
         yield* runCardRefreshJob({

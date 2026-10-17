@@ -1,5 +1,6 @@
 <script lang="ts">
   import { queries } from "@reintersect/zero";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { Array } from "effect";
   import { onDestroy } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -17,7 +18,14 @@
 
   onDestroy(
     directory.connect(() => ({
-      rows: [...Array.fromNullable(meQuery.current), ...(statusesQuery.current ?? [])],
+      rows: Array.map(
+        [...Array.fromNullable(meQuery.current), ...(statusesQuery.current ?? [])],
+        (member) => ({
+          id: member.id,
+          dndCallsRing: member.dndCallsRing,
+          ...memberPresence(member),
+        }),
+      ),
       selfMemberId: auth.memberId,
     })),
   );

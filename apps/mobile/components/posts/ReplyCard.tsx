@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import { TiptapContentProvider, useTiptapContentOptions } from "@reintersect/tiptap/react-native";
 import { cn } from "@reintersect/ui-react-native";
 import { Option } from "effect";
 import { View } from "react-native";
@@ -10,6 +11,9 @@ import { type Reply, ReplyProvider, usePost, useReply } from "@/components/posts
 import { ReplyHeader } from "@/components/posts/ReplyHeader";
 import { ReplyHint } from "@/components/posts/ReplyHint";
 import { useCommentMenuItems } from "@/components/posts/replyMenu";
+import { ReactionActorsSheet } from "@/components/reactions/ReactionActorsSheet";
+import { groupReactionActors, teamReactionActor } from "@/components/reactions/reactionActors";
+import { useReactionActorsSheet } from "@/components/reactions/useReactionActorsSheet";
 import { TypingIndicator } from "@/components/TypingIndicator";
 import { TextReactionBody } from "@/components/textReactions/TextReactionBody";
 import { haptics } from "@/lib/haptics";
@@ -53,6 +57,9 @@ const ReplyCardInner = ({
   const { post, threadBlocks, threadTarget, getLastSeenSnapshot, setThreadTarget } = usePost();
   const myMemberId = useMyMemberId();
   const buildMenuItems = useCommentMenuItems();
+  const contentOptions = useTiptapContentOptions();
+  const reactionActors = useReactionActorsSheet();
+  const reactionGroups = groupReactionActors(reply.reactions, teamReactionActor);
   const isSubreply = reply.repliesToId != null;
   const rootReplyId = reply.repliesToId ?? reply.id;
   const selected = threadTarget?.commentId === rootReplyId;
@@ -82,6 +89,7 @@ const ReplyCardInner = ({
     id: reply.id,
     muted: reply.subscribers?.notificationsMuted === true,
     onReply: targetThread,
+    onShowReactions: reactionGroups.length === 0 ? undefined : () => reactionActors.show(),
     rootReplyId,
     triggeredByMemberId: reply.triggeredByMemberId,
   });
@@ -111,19 +119,21 @@ const ReplyCardInner = ({
                 menuTitle={name}
                 onReply={targetThread}
               />
-              <BlockRow
-                rowKey={rowKey}
-                inset={isSubreply ? SUBREPLY_BODY_INSET_PX : REPLY_BODY_INSET_PX}
-                blocks={reply.integrationBlocks}
-                mirrors={threadBlocks?.integrationBlockMirrors}
-              >
-                <TextReactionBody
-                  content={reply.content as JSONContent}
-                  reactions={reply.reactions}
-                  className={cn("my-0.5 px-3", isSubreply && "pl-11")}
-                  textClassName="text-[17px] leading-[25px]"
-                />
-              </BlockRow>
+              <TiptapContentProvider {...contentOptions} surface="thread">
+                <BlockRow
+                  rowKey={rowKey}
+                  inset={isSubreply ? SUBREPLY_BODY_INSET_PX : REPLY_BODY_INSET_PX}
+                  blocks={reply.integrationBlocks}
+                  mirrors={threadBlocks?.integrationBlockMirrors}
+                >
+                  <TextReactionBody
+                    content={reply.content as JSONContent}
+                    reactions={reply.reactions}
+                    className={cn("my-0.5 px-3", isSubreply && "pl-11")}
+                    textClassName="text-[17px] leading-[25px]"
+                  />
+                </BlockRow>
+              </TiptapContentProvider>
               <ReplyHint postId={post.id} replyId={reply.id} />
             </View>
           </NativeContextMenu>
@@ -133,6 +143,7 @@ const ReplyCardInner = ({
             reactions={reply.reactions}
             className={cn("-mt-1 px-3 pb-2.5", isSubreply && "pl-11")}
           />
+          <ReactionActorsSheet groups={reactionGroups} {...reactionActors.sheet} />
         </View>
         {blockEnd && !selected ? (
           <TypingIndicator

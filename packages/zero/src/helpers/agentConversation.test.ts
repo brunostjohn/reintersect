@@ -14,6 +14,7 @@ import { builder } from "#builder";
 import {
   accessibleAgentConversation,
   accessibleAgentConversationById,
+  accessibleAgentTranscriptById,
   accessibleNarrowedAgentConversation,
   ownedAgentConversation,
   writableAgentConversation,
@@ -284,6 +285,35 @@ describe("accessibleNarrowedAgentConversation", () => {
 });
 
 describe("accessibleAgentConversationById", () => {
+  it("keeps every grant join of the pinned conversation conversation-driven", () => {
+    const byId = queryJoins(
+      accessibleAgentConversationById(brunoCtx, "conversation-1")(builder.memberAgentConversation),
+    );
+    const transcript = queryJoins(
+      accessibleAgentTranscriptById(brunoCtx, "conversation-1")(builder.memberAgentConversation),
+    );
+    const joinAt = (joins: typeof byId, path: string) => joins.find((join) => join.path === path);
+
+    for (const joins of [byId, transcript]) {
+      expect(joinAt(joins, "memberAgentConversation>sharedWithMembers")).toMatchObject({
+        scalar: true,
+      });
+      expect(joinAt(joins, "memberAgentConversation>sharedWithCircles")?.flip).toBe(false);
+      expect(joinAt(joins, "memberAgentConversation>sharedWithCircles>team")?.flip).toBe(false);
+      expect(
+        joinAt(joins, "memberAgentConversation>sharedWithCircles>team>teamMembers")?.flip,
+      ).toBe(false);
+    }
+
+    expect(joinAt(transcript, "memberAgentConversation>parent")?.flip).toBe(false);
+    expect(joinAt(transcript, "memberAgentConversation>parent>sharedWithMembers")?.flip).toBe(
+      false,
+    );
+    expect(
+      joinAt(transcript, "memberAgentConversation>parent>sharedWithCircles>team>teamMembers")?.flip,
+    ).toBe(false);
+  });
+
   it.effect(
     "resolves the pinned conversation for grantees who hold grants elsewhere too",
     Effect.fn(function* () {

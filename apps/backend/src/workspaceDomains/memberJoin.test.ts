@@ -2,8 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { initialChatReadEntryId } from "@reintersect/database/circleChat";
+import { teamMemberReadState, teamMemberReadStateSelect } from "@reintersect/database/turnState";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Exit, Option } from "effect";
+import { vi } from "vitest";
 import { createServerTestLayer } from "#__test__/index";
 import { completeMemberJoin } from "#workspaceDomains/memberJoin";
 
@@ -274,6 +276,43 @@ describe("completeMemberJoin", () => {
   );
 
   it.effect(
+    "keeps a membership disabled when its read markers fail to reset",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { memberId, organizationId, publicTeamId, userEmail, userId } =
+          yield* seedJoiningWorkspace();
+        const existing = yield* db.teamMember.create({
+          data: { id: createId(), teamId: publicTeamId, memberId, role: "member", disabled: true },
+        });
+        const updateMany = vi
+          .spyOn(db.teamMemberReadState, "updateMany")
+          .mockReturnValue(Effect.fail(new Error("read markers unavailable")) as never);
+
+        const result = yield* completeMemberJoin({
+          memberId,
+          userId,
+          userEmail,
+          organizationId,
+        }).pipe(Effect.exit);
+
+        updateMany.mockRestore();
+
+        expect(Exit.isFailure(result)).toBe(true);
+        expect(
+          yield* db.teamMember.findUniqueOrThrow({
+            where: { id: existing.id },
+            include: { readState: true },
+          }),
+        ).toMatchObject({ disabled: true, readState: null });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "preserves notification preferences when reactivating existing memberships",
     Effect.fn(
       function* () {
@@ -299,9 +338,11 @@ describe("completeMemberJoin", () => {
 
         const reactivated = yield* db.teamMember.findUniqueOrThrow({
           where: { id: existing.id },
+          include: { readState: true },
         });
 
         expect(reactivated.disabled).toBe(false);
+        expect(reactivated.readState?.chatReadEntryId).toEqual(expect.any(String));
         expect(reactivated.notificationMode).toBe("relevant");
         expect(reactivated.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
         expect(reactivated.notificationsMutedUntil).toEqual(new Date("2030-01-08T00:00:00.000Z"));
@@ -446,6 +487,8 @@ describe("completeMemberJoin", () => {
         const busyTeamId = createId();
         const latestStreamEntryId = createUlid(Date.parse("2026-10-01T09:00:00.000Z"));
 
+        const createdAt = new Date();
+
         yield* db.team.create({
           data: {
             id: busyTeamId,
@@ -454,7 +497,8 @@ describe("completeMemberJoin", () => {
             emoji: "🚀",
             visibility: "public",
             orgId: organizationId,
-            latestStreamEntryId,
+            createdAt,
+            head: { create: { latestStreamEntryId, createdAt } },
           },
         });
 
@@ -465,14 +509,18 @@ describe("completeMemberJoin", () => {
         const after = yield* Clock.currentTimeMillis;
         const markers = yield* db.teamMember.findMany({
           where: { memberId },
-          select: { teamId: true, chatReadEntryId: true },
+          select: { teamId: true, ...teamMemberReadStateSelect },
         });
         const markerOf = (teamId: string) =>
-          markers.find((marker) => marker.teamId === teamId)?.chatReadEntryId ?? null;
+          Option.match(Option.fromNullable(markers.find((marker) => marker.teamId === teamId)), {
+            onNone: () => null,
+            onSome: (marker) => teamMemberReadState(marker).chatReadEntryId,
+          });
         const quiet = markerOf(publicTeamId) ?? "";
         const joinedAt = decodeUlidTime(quiet);
 
         expect(markers).toHaveLength(2);
+        expect(markers.every(({ readState }) => readState !== null)).toBe(true);
         expect(markerOf(busyTeamId)).toBe(latestStreamEntryId);
         expect(quiet).toBe(initialChatReadEntryId({ latestStreamEntryId: null, at: joinedAt }));
         expect(joinedAt).toBeGreaterThanOrEqual(before);

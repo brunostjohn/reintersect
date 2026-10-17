@@ -11,7 +11,9 @@ const ConversationTodosSchema = Schema.Array(
 
 type ConversationTodos = typeof ConversationTodosSchema.Type;
 
-export type ConversationTodoStatus = ConversationTodos[number]["status"];
+export type ConversationTodo = ConversationTodos[number];
+
+export type ConversationTodoStatus = ConversationTodo["status"];
 
 const EMPTY_TODOS: ConversationTodos = [];
 

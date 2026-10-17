@@ -3,6 +3,7 @@ import { cleanup, render } from "@testing-library/svelte";
 import { flushSync, tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+import { readStateFixture } from "$lib/story/turnStateFixtures";
 import CircleFeedPrefetchLifecycleHarness from "./CircleFeedPrefetchLifecycleHarness.test.svelte";
 
 type Visit = ReturnType<typeof createCircleActivityVisit>;
@@ -27,7 +28,10 @@ const setup = async ({
   publishInitial = true,
 }: SetupOptions = {}) => {
   const member = $state({
-    current: { teamId: CIRCLE_A.teamId, lastSeenActivityId: initialBaseline },
+    current: {
+      teamId: CIRCLE_A.teamId,
+      ...readStateFixture({ id: "team-member-a", lastSeenActivityId: initialBaseline }),
+    },
     details: { type: "complete" },
   });
   const preload = vi.fn((request: PreloadRequest) => ({
@@ -38,7 +42,10 @@ const setup = async ({
   const destroyView = vi.fn();
   const materialize = vi.fn(() => member);
   const onVisit = vi.fn((providedVisit: Visit) => {
-    providedVisit.baseline({ ...CIRCLE_A, persistedActivityId: member.current.lastSeenActivityId });
+    providedVisit.baseline({
+      ...CIRCLE_A,
+      persistedActivityId: member.current.readState.lastSeenActivityId,
+    });
     if (publishInitial) providedVisit.enterCircle(CIRCLE_A.circleSlug);
   });
   const view = render(CircleFeedPrefetchLifecycleHarness, {
@@ -78,7 +85,10 @@ test.each([
   "preserves a retained preload across A → $destination → A (baseline=$initialBaseline)",
   async ({ destination, initialBaseline, publishInitial }) => {
     const fixture = await setup({ initialBaseline, publishInitial });
-    fixture.member.current = { teamId: CIRCLE_A.teamId, lastSeenActivityId: "activity-2" };
+    fixture.member.current = {
+      teamId: CIRCLE_A.teamId,
+      ...readStateFixture({ id: "team-member-a", lastSeenActivityId: "activity-2" }),
+    };
     await tick();
     expect(fixture.activeFeed()).toHaveLength(1);
     expect(fixture.activeFeed()[0]?.request.args).not.toHaveProperty("afterActivityId");

@@ -1,8 +1,9 @@
 import type { InviteChip, InviteConstraints } from "@/components/settings/inviteEmailChips";
-import type { BulkInviteOutcome } from "@/hooks/settings/useInviteActions";
+import type { BulkInviteOutcome } from "@/components/settings/members/types";
 import { m } from "@reintersect/copy/messages";
 import { useState } from "react";
 import {
+  circleMemberIdsOf,
   endsWithEmailSeparator,
   exceedsInviteLimit,
   inviteChipErrors,
@@ -16,7 +17,10 @@ import {
 export interface InviteEmailFieldProps {
   constraints: InviteConstraints;
   sending: boolean;
-  onSend: (emails: ReadonlyArray<string>) => Promise<BulkInviteOutcome | null>;
+  onSend: (
+    emails: ReadonlyArray<string>,
+    circleMemberIds: ReadonlyArray<string>,
+  ) => Promise<BulkInviteOutcome | null>;
 }
 
 export const useInviteEmailDraft = ({ constraints, sending, onSend }: InviteEmailFieldProps) => {
@@ -28,7 +32,9 @@ export const useInviteEmailDraft = ({ constraints, sending, onSend }: InviteEmai
   const hasRejected = chips.some((chip) => chip.status === "rejected");
   const canSubmit =
     !(sending || limitReached || hasRejected) &&
-    (validInviteEmails(chips).length > 0 || isInviteEmail(input));
+    (validInviteEmails(chips).length > 0 ||
+      circleMemberIdsOf(chips).length > 0 ||
+      isInviteEmail(input));
 
   const stage = (value: string) => {
     const tokens = inviteEmailTokens(value);
@@ -57,7 +63,10 @@ export const useInviteEmailDraft = ({ constraints, sending, onSend }: InviteEmai
       setLimitReached(true);
       return;
     }
-    const outcome = await onSend(validInviteEmails(next));
+    const emails = validInviteEmails(next);
+    const circleMemberIds = circleMemberIdsOf(next);
+    if (emails.length === 0 && circleMemberIds.length === 0) return;
+    const outcome = await onSend(emails, circleMemberIds);
     if (outcome === null) return;
     setInput("");
     setChips(outcome.failedEmails.map((email) => ({ email, status: "valid" as const })));

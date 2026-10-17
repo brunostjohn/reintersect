@@ -18,7 +18,7 @@ import {
   removeConversationAnchors,
   surfaceTitle,
 } from "#mutations/circleChat/surface";
-import { adjustLockedTeamCounters } from "#mutations/post.utils";
+import { adjustTeamHeadCounters } from "#mutations/circleState";
 
 interface MergeablePost {
   readonly id: string;
@@ -57,7 +57,7 @@ export const retireMergedConversation = Effect.fn("circleChat.retireMergedConver
     yield* Effect.transposeMapOption(feedEvent, ({ id }) =>
       tx.mutate.teamMessageBoardEvent.delete({ id }),
     );
-    yield* adjustLockedTeamCounters({
+    yield* adjustTeamHeadCounters({
       teamId: post.teamId,
       postDelta: countedInTeam(post) ? -1 : 0,
       eventDelta: Option.isSome(feedEvent) ? -1 : 0,
@@ -92,7 +92,7 @@ export const restoreMergedConversation = Effect.fn("circleChat.restoreMergedConv
         activitySortPath: id,
       }),
     );
-    yield* adjustLockedTeamCounters({
+    yield* adjustTeamHeadCounters({
       teamId: post.teamId,
       postDelta: countedInTeam(post) ? 1 : 0,
       eventDelta: Option.isSome(feedEventId) ? 1 : 0,

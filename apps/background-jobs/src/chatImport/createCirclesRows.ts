@@ -68,8 +68,6 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
           visibility,
           orgId,
           createdAt,
-          postCount: 0,
-          eventCount: 0,
           ...(kind === null ? {} : { kind }),
         })),
         skipDuplicates: true,
@@ -78,6 +76,8 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
       if (inserted.count !== circles.length) {
         return yield* new SlackCircleChunkConflict({ importId, reason: "slugTaken" });
       }
+
+      yield* db.teamHead.createMany({ data: Array.map(teamIds, (id) => ({ id, createdAt })) });
 
       yield* db.teamMember.createMany({
         data: Array.map(circles, ({ teamId, ownerMembershipId }) => ({

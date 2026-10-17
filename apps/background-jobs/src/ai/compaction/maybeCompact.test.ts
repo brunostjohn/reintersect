@@ -69,8 +69,8 @@ const makeLayer = (options?: {
     memberAgentConversationTask: {
       findMany: () => Effect.succeed(options?.runningTasks ?? []),
     },
-    memberAgentConversation: {
-      update: () => Effect.succeed({ id: CONVERSATION_ID }),
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
+    memberAgentConversationState: {
       updateMany: () => Effect.succeed({ count: 1 }),
     },
     memberAgentConversationSystemEvent: {
@@ -379,8 +379,8 @@ describe("maybeCompactContext", () => {
     const failingRetained = Layer.mergeAll(
       Layer.succeed(PrismaService, {
         $transaction: (effect: Effect.Effect<unknown>) => effect,
-        memberAgentConversation: {
-          update: () => Effect.succeed({ id: CONVERSATION_ID }),
+        $queryRaw: () => Effect.succeed([{ created: 0 }]),
+        memberAgentConversationState: {
           updateMany: () => Effect.succeed({ count: 1 }),
         },
         memberAgentConversationSystemEvent: {
@@ -619,8 +619,8 @@ describe("maybeCompactContext", () => {
     const failingComplete = Layer.mergeAll(
       Layer.succeed(PrismaService, {
         $transaction: (effect: Effect.Effect<unknown>) => effect,
-        memberAgentConversation: {
-          update: () => Effect.succeed({ id: CONVERSATION_ID }),
+        $queryRaw: () => Effect.succeed([{ created: 0 }]),
+        memberAgentConversationState: {
           updateMany: () => Effect.succeed({ count: 1 }),
         },
         memberAgentConversationSystemEvent: {

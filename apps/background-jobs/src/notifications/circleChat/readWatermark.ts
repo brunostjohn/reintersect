@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma as PrismaQuery } from "@reintersect/database/generatedClient";
+import { chatReadThroughWhere } from "@reintersect/database/turnState";
 import { Array, Effect, Option, Order } from "effect";
 
 interface ChatStreamEntryRef {
@@ -14,7 +15,7 @@ export const teamMembersReadPastEntry = Effect.fn("circleChat.notifications.read
     if (entry == null) return [];
 
     return yield* db.teamMember.findMany({
-      where: { teamId: entry.teamId, chatReadEntryId: { gte: entry.id } },
+      where: { teamId: entry.teamId, ...chatReadThroughWhere(entry.id) },
       select: { id: true, memberId: true },
     });
   },
@@ -35,7 +36,7 @@ export const memberReadPastMessage = Effect.fn("circleChat.notifications.memberR
     const reader = yield* Effect.transposeMapOption(entry, ({ id, teamId }) =>
       db.teamMember
         .findFirst({
-          where: { teamId, memberId, chatReadEntryId: { gte: id } },
+          where: { teamId, memberId, ...chatReadThroughWhere(id) },
           select: { id: true },
         })
         .pipe(Effect.map(Option.fromNullable)),

@@ -58,12 +58,12 @@
     visibility: "public",
     joinPolicy: "open",
     external: false,
-    postCount: 4,
-    eventCount: 0,
+    legacyPostCount: 4,
+    legacyEventCount: 0,
     orgId: ORGANIZATION_ID,
-    latestActivityId: null,
+    legacyLatestActivityId: null,
     kind: "chat",
-    latestStreamEntryId: null,
+    legacyLatestStreamEntryId: null,
   } as const;
 
   const DESIGN = { ...GENERAL, id: "team-design", name: "Design", emoji: "🎨", slug: "design" };

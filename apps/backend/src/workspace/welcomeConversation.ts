@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
+import { adjustTeamHeadCounters } from "@reintersect/database/turnState";
 import { clampSortPath, createUlid, decodeUlidTime } from "@reintersect/database/ulid";
 import { slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { surfaceTitle } from "@reintersect/zero/mutations";
@@ -60,6 +61,9 @@ export const seedWelcomeConversation = Effect.fn("workspace.seedWelcomeConversat
           createdAt,
           updatedAt: createdAt,
           seeded: true,
+          counts: {
+            create: { commentCount: 0, eventCount: 0, appEventCount: 0, updatedAt: createdAt },
+          },
         },
       });
 
@@ -93,13 +97,11 @@ export const seedWelcomeConversation = Effect.fn("workspace.seedWelcomeConversat
         },
       });
 
-      yield* db.team.update({
-        where: { id: general.id },
-        data: {
-          postCount: { increment: 1 },
-          eventCount: { increment: 1 },
-          latestActivityId: eventId,
-        },
+      yield* adjustTeamHeadCounters({
+        teamId: general.id,
+        postDelta: 1,
+        eventDelta: 1,
+        activityId: eventId,
       });
 
       yield* writeConversationSurface({

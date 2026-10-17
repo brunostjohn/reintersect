@@ -84,7 +84,7 @@ const expectStillOnInbox = async () => {
 describe("notifications", () => {
   beforeAll(async () => {
     await ensureLoggedIn();
-    await openTab("Inbox");
+    await openTab("inbox");
     await device.disableSynchronization();
     await waitFor(element(FILTER_MENU).atIndex(0)).toExist().withTimeout(15_000);
     await waitForVisibleRow(60_000);

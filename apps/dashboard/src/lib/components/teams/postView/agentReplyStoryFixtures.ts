@@ -25,6 +25,7 @@ import {
 import { COMPLETE } from "$lib/components/agents/storyZero";
 import { decisionBlockStoryView } from "$lib/components/teams/postView/agentReplyBlocks/decisionStoryFixtures";
 import { runStoryView } from "$lib/components/teams/postView/agentReplyBlocks/runStoryFixtures";
+import { postCountsFixture, turnStateFixture } from "$lib/story/turnStateFixtures";
 import { DECISION_STORY_IDS } from "$storybook/decisionFixtures.ts";
 
 export const AGENT_REPLY_STORY_TEAM = { id: DECISION_STORY_IDS.teamId, slug: "billing" };
@@ -180,7 +181,12 @@ const activityEvent = ({ kind, minutesAgo, actor, runId }: ActivityEventOptions)
     agentConversation:
       runId === undefined
         ? null
-        : { id: runId, title: "Draft incident timeline", messageCount: 2, lastMessageAt: NOW },
+        : {
+            id: runId,
+            title: "Draft incident timeline",
+            ...turnStateFixture({ id: runId, messageCount: 2 }),
+            lastMessageAt: NOW,
+          },
     actorMemberId: actor.id,
     actorMember: { user: actor.user },
     reply: null,
@@ -385,7 +391,7 @@ const referenceRow = (postId: string) => ({
   title: documentNode([textParagraphNode("Billing migration plan")]),
   content: documentNode([textParagraphNode("Rollout steps, owners and the rollback plan.")]),
   createdAt: NOW - 3 * 24 * 60 * 60_000,
-  commentCount: 9,
+  ...postCountsFixture({ id: postId, commentCount: 9 }),
   author: memberActor(THEO),
   team: { ...BILLING_CIRCLE, slug: AGENT_REPLY_STORY_TEAM.slug },
 });

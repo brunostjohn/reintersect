@@ -21,77 +21,90 @@ enum PostNotificationPreference {
 }
 
 model Team {
-  id                       String                                  @id @default(cuid())
-  name                     String
-  createdAt                DateTime                                @default(now())
-  emoji                    String
-  slug                     String
-  description              String?
-  image                    String?
-  imageTransformedAt       DateTime?
-  visibility               TeamVisibility                          @default(private)
-  joinPolicy               TeamJoinPolicy                          @default(open)
-  external                 Boolean                                 @default(false)
-  postCount                Int                                     @default(0)
-  eventCount               Int                                     @default(0)
-  teamMembers              TeamMember[]
-  orgId                    String
-  org                      Organization                            @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  bookmarks                TeamBookmark[]
-  posts                    TeamMessageBoardPost[]
-  feedEvents               TeamMessageBoardEvent[]
-  messageBoardActivity     TeamMessageBoardActivity[]
-  isFavourite              MemberFavourite[]                       @relation(name: "team")
-  searchedFor              SearchQuery[]
-  sharedAgentConversations SharedCircleToMemberAgentConversation[]
-  postDrafts               PostDraft[]
-  editorDrafts             EditorDraft[]
-  agentMemories            AgentMemory[]
-  agentMemoryProfiles      AgentMemoryScopeProfile[]
-  integrationCircleLinks   WorkspaceIntegrationCircleLink[]
-  connectorImports         ConnectorImport[]
-  calls                    Call[]
-  callMirrors              ConnectCallMirror[]
-  callCounterparts         CallCounterpart[]
-  callCounterpartContacts  CallCounterpartContact[]
-  customEmojis             CustomEmoji[]
-  appStreams               AppStream[]
-  appStreamLog             AppStreamLogEntry[]
-  latestActivityId         String?
-  chatImportGroups         ChatImportGroup[]
-  chatArchiveMessages      ChatArchiveMessage[]
-  connectPeer              TeamConnectionPeer?
-  agentChatAutoShareOrgs   Organization[]                          @relation("OrganizationAgentChatAutoShare")
-  publicLinks              PublicLink[]
-  kind                     TeamKind                                @default(chat)
-  latestStreamEntryId      String?
-  comments                 TeamMessageBoardPostComment[]
-  fileUploads              FileUpload[]
-  referenceOccurrences     ReferenceOccurrence[]
-  streamEntries            CircleStreamEntry[]
-  conversationCards        ConversationCard[]
-  conversationMembers      ConversationMember[]
-  circleStatuses           CircleStatus[]
-  cardStatusChanges        ConversationStatusChange[]
-  proactiveMessages        ProactiveMessage[]
-  placementLogs            MessagePlacementLog[]
-  conversationCorrections  ConversationCorrection[]
-  cardTaskLogs             CardTaskLog[]
-  placementInputs          PlacementInputSnapshot[]
-  messageActs              MessageActLog[]
-  circleTaskLogs           CircleTaskLog[]
-  reactionRemovals         CommentReactionRemoval[]
-  proactiveFeedbackEvents  ProactiveFeedbackEvent[]
-  integrationBlocks        IntegrationBlock[]
-  integrationBlockMirrors  IntegrationBlockMirror[]
-  appInvocations           AppInvocation[]
-  appEventSubscriptions    AppEventSubscription[]
+  id                        String                                  @id @default(cuid())
+  name                      String
+  createdAt                 DateTime                                @default(now())
+  emoji                     String
+  slug                      String
+  description               String?
+  image                     String?
+  imageTransformedAt        DateTime?
+  visibility                TeamVisibility                          @default(private)
+  joinPolicy                TeamJoinPolicy                          @default(open)
+  external                  Boolean                                 @default(false)
+  legacyPostCount           Int                                     @default(0) @map("postCount")
+  legacyEventCount          Int                                     @default(0) @map("eventCount")
+  teamMembers               TeamMember[]
+  orgId                     String
+  org                       Organization                            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bookmarks                 TeamBookmark[]
+  posts                     TeamMessageBoardPost[]
+  feedEvents                TeamMessageBoardEvent[]
+  messageBoardActivity      TeamMessageBoardActivity[]
+  isFavourite               MemberFavourite[]                       @relation(name: "team")
+  searchedFor               SearchQuery[]
+  sharedAgentConversations  SharedCircleToMemberAgentConversation[]
+  postDrafts                PostDraft[]
+  editorDrafts              EditorDraft[]
+  agentMemories             AgentMemory[]
+  agentMemoryProfiles       AgentMemoryScopeProfile[]
+  integrationCircleLinks    WorkspaceIntegrationCircleLink[]
+  connectorImports          ConnectorImport[]
+  calls                     Call[]
+  callMirrors               ConnectCallMirror[]
+  callCounterparts          CallCounterpart[]
+  callCounterpartContacts   CallCounterpartContact[]
+  customEmojis              CustomEmoji[]
+  appStreams                AppStream[]
+  appStreamLog              AppStreamLogEntry[]
+  legacyLatestActivityId    String?                                 @map("latestActivityId")
+  head                      TeamHead?
+  chatImportGroups          ChatImportGroup[]
+  chatArchiveMessages       ChatArchiveMessage[]
+  connectPeer               TeamConnectionPeer?
+  agentChatAutoShareOrgs    Organization[]                          @relation("OrganizationAgentChatAutoShare")
+  publicLinks               PublicLink[]
+  kind                      TeamKind                                @default(chat)
+  legacyLatestStreamEntryId String?                                 @map("latestStreamEntryId")
+  comments                  TeamMessageBoardPostComment[]
+  fileUploads               FileUpload[]
+  referenceOccurrences      ReferenceOccurrence[]
+  streamEntries             CircleStreamEntry[]
+  conversationCards         ConversationCard[]
+  conversationMembers       ConversationMember[]
+  circleStatuses            CircleStatus[]
+  cardStatusChanges         ConversationStatusChange[]
+  proactiveMessages         ProactiveMessage[]
+  placementLogs             MessagePlacementLog[]
+  conversationCorrections   ConversationCorrection[]
+  cardTaskLogs              CardTaskLog[]
+  placementInputs           PlacementInputSnapshot[]
+  messageActs               MessageActLog[]
+  circleTaskLogs            CircleTaskLog[]
+  reactionRemovals          CommentReactionRemoval[]
+  proactiveFeedbackEvents   ProactiveFeedbackEvent[]
+  integrationBlocks         IntegrationBlock[]
+  integrationBlockMirrors   IntegrationBlockMirror[]
+  appInvocations            AppInvocation[]
+  appEventSubscriptions     AppEventSubscription[]
 
-  activityItems            ActivityItem[]
-  memberPromises           MemberPromise[]
-  dmMoveRequests           DmMoveRequest[]
+  activityItems  ActivityItem[]
+  memberPromises MemberPromise[]
+  dmMoveRequests DmMoveRequest[]
+
   @@unique([slug, orgId])
   @@index([orgId, visibility])
+}
+
+model TeamHead {
+  id                  String   @id
+  team                Team     @relation(fields: [id], references: [id], onDelete: Cascade)
+  latestStreamEntryId String?
+  latestActivityId    String?
+  postCount           Int      @default(0)
+  eventCount          Int      @default(0)
+  createdAt           DateTime
+  updatedAt           DateTime @default(now()) @updatedAt
 }
 
 model TeamMessageBoardPost {
@@ -117,9 +130,9 @@ model TeamMessageBoardPost {
   promotedByMember    Member?    @relation("AppConversationPromotedBy", fields: [promotedByMemberId], references: [id], onDelete: SetNull)
   engagedAt           DateTime?
   lastAppActivityAt   DateTime?
-  appEventCount       Int        @default(0)
-  commentCount        Int        @default(0)
-  eventCount          Int        @default(0)
+  legacyAppEventCount Int        @default(0) @map("appEventCount")
+  legacyCommentCount  Int        @default(0) @map("commentCount")
+  legacyEventCount    Int        @default(0) @map("eventCount")
   seeded              Boolean    @default(false)
   currentDecisionId   String?    @unique
   latestDecisionRunId String?    @unique
@@ -163,6 +176,7 @@ model TeamMessageBoardPost {
   mergedInto               TeamMessageBoardPost?              @relation("PostMergedInto", fields: [mergedIntoPostId], references: [id], onDelete: SetNull)
   mergedFrom               TeamMessageBoardPost[]             @relation("PostMergedInto")
   card                     ConversationCard?
+  counts                   TeamMessageBoardPostCounts?
   streamEntry              CircleStreamEntry?
   appStreamLog             AppStreamLogEntry[]
   integrationBlocks        IntegrationBlock[]
@@ -176,6 +190,16 @@ model TeamMessageBoardPost {
   @@index([teamId, lastAppActivityAt(sort: Desc)])
   @@index([appStreamId, createdAt])
   @@index([mergedIntoPostId])
+}
+
+model TeamMessageBoardPostCounts {
+  id             String               @id
+  post           TeamMessageBoardPost @relation(fields: [id], references: [id], onDelete: Cascade)
+  commentCount   Int                  @default(0)
+  eventCount     Int                  @default(0)
+  appEventCount  Int                  @default(0)
+  lastAppEventAt DateTime?
+  updatedAt      DateTime             @default(now()) @updatedAt
 }
 
 enum PostLinkKind {
@@ -583,8 +607,9 @@ model TeamMember {
   subscribed                                   Boolean                                       @default(true) @ignore
   notificationsMutedAt                         DateTime?
   notificationsMutedUntil                      DateTime?
-  lastSeenActivityId                           String?
-  chatReadEntryId                              String?
+  legacyLastSeenActivityId                     String?                                       @map("lastSeenActivityId")
+  legacyChatReadEntryId                        String?                                       @map("chatReadEntryId")
+  readState                                    TeamMemberReadState?
   chatNotificationMode                         ChatNotificationMode                          @default(conversations)
   joinedAt                                     DateTime?                                     @default(now())
   lastVisitedAt                                DateTime?
@@ -598,6 +623,14 @@ model TeamMember {
   @@unique([teamId, memberId])
   @@index([teamId, disabled, createdAt(sort: Desc)])
   @@index([memberId, disabled])
+}
+
+model TeamMemberReadState {
+  id                 String     @id
+  teamMember         TeamMember @relation(fields: [id], references: [id], onDelete: Cascade)
+  chatReadEntryId    String?
+  lastSeenActivityId String?
+  updatedAt          DateTime   @default(now()) @updatedAt
 }
 
 enum TeamRole {

@@ -58,7 +58,7 @@ describe("inline link context menu", () => {
     );
   });
 
-  it("copies an absolute permalink, including its reply fragment", async () => {
+  it("copies an absolute permalink, including its reply fragment, without a toast", async () => {
     const parentMenu = vi.fn();
     const event = await open({ href: "/item#reply-1", onParentOpenChange: parentMenu });
     expect(event.defaultPrevented).toBe(true);
@@ -67,7 +67,7 @@ describe("inline link context menu", () => {
     document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0]?.click();
     await tick();
     expect(copy).toHaveBeenCalledWith(new URL("/item#reply-1", document.baseURI).href);
-    expect(feedback.success).toHaveBeenCalledWith("Link copied");
+    expect(feedback.success).not.toHaveBeenCalled();
   });
 
   it("opens the destination in a separate tab", async () => {

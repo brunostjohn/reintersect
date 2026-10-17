@@ -80,7 +80,7 @@ const seedBrunoChat = Effect.gen(function* () {
 
   yield* db.memberAgentConversation.update({
     where: { id: conversationId },
-    data: { eventCount: 7 },
+    data: { state: { upsert: { create: { eventCount: 7 }, update: { eventCount: 7 } } } },
   });
 
   return conversationId;
@@ -95,7 +95,9 @@ describe("[zero.client] publicLinks.create", () => {
 
         yield* db.teamMessageBoardPost.update({
           where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
-          data: { commentCount: 4 },
+          data: {
+            counts: { upsert: { create: { commentCount: 4 }, update: { commentCount: 4 } } },
+          },
         });
 
         const { id, token } = yield* share({
@@ -404,7 +406,9 @@ describe("[zero.client] publicLinks.rotate", () => {
 
         yield* db.teamMessageBoardPost.update({
           where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
-          data: { commentCount: 9 },
+          data: {
+            counts: { upsert: { create: { commentCount: 9 }, update: { commentCount: 9 } } },
+          },
         });
         yield* runMutator(publicLinkClientMutators.rotate, {
           args: { id: link.id, includeReplies: true, token: createId() },

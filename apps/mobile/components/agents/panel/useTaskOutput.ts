@@ -1,6 +1,6 @@
 import type { TaskOutputHandle } from "./taskOutputFeed";
 import type { TaskOutputChunk, TaskOutputTarget } from "./types";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { outputStreamKey } from "./activityRows";
 import { openTaskOutput } from "./taskOutputFeed";
 
@@ -19,7 +19,9 @@ export const useTaskOutput = (target: TaskOutputTarget, live: boolean) => {
   const liveRef = useRef(live);
   const key = outputStreamKey(target);
 
-  liveRef.current = live;
+  useLayoutEffect(() => {
+    liveRef.current = live;
+  });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the stream key identifies the target
   useEffect(() => {

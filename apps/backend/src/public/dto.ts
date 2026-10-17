@@ -6,11 +6,12 @@ import {
   ReintersectPublicAuthorSchema,
   ReintersectReplySchema,
 } from "@reintersect/api";
+import { postCounts } from "@reintersect/database/turnState";
 import { resolveActorAvatarUrl, S3Service } from "@reintersect/effect/services";
 import { actorIdentity, conversationTitleText } from "@reintersect/effect/utils";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { normalizeDocumentEmojis } from "@reintersect/tiptap/server";
-import { Effect, Option, pipe, Schema } from "effect";
+import { Effect, Option, Order, pipe, Schema } from "effect";
 import { documentText } from "./documentTraversal";
 import { internalError } from "./errors";
 
@@ -91,15 +92,16 @@ export const toReintersectConversationSummary = Effect.fn("reintersectApi.dto.co
       [toReintersectAuthor(row.author), storedDocument(conversationTitleDocument(row))],
       { concurrency: 2 },
     );
+    const counts = postCounts(row);
 
     return yield* validateResponse(ReintersectConversationSummarySchema, {
       id: row.id,
       circleId: row.teamId,
       title,
       author,
-      replyCount: row.commentCount,
+      replyCount: counts.commentCount,
       createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
+      updatedAt: Order.max(Order.Date)(row.updatedAt, counts.updatedAt).toISOString(),
     });
   },
 );

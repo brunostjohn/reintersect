@@ -6,6 +6,7 @@ import { RemoteImage } from "@reintersect/ui-react-native";
 import { FileText, Play } from "lucide-react-native";
 import { Pressable, ScrollView } from "react-native";
 import { useImageLightbox } from "@/components/ImageLightbox";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { imageVariantWidth } from "@/lib/imageSizing";
 import { mdxChildren, numberAttr, stringAttr } from "./attrs";
@@ -49,7 +50,7 @@ const GalleryThumbnail = ({ attributes }: { attributes: MdxAttributes }) => {
     <Pressable
       accessibilityRole="imagebutton"
       accessibilityLabel={props.alt}
-      onPress={() => lightbox.open({ ...viewerSource, alt: props.alt })}
+      onPress={guardMenuPress(() => lightbox.open({ ...viewerSource, alt: props.alt }))}
       className="overflow-hidden rounded-xl bg-muted active:opacity-80"
       style={THUMBNAIL}
     >

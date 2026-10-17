@@ -63,6 +63,7 @@
     streamName: string | null;
     watermarks: ReadonlyMap<string, number> | null;
     arrivalsAfter: number | null;
+    hiddenRowKeys: ReadonlySet<string>;
     now?: number;
     skeleton: boolean;
     controller?: ZeroVirtualListController<AppStreamLogRow>;
@@ -78,6 +79,7 @@
     streamName,
     watermarks,
     arrivalsAfter,
+    hiddenRowKeys,
     now,
     skeleton,
     controller = $bindable(),
@@ -236,6 +238,7 @@
               options: { ttl: "1m" },
             })}
             getRowKey={(row) => row.id}
+            {hiddenRowKeys}
             shouldHoldLiveRow={(current) => current === undefined}
             mergeHeldLiveRow={(_current, incoming) => incoming}
             pageSize={APP_STREAM_LOG_PAGE_SIZE}
@@ -247,7 +250,13 @@
               {@const event = appLogEvent(row, teamSlug)}
 
               {#if event}
-                <AppLogRow {event} previous={previousRow} newAbove={row.id === newAbove} {now} />
+                <AppLogRow
+                  {teamId}
+                  {event}
+                  previous={previousRow}
+                  newAbove={row.id === newAbove}
+                  {now}
+                />
               {/if}
             {/snippet}
 
@@ -262,35 +271,43 @@
             {/snippet}
 
             {#snippet empty()}
-              <div
-                class="flex flex-col items-center gap-2 px-6 py-10 text-center"
-                role="status"
-                data-app-log-empty={filtered ? "filtered" : "all"}
-              >
-                {#if !filtered}
-                  <p class={EMPTY_NOTE_CLASS}>{m.circles_apps_log_empty_all()}</p>
-                {:else if streamName !== null}
-                  <p class={EMPTY_NOTE_CLASS}>{m.circles_apps_log_empty_stream({ streamName })}</p>
-                {:else}
-                  <p class="text-sm font-medium text-foreground">
-                    {search === undefined
-                      ? m.circles_apps_log_empty_filtered()
-                      : m.circles_apps_log_empty_query({ query: search })}
-                  </p>
-                  <p class={EMPTY_NOTE_CLASS}>{m.circles_apps_log_empty_filtered_body()}</p>
+              {#if hiddenRowKeys.size > 0}
+                {#if skeleton}
+                  <AppLogSkeleton />
                 {/if}
+              {:else}
+                <div
+                  class="flex flex-col items-center gap-2 px-6 py-10 text-center"
+                  role="status"
+                  data-app-log-empty={filtered ? "filtered" : "all"}
+                >
+                  {#if !filtered}
+                    <p class={EMPTY_NOTE_CLASS}>{m.circles_apps_log_empty_all()}</p>
+                  {:else if streamName !== null}
+                    <p class={EMPTY_NOTE_CLASS}>
+                      {m.circles_apps_log_empty_stream({ streamName })}
+                    </p>
+                  {:else}
+                    <p class="text-sm font-medium text-foreground">
+                      {search === undefined
+                        ? m.circles_apps_log_empty_filtered()
+                        : m.circles_apps_log_empty_query({ query: search })}
+                    </p>
+                    <p class={EMPTY_NOTE_CLASS}>{m.circles_apps_log_empty_filtered_body()}</p>
+                  {/if}
 
-                {#if filtered}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    class="mt-2 h-8 text-[13px]"
-                    onclick={onclearfilters}
-                  >
-                    {m.circles_apps_log_clear_filters()}
-                  </Button>
-                {/if}
-              </div>
+                  {#if filtered}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      class="mt-2 h-8 text-[13px]"
+                      onclick={onclearfilters}
+                    >
+                      {m.circles_apps_log_clear_filters()}
+                    </Button>
+                  {/if}
+                </div>
+              {/if}
             {/snippet}
 
             {#snippet error(_error)}

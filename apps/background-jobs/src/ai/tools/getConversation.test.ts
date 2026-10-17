@@ -39,7 +39,7 @@ describe("GetConversation", () => {
         title: textDocument("Launch plan"),
         content: textDocument("Conversation body"),
         createdAt: new Date("2026-08-20T09:00:00.000Z"),
-        commentCount: 3,
+        counts: { commentCount: 3, eventCount: 0, updatedAt: new Date("2026-08-20T09:00:00.000Z") },
         author: author("Ada", "Lovelace"),
         team: {
           emoji: "🚀",
@@ -165,7 +165,11 @@ describe("GetConversation", () => {
               title: textDocument("Launch plan"),
               content: textDocument("Conversation body"),
               createdAt: new Date("2026-08-20T09:00:00.000Z"),
-              commentCount: 1,
+              counts: {
+                commentCount: 1,
+                eventCount: 0,
+                updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+              },
               author: externalAuthor,
               team: {
                 emoji: "🚀",
@@ -235,7 +239,11 @@ describe("GetConversation", () => {
               title: textDocument("Launch plan"),
               content: textDocument("Conversation body"),
               createdAt: new Date("2026-08-20T09:00:00.000Z"),
-              commentCount: 4,
+              counts: {
+                commentCount: 4,
+                eventCount: 0,
+                updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+              },
               author: author("Ada", "Lovelace"),
               team: {
                 emoji: "🚀",
@@ -334,7 +342,11 @@ describe("GetConversation", () => {
               title: textDocument("Launch plan"),
               content: textDocument("Conversation body"),
               createdAt: new Date("2026-08-20T09:00:00.000Z"),
-              commentCount: 4,
+              counts: {
+                commentCount: 4,
+                eventCount: 0,
+                updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+              },
               author: author("Ada", "Lovelace"),
               team: {
                 emoji: "🚀",
@@ -428,7 +440,11 @@ describe("GetConversation", () => {
                 ],
               },
               createdAt: new Date("2026-08-20T09:00:00.000Z"),
-              commentCount: 2,
+              counts: {
+                commentCount: 2,
+                eventCount: 0,
+                updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+              },
               author: author("Ada", "Lovelace"),
               team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
               currentDecision: null,
@@ -556,7 +572,11 @@ describe("GetConversation", () => {
                 title: textDocument("Launch plan"),
                 content: textDocument("Conversation body"),
                 createdAt: new Date("2026-08-20T09:00:00.000Z"),
-                commentCount: 0,
+                counts: {
+                  commentCount: 0,
+                  eventCount: 0,
+                  updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+                },
                 author: author("Ada", "Lovelace"),
                 team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
                 currentDecision: null,
@@ -666,7 +686,11 @@ describe("GetConversation", () => {
               title: textDocument("Launch plan"),
               content: textDocument("Conversation body"),
               createdAt: new Date("2026-08-20T09:00:00.000Z"),
-              commentCount: 1,
+              counts: {
+                commentCount: 1,
+                eventCount: 0,
+                updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+              },
               author: author("Ada", "Lovelace"),
               team: {
                 emoji: "🚀",
@@ -749,7 +773,11 @@ describe("GetConversation", () => {
                 title: textDocument("Deploy failed"),
                 content: textDocument("Build 42 failed"),
                 createdAt: new Date("2026-08-20T09:00:00.000Z"),
-                commentCount: 0,
+                counts: {
+                  commentCount: 0,
+                  eventCount: 0,
+                  updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+                },
                 appStreamId,
                 promotedAt,
                 engagedAt: post.engagedAt,
@@ -885,7 +913,11 @@ describe("GetConversation in a connected circle", () => {
               title: textDocument("Launch plan"),
               content: textDocument("Conversation body"),
               createdAt: new Date("2026-08-20T09:00:00.000Z"),
-              commentCount: 4,
+              counts: {
+                commentCount: 4,
+                eventCount: 0,
+                updatedAt: new Date("2026-08-20T09:00:00.000Z"),
+              },
               author: author("Ada", "Lovelace"),
               team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
               currentDecision: null,

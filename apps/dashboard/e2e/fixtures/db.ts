@@ -18,6 +18,18 @@ import {
 } from "@reintersect/database/circleChat/prisma";
 import { Prisma, type TeamKind } from "@reintersect/database/generatedClient";
 import {
+  adjustPostCounts,
+  adjustTeamHeadCounters,
+  advanceTeamHead,
+  postCounts,
+  postCountsSelect,
+  teamHead,
+  teamHeadSelect,
+  teamMemberReadState,
+  teamMemberReadStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
+import {
   buildSortPath,
   clampSortPath,
   createUlid,
@@ -150,12 +162,10 @@ const deleteTestPost = Effect.fn("deleteTestPost")(function* (id: string) {
 
         if (post === null) return;
 
-        yield* db.team.update({
-          where: { id: post.teamId },
-          data: {
-            eventCount: { decrement: post.feedEvent === null ? 0 : 1 },
-            postCount: { decrement: 1 },
-          },
+        yield* adjustTeamHeadCounters({
+          teamId: post.teamId,
+          postDelta: -1,
+          eventDelta: post.feedEvent === null ? 0 : -1,
         });
         yield* db.teamMessageBoardPost.delete({ where: { id } });
       }),
@@ -463,10 +473,13 @@ export const createCircle = async ({
 }: CreateCircleOptions): Promise<TestCircle> =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
+    const createdAt = new Date();
     const circle = yield* db.team.create({
       data: {
+        createdAt,
         emoji,
         external,
+        head: { create: { createdAt } },
         id: createId(),
         kind,
         name,
@@ -539,13 +552,16 @@ export const createCircleMembership = async ({
 }: CreateCircleMembershipOptions) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
-    const team = yield* db.team.findUniqueOrThrow({ where: { id: circle.id } });
+    const team = yield* db.team.findUniqueOrThrow({
+      where: { id: circle.id },
+      select: teamHeadSelect,
+    });
     const membership = yield* db.teamMember.create({
       data: {
         id: createId(),
-        lastSeenActivityId: team.latestActivityId,
         memberId,
         notificationMode: "relevant",
+        readState: { create: { lastSeenActivityId: teamHead(team).latestActivityId } },
         role,
         teamId: circle.id,
       },
@@ -570,10 +586,15 @@ export const getCircleActivityWatermark = async ({
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    return yield* db.teamMember.findFirstOrThrow({
+    const membership = yield* db.teamMember.findFirstOrThrow({
       where: { memberId, teamId },
-      select: { lastSeenActivityId: true, team: { select: { latestActivityId: true } } },
+      select: { ...teamMemberReadStateSelect, team: { select: teamHeadSelect } },
     });
+
+    return {
+      lastSeenActivityId: teamMemberReadState(membership).lastSeenActivityId,
+      team: { latestActivityId: teamHead(membership.team).latestActivityId },
+    };
   }).pipe(TestRuntime.runPromise);
 
 export interface TestPost {
@@ -602,10 +623,10 @@ export const getPostAmbientActivity = (postId: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    return yield* db.teamMessageBoardPost.findUniqueOrThrow({
+    const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
       where: { id: postId },
       select: {
-        appEventCount: true,
+        ...postCountsSelect,
         promotedByMemberId: true,
         feedEvent: { select: { activitySortPath: true } },
         activity: {
@@ -614,6 +635,13 @@ export const getPostAmbientActivity = (postId: string) =>
         },
       },
     });
+
+    return {
+      appEventCount: postCounts(post).appEventCount,
+      promotedByMemberId: post.promotedByMemberId,
+      feedEvent: post.feedEvent,
+      activity: post.activity,
+    };
   }).pipe(TestRuntime.runPromise);
 
 interface SetPostNotificationPreferenceOptions {
@@ -712,31 +740,31 @@ export const createPost = async ({
           Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${circle.id} FOR UPDATE`,
         );
 
-        const team = yield* db.team.findUniqueOrThrow({ where: { id: circle.id } });
+        const team = yield* db.team.findUniqueOrThrow({
+          where: { id: circle.id },
+          select: teamHeadSelect,
+        });
         const nowMs = Date.now();
         const eventId = clampSortPath({
           candidate: createUlid(nowMs),
-          lastSortPath: team.latestActivityId,
+          lastSortPath: teamHead(team).latestActivityId,
           nowMs,
         });
         const createdAt = new Date(decodeUlidTime(eventId));
 
-        yield* db.team.update({
-          where: { id: circle.id },
-          data: {
-            eventCount: { increment: 1 },
-            latestActivityId: eventId,
-            postCount: { increment: 1 },
-          },
+        yield* adjustTeamHeadCounters({
+          teamId: circle.id,
+          postDelta: 1,
+          eventDelta: 1,
+          activityId: eventId,
         });
 
         const createdPost = yield* db.teamMessageBoardPost.create({
           data: {
             authorId: authorMemberId,
-            commentCount: 0,
             content: contentJson ?? textDocument(content),
+            counts: { create: { commentCount: 0, eventCount: 0, updatedAt: createdAt } },
             createdAt,
-            eventCount: 0,
             feedEvent: {
               create: {
                 activitySortPath: eventId,
@@ -898,10 +926,7 @@ export const createCommentThread = async ({
             teamMemberId: teamMember.id,
           },
         });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: post.id },
-          data: { commentCount: { increment: 2 }, eventCount: { increment: 2 } },
-        });
+        yield* adjustPostCounts({ postId: post.id, commentDelta: 2, eventDelta: 2 });
       }),
     );
 
@@ -950,12 +975,10 @@ export const createPostReplies = ({ authorMemberId, post, contents }: CreatePost
             sortPath: buildSortPath(null, eventId),
           })),
         });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: post.id },
-          data: {
-            commentCount: { increment: replies.length },
-            eventCount: { increment: replies.length },
-          },
+        yield* adjustPostCounts({
+          postId: post.id,
+          commentDelta: replies.length,
+          eventDelta: replies.length,
         });
       }),
     );
@@ -1012,12 +1035,10 @@ export const createThreadReplies = ({
             sortPath: buildSortPath(rootEvent.sortPath, eventId),
           })),
         });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: post.id },
-          data: {
-            commentCount: { increment: replies.length },
-            eventCount: { increment: replies.length },
-          },
+        yield* adjustPostCounts({
+          postId: post.id,
+          commentDelta: replies.length,
+          eventDelta: replies.length,
         });
       }),
     );
@@ -1097,12 +1118,12 @@ export const createTestPostDecision = async ({
         );
 
         const postRow = yield* db.teamMessageBoardPost
-          .findUnique({ where: { id: post.id }, select: { commentCount: true } })
+          .findUnique({ where: { id: post.id }, select: postCountsSelect })
           .pipe(Effect.andThen(Option.fromNullable));
 
         yield* db.teamMessageBoardPostDecisionRun.create({
           data: {
-            commentCountAtResolve: commentCountAtResolve ?? postRow.commentCount,
+            commentCountAtResolve: commentCountAtResolve ?? postCounts(postRow).commentCount,
             resolutionNote,
             completedAt: new Date(),
             id: runId,
@@ -1135,12 +1156,9 @@ export const createTestPostDecision = async ({
         });
         yield* db.teamMessageBoardPost.update({
           where: { id: post.id },
-          data: {
-            currentDecisionId: decisionId,
-            latestDecisionRunId: runId,
-            eventCount: { increment: 1 },
-          },
+          data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
         });
+        yield* adjustPostCounts({ postId: post.id, commentDelta: 0, eventDelta: 1 });
         const eventId = deterministicUlid(
           decision.createdAt.getTime(),
           `post-resolved:${decision.id}`,
@@ -1171,13 +1189,7 @@ export const createTestPostDecision = async ({
           },
           data: { activitySortPath: eventId },
         });
-        yield* db.team.updateMany({
-          where: {
-            id: candidate.teamId,
-            OR: [{ latestActivityId: null }, { latestActivityId: { lt: eventId } }],
-          },
-          data: { latestActivityId: eventId },
-        });
+        yield* advanceTeamHead({ teamId: candidate.teamId, activityId: eventId });
       }),
     );
 
@@ -1372,15 +1384,14 @@ const SEEDED_GENERATION_HEARTBEAT_TTL = Duration.minutes(5);
 
 export const restoreSeededRunningConversations = () =>
   Effect.gen(function* () {
-    const db = yield* PrismaService;
     const redis = yield* RedisClientService;
 
-    const updatedAt = new Date();
+    const heartbeatAt = new Date();
 
     yield* Effect.forEach(
       SEEDED_RUNNING_CONVERSATIONS,
       ({ id, ongoingStreamId }) =>
-        redis.set(`generation:heartbeat:${id}:${ongoingStreamId}`, String(updatedAt.getTime()), {
+        redis.set(`generation:heartbeat:${id}:${ongoingStreamId}`, String(heartbeatAt.getTime()), {
           expire: SEEDED_GENERATION_HEARTBEAT_TTL,
         }),
       { discard: true },
@@ -1388,8 +1399,7 @@ export const restoreSeededRunningConversations = () =>
 
     yield* Effect.forEach(
       SEEDED_RUNNING_CONVERSATIONS,
-      ({ id, ...state }) =>
-        db.memberAgentConversation.updateMany({ where: { id }, data: { ...state, updatedAt } }),
+      ({ id, ...state }) => updateConversationState({ conversationId: id, data: state }),
       { discard: true },
     );
   }).pipe(TestRuntime.runPromise);

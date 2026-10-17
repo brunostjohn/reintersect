@@ -11,6 +11,7 @@ import {
   pullRequestBadgeLabel,
 } from "@/components/agents/starters/continuityReason";
 import { Blobatar } from "@/components/Blobatar";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { ListRow } from "@/components/native/ListRow";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
@@ -109,17 +110,17 @@ export const AgentContinuitySection = ({
                     leadingWidth={32}
                     trailing={<ContinuityTrailing row={row} />}
                     accessibilityLabel={[row.title, subtitle].filter(Boolean).join(", ")}
-                    onPress={() => {
+                    onPress={guardMenuPress(() => {
                       onOpen(row, position);
                       router.push({ pathname: "/agent/[id]", params: { id: row.conversationId } });
-                    }}
+                    })}
                   />
                 </View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={m.agents_continuity_hide()}
                   hitSlop={6}
-                  onPress={() => onDismiss(row, position)}
+                  onPress={guardMenuPress(() => onDismiss(row, position))}
                   className="size-8 items-center justify-center rounded-full active:bg-accent"
                 >
                   <Icon icon={X} size={16} tone="secondary" />

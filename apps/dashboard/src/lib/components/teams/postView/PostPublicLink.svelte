@@ -1,15 +1,17 @@
 <script module lang="ts">
   import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
+  import type { PostCountsSource } from "@reintersect/zero/helpers";
   import type { CirclePost } from "$lib/components/teams/types";
+  import { postCounts } from "@reintersect/zero/helpers";
 
   export const postPublicLinkSource = (
-    post: Pick<CirclePost, "id" | "teamId" | "commentCount" | "appStreamId" | "author">,
+    post: Pick<CirclePost, "id" | "teamId" | "appStreamId" | "author"> & PostCountsSource,
   ) =>
     ({
       kind: "post",
       postId: post.id,
       teamId: post.teamId,
-      replyCount: post.commentCount,
+      replyCount: postCounts(post).commentCount,
       unsupported:
         post.appStreamId !== null || post.author?.kind === "app" || post.author?.kind === "agent",
     }) satisfies PublicLinkSource;

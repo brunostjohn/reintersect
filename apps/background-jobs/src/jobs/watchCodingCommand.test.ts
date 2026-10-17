@@ -126,8 +126,9 @@ const watchFixture = (options: WatchFixtureOptions = {}) => {
       memberAgentConversationSystemEvent: {
         create: () => Effect.succeed({ id: "system-event-1" }),
       },
-      memberAgentConversation: {
-        update: () => Effect.succeed({}),
+      $queryRaw: () => Effect.succeed([{ created: 0 }]),
+      memberAgentConversationState: {
+        updateMany: () => Effect.succeed({ count: 1 }),
       },
     } as unknown as PrismaService),
     Layer.succeed(CodingSandboxRuntime, {

@@ -71,6 +71,7 @@ export {
   stampSharedReply,
   upsertParticipant,
 } from "./generation.ts";
+export { updateConversationOnSend } from "./helpers.ts";
 export { ResumeWhenAvailableArgsSchema } from "./limitResume.ts";
 export { LimitScheduleArgsSchema } from "./limitSchedule.ts";
 export { MAX_COPY_EVENTS, StoredJsonValue, settledCopiedAssistantMessage } from "./messageParts.ts";

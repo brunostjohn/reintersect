@@ -59,8 +59,5 @@ export const copyRecapMarkdown = (call: RecapCall, options: RecapExportOptions) 
     recapMarkdown({ call, transcript }),
   );
 
-  void writePendingTextToClipboard(markdown).then(
-    () => toast.success(m.calls_recap_recap_copied()),
-    () => toast.error(m.calls_recap_copy_failed()),
-  );
+  void writePendingTextToClipboard(markdown).catch(() => toast.error(m.calls_recap_copy_failed()));
 };

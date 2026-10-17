@@ -1,11 +1,12 @@
-import type { FlashListRef } from "@shopify/flash-list";
+import type { LegendListRef } from "@legendapp/list/react-native";
 import type { RefObject } from "react";
-import type { ConversationEvent } from "@/components/posts/TimelineRow";
+import type { ScrollView } from "react-native";
 import { useEffect, useRef } from "react";
 import { SCROLL_EDGE_CLEARANCE } from "@/components/native/scrollEdge";
 
 export interface ConversationScrollTargetsOptions {
-  listRef: RefObject<FlashListRef<ConversationEvent> | null>;
+  listRef: RefObject<LegendListRef | null>;
+  scrollViewRef: RefObject<ScrollView | null>;
   postId: string;
   replyId: string | undefined;
   decisionId: string | undefined;
@@ -21,6 +22,7 @@ export interface ConversationScrollTargetsOptions {
 
 export const useConversationScrollTargets = ({
   listRef,
+  scrollViewRef,
   postId,
   replyId,
   decisionId,
@@ -41,21 +43,23 @@ export const useConversationScrollTargets = ({
   const callTarget = `${postId}:${callId ?? ""}`;
 
   const scrollToPostOffset = (offsetY: number, animated = false) => {
-    listRef.current?.scrollToOffset({
+    scrollViewRef.current?.scrollTo({
       animated,
-      offset: offsetY + topInset - headerHeight - SCROLL_EDGE_CLEARANCE,
+      y: offsetY + topInset - headerHeight - SCROLL_EDGE_CLEARANCE,
     });
   };
 
   const revealCall = (offsetY: number) => {
-    if (callScrolled.current === callTarget || replyId || decisionId || !listRef.current) return;
+    if (callScrolled.current === callTarget || replyId || decisionId || !scrollViewRef.current) {
+      return;
+    }
     scrollToPostOffset(offsetY);
     callScrolled.current = callTarget;
   };
 
   const revealDecision = (offsetY: number) => {
     if (decisionScrolled.current === scrollTarget || !decisionId) return;
-    if (currentDecisionId !== decisionId || !listRef.current) return;
+    if (currentDecisionId !== decisionId || !scrollViewRef.current) return;
     scrollToPostOffset(offsetY);
     decisionScrolled.current = scrollTarget;
   };
@@ -64,18 +68,12 @@ export const useConversationScrollTargets = ({
     if (!(hasTargetEvent && targetReady) || targetScrolled.current === scrollTarget) return;
     const list = listRef.current;
     if (!list || eventCount <= targetIndex) return;
-    const viewOffset = -(headerHeight + SCROLL_EDGE_CLEARANCE);
-    const layout = list.getLayout(targetIndex);
-    const firstItemOffset = list.getFirstItemOffset();
-    const maxOffset =
-      list.getChildContainerDimensions().height + firstItemOffset - list.getWindowSize().height;
-    const shortOfTarget =
-      layout !== undefined && layout.y + firstItemOffset + viewOffset > maxOffset;
-    if (shortOfTarget) {
-      list.scrollToEnd({ animated: false });
-    } else {
-      void list.scrollToIndex({ animated: false, index: targetIndex, viewOffset, viewPosition: 0 });
-    }
+    void list.scrollToIndex({
+      animated: false,
+      index: targetIndex,
+      viewOffset: headerHeight + SCROLL_EDGE_CLEARANCE,
+      viewPosition: 0,
+    });
     targetScrolled.current = scrollTarget;
   };
 

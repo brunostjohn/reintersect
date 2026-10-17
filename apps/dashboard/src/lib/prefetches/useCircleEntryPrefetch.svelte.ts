@@ -1,6 +1,7 @@
 import type { TTL } from "@reintersect/database/zero";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { queries } from "@reintersect/zero";
+import { teamMemberReadState } from "@reintersect/zero/helpers";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
@@ -49,7 +50,7 @@ export const useCircleEntryPrefetch = (getOptions: () => CircleEntryPrefetchOpti
 
     return visit.prefetchBaseline({
       ...catchUpTarget,
-      persistedActivityId: member.lastSeenActivityId,
+      persistedActivityId: teamMemberReadState(member).lastSeenActivityId,
     });
   });
   usePrefetch(() => ({

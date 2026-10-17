@@ -1,3 +1,4 @@
+import type { ConnectedReadOnlyBannerProps } from "@/components/connect/ConnectedReadOnlyBanner";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -6,7 +7,9 @@ import { Pressable, View } from "react-native";
 import { ConnectedReadOnlyBanner } from "@/components/connect/ConnectedReadOnlyBanner";
 import { ConversionTransitionBanner } from "@/components/connect/ConversionTransitionBanner";
 import { useCircleConnectionState } from "@/components/connect/circleConnectionContext";
+import { useConversionTransition } from "@/components/connect/useConversionTransition";
 import { Icon } from "@/components/native/Icon";
+import { Presence } from "@/components/native/Presence";
 import { haptics } from "@/lib/haptics";
 
 export const CONNECTED_WELCOME_PARAM = "connected";
@@ -20,7 +23,7 @@ const ConnectedWelcomeBanner = ({ workspace, onDismiss }: ConnectedWelcomeBanner
   <View
     testID="connectWelcomeBanner"
     accessibilityRole="text"
-    className="flex-row items-start gap-2 rounded-xl border border-border bg-muted/30 py-2.5 pr-1.5 pl-3"
+    className="flex-row items-start gap-2 rounded-xl border border-border bg-background py-2.5 pr-1.5 pl-3"
   >
     <View className="h-5 justify-center">
       <Icon icon={Handshake} size={14} tone="secondary" />
@@ -43,37 +46,59 @@ const ConnectedWelcomeBanner = ({ workspace, onDismiss }: ConnectedWelcomeBanner
   </View>
 );
 
-const ConnectionStateBanner = () => {
-  const router = useRouter();
+type ReadOnlyConnection = ConnectedReadOnlyBannerProps["connection"];
+
+type ConnectionBanner =
+  | { readonly kind: "readOnly"; readonly connection: ReadOnlyConnection }
+  | { readonly kind: "welcome"; readonly workspace: string };
+
+const useConnectionBanner = (): ConnectionBanner | null => {
   const params = useLocalSearchParams<{ connected?: string }>();
   const { identity } = useCircleConnectionState();
   const counterpart = identity?.counterpart;
 
   if (identity === undefined || counterpart === undefined) return null;
-
-  if (identity.readOnly) {
-    return (
-      <View className="mx-4 mt-3">
-        <ConnectedReadOnlyBanner connection={{ ...identity, counterpart }} />
-      </View>
-    );
-  }
-
+  if (identity.readOnly) return { kind: "readOnly", connection: { ...identity, counterpart } };
   if (!(identity.live && params[CONNECTED_WELCOME_PARAM] === "1")) return null;
 
+  return { kind: "welcome", workspace: counterpart.displayName };
+};
+
+const ConnectionStateBanner = () => {
+  const router = useRouter();
+  const banner = useConnectionBanner();
+
   return (
-    <View className="mx-4 mt-3">
-      <ConnectedWelcomeBanner
-        workspace={counterpart.displayName}
-        onDismiss={() => router.setParams({ [CONNECTED_WELCOME_PARAM]: undefined })}
-      />
-    </View>
+    <Presence value={banner}>
+      {(shown) => (
+        <View className="mx-4 mt-3">
+          {shown.kind === "readOnly" ? (
+            <ConnectedReadOnlyBanner connection={shown.connection} className="bg-background" />
+          ) : (
+            <ConnectedWelcomeBanner
+              workspace={shown.workspace}
+              onDismiss={() => router.setParams({ [CONNECTED_WELCOME_PARAM]: undefined })}
+            />
+          )}
+        </View>
+      )}
+    </Presence>
+  );
+};
+
+const ConversionBanner = () => {
+  const conversion = useConversionTransition();
+
+  return (
+    <Presence value={conversion === undefined ? null : true}>
+      {() => <ConversionTransitionBanner />}
+    </Presence>
   );
 };
 
 export const CircleConnectionBanner = () => (
   <>
     <ConnectionStateBanner />
-    <ConversionTransitionBanner />
+    <ConversionBanner />
   </>
 );

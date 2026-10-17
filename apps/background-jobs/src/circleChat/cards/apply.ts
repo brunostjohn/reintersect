@@ -5,6 +5,7 @@ import { circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { ServerZero } from "@reintersect/zero/server";
 import { Array, Effect, Option } from "effect";
 import { withAppCardEvents } from "#apps/events/structureHooks";
+import { CARD_READ_BACK_SELECT } from "#circleChat/cards/readBack";
 import { structuringCtx } from "#circleChat/place/actor";
 import { scheduleStatusChangeNotifications } from "#notifications/circleChat/scheduling";
 
@@ -73,6 +74,6 @@ export const readCardAfterRefresh = Effect.fn("circleChat.cards.readBack")(funct
   const db = yield* PrismaService;
 
   return yield* db.conversationCard
-    .findUnique({ where: { id: postId }, select: { revision: true, titleSource: true } })
+    .findUnique({ where: { id: postId }, select: CARD_READ_BACK_SELECT })
     .pipe(Effect.map(Option.fromNullable));
 });

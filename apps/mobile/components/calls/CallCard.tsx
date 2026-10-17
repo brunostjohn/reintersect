@@ -28,6 +28,7 @@ import {
   toCallPerson,
   viewerInvitation,
 } from "@/components/calls/callPeople";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
@@ -73,13 +74,13 @@ const CallTrailing = ({
     ) : null}
     <View className="shrink-0 flex-row items-center gap-1">
       {onJoin && (isLiveState(state) || state === "scheduled_joinable") ? (
-        <CallJoinButton pending={joinPending} onJoin={onJoin} />
+        <CallJoinButton pending={joinPending} onJoin={guardMenuPress(onJoin)} />
       ) : null}
       {state === "scheduled" && onCopyLink ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={m.common_actions_copy_link()}
-          onPress={onCopyLink}
+          onPress={guardMenuPress(onCopyLink)}
           hitSlop={CONTROL_HIT_SLOP}
           className="h-7 flex-row items-center gap-1.5 rounded-md px-2 active:bg-muted"
         >
@@ -94,7 +95,7 @@ const CallTrailing = ({
       {state === "ended_failed" && onRetry ? (
         <Pressable
           accessibilityRole="button"
-          onPress={onRetry}
+          onPress={guardMenuPress(onRetry)}
           hitSlop={CONTROL_HIT_SLOP}
           className="h-7 justify-center rounded-md px-2 active:bg-muted"
         >

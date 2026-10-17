@@ -117,7 +117,14 @@ const circle = Effect.fn("test.export.circle")(function* (orgId: string, slug: s
   const db = yield* PrismaService;
 
   return yield* db.team.create({
-    data: { id: createId(), name: slug, slug, emoji: "💬", orgId },
+    data: {
+      id: createId(),
+      name: slug,
+      slug,
+      emoji: "💬",
+      orgId,
+      head: { create: { createdAt: new Date() } },
+    },
     select: { id: true },
   });
 });

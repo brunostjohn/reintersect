@@ -27,7 +27,6 @@
           return yield* client.Disconnect({ connectionId, peerId: id });
         }).pipe(Effect.provide(ConnectRPCClient.Default)),
       onSuccess: () => {
-        toast.success(m.connect_settings_disconnected({ workspace: peer.displayName }));
         onOpenChange(false);
       },
       onError: () => {

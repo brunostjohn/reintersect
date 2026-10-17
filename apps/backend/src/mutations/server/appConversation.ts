@@ -6,6 +6,7 @@ import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
+import { teamHead } from "@reintersect/zero/helpers";
 import {
   AppConversationEngagementSignalSchema,
   findLockedAccessiblePostWithTeam,
@@ -70,10 +71,11 @@ export const postPromotionServerMutators = {
 
       const { post: before, team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
 
+      const { latestActivityId } = teamHead(team);
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
         createdAt: rawCreatedAt,
-        floorMs: team.latestActivityId === null ? undefined : decodeUlidTime(team.latestActivityId),
+        floorMs: latestActivityId === null ? undefined : decodeUlidTime(latestActivityId),
       });
 
       yield* postClientMutators.promote.effect({

@@ -2,8 +2,9 @@ import type { ThreadPromotionPlan } from "#chatImport/promotionPlan";
 import { PrismaService } from "@reintersect/database";
 import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { adjustTeamHeadCounters } from "@reintersect/database/turnState";
 import { surfaceTitle } from "@reintersect/zero/mutations";
-import { Array, Duration, Effect, Equal, Option, Order, Schema } from "effect";
+import { Array, Duration, Effect, Equal, Option, Schema } from "effect";
 import { uploadedFileKeys } from "#chatImport/promotionPlan";
 
 const PROMOTION_TRANSACTION_TIMEOUT = Duration.seconds(30);
@@ -17,9 +18,6 @@ export class SlackThreadPromotionStale extends Schema.TaggedError<SlackThreadPro
   "SlackThreadPromotionStale",
   { parentId: Schema.String },
 ) {}
-
-export const latestId = (current: string | null, candidate: string) =>
-  current === null ? candidate : Order.max(Order.string)(current, candidate);
 
 interface WriteThreadPromotionOptions {
   readonly importId: string;
@@ -67,11 +65,6 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
         return yield* new SlackThreadPromotionStale({ parentId });
       }
 
-      const team = yield* db.team.findUniqueOrThrow({
-        where: { id: teamId },
-        select: { latestActivityId: true },
-      });
-
       yield* db.teamMessageBoardPost.create({
         data: {
           id: postId,
@@ -81,8 +74,13 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
           authorId: plan.authorId,
           createdAt: plan.createdAt,
           updatedAt: plan.createdAt,
-          commentCount: comments.length,
-          eventCount: comments.length,
+          counts: {
+            create: {
+              commentCount: comments.length,
+              eventCount: comments.length,
+              updatedAt: plan.createdAt,
+            },
+          },
         },
       });
       yield* db.teamMessageBoardEvent.create({
@@ -158,13 +156,11 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
         where: { importId, status: "pending", sourceFileId: { in: [...plan.sourceFileIds] } },
         data: { priority: 0 },
       });
-      yield* db.team.update({
-        where: { id: teamId },
-        data: {
-          postCount: { increment: 1 },
-          eventCount: { increment: 1 },
-          latestActivityId: latestId(team.latestActivityId, plan.activitySortPath),
-        },
+      yield* adjustTeamHeadCounters({
+        teamId,
+        postDelta: 1,
+        eventDelta: 1,
+        activityId: plan.activitySortPath,
       });
     }),
     { timeout: Duration.toMillis(PROMOTION_TRANSACTION_TIMEOUT) },

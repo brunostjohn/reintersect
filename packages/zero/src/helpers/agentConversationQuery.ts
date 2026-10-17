@@ -8,6 +8,7 @@ import {
   accessibleNarrowedAgentConversation,
   sharedAgentConversation,
 } from "./agentConversation";
+import { failedConversations, runningConversations, withConversationState } from "./turnState";
 
 export const EXECUTE_CONVERSATIONS_CHIP_LIMIT = 10;
 export const EXECUTE_CONVERSATIONS_FOR_POST_LIMIT = 20;
@@ -31,12 +32,8 @@ export const withConversationFilter =
 
     const unarchived = q.where("archivedAt", "IS", null);
 
-    if (filter === "running") {
-      return unarchived.where(({ or, cmp }) =>
-        or(cmp("ongoingStreamId", "IS NOT", null), cmp("generationRequestedAt", "IS NOT", null)),
-      );
-    }
-    if (filter === "failed") return unarchived.where("hasError", "=", true);
+    if (filter === "running") return runningConversations(unarchived);
+    if (filter === "failed") return failedConversations(unarchived);
     if (filter === "sharedWithMe") return unarchived.where("memberId", "!=", ctx.memberId);
     if (filter === "sharedByMe") {
       return sharedAgentConversation()(unarchived.where("memberId", "=", ctx.memberId));
@@ -65,7 +62,8 @@ const relateConversation = (ctx: WithMemberId, q: Query<"memberAgentConversation
     .related("sharedWithMembers", (share) =>
       share.related("member", (member) => member.related("user")),
     )
-    .related("sharedWithCircles", (share) => share.related("team"));
+    .related("sharedWithCircles", (share) => share.related("team"))
+    .related("state");
 
 export type ConversationRelatedRow = Row<ReturnType<typeof relateConversation>>;
 
@@ -134,7 +132,7 @@ export const accessibleAgentConversationEvents =
     q
       .where("conversationId", "=", conversationId)
       .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
-        scalar: true,
+        flip: false,
       });
 
 const executeRuns = <TReturn, TPinned extends string = never>(
@@ -153,6 +151,6 @@ export const executeConversationsChip =
   <TReturn, TPinned extends string = never>(
     q: Query<"memberAgentConversation", LiveSchema, TReturn, TPinned>,
   ) =>
-    accessibleNarrowedAgentConversation(ctx)(executeRuns(q))
+    withConversationState(accessibleNarrowedAgentConversation(ctx)(executeRuns(q)))
       .orderBy("createdAt", "desc")
       .limit(EXECUTE_CONVERSATIONS_CHIP_LIMIT);

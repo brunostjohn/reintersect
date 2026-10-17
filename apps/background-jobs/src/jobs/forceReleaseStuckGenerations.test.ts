@@ -125,7 +125,32 @@ const forceReleaseFixture = ({
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      $queryRaw: () => Effect.succeed([{ created: 0 }]),
+      member: {
+        findUnique: () => Effect.succeed({ id: REQUESTER_MEMBER_ID, userId: REQUESTER_USER_ID }),
+      },
       memberAgentConversation: {
+        findUnique: () =>
+          Effect.succeed({
+            assistantMessages: [{ updatedAt: transcriptWrittenAt }],
+            conversationType: "codex",
+            deletedAt: null,
+            member: { id: OWNER_MEMBER_ID, userId: "user-owner" },
+            memberId: OWNER_MEMBER_ID,
+            modelId: MODEL_ID,
+            modelProvider: ModelProvider.OpenAICodex,
+            organizationId: REINTERSECT_ORG_ID,
+            purpose: "execute",
+            reasoningEffort: null,
+            state: {
+              ongoingStreamId: STREAM_ID,
+              generationRequestedAt: new Date(0),
+              generationRequestedById: REQUESTER_MEMBER_ID,
+            },
+            tasks: waitHoldTasks,
+          }),
+      },
+      memberAgentConversationState: {
         findMany: (request: Record<string, unknown>) => {
           selections.push(request);
 
@@ -134,31 +159,14 @@ const forceReleaseFixture = ({
             { id: "conversation-released", ongoingStreamId: null, updatedAt },
           ]);
         },
-        findUnique: () =>
-          Effect.succeed({
-            assistantMessages: [{ updatedAt: transcriptWrittenAt }],
-            conversationType: "codex",
-            deletedAt: null,
-            generationRequestedAt: new Date(0),
-            generationRequestedBy: { id: REQUESTER_MEMBER_ID, userId: REQUESTER_USER_ID },
-            generationRequestedById: REQUESTER_MEMBER_ID,
-            member: { id: OWNER_MEMBER_ID, userId: "user-owner" },
-            memberId: OWNER_MEMBER_ID,
-            modelId: MODEL_ID,
-            modelProvider: ModelProvider.OpenAICodex,
-            ongoingStreamId: STREAM_ID,
-            organizationId: REINTERSECT_ORG_ID,
-            purpose: "execute",
-            reasoningEffort: null,
-            tasks: waitHoldTasks,
-          }),
-        update: (request: Record<string, unknown>) => {
-          conversationWrites.push(request);
-          calls.push("stageRequest");
+        updateMany: (request: { readonly data: Record<string, unknown> }) => {
+          if ("generationRequestedById" in request.data) {
+            conversationWrites.push(request);
+            calls.push("stageRequest");
 
-          return Effect.succeed({ id: CONVERSATION_ID });
-        },
-        updateMany: (request: Record<string, unknown>) => {
+            return Effect.succeed({ count: 1 });
+          }
+
           conversationUpdates.push(request);
           calls.push("clear");
 
@@ -375,7 +383,7 @@ describe("ForceReleaseStuckGenerations", () => {
 
       expect(fixture.selections).toStrictEqual([
         {
-          where: { ongoingStreamId: { not: null }, deletedAt: null },
+          where: { ongoingStreamId: { not: null }, conversation: { deletedAt: null } },
           select: { id: true, ongoingStreamId: true, updatedAt: true },
           orderBy: { updatedAt: "asc" },
           take: 100,
@@ -441,7 +449,6 @@ describe("ForceReleaseStuckGenerations", () => {
       ]);
       expect(fixture.conversationWrites).toStrictEqual([
         {
-          select: { id: true },
           where: { id: CONVERSATION_ID },
           data: {
             generationRequestedAt: new Date(0),
@@ -1018,9 +1025,9 @@ const seedStuckReply = Effect.gen(function* () {
       id: CONVERSATION_ID,
       memberId: BRUNO_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
-      ongoingStreamId: STREAM_ID,
       modelProvider: ModelProvider.OpenAICodex,
       modelId: MODEL_ID,
+      state: { create: { ongoingStreamId: STREAM_ID } },
     },
   });
   yield* insertAssistantPlaceholder({
@@ -1053,7 +1060,7 @@ describe("ForceReleaseStuckGenerations over stored replies", () => {
         conversationType: "reintersect",
       });
 
-      yield* db.memberAgentConversation.update({
+      yield* db.memberAgentConversationState.update({
         where: { id: CONVERSATION_ID },
         data: { ongoingStreamId: resumed.streamId },
       });
@@ -1080,7 +1087,9 @@ describe("ForceReleaseStuckGenerations over stored replies", () => {
 
       expect(resumedHere(fixture.resumed)).toHaveLength(1);
       expect(
-        yield* db.memberAgentConversation.findUniqueOrThrow({ where: { id: CONVERSATION_ID } }),
+        yield* db.memberAgentConversationState.findUniqueOrThrow({
+          where: { id: CONVERSATION_ID },
+        }),
       ).toMatchObject({ ongoingStreamId: null, hasError: true });
     }).pipe(Effect.provide(Layer.mergeAll(fixture.layer, createAllDbsLayer({ seed: true }))));
   });
@@ -1092,13 +1101,13 @@ describe("ForceReleaseStuckGenerations over stored replies", () => {
       const db = yield* PrismaService;
 
       yield* seedStuckReply;
-      yield* db.memberAgentConversation.update({
+      yield* db.memberAgentConversationState.update({
         where: { id: CONVERSATION_ID },
         data: { generationRequestedAt: new Date(0) },
       });
       yield* ForceReleaseStuckGenerations.run({}, Option.none());
 
-      const claimed = yield* db.memberAgentConversation.updateMany({
+      const claimed = yield* db.memberAgentConversationState.updateMany({
         where: {
           id: CONVERSATION_ID,
           OR: [{ ongoingStreamId: FRESH_STREAM_ID }, { generationRequestedAt: { not: null } }],

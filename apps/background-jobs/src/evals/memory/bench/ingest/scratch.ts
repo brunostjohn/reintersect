@@ -5,6 +5,7 @@ import type {
   MemoryBenchSession,
 } from "#evals/memory/bench/types";
 import { PrismaService } from "@reintersect/database";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { deleteMemoryBenchIndexDocuments } from "#evals/memory/bench/ingest/cleanup";
 import { deterministicMemoryEvalId } from "#evals/memory/extraction/identifierMapping";
@@ -259,6 +260,7 @@ export const prepareMemoryBenchCase = Effect.fn("evals.memory.bench.prepareCase"
     })),
     skipDuplicates: true,
   });
+  yield* ensureTeamHeadMany(Array.map(teams, ({ teamId }) => teamId));
   yield* db.teamMember.createMany({
     data: Array.flatMap(teams, ({ teamId }) =>
       Array.map(people, ({ memberId }) => ({

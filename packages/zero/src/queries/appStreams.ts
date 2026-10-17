@@ -3,8 +3,11 @@ import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
+  appActivityAfter,
   commentReactions,
+  hasAccess,
   hasAccessToTeam,
+  isTeamMember,
   myPostSubByTeamId,
   mySubscription,
   type PaginationArgs,
@@ -13,6 +16,7 @@ import {
   type SessionCtx,
   WithPagination,
   withActorIdentity,
+  withAppStreamActivity,
 } from "#helpers/index";
 import { ilikeContains, SearchTermSchema } from "#helpers/search";
 
@@ -74,7 +78,8 @@ const withConversationRelated =
       .related("subscribers", myPostSubByTeamId(ctx, teamId))
       .related("reactions", postReactions)
       .related("currentDecision")
-      .related("latestDecisionRun");
+      .related("latestDecisionRun")
+      .related("counts");
 
 const LogArgs = Schema.Struct({
   teamId: Schema.String,
@@ -137,7 +142,6 @@ const withLogEntry =
           .where("teamId", "=", teamId)
           .related("author", withActorIdentity)
           .related("reactions", postReactions)
-          .related("card")
           .related("streamEntry"),
       )
       .related("comment", (comment) =>
@@ -146,11 +150,22 @@ const withLogEntry =
 
 export const appStreamQueries = {
   forCircle: defineQuery(Schema.Struct({ teamId: Schema.String }), ({ args: { teamId }, ctx }) =>
-    builder.appStream
-      .where("teamId", "=", teamId)
-      .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
-      .related("subscriptions", mySubscription(ctx, teamId))
-      .orderBy("createdAt", "asc"),
+    withAppStreamActivity(
+      builder.appStream
+        .where("teamId", "=", teamId)
+        .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
+        .related("subscriptions", mySubscription(ctx, teamId)),
+    ).orderBy("createdAt", "asc"),
+  ),
+  mine: defineQuery(Schema.Undefined, ({ ctx }) =>
+    withAppStreamActivity(
+      builder.appStream
+        .where("revokedAt", "IS", null)
+        .whereExists("team", hasAccess(ctx))
+        .related("subscriptions", (subscription) =>
+          subscription.whereExists("teamMember", isTeamMember(ctx)).one(),
+        ),
+    ).orderBy("createdAt", "asc"),
   ),
   conversations: defineQuery(
     ConversationsArgs,
@@ -191,8 +206,7 @@ export const appStreamQueries = {
       limit: Schema.Int.pipe(Schema.between(1, UNSEEN_APP_CONVERSATIONS_MAX_LIMIT)),
     }),
     ({ args: { teamId, appStreamId, after, limit }, ctx }) =>
-      appConversations({ ctx, teamId, appStreamId })
-        .where("lastAppActivityAt", ">", after)
+      appActivityAfter(after)(appConversations({ ctx, teamId, appStreamId }))
         .orderBy("lastAppActivityAt", "desc")
         .limit(limit),
   ),
@@ -219,6 +233,7 @@ export const appStreamQueries = {
 };
 
 export type AppStreamsForCircleResult = QueryResultType<typeof appStreamQueries.forCircle>;
+export type MyAppStreamsResult = QueryResultType<typeof appStreamQueries.mine>;
 export type AppConversationsResult = QueryResultType<typeof appStreamQueries.conversations>;
 export type AppConversationByPostIdResult = QueryResultType<
   typeof appStreamQueries.conversationByPostId

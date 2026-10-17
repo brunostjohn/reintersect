@@ -1,9 +1,23 @@
 import type { FileAttachment } from "@/hooks/useFileAttachments";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { Paperclip, RotateCw, TriangleAlert, X } from "lucide-react-native";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { useMemo } from "react";
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
+
+const CHIP_MIN_HEIGHT = 44;
+
+const CHIP_LINE_HEIGHT = 20;
+
+const STRIP_PADDING_VERTICAL = 8;
+
+const STRIP_PADDING = { paddingHorizontal: 4, paddingVertical: STRIP_PADDING_VERTICAL };
+
+const CHIP_SPACING = { gap: 8 } as const;
+
+const CHIP_WIDTH_ESTIMATE = 160;
 
 interface FileAttachmentStripProps {
   files: FileAttachment[];
@@ -18,17 +32,36 @@ export const FileAttachmentStrip = ({
   onRetry,
   disabled = false,
 }: FileAttachmentStripProps) => {
+  const { fontScale } = useWindowDimensions();
+  const chipInputs = useMemo(
+    () => ({ disabled, onRemove, onRetry }),
+    [disabled, onRemove, onRetry],
+  );
+  const stripStyle = useMemo(
+    () => ({
+      height:
+        Math.max(CHIP_MIN_HEIGHT, Math.ceil(CHIP_LINE_HEIGHT * fontScale)) +
+        STRIP_PADDING_VERTICAL * 2,
+    }),
+    [fontScale],
+  );
+
   if (!files.length) return null;
 
   return (
-    <ScrollView
+    <LegendList
       horizontal
+      data={files}
+      extraData={chipInputs}
+      keyExtractor={(file) => file.localId}
+      estimatedItemSize={CHIP_WIDTH_ESTIMATE}
+      recycleItems
       showsHorizontalScrollIndicator={false}
-      contentContainerClassName="gap-2 px-1 py-2"
-    >
-      {files.map((file) => (
+      style={stripStyle}
+      contentContainerStyle={STRIP_PADDING}
+      columnWrapperStyle={CHIP_SPACING}
+      renderItem={({ item: file }) => (
         <View
-          key={file.localId}
           className="min-h-11 max-w-56 flex-row items-center gap-2 rounded-[12px] bg-muted pl-3"
           style={{ borderCurve: "continuous" }}
         >
@@ -64,7 +97,7 @@ export const FileAttachmentStrip = ({
             <Icon icon={X} size={16} />
           </Pressable>
         </View>
-      ))}
-    </ScrollView>
+      )}
+    />
   );
 };

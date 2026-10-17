@@ -1,6 +1,7 @@
 import type { MentionSuggestionItem, SearchableMentionable } from "@reintersect/tiptap/isomorphic";
 import type { RefObject } from "react";
 import type { EnrichedTextInputInstance, EnrichedTextInputProps } from "react-native-enriched-html";
+import type { ChatMentionScope } from "@/components/chat/model/mentionScope";
 import type { ReintersectMentionSurface } from "@/hooks/editor/useReintersectMention";
 import {
   MENTION_ATTR_CONTEXT_LABEL,
@@ -12,6 +13,7 @@ import {
 } from "@reintersect/tiptap/enriched";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { inDirectMessageScope } from "@/components/chat/model/mentionScope";
 import { useReintersectMention } from "@/hooks/editor/useReintersectMention";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useMeilisearchToken } from "@/hooks/useMeilisearchToken";
@@ -25,23 +27,42 @@ export interface MentionSuggestionsState {
   readonly typeFilter: SearchableMentionable | null;
   readonly setTypeFilter: (type: SearchableMentionable | null) => void;
   readonly select: (candidate: MentionSuggestionItem) => void;
+  readonly prepare: () => void;
   readonly mentionProps: Pick<
     EnrichedTextInputProps,
     "mentionIndicators" | "onChangeMention" | "onEndMention" | "onStartMention"
   >;
 }
 
-export const useMentionSuggestions = (
-  editorRef: RefObject<EnrichedTextInputInstance | null>,
-  reintersectSurface?: ReintersectMentionSurface,
-): MentionSuggestionsState => {
+export interface UseMentionSuggestionsOptions {
+  readonly editorRef: RefObject<EnrichedTextInputInstance | null>;
+  readonly reintersectSurface?: ReintersectMentionSurface;
+  readonly scope?: ChatMentionScope;
+}
+
+const scoped = (items: readonly MentionSuggestionItem[], scope: ChatMentionScope | undefined) =>
+  scope?.kind === "direct" ? inDirectMessageScope(items, scope.partnerId) : items;
+
+export const useMentionSuggestions = ({
+  editorRef,
+  reintersectSurface,
+  scope,
+}: UseMentionSuggestionsOptions): MentionSuggestionsState => {
+  const [armed, setArmed] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<SearchableMentionable | null>(null);
-  const reintersect = useReintersectMention(reintersectSurface);
+  const reintersect = useReintersectMention({ surface: reintersectSurface, armed });
   const debouncedQuery = useDebouncedValue(query ?? "", SEARCH_DEBOUNCE_MS);
   const active = query !== null;
 
-  const { activeMemberId, token } = useMeilisearchToken();
+  const { activeMemberId, token } = useMeilisearchToken({ enabled: armed });
+
+  const prepare = () => setArmed(true);
+
+  const searchFor = (text: string) => {
+    setArmed(true);
+    setQuery(text);
+  };
 
   const endSession = () => {
     setQuery(null);
@@ -68,7 +89,7 @@ export const useMentionSuggestions = (
   const candidates =
     query === null
       ? []
-      : [...reintersect.pinned(query, typeFilter), ...(suggestionsQuery.data ?? [])];
+      : [...reintersect.pinned(query, typeFilter), ...scoped(suggestionsQuery.data ?? [], scope)];
 
   const select = (candidate: MentionSuggestionItem) => {
     if (candidate.type === "reintersect") reintersect.onInserted();
@@ -87,10 +108,10 @@ export const useMentionSuggestions = (
 
   const mentionProps: MentionSuggestionsState["mentionProps"] = {
     mentionIndicators: [MENTION_INDICATOR],
-    onChangeMention: ({ text }) => setQuery(text),
+    onChangeMention: ({ text }) => searchFor(text),
     onEndMention: endSession,
-    onStartMention: () => setQuery(""),
+    onStartMention: () => searchFor(""),
   };
 
-  return { active, candidates, mentionProps, select, setTypeFilter, typeFilter };
+  return { active, candidates, mentionProps, prepare, select, setTypeFilter, typeFilter };
 };

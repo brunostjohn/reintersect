@@ -14,7 +14,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { Array, Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, runZQL } from "#__test__/index";
 import { type CallRecapSegmentRow, callRecapQueries } from "#queries/callRecap";
 
 type CallStatus = "live" | "ended";
@@ -409,4 +409,33 @@ describe("callRecap.chatMessages", () => {
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
+});
+
+describe("callRecap plan", () => {
+  it("gates segments and chat on the call with a plain exists pinned by id, never a scalar", () => {
+    const call = { callId: "call-1", teamId: ALL_HANDS_TEAM_ID };
+    const page = { dir: "forward", limit: 50, start: null } as const;
+    const gates = [
+      [
+        queryJoins(
+          callRecapQueries.transcriptSegments.fn({
+            args: { ...call, transcriptVersion: 1, ...page },
+            ctx: brunoCtx,
+          }),
+        ),
+        "callTranscriptSegment>call",
+      ],
+      [
+        queryJoins(callRecapQueries.chatMessages.fn({ args: { ...call, ...page }, ctx: brunoCtx })),
+        "callChatMessage>call",
+      ],
+    ] as const;
+
+    for (const [joins, path] of gates) {
+      const gate = joins.find((join) => join.path === path);
+
+      expect(gate?.scalar).toBeUndefined();
+      expect(gate?.pins).toContain("id");
+    }
+  });
 });

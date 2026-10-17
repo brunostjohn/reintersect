@@ -285,7 +285,6 @@ export class PostCallsState {
   copyLink = async (call: CallRecord, source: CallLinkSource) => {
     try {
       await copyTextToClipboard(guestCallUrl(window.location.origin, call.shareToken));
-      toast.success(m.common_status_link_copied());
       analytics.capture("call_link_copied", {
         call_id: call.id,
         post_id: call.postId ?? this.#inputs().postId,

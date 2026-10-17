@@ -1,38 +1,16 @@
-import type { SearchResultsProps } from "@/components/search/types";
-import type { HitOf } from "@/lib/meilisearch/types";
+import type {
+  FileEntry,
+  SearchCircleSummary,
+  SearchHitItem,
+  SearchRowContext,
+} from "@/components/search/types";
 import { m } from "@reintersect/copy/messages";
-import { useQuery } from "@reintersect/database/zero/react";
-import { queries } from "@reintersect/zero";
 import { Option, Schema } from "effect";
 import { File, Film, Image } from "lucide-react-native";
 import { Icon } from "@/components/native/Icon";
 import { circleLabel, fromEpochSeconds, joinContext, shortDate } from "@/components/search/format";
 import { SearchRow } from "@/components/search/SearchRow";
-import { SearchSection } from "@/components/search/SearchSection";
 import { highlightTokens, matchedSnippet } from "@/lib/meilisearch/highlight";
-
-type Asset = HitOf<"assets">;
-type AssetPart = HitOf<"assetParts">;
-
-interface FileEntry {
-  id: string;
-  asset: Asset | undefined;
-  part: AssetPart | undefined;
-}
-
-const fileEntries = ({ assets, assetParts }: SearchResultsProps["sections"]): FileEntry[] => {
-  const assetIds = new Set(assets.map((asset) => asset.id));
-  const firstPartByFile = new Map(
-    [...assetParts].reverse().map((part) => [part.fileUploadId, part] as const),
-  );
-  const partOnly = assetParts.filter(
-    (part) => !assetIds.has(part.fileUploadId) && firstPartByFile.get(part.fileUploadId) === part,
-  );
-  return [
-    ...assets.map((asset) => ({ id: asset.id, asset, part: firstPartByFile.get(asset.id) })),
-    ...partOnly.map((part) => ({ id: part.fileUploadId, asset: undefined, part })),
-  ];
-};
 
 const isVideo = ({ asset, part }: FileEntry) => asset?.kind === "video" || part?.kind === "segment";
 
@@ -61,16 +39,9 @@ const authorFirstName = (value: unknown) =>
     Option.getOrUndefined,
   );
 
-type CirclesById = ReadonlyMap<string, { emoji: string | null; name: string }>;
-
-const useCirclesById = (): CirclesById => {
-  const [memberships] = useQuery(queries.circles.myCircles());
-  return new Map(memberships.flatMap(({ team }) => (team ? [[team.id, team] as const] : [])));
-};
-
 interface FileBylineOptions {
   entry: FileEntry;
-  circles: CirclesById;
+  circles: ReadonlyMap<string, SearchCircleSummary>;
   author: string | undefined;
 }
 
@@ -90,12 +61,12 @@ const fileByline = ({ entry: { asset, part }, circles, author }: FileBylineOptio
   ]);
 };
 
-interface FileResultRowProps extends Pick<SearchResultsProps, "open" | "recordSearch"> {
-  entry: FileEntry;
-  circles: CirclesById;
+interface FileResultRowProps {
+  item: Extract<SearchHitItem, { kind: "file" }>;
+  context: SearchRowContext;
 }
 
-const FileResultRow = ({ entry, circles, open, recordSearch }: FileResultRowProps) => {
+export const FileResultRow = ({ item: { entry }, context }: FileResultRowProps) => {
   const { asset, part, id } = entry;
   const source = asset ?? part;
   const fileName = asset?.fileName ?? part?.fileName ?? m.common_labels_file();
@@ -108,37 +79,24 @@ const FileResultRow = ({ entry, circles, open, recordSearch }: FileResultRowProp
       snippet={(asset ? matchedSnippet(asset, ["caption"]) : undefined) ?? caption}
       subtitle={joinContext([
         part?.label,
-        fileByline({ entry, circles, author: authorFirstName(source?.authorMemberId) }),
+        fileByline({
+          entry,
+          circles: context.circlesById,
+          author: authorFirstName(source?.authorMemberId),
+        }),
       ])}
       leading={<Icon icon={fileIcon(entry)} />}
       onPress={() => {
-        recordSearch({ type: "file", fileUploadId: id, ...(postId ? { postId } : {}) });
+        context.recordSearch({ type: "file", fileUploadId: id, ...(postId ? { postId } : {}) });
         if (isVideo(entry)) {
-          open.openVideo(id, part?.startMs);
+          context.open.openVideo(id, part?.startMs);
           return;
         }
-        open.openFile(id, part && PAGED_PART_KINDS.has(part.kind) ? part.number : undefined);
+        context.open.openFile(
+          id,
+          part && PAGED_PART_KINDS.has(part.kind) ? part.number : undefined,
+        );
       }}
     />
-  );
-};
-
-export const FileResults = ({ sections, open, recordSearch }: SearchResultsProps) => {
-  const files = fileEntries(sections);
-  const circles = useCirclesById();
-  if (files.length === 0) return null;
-
-  return (
-    <SearchSection title={m.palette_category_files()}>
-      {files.map((entry) => (
-        <FileResultRow
-          key={entry.id}
-          entry={entry}
-          circles={circles}
-          open={open}
-          recordSearch={recordSearch}
-        />
-      ))}
-    </SearchSection>
   );
 };

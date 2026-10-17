@@ -20,6 +20,13 @@ export interface FileAttachment {
   uploadId?: string;
 }
 
+export interface FileAttachmentSource {
+  readonly uri: string;
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly fileSize: number;
+}
+
 const UploadedFileSchema = Schema.Struct({
   localId: Schema.String,
   uri: Schema.String,
@@ -86,18 +93,21 @@ export const useFileAttachments = ({ draftKey }: UseFileAttachmentsOptions = {})
     }
   };
 
-  const addFile = async (asset: DocumentPicker.DocumentPickerAsset) => {
-    const localId = createId();
+  const addSource = async ({ uri, fileName, mimeType, fileSize }: FileAttachmentSource) => {
     const file: FileAttachment = {
-      localId,
-      uri: asset.uri,
-      name: sanitizeFileName(asset.name),
-      mimeType: asset.mimeType ?? "application/octet-stream",
-      size: asset.size ?? 0,
+      localId: createId(),
+      uri,
+      name: sanitizeFileName(fileName),
+      mimeType,
+      size: fileSize,
       status: "uploading",
     };
     setFiles((current) => [...current, file]);
     await uploadEntry(file);
+  };
+
+  const addSources = async (sources: ReadonlyArray<FileAttachmentSource>) => {
+    await Promise.all(sources.map(addSource));
   };
 
   const retryFile = (localId: string) => {
@@ -110,7 +120,14 @@ export const useFileAttachments = ({ draftKey }: UseFileAttachmentsOptions = {})
   const pickFiles = async () => {
     const result = await DocumentPicker.getDocumentAsync({ multiple: true });
     if (result.canceled) return;
-    await Promise.all(result.assets.map(addFile));
+    await addSources(
+      result.assets.map((asset) => ({
+        uri: asset.uri,
+        fileName: asset.name,
+        mimeType: asset.mimeType ?? "application/octet-stream",
+        fileSize: asset.size ?? 0,
+      })),
+    );
   };
 
   const removeFile = (localId: string) =>
@@ -175,6 +192,7 @@ export const useFileAttachments = ({ draftKey }: UseFileAttachmentsOptions = {})
   return {
     files,
     pickFiles,
+    addSources,
     removeFile,
     reset,
     restore,

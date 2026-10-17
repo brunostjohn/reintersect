@@ -201,8 +201,11 @@ describe("RealtimeActivityStore connection lifecycle", () => {
       .slice(-1);
     expect(state).toEqual({
       focused: true,
+      idle: false,
       observedPostIds: ["post-1"],
+      online: true,
       viewingAgentConversationId: null,
+      viewingCircle: null,
       viewingDmMemberId: null,
       viewingPostId: "post-1",
       watchedTypingScopes: [postScope],
@@ -214,7 +217,8 @@ describe("RealtimeActivityStore connection lifecycle", () => {
     store.dispose();
   });
 
-  it("disconnects ten seconds after the last interest is released", () => {
+  it("disconnects ten seconds after the last interest is released in the background", () => {
+    (AppState as { currentState: AppStateStatus }).currentState = "background";
     const store = new RealtimeActivityStore({ selfMemberId: SELF_MEMBER_ID });
 
     const unregister = store.registerObservedPost("post-1");
@@ -247,6 +251,127 @@ describe("RealtimeActivityStore connection lifecycle", () => {
     expect(mockConnection.ensureConnected).toHaveBeenCalledTimes(1);
 
     unregister();
+    store.dispose();
+  });
+});
+
+const TEN_MINUTES = 10 * 60_000;
+const circle = { teamId: "team-1", view: "chat" } as const;
+
+const lastActivityState = () => {
+  const [state] = callsFor("SetActivityState")
+    .map((call) => call.payload as ActivityState)
+    .slice(-1);
+  return state;
+};
+
+describe("RealtimeActivityStore presence", () => {
+  it("advertises online and stays connected while foregrounded with nothing registered", () => {
+    mockConnection.runRpc.mockReturnValue(true);
+    const store = new RealtimeActivityStore({ selfMemberId: SELF_MEMBER_ID });
+
+    jest.advanceTimersByTime(0);
+    expect(mockConnection.ensureConnected).toHaveBeenCalled();
+    expect(lastActivityState()).toMatchObject({ focused: true, idle: false, online: true });
+
+    jest.advanceTimersByTime(60_000);
+    expect(mockConnection.disconnect).not.toHaveBeenCalled();
+
+    store.dispose();
+  });
+
+  it("routes online events into the presence sets", () => {
+    const store = new RealtimeActivityStore({ selfMemberId: SELF_MEMBER_ID });
+    const listener = jest.fn();
+    const unsubscribe = store.presence.subscribe(listener);
+
+    mockConnection.options?.onSnapshot({
+      kind: "onlineSnapshot",
+      memberIds: ["member-2", "member-3"],
+      idleMemberIds: ["member-3"],
+    });
+    expect(store.presence.isOnline("member-2")).toBe(true);
+    expect(store.presence.isIdle("member-2")).toBe(false);
+    expect(store.presence.isIdle("member-3")).toBe(true);
+
+    mockConnection.options?.onSnapshot({
+      kind: "onlineChanged",
+      onlineMemberIds: ["member-4"],
+      offlineMemberIds: ["member-2"],
+      activeMemberIds: ["member-3"],
+    });
+    expect(store.presence.isOnline("member-2")).toBe(false);
+    expect(store.presence.isIdle("member-3")).toBe(false);
+    expect(store.presence.isOnline("member-4")).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    store.dispose();
+  });
+
+  it("goes offline in the background and forgets who was online", () => {
+    const store = new RealtimeActivityStore({ selfMemberId: SELF_MEMBER_ID });
+    mockConnection.options?.onSnapshot({ kind: "onlineSnapshot", memberIds: ["member-2"] });
+    const handler = appStateHandler();
+
+    handler("background");
+    expect(store.presence.online).toBe(false);
+    expect(store.presence.isOnline("member-2")).toBe(false);
+    expect(mockConnection.disconnect).toHaveBeenCalledTimes(1);
+
+    mockConnection.options?.onSnapshot({ kind: "onlineSnapshot", memberIds: ["member-2"] });
+    expect(store.presence.isOnline("member-2")).toBe(false);
+
+    handler("active");
+    expect(store.presence.online).toBe(true);
+
+    store.dispose();
+  });
+
+  it("reports idle after ten minutes without a touch and active again on the next one", () => {
+    mockConnection.runRpc.mockReturnValue(true);
+    const store = new RealtimeActivityStore({ selfMemberId: SELF_MEMBER_ID });
+
+    jest.advanceTimersByTime(TEN_MINUTES / 2);
+    store.markActivity();
+    jest.advanceTimersByTime(TEN_MINUTES / 2);
+    expect(store.presence.idle).toBe(false);
+
+    jest.advanceTimersByTime(TEN_MINUTES / 2);
+    expect(store.presence.idle).toBe(true);
+    expect(lastActivityState()).toMatchObject({ idle: true, online: true });
+
+    store.markActivity();
+    jest.advanceTimersByTime(0);
+    expect(store.presence.idle).toBe(false);
+    expect(lastActivityState()).toMatchObject({ idle: false, online: true });
+
+    store.dispose();
+  });
+
+  it("counts typing as activity", () => {
+    const store = new RealtimeActivityStore({ selfMemberId: SELF_MEMBER_ID });
+
+    jest.advanceTimersByTime(TEN_MINUTES - 1000);
+    store.pulseTyping(postScope);
+    jest.advanceTimersByTime(2000);
+    expect(store.presence.idle).toBe(false);
+
+    store.dispose();
+  });
+
+  it("reports the viewed circle and drops it when released", () => {
+    mockConnection.runRpc.mockReturnValue(true);
+    const store = new RealtimeActivityStore({ selfMemberId: SELF_MEMBER_ID });
+
+    const unregister = store.registerViewingCircle(circle);
+    jest.advanceTimersByTime(0);
+    expect(lastActivityState()?.viewingCircle).toEqual(circle);
+
+    unregister();
+    jest.advanceTimersByTime(0);
+    expect(lastActivityState()?.viewingCircle).toBeNull();
+
     store.dispose();
   });
 });

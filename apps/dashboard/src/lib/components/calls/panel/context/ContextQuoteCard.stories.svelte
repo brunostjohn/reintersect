@@ -2,6 +2,7 @@
   import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { userEvent, within } from "storybook/test";
+  import { postCountsFixture } from "$lib/story/turnStateFixtures";
   import ContextQuoteCard from "./ContextQuoteCard.svelte";
   import ContextQuoteCardPlayground from "./ContextQuoteCardPlayground.svelte";
 
@@ -95,7 +96,7 @@
     title: titleDoc("Importer rollout plan"),
     content: titleDoc("Where the rollout steps and the error budget live."),
     createdAt: STARTED_AT,
-    commentCount: 6,
+    ...postCountsFixture({ id: "post-12", commentCount: 6 }),
     author: {
       id: "member-ada",
       kind: "member",

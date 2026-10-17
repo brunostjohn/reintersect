@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { FOLD_TOP_LEVEL_CAP } from "@reintersect/chat-import/fold";
 import { ensureMemberActor, PrismaClientService, PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
@@ -378,7 +379,9 @@ describe("runSlackChannelFold", () => {
       const recorder = yield* ChatImportSchedulingRecorder;
 
       yield* seed;
-      const before = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const before = teamHead(
+        yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID }, select: teamHeadSelect }),
+      );
 
       yield* fold;
 
@@ -392,6 +395,7 @@ describe("runSlackChannelFold", () => {
         where: { id: postId },
         include: {
           feedEvent: true,
+          counts: true,
           comments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { event: true } },
         },
       });
@@ -401,7 +405,9 @@ describe("runSlackChannelFold", () => {
       });
       const imported = yield* db.chatImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
       const file = yield* db.chatImportFile.findFirstOrThrow({ where: { sourceFileId: "F_LOG" } });
-      const after = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const after = teamHead(
+        yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID }, select: teamHeadSelect }),
+      );
       const commentOf = (messageId: string) =>
         post.comments.find(({ id }) => rows.find((row) => row.id === messageId)?.commentId === id);
       const update = commentOf("sam_update");
@@ -413,8 +419,7 @@ describe("runSlackChannelFold", () => {
         title: textDocument("Incident db outage"),
         authorId: guest.actorId,
         createdAt: at(0),
-        commentCount: 5,
-        eventCount: 5,
+        counts: { commentCount: 5, eventCount: 5, updatedAt: at(0) },
       });
       expect(JSON.stringify(post.content)).toContain("Primary database outage");
       expect(JSON.stringify(post.content)).toContain("The primary database is down");

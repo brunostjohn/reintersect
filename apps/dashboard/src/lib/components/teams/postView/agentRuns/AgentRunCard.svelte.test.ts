@@ -10,6 +10,7 @@ import { blobatarHue } from "@reintersect/ui";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 import AgentRunCardTestHost from "./AgentRunCardTestHost.svelte";
 import { POP_IN_DURATION_MS, POP_OUT_DURATION_MS } from "./PopInLine.svelte";
 
@@ -98,18 +99,21 @@ const stored = (
   },
 });
 
-const run = (
-  overrides: Partial<{
-    conversationType: ConversationType;
-    ongoingStreamId: string | null;
-    generationRequestedAt: number | null;
-    hasError: boolean;
-    modelProvider: string | null;
-    modelId: string | null;
-    assistantMessages: StoredAssistantMessage[];
-    toolApprovals: RunWaitingApproval[];
-  }> = {},
-) =>
+const run = ({
+  ongoingStreamId = null,
+  generationRequestedAt = null,
+  hasError = false,
+  ...overrides
+}: Partial<{
+  conversationType: ConversationType;
+  ongoingStreamId: string | null;
+  generationRequestedAt: number | null;
+  hasError: boolean;
+  modelProvider: string | null;
+  modelId: string | null;
+  assistantMessages: StoredAssistantMessage[];
+  toolApprovals: RunWaitingApproval[];
+}> = {}) =>
   ({
     id: "conversation-1",
     memberId: "member-1",
@@ -120,9 +124,12 @@ const run = (
     reasoningEffort: null,
     mutes: undefined,
     createdAt: NOW - 5000,
-    ongoingStreamId: null,
-    generationRequestedAt: null,
-    hasError: false,
+    ...turnStateFixture({
+      id: "conversation-1",
+      ongoingStreamId,
+      generationRequestedAt,
+      hasError,
+    }),
     assistantMessages: [],
     toolApprovals: [],
     ...overrides,

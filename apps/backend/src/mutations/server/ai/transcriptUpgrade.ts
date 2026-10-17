@@ -2,7 +2,7 @@ import type { TranscriptPart, TranscriptRows } from "@reintersect/database/agent
 import { transcriptRows } from "@reintersect/database/agentTranscript";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { builder } from "@reintersect/zero";
-import { accessibleAgentConversationById } from "@reintersect/zero/helpers";
+import { accessibleAgentConversationById, conversationTurnState } from "@reintersect/zero/helpers";
 import {
   aiTranscriptUpgradeClientMutators,
   assistantMessageColumns,
@@ -58,10 +58,14 @@ export const aiTranscriptUpgradeServerMutators = {
         accessibleAgentConversationById(
           { memberId: ctx.memberId },
           conversationId,
-        )(builder.memberAgentConversation).one(),
+        )(builder.memberAgentConversation)
+          .related("state")
+          .one(),
       );
 
       if (conversation === undefined) return;
+
+      const { ongoingStreamId } = conversationTurnState(conversation);
 
       const messages = yield* tx.run(
         builder.memberAgentConversationAssistantMessage
@@ -75,7 +79,7 @@ export const aiTranscriptUpgradeServerMutators = {
       yield* Effect.reduce(messages, 0, (written, row) =>
         Effect.gen(function* () {
           if (written >= MAX_TRANSCRIPT_UPGRADE_ROWS || row.event == null) return written;
-          if (row.completedAt == null && conversation.ongoingStreamId != null) return written;
+          if (row.completedAt == null && ongoingStreamId != null) return written;
 
           const { event } = row;
           const upgraded = Schema.decodeUnknownOption(LegacyAssistantMessage)(row.message).pipe(

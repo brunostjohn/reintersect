@@ -28,10 +28,8 @@ export const decisionQueries = {
     Schema.Struct({ postId: Schema.String }),
     ({ args: { postId }, ctx }) =>
       withDecisionContent(
-        builder.teamMessageBoardPostDecision.whereExists(
-          "currentForPost",
-          (post) => post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
-          { scalar: true },
+        builder.teamMessageBoardPostDecision.whereExists("currentForPost", (post) =>
+          post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
         ),
       ).one(),
   ),
@@ -42,10 +40,8 @@ export const decisionQueries = {
         builder.teamMessageBoardPostDecision
           .where("id", "=", decisionId)
           .where("postId", "=", postId)
-          .whereExists(
-            "post",
-            (post) => inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
-            { scalar: true },
+          .whereExists("post", (post) =>
+            inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
           ),
       ).one(),
   ),
@@ -64,10 +60,8 @@ export const decisionQueries = {
       builder.teamMessageBoardPostDecision
         .where("postId", "=", postId)
         .where("createdAt", ">", createdAfter)
-        .whereExists(
-          "post",
-          (post) => inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
-          { scalar: true },
+        .whereExists("post", (post) =>
+          inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
         )
         .orderBy("createdAt", "asc")
         .orderBy("id", "asc")

@@ -2,6 +2,11 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { initialChatReadEntryId } from "@reintersect/database/circleChat";
+import {
+  teamHead,
+  teamHeadSelect,
+  updateTeamMemberReadStateMany,
+} from "@reintersect/database/turnState";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Effect, Option } from "effect";
 import { claimChatImportPerson } from "#chatImport/claim";
@@ -50,7 +55,7 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
   const teams = yield* db.team
     .findMany({
       where: { orgId, OR: [{ visibility: "public" }, joinedByPolicy, listed] },
-      select: { id: true, latestActivityId: true, latestStreamEntryId: true, joinPolicy: true },
+      select: { id: true, joinPolicy: true, ...teamHeadSelect },
     })
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to get public teams" })));
 
@@ -64,7 +69,7 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to get existing team members" })));
 
   const existingByTeamId = new Map(existingTeamMembers.map((tm) => [tm.teamId, tm]));
-  const teamsById = new Map(teams.map((team) => [team.id, team]));
+  const headsByTeamId = new Map(teams.map((team) => [team.id, teamHead(team)]));
   const joiningTeamIds = new Set([
     ...extraTeamIds,
     ...fallbackTeamIds,
@@ -72,6 +77,17 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
   ]);
   const joinedAtFor = (teamId: string) => (joiningTeamIds.has(teamId) ? new Date() : null);
   const now = yield* Clock.currentTimeMillis;
+  const readStateFor = (teamId: string) => {
+    const head = headsByTeamId.get(teamId);
+
+    return {
+      lastSeenActivityId: head?.latestActivityId ?? null,
+      chatReadEntryId: initialChatReadEntryId({
+        latestStreamEntryId: head?.latestStreamEntryId ?? null,
+        at: now,
+      }),
+    };
+  };
 
   const toReactivate = existingTeamMembers.filter((tm) => tm.disabled);
   const toJoin = existingTeamMembers.filter(
@@ -81,19 +97,22 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
 
   if (toReactivate.length > 0) {
     yield* Effect.forEach(toReactivate, (teamMember) =>
-      db.teamMember.update({
-        where: { id: teamMember.id },
-        data: {
-          disabled: false,
-          lastSeenActivityId: teamsById.get(teamMember.teamId)?.latestActivityId ?? null,
-          chatReadEntryId: initialChatReadEntryId({
-            latestStreamEntryId: teamsById.get(teamMember.teamId)?.latestStreamEntryId ?? null,
-            at: now,
+      db.$transaction(
+        Effect.zipRight(
+          db.teamMember.update({
+            where: { id: teamMember.id },
+            data: {
+              disabled: false,
+              joinedAt: joinedAtFor(teamMember.teamId),
+              updatedAt: new Date(),
+            },
           }),
-          joinedAt: joinedAtFor(teamMember.teamId),
-          updatedAt: new Date(),
-        },
-      }),
+          updateTeamMemberReadStateMany({
+            teamMemberIds: [teamMember.id],
+            data: readStateFor(teamMember.teamId),
+          }),
+        ),
+      ),
     ).pipe(Effect.mapError(() => new DbError({ message: "Failed to reactivate team members" })));
   }
 
@@ -107,25 +126,29 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
   }
 
   if (toInsert.length > 0) {
-    yield* db.teamMember
-      .createMany({
-        data: toInsert.map((t) => ({
-          id: createId(),
-          teamId: t.id,
-          memberId,
-          role: "member" as const,
-          disabled: false,
-          notificationMode: "all" as const,
-          lastSeenActivityId: t.latestActivityId,
-          chatReadEntryId: initialChatReadEntryId({
-            latestStreamEntryId: t.latestStreamEntryId,
-            at: now,
+    const inserted = toInsert.map((t) => ({ id: createId(), teamId: t.id }));
+
+    yield* db
+      .$transaction(
+        Effect.zipRight(
+          db.teamMember.createMany({
+            data: inserted.map(({ id, teamId }) => ({
+              id,
+              teamId,
+              memberId,
+              role: "member" as const,
+              disabled: false,
+              notificationMode: "all" as const,
+              joinedAt: joinedAtFor(teamId),
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            })),
           }),
-          joinedAt: joinedAtFor(t.id),
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })),
-      })
+          db.teamMemberReadState.createMany({
+            data: inserted.map(({ id, teamId }) => ({ id, ...readStateFor(teamId) })),
+          }),
+        ),
+      )
       .pipe(
         Effect.mapError(() => new DbError({ message: "Failed to add member to public teams" })),
       );

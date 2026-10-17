@@ -116,6 +116,13 @@ describe("activityEntryOf", () => {
 
 const PRODUCT = { id: "circle-2", name: "Launch-week tangle", emoji: "🚀", slug: "launch" };
 
+const PLANNING_CARD = {
+  titleText: "Weekly planning call moved to Tuesday at 10am",
+  titleSource: "machine",
+  phase: "discussing" as const,
+  circleStatus: null,
+};
+
 const CHAT_MESSAGE: ActivityItemSource = {
   ...ROW,
   id: "item-2",
@@ -147,32 +154,62 @@ describe("activityEntryOf for a chat message", () => {
     expect(namesCircleBesideTitle(entry)).toBe(false);
   });
 
-  it("takes the title, phase and conversation of where the message is filed now", () => {
+  it("takes the title and phase of the stored card while the message stays filed there", () => {
     const entry = activityEntryOf({
       ...CHAT_MESSAGE,
-      message: {
-        postId: "post-7",
-        team: PRODUCT,
-        post: {
-          team: PRODUCT,
-          card: {
-            titleText: "Weekly planning call moved to Tuesday at 10am",
-            titleSource: "machine",
-            phase: "discussing",
-            circleStatus: null,
-          },
-        },
-      },
+      postId: "post-7",
+      card: PLANNING_CARD,
+      message: { postId: "post-7", team: PRODUCT, post: { team: PRODUCT } },
     });
 
     expect(entry).toMatchObject({
+      circle: PRODUCT,
+      postId: "post-7",
+      refiledPostId: null,
+      phase: "discussing",
+      title: "Weekly planning call moved to Tuesday at 10am",
+      titleByMachine: true,
+    });
+    expect(namesCircleBesideTitle(entry)).toBe(true);
+  });
+
+  it("takes the title, phase and conversation of where the message is filed now", () => {
+    const entry = activityEntryOf({
+      ...CHAT_MESSAGE,
+      message: { postId: "post-7", team: PRODUCT, post: { team: PRODUCT } },
+    });
+    const filed = activityEntryNamedBySubject(entry, { refiledCard: PLANNING_CARD });
+
+    expect(entry).toMatchObject({
+      postId: "post-7",
+      refiledPostId: "post-7",
+      phase: null,
+      title: "Launch-week tangle",
+      titleByMachine: false,
+    });
+    expect(filed).toMatchObject({
       circle: PRODUCT,
       postId: "post-7",
       phase: "discussing",
       title: "Weekly planning call moved to Tuesday at 10am",
       titleByMachine: true,
     });
-    expect(namesCircleBesideTitle(entry)).toBe(true);
+    expect(namesCircleBesideTitle(filed)).toBe(true);
+  });
+
+  it("does not follow the stored card once the message is filed somewhere else", () => {
+    const entry = activityEntryOf({
+      ...CHAT_MESSAGE,
+      postId: "post-old",
+      card: { titleText: "Old thread", phase: "done", circleStatus: null },
+      message: { postId: "post-7", team: PRODUCT, post: { team: PRODUCT } },
+    });
+
+    expect(entry).toMatchObject({
+      postId: "post-7",
+      refiledPostId: "post-7",
+      title: "Launch-week tangle",
+    });
   });
 
   it("uses the circle stored on the item when the message can't be read", () => {
@@ -193,6 +230,7 @@ describe("activityEntryOf for a chat message", () => {
     });
 
     expect(entry.postId).toBeNull();
+    expect(entry.refiledPostId).toBeNull();
   });
 });
 

@@ -1,7 +1,8 @@
-import type { CardUpdate } from "#mutations/circleChat/schemas";
+import type { LiveSchema, ReadonlyJSONValue, Row } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Array, Clock, Effect, Option } from "effect";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
+import { type CardUpdate, OpenQuestionsSchema } from "#mutations/circleChat/schemas";
 
 interface ApplyCardUpdateOptions {
   readonly teamId: string;
@@ -28,6 +29,24 @@ const agreementOf = (update: CardUpdate) =>
     }),
   );
 
+const sameOpenQuestions = (current: ReadonlyJSONValue, next: typeof OpenQuestionsSchema.Type) =>
+  Option.exists(Schema.decodeUnknownOption(OpenQuestionsSchema)(current), (decoded) =>
+    Schema.equivalence(OpenQuestionsSchema)(decoded, next),
+  );
+
+interface CardUnchangedOptions {
+  readonly card: Row<LiveSchema["tables"]["conversationCard"]>;
+  readonly update: CardUpdate;
+  readonly machineTitle: Option.Option<string>;
+}
+
+const cardUnchanged = ({ card, update, machineTitle }: CardUnchangedOptions) =>
+  Option.isNone(agreementOf(update)) &&
+  !Option.exists(machineTitle, (titleText) => titleText !== card.titleText) &&
+  (update.whereStands === undefined || update.whereStands === card.whereStands) &&
+  (update.openQuestions === undefined ||
+    sameOpenQuestions(card.openQuestions, update.openQuestions));
+
 export const applyCardUpdate = Effect.fn("circleChat.applyCardUpdate")(function* ({
   teamId,
   update,
@@ -50,6 +69,10 @@ export const applyCardUpdate = Effect.fn("circleChat.applyCardUpdate")(function*
     Option.filter((titleText) => titleText !== "" && current.titleSource === "machine"),
   );
 
+  if (cardUnchanged({ card: current, update, machineTitle })) {
+    return { applied: false, agreement: Option.none<CardAgreement>() };
+  }
+
   yield* tx.mutate.conversationCard.update({
     id: current.id,
     revision: update.revision,
@@ -58,8 +81,10 @@ export const applyCardUpdate = Effect.fn("circleChat.applyCardUpdate")(function*
     openQuestions: update.openQuestions,
     updatedAt: now,
   });
-  yield* Effect.transposeMapOption(machineTitle, (titleText) =>
-    tx.mutate.teamMessageBoardPost.update({ id: current.id, aiGeneratedTitle: titleText }),
+  yield* Effect.transposeMapOption(
+    Option.filter(machineTitle, (titleText) => titleText !== current.titleText),
+    (titleText) =>
+      tx.mutate.teamMessageBoardPost.update({ id: current.id, aiGeneratedTitle: titleText }),
   );
 
   return { applied: true, agreement: agreementOf(update) };

@@ -68,17 +68,20 @@ const finalizeFixture = (options: FinalizeFixtureOptions = {}) => {
       ),
     reopen: () => Effect.void,
   };
+  const stateWrite = ({ where }: { readonly where: Record<string, unknown> }) => {
+    if (options.bookkeepingFails) return Effect.fail(new DatabaseUnavailableError());
+
+    return "ongoingStreamId" in where
+      ? record("release").pipe(Effect.as({ count: 1 }))
+      : Effect.succeed({ count: 1 });
+  };
   const prisma = Layer.succeed(PrismaService, {
     $executeRaw: () => Effect.succeed(1),
+    $queryRaw: () => Effect.succeed([{ created: 0 }]),
     $transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       record("transaction").pipe(Effect.zipRight(effect)),
-    memberAgentConversation: {
-      update: () =>
-        options.bookkeepingFails
-          ? Effect.fail(new DatabaseUnavailableError())
-          : Effect.succeed({ id: CHAT_ID }),
-      updateMany: () => record("release").pipe(Effect.as({ count: 1 })),
-    },
+    memberAgentConversationState: { updateMany: stateWrite },
+    memberAgentConversation: { update: () => Effect.succeed({ id: CHAT_ID }) },
   } as never);
   const schedulers = Layer.merge(
     Layer.succeed(AgentReferenceScheduler, {

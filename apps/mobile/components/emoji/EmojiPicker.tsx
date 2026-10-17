@@ -1,51 +1,93 @@
-import type { LayoutChangeEvent, ViewToken } from "react-native";
-import type { EmojiRow } from "@/components/emoji/emojiRows";
-import type { HeaderItem } from "@/hooks/useEmojiSections";
-import type { Emoji } from "@/lib/emoji/types";
+import type { LegendListRef, ViewToken } from "@legendapp/list/react-native";
+import type { LayoutChangeEvent } from "react-native";
+import type {
+  CustomEmojiPickSurface,
+  CustomEmojiSource,
+  EmojiPick,
+  EmojiRow,
+  PickerCategoryId,
+  PickerCell,
+} from "./types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { cn, NATIVE_FIELD_TEXT, Text } from "@reintersect/ui-react-native";
+import { Array } from "effect";
 import { Search } from "lucide-react-native";
-import { useRef, useState } from "react";
-import { FlatList, Pressable, TextInput, View } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import { TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EmojiCategoryBar } from "@/components/emoji/EmojiCategoryBar";
-import { EMOJI_COLUMNS, rowHeight, rowOffsets, toEmojiRows } from "@/components/emoji/emojiRows";
 import { GlassSurface } from "@/components/GlassButton";
 import { Icon } from "@/components/native/Icon";
-import { useEmojiSections } from "@/hooks/useEmojiSections";
 import { useKeyboardVisible } from "@/hooks/useKeyboardVisible";
 import { useResolvedScheme, useTheme } from "@/hooks/useTheme";
-import { pushRecentEmoji } from "@/lib/emoji/recents";
+import { emojiData } from "@/lib/emoji/data";
+import { getRecentEmoji, pushRecentEmoji } from "@/lib/emoji/recents";
 import { haptics } from "@/lib/haptics";
+import { EmojiCategoryBar } from "./EmojiCategoryBar";
+import { EmojiCell } from "./EmojiCell";
+import { EmojiSectionHeader } from "./EmojiSectionHeader";
+import { recentKeyOf } from "./emojiPick";
+import { EMOJI_COLUMNS, toEmojiRows } from "./emojiRows";
+import { searchCustomEmoji, searchEmoji } from "./emojiSearch";
+import { browseSections, categoryEntries, searchSections } from "./pickerSections";
+import { useCustomEmojiSections } from "./useCustomEmojiSections";
 
 export interface EmojiPickerProps {
   quote?: string;
-  onSelect: (emoji: Emoji) => void;
+  surface?: CustomEmojiPickSurface;
+  teamId?: string | null;
+  addable?: boolean;
+  onSelect: (pick: EmojiPick) => void;
+  onAdd?: (source: CustomEmojiSource) => void;
 }
 
 const LIST_PADDING_X = 8;
 const LIST_PADDING_BOTTOM = 16;
 const CATEGORY_BAR_CLEARANCE = 76;
-const FALLBACK_CELL_SIZE = 46;
+const SECTION_HEADER_HEIGHT = 36;
+const EMPTY_ROW_ESTIMATE = 44;
 const SEARCH_STYLE = { marginBottom: 8, marginHorizontal: 16 };
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 60 };
 
-const keyExtractor = (row: EmojiRow) => row.key;
+const cellSizeFor = (width: number) => (width - LIST_PADDING_X * 2) / EMOJI_COLUMNS;
 
-export const EmojiPicker = ({ quote, onSelect }: EmojiPickerProps) => {
+export const EmojiPicker = ({
+  quote,
+  surface,
+  teamId = null,
+  addable = false,
+  onSelect,
+  onAdd,
+}: EmojiPickerProps) => {
   const theme = useTheme();
   const scheme = useResolvedScheme();
   const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [cellSize, setCellSize] = useState(FALLBACK_CELL_SIZE);
-  const listRef = useRef<FlatList<EmojiRow>>(null);
+  const [recents] = useState(getRecentEmoji);
+  const [activeCategory, setActiveCategory] = useState<PickerCategoryId | null>(null);
+  const { width: windowWidth } = useWindowDimensions();
+  const [cellSize, setCellSize] = useState(() => cellSizeFor(windowWidth));
+  const listRef = useRef<LegendListRef>(null);
   const { bottom: bottomInset } = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
   const homeIndicatorClearance = keyboardVisible ? 0 : bottomInset;
-  const { items, isSearching } = useEmojiSections(search);
-  const rows = toEmojiRows(items);
-  const offsets = rowOffsets(rows, cellSize);
-  const sections = rows.filter((row): row is HeaderItem => row.type === "header");
+  const custom = useCustomEmojiSections({ enabled: surface !== undefined, currentTeamId: teamId });
+  const customItems = Array.flatMap(custom, (section) => section.items);
+  const query = search.trim();
+  const isSearching = query.length > 0;
+  const sections = isSearching
+    ? searchSections({
+        custom: searchCustomEmoji(customItems, query),
+        standard: searchEmoji(query),
+      })
+    : browseSections({
+        data: emojiData,
+        recents,
+        custom,
+        addable: addable && onAdd !== undefined,
+      });
+  const rows = toEmojiRows(sections);
+  const entries = categoryEntries(sections);
+  const rowInputs = useMemo(() => ({ cellSize, onSelect, onAdd }), [cellSize, onSelect, onAdd]);
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken<EmojiRow>[] }) => {
@@ -54,55 +96,67 @@ export const EmojiPicker = ({ quote, onSelect }: EmojiPickerProps) => {
     },
   ).current;
 
-  const handleSelect = (emoji: Emoji) => {
+  const select = (pick: EmojiPick) => {
+    pushRecentEmoji(recentKeyOf(pick));
+    onSelect(pick);
+  };
+
+  const handlePress = (cell: PickerCell) => {
     haptics.select();
-    const native = emoji.skins[0]?.native;
-    if (native) pushRecentEmoji(native);
-    onSelect(emoji);
+    if (cell.kind === "add") {
+      onAdd?.(cell.source);
+      return;
+    }
+    if (cell.kind === "custom") {
+      select({ kind: "custom", item: cell.item });
+      return;
+    }
+
+    const native = cell.emoji.skins[0]?.native;
+    if (native) select({ kind: "standard", native });
   };
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
-    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    void listRef.current?.scrollToOffset({ offset: 0, animated: false });
   };
 
   const handleLayout = (event: LayoutChangeEvent) => {
-    const next = (event.nativeEvent.layout.width - LIST_PADDING_X * 2) / EMOJI_COLUMNS;
+    const next = cellSizeFor(event.nativeEvent.layout.width);
     if (next > 0 && Math.abs(next - cellSize) > 0.5) setCellSize(next);
   };
 
-  const scrollToCategory = (categoryId: string) => {
+  const scrollToCategory = (categoryId: PickerCategoryId) => {
     const index = rows.findIndex((row) => row.type === "header" && row.categoryId === categoryId);
     if (index < 0) return;
     setActiveCategory(categoryId);
-    listRef.current?.scrollToOffset({ offset: offsets[index] ?? 0, animated: true });
+    void listRef.current?.scrollToIndex({ index, animated: true });
+  };
+
+  const rowKey = (row: EmojiRow) => (row.type === "cells" ? `${row.key}@${cellSize}` : row.key);
+
+  const rowSize = (row: EmojiRow) => {
+    if (row.type === "header") return SECTION_HEADER_HEIGHT;
+    if (row.type === "cells") return cellSize;
+
+    return undefined;
   };
 
   const renderRow = ({ item }: { item: EmojiRow }) => {
-    if (item.type === "header") {
+    if (item.type === "header") return <EmojiSectionHeader title={item.title} icon={item.icon} />;
+
+    if (item.type === "empty") {
       return (
-        <View className="justify-end px-2 pb-1" style={{ height: rowHeight(item, cellSize) }}>
-          <Text className="font-semibold text-caption1 text-muted-foreground uppercase">
-            {item.title}
-          </Text>
-        </View>
+        <Text className="px-2 py-3 font-medium text-[14px] text-muted-foreground">
+          {item.label}
+        </Text>
       );
     }
 
     return (
       <View className="flex-row">
-        {item.emoji.map((emoji) => (
-          <Pressable
-            key={emoji.id}
-            testID={`emojiCell-${emoji.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={emoji.name}
-            onPress={() => handleSelect(emoji)}
-            className="items-center justify-center rounded-full active:bg-foreground/10"
-            style={{ height: cellSize, width: cellSize }}
-          >
-            <Text className="text-center text-[30px] leading-[40px]">{emoji.skins[0]?.native}</Text>
-          </Pressable>
+        {item.slots.map(({ slot, cell }) => (
+          <EmojiCell key={slot} cell={cell} size={cellSize} onPress={handlePress} />
         ))}
       </View>
     );
@@ -137,35 +191,32 @@ export const EmojiPicker = ({ quote, onSelect }: EmojiPickerProps) => {
           className={cn(NATIVE_FIELD_TEXT, "h-11 min-w-0 flex-1 py-0")}
         />
       </GlassSurface>
-      <FlatList
-        ref={listRef}
-        data={rows}
-        extraData={cellSize}
-        renderItem={renderRow}
-        keyExtractor={keyExtractor}
-        getItemLayout={(_, index) => ({
-          index,
-          length: (offsets[index + 1] ?? 0) - (offsets[index] ?? 0),
-          offset: offsets[index] ?? 0,
-        })}
-        onLayout={handleLayout}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={VIEWABILITY_CONFIG}
-        initialNumToRender={12}
-        maxToRenderPerBatch={12}
-        windowSize={7}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={{
-          paddingBottom:
-            (isSearching ? LIST_PADDING_BOTTOM : CATEGORY_BAR_CLEARANCE) + homeIndicatorClearance,
-          paddingHorizontal: LIST_PADDING_X,
-        }}
-      />
+      <View className="flex-1" onLayout={handleLayout}>
+        <LegendList
+          ref={listRef}
+          data={rows}
+          extraData={rowInputs}
+          renderItem={renderRow}
+          keyExtractor={rowKey}
+          getItemType={(row) => row.type}
+          getFixedItemSize={rowSize}
+          estimatedItemSize={EMPTY_ROW_ESTIMATE}
+          recycleItems
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={VIEWABILITY_CONFIG}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{
+            paddingBottom:
+              (isSearching ? LIST_PADDING_BOTTOM : CATEGORY_BAR_CLEARANCE) + homeIndicatorClearance,
+            paddingHorizontal: LIST_PADDING_X,
+          }}
+        />
+      </View>
       {isSearching ? null : (
         <EmojiCategoryBar
-          sections={sections}
-          activeCategory={activeCategory ?? sections[0]?.categoryId ?? null}
+          entries={entries}
+          activeCategory={activeCategory ?? entries[0]?.categoryId ?? null}
           bottomInset={homeIndicatorClearance}
           onSelect={scrollToCategory}
         />

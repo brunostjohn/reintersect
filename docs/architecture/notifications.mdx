@@ -242,7 +242,11 @@ recipient.
 mention in the circle chat) stores the message's circle, read from the message when the item is
 written. Its title is not a snapshot: the dashboard resolves the message's current conversation
 through `activityItem.message`, so the row shows the conversation's title once Reintersect files
-the message, and follows a later move, merge or rename; until then it shows the circle's name. Push
+the message, and follows a later move, merge or rename; until then it shows the circle's name. The
+item's own `card` follows `activityItem.postId`, which a later filing doesn't change, so when the
+message's `postId` differs the entry carries it as `ActivityEntry.refiledPostId` and the row reads
+that conversation's card once through `circleChat.relatedCard({ postId })`
+(`activitySubject.svelte.ts`); a message never relates its card through `message.post`. Push
 and digest text come from the notification, not the item, so the worker does not rewrite the item
 when the message is filed. Replying in the conversation a message was filed into clears the item.
 
@@ -403,7 +407,7 @@ the shared auth context directly.
 
 `sendNotificationAlerts` publishes the in-app stream first, so Activity, badges and unread counts
 still record for a member in Do not disturb. Before any Web Push or Expo push it drops deliveries for
-members whose `presenceOverride` is a live `dnd` (`withoutDndSilencedPushes` in
+members whose `presenceOverride` (on `MemberPresence`) is a live `dnd` (`withoutDndSilencedPushes` in
 `lib/notifications/dndMembers.ts`, one member query per batch). A `call-ringing` delivery still goes
 out while `Member.dndCallsRing` is true, which is the default. A failed lookup logs and sends
 everything, like the focus check. Every durable, ephemeral and episode alert goes through

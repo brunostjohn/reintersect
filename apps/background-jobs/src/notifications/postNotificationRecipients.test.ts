@@ -7,6 +7,7 @@ import {
   FABIA_MEMBER_ID,
   PrismaService,
 } from "@reintersect/database";
+import { chatReadThroughWhere } from "@reintersect/database/turnState";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Clock, Effect, Layer } from "effect";
 import { beforeEach, vi } from "vitest";
@@ -265,7 +266,7 @@ describe("generic post notification recipients", () => {
         select: { reply: { select: { streamEntry: { select: { id: true, teamId: true } } } } },
       });
       expect(findMany).toHaveBeenCalledWith({
-        where: { teamId: "team-1", chatReadEntryId: { gte: "entry-1" } },
+        where: { teamId: "team-1", ...chatReadThroughWhere("entry-1") },
         select: { id: true, memberId: true },
       });
     }).pipe(Effect.provide(PrismaLayer));

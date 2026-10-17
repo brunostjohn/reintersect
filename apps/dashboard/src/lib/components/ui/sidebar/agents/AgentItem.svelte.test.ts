@@ -1,4 +1,4 @@
-import type { ConversationFixture } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
+import type { ConversationFixtureOptions } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { toast } from "svelte-sonner";
@@ -7,6 +7,7 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
+import { conversationFixture } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
 import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 
 const prefetch = vi.hoisted(() => vi.fn());
@@ -110,7 +111,7 @@ vi.mock("@reintersect/zero", () => ({
   },
 }));
 
-const AGENT: ConversationFixture = {
+const AGENT: ConversationFixtureOptions = {
   id: "conversation-1",
   title: "Ship the thing",
   conversationType: "reintersect",
@@ -121,14 +122,17 @@ const AGENT: ConversationFixture = {
   toolApprovals: [],
 };
 
-const ARCHIVED_AGENT: ConversationFixture = { ...AGENT, archivedAt: 1000 };
+const ARCHIVED_AGENT: ConversationFixtureOptions = { ...AGENT, archivedAt: 1000 };
 
 const AUTH_CONTEXT = new Map([
   [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }],
 ]);
 
-const renderItem = (agent: ConversationFixture) =>
-  render(AgentItem, { props: { agent } as never, context: AUTH_CONTEXT });
+const renderItem = (agent: ConversationFixtureOptions) =>
+  render(AgentItem, {
+    props: { agent: conversationFixture(agent) } as never,
+    context: AUTH_CONTEXT,
+  });
 
 const openMenu = async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));

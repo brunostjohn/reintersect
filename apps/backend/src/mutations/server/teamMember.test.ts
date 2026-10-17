@@ -12,6 +12,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { updateTeamHead } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
@@ -67,8 +68,8 @@ describe("[zero.server] teamMember.markAllActivityRead", () => {
           select: { id: true },
         });
 
-        yield* db.team.update({
-          where: { id: ALL_HANDS_TEAM_ID },
+        yield* updateTeamHead({
+          teamId: ALL_HANDS_TEAM_ID,
           data: { latestActivityId: activityId },
         });
         yield* db.teamMessageBoardPost.createMany({

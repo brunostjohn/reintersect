@@ -1,7 +1,12 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Order, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Option, Order, pipe, Schema } from "effect";
 
 export type TodoList = PrismaJson.AgentConversationTodos;
 
@@ -21,35 +26,42 @@ export const TodoToolResultSchema = Schema.Struct({
   acknowledged: Schema.optional(Schema.Literal(true)),
 });
 
-export const readTodos = Effect.fn("ai.todos.read")(function* (chatId: string) {
+const readTodoState = Effect.fn("ai.todos.readState")(function* (chatId: string) {
   const db = yield* PrismaService;
 
   const conversation = yield* db.memberAgentConversation.findUnique({
     where: { id: chatId },
-    select: { todos: true },
+    select: conversationTurnStateSelect,
   });
 
-  return (conversation?.todos ?? []) as TodoList;
+  return Option.map(Option.fromNullable(conversation), conversationTurnState);
+});
+
+export const readTodos = Effect.fn("ai.todos.read")(function* (chatId: string) {
+  const current = yield* readTodoState(chatId);
+
+  return Option.match(current, {
+    onNone: (): TodoList => [],
+    onSome: ({ todos }) => (todos ?? []) as TodoList,
+  });
 });
 
 export const writeTodos = Effect.fn("ai.todos.write")(function* (chatId: string, todos: TodoList) {
-  const db = yield* PrismaService;
-
-  const current = yield* db.memberAgentConversation.findUnique({
-    where: { id: chatId },
-    select: { todos: true, todoListVersion: true },
-  });
+  const current = yield* readTodoState(chatId);
   const itemIds = (items: TodoList) =>
     Array.sort(
       items.map(({ id }) => id),
       Order.string,
     );
-  const sameVersion =
-    current?.todoListVersion &&
-    JSON.stringify(itemIds((current.todos ?? []) as TodoList)) === JSON.stringify(itemIds(todos));
+  const sameVersion = Option.exists(
+    current,
+    (state) =>
+      Boolean(state.todoListVersion) &&
+      JSON.stringify(itemIds((state.todos ?? []) as TodoList)) === JSON.stringify(itemIds(todos)),
+  );
 
-  yield* db.memberAgentConversation.update({
-    where: { id: chatId },
+  yield* updateConversationState({
+    conversationId: chatId,
     data: {
       todos: [...todos],
       ...(!sameVersion ? { todoListVersion: createId(), todoListCompletedAt: null } : {}),
@@ -93,35 +105,33 @@ export const captureCompletedTodos = Effect.fn("ai.todos.captureCompleted")(func
   if (todos.length === 0 || !Array.every(todos, ({ status }) => status === "completed")) return;
 
   yield* Effect.gen(function* () {
-    const db = yield* PrismaService;
+    const current = yield* readTodoState(conversationId);
+    const version = Option.flatMapNullable(current, (state) =>
+      state.todoListCompletedAt === null ? state.todoListVersion : null,
+    );
 
-    const current = yield* db.memberAgentConversation.findUnique({
-      where: { id: conversationId },
-      select: { todoListVersion: true, todoListCompletedAt: true },
-    });
-
-    if (!current?.todoListVersion || current.todoListCompletedAt) return;
+    if (Option.isNone(version)) return;
 
     const completedAt = new Date(yield* Clock.currentTimeMillis);
-    const claimed = yield* db.memberAgentConversation.updateMany({
+    const claimed = yield* updateConversationState({
+      conversationId,
       where: {
-        id: conversationId,
-        todoListVersion: current.todoListVersion,
+        todoListVersion: version.value,
         todoListCompletedAt: null,
         todos: { equals: todos.map((todo) => ({ ...todo })) },
       },
       data: { todoListCompletedAt: completedAt },
     });
 
-    if (claimed.count === 0) return;
+    if (claimed === 0) return;
 
     yield* analytics.forSubject(user).capture(
       "agent_todo_list_completed",
       {
         conversation_id: conversationId,
-        todo_list_version: current.todoListVersion,
+        todo_list_version: version.value,
         todo_count: todos.length,
-        $insert_id: `agent-todos-${conversationId}-${current.todoListVersion}`,
+        $insert_id: `agent-todos-${conversationId}-${version.value}`,
       },
       { timestamp: completedAt },
     );

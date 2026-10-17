@@ -30,6 +30,9 @@ jest.mock("@reintersect/database/zero/react", () => ({ useZero: () => ({ mutate:
 jest.mock("@reintersect/zero", () => ({
   mutators: { decision: { decide: (input: unknown) => input, remove: (input: unknown) => input } },
 }));
+jest.mock("@reintersect/zero/helpers", () =>
+  jest.requireActual("../../../../packages/zero/src/helpers/turnState"),
+);
 jest.mock("@reintersect/tiptap/isomorphic", () => {
   const { Schema } = require("effect");
   return {
@@ -147,6 +150,18 @@ const NOW = Date.now();
 const basePost = {
   id: "post-1",
   teamId: "circle-1",
+  legacyCommentCount: 0,
+  legacyEventCount: 0,
+  legacyAppEventCount: 0,
+  lastAppActivityAt: null,
+  counts: {
+    id: "post-1",
+    commentCount: 0,
+    eventCount: 0,
+    appEventCount: 0,
+    lastAppEventAt: null,
+    updatedAt: NOW,
+  },
   appStreamId: null,
   promotedAt: null,
   currentDecision: null,
@@ -390,6 +405,8 @@ it("keeps the resolution note open after server rejection", async () => {
   fireEvent.changeText(screen.getByTestId("decisionNoteInput"), "The final call");
   fireEvent.press(screen.getByTestId("decisionConfirmButton"));
   await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));
-  expect(screen.getByTestId("decisionNoteInput").props.value).toBe("The final call");
+  await waitFor(() =>
+    expect(screen.getByTestId("decisionNoteInput").props.value).toBe("The final call"),
+  );
   expect(screen.getByTestId("decisionConfirmButton")).toBeTruthy();
 });

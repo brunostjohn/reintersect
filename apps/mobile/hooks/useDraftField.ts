@@ -5,6 +5,7 @@ export interface DraftField {
   onChange: (text: string) => void;
   dirty: boolean;
   acknowledge: (value: string) => void;
+  revert: (submitted: string) => void;
 }
 
 export const useDraftField = (saved: string | null | undefined): DraftField => {
@@ -27,6 +28,10 @@ export const useDraftField = (saved: string | null | undefined): DraftField => {
       setAcknowledged(null);
     },
     acknowledge: setAcknowledged,
+    revert: (submitted) => {
+      setDraft((current) => (current?.trim() === submitted ? null : current));
+      setAcknowledged((current) => (current === submitted ? null : current));
+    },
     value,
   };
 };

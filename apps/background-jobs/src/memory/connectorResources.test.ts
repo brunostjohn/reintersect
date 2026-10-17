@@ -1,6 +1,7 @@
 import type { ConnectorMemoryEvent } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import {
@@ -10,7 +11,7 @@ import {
   emptyContent,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Effect, Layer, Option } from "effect";
+import { Duration, Effect, Layer, Option, Schema, TestClock } from "effect";
 import {
   connectorResourceState,
   removeConnectorResource,
@@ -114,6 +115,18 @@ const resourceRows = Effect.fn("test.resourceRows")(function* () {
   });
 });
 
+const VersionRows = Schema.Tuple(Schema.Struct({ version: Schema.String }));
+
+const rowVersion = Effect.fn("test.rowVersion")(function* (externalRef: string) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT xmin::text AS "version" FROM "ConnectorResource" WHERE "externalRef" = ${externalRef}`,
+  );
+
+  return Schema.decodeUnknownSync(VersionRows)(rows)[0].version;
+});
+
 const bindingRows = Effect.fn("test.bindingRows")(function* () {
   const db = yield* PrismaService;
 
@@ -186,6 +199,26 @@ describe("syncConnectorResources", () => {
         authorLogin: "someone-else",
         authorName: "Someone Else",
       });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("leaves the record unwritten while events repeat it, then renews the sync stamp", () =>
+    Effect.gen(function* () {
+      yield* sync(mergedPullRequest);
+
+      const written = yield* rowVersion(PULL_REQUEST_REF);
+
+      yield* TestClock.adjust(Duration.seconds(10));
+      yield* sync(mergedPullRequest);
+      yield* sync({ ...mergedPullRequest, action: "commented" });
+
+      const repeated = yield* rowVersion(PULL_REQUEST_REF);
+
+      yield* TestClock.adjust(Duration.minutes(1));
+      yield* sync(mergedPullRequest);
+
+      expect(repeated).toBe(written);
+      expect(yield* rowVersion(PULL_REQUEST_REF)).not.toBe(written);
     }).pipe(Effect.provide(testLayer)),
   );
 

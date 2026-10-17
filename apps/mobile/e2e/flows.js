@@ -206,7 +206,7 @@ const createCircle = async ({ name, visibility = "public" }) => {
   await element(by.id("newCircleNameInput")).typeText(name);
 
   if (visibility === "private") {
-    await element(by.id("visibilityOptionPrivate")).tap();
+    await element(by.id("newCirclePrivateSwitch")).tap();
   }
 
   await tapNative(by.label("Create circle"));

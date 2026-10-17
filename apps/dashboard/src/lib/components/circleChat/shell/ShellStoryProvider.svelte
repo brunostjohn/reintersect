@@ -159,6 +159,7 @@
   const APP_QUERIES = new Set([
     "appStreams.forCircle",
     "appStreams.unseenConversations",
+    "appStreams.conversationByPostId",
     "appStreams.log",
     "appStreams.logEntry",
   ]);
@@ -225,6 +226,8 @@
   const STREAM_QUERIES = new Set([
     "circleChat.stream",
     "circleChat.streamEntry",
+    "circleChat.streamCard",
+    "circleChat.relatedCard",
     "citations.citedMessage",
   ]);
 

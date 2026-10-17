@@ -26,7 +26,14 @@ export const seedChatCircle = Effect.fn("test.circleChat.circle")(function* ({
   const db = yield* PrismaService;
 
   const team = yield* db.team.create({
-    data: { id: createId(), name: slug, slug, emoji: "💬", orgId: REINTERSECT_ORG_ID },
+    data: {
+      id: createId(),
+      name: slug,
+      slug,
+      emoji: "💬",
+      orgId: REINTERSECT_ORG_ID,
+      head: { create: { createdAt: new Date() } },
+    },
     select: { id: true },
   });
 

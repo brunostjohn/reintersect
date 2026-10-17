@@ -353,6 +353,8 @@ const seedPrivateCircle = Effect.flatMap(PrismaService, (db) =>
         slug: "leads-private-import",
         visibility: "private",
         orgId: REINTERSECT_ORG_ID,
+        createdAt: NOW,
+        head: { create: { createdAt: NOW } },
       },
     }),
     db.teamMember.create({

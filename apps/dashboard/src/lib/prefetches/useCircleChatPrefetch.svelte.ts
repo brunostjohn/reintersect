@@ -10,6 +10,7 @@ import {
   queries,
 } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
+import { useStreamCardsPrefetch } from "$lib/components/circleChat/chat/useStreamCardsPrefetch.svelte";
 import { NEEDS_ME_COUNT_LIMIT } from "$lib/components/circleChat/shell/needsMe.svelte";
 import { THIS_WEEK_COUNT_LIMIT } from "$lib/components/circleChat/shell/thisWeekCount";
 import { reintersectClosedSince } from "$lib/components/dms/promises/promises";
@@ -69,6 +70,7 @@ export const useCircleChatStreamPrefetch = (getOptions: () => CircleChatStreamPr
           }),
     ttl: options.ttl,
   }));
+  useStreamCardsPrefetch(() => ({ teamId, ttl: options.ttl }));
   usePrefetch(() => ({
     queries:
       teamId === undefined || start === undefined
@@ -165,6 +167,7 @@ export const useCircleChatViewPrefetch = (getOptions: () => CircleChatViewPrefet
         : undefined,
     ttl,
   }));
+  useStreamCardsPrefetch(() => ({ teamId: view === "apps" ? teamId : undefined, ttl }));
   usePrefetch(() => ({
     queries:
       teamId !== undefined && view === "apps"

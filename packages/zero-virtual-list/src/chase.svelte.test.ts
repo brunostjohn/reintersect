@@ -1,6 +1,7 @@
 import type { ListDir } from "./props";
 import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createScroller, installResizeObserver } from "#__test__/listHarness.svelte";
 import { type Row, type Source, type StartRow, sourceOf } from "#__test__/rowSource";
@@ -162,6 +163,9 @@ const settleChase = async (list: MountedList) => {
   throw new Error("the chase never went quiet");
 };
 
+const visibleContent = (list: MountedList) =>
+  list.distanceToStart() + VIEWPORT + list.distanceToEnd();
+
 const keyOf = (request: Pick<PageRequest, "dir" | "start">) =>
   pageKey("page", { dir: request.dir, limit: PAGE, start: request.start });
 
@@ -293,19 +297,25 @@ describe("the chase over hidden rows", () => {
     expect(list.scrollTop()).toBe(0);
   });
 
-  test("chases straight through landed pages whose rows are all hidden", async () => {
+  test("stops at a landed page whose rows are all hidden, reserving no space, until they show", async () => {
     const source = sourceOf(400);
-    const hidden = new Set(source.rows.slice(PAGE, 100).map(({ id }) => id));
+    const hidden = new SvelteSet(source.rows.slice(PAGE, 100).map(({ id }) => id));
     const list = mount({ source, hidden });
     await settleChase(list);
-    const lookahead = idleLookahead(ITEM);
 
-    expect(list.requests.map(({ start }) => start.id)).toEqual(
-      Array.from({ length: 19 }, (_, page) => `r${page * PAGE + PAGE - 1}`),
-    );
-    expect(list.rows().at(-1)?.id).toBe("r199");
-    expect(list.distanceToEnd()).toBeGreaterThan(lookahead);
-    expect(list.distanceToEnd() - PAGE * ITEM).toBeLessThanOrEqual(lookahead);
+    expect(list.requests.map(({ start }) => start.id)).toEqual(["r9"]);
+    expect(list.rows()).toHaveLength(2 * PAGE);
+    expect(document.querySelector('[data-vrow-key="r10"]')).toBeNull();
+    expect(visibleContent(list)).toBe(PAGE * ITEM);
+
+    for (const { id } of source.rows.slice(PAGE, 2 * PAGE)) hidden.delete(id);
+    await settleChase(list);
+
+    expect(list.requests.map(({ start }) => start.id)).toEqual(["r9", "r19"]);
+    expect(list.rows()).toHaveLength(3 * PAGE);
+    expect(document.querySelector('[data-vrow-key="r10"]')).not.toBeNull();
+    expect(document.querySelector('[data-vrow-key="r20"]')).toBeNull();
+    expect(visibleContent(list)).toBe(2 * PAGE * ITEM);
   });
 });
 

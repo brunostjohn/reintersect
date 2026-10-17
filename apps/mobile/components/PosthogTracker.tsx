@@ -5,10 +5,20 @@ import { AppState } from "react-native";
 import { clearMobileAnalyticsContext, setMobileAnalyticsContext } from "@/lib/analytics";
 import { auth } from "@/lib/auth";
 import { dev } from "@/lib/constants";
+import { useCachedFlag } from "@/lib/flagCache";
 import { useActiveMemberIds } from "@/lib/member";
 import { identifyUser, posthog, posthogConfigured, resetAnalytics } from "@/lib/posthog";
 
 const AgentFlagContext = createContext<boolean | null>(null);
+
+interface AgentFlagState {
+  readonly scope: string;
+  readonly enabled: boolean;
+  readonly settled: boolean;
+}
+
+const unsettledAgentFlag = (scope: string) => (current: AgentFlagState | null) =>
+  current?.scope === scope && current.settled ? current : { scope, enabled: false, settled: false };
 
 export const useAgentsEnabled = () => useContext(AgentFlagContext);
 
@@ -21,7 +31,7 @@ export const PosthogTracker = ({ children }: { children: ReactNode }) => {
   const user = data?.user;
   const lastScreenRef = useRef<string | null>(null);
   const scope = `${userId}:${orgId}`;
-  const [agentFlag, setAgentFlag] = useState<{ scope: string; enabled: boolean } | null>(null);
+  const [agentFlag, setAgentFlag] = useState<AgentFlagState | null>(null);
 
   useEffect(() => {
     if (user?.id !== userId) return;
@@ -45,21 +55,26 @@ export const PosthogTracker = ({ children }: { children: ReactNode }) => {
     if (dev || !posthogConfigured || user?.id !== userId) return;
     const active = { current: true };
     const unsubscribeFlags = posthog.onFeatureFlags((flags) => {
-      if (active.current) setAgentFlag({ scope, enabled: flags.agents === true });
+      if (active.current) setAgentFlag({ scope, enabled: flags.agents === true, settled: true });
     });
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") posthog.reloadFeatureFlags();
     });
     const timeout = setTimeout(() => {
-      if (active.current) setAgentFlag({ scope, enabled: false });
+      if (active.current) setAgentFlag(unsettledAgentFlag(scope));
     }, 8000);
     void posthog
       .reloadFeatureFlagsAsync()
       .then((flags) => {
-        if (active.current) setAgentFlag({ scope, enabled: flags?.agents === true });
+        if (!active.current) return;
+        setAgentFlag(
+          flags === undefined
+            ? unsettledAgentFlag(scope)
+            : { scope, enabled: flags.agents === true, settled: true },
+        );
       })
       .catch(() => {
-        if (active.current) setAgentFlag({ scope, enabled: false });
+        if (active.current) setAgentFlag(unsettledAgentFlag(scope));
       })
       .finally(() => clearTimeout(timeout));
     return () => {
@@ -84,7 +99,9 @@ export const PosthogTracker = ({ children }: { children: ReactNode }) => {
     [],
   );
 
-  const enabledForScope = agentFlag?.scope === scope ? agentFlag.enabled : null;
-  const enabled = dev || !posthogConfigured ? dev : enabledForScope;
+  const flagForScope = agentFlag?.scope === scope ? agentFlag : null;
+  const settledForScope = flagForScope?.settled ? flagForScope.enabled : undefined;
+  const live = dev || !posthogConfigured ? dev : settledForScope;
+  const enabled = useCachedFlag({ name: "agents", live }) ?? flagForScope?.enabled ?? null;
   return <AgentFlagContext.Provider value={enabled}>{children}</AgentFlagContext.Provider>;
 };

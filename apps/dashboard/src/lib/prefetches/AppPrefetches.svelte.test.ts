@@ -305,6 +305,9 @@ test("warms the chat stream of pinned chat circles instead of their legacy feed"
   expect(prefetchedQueries()).toContainEqual(
     queries.circleChat.membership({ teamId: "team-chat" }),
   );
+  expect(prefetchedQueries()).toContainEqual(
+    queries.circleChat.recentCards({ teamId: "team-chat" }),
+  );
   expect(prefetchedQueries()).not.toContainEqual(
     getInitialCircleFeedQuery({ limit: 25, teamId: "team-chat" }),
   );

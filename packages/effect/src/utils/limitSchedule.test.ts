@@ -1,6 +1,8 @@
 import type { SessionWindowEvidence } from "./limitSchedule";
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
+import { afterEach, vi } from "vitest";
+import { splitZoneOffsetsLikeHermes } from "#testFixtures/hermesDateParts";
 import { hasNoSessionWindow, nextWarmup, sendMinuteOfDay } from "./limitSchedule";
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
@@ -25,7 +27,53 @@ const localClock = (instant: Date, timeZone: string) =>
     hourCycle: "h23",
   }).format(instant);
 
+const LOS_ANGELES = "America/Los_Angeles";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("nextWarmup", () => {
+  it.each([
+    {
+      resetMinute: 660,
+      weekdays: WORKDAYS,
+      timeZone: DUBLIN,
+      after: "2026-10-07T03:00:00Z",
+      expected: occurrence("2026-10-07T10:00:00Z", "2026-10-07T05:00:00Z", "2026-10-07"),
+    },
+    {
+      resetMinute: 660,
+      weekdays: WORKDAYS,
+      timeZone: LOS_ANGELES,
+      after: "2026-10-16T01:15:00Z",
+      expected: occurrence("2026-10-16T18:00:00Z", "2026-10-16T13:00:00Z", "2026-10-16"),
+    },
+    {
+      resetMinute: 150,
+      weekdays: EVERY_DAY,
+      timeZone: NEW_YORK,
+      after: "2026-03-07T20:00:00Z",
+      expected: occurrence("2026-03-08T07:30:00Z", "2026-03-08T02:30:00Z", "2026-03-08"),
+    },
+    {
+      resetMinute: 90,
+      weekdays: EVERY_DAY,
+      timeZone: NEW_YORK,
+      after: "2026-11-01T01:05:00Z",
+      expected: occurrence("2026-11-01T06:30:00Z", "2026-11-01T01:30:00Z", "2026-11-01"),
+    },
+  ])(
+    "finds the reset at $resetMinute in $timeZone when the engine splits the offset out of the zone name",
+    ({ resetMinute, weekdays, timeZone, after, expected }) => {
+      splitZoneOffsetsLikeHermes();
+
+      expect(nextWarmup({ resetMinute, weekdays, timeZone, after: new Date(after) })).toStrictEqual(
+        expected,
+      );
+    },
+  );
+
   it("sends five hours before the next reset in the member's zone", () => {
     expect(
       nextWarmup({

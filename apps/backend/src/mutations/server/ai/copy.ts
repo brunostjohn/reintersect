@@ -9,7 +9,7 @@ import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
-import { accessibleAgentConversationById } from "@reintersect/zero/helpers";
+import { accessibleAgentConversationById, conversationTurnState } from "@reintersect/zero/helpers";
 import {
   aiCopyClientMutators,
   assistantMessageColumns,
@@ -17,6 +17,7 @@ import {
   MAX_COPY_EVENTS,
   StoredJsonValue,
   settledCopiedAssistantMessage,
+  updateConversationState,
   upsertTranscriptRows,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, Predicate, Ref, Schema } from "effect";
@@ -96,7 +97,9 @@ export const aiCopyServerMutators = {
           accessibleAgentConversationById(
             { memberId: ctx.memberId },
             sourceConversationId,
-          )(builder.memberAgentConversation).one(),
+          )(builder.memberAgentConversation)
+            .related("state")
+            .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
@@ -125,7 +128,7 @@ export const aiCopyServerMutators = {
         return yield* new NotAllowedException({ message: "This reply is not complete" });
       }
 
-      if (cutoff === undefined && source.eventCount > MAX_COPY_EVENTS) {
+      if (cutoff === undefined && conversationTurnState(source).eventCount > MAX_COPY_EVENTS) {
         return yield* new NotAllowedException({
           message: "This conversation is too large to copy",
         });
@@ -411,28 +414,30 @@ export const aiCopyServerMutators = {
 
         const copiedKinds = Array.getSomes(copied);
 
-        yield* tx.mutate.memberAgentConversation.update({
+        yield* updateConversationState({
           id: newConversationId,
           eventCount: copiedKinds.length,
           messageCount: Array.filter(copiedKinds, (kind) => kind === "message").length,
-          ...(cutoff?.assistantMessage == null
-            ? {}
-            : {
-                lastMessageAt:
-                  cutoff.assistantMessage.completedAt ?? cutoff.assistantMessage.createdAt,
-                lastRespondedAt: cutoff.assistantMessage.completedAt,
-                lastRespondedById: cutoff.assistantMessage.triggeredById,
-                hasMultipleParticipants:
-                  Array.dedupe([
-                    ctx.memberId,
-                    ...Array.filterMap(events, (event) =>
-                      Option.fromNullable(
-                        event.userMessage?.authorId ?? event.assistantMessage?.triggeredById,
-                      ),
-                    ),
-                  ]).length > 1,
-              }),
         });
+        yield* Effect.transposeMapOption(
+          Option.fromNullable(cutoff?.assistantMessage),
+          (assistantMessage) =>
+            tx.mutate.memberAgentConversation.update({
+              id: newConversationId,
+              lastMessageAt: assistantMessage.completedAt ?? assistantMessage.createdAt,
+              lastRespondedAt: assistantMessage.completedAt,
+              lastRespondedById: assistantMessage.triggeredById,
+              hasMultipleParticipants:
+                Array.dedupe([
+                  ctx.memberId,
+                  ...Array.filterMap(events, (event) =>
+                    Option.fromNullable(
+                      event.userMessage?.authorId ?? event.assistantMessage?.triggeredById,
+                    ),
+                  ),
+                ]).length > 1,
+            }),
+        );
 
         if (cutoff !== undefined) return;
 

@@ -40,6 +40,7 @@ const seedCirclePost = Effect.fn("test.appReach.seedCirclePost")(function* ({
 
   const circleId = createId();
   const postId = createId();
+  const createdAt = new Date();
 
   yield* db.team.create({
     data: {
@@ -50,6 +51,8 @@ const seedCirclePost = Effect.fn("test.appReach.seedCirclePost")(function* ({
       orgId: REINTERSECT_ORG_ID,
       visibility,
       external,
+      createdAt,
+      head: { create: { createdAt } },
       teamMembers: {
         create: Array.map(memberIds, (memberId) => ({ memberId, role: "member" as const })),
       },

@@ -9,6 +9,7 @@ import {
   PrismaService,
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
+import { teamMemberReadState, teamMemberReadStateSelect } from "@reintersect/database/turnState";
 import { createUlid } from "@reintersect/database/ulid";
 import { CircleChatUnavailableError } from "@reintersect/effect/errors";
 import { NotificationKeys } from "@reintersect/effect/schema";
@@ -1168,10 +1169,12 @@ describe("[zero.server] circleChat.markRead conversations", () => {
         const messageId = yield* sendUnfiled();
         const { postId } = yield* startConversation(messageId);
         const entry = yield* db.circleStreamEntry.findUniqueOrThrow({ where: { messageId } });
-        const watermark = db.teamMember.findUniqueOrThrow({
-          where: { id: ALL_HANDS_OWNER_TEAM_MEMBER_ID },
-          select: { chatReadEntryId: true },
-        });
+        const watermark = db.teamMember
+          .findUniqueOrThrow({
+            where: { id: ALL_HANDS_OWNER_TEAM_MEMBER_ID },
+            select: teamMemberReadStateSelect,
+          })
+          .pipe(Effect.map(teamMemberReadState));
 
         yield* flagUnread(postId);
         yield* db.team.update({ where: { id: ALL_HANDS_TEAM_ID }, data: { kind: "posts" } });
@@ -1200,10 +1203,12 @@ describe("[zero.server] circleChat.markRead conversations", () => {
         const messageId = yield* sendUnfiled();
         const { postId } = yield* startConversation(messageId);
         const entry = yield* db.circleStreamEntry.findUniqueOrThrow({ where: { messageId } });
-        const watermark = db.teamMember.findUniqueOrThrow({
-          where: { id: ALL_HANDS_OWNER_TEAM_MEMBER_ID },
-          select: { chatReadEntryId: true },
-        });
+        const watermark = db.teamMember
+          .findUniqueOrThrow({
+            where: { id: ALL_HANDS_OWNER_TEAM_MEMBER_ID },
+            select: teamMemberReadStateSelect,
+          })
+          .pipe(Effect.map(teamMemberReadState));
 
         yield* flagUnread(postId);
         yield* db.teamMember.update({

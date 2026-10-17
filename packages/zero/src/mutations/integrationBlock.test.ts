@@ -14,6 +14,7 @@ import {
   BRUNO_CTX,
   createAllDbsLayer,
   FABIA_CTX,
+  rowCtid,
   runMutator,
   seedIntegrationBlock,
   seedPost,
@@ -40,6 +41,20 @@ const seedAllHandsBlock = Effect.fn("test.seedAllHandsBlock")(function* (
 });
 
 describe("integrationBlock.setViewerValue", () => {
+  it.effect("locks the block without rewriting it", () =>
+    Effect.gen(function* () {
+      const blockId = yield* seedAllHandsBlock();
+      const before = yield* rowCtid("IntegrationBlock", blockId);
+
+      yield* runMutator(integrationBlockClientMutators.setViewerValue, {
+        args: { blockId, input: "vote", value: ["yes"] },
+        ctx: FABIA_CTX,
+      });
+
+      expect(yield* rowCtid("IntegrationBlock", blockId)).toBe(before);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
   it.effect(
     "writes and clears only the caller's own value",
     () =>

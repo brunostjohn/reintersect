@@ -76,6 +76,9 @@ export const useAgentSuggestions = ({ startersHidden, onPickStarter }: AgentSugg
   const memory = useStarterMemory({ memberId, now: mountedAt });
   const [waitExpired, setWaitExpired] = useState(false);
   const [deal, setDeal] = useState<ReadonlyArray<DealtStarter> | null>(null);
+  const [settledAtMount] = useState(
+    () => signals.continuityReady && signals.startersSettled && !startersHidden,
+  );
   const impressedKey = useRef<string | null>(null);
   const reported = useRef(false);
 
@@ -88,6 +91,8 @@ export const useAgentSuggestions = ({ startersHidden, onPickStarter }: AgentSugg
   const startersReady = signals.startersSettled || waitExpired;
   const showContinuity = ranked.rows.length > 0;
   const starters = startersHidden ? null : deal;
+  const settled = signals.continuityReady && starters !== null;
+  const ready = settled || (waitExpired && (showContinuity || starters !== null));
   const dealKey = String(memory.read().shuffleCount);
 
   const dealFresh = (current: StarterMemory) => {
@@ -130,7 +135,7 @@ export const useAgentSuggestions = ({ startersHidden, onPickStarter }: AgentSugg
   });
 
   useEffect(() => {
-    if (starters === null) return;
+    if (starters === null || !ready) return;
 
     const keys = starters.map((starter) => starter.key);
     const key = `${dealKey}:${keys.join(",")}`;
@@ -143,7 +148,7 @@ export const useAgentSuggestions = ({ startersHidden, onPickStarter }: AgentSugg
   });
 
   useEffect(() => {
-    if (reported.current || !(showContinuity || starters !== null)) return;
+    if (reported.current || !(ready && (showContinuity || starters !== null))) return;
 
     reported.current = true;
     captureMobileEvent("empty_state_shown", {
@@ -224,6 +229,8 @@ export const useAgentSuggestions = ({ startersHidden, onPickStarter }: AgentSugg
   };
 
   return {
+    ready,
+    revealInstantly: settledAtMount,
     continuity: ranked.rows,
     hasMoreContinuity: ranked.hasMore,
     starters,

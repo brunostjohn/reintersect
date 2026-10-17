@@ -8,6 +8,20 @@ jest.mock("@/components/native/Icon", () => ({ Icon: () => null, useIconColor: (
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 jest.mock("@reintersect/ui-react-native", () => ({ Text: require("react-native").Text }));
+jest.mock("react-native-reanimated", () => {
+  const passthrough = (value: unknown) => value;
+
+  return {
+    __esModule: true,
+    default: { View: require("react-native").View },
+    Easing: { bezier: () => passthrough, cubic: passthrough, out: () => passthrough },
+    useAnimatedStyle: (updater: () => unknown) => updater(),
+    useReducedMotion: () => true,
+    useSharedValue: (value: unknown) => ({ get: () => value, set: () => undefined }),
+    withTiming: passthrough,
+  };
+});
+jest.mock("react-native-worklets", () => ({ scheduleOnRN: jest.fn() }));
 jest.mock("@/components/agents/AgentMarkdown", () => ({ AgentMarkdown: () => null }));
 jest.mock("@/components/agents/AgentAppObjectMark", () => ({ AgentAppObjectMark: () => null }));
 jest.mock("@/components/agents/connectors/AgentSearchConnector", () => ({

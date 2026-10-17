@@ -8,12 +8,17 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { ListError } from "@/components/ListError";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { useZeroReconnect } from "@/hooks/useZeroReconnect";
+import { installAbortReason } from "@/lib/abortReason";
 import { auth } from "@/lib/auth";
 import { cacheScopeForSession } from "@/lib/cacheScope";
 import { ZERO_URL } from "@/lib/constants";
 import { MemberProvider } from "@/lib/member";
 import { cacheMemberId, isOfflineRequestError, readCachedMemberId } from "@/lib/offlineAccess";
 import { signOutEverywhere } from "@/lib/signOut";
+import { zeroLogSink } from "@/lib/zeroLogSink";
+
+installAbortReason(AbortController);
 
 const kvStore = Platform.OS === "web" ? "idb" : expoSQLiteStoreProvider();
 
@@ -91,6 +96,11 @@ const useRetainedIdentity = (input: ZeroIdentityInput) => {
   return liveIdentity ?? (retains(lastIdentity, input) ? lastIdentity : null);
 };
 
+const ZeroReconnectBridge = () => {
+  useZeroReconnect();
+  return null;
+};
+
 interface AuthedZeroProps {
   children: React.ReactNode;
   cookie: string | undefined;
@@ -117,7 +127,9 @@ const AuthedZero = ({ children, cookie, memberId, orgId, userId }: AuthedZeroPro
       mutateHeaders={productHeaders}
       queryHeaders={productHeaders}
       cacheURL={ZERO_URL}
+      logSink={zeroLogSink}
     >
+      <ZeroReconnectBridge />
       <MemberProvider value={context}>{children}</MemberProvider>
     </RawZeroProvider>
   );

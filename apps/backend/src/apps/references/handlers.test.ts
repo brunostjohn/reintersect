@@ -422,6 +422,8 @@ describe("AppReferencesRPC ResolveIntegrationReferences in a circle", () => {
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
+      const createdAt = new Date();
+
       return yield* db.team.create({
         data: {
           name: external ? "Partner launch" : "Launch",
@@ -429,6 +431,8 @@ describe("AppReferencesRPC ResolveIntegrationReferences in a circle", () => {
           emoji: "#",
           orgId: REINTERSECT_ORG_ID,
           external,
+          createdAt,
+          head: { create: { createdAt } },
         },
         select: { id: true },
       });

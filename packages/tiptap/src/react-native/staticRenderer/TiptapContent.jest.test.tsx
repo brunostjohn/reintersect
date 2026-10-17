@@ -1,4 +1,5 @@
 /// <reference types="jest" />
+import type { JSONContent } from "@tiptap/core";
 import { fireEvent, render } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { TiptapContentProvider } from "./context";
@@ -138,6 +139,56 @@ it("opens conversation quote sources but never call sources through the press ha
   expect(onPressQuoteSource).toHaveBeenCalledWith({ kind: "reply", id: "reply-1" });
   fireEvent.press(screen.getByText("editor_quote_call_source"));
   expect(onPressQuoteSource).toHaveBeenCalledTimes(1);
+});
+
+const linkContent: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        {
+          type: "text",
+          text: "Release notes",
+          marks: [{ type: "link", attrs: { href: "https://example.com/notes" } }],
+        },
+      ],
+    },
+  ],
+};
+
+it("opens links straight through without a press guard", () => {
+  const onOpenLink = fn();
+  const screen = render(
+    <TiptapContentProvider onOpenLink={onOpenLink}>
+      <TiptapContent content={linkContent} />
+    </TiptapContentProvider>,
+  );
+
+  fireEvent.press(screen.getByText("Release notes"));
+
+  expect(onOpenLink).toHaveBeenCalledWith("https://example.com/notes");
+});
+
+it("routes every press through the press guard", () => {
+  const onOpenLink = fn();
+  const onPressQuoteSource = fn();
+  const screen = render(
+    <TiptapContentProvider
+      onOpenLink={onOpenLink}
+      onPressQuoteSource={onPressQuoteSource}
+      guardPress={() => () => undefined}
+    >
+      <TiptapContent content={linkContent} />
+      <TiptapContent content={postContent} />
+    </TiptapContentProvider>,
+  );
+
+  fireEvent.press(screen.getByText("Release notes"));
+  fireEvent.press(screen.getByText("editor_provenance_open_reply"));
+
+  expect(onOpenLink).not.toHaveBeenCalled();
+  expect(onPressQuoteSource).not.toHaveBeenCalled();
 });
 
 const DEPLOY_BLOCK = {

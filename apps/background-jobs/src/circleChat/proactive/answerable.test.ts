@@ -11,6 +11,7 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
+import { ensureTeamHeadMany } from "@reintersect/database/turnState";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
@@ -105,6 +106,11 @@ const seedCircles = Effect.fn("test.answerable.seedCircles")(function* () {
       },
     ],
   });
+  yield* ensureTeamHeadMany([
+    DESIGN_TEAM_ID,
+    "answerable-hidden-private",
+    "answerable-sandbox-public",
+  ]);
   yield* db.agentMemory.create({
     data: {
       organizationId: REINTERSECT_ORG_ID,

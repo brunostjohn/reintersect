@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { ChatImportActions } from "$lib/components/chatImport/chatImportActions.svelte";
   import type { JoinLinkView } from "./types";
-  import Copy from "@lucide/svelte/icons/copy";
   import Link2 from "@lucide/svelte/icons/link-2";
   import Link2Off from "@lucide/svelte/icons/link-2-off";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, copyTextToClipboard } from "@reintersect/ui";
-  import { toast } from "svelte-sonner";
+  import CopyFeedbackButton from "$lib/components/copyFeedback/CopyFeedbackButton.svelte";
   import AddPeopleDialog from "./AddPeopleDialog.svelte";
   import ImportsPanel from "./ImportsPanel.svelte";
   import { formatImportDate } from "./importsView";
@@ -31,12 +30,6 @@
       ? m.settings_imports_join_joined({ count: link.joinedCount })
       : m.settings_imports_join_nobody_joined(),
   );
-
-  const copyLink = () =>
-    void copyTextToClipboard(link.url).then(
-      () => toast.success(m.common_status_link_copied()),
-      () => toast.error(m.common_feedback_couldnt_copy_link()),
-    );
 
   const setEnabled = (enabled: boolean) =>
     actions.updateDiscordJoinLink({ importId: link.importId, enabled });
@@ -75,10 +68,17 @@
       </div>
 
       {#if disabledAt === null}
-        <Button variant="outline" size="sm" class="{BUTTON_CLASS} shrink-0" onclick={copyLink}>
-          <Copy class="size-3.5" aria-hidden="true" />
+        <CopyFeedbackButton
+          variant="outline"
+          size="sm"
+          class="{BUTTON_CLASS} shrink-0"
+          iconClass="size-3.5"
+          label={m.common_actions_copy_link()}
+          errorToast={m.common_feedback_couldnt_copy_link()}
+          copy={() => copyTextToClipboard(link.url)}
+        >
           {m.common_actions_copy_link()}
-        </Button>
+        </CopyFeedbackButton>
       {/if}
     </div>
 

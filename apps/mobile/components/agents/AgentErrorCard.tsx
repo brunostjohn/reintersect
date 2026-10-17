@@ -9,7 +9,7 @@ import {
   GitPullRequestDraft,
   TriangleAlert,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { AgentErrorCardActions } from "@/components/agents/AgentErrorCardActions";
 import { AgentSpinner } from "@/components/agents/AgentMessageParts";
@@ -23,9 +23,11 @@ import {
   nextClockTick,
   resumeScheduled,
 } from "@/lib/agents/agentErrorPresentation";
+import { useRowOwnedState } from "@/lib/lists/listRowKey";
 
 export interface AgentErrorCardProps {
   data: AgentErrorData;
+  className?: string;
   accountReady?: boolean;
   onRetry?: () => Promise<void>;
   onResumeWhenAvailable?: () => Promise<void>;
@@ -45,7 +47,7 @@ const QuietLine = ({ icon, text, testID }: QuietLineProps) => (
 );
 
 const useErrorClock = (data: AgentErrorData) => {
-  const [nowMs, setNowMs] = useState(Date.now);
+  const [nowMs, setNowMs] = useRowOwnedState(Date.now());
 
   useEffect(() => {
     const tick = nextClockTick(data, nowMs);
@@ -55,7 +57,7 @@ const useErrorClock = (data: AgentErrorData) => {
     const timer = setTimeout(() => setNowMs(Date.now()), tick.value);
 
     return () => clearTimeout(timer);
-  }, [data, nowMs]);
+  }, [data, nowMs, setNowMs]);
 
   return nowMs;
 };
@@ -71,6 +73,7 @@ const leadIcon = (retrying: boolean, scheduled: boolean) => {
 
 export const AgentErrorCard = ({
   data,
+  className,
   accountReady = false,
   onRetry,
   onResumeWhenAvailable,
@@ -109,6 +112,7 @@ export const AgentErrorCard = ({
       className={cn(
         "my-2 gap-1.5 rounded-2xl border p-4",
         quiet ? "border-border bg-muted/40" : "border-destructive/40 bg-destructive/5",
+        className,
       )}
       style={{ borderCurve: "continuous" }}
     >

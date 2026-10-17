@@ -6,6 +6,7 @@
   import { setContext, untrack } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { turnStateFixture } from "$lib/story/turnStateFixtures";
   import ConversationMobileTopbar from "./ConversationMobileTopbar.svelte";
   import ConversationTopbar from "./ConversationTopbar.svelte";
 
@@ -55,9 +56,7 @@
     mutes: null,
     lastRespondedAt: 1_758_600_000_000,
     lastRespondedById: null,
-    ongoingStreamId: null,
-    generationRequestedAt: null,
-    hasError: false,
+    ...turnStateFixture({ id: "conversation-story" }),
   };
 
   const fromDirectMessage = {

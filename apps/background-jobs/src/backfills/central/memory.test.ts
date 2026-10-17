@@ -154,8 +154,19 @@ describe("AgentMemoryBackfill", () => {
           );
           expect(fakes.conversationFindMany).toHaveBeenLastCalledWith(
             expect.objectContaining({
-              where: expect.objectContaining({ ...common, organizationId, deletedAt: null }),
+              where: expect.objectContaining({
+                ...common,
+                organizationId,
+                deletedAt: null,
+                OR: [
+                  { state: { is: { messageCount: { gt: 1 } } } },
+                  { state: { is: null }, legacyMessageCount: { gt: 1 } },
+                ],
+              }),
             }),
+          );
+          expect(fakes.conversationFindMany.mock.lastCall?.[0].where).not.toHaveProperty(
+            "messageCount",
           );
           expect(fakes.postFindMany).toHaveBeenLastCalledWith(
             expect.objectContaining({

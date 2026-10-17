@@ -75,6 +75,11 @@ const CHILD_SLUGS = ["childfirst", "childsecond"];
 
 const conversationId = (slug: string) => `ltcv${slug}`;
 
+const listStateLastMessageAt = (index: number) => new Date(BASE_MS + index * STEP_MS + 60_000);
+
+const childCreatedAt = (index: number) =>
+  new Date(BASE_MS + (LIST_STATES.length + index) * STEP_MS);
+
 interface SeedAgentListStatesOptions {
   db: PrismaClient;
   memberId: string;
@@ -89,7 +94,7 @@ export const seedAgentListStates = async ({
   await db.memberAgentConversation.createMany({
     data: LIST_STATES.map((row, index) => {
       const createdAt = new Date(BASE_MS + index * STEP_MS);
-      const lastMessageAt = new Date(BASE_MS + index * STEP_MS + 60_000);
+      const lastMessageAt = listStateLastMessageAt(index);
 
       return {
         id: conversationId(row.slug),
@@ -100,10 +105,6 @@ export const seedAgentListStates = async ({
         modelProvider: row.modelProvider ?? "AnthropicClaudeCode",
         modelId: row.modelProvider === "OpenAICodex" ? "gpt-5.5-codex" : "claude-opus-4-5",
         reasoningEffort: row.reasoningEffort ?? "medium",
-        eventCount: 2,
-        messageCount: 2,
-        hasError: row.hasError ?? false,
-        ongoingStreamId: row.ongoingStreamId ?? null,
         lastRespondedAt: row.responded === true ? lastMessageAt : null,
         lastMessageAt,
         deletedAt: row.deleted === true ? new Date(BASE_MS) : null,
@@ -111,6 +112,17 @@ export const seedAgentListStates = async ({
         updatedAt: lastMessageAt,
       };
     }),
+  });
+
+  await db.memberAgentConversationState.createMany({
+    data: LIST_STATES.map((row, index) => ({
+      id: conversationId(row.slug),
+      eventCount: 2,
+      messageCount: 2,
+      hasError: row.hasError ?? false,
+      ongoingStreamId: row.ongoingStreamId ?? null,
+      updatedAt: listStateLastMessageAt(index),
+    })),
   });
 
   await db.memberAgentConversationRead.createMany({
@@ -129,7 +141,7 @@ export const seedAgentListStates = async ({
 
   await db.memberAgentConversation.createMany({
     data: CHILD_SLUGS.map((slug, index) => {
-      const createdAt = new Date(BASE_MS + (LIST_STATES.length + index) * STEP_MS);
+      const createdAt = childCreatedAt(index);
 
       return {
         id: conversationId(slug),
@@ -140,12 +152,17 @@ export const seedAgentListStates = async ({
         conversationType: "reintersect" as const,
         modelProvider: "AnthropicClaudeCode" as const,
         modelId: "claude-opus-4-5",
-        eventCount: 0,
-        messageCount: 0,
         lastMessageAt: createdAt,
         createdAt,
         updatedAt: createdAt,
       };
     }),
+  });
+
+  await db.memberAgentConversationState.createMany({
+    data: CHILD_SLUGS.map((slug, index) => ({
+      id: conversationId(slug),
+      updatedAt: childCreatedAt(index),
+    })),
   });
 };

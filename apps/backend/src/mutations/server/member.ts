@@ -8,6 +8,7 @@ import {
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
+import { memberPresence, withMemberPresence } from "@reintersect/zero/helpers";
 import {
   CircleAgentModelArgsSchema,
   CustomStatusArgsSchema,
@@ -27,8 +28,8 @@ const currentMemberStatus = Effect.fn("member.currentStatus")(function* (memberI
   const tx = yield* TransactionService;
 
   return yield* tx
-    .run(builder.member.where("id", "=", memberId).one())
-    .pipe(Effect.map(Option.fromNullable));
+    .run(withMemberPresence(builder.member.where("id", "=", memberId)).one())
+    .pipe(Effect.map((row) => Option.map(Option.fromNullable(row), memberPresence)));
 });
 
 export const memberServerMutators = {

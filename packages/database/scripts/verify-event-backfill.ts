@@ -53,7 +53,8 @@ async function main() {
   const badPostCounters = await db.$queryRaw<Array<{ id: string }>>`
     SELECT p."id"
     FROM "TeamMessageBoardPost" p
-    WHERE p."eventCount" <> (
+    LEFT JOIN "TeamMessageBoardPostCounts" counts ON counts."id" = p."id"
+    WHERE COALESCE(counts."eventCount", p."eventCount") <> (
       SELECT count(*) FROM "TeamMessageBoardPostEvent" e WHERE e."rootPostId" = p."id"
     )
     LIMIT 20`;
@@ -64,9 +65,10 @@ async function main() {
   const badTeamCounters = await db.$queryRaw<Array<{ id: string }>>`
     SELECT t."id"
     FROM "Team" t
-    WHERE t."eventCount" <> (
+    LEFT JOIN "TeamHead" head ON head."id" = t."id"
+    WHERE COALESCE(head."eventCount", t."eventCount") <> (
       SELECT count(*) FROM "TeamMessageBoardEvent" e WHERE e."teamId" = t."id"
-    ) OR t."postCount" <> (
+    ) OR COALESCE(head."postCount", t."postCount") <> (
       SELECT count(*)
       FROM "TeamMessageBoardPost" p
       WHERE p."teamId" = t."id" AND (p."appStreamId" IS NULL OR p."promotedAt" IS NOT NULL)

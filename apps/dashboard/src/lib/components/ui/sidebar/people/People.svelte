@@ -2,6 +2,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { Array, Option } from "effect";
   import { untrack } from "svelte";
   import { goto } from "$app/navigation";
@@ -114,7 +115,7 @@
           user={person.user}
           conversation={person.fromConversations[0]}
           timeZone={person.timeZone}
-          status={person}
+          status={memberPresence(person)}
         />
       {/each}
       {#if hasMorePeople}

@@ -5,6 +5,7 @@ import { page } from "$app/state";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
 import {
+  conversationFixture,
   conversationsQuery,
   favouritesState,
   makeConversations,
@@ -168,12 +169,11 @@ describe("Agents sidebar", () => {
 
   it("hides See more when the only overflow conversation is already pinned", () => {
     resetConversationsQuery({ current: makeConversations(11) });
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-10",
       title: "Conversation 10",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents/conversation-10");
 
     renderAgents();
@@ -184,12 +184,11 @@ describe("Agents sidebar", () => {
 
   it("shows See more when another conversation remains hidden after pinning the current one", () => {
     resetConversationsQuery({ current: makeConversations(12) });
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-10",
       title: "Conversation 10",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents/conversation-10");
 
     renderAgents();
@@ -210,12 +209,11 @@ describe("Agents sidebar", () => {
 
   it("pins the conversation being viewed when it falls outside the sidebar page", () => {
     resetConversationsQuery({ current: makeConversations(20) });
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-15",
       title: "Conversation 15",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents/conversation-15");
 
     renderAgents();
@@ -230,12 +228,11 @@ describe("Agents sidebar", () => {
 
   it("pins a shallow-routed conversation that falls outside the sidebar page", () => {
     resetConversationsQuery({ current: makeConversations(20) });
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-15",
       title: "Conversation 15",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents", "conversation-15");
 
     renderAgents();
@@ -249,12 +246,11 @@ describe("Agents sidebar", () => {
 
   it("collapses the pinned row into the list once the conversation becomes recent", async () => {
     resetConversationsQuery({ current: makeConversations(20) });
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-15",
       title: "Conversation 15",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents/conversation-15");
 
     renderAgents();
@@ -262,12 +258,7 @@ describe("Agents sidebar", () => {
     expect(screen.getAllByTestId("agentButton")).toHaveLength(11);
 
     conversationsQuery.current = [
-      {
-        id: "conversation-15",
-        title: "Conversation 15",
-        ongoingStreamId: null,
-        toolApprovals: [],
-      },
+      conversationFixture({ id: "conversation-15", title: "Conversation 15", toolApprovals: [] }),
       ...makeConversations(20).filter(({ id }) => id !== "conversation-15"),
     ];
     await tick();
@@ -281,12 +272,11 @@ describe("Agents sidebar", () => {
 
   it("does not pin a conversation the sidebar page already lists", () => {
     resetConversationsQuery({ current: makeConversations(20) });
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-3",
       title: "Conversation 3",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents/conversation-3");
 
     renderAgents();
@@ -301,12 +291,11 @@ describe("Agents sidebar", () => {
   it("does not pin a conversation the Favorites section already lists", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     favouritesState.conversationIds = ["conversation-15"];
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-15",
       title: "Conversation 15",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents/conversation-15");
 
     renderAgents();
@@ -320,12 +309,11 @@ describe("Agents sidebar", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     favouritesState.conversationIds = ["conversation-15"];
     favouritesState.favouritesCollapsed = true;
-    offListConversationQuery.current = {
+    offListConversationQuery.current = conversationFixture({
       id: "conversation-15",
       title: "Conversation 15",
-      ongoingStreamId: null,
       toolApprovals: [],
-    };
+    });
     visitConversation("/agents/conversation-15");
 
     renderAgents();

@@ -92,7 +92,10 @@ export const discoverAgentMemory = Effect.fn("backfill.memory.discover")(functio
           organizationId,
           deletedAt: null,
           parentId: null,
-          messageCount: { gt: 1 },
+          OR: [
+            { state: { is: { messageCount: { gt: 1 } } } },
+            { state: { is: null }, legacyMessageCount: { gt: 1 } },
+          ],
         },
         select: {
           id: true,

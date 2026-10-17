@@ -5,6 +5,7 @@ import { CIRCLE_AGENT_ACTOR_ID, Cuid2Schema, UlidSchema } from "@reintersect/eff
 import { Array, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import { teamHead } from "#helpers/index";
 import { circleAgentChatMutators } from "#mutations/circleAgent.chat";
 import { circleAgentReactMutators } from "#mutations/circleAgent.react";
 import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
@@ -72,7 +73,7 @@ export const circleAgentMutators = {
         createdAt,
         ...Array.getSomes([
           millisecondAfterUlid(latestEvent?.id),
-          millisecondAfterUlid(team.latestActivityId),
+          millisecondAfterUlid(teamHead(team).latestActivityId),
         ]),
       );
       const stampedEventId = withUlidTimestamp(eventId, effectiveAt);
@@ -93,7 +94,7 @@ export const circleAgentMutators = {
 
       yield* advanceReplyActivity({
         postId,
-        team,
+        teamId: team.id,
         eventId: stampedEventId,
         mintedParent: placement.mintedParent,
       });

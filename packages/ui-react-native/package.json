@@ -155,7 +155,6 @@
     "@rolldown/plugin-babel": "catalog:react-native",
     "@sentry/effect": "catalog:",
     "@sentry/react-native": "catalog:react-native",
-    "@shopify/flash-list": "catalog:react-native",
     "@standard-schema/spec": "catalog:",
     "@storybook/addon-a11y": "catalog:react-native",
     "@storybook/addon-docs": "catalog:react-native",

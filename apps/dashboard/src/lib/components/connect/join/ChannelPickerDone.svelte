@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { ChosenChannel, ChosenChannelPlace } from "./types";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
-  import Copy from "@lucide/svelte/icons/copy";
   import { m } from "@reintersect/copy/messages";
-  import { Button, copyTextToClipboard } from "@reintersect/ui";
-  import { toast } from "svelte-sonner";
+  import { copyTextToClipboard } from "@reintersect/ui";
+  import CopyFeedbackButton from "$lib/components/copyFeedback/CopyFeedbackButton.svelte";
   import { channelPickerDoneCopy } from "./channels";
 
   interface Props {
@@ -17,15 +16,6 @@
   const titleId = $props.id();
 
   const copy = $derived(channelPickerDoneCopy({ place, channel: chosen.channelName }));
-
-  const copyLink = async () => {
-    try {
-      await copyTextToClipboard(chosen.readOnlyUrl);
-      toast.success(m.common_status_link_copied());
-    } catch {
-      toast.error(m.common_feedback_couldnt_copy_link());
-    }
-  };
 </script>
 
 <section class="flex flex-col gap-8" data-testid="connect-channel-picker-done">
@@ -57,10 +47,16 @@
       >
         {chosen.readOnlyUrl}
       </a>
-      <Button variant="ghost" size="sm" class="shrink-0" onclick={() => void copyLink()}>
-        <Copy aria-hidden="true" />
+      <CopyFeedbackButton
+        variant="ghost"
+        size="sm"
+        class="shrink-0"
+        label={m.common_actions_copy()}
+        errorToast={m.common_feedback_couldnt_copy_link()}
+        copy={() => copyTextToClipboard(chosen.readOnlyUrl)}
+      >
         {m.common_actions_copy()}
-      </Button>
+      </CopyFeedbackButton>
     </div>
   </section>
 </section>

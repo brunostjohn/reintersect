@@ -7,6 +7,7 @@ import {
   AGENT_ATTENTION_TAGS,
   filterAlreadyNotified,
   loadParticipantCandidates,
+  loadSettledConversation,
   readMutedMemberIds,
   readViewingMemberIds,
 } from "#notifications/agentAttention";
@@ -19,12 +20,7 @@ export const loadTurnChanges = Effect.fn("AgentChangesReady.loadTurnChanges")(fu
 ) {
   const db = yield* PrismaService;
 
-  const conversation = yield* db.memberAgentConversation
-    .findFirst({
-      where: { id: conversationId, deletedAt: null, ongoingStreamId: null },
-      select: { memberId: true, title: true },
-    })
-    .pipe(Effect.map(Option.fromNullable));
+  const conversation = yield* loadSettledConversation(conversationId);
   if (Option.isNone(conversation)) return Option.none();
 
   const latest = yield* db.memberAgentConversationAssistantMessage

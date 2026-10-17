@@ -97,13 +97,16 @@ const continuationFixture = (options: ContinuationFixtureOptions = {}) => {
                 modelId: "gpt-5",
                 reasoningEffort: "high",
                 deletedAt: options.conversationDeletedAt ?? null,
-                queuePausedAt: options.queuePaused ? new Date(0) : null,
+                state: { queuePausedAt: options.queuePaused ? new Date(0) : null },
               }),
-            update: (request: Record<string, unknown>) =>
+          },
+          $queryRaw: () => Effect.succeed([{ created: 0 }]),
+          memberAgentConversationState: {
+            updateMany: (request: Record<string, unknown>) =>
               Effect.sync(() => {
                 conversationUpdates.push(request);
 
-                return {};
+                return { count: 1 };
               }),
           },
         } as unknown as PrismaService),

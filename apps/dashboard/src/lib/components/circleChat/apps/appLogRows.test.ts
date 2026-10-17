@@ -42,7 +42,6 @@ const post = {
   title: paragraphs("Deploy 482"),
   aiGeneratedTitle: null,
   content: paragraphs("Deploy 482 started on main."),
-  appEventCount: 3,
   promotedAt: null,
   updatedAt: NOON,
   author: persona("Deploy Bot"),
@@ -90,7 +89,6 @@ describe("appLogEvent", () => {
       thread: {
         id: "post-deploy-482",
         title: "Deploy 482",
-        eventCount: 3,
         moved: false,
         anchorEntryId: null,
       },
@@ -132,18 +130,12 @@ describe("appLogEvent", () => {
     expect(event?.identity.kind).toBe("app");
   });
 
-  it("uses the chat's title and anchor once the thread is in the chat", () => {
-    const moved = {
-      ...post,
-      promotedAt: NOON + 2 * HOUR,
-      card: { titleText: "Why did 482 fail?", phase: "waiting" as const },
-      streamEntry: { id: "entry-482" },
-    };
+  it("uses the chat's anchor once the thread is in the chat, titled from the post until its card loads", () => {
+    const moved = { ...post, promotedAt: NOON + 2 * HOUR, streamEntry: { id: "entry-482" } };
 
     expect(appLogEvent({ ...later, post: moved }, "product")?.thread).toStrictEqual({
       id: "post-deploy-482",
-      title: "Why did 482 fail?",
-      eventCount: 3,
+      title: "Deploy 482",
       moved: true,
       anchorEntryId: "entry-482",
     });

@@ -13,7 +13,7 @@ import { Array, Effect, Option, pipe, Schema } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { isActiveTeamMember } from "#helpers/index";
+import { isActiveTeamMember, LEGACY_CONVERSATION_INSERT_DEFAULTS } from "#helpers/index";
 import { upsertMessageAttachments } from "#mutations/ai/attachments";
 import { AGENT_MESSAGE_SCHEMA_VERSION, assistantTextMessage } from "#mutations/ai/generation";
 import { assistantMessageColumns, upsertTranscriptRows } from "#mutations/ai/transcript";
@@ -154,16 +154,19 @@ export const circleAgentChatMutators = {
         modelProvider,
         modelId,
         reasoningEffort,
-        ongoingStreamId: null,
-        generationRequestedAt: null,
-        hasError: false,
+        ...LEGACY_CONVERSATION_INSERT_DEFAULTS,
         hasMultipleParticipants: memberIds.length > 1,
-        eventCount: 3,
-        messageCount: 2,
         lastRespondedAt: createdAt,
         lastRespondedById: ctx.memberId,
         lastMessageAt: createdAt,
         createdAt,
+        updatedAt: createdAt,
+      });
+      yield* tx.mutate.memberAgentConversationState.insert({
+        id,
+        hasError: false,
+        eventCount: 3,
+        messageCount: 2,
         updatedAt: createdAt,
       });
 

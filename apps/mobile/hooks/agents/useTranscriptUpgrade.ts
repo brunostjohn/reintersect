@@ -1,9 +1,8 @@
 import { useZero } from "@reintersect/database/zero/react";
 import { mutators } from "@reintersect/zero";
-import { captureException } from "@sentry/react-native";
 import { useEffect, useRef } from "react";
-import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { hasLegacyReply, type LegacyReplyEvent } from "@/lib/agents/transcriptUpgrade";
+import { runMutation } from "@/lib/runMutation";
 
 interface TranscriptUpgradeOptions {
   conversationId: string;
@@ -23,8 +22,6 @@ export const useTranscriptUpgrade = ({
   useEffect(() => {
     if (!(conversationId && settled && legacy) || requested.current.has(conversationId)) return;
     requested.current.add(conversationId);
-    void awaitAgentMutation(zero.mutate(mutators.ai.upgradeTranscripts({ conversationId }))).catch(
-      captureException,
-    );
+    runMutation(zero.mutate(mutators.ai.upgradeTranscripts({ conversationId })), { silent: true });
   }, [conversationId, settled, legacy, zero]);
 };

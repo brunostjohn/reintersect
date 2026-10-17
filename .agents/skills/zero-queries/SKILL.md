@@ -122,6 +122,17 @@ Leave `flip` unset unless the analyzer measures a gain on the same AST with only
 - A gate whose child side is the caller's own few rows (my waiting rows, running runs) can drive the join with `{ flip: true }`.
 - Every flippable `EXISTS` doubles the plans zero-cache prices on each hydration, and `elapsed` leaves that time out. Assert hints and scalars in an AST test with `queryJoins` from `#__test__/index`, since `runZQL` ignores both.
 
+## Write fan-out
+
+An edit to a row that many rows point at re-pushes every one of those rows in every window that holds them, and a NULL join key turns every edit into remove plus add. See "Write fan-out" in `docs/architecture/zero.mdx`. Every query author and reviewer checks:
+
+- [ ] **No hot row under a many-to-one path.** Hot means written per message, turn or event: counters, last-activity stamps, read watermarks, turn state, presence. Events to their conversation, messages to their post, card or author, log rows to their thread or stream, and circle rows to their `team` gate are many-to-one. When many rows need one shared row, read it once per distinct id with its own `.one()` query, as `circleChat.streamCard` and `relatedCard` do.
+- [ ] **Hot columns come from a 1:1 side table** (`state`, `counts`, `activity`, `head`, `readState`, `presence`), related with `withConversationState`, `withPostCounts`, `withAppStreamActivity`, `withTeamHead`, `withReadState` or `withMemberPresence` only on a hop that pins one parent row (a membership pinned to the caller, a `teamMember` pinned by circle and member). An `exists` on one is `{ flip: false }` and never scalar (`runningConversations`, `failedConversations`, `appStreamsWithEventsSince`), and nothing is related or filtered under it. Read the values through `conversationTurnState`, `postCounts`, `appStreamActivity`, `teamHead`, `teamMemberReadState` or `memberPresence`. App stream "unseen" uses `appActivityAt` / `appActivityAfter` (the counts row's `lastAppEventAt`), never the throttled `lastAppActivityAt` sort key.
+- [ ] **Writers skip no-op writes** to any row a query joins, and a sort key that has to stay on a shared row is written at most once per action or throttled (see `zero-mutations`).
+- [ ] **No card under a many-to-one hop.** From any root, no path may reach `conversationCard` after a hop that doesn't pin one parent row. The accepted residuals are Activity items (one per member and conversation), status changes (at most 7 per conversation) and the search-only title `exists` filters; anything else reads the card per conversation through `circleChat.streamCard` or `relatedCard`.
+- [ ] **No query roots on a side table.** The one exception is Discover (`circles.discoverPage`, `circles.discoverRow`), rooted on `teamHead` with exactly one unscalared `team` gate (`{ flip: true }`) and one `team` relation, because `latestActivityId` is its sort key.
+- [ ] **The guard tests pass and cover the change.** `queries/turnStateFanout.test.ts` and `queries/cardFanout.test.ts` walk every registered query through the shared `__test__/queryFanout.ts`, and fail on a query that builds from none of its sampled arguments. Add a new side table to `TURN_STATE_TABLES`, register a new query module in the `QUERY_DEFINITIONS` mirror, and never grow `RESIDUAL_CARD_PATHS` or `HEAD_ROOTED_QUERIES` without the user's approval.
+
 ## API-key settings
 
 API-key settings query Better Auth's existing `apikey` table through Zero. Do not add a second

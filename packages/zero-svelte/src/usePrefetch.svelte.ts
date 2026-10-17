@@ -7,8 +7,10 @@ import type {
   TTL,
 } from "@reintersect/database/zero";
 import type { MaybeGetter } from "runed";
+import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { DEV } from "esm-env";
 import { extract } from "runed";
+import { untrack } from "svelte";
 import { preloadDebugCounter } from "./preloadDebug";
 import { useZero } from "./query.svelte";
 
@@ -21,6 +23,20 @@ const preloadName = (queries: object) =>
   "queryName" in queries.query
     ? String(queries.query.queryName)
     : "query";
+
+const prefetchIdentity = <
+  TTable extends keyof TSchema["tables"] & string,
+  TInput extends ReadonlyJSONValue | undefined,
+  TOutput extends ReadonlyJSONValue | undefined,
+  TSchema extends Schema,
+  TReturn,
+  TContext,
+>(
+  queries: QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext>,
+) =>
+  "query" in queries
+    ? `${queries.query.queryName}:${JSON.stringify(queries.args)}`
+    : asQueryInternals(queries).hash();
 
 interface PrefetchOptions<
   TInput extends ReadonlyJSONValue | undefined,
@@ -62,20 +78,25 @@ export class PrefetchStore<
   ) {
     this.#options = $derived(extract(options));
     const z = useZero<TSchema, undefined, TContext>();
+    const identity = $derived.by(() => {
+      const { queries } = this.#options;
+
+      return queries ? prefetchIdentity(queries) : undefined;
+    });
+    const ttl = $derived(this.#options.ttl ?? DEFAULT_PREFETCH_TTL);
 
     $effect(() => {
       const zero = z.current;
-      const { queries } = this.#options;
+      const activeTtl = ttl;
+      const { queries } = untrack(() => this.#options);
       this.#error = undefined;
-      if (!queries) {
+      if (identity === undefined || !queries) {
         this.#completeResolved = undefined;
         return;
       }
       if (!zero) return;
 
-      const { cleanup, complete } = zero.preload(queries, {
-        ttl: this.#options.ttl ?? DEFAULT_PREFETCH_TTL,
-      });
+      const { cleanup, complete } = zero.preload(queries, { ttl: activeTtl });
       const debug = DEV ? preloadDebugCounter().track(preloadName(queries)) : undefined;
 
       const lifetime = { done: false };

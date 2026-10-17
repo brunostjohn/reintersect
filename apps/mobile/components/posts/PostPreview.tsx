@@ -2,16 +2,18 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
 import { m } from "@reintersect/copy/messages";
-import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { cn, Text } from "@reintersect/ui-react-native";
+import { postCounts } from "@reintersect/zero/helpers";
 import { useRouter } from "expo-router";
 import { Bell, BellOff, Gavel } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { useCircle } from "@/components/circles/circleContext";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { AuthorAvatar, AuthorChip, hasAuthorQualifier } from "@/components/posts/AuthorIdentity";
+import { conversationTitle, isBlankDocument } from "@/components/posts/conversationText";
 import { ClampedContent, FeedRowHeader, FeedRowTitle } from "@/components/posts/FeedRowParts";
 import { usePostMenu } from "@/components/posts/PostBlock";
 import { PostReactions } from "@/components/posts/PostReactions";
@@ -28,7 +30,7 @@ export interface PostPreviewProps {
   currentActivityId: string | null;
 }
 
-const Replies = ({ post }: { post: FeedPost }) => (
+const Replies = ({ post, commentCount }: { post: FeedPost; commentCount: number }) => (
   <View className="flex-row items-center gap-1.5">
     {post.topCommenters.length > 0 ? (
       <View className="flex-row items-center">
@@ -44,7 +46,7 @@ const Replies = ({ post }: { post: FeedPost }) => (
       </View>
     ) : null}
     <Text className="text-muted-foreground text-sm tabular-nums">
-      {post.commentCount} {m.circles_high_commenters_replies({ count: post.commentCount })}
+      {commentCount} {m.circles_high_commenters_replies({ count: commentCount })}
     </Text>
   </View>
 );
@@ -82,6 +84,7 @@ export const PostPreview = ({ post, currentActivityId }: PostPreviewProps) => {
   const myMemberId = useMyMemberId();
   const isSubscribed = post.subscribers?.notificationPreference === "following";
   const isUnread = post.subscribers?.hasUnreadActivity === true;
+  const { commentCount } = postCounts(post);
   const postMenu = usePostMenu({
     currentActivityId,
     isMine: post.authorId === myMemberId,
@@ -92,22 +95,24 @@ export const PostPreview = ({ post, currentActivityId }: PostPreviewProps) => {
     teamSlug: slug,
     title: post.title as JSONContent,
   });
-  const titleText = plainTextFromContent(post.title as JSONContent);
+  const title = conversationTitle(post);
+  const body = isBlankDocument(post.content) ? null : (post.content as JSONContent);
   const authorName = post.author?.displayName ?? memberDisplayName(post.author?.member?.user);
   const accessibilityLabel = [
     authorName,
-    titleText || m.palette_answer_source_conversation(),
+    ...(title.origin === "machine" ? [m.circle_chat_machine_written()] : []),
+    title.text,
     ...(isUnread ? [m.notifications_filter_unread()] : []),
   ].join(", ");
 
   return (
     <Pressable
-      onPress={() => router.push(`/conversation/${post.id}`)}
+      onPress={guardMenuPress(() => router.push(`/conversation/${post.id}`))}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       className="pb-2 active:bg-accent"
     >
-      <NativeContextMenu items={postMenu.items} title={titleText || undefined}>
+      <NativeContextMenu items={postMenu.items} title={title.text}>
         <View className="px-4 pt-5 pb-3">
           <FeedRowHeader
             avatar={<AuthorAvatar author={post.author} size="feed" />}
@@ -117,10 +122,14 @@ export const PostPreview = ({ post, currentActivityId }: PostPreviewProps) => {
             timestamp={post.createdAt}
             trailing={<Indicators post={post} />}
           />
-          <FeedRowTitle title={titleText} unread={isUnread} />
+          <FeedRowTitle
+            title={title.text}
+            unread={isUnread}
+            byMachine={title.origin === "machine"}
+          />
           <ClampedContent
             id={post.id}
-            content={post.content as JSONContent}
+            content={body}
             decision={post.currentDecision}
             blocks={post.integrationBlocks}
             mirrors={post.integrationBlockMirrors}
@@ -130,11 +139,11 @@ export const PostPreview = ({ post, currentActivityId }: PostPreviewProps) => {
       <View
         className={cn(
           "mx-4 min-h-11 flex-row flex-wrap items-center gap-x-2.5",
-          post.content || post.currentDecision ? "mt-3" : "-mt-2",
+          body || post.currentDecision ? "mt-3" : "-mt-2",
         )}
       >
-        {post.commentCount > 0 ? <Replies post={post} /> : null}
-        {post.commentCount > 0 && post.reactions.length > 0 ? (
+        {commentCount > 0 ? <Replies post={post} commentCount={commentCount} /> : null}
+        {commentCount > 0 && post.reactions.length > 0 ? (
           <View className="h-4 w-px bg-border" />
         ) : null}
         <PostReactions postId={post.id} teamId={post.teamId} reactions={post.reactions} />

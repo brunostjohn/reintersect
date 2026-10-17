@@ -116,9 +116,7 @@ const ComposerBody = ({ onRetry }: { onRetry: () => void }) => {
   const close = () => router.back();
   const draftState = draftId ? draftDetails.type : "complete";
 
-  if (!(titleDraft.hydrated && bodyDraft.hydrated) || draftState === "unknown") {
-    return <ComposerLoading onCancel={close} />;
-  }
+  if (draftState === "unknown" && !draft) return <ComposerLoading onCancel={close} />;
   if (draftState === "error") return <ComposerLoadError onCancel={close} onRetry={onRetry} />;
   if (draftId && !draft) return <ComposerMissingDraft onCancel={close} />;
 

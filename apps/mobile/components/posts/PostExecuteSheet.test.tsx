@@ -3,13 +3,20 @@
 import type { ReactNode } from "react";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Pressable, Text } from "react-native";
-import { PostExecuteProvider, usePostExecute } from "./PostExecuteSheet";
+import { agentKindName } from "@/lib/agents/agentKind";
+import { PostExecuteProvider, usePostExecute, usePostExecuteAgentName } from "./PostExecuteSheet";
 
 const mockMutate = jest.fn();
-const mockAwaitAgentMutation = jest.fn();
 const mockPush = jest.fn();
 const mockToast = jest.fn();
 const mockEnabled = { value: true };
+const mockKindSelection = jest.fn(() => ({
+  flagEnabled: true,
+  agent: "claudeCode",
+  availability: { reintersect: "ready", claudeCode: "ready", codex: "connect" },
+  select: jest.fn(),
+  connect: jest.fn(),
+}));
 const mockModel = {
   id: "model-1",
   provider: "anthropic",
@@ -96,13 +103,7 @@ jest.mock("@/components/connect/circleConnectionContext", () => ({
   useCircleWritable: () => true,
 }));
 jest.mock("@/hooks/agents/useAgentKindSelection", () => ({
-  useAgentKindSelection: () => ({
-    flagEnabled: true,
-    agent: "claudeCode",
-    availability: { reintersect: "ready", claudeCode: "ready", codex: "connect" },
-    select: jest.fn(),
-    connect: jest.fn(),
-  }),
+  useAgentKindSelection: () => mockKindSelection(),
 }));
 jest.mock("@reintersect/effect/schema", () => ({
   conversationTypeAllowsProvider: () => true,
@@ -121,9 +122,6 @@ jest.mock("@/lib/agents/model", () => ({
     isPending: false,
     isError: false,
   }),
-}));
-jest.mock("@/lib/agents/mutation", () => ({
-  awaitAgentMutation: (value: unknown) => mockAwaitAgentMutation(value),
 }));
 jest.mock("@/lib/analytics", () => ({ captureMobileEvent: jest.fn() }));
 jest.mock("@/lib/auth", () => ({
@@ -144,17 +142,21 @@ const OpenExecute = () => {
   );
 };
 
+const AgentLabel = () => <Text>{usePostExecuteAgentName() ?? "none"}</Text>;
+
 beforeEach(() => {
+  mockKindSelection.mockClear();
   mockMutate.mockReset();
-  mockAwaitAgentMutation.mockReset();
   mockPush.mockReset();
   mockToast.mockReset();
   mockEnabled.value = true;
 });
 
-it("retains the direction note and sheet when the server rejects execution", async () => {
-  mockMutate.mockReturnValue({});
-  mockAwaitAgentMutation.mockRejectedValue(new Error("Rejected"));
+it("retains the direction note and sheet when execution is rejected locally", async () => {
+  mockMutate.mockReturnValue({
+    client: Promise.resolve({ type: "error", error: { message: "Rejected" } }),
+    server: Promise.resolve({ type: "error", error: { message: "Rejected" } }),
+  });
   const screen = render(
     <PostExecuteProvider>
       <OpenExecute />
@@ -182,8 +184,10 @@ it("does not open execution when agents are unavailable", () => {
 });
 
 it("starts the execution on the chosen agent kind", async () => {
-  mockMutate.mockReturnValue({});
-  mockAwaitAgentMutation.mockResolvedValue(undefined);
+  mockMutate.mockReturnValue({
+    client: Promise.resolve({ type: "success" }),
+    server: Promise.resolve({ type: "success" }),
+  });
   const screen = render(
     <PostExecuteProvider>
       <OpenExecute />
@@ -196,4 +200,27 @@ it("starts the execution on the chosen agent kind", async () => {
   expect(mockMutate).toHaveBeenCalledWith(
     expect.objectContaining({ conversationType: "claudeCode", modelId: "model-1" }),
   );
+});
+
+it("runs the agent hooks only once the sheet opens", () => {
+  const screen = render(
+    <PostExecuteProvider>
+      <OpenExecute />
+    </PostExecuteProvider>,
+  );
+  expect(mockKindSelection).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByText("Open execute"));
+  expect(mockKindSelection).toHaveBeenCalled();
+  expect(screen.getByTestId("postExecuteNote")).toBeTruthy();
+});
+
+it("labels the action with the agent the sheet will run", () => {
+  const screen = render(
+    <PostExecuteProvider>
+      <AgentLabel />
+    </PostExecuteProvider>,
+  );
+
+  expect(screen.getByText(agentKindName("claudeCode"))).toBeTruthy();
 });

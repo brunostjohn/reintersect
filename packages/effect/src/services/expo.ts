@@ -1,4 +1,4 @@
-import { Config, Effect, Option, Redacted } from "effect";
+import { Array, Config, Effect, Option, pipe, Record, Redacted, Schema } from "effect";
 import {
   type ExpoPushMessage,
   type ExpoPushReceipt,
@@ -34,8 +34,49 @@ export interface PushDeviceNotRegisteredOptions<E, R> {
   readonly onDeviceNotRegistered?: (tokens: readonly string[]) => Effect.Effect<void, E, R>;
 }
 
+const EXPO_PUSH_TOKEN_PATTERN = /Expo(?:nent)?PushToken\[[^\]]*\]/g;
+
+export const redactExpoPushTokens = (text: string) =>
+  text.replace(EXPO_PUSH_TOKEN_PATTERN, "[token]");
+
+const SdkError = Schema.Struct({ message: Schema.String });
+
+const sdkErrorMessage = (error: unknown) =>
+  Option.match(Schema.decodeUnknownOption(SdkError)(error), {
+    onNone: () => "unknown cause",
+    onSome: ({ message }) => redactExpoPushTokens(message),
+  });
+
+export const summarizePushErrors = (results: ReadonlyArray<ExpoPushTicket | ExpoPushReceipt>) => {
+  const errorsByCode = pipe(
+    results,
+    Array.flatMap((result) =>
+      result.status === "error" && result.details?.error !== "DeviceNotRegistered"
+        ? [{ code: result.details?.error ?? "Unknown", message: result.message }]
+        : [],
+    ),
+    Array.groupBy(({ code }) => code),
+  );
+
+  return {
+    countsByCode: Record.map(errorsByCode, (errors) => errors.length),
+    messageByCode: Record.map(errorsByCode, ([{ message }]) => redactExpoPushTokens(message)),
+  };
+};
+
+const logPushErrors = Effect.fnUntraced(function* (
+  message: string,
+  results: ReadonlyArray<ExpoPushTicket | ExpoPushReceipt>,
+) {
+  const { countsByCode, messageByCode } = summarizePushErrors(results);
+  if (Record.isEmptyRecord(countsByCode)) return;
+
+  yield* Effect.annotateCurrentSpan(Record.mapKeys(countsByCode, (code) => `pushErrors.${code}`));
+  yield* Effect.logError(message, { countsByCode, messageByCode, resultCount: results.length });
+});
+
 export const expandPushMessageRecipients = (messages: readonly ExpoPushMessage[]): string[] =>
-  messages.flatMap(({ to }) => (Array.isArray(to) ? to : [to]));
+  messages.flatMap(({ to }) => Array.ensure(to));
 
 export const collectUnregisteredTokensFromTickets = (
   messages: readonly ExpoPushMessage[],
@@ -92,7 +133,7 @@ export class Expo extends Effect.Service<Expo>()("@reintersect/effect/expo/Expo"
         try: async () => await client.sendPushNotificationsAsync(chunk),
         catch: (error) =>
           new ExpoError({
-            message: "Failed to send push notification chunk",
+            message: `Failed to send push notification chunk: ${sdkErrorMessage(error)}`,
             cause: Option.some(new SendPushNotificationError({ originalError: error })),
           }),
       }).pipe(Effect.withSpan("expo.sendPushNotificationChunk"));
@@ -102,7 +143,7 @@ export class Expo extends Effect.Service<Expo>()("@reintersect/effect/expo/Expo"
         try: async () => await client.getPushNotificationReceiptsAsync(chunk),
         catch: (error) =>
           new ExpoError({
-            message: "Failed to get notification receipts chunk",
+            message: `Failed to get notification receipts chunk: ${sdkErrorMessage(error)}`,
             cause: Option.some(new GetPushNotificationReceiptsError({ originalError: error })),
           }),
       }).pipe(Effect.withSpan("expo.getPushNotificationReceiptsChunk"));
@@ -113,7 +154,7 @@ export class Expo extends Effect.Service<Expo>()("@reintersect/effect/expo/Expo"
           try: async () => await client.sendPushNotificationsAsync([message]),
           catch: (error) =>
             new ExpoError({
-              message: "Failed to send push notification",
+              message: `Failed to send push notification: ${sdkErrorMessage(error)}`,
               cause: Option.some(new SendPushNotificationError({ originalError: error })),
             }),
         }).pipe(Effect.withSpan("expo.sendPushNotification")),
@@ -122,7 +163,7 @@ export class Expo extends Effect.Service<Expo>()("@reintersect/effect/expo/Expo"
           try: async () => await client.getPushNotificationReceiptsAsync([receiptId]),
           catch: (error) =>
             new ExpoError({
-              message: "Failed to get notification receipt",
+              message: `Failed to get notification receipt: ${sdkErrorMessage(error)}`,
               cause: Option.some(new GetPushNotificationReceiptsError({ originalError: error })),
             }),
         }).pipe(Effect.withSpan("expo.getNotificationReceipt")),
@@ -141,6 +182,8 @@ export class Expo extends Effect.Service<Expo>()("@reintersect/effect/expo/Expo"
 
           const unregisteredTokens = collectUnregisteredTokensFromTickets(messages, tickets);
           const pendingReceipts = collectPendingPushReceipts(messages, tickets);
+
+          yield* logPushErrors("Expo push tickets reported errors", tickets);
 
           if (unregisteredTokens.length > 0 && options?.onDeviceNotRegistered) {
             yield* options.onDeviceNotRegistered(unregisteredTokens);
@@ -175,6 +218,8 @@ export class Expo extends Effect.Service<Expo>()("@reintersect/effect/expo/Expo"
             pendingReceipts,
             receipts,
           );
+
+          yield* logPushErrors("Expo push receipts reported errors", Record.values(receipts));
 
           if (unregisteredTokens.length > 0 && options?.onDeviceNotRegistered) {
             yield* options.onDeviceNotRegistered(unregisteredTokens);

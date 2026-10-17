@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { postCountsFixture } from "$lib/story/turnStateFixtures";
 import {
   type ConversationLinkRow,
   conversationPublicLinkSource,
@@ -16,7 +17,7 @@ const card = (post: ConversationLinkRow["post"]): ConversationLinkRow => ({
 });
 
 const POST = {
-  commentCount: 12,
+  ...postCountsFixture({ id: "post-1", commentCount: 12 }),
   currentDecisionId: "decision-1",
   appStreamId: null,
   author: { kind: "agent" },
@@ -25,7 +26,7 @@ const POST = {
 const decisionPost = (overrides: Partial<DecisionLinkPost> = {}): DecisionLinkPost => ({
   id: "post-1",
   teamId: "team-1",
-  commentCount: 3,
+  ...postCountsFixture({ id: "post-1", commentCount: 3 }),
   appStreamId: null,
   fromChat: false,
   author: { kind: "member" },
@@ -54,7 +55,11 @@ describe("decision public link source", () => {
       decisionPost({ appStreamId: "stream-1" }),
       decisionPost({ author: { kind: "app" } }),
       decisionPost({ author: { kind: "agent" } }),
-      decisionPost({ fromChat: true, author: { kind: "agent" }, commentCount: 0 }),
+      decisionPost({
+        fromChat: true,
+        author: { kind: "agent" },
+        ...postCountsFixture({ id: "post-1", commentCount: 0 }),
+      }),
     ].map((post) => decisionPublicLinkSource(post, "decision-1").unsupported);
 
     expect(heldBack).toEqual([true, true, true, true]);
@@ -97,10 +102,17 @@ describe("chat public link sources", () => {
   });
 
   it("holds back a Reintersect-made conversation with no message the public can see", () => {
-    expect(conversationPublicLinkSource(card({ ...POST, commentCount: 0 })).unsupported).toBe(true);
+    const silent = { ...POST, ...postCountsFixture({ id: "post-1", commentCount: 0 }) };
+
+    expect(conversationPublicLinkSource(card(silent)).unsupported).toBe(true);
     expect(
-      conversationPublicLinkSource(card({ ...POST, commentCount: 0, author: { kind: "member" } }))
-        .unsupported,
+      conversationPublicLinkSource(card({ ...silent, author: { kind: "member" } })).unsupported,
     ).toBe(false);
+  });
+
+  it("counts a conversation that has not moved to post counts from its legacy column", () => {
+    const legacy = { ...POST, legacyCommentCount: 7, counts: undefined };
+
+    expect(conversationPublicLinkSource(card(legacy)).messageCount).toBe(7);
   });
 });

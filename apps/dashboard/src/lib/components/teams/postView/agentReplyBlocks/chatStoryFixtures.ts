@@ -1,5 +1,6 @@
 // i18n-ignore-file: story fixture content standing in for agent chat data
 import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
+import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
 export type ChatStoryState =
   | "loading"
@@ -49,15 +50,16 @@ const MAYA = person({ key: "maya", firstName: CHAT_STORY_STARTER, lastName: "Oka
 const THEO = person({ key: "theo", firstName: "Theo", lastName: "Martin" });
 const RUI = person({ key: "rui", firstName: "Rui", lastName: "Costa" });
 
+const turn = (fields: { readonly ongoingStreamId?: string }) =>
+  turnStateFixture({ id: CHAT_STORY_ID, messageCount: CHAT_STORY_MESSAGE_COUNT, ...fields });
+
 const row = (now: number, overrides: Record<string, unknown>) => ({
   id: CHAT_STORY_ID,
   memberId: MAYA.id,
   purpose: "chat",
   title: CHAT_STORY_TITLE,
-  messageCount: CHAT_STORY_MESSAGE_COUNT,
   lastMessageAt: now - LAST_ACTIVITY_MS,
-  ongoingStreamId: null,
-  generationRequestedAt: null,
+  ...turn({}),
   initiatedFromPostId: CHAT_STORY_POST_ID,
   initiatedFromReplyId: "agentreplychatstoryroot",
   deletedAt: null,
@@ -90,7 +92,10 @@ const chatRow = (state: ChatStoryState, now: number) => {
     case "populated":
       return row(now, {});
     case "replying":
-      return row(now, { ongoingStreamId: "agentreplychatstorystream", lastMessageAt: now });
+      return row(now, {
+        ...turn({ ongoingStreamId: "agentreplychatstorystream" }),
+        lastMessageAt: now,
+      });
     case "noSummary":
       return row(now, { summaries: [] });
     case "longTitle":

@@ -1,7 +1,10 @@
 import { DarkTheme, DefaultTheme, type Theme } from "@react-navigation/native";
+import { Platform } from "react-native";
 import { THEME } from "./themeTokens";
 
 export * from "./themeTokens";
+
+export const SANS_FONT_FAMILY = Platform.select({ ios: "System", default: "Geist" });
 
 export const NAV_THEME: Record<"light" | "dark", Theme> = {
   light: {

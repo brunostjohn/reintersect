@@ -39,10 +39,7 @@
   };
 
   const copyLink = () =>
-    copyTextToClipboard(attrs.url).then(
-      () => toast.success(m.common_status_link_copied()),
-      () => toast.error(m.editor_references_link_copy_failed()),
-    );
+    copyTextToClipboard(attrs.url).catch(() => toast.error(m.editor_references_link_copy_failed()));
 
   const onAction = (action: ReferenceBlockAction) => {
     if (action === "chip" || action === "link") showAs(action);

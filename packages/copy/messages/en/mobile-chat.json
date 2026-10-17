@@ -1,0 +1,6 @@
+{
+  "mobile_chat_tray_video_play": "Play {fileName}",
+  "mobile_chat_media_save_failed": "Couldn't save image. Try again.",
+  "mobile_chat_composer_attachment_too_large": "Couldn't add {count, plural, one {{count} file} other {{count} files}}. Files can be up to 100 MB.",
+  "mobile_chat_message_reactions": "Reactions"
+}

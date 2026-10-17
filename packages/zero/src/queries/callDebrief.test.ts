@@ -14,7 +14,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { Array, Effect, Order } from "effect";
-import { createAllDbsLayer, runZQL, seedConversation } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, runZQL, seedConversation } from "#__test__/index";
 import { callDebriefQueries } from "#queries/callDebrief";
 import { queries } from "#queries/index";
 
@@ -335,5 +335,18 @@ describe("calls.debriefSources", () => {
 
   it("is registered under the calls queries", () => {
     expect(queries.calls.debriefSources).toBeDefined();
+  });
+});
+
+describe("calls.debrief plan", () => {
+  it("gates the debrief on its call with a plain exists pinned by id, never a scalar", () => {
+    const joins = queryJoins(
+      callDebriefQueries.debrief.fn({ args: { callId: "call-1" }, ctx: brunoCtx }),
+    );
+
+    expect(joins.find(({ path }) => path === "callDebrief>call")).toMatchObject({
+      scalar: undefined,
+      pins: ["id"],
+    });
   });
 });

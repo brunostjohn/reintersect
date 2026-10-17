@@ -15,14 +15,16 @@ export type InviteRejection =
 
 export interface InviteChip {
   email: string;
-  status: "valid" | "rejected";
+  status: "valid" | "rejected" | "member";
   reason?: InviteRejection;
+  memberId?: string;
 }
 
 export interface InviteConstraints {
   currentUserEmail: string;
   memberEmails: ReadonlySet<string>;
   pendingInviteEmails: ReadonlySet<string>;
+  circleMemberIds?: ReadonlyMap<string, string>;
 }
 
 const REJECTION_COPY: Record<InviteRejection, (input: { email: string }) => string> = {
@@ -45,6 +47,9 @@ export const inviteEmailTokens = (value: string) =>
 export const validInviteEmails = (chips: ReadonlyArray<InviteChip>) =>
   chips.filter((chip) => chip.status === "valid").map((chip) => chip.email);
 
+export const circleMemberIdsOf = (chips: ReadonlyArray<InviteChip>) =>
+  chips.flatMap((chip) => (chip.status === "member" && chip.memberId ? [chip.memberId] : []));
+
 interface ChipForOptions {
   email: string;
   staged: ReadonlyArray<InviteChip>;
@@ -57,6 +62,8 @@ const chipFor = ({ email, staged, constraints }: ChipForOptions): InviteChip => 
     return { email, reason: "alreadyAdded", status: "rejected" };
   if (email === constraints.currentUserEmail)
     return { email, reason: "currentUser", status: "rejected" };
+  const memberId = constraints.circleMemberIds?.get(email);
+  if (memberId) return { email, memberId, status: "member" };
   if (constraints.memberEmails.has(email))
     return { email, reason: "workspaceMember", status: "rejected" };
   if (constraints.pendingInviteEmails.has(email))

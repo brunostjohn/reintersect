@@ -83,8 +83,9 @@ const fixture = ({
       memberAgentConversationSystemEvent: {
         create: () => Effect.succeed({ id: "system-event-1" }),
       },
-      memberAgentConversation: {
-        update: () => Effect.succeed({ id: "conversation-1" }),
+      $queryRaw: () => Effect.succeed([{ created: 0 }]),
+      memberAgentConversationState: {
+        updateMany: () => Effect.succeed({ count: 1 }),
       },
     } as unknown as PrismaService),
     Layer.succeed(CodingWorkspace, {

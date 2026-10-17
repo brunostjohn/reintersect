@@ -3,6 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PublicLinkDialog from "$lib/components/publicLinks/PublicLinkDialog.svelte";
   import { usePublicLink } from "$lib/components/publicLinks/usePublicLink.svelte";
@@ -33,7 +34,7 @@
       kind: "agentChat",
       conversationId,
       ownerMemberId: convo.current.memberId,
-      eventCount: convo.current.eventCount,
+      eventCount: conversationTurnState(convo.current).eventCount,
     },
   );
   const publicLink = usePublicLink(() => publicSource);

@@ -78,8 +78,8 @@ model AppStream {
   createdByMember     Member?                 @relation("AppStreamCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
-  lastEventAt         DateTime?
-  eventCount          Int                     @default(0)
+  legacyLastEventAt   DateTime?               @map("lastEventAt")
+  legacyEventCount    Int                     @default(0) @map("eventCount")
   lastFailureAt       DateTime?
   lastFailureReason   AppStreamFailureReason?
   secret              AppStreamSecret?
@@ -89,10 +89,19 @@ model AppStream {
   logEntries          AppStreamLogEntry[]
   appInstallId        String?
   appInstall          AppInstall?             @relation(fields: [appInstallId], references: [id], onDelete: SetNull)
+  activity            AppStreamActivity?
 
   @@unique([teamId, appInstallId])
   @@index([teamId, createdAt])
   @@index([appInstallId])
+}
+
+model AppStreamActivity {
+  id          String    @id
+  appStream   AppStream @relation(fields: [id], references: [id], onDelete: Cascade)
+  lastEventAt DateTime?
+  eventCount  Int       @default(0)
+  updatedAt   DateTime  @default(now()) @updatedAt
 }
 
 model AppStreamLogEntry {

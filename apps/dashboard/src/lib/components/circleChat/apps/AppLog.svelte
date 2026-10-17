@@ -2,15 +2,19 @@
   import type { AppStreamLogRow } from "@reintersect/zero";
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import type { AppLogFilters } from "./appLogFilters";
+  import type { AppLogCardRead } from "./types";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { appStreamActivity } from "@reintersect/zero/helpers";
   import { Array } from "effect";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
   import { CHAT_SCROLLER_CLASS } from "$lib/components/circleChat/chat/chatScroller.svelte";
+  import { CardReads } from "$lib/components/circleChat/chat/streamCards.svelte";
+  import { useStreamCardsPrefetch } from "$lib/components/circleChat/chat/useStreamCardsPrefetch.svelte";
   import AppStreamsEmptyState from "$lib/components/teams/apps/AppStreamsEmptyState.svelte";
   import { isRevoked, isSubscribed } from "$lib/components/teams/apps/appConversation";
   import { streamWatermark } from "$lib/components/teams/apps/unseen";
@@ -20,6 +24,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useCircle, useCirclePermissions } from "$lib/hooks";
   import { useAppStartup, useAppStartupReady } from "$lib/stores/appStartup.svelte";
+  import AppLogCardReader from "./AppLogCardReader.svelte";
   import AppLogList from "./AppLogList.svelte";
   import AppLogSkeleton from "./AppLogSkeleton.svelte";
   import AppLogToolbar from "./AppLogToolbar.svelte";
@@ -32,6 +37,7 @@
     NO_APP_LOG_FILTERS,
   } from "./appLogFilters";
   import { LOG_COLUMN_CLASS } from "./appLogGrid";
+  import { AppLogRelease, movedThreadIds } from "./appLogRelease.svelte";
   import { firstPageLanded, newestCreatedAt } from "./appLogRows";
   import { provideAppStreamSubscriptions } from "./appStreamSubscriptions.svelte";
 
@@ -56,6 +62,8 @@
   let revealedFor = $state<string | null>(null);
   let adding = $state(false);
 
+  const cardReads = new CardReads<AppLogCardRead>();
+
   const teamId = $derived(circleState.circle?.id ?? null);
   const circleName = $derived(circleState.circle?.name ?? null);
   const isAdmin = $derived(permissions.hasRole(["owner", "admin"]));
@@ -64,6 +72,8 @@
   const streamsQuery = useZeroQuery(() =>
     teamId ? queries.appStreams.forCircle({ teamId }) : undefined,
   );
+  useStreamCardsPrefetch(() => ({ teamId: teamId ?? undefined, ttl: "1m" }));
+
   const streams = $derived(streamsQuery.current ?? []);
   const settled = $derived(streamsQuery.complete && !streamsQuery.stale);
   const emptyCircle = $derived(
@@ -85,8 +95,14 @@
       ? (streams.find(({ id }) => id === onlyStreamId)?.name ?? null)
       : null,
   );
+  const loadedRows = $derived(controller?.loadedRows ?? []);
+  const movedThreads = $derived(movedThreadIds(loadedRows));
+  const release = new AppLogRelease(() => ({
+    rows: loadedRows,
+    settled: (postId) => cardReads.get(postId)?.settled === true,
+  }));
   const newestEventAt = $derived(
-    Math.max(0, ...Array.map(streams, ({ lastEventAt }) => lastEventAt ?? 0)),
+    Math.max(0, ...Array.map(streams, (stream) => appStreamActivity(stream).lastEventAt ?? 0)),
   );
 
   provideAppStreamSubscriptions(() => streams);
@@ -118,7 +134,7 @@
 
   $effect(() => {
     if (!settled || teamId === null || streams.length === 0) return;
-    if (!firstPageLanded(controller)) return;
+    if (!firstPageLanded(controller) || release.held.size > 0) return;
 
     revealedFor = teamId;
   });
@@ -199,6 +215,10 @@
     </div>
   {:else}
     {#if settled && teamId !== null && streams.length > 0}
+      {#each movedThreads as postId (postId)}
+        <AppLogCardReader reads={cardReads} {teamId} {postId} />
+      {/each}
+
       <div
         class={cn("flex min-h-0 flex-1 flex-col", covered && "invisible")}
         inert={covered}
@@ -225,6 +245,7 @@
               streamName={onlyStreamName}
               watermarks={watermarks?.teamId === teamId ? watermarks.after : null}
               arrivalsAfter={newestEventAt}
+              hiddenRowKeys={release.held}
               {now}
               skeleton={!covered}
               onclearfilters={() => applyFilters(NO_APP_LOG_FILTERS)}

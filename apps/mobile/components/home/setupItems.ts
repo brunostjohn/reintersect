@@ -2,11 +2,15 @@ import type { SetupItemSlug } from "@reintersect/zero";
 import type { Href } from "expo-router";
 import { m } from "@reintersect/copy/messages";
 import { SETUP_ITEM_SLUGS } from "@reintersect/zero";
+import { GENERAL_CIRCLE_SLUG } from "@reintersect/zero/helpers";
 import { Array } from "effect";
 
-export interface LandingCircle {
+export interface SetupCircle {
   readonly emoji: string;
   readonly name: string;
+}
+
+export interface LandingCircle extends SetupCircle {
   readonly slug: string;
 }
 
@@ -17,11 +21,11 @@ export interface SetupSignals {
   readonly pendingInvites: number;
   readonly integrationActive: boolean;
   readonly connectionCount: number;
-  readonly ownPosts: number;
-  readonly ownReplies: number;
+  readonly saidHiInGeneral: boolean;
   readonly ownDecisions: number;
   readonly domainClaimed: boolean;
   readonly usesPublicEmailDomain: boolean;
+  readonly generalCircle: SetupCircle | null;
   readonly landingCircle: LandingCircle | null;
   readonly skipped: ReadonlyArray<SetupItemSlug>;
   readonly nounPlural: string;
@@ -38,9 +42,6 @@ export interface SetupItem {
 
 export const isSetupItemSlug = (slug: string): slug is SetupItemSlug =>
   Array.some(SETUP_ITEM_SLUGS, (id) => id === slug);
-
-const composerHref = (circle: LandingCircle | null): Href =>
-  circle ? { pathname: "/composer", params: { circleSlug: circle.slug } } : "/composer";
 
 const planItem = (signals: SetupSignals): SetupItem => ({
   id: "plan",
@@ -61,16 +62,19 @@ const connectorsItem = (signals: SetupSignals): SetupItem => ({
   done: signals.connectionCount > 0,
 });
 
-const firstPostItem = ({ landingCircle, ownPosts, ownReplies }: SetupSignals): SetupItem => ({
+const firstPostItem = ({ generalCircle, saidHiInGeneral }: SetupSignals): SetupItem => ({
   id: "first-post",
   label: m.sidebar_setup_first_post_label({
-    circleName: landingCircle
-      ? `${landingCircle.emoji} ${landingCircle.name}`.trim()
+    circleName: generalCircle
+      ? `${generalCircle.emoji} ${generalCircle.name}`.trim()
       : m.sidebar_setup_default_circle_name(),
   }),
   hint: m.sidebar_setup_first_post_hint(),
-  href: composerHref(landingCircle),
-  done: ownPosts >= 1 || ownReplies >= 1,
+  href: {
+    pathname: "/circle/[slug]",
+    params: { focusComposer: "1", slug: GENERAL_CIRCLE_SLUG },
+  },
+  done: saidHiInGeneral,
 });
 
 const decisionItem = ({ landingCircle, ownDecisions }: SetupSignals): SetupItem => ({
@@ -96,7 +100,7 @@ const inviteItem = ({ pendingInvites, memberCount }: SetupSignals): SetupItem =>
   ...(pendingInvites > 0 && memberCount <= 1
     ? { note: m.sidebar_setup_invites_pending_note() }
     : {}),
-  href: "/settings/invites",
+  href: { pathname: "/settings/members", params: { invite: "true" } },
   done: pendingInvites > 0 || memberCount > 1,
 });
 

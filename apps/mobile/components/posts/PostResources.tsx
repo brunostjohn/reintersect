@@ -4,7 +4,6 @@ import { m } from "@reintersect/copy/messages";
 import { useQuery, useZero } from "@reintersect/database/zero/react";
 import { Text } from "@reintersect/ui-react-native";
 import { mutators, queries } from "@reintersect/zero";
-import { captureException } from "@sentry/react-native";
 import { useRouter } from "expo-router";
 import { Link2 } from "lucide-react-native";
 import { useFeatureFlagResult } from "posthog-react-native";
@@ -19,17 +18,12 @@ import { useMe } from "@/hooks/useMe";
 import { captureMobileEvent } from "@/lib/analytics";
 import { dev } from "@/lib/constants";
 import { useMyMemberId } from "@/lib/member";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { posthog } from "@/lib/posthog";
+import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
 const OPEN_ROW_LIMIT = 3;
-
-const settled = async (result: ReturnType<ReturnType<typeof useZero>["mutate"]>) => {
-  const client = await result.client;
-  if (client.type === "error") throw new Error(client.error.message);
-  const server = await result.server;
-  if (server.type === "error") throw new Error(server.error.message);
-};
 
 export const PostResources = () => {
   const { post } = usePost();
@@ -43,7 +37,6 @@ export const PostResources = () => {
   const enabled = dev || (flag?.variant ?? flag?.enabled) === true;
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [removed, setRemoved] = useState<Resource | null>(null);
-  const [pending, setPending] = useState(false);
   const captured = useRef(false);
 
   const circleRole = circles?.find((row) => row.teamId === post.teamId)?.role;
@@ -78,65 +71,51 @@ export const PostResources = () => {
     post.id,
   ]);
 
-  const mutateWith = async (action: () => Promise<void>, failure: string) => {
-    if (pending) return;
-    setPending(true);
-    try {
-      await action();
-    } catch (error) {
-      captureException(error);
-      showToast({ kind: "error", title: failure });
-    } finally {
-      setPending(false);
-    }
+  const dismissResource = (row: Resource) => {
+    setRemoved(row);
+    void observeMutation(() =>
+      z.mutate(
+        mutators.post.dismissResource({
+          id: createId(),
+          postId: post.id,
+          provider: row.provider,
+          externalRef: row.externalRef,
+          ...(row.resource?.url ? { url: row.resource.url } : {}),
+          title: row.resource?.title ?? row.nodeTitle ?? row.externalRef,
+        }),
+      ),
+    ).confirmed.then((confirmed) => {
+      if (confirmed) return;
+      showToast({ kind: "error", title: m.circles_resource_remove_failed() });
+      setRemoved((current) => (current?.externalRef === row.externalRef ? null : current));
+    });
   };
 
-  const dismissResource = (row: Resource) =>
-    mutateWith(async () => {
-      await settled(
-        z.mutate(
-          mutators.post.dismissResource({
-            id: createId(),
-            postId: post.id,
-            provider: row.provider,
-            externalRef: row.externalRef,
-            ...(row.resource?.url ? { url: row.resource.url } : {}),
-            title: row.resource?.title ?? row.nodeTitle ?? row.externalRef,
-          }),
-        ),
-      );
-      setRemoved(row);
-      showToast({ kind: "success", title: m.circles_resource_removed() });
-    }, m.circles_resource_remove_failed());
-
-  const restoreResource = () =>
-    mutateWith(async () => {
-      if (!removed) return;
-      await settled(
-        z.mutate(
-          mutators.post.restoreResource({
-            postId: post.id,
-            provider: removed.provider,
-            externalRef: removed.externalRef,
-          }),
-        ),
-      );
-      setRemoved(null);
-    }, m.circles_resource_restore_failed());
+  const restoreResource = () => {
+    if (!removed) return;
+    runMutation(
+      z.mutate(
+        mutators.post.restoreResource({
+          postId: post.id,
+          provider: removed.provider,
+          externalRef: removed.externalRef,
+        }),
+      ),
+      { title: m.circles_resource_restore_failed() },
+    );
+    setRemoved(null);
+  };
 
   const dismissPost = (row: LinkedPost) =>
-    mutateWith(
-      () =>
-        settled(
-          z.mutate(
-            mutators.post.dismissLink({
-              fromPostId: row.link.fromPostId,
-              toPostId: row.link.toPostId,
-              kind: row.link.kind,
-            }),
-          ),
-        ),
-      m.circles_resource_remove_conversation_failed(),
+    runMutation(
+      z.mutate(
+        mutators.post.dismissLink({
+          fromPostId: row.link.fromPostId,
+          toPostId: row.link.toPostId,
+          kind: row.link.kind,
+        }),
+      ),
+      { title: m.circles_resource_remove_conversation_failed() },
     );
 
   const openResource = (row: Resource) => {
@@ -179,7 +158,7 @@ export const PostResources = () => {
                   row={entry.row}
                   canManage={canManage}
                   onOpen={entry.row.resource?.url ? () => openResource(entry.row) : undefined}
-                  onUnlink={() => void dismissResource(entry.row)}
+                  onUnlink={() => dismissResource(entry.row)}
                 />
               ) : (
                 <LinkEntry
@@ -187,7 +166,7 @@ export const PostResources = () => {
                   row={entry.row}
                   canManage={canManage}
                   onOpen={() => openPost(entry.row)}
-                  onUnlink={() => void dismissPost(entry.row)}
+                  onUnlink={() => dismissPost(entry.row)}
                 />
               ),
             )
@@ -199,8 +178,7 @@ export const PostResources = () => {
             </Text>
             <Pressable
               accessibilityRole="button"
-              disabled={pending}
-              onPress={() => void restoreResource()}
+              onPress={restoreResource}
               hitSlop={{ bottom: 10, left: 8, right: 8, top: 10 }}
               className="h-7 justify-center rounded-md px-2.5 active:bg-muted"
             >

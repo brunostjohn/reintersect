@@ -153,7 +153,6 @@ test.describe("onboarding flows", () => {
     await page.getByRole("button", { name: "Send Invite", exact: true }).click();
 
     await expect(page).toHaveURL(/\/onboarding\/plan/);
-    await expect(page.getByText("Invite sent")).toBeVisible();
 
     const invite = await getTestInviteByEmail(inviteEmail);
     expect(invite.email).toBe(inviteEmail);

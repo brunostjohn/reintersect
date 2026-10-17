@@ -6,6 +6,7 @@ import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
 import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
+import { appStreamActivityFixture, postCountsFixture } from "$lib/story/turnStateFixtures";
 
 interface StoryStreamOptions {
   readonly id: string;
@@ -78,8 +79,7 @@ export const storyStream = ({
     createdByMemberId: "member-story",
     createdAt: STORY_JOINED_AT - 1000,
     updatedAt: STORY_JOINED_AT,
-    lastEventAt: STORY_NOW,
-    eventCount: 12,
+    ...appStreamActivityFixture({ id, lastEventAt: STORY_NOW, eventCount: 12 }),
     appInstallId: null,
     subscriptions:
       subscribed && lastSeenAt === null
@@ -107,9 +107,13 @@ export const storyConversation = ({
     appStreamId: stream.id,
     title: { type: "doc", content: [paragraph(title)] },
     content: { type: "doc", content: body.map(paragraph) },
-    commentCount: updates,
+    ...postCountsFixture({
+      id,
+      commentCount: updates,
+      lastAppEventAt: activityAt,
+      lastAppActivityAt: activityAt,
+    }),
     promotedAt: promoted ? activityAt : null,
-    lastAppActivityAt: activityAt,
     createdAt: activityAt - 3_600_000,
     updatedAt: activityAt,
     author: {

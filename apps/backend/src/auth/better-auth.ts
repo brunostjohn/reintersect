@@ -21,6 +21,7 @@ import {
   Subscription,
   sql,
   Team,
+  TeamHead,
   TeamMember,
 } from "@reintersect/database/drizzle";
 import { cdnPrefixesForStage, stripKnownCdnPrefixes } from "@reintersect/effect/imageVariants";
@@ -314,7 +315,9 @@ export const auth = betterAuth({
                 visibility: "public",
                 joinPolicy: "everyone",
               })
-              .returning({ id: Team.id });
+              .returning({ id: Team.id, createdAt: Team.createdAt });
+
+            await drizzle.insert(TeamHead).values({ id: team.id, createdAt: team.createdAt });
 
             await drizzle.insert(TeamMember).values({
               id: createId(),

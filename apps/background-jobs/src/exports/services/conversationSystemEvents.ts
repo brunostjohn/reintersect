@@ -1,5 +1,6 @@
 import type { AgentSystemEventPayload } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
+import { updateConversationState } from "@reintersect/database/turnState";
 import { clampSortPath, createUlid } from "@reintersect/database/ulid";
 import { Clock, Effect } from "effect";
 
@@ -38,8 +39,8 @@ export const appendConversationSystemEvent = Effect.fn("conversationSystemEvents
             systemEventId: systemEvent.id,
           },
         });
-        yield* db.memberAgentConversation.update({
-          where: { id: conversationId },
+        yield* updateConversationState({
+          conversationId,
           data: { eventCount: { increment: 1 } },
         });
       }),

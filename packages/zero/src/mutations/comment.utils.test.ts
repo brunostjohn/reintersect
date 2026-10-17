@@ -10,10 +10,19 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { Effect, Exit, Option } from "effect";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { updateTeamHead } from "@reintersect/database/turnState";
+import { createUlid } from "@reintersect/database/ulid";
+import { Effect, Exit, Option, Schema } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
+import {
+  createAllDbsLayer,
+  runMutator,
+  runTransaction,
+  validParagraphContent,
+} from "#__test__/index";
 import { NotAllowedException } from "#effect/errors";
+import { advanceReplyActivity } from "#mutations/comment.utils";
 import { commentClientMutators } from "#mutations/index";
 
 const ctx = {
@@ -21,6 +30,20 @@ const ctx = {
   orgId: REINTERSECT_ORG_ID,
   userId: BRUNO_USER_ID,
 };
+
+const FUTURE_ACTIVITY_ID = createUlid(Date.UTC(2099, 0, 1));
+
+const CtidRowsSchema = Schema.Tuple(Schema.Struct({ ctid: Schema.String }));
+
+const rowCtid = Effect.fn("test.rowCtid")(function* (table: string, id: string) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.$queryRaw(
+    Prisma.sql`SELECT ctid::text AS "ctid" FROM ${Prisma.raw(`"${table}"`)} WHERE "id" = ${id}`,
+  );
+
+  return Schema.decodeUnknownSync(CtidRowsSchema)(rows)[0].ctid;
+});
 
 describe("[zero.client] comment.edit", () => {
   it.effect(
@@ -102,6 +125,50 @@ describe("[zero.client] comment.edit", () => {
         }).pipe(Effect.exit);
 
         expect(editResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] advanceReplyActivity", () => {
+  it.effect(
+    "leaves the feed event and circle untouched when the reply is older than both watermarks",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const feedEvent = yield* db.teamMessageBoardEvent.update({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+          data: { activitySortPath: FUTURE_ACTIVITY_ID },
+        });
+        const { teamId } = feedEvent;
+
+        yield* updateTeamHead({ teamId, data: { latestActivityId: FUTURE_ACTIVITY_ID } });
+
+        const before = {
+          feedEvent: yield* rowCtid("TeamMessageBoardEvent", feedEvent.id),
+          head: yield* rowCtid("TeamHead", teamId),
+        };
+
+        yield* runTransaction(
+          advanceReplyActivity({
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamId,
+            eventId: createUlid(Date.now()),
+            mintedParent: false,
+          }),
+        );
+
+        expect({
+          feedEvent: yield* rowCtid("TeamMessageBoardEvent", feedEvent.id),
+          head: yield* rowCtid("TeamHead", teamId),
+        }).toStrictEqual(before);
+        expect(
+          yield* db.teamMessageBoardPostCounts.findUnique({
+            where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          }),
+        ).not.toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

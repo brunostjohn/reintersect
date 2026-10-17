@@ -27,6 +27,7 @@ export const AgentBlockFallback = ({ kind }: AgentBlockFallbackProps) => (
   <ContentCard
     title={AGENT_BLOCK_FALLBACKS[kind]()}
     leading={<ContentIcon icon={Bot} size={20} />}
+    followSurface
   />
 );
 

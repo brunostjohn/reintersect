@@ -43,7 +43,9 @@ const createGraph = Effect.gen(function* () {
 
   yield* db.team.create({
     data: {
+      createdAt: new Date(now),
       emoji: "🧪",
+      head: { create: { createdAt: new Date(now) } },
       id: circleId,
       name: `SDK E2E ${token}`,
       description: "SDK integration testing and examples",
@@ -88,7 +90,9 @@ const createGraph = Effect.gen(function* () {
   });
   yield* db.team.create({
     data: {
+      createdAt: new Date(now),
       emoji: "🔒",
+      head: { create: { createdAt: new Date(now) } },
       id: hiddenCircleId,
       name: `Hidden SDK E2E ${token}`,
       orgId: REINTERSECT_ORG_ID,

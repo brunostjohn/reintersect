@@ -46,6 +46,9 @@ const conversationId = (index: number) => `${ID_PREFIX}${String(index).padStart(
 
 const childId = (index: number) => `${ID_PREFIX}child${String(index).padStart(3, "0")}`;
 
+const childCreatedAt = (index: number) =>
+  new Date(BASE_MS + (CONVERSATION_COUNT + index) * CONVERSATION_STEP_MS);
+
 const conversationTitle = (index: number) => {
   if (index % 40 === 7) return null;
   if (index % 40 === 11) return "New Chat";
@@ -117,10 +120,6 @@ const main = async () => {
         reasoningEffort: REASONING_EFFORTS[index % REASONING_EFFORTS.length],
         contextWindow: index % 5 === 0 ? 200_000 : null,
         initiatedFromPostId: index % 29 === 0 ? testPostId(index % 200) : null,
-        eventCount: 2 + (index % 17),
-        messageCount: 2 + (index % 17),
-        hasError: index % 23 === 0,
-        ongoingStreamId: index % 31 === 0 ? `${ID_PREFIX}stream${index}` : null,
         lastRespondedAt: hasResponded(index) ? lastMessageAt : null,
         lastMessageAt,
         deletedAt: index % 47 === 13 ? createdAt : null,
@@ -128,6 +127,17 @@ const main = async () => {
         updatedAt: lastMessageAt,
       };
     }),
+  });
+
+  await db.memberAgentConversationState.createMany({
+    data: Array.from({ length: CONVERSATION_COUNT }, (_unused, index) => ({
+      id: conversationId(index),
+      eventCount: 2 + (index % 17),
+      messageCount: 2 + (index % 17),
+      hasError: index % 23 === 0,
+      ongoingStreamId: index % 31 === 0 ? `${ID_PREFIX}stream${index}` : null,
+      updatedAt: new Date(respondedAtMs(index)),
+    })),
   });
 
   await db.memberAgentConversationParticipant.createMany({
@@ -154,7 +164,7 @@ const main = async () => {
 
   await db.memberAgentConversation.createMany({
     data: Array.from({ length: CHILD_COUNT }, (_unused, index) => {
-      const createdAt = new Date(BASE_MS + (CONVERSATION_COUNT + index) * CONVERSATION_STEP_MS);
+      const createdAt = childCreatedAt(index);
 
       return {
         id: childId(index),
@@ -165,13 +175,18 @@ const main = async () => {
         conversationType: "reintersect" as const,
         modelProvider: "AnthropicClaudeCode" as const,
         modelId: "claude-opus-4-5",
-        eventCount: 0,
-        messageCount: 0,
         lastMessageAt: createdAt,
         createdAt,
         updatedAt: createdAt,
       };
     }),
+  });
+
+  await db.memberAgentConversationState.createMany({
+    data: Array.from({ length: CHILD_COUNT }, (_unused, index) => ({
+      id: childId(index),
+      updatedAt: childCreatedAt(index),
+    })),
   });
 
   await db.memberAgentConversationRead.create({

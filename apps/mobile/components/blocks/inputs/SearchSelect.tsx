@@ -5,11 +5,12 @@ import type {
   SearchOutcome,
 } from "@reintersect/tiptap/isomorphic/blockUiView";
 import type { SelectControlProps } from "./types";
+import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Check, ChevronsUpDown } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { ListRow } from "@/components/native/ListRow";
 import { NativeSheet } from "@/components/native/NativeSheet";
@@ -27,6 +28,12 @@ interface SearchStatusProps {
 }
 
 const STATUS_TEXT = "min-w-0 shrink text-[13px] text-muted-foreground leading-[18px]";
+
+const OPTION_ROW_ESTIMATE = 56;
+
+const SHEET_PADDING = { paddingTop: 8, paddingBottom: 40 };
+
+const optionKey = (option: IntegrationBlockSearchOption) => option.value;
 
 const SearchStatus = ({ state, hasSuggestions, onRetry }: SearchStatusProps) => {
   const theme = useTheme();
@@ -109,13 +116,16 @@ const SearchSheet = ({
       cancel={{ label: m.common_actions_close(), onPress: onClose }}
       search={{ placeholder: m.common_actions_search(), onChangeText: update }}
     >
-      <FlatList
+      <LegendList
         data={shown}
-        keyExtractor={(option) => option.value}
+        extraData={value}
+        keyExtractor={optionKey}
+        estimatedItemSize={OPTION_ROW_ESTIMATE}
+        recycleItems
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pt-2 pb-10"
+        contentContainerStyle={SHEET_PADDING}
         renderItem={({ item }) => (
           <ListRow
             testID={`searchOption-${item.value}`}

@@ -50,7 +50,7 @@ export const JoinInviteStep = ({ inviteId, onDismiss, footer }: JoinInviteStepPr
         organizationId: result.invitation.organizationId,
       });
       if (error) throw error;
-      await clearPendingInviteId();
+      clearPendingInviteId();
       await Promise.all([refetchSession(), refetchOrganizations()]);
     },
     onSuccess: () => haptics.success(),

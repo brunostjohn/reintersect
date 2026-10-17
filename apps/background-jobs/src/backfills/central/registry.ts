@@ -1,6 +1,8 @@
 import { Array, Effect, Option } from "effect";
 import { ActivityItemsBackfill } from "./activityItems";
+import { AgentConversationStateBackfill } from "./agentConversationState";
 import { AgentTranscriptsBackfill } from "./agentTranscripts";
+import { AppStreamActivityBackfill } from "./appStreamActivity";
 import { AppStreamLogBackfill } from "./appStreamLog";
 import { CircleChatSurfacesBackfill } from "./circleChatSurfaces";
 import { CircleLinkLatestSharesBackfill } from "./circleLinkLatestShares";
@@ -13,9 +15,13 @@ import {
   PageRenderBackfill,
   VideoFileNodesBackfill,
 } from "./media";
+import { MemberPresenceBackfill } from "./memberPresence";
 import { MemberSortNameBackfill } from "./memberSortName";
 import { AgentMemoryBackfill } from "./memory";
+import { PostCountsBackfill } from "./postCounts";
 import { PublicCirclePeekRowsBackfill } from "./publicCirclePeekRows";
+import { TeamHeadBackfill } from "./teamHead";
+import { TeamMemberReadStateBackfill } from "./teamMemberReadState";
 import { BackfillNotFound } from "./types";
 import { UnfiledChatMemoryBackfill } from "./unfiledChatMemory";
 
@@ -36,6 +42,12 @@ export const BACKFILLS = [
   PublicCirclePeekRowsBackfill,
   MemberSortNameBackfill,
   CircleLinkLatestSharesBackfill,
+  AgentConversationStateBackfill,
+  PostCountsBackfill,
+  AppStreamActivityBackfill,
+  TeamHeadBackfill,
+  TeamMemberReadStateBackfill,
+  MemberPresenceBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

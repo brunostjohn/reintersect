@@ -9,6 +9,7 @@
   import { personPath } from "@reintersect/effect/schema";
   import { isViewerTimeZone, LocalTime } from "@reintersect/tiptap-svelte";
   import { Checkbox, cn, DropdownContextMenu, mergeProps, relativeAge } from "@reintersect/ui";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import CustomStatus from "$lib/components/memberStatus/CustomStatus.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
@@ -32,7 +33,7 @@
     $props();
 
   const menu = usePeopleListMenu();
-  const memberStatus = useMemberStatus(() => signal.person);
+  const memberStatus = useMemberStatus(() => memberPresence(signal.person));
   const intent = usePrefetchIntent();
   const rowId = $derived(`${section}:${signal.personId}`);
   const conversation = $derived(signal.person.fromConversations[0]);

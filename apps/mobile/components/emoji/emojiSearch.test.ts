@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 // biome-ignore-all lint/correctness/noUndeclaredVariables: Jest provides its globals in this test environment.
 
-import { searchEmoji } from "./emojiSearch";
+import { searchCustomEmoji, searchEmoji } from "./emojiSearch";
 
 const ids = (query: string) => searchEmoji(query).map((emoji) => emoji.id);
 
@@ -33,5 +33,25 @@ describe("searchEmoji", () => {
 
   it("falls back to fuzzy matching for typos", () => {
     expect(ids("rockt")).toContain("rocket");
+  });
+});
+
+describe("searchCustomEmoji", () => {
+  const item = (id: string, aliases: string[] = []) => ({
+    id,
+    name: id,
+    aliases,
+    teamId: null,
+    uri: undefined,
+  });
+  const items = [item("partyparrot", ["parrot"]), item("shipit"), item("blobwave")];
+
+  it("matches custom emoji by name and alias", () => {
+    expect(searchCustomEmoji(items, "party").map(({ id }) => id)).toEqual(["partyparrot"]);
+    expect(searchCustomEmoji(items, "parrot").map(({ id }) => id)).toContain("partyparrot");
+  });
+
+  it("returns nothing for an unrelated query", () => {
+    expect(searchCustomEmoji(items, "zzzz")).toEqual([]);
   });
 });

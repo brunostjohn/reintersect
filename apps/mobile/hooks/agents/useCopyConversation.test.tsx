@@ -56,7 +56,7 @@ it("branches through a reply, shows the check, then opens the new chat", async (
     pathname: "/agent/[id]",
     params: { id: newConversationId },
   });
-  expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ kind: "success" }));
+  expect(mockShowToast).not.toHaveBeenCalled();
   expect(mockPreload).toHaveBeenCalledWith({ id: newConversationId }, { ttl: "5m" });
   expect(mockCleanup).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(result.current.isPending).toBe(false));

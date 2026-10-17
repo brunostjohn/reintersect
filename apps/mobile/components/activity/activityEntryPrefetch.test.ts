@@ -1,0 +1,135 @@
+/// <reference types="jest" />
+
+// biome-ignore-all lint/correctness/noUndeclaredVariables: the jest object is injected by the jest-expo runtime (typed via the reference above)
+
+import type { Zero } from "@/lib/prefetch/types";
+import type { ActivityEntry } from "./types";
+import { activityEntryPrefetchJob } from "./activityEntryPrefetch";
+
+jest.mock("@reintersect/database/circleChat", () => ({ isChatCapableCircle: () => true }));
+jest.mock("@reintersect/zero", () => ({
+  queries: { activity: { byId: (args: unknown) => ({ name: "activity.byId", args }) } },
+}));
+
+function mockJob(name: string) {
+  return (target: unknown, priority = "intent") => ({
+    key: `${name}:${JSON.stringify(target)}`,
+    priority,
+    run: () => [{ cleanup: jest.fn(), name }],
+  });
+}
+
+jest.mock("@/components/calls/recap/callRecapPrefetch", () => ({
+  callRecapPrefetchJob: mockJob("recap"),
+}));
+jest.mock("@/components/circleChat/apps/appLogPrefetch", () => ({
+  appLogPrefetchJob: mockJob("appLog"),
+}));
+jest.mock("@/components/circleChat/circleChatPrefetchJobs", () => ({
+  circleChatPrefetchJob: mockJob("circleChat"),
+  dmPrefetchJob: mockJob("dm"),
+}));
+jest.mock("@/components/posts/conversationPrefetch", () => ({
+  conversationPrefetchJob: mockJob("conversation"),
+}));
+jest.mock("@/components/settings/settingsPrefetch", () => ({
+  settingsPagePrefetchJob: mockJob("settings"),
+}));
+jest.mock("@/lib/prefetch/destinations/agentConversation", () => ({
+  agentConversationPrefetchJob: mockJob("agent"),
+}));
+
+const CIRCLE = { id: "circle-2", name: "Launch", emoji: "🚀", slug: "launch", chat: true };
+
+const ENTRY: ActivityEntry = {
+  id: "item-2",
+  subjectKind: "chatMessage",
+  subjectId: "message-1",
+  tier: "needsYou",
+  reason: "repliedToYou",
+  actor: null,
+  agentKind: null,
+  circle: CIRCLE,
+  postId: null,
+  phase: null,
+  title: "Launch",
+  titleByMachine: false,
+  verb: "reply",
+  target: "message-1",
+  state: "new",
+  newCount: 1,
+  urgency: 0,
+  reasonAt: 1000,
+  lastEventAt: 1000,
+};
+
+const destinationOf = (entry: ActivityEntry, chatEnabled = true) => {
+  const job = activityEntryPrefetchJob({ entry, chatEnabled });
+  const zero = { preload: jest.fn(() => ({ cleanup: jest.fn() })) } as unknown as Zero;
+
+  return job === null ? null : job.run(zero).slice(1);
+};
+
+const namesOf = (entry: ActivityEntry, chatEnabled = true) =>
+  destinationOf(entry, chatEnabled)?.map((handle) => (handle as { name?: string }).name) ?? null;
+
+describe("activityEntryPrefetchJob", () => {
+  it("keys by the activity item so press-in, visible and likely share one preload", () => {
+    const intent = activityEntryPrefetchJob({ entry: ENTRY, chatEnabled: true });
+    const likely = activityEntryPrefetchJob({ entry: ENTRY, chatEnabled: true }, "likely");
+
+    expect(intent?.key).toBe("activity:item-2");
+    expect(likely?.key).toBe(intent?.key);
+    expect(likely?.priority).toBe("likely");
+  });
+
+  it("always warms the item the destination's activity chrome reads", () => {
+    const zero = { preload: jest.fn(() => ({ cleanup: jest.fn() })) } as unknown as Zero;
+
+    activityEntryPrefetchJob({ entry: ENTRY, chatEnabled: true })?.run(zero);
+
+    expect(zero.preload).toHaveBeenCalledWith(
+      { name: "activity.byId", args: { id: "item-2" } },
+      { ttl: "2m" },
+    );
+  });
+
+  it("lands unfiled chat messages in the circle and filed ones in the pane", () => {
+    expect(namesOf(ENTRY)).toEqual(["circleChat"]);
+    expect(namesOf({ ...ENTRY, postId: "post-7" })).toEqual(["conversation"]);
+    expect(namesOf(ENTRY, false)).toBeNull();
+  });
+
+  it("maps every routed subject to its destination", () => {
+    expect(namesOf({ ...ENTRY, subjectKind: "conversation", postId: "post-7" })).toEqual([
+      "conversation",
+    ]);
+    expect(namesOf({ ...ENTRY, subjectKind: "dm", subjectId: "member-kai" })).toEqual(["dm"]);
+    expect(namesOf({ ...ENTRY, subjectKind: "agentChat", subjectId: "chat-1" })).toEqual(["agent"]);
+    expect(namesOf({ ...ENTRY, subjectKind: "integration" })).toEqual(["settings"]);
+    expect(namesOf({ ...ENTRY, subjectKind: "appStream", subjectId: "stream-1" })).toEqual([
+      "appLog",
+    ]);
+    expect(
+      namesOf({ ...ENTRY, subjectKind: "call", postId: "post-7", reason: "callSummary" }),
+    ).toEqual(["recap"]);
+    expect(
+      namesOf({ ...ENTRY, subjectKind: "call", postId: "post-7", reason: "callLive" }),
+    ).toEqual(["conversation"]);
+  });
+
+  it("skips the promise sheet and entries with nowhere to go", () => {
+    expect(
+      activityEntryPrefetchJob({
+        entry: { ...ENTRY, subjectKind: "promise", reason: "promiseDue" },
+        chatEnabled: true,
+      }),
+    ).toBeNull();
+    expect(
+      activityEntryPrefetchJob({
+        entry: { ...ENTRY, subjectKind: "moveRequest" },
+        chatEnabled: true,
+      }),
+    ).toBeNull();
+  });
+});

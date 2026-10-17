@@ -1,6 +1,11 @@
 import { PrismaService } from "@reintersect/database";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+  updateConversationState,
+} from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { scheduleRunAbandoned } from "#circleChat/status/runs";
 import { steerContextClaimId, steerInjectClaimId } from "#exports/services/messageQueue";
 
@@ -33,10 +38,9 @@ const clearDeadRun = Effect.fn("messageQueue.clearDeadRun")(function* ({
   nowMs,
   streamId,
 }: DeadRunOptions) {
-  const db = yield* PrismaService;
-
-  const cleared = yield* db.memberAgentConversation.updateMany({
-    where: { id: conversationId, ongoingStreamId: streamId },
+  const cleared = yield* updateConversationState({
+    conversationId,
+    where: { ongoingStreamId: streamId },
     data: {
       ongoingStreamId: null,
       generationRequestedAt: null,
@@ -45,14 +49,12 @@ const clearDeadRun = Effect.fn("messageQueue.clearDeadRun")(function* ({
     },
   });
 
-  yield* releaseDeadRunClaims(conversationId, streamId).pipe(
-    Effect.when(() => cleared.count === 1),
-  );
+  yield* releaseDeadRunClaims(conversationId, streamId).pipe(Effect.when(() => cleared === 1));
   yield* scheduleRunAbandoned({ runId: conversationId, atMs: nowMs }).pipe(
-    Effect.when(() => cleared.count === 1),
+    Effect.when(() => cleared === 1),
   );
 
-  return cleared.count === 1;
+  return cleared === 1;
 });
 
 export const reapDeadStream = Effect.fn("messageQueue.reapDeadStream")(function* ({
@@ -75,16 +77,20 @@ export const reapDeadRun = Effect.fn("messageQueue.reapDeadRun")(function* (
   const db = yield* PrismaService;
 
   const nowMs = yield* Clock.currentTimeMillis;
-  const lifecycle = yield* db.memberAgentConversation.findUnique({
-    where: { id: conversationId },
-    select: { ongoingStreamId: true },
-  });
+  const streamId = yield* db.memberAgentConversation
+    .findUnique({ where: { id: conversationId }, select: conversationTurnStateSelect })
+    .pipe(
+      Effect.map((row) =>
+        Option.flatMapNullable(
+          Option.fromNullable(row),
+          (found) => conversationTurnState(found).ongoingStreamId,
+        ),
+      ),
+    );
 
-  if (lifecycle === null || lifecycle.ongoingStreamId === null) return false;
-
-  return yield* reapDeadStream({
-    conversationId,
-    nowMs,
-    streamId: lifecycle.ongoingStreamId,
+  return yield* Option.match(streamId, {
+    onNone: () => Effect.succeed(false),
+    onSome: (ongoingStreamId) =>
+      reapDeadStream({ conversationId, nowMs, streamId: ongoingStreamId }),
   });
 });

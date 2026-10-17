@@ -9,7 +9,6 @@
   import { createInfiniteQuery, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { Debounced, watch } from "runed";
-  import { toast } from "svelte-sonner";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -132,9 +131,6 @@
       if (outcome.kind === "connected") {
         patchConnectionStatus(queryClient, listKey, outcome.connectedAccountId, "ACTIVE");
         flowError = null;
-        toast.success(
-          m.settings_agents_connectors_toolkit_connected_toast({ toolkit: toolkit.name }),
-        );
 
         return;
       }

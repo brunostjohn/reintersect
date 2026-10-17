@@ -2,9 +2,7 @@ import type { TranscriptState, VideoCue } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { formatVideoTimestamp } from "@reintersect/effect/schema";
 import { cn, Text } from "@reintersect/ui-react-native";
-import { Array, Option } from "effect";
 import { Pressable, View } from "react-native";
-import { ListSection } from "@/components/native/ListSection";
 
 const STATE_MESSAGES: Record<Exclude<TranscriptState, "ready">, () => string> = {
   preparing: m.mobile_video_transcript_preparing,
@@ -33,13 +31,13 @@ export const transcriptStateOf = ({
   return "ready";
 };
 
-interface TranscriptRowProps {
+export interface TranscriptRowProps {
   cue: VideoCue;
   active: boolean;
   onSeek: (timeMs: number) => void;
 }
 
-const TranscriptRow = ({ cue, active, onSeek }: TranscriptRowProps) => (
+export const TranscriptRow = ({ cue, active, onSeek }: TranscriptRowProps) => (
   <Pressable
     accessibilityRole="button"
     accessibilityState={{ selected: active }}
@@ -60,56 +58,28 @@ const TranscriptRow = ({ cue, active, onSeek }: TranscriptRowProps) => (
   </Pressable>
 );
 
-export interface VideoTranscriptProps {
-  cues: readonly VideoCue[];
-  state: TranscriptState;
-  currentTimeMs: number;
-  onSeek: (timeMs: number) => void;
+export interface TranscriptStateMessageProps {
+  state: Exclude<TranscriptState, "ready">;
   onRetry: () => void;
 }
 
-export const VideoTranscript = ({
-  cues,
-  state,
-  currentTimeMs,
-  onSeek,
-  onRetry,
-}: VideoTranscriptProps) => {
-  const activeSeq = Option.getOrNull(
-    Option.map(
-      Array.findLast(cues, (cue) => cue.startMs <= currentTimeMs),
-      (cue) => cue.seq,
-    ),
-  );
-
-  return (
-    <ListSection title={m.mobile_video_transcript()} collapsible>
-      {state === "ready" ? (
-        cues.map((cue) => (
-          <TranscriptRow key={cue.seq} cue={cue} active={cue.seq === activeSeq} onSeek={onSeek} />
-        ))
-      ) : (
-        <View className="items-start gap-1 px-4 py-2">
-          <Text
-            accessibilityRole={state === "error" || state === "failed" ? "alert" : undefined}
-            className="text-muted-foreground text-subhead"
-          >
-            {STATE_MESSAGES[state]()}
-          </Text>
-          {state === "error" || state === "failed" ? (
-            <Pressable
-              onPress={onRetry}
-              accessibilityRole="button"
-              hitSlop={8}
-              className="min-h-11 justify-center active:opacity-50"
-            >
-              <Text className="font-medium text-body text-foreground">
-                {m.common_actions_retry()}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      )}
-    </ListSection>
-  );
-};
+export const TranscriptStateMessage = ({ state, onRetry }: TranscriptStateMessageProps) => (
+  <View className="items-start gap-1 px-4 py-2">
+    <Text
+      accessibilityRole={state === "error" || state === "failed" ? "alert" : undefined}
+      className="text-muted-foreground text-subhead"
+    >
+      {STATE_MESSAGES[state]()}
+    </Text>
+    {state === "error" || state === "failed" ? (
+      <Pressable
+        onPress={onRetry}
+        accessibilityRole="button"
+        hitSlop={8}
+        className="min-h-11 justify-center active:opacity-50"
+      >
+        <Text className="font-medium text-body text-foreground">{m.common_actions_retry()}</Text>
+      </Pressable>
+    ) : null}
+  </View>
+);

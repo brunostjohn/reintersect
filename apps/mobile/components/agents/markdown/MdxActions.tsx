@@ -5,6 +5,7 @@ import { Button, cn, Text } from "@reintersect/ui-react-native";
 import { ArrowUpRight, Globe } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { safeAgentLink, useOpenAgentLink } from "@/components/agents/AgentLink";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { enumAttr, mdxChildren, stringAttr } from "./attrs";
 import { useAgentMarkdownSend } from "./sendContext";
@@ -53,7 +54,7 @@ export const MdxSuggestions = ({ token }: MdxBlockProps) => {
           accessibilityRole="button"
           accessibilityState={{ disabled }}
           disabled={disabled}
-          onPress={() => send?.sendText(label)}
+          onPress={guardMenuPress(() => send?.sendText(label))}
           className={cn(
             "min-h-9 justify-center rounded-full border border-border px-4 py-1.5 active:bg-muted",
             disabled && "opacity-50",

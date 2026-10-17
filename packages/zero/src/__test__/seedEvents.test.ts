@@ -4,6 +4,12 @@ import {
   ALL_HANDS_TEAM_ID,
   PrismaService,
 } from "@reintersect/database";
+import {
+  postCounts,
+  postCountsSelect,
+  teamHead,
+  teamHeadSelect,
+} from "@reintersect/database/turnState";
 import { buildSortPath } from "@reintersect/database/ulid";
 import { Effect } from "effect";
 import { createAllDbsLayer } from "#__test__/index";
@@ -26,9 +32,10 @@ describe("[zero] seeded event rows", () => {
 
         const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: ALL_HANDS_DISCUSSION_POST_ID },
-          select: { eventCount: true },
+          select: postCountsSelect,
         });
-        expect(post.eventCount).toBe(commentCount);
+        expect(post.counts).not.toBeNull();
+        expect(postCounts(post).eventCount).toBe(commentCount);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -72,10 +79,11 @@ describe("[zero] seeded event rows", () => {
 
         const team = yield* db.team.findUniqueOrThrow({
           where: { id: ALL_HANDS_TEAM_ID },
-          select: { postCount: true, eventCount: true },
+          select: teamHeadSelect,
         });
-        expect(team.postCount).toBe(postCount);
-        expect(team.eventCount).toBe(postCount);
+        expect(team.head).not.toBeNull();
+        expect(teamHead(team).postCount).toBe(postCount);
+        expect(teamHead(team).eventCount).toBe(postCount);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

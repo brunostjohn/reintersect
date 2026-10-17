@@ -32,6 +32,7 @@ export interface DispatchDrainOptions {
   };
   readonly conversation: {
     readonly memberId: string;
+    readonly hasMultipleParticipants: boolean;
     readonly conversationType: ConversationType;
     readonly modelProvider: ModelProvider;
     readonly modelId: string;

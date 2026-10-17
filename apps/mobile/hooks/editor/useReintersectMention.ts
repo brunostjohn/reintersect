@@ -1,4 +1,5 @@
 import type { MentionSuggestionItem, SearchableMentionable } from "@reintersect/tiptap/isomorphic";
+import type { ChatMentionSurface } from "@/components/chat/model/mentionScope";
 import type { AgentProviderBlock } from "@/hooks/agents/useAgentModelProviderGate";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
@@ -12,7 +13,7 @@ import { captureMobileEvent } from "@/lib/analytics";
 import { dev } from "@/lib/constants";
 import { posthog } from "@/lib/posthog";
 
-export type ReintersectMentionSurface = "conversation" | "reply";
+export type ReintersectMentionSurface = "conversation" | "reply" | ChatMentionSurface;
 
 const subtitleFor = (blockedBy: AgentProviderBlock | null) => {
   if (blockedBy === "none") return m.mentions_reintersect_subtitle_no_model();
@@ -20,10 +21,15 @@ const subtitleFor = (blockedBy: AgentProviderBlock | null) => {
   return m.mentions_reintersect_subtitle();
 };
 
-export const useReintersectMention = (surface: ReintersectMentionSurface | undefined) => {
+interface ReintersectMentionOptions {
+  readonly surface: ReintersectMentionSurface | undefined;
+  readonly armed: boolean;
+}
+
+export const useReintersectMention = ({ surface, armed }: ReintersectMentionOptions) => {
   const flag = useFeatureFlagResult(CIRCLE_AGENT_FLAG, posthog);
   const enabled = surface !== undefined && (dev || (flag?.variant ?? flag?.enabled) === true);
-  const [providers, providerDetails] = useQuery(enabled && queries.ai.modelProviders({}));
+  const [providers, providerDetails] = useQuery(armed && enabled && queries.ai.modelProviders({}));
   const noun = useAgentNoun();
   const blockedBy = resolveAgentModelProviderGate({
     rows: providers,

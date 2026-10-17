@@ -123,6 +123,34 @@ describe("buildWorkspace", () => {
     );
   });
 
+  it("writes one counts row per post and one state row per agent chat", () => {
+    expect(idsOf(workspace.postCounts)).toEqual(idsOf(workspace.posts));
+    expect(Array.map(workspace.agentChats, ({ state }) => state.id)).toEqual(
+      Array.map(workspace.agentChats, ({ conversation }) => conversation.id),
+    );
+    expect(
+      Array.every(
+        workspace.postCounts,
+        ({ id, eventCount }) =>
+          eventCount ===
+          Array.filter(workspace.events, ({ rootPostId }) => rootPostId === id).length,
+      ),
+    ).toBe(true);
+  });
+
+  it("writes one head per circle and one read state per membership", () => {
+    expect(idsOf(workspace.teamHeads)).toEqual(idsOf(workspace.teams));
+    expect(idsOf(workspace.teamMemberReadStates)).toEqual(idsOf(workspace.teamMembers));
+    expect(
+      Array.every(workspace.teamHeads, ({ id, createdAt }) =>
+        Array.some(
+          workspace.teams,
+          (team) => team.id === id && timeOf(team.createdAt) === timeOf(createdAt),
+        ),
+      ),
+    ).toBe(true);
+  });
+
   it("files messages the way the structurer does", () => {
     const filings = HashSet.fromIterable(Array.map(workspace.comments, ({ filing }) => filing));
 

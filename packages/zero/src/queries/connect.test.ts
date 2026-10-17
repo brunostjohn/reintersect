@@ -15,7 +15,7 @@ import {
 import { createUlid } from "@reintersect/database/ulid";
 import { connectCounterpart } from "@reintersect/effect/schema/connect";
 import { Array, Effect, Option, pipe } from "effect";
-import { BRUNO_CTX, createAllDbsLayer, FABIA_CTX, runZQL } from "#__test__/index";
+import { BRUNO_CTX, createAllDbsLayer, FABIA_CTX, queryJoins, runZQL } from "#__test__/index";
 import { CONNECT_ROSTER_LIMIT_MAX, connectQueries } from "#queries/connect";
 import { eventQueries } from "#queries/events";
 import { getConnectRosterPageQuery } from "#queries/index";
@@ -42,6 +42,7 @@ const seedConnections = Effect.fn("seedConnections")(function* () {
   const db = yield* PrismaService;
 
   const sandbox = yield* sandboxContext();
+  const createdAt = new Date();
 
   yield* db.team.create({
     data: {
@@ -50,6 +51,8 @@ const seedConnections = Effect.fn("seedConnections")(function* () {
       emoji: "🤝",
       slug: "all-hands-reintersect",
       orgId: SANDBOX_ORG_ID,
+      createdAt,
+      head: { create: { createdAt } },
       teamMembers: { create: { memberId: sandbox.memberId, role: "owner" } },
     },
   });
@@ -973,4 +976,34 @@ describe("connect.reintersectRoster", () => {
       expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
+});
+
+describe("connect.roster plan", () => {
+  it("gates every roster query on its peer with plain exists pinned by key, never a peer scalar", () => {
+    const filter = { teamId: "team-1", peerId: "peer-1" };
+    const rosters = [
+      queryJoins(connectQueries.roster.fn({ args: { ...filter, limit: 50 }, ctx: BRUNO_CTX })),
+      queryJoins(
+        connectQueries.rosterPage.fn({
+          args: { ...filter, limit: 50, dir: "forward", start: null },
+          ctx: BRUNO_CTX,
+        }),
+      ),
+      queryJoins(
+        connectQueries.rosterMember.fn({ args: { ...filter, id: "member-1" }, ctx: BRUNO_CTX }),
+      ),
+    ];
+
+    for (const joins of rosters) {
+      const at = (path: string) => joins.find((join) => join.path === path);
+
+      expect(at("connectChannelMember>peer")).toMatchObject({ scalar: undefined, pins: ["id"] });
+      expect(at("connectChannelMember>peer>connection")?.scalar).toBeUndefined();
+      expect(at("connectChannelMember>peer>connection>peers")).toMatchObject({
+        scalar: undefined,
+        pins: ["teamId"],
+      });
+      expect(at("connectChannelMember>peer>connection>peers>team")?.scalar).toBe(true);
+    }
+  });
 });

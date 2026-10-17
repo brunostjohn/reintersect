@@ -1,6 +1,8 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
+import type { CirclePins } from "@/components/circlesAll/useCirclePins";
 import type { FavouritePlacement, Favourites } from "@/components/home/homeMenuSections";
+import type { PersonPins } from "@/components/peopleAll/usePersonPins";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { useRouter } from "expo-router";
@@ -9,7 +11,9 @@ import { View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { conversationHasUnread } from "@/components/agents/agentConversationMeta";
 import { Blobatar } from "@/components/Blobatar";
+import { FavouriteReorderList } from "@/components/home/FavouriteReorderList";
 import { HomeCircleRow } from "@/components/home/HomeCircleRow";
+import { useHomeFavouriteRows } from "@/components/home/HomeListProvider";
 import { HomePersonRow } from "@/components/home/HomePersonRow";
 import { useAgentFavouriteMenu } from "@/components/home/useAgentFavouriteMenu";
 import { Icon } from "@/components/native/Icon";
@@ -17,6 +21,7 @@ import { ListRow } from "@/components/native/ListRow";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { useMyMemberId } from "@/lib/member";
 import { memberDisplayName } from "@/lib/people";
+import { agentSeeds } from "@/lib/routeSeeds";
 
 export type Favourite = QueryResultType<typeof queries.favourites.mine>[number];
 
@@ -77,26 +82,34 @@ const AgentFavouriteRow = ({ conversation, favourites, placement }: AgentFavouri
             </View>
           ) : undefined
         }
-        onPress={() => router.push({ pathname: "/agent/[id]", params: { id: conversation.id } })}
+        onPress={() => {
+          agentSeeds.remember(conversation.id, {
+            title: conversation.title,
+            conversationType: conversation.conversationType,
+          });
+          router.push({ pathname: "/agent/[id]", params: { id: conversation.id } });
+        }}
       />
     </NativeContextMenu>
   );
 };
 
-export interface HomeFavouriteRowProps {
-  favourite: Favourite;
-  favourites: Favourites;
-  placement: FavouritePlacement;
-  circleCounts: Record<string, number>;
+export interface FavouritePins {
+  readonly circles: CirclePins;
+  readonly people: PersonPins;
+  readonly onCustomMute: (teamSlug: string) => void;
 }
 
-export const HomeFavouriteRow = ({
-  favourite,
-  favourites,
-  placement,
-  circleCounts,
-}: HomeFavouriteRowProps) => {
+export interface HomeFavouriteRowProps {
+  favourite: Favourite;
+  index: number;
+  count: number;
+}
+
+export const HomeFavouriteRow = ({ favourite, index, count }: HomeFavouriteRowProps) => {
+  const { favourites, circleCounts, circleStreams, customEmojiById, pins } = useHomeFavouriteRows();
   const { team, person, memberAgentConversation } = favourite;
+  const placement = { count, id: favourite.id, index };
 
   if (team?.teamMembers) {
     return (
@@ -106,6 +119,9 @@ export const HomeFavouriteRow = ({
         unreadCount={circleCounts[team.id] ?? 0}
         favourites={favourites}
         placement={placement}
+        pins={pins.circles}
+        streams={circleStreams(team.id)}
+        onCustomMute={pins.onCustomMute}
       />
     );
   }
@@ -114,9 +130,12 @@ export const HomeFavouriteRow = ({
       <HomePersonRow
         personId={person.id}
         name={memberDisplayName(person.user)}
+        user={person.user}
+        customEmojiById={customEmojiById}
         conversation={person.fromConversations}
         favourites={favourites}
         placement={placement}
+        pins={pins.people}
       />
     );
   }
@@ -130,4 +149,10 @@ export const HomeFavouriteRow = ({
     );
   }
   return null;
+};
+
+export const HomeFavouriteReorder = () => {
+  const { reorderRows, onReorder, onStep } = useHomeFavouriteRows();
+
+  return <FavouriteReorderList rows={reorderRows} onMove={onReorder} onStep={onStep} />;
 };

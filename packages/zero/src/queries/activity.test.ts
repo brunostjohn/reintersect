@@ -14,6 +14,7 @@ import {
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
 import { activityQueries } from "#queries/activity";
+import { circleChatQueries } from "#queries/circleChat";
 
 const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 
@@ -248,8 +249,13 @@ describe("activity items about a chat message", () => {
           const postId = yield* fileInto(open);
           const [filed] = (yield* needsYou).filter(({ subjectId }) => subjectId === open);
 
+          const card = yield* runZQL(
+            circleChatQueries.relatedCard.fn({ args: { postId }, ctx: BRUNO_CTX }),
+          );
+
           expect(filed?.message?.postId).toBe(postId);
-          expect(filed?.message?.post?.card?.titleText).toBe("Weekly planning call");
+          expect(filed?.message?.post).not.toHaveProperty("card");
+          expect(card?.titleText).toBe("Weekly planning call");
           expect(filed?.message?.post?.team?.id).toBe(ALL_HANDS_TEAM_ID);
         }),
       ),

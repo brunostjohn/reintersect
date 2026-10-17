@@ -13,12 +13,19 @@ export interface WordFitOptions {
   numberOfLines: number;
   width: number | undefined;
   cutting?: boolean;
+  seed?: FitPhase;
 }
 
-export const useWordFit = ({ text, numberOfLines, width, cutting = true }: WordFitOptions) => {
+export const useWordFit = ({
+  text,
+  numberOfLines,
+  width,
+  cutting = true,
+  seed = MEASURE,
+}: WordFitOptions) => {
   const key = `${width ?? ""}:${numberOfLines}:${cutting}:${text}`;
-  const [state, setState] = useState<FitState>({ key, phase: MEASURE });
-  const phase = state.key === key ? state.phase : MEASURE;
+  const [state, setState] = useState<FitState>({ key, phase: seed });
+  const phase = state.key === key ? state.phase : seed;
 
   if (state.key !== key) setState({ key, phase });
 

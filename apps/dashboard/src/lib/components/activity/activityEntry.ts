@@ -32,7 +32,7 @@ interface ActivityCircleRow extends ChatCapableCircle {
   readonly kind?: string | null;
 }
 
-interface ActivityCardRow {
+export interface ActivityCardRow {
   readonly titleText?: string | null;
   readonly titleSource?: string | null;
   readonly phase?: ConversationPhase | null;
@@ -42,10 +42,7 @@ interface ActivityCardRow {
 interface ActivityMessageRow {
   readonly postId?: string | null;
   readonly team?: ActivityCircleRow | null;
-  readonly post?: {
-    readonly team?: ActivityCircleRow | null;
-    readonly card?: ActivityCardRow | null;
-  } | null;
+  readonly post?: { readonly team?: ActivityCircleRow | null } | null;
 }
 
 export interface ActivityItemSource {
@@ -106,7 +103,7 @@ const named = (text: string | null | undefined) =>
 
 type ActivityPlace = Pick<
   ActivityEntry,
-  "circle" | "postId" | "phase" | "title" | "titleByMachine"
+  "circle" | "postId" | "refiledPostId" | "phase" | "title" | "titleByMachine"
 >;
 
 const storedPlace = (row: ActivityItemSource): ActivityPlace => ({
@@ -119,12 +116,18 @@ const storedPlace = (row: ActivityItemSource): ActivityPlace => ({
     Option.getOrNull,
   ),
   titleByMachine: row.titleByMachine,
+  refiledPostId: null,
 });
 
 const chatMessagePlace = (row: ActivityItemSource): ActivityPlace => {
   const stored = storedPlace(row);
   const message = Option.fromNullable(row.message);
-  const card = Option.flatMapNullable(message, ({ post }) => post?.card);
+  const messagePostId = Option.flatMapNullable(message, ({ postId }) => postId);
+  const card = pipe(
+    messagePostId,
+    Option.filter((postId) => postId === row.postId),
+    Option.flatMapNullable(() => row.card),
+  );
   const circle = pipe(
     Option.flatMapNullable(message, ({ team, post }) => team ?? post?.team),
     Option.map(circleOf),
@@ -151,6 +154,25 @@ const chatMessagePlace = (row: ActivityItemSource): ActivityPlace => {
       onNone: () => Option.isNone(circle) && stored.titleByMachine,
       onSome: () => Option.exists(card, ({ titleSource }) => titleSource === "machine"),
     }),
+    refiledPostId: pipe(
+      messagePostId,
+      Option.filter((postId) => postId !== row.postId),
+      Option.getOrNull,
+    ),
+  };
+};
+
+const placeFiledInto = (entry: ActivityEntry, card: ActivityCardRow): ActivityEntry => {
+  const conversationTitle = named(card.titleText);
+
+  return {
+    ...entry,
+    phase: phaseOf(card),
+    title: Option.getOrElse(conversationTitle, () => entry.title),
+    titleByMachine: Option.match(conversationTitle, {
+      onNone: () => entry.titleByMachine,
+      onSome: () => card.titleSource === "machine",
+    }),
   };
 };
 
@@ -160,24 +182,33 @@ export interface ActivitySubjectNames {
     | { readonly title?: string | null; readonly team?: ActivityCircleRow | null | undefined }
     | null
     | undefined;
+  readonly refiledCard?: ActivityCardRow | null | undefined;
 }
 
 export const activityEntryNamedBySubject = (
   entry: ActivityEntry,
-  { promiseText, moveRequest }: ActivitySubjectNames,
-): ActivityEntry => ({
-  ...entry,
-  title: pipe(
-    named(promiseText),
-    Option.orElse(() => named(moveRequest?.title)),
-    Option.getOrElse(() => entry.title),
-  ),
-  circle: pipe(
-    Option.fromNullable(moveRequest?.team),
-    Option.map(circleOf),
-    Option.getOrElse(() => entry.circle),
-  ),
-});
+  { promiseText, moveRequest, refiledCard }: ActivitySubjectNames,
+): ActivityEntry => {
+  const placed = pipe(
+    Option.fromNullable(refiledCard),
+    Option.map((card) => placeFiledInto(entry, card)),
+    Option.getOrElse(() => entry),
+  );
+
+  return {
+    ...placed,
+    title: pipe(
+      named(promiseText),
+      Option.orElse(() => named(moveRequest?.title)),
+      Option.getOrElse(() => placed.title),
+    ),
+    circle: pipe(
+      Option.fromNullable(moveRequest?.team),
+      Option.map(circleOf),
+      Option.getOrElse(() => placed.circle),
+    ),
+  };
+};
 
 export const isOwnPromiseItem = ({
   subjectKind,

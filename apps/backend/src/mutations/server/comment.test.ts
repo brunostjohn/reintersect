@@ -11,6 +11,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { adjustPostCounts, updateTeamHead } from "@reintersect/database/turnState";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
@@ -257,10 +258,7 @@ describe("[zero.server] comment.create", () => {
         const rawEventId = createUlid(EVENT_TEST_TIME);
         const commentId = createId();
 
-        yield* db.team.update({
-          where: { id: post.teamId },
-          data: { latestActivityId: circleHead },
-        });
+        yield* updateTeamHead({ teamId: post.teamId, data: { latestActivityId: circleHead } });
 
         yield* runMutator(commentServerMutators.create, {
           args: {
@@ -730,10 +728,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
         });
 
         // Increment commentCount
-        yield* db.teamMessageBoardPost.update({
-          where: { id: postId },
-          data: { commentCount: { increment: 1 } },
-        });
+        yield* adjustPostCounts({ postId, commentDelta: 1, eventDelta: 0 });
 
         // Bruno is in the top commenters
         yield* db.teamMessageBoardPostTopCommenter.create({
@@ -783,10 +778,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
         });
 
         // Increment commentCount
-        yield* db.teamMessageBoardPost.update({
-          where: { id: postId },
-          data: { commentCount: { increment: 1 } },
-        });
+        yield* adjustPostCounts({ postId, commentDelta: 1, eventDelta: 0 });
 
         // Top commenter is Fabia, not Bruno
         yield* db.teamMessageBoardPostTopCommenter.create({

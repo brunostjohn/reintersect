@@ -2,6 +2,7 @@ import type { BackfillScope, ProcessBackfillOptions } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { teamMemberReadState, teamMemberReadStateSelect } from "@reintersect/database/turnState";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect } from "effect";
 import { PublicCirclePeekRowsBackfill } from "./publicCirclePeekRows";
@@ -91,6 +92,12 @@ const seedFixture = Effect.gen(function* () {
       name: id,
       slug: id,
       emoji: "🤝",
+      createdAt,
+    })),
+  });
+  yield* db.teamHead.createMany({
+    data: Array.map(CIRCLES, ({ id, createdAt = BEFORE }) => ({
+      id,
       latestActivityId: `${id}-head`,
       latestStreamEntryId: `${id}-entry`,
       createdAt,
@@ -119,12 +126,24 @@ const readMemberships = Effect.flatMap(PrismaService, (db) =>
       disabled: true,
       notificationMode: true,
       joinedAt: true,
-      lastSeenActivityId: true,
-      chatReadEntryId: true,
       updatedAt: true,
+      ...teamMemberReadStateSelect,
     },
     orderBy: [{ teamId: "asc" }, { memberId: "asc" }],
   }),
+).pipe(
+  Effect.map(
+    Array.map((row) => ({
+      teamId: row.teamId,
+      memberId: row.memberId,
+      role: row.role,
+      disabled: row.disabled,
+      notificationMode: row.notificationMode,
+      joinedAt: row.joinedAt,
+      updatedAt: row.updatedAt,
+      ...teamMemberReadState(row),
+    })),
+  ),
 );
 
 const SEEDED = {

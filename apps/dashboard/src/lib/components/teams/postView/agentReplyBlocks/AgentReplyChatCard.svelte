@@ -5,6 +5,7 @@
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { BlobatarAvatar, useTimestamp } from "@reintersect/ui";
+  import { conversationTurnState } from "@reintersect/zero/helpers";
   import { Array, Predicate } from "effect";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
@@ -43,9 +44,10 @@
     return user?.firstName?.trim() || userDisplayName(user, m.circles_former_member());
   });
   const summary = $derived(card.summaries[0]?.summary.trim() || title);
+  const turn = $derived(conversationTurnState(card));
   const replying = $derived(
-    Predicate.isNotNullable(card.ongoingStreamId) ||
-      Predicate.isNotNullable(card.generationRequestedAt),
+    Predicate.isNotNullable(turn.ongoingStreamId) ||
+      Predicate.isNotNullable(turn.generationRequestedAt),
   );
   const line = $derived(
     replying
@@ -87,7 +89,7 @@
     <div class="min-w-0 flex-1">
       <p class="truncate text-[15px] font-medium leading-5 text-foreground" {title}>{title}</p>
       <p class="mt-1 truncate text-[12.5px] leading-[1.4] text-muted-foreground tabular-nums">
-        {m.circles_agent_chat_block_meta({ name: starter, count: card.messageCount })}
+        {m.circles_agent_chat_block_meta({ name: starter, count: turn.messageCount })}
       </p>
       <p class="mt-2 min-w-0 text-[13px] leading-5 text-foreground/85">
         <PopInLine text={line.text} changeKey={line.key} shimmer={replying && live} />

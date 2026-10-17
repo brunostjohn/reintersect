@@ -130,6 +130,7 @@ const createChatCircle = Effect.gen(function* () {
       visibility: "private",
       kind: "chat",
       createdAt: new Date(SEEDED_AT_MS),
+      head: { create: { createdAt: new Date(SEEDED_AT_MS) } },
       teamMembers: {
         create: [{ memberId: BRUNO_MEMBER_ID, role: "owner", notificationMode: "relevant" }],
       },
@@ -156,8 +157,13 @@ const createChat = Effect.gen(function* () {
       content: EMPTY_DOCUMENT,
       createdAt: CONVERSATION_CREATED_AT,
       updatedAt: CONVERSATION_CREATED_AT,
-      commentCount: FILED_MESSAGES.length,
-      eventCount: FILED_MESSAGES.length,
+      counts: {
+        create: {
+          commentCount: FILED_MESSAGES.length,
+          eventCount: FILED_MESSAGES.length,
+          updatedAt: CONVERSATION_CREATED_AT,
+        },
+      },
     },
   });
   yield* db.teamMessageBoardPostComment.createMany({

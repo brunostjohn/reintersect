@@ -1,5 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Alert } from "react-native";
+import { afterMenusClose } from "@/components/menus/menuPressGuard";
 import { haptics } from "@/lib/haptics";
 
 export interface ConfirmDestructiveOptions {
@@ -17,14 +18,16 @@ export const confirmDestructive = ({
   cancelLabel = m.common_actions_cancel(),
   onConfirm,
 }: ConfirmDestructiveOptions) =>
-  Alert.alert(title, message, [
-    { style: "cancel", text: cancelLabel },
-    {
-      style: "destructive",
-      text: confirmLabel,
-      onPress: () => {
-        haptics.warning();
-        onConfirm();
+  afterMenusClose(() =>
+    Alert.alert(title, message, [
+      { style: "cancel", text: cancelLabel },
+      {
+        style: "destructive",
+        text: confirmLabel,
+        onPress: () => {
+          haptics.warning();
+          onConfirm();
+        },
       },
-    },
-  ]);
+    ]),
+  );

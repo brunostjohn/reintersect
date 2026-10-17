@@ -1,5 +1,7 @@
+import type { ImageRef } from "expo-image";
 import type { Token } from "marked";
 import type { ReactNode } from "react";
+import type { MermaidScheme } from "./mermaidDocument";
 
 export type MdxAttributeValue = string | number | boolean;
 
@@ -20,7 +22,11 @@ export interface MathToken {
   display: boolean;
 }
 
-export type RenderBlocks = (tokens: readonly Token[], className?: string) => ReactNode;
+export type RenderBlocks = (
+  tokens: readonly Token[],
+  className?: string,
+  group?: string,
+) => ReactNode;
 
 export interface MdxBlockProps {
   token: MdxToken;
@@ -30,4 +36,16 @@ export interface MdxBlockProps {
 export interface ChartPoint {
   label: string;
   value: number;
+}
+
+export interface MermaidRaster {
+  readonly image: ImageRef;
+  readonly width: number;
+  readonly height: number;
+  readonly pixels: number;
+}
+
+export interface HeldMermaidRaster {
+  readonly scheme: MermaidScheme;
+  readonly raster: MermaidRaster;
 }

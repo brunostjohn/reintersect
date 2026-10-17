@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { blockGapClass } from "./blockSpacing";
+import { blockGap, blockGapClass } from "./blockSpacing";
 
 const paragraph = (text: string): JSONContent => ({
   type: "paragraph",
@@ -65,5 +65,25 @@ describe("blockGapClass", () => {
     const doc: JSONContent = { type: "doc", content: [heading, list] };
 
     expect(blockGapClass(doc, list)).toBe("mt-4");
+  });
+});
+
+describe("blockGap", () => {
+  it("measures the gap above a block in points, and none above the first", () => {
+    const first = paragraph("one");
+    const heading: JSONContent = { type: "heading", attrs: { level: 2 }, content: [] };
+    const doc: JSONContent = { type: "doc", content: [first, heading] };
+
+    expect(blockGap(doc, first)).toBe(0);
+    expect(blockGap(doc, heading)).toBe(24);
+  });
+
+  it("uses the list item's own gaps inside a list item", () => {
+    const nested = orderedList(1);
+    const note = paragraph("note");
+    const item: JSONContent = { type: "listItem", content: [paragraph("parent"), nested, note] };
+
+    expect(blockGap(item, nested)).toBe(8);
+    expect(blockGap(item, note)).toBe(6);
   });
 });

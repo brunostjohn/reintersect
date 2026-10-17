@@ -5,9 +5,11 @@ import { m } from "@reintersect/copy/messages";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { TiptapContentProvider, useTiptapContentOptions } from "@reintersect/tiptap/react-native";
 import { Text } from "@reintersect/ui-react-native";
+import { Array, HashMap, Option } from "effect";
 import { ChevronRight } from "lucide-react-native";
-import { useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+import { FitSheetList } from "@/components/lists/FitSheetList";
 import { GlassSheet } from "@/components/native/GlassSheet";
 import { Icon } from "@/components/native/Icon";
 import { ProvenanceResourceRow } from "@/components/ProvenanceResourceRow";
@@ -70,6 +72,27 @@ const SourceRow = ({ source, onClose }: SourceRowProps) => {
   );
 };
 
+const TITLE_HEIGHT = 28;
+const SOURCE_ROW_ESTIMATE = 64;
+
+interface KeyedSource {
+  readonly key: string;
+  readonly source: ProvenanceSource;
+}
+
+const sourceKey = ({ kind, ref }: ProvenanceSource) => `${kind}:${ref}`;
+
+const NO_SOURCES: readonly ProvenanceSource[] = [];
+
+const keyedSources = (sources: readonly ProvenanceSource[]) =>
+  Array.mapAccum(sources, HashMap.empty<string, number>(), (seen, source) => {
+    const key = sourceKey(source);
+    const repeats = Option.getOrElse(HashMap.get(seen, key), () => 0);
+    const keyed: KeyedSource = { key: repeats === 0 ? key : `${key}:${repeats}`, source };
+
+    return [HashMap.set(seen, key, repeats + 1), keyed];
+  })[1];
+
 interface ProvenanceSheetProps {
   sources: readonly ProvenanceSource[] | null;
   onClose: () => void;
@@ -78,12 +101,18 @@ interface ProvenanceSheetProps {
 export const ProvenanceSheet = ({ sources, onClose }: ProvenanceSheetProps) => {
   const [shownSources, setShownSources] = useState(sources);
   const afterDismissRef = useRef<(() => void) | null>(null);
+  const latestClose = useRef(onClose);
   if (sources !== null && sources !== shownSources) setShownSources(sources);
+  const items = useMemo(() => keyedSources(shownSources ?? NO_SOURCES), [shownSources]);
 
-  const closeThen = (next: () => void) => {
+  useLayoutEffect(() => {
+    latestClose.current = onClose;
+  });
+
+  const closeThen = useCallback((next: () => void) => {
     afterDismissRef.current = next;
-    onClose();
-  };
+    latestClose.current();
+  }, []);
 
   return (
     <GlassSheet
@@ -95,28 +124,25 @@ export const ProvenanceSheet = ({ sources, onClose }: ProvenanceSheetProps) => {
       }}
       testID="provenanceSheet"
     >
-      <ScrollView>
-        <Text accessibilityRole="header" className="px-4 pb-1 font-semibold text-headline">
-          {m.editor_provenance_sources_title()}
-        </Text>
-        {(shownSources ?? []).map((source, index) =>
+      <FitSheetList
+        data={items}
+        estimate={TITLE_HEIGHT + items.length * SOURCE_ROW_ESTIMATE}
+        estimatedItemSize={SOURCE_ROW_ESTIMATE}
+        keyExtractor={(item) => item.key}
+        getItemType={({ source }) => (source.kind === "resource" ? "resource" : "message")}
+        ListHeaderComponent={
+          <Text accessibilityRole="header" className="px-4 pb-1 font-semibold text-headline">
+            {m.editor_provenance_sources_title()}
+          </Text>
+        }
+        renderItem={({ item: { source } }) =>
           source.kind === "resource" ? (
-            <ProvenanceResourceRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: repeated citations have no distinct persisted identifier
-              key={`${source.kind}:${source.ref}:${index}`}
-              source={source}
-              onClose={closeThen}
-            />
+            <ProvenanceResourceRow source={source} onClose={closeThen} />
           ) : (
-            <SourceRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: repeated citations have no distinct persisted identifier
-              key={`${source.kind}:${source.ref}:${index}`}
-              source={source}
-              onClose={closeThen}
-            />
-          ),
-        )}
-      </ScrollView>
+            <SourceRow source={source} onClose={closeThen} />
+          )
+        }
+      />
     </GlassSheet>
   );
 };

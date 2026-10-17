@@ -13,8 +13,8 @@ const ConversationTodosSchema = Schema.Array(ConversationTodoSchema);
 
 const EMPTY_TODOS: ReadonlyArray<ConversationTodo> = [];
 
-export const todosFromConversationRow = (row: { todos?: unknown } | undefined) =>
+export const todosFromConversationRow = (turn: { readonly todos: unknown } | undefined) =>
   Option.getOrElse(
-    Schema.decodeUnknownOption(ConversationTodosSchema)(row?.todos),
+    Schema.decodeUnknownOption(ConversationTodosSchema)(turn?.todos),
     () => EMPTY_TODOS,
   );

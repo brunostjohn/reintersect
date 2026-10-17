@@ -13,7 +13,7 @@ const db = new PrismaClient({
 async function main() {
   // Get all post IDs that have comments
   const postIds = await db.teamMessageBoardPost.findMany({
-    where: { commentCount: { gt: 0 } },
+    where: { comments: { some: {} } },
     select: { id: true },
   });
 

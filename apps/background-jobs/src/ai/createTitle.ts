@@ -112,12 +112,20 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
     }),
   );
 
+  const next = transform(title);
+  const stored = yield* db.memberAgentConversation.findUnique({
+    where: { id: chatId },
+    select: { title: true },
+  });
+
+  if (stored?.title === next) return;
+
   yield* db.memberAgentConversation.update({
     where: {
       id: chatId,
     },
     data: {
-      title: transform(title),
+      title: next,
     },
   });
 });

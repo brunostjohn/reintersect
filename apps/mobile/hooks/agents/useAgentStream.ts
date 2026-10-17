@@ -5,29 +5,27 @@ import { captureException } from "@sentry/react-native";
 import { DefaultChatTransport } from "ai";
 import { Array, Option, Schema } from "effect";
 import { fetch as expoFetch } from "expo/fetch";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { appendLiveAnchor, type LiveAnchor, StreamCursorPart } from "@/lib/agents/liveParts";
+import { STREAM_FRAME_MS } from "@/lib/agents/streamFade";
 import { auth } from "@/lib/auth";
 import { API_URL } from "@/lib/constants";
 
 const NO_ANCHORS: readonly LiveAnchor[] = [];
 
-const AWAIT_STREAM_QUERY = "?wait=1";
-
 const decodeCursor = Schema.decodeUnknownOption(StreamCursorPart);
 
-interface StreamModel {
+interface AgentStreamOptions {
   modelId: string | undefined;
   modelProvider: (typeof ModelProviderSchema)["Type"] | undefined;
   reasoningEffort: ReasoningEffort | undefined;
+  resumeQuery: () => string;
 }
 
-export const useAgentStream = (conversationId: string, model: StreamModel) => {
-  const modelRef = useRef(model);
-  modelRef.current = model;
-  const anchors = useRef(new Map<string, readonly LiveAnchor[]>());
-  const chat = useMemo(() => {
-    anchors.current = new Map();
+export const useAgentStream = (conversationId: string, options: AgentStreamOptions) => {
+  const optionsRef = useRef(options);
+  const { chat, anchors } = useMemo(() => {
+    const liveAnchors = new Map<string, readonly LiveAnchor[]>();
     const instance: Chat<AgentUIMessage> = new Chat<AgentUIMessage>({
       id: conversationId,
       transport: new DefaultChatTransport<AgentUIMessage>({
@@ -37,9 +35,9 @@ export const useAgentStream = (conversationId: string, model: StreamModel) => {
           body: {
             id,
             message: messages.at(-1),
-            modelId: modelRef.current.modelId,
-            modelProvider: modelRef.current.modelProvider,
-            reasoningEffort: modelRef.current.reasoningEffort,
+            modelId: optionsRef.current.modelId,
+            modelProvider: optionsRef.current.modelProvider,
+            reasoningEffort: optionsRef.current.reasoningEffort,
             ...body,
           },
         }),
@@ -49,7 +47,7 @@ export const useAgentStream = (conversationId: string, model: StreamModel) => {
         }),
         fetch: expoFetch as unknown as typeof globalThis.fetch,
         prepareReconnectToStreamRequest: ({ id }) => ({
-          api: `${API_URL}/chat/stream/${id}${AWAIT_STREAM_QUERY}`,
+          api: `${API_URL}/chat/stream/${id}${optionsRef.current.resumeQuery()}`,
           credentials: "include",
         }),
       }),
@@ -61,9 +59,9 @@ export const useAgentStream = (conversationId: string, model: StreamModel) => {
             { onNone: () => 0, onSome: ({ parts }) => parts.length },
           );
 
-          anchors.current.set(
+          liveAnchors.set(
             messageId,
-            appendLiveAnchor(anchors.current.get(messageId) ?? NO_ANCHORS, {
+            appendLiveAnchor(liveAnchors.get(messageId) ?? NO_ANCHORS, {
               rawIndex,
               partIndex,
             }),
@@ -71,14 +69,18 @@ export const useAgentStream = (conversationId: string, model: StreamModel) => {
         }),
     });
 
-    return instance;
+    return { chat: instance, anchors: liveAnchors };
   }, [conversationId]);
-  const state = useChat({ chat });
+  const state = useChat({ chat, throttle: STREAM_FRAME_MS });
+
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
 
   useEffect(() => () => void chat.stop(), [chat]);
   return {
     ...state,
     chat,
-    anchorsFor: (messageId: string) => anchors.current.get(messageId) ?? NO_ANCHORS,
+    anchorsFor: (messageId: string) => anchors.get(messageId) ?? NO_ANCHORS,
   };
 };

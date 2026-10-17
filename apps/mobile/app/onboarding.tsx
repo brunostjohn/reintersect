@@ -38,7 +38,7 @@ export default function Onboarding() {
   });
 
   const dismissInvitation = async () => {
-    await clearPendingInviteId();
+    clearPendingInviteId();
     setDismissedInviteId(inviteId ?? null);
     await Promise.all([refetchSession(), refetchOrganizations()]);
   };

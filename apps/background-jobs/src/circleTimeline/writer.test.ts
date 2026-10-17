@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { decodeUlidTime, deterministicUlid, ulidJustBefore } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import {
@@ -83,17 +84,30 @@ const appendReply = ({ text, ...options }: ReplyOptions) =>
     );
   });
 
+const postUpdatedAt = (postId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.teamMessageBoardPost.findUniqueOrThrow({
+      where: { id: postId },
+      select: { updatedAt: true },
+    }),
+  ).pipe(Effect.map(({ updatedAt }) => updatedAt));
+
 const snapshot = (postId: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    const team = yield* db.team.findUniqueOrThrow({
-      where: { id: TEAM_ID },
-      select: { postCount: true, eventCount: true, latestActivityId: true },
-    });
+    const { postCount, eventCount, latestActivityId } = teamHead(
+      yield* db.team.findUniqueOrThrow({ where: { id: TEAM_ID }, select: teamHeadSelect }),
+    );
+    const team = { postCount, eventCount, latestActivityId };
     const post = yield* db.teamMessageBoardPost.findUnique({
       where: { id: postId },
-      select: { commentCount: true, eventCount: true, createdAt: true },
+      select: {
+        createdAt: true,
+        counts: {
+          select: { commentCount: true, eventCount: true, appEventCount: true, updatedAt: true },
+        },
+      },
     });
     const feed = yield* db.teamMessageBoardEvent.findMany({
       where: { teamId: TEAM_ID },
@@ -149,7 +163,11 @@ describe("CircleTimelineWriter", () => {
         eventCount: 1,
         latestActivityId: nested.eventId,
       });
-      expect(rows.post).toEqual({ commentCount: 3, eventCount: 3, createdAt: minutesAgo(60) });
+      expect(rows.post).toEqual({
+        createdAt: minutesAgo(60),
+        counts: { commentCount: 3, eventCount: 3, appEventCount: 0, updatedAt: nested.createdAt },
+      });
+      expect(yield* postUpdatedAt(post.postId)).toEqual(minutesAgo(60));
       expect(rows.feed).toEqual([
         {
           id: post.eventId,
@@ -484,6 +502,10 @@ describe("CircleTimelineWriter", () => {
         text: "Nested",
         repliesToId: top.commentId,
       });
+
+      const beforeReply = yield* snapshot(post.postId);
+      const updatedBeforeReply = yield* postUpdatedAt(post.postId);
+
       yield* inTransaction((tx) => writer.deleteReply({ tx, commentId: top.commentId }));
 
       const afterReply = yield* snapshot(post.postId);
@@ -492,7 +514,16 @@ describe("CircleTimelineWriter", () => {
         select: { id: true },
       });
 
-      expect(afterReply.post).toMatchObject({ commentCount: 1, eventCount: 1 });
+      expect(afterReply.post).toEqual({
+        createdAt: beforeReply.post?.createdAt,
+        counts: {
+          commentCount: 1,
+          eventCount: 1,
+          appEventCount: 0,
+          updatedAt: beforeReply.post?.counts?.updatedAt,
+        },
+      });
+      expect(yield* postUpdatedAt(post.postId)).toEqual(updatedBeforeReply);
       expect(Array.map(afterReply.events, ({ replyId }) => replyId)).toEqual([kept.commentId]);
       expect(comments).toEqual([{ id: kept.commentId }]);
 
@@ -562,10 +593,10 @@ const surface = (postId: string) =>
     });
     const team = yield* db.team.findUniqueOrThrow({
       where: { id: TEAM_ID },
-      select: { latestStreamEntryId: true },
+      select: teamHeadSelect,
     });
 
-    return { card, members, entries, latestStreamEntryId: team.latestStreamEntryId };
+    return { card, members, entries, latestStreamEntryId: teamHead(team).latestStreamEntryId };
   });
 
 describe("CircleTimelineWriter circle chat surface", () => {

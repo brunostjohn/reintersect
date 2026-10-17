@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { COMPACTION_SYSTEM_EVENT_KIND, ModelProvider, PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
+import {
+  conversationTurnState,
+  conversationTurnStateSelect,
+} from "@reintersect/database/turnState";
 import { PosthogTest } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Ref } from "effect";
@@ -23,10 +27,10 @@ const storedTodos = Effect.gen(function* () {
 
   const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
     where: { id: CONVERSATION_ID },
-    select: { todos: true },
+    select: conversationTurnStateSelect,
   });
 
-  return conversation.todos;
+  return conversationTurnState(conversation).todos;
 });
 
 describe("writeHarnessTodos", () => {

@@ -1,7 +1,17 @@
 /// <reference types="jest" />
 // biome-ignore-all lint/correctness/noUndeclaredVariables: Jest provides its globals in this test environment.
 
-import { AudioLines, Hourglass, MessageCircleReply, Phone } from "lucide-react-native";
+import {
+  AudioLines,
+  Hourglass,
+  ListChecks,
+  MessageCircleReply,
+  Phone,
+  PhoneIncoming,
+  PhoneMissed,
+  Reply,
+  Unplug,
+} from "lucide-react-native";
 import { getNotificationVisual, showsAppIcon } from "./notificationVisual";
 
 const replyData = (replyAuthors: unknown[]) => ({ replyAuthors, workflow: "new-post-activity" });
@@ -59,6 +69,12 @@ it.each([
   ["connect-call-started", Phone, true],
   ["connect-call-summary-ready", AudioLines, true],
   ["connect-conversion-reminder", Hourglass, false],
+  ["call-ringing", PhoneIncoming, false],
+  ["call-missed", PhoneMissed, false],
+  ["chat-inline-reply", Reply, false],
+  ["conversation-waiting-on-you", Hourglass, false],
+  ["conversation-loop-changes", ListChecks, true],
+  ["workspace-integration-needs-reconnect", Unplug, false],
 ])("gives %s its icon", (workflow, icon, multiLineBody) => {
   const visual = getNotificationVisual({
     avatar: null,
@@ -67,4 +83,17 @@ it.each([
 
   expect(visual.workflowIcon).toBe(icon);
   expect(visual.multiLineBody).toBe(multiLineBody);
+});
+
+it.each([
+  "conversation-agreed",
+  "agent-tool-approval",
+  "agent-changes-ready",
+  "promise-due",
+  "move-requested",
+  "follow-up-due",
+  "dm-agent-replied",
+  "conversation-moved-from-dm",
+])("leaves %s on the fallback bell like the web", (workflow) => {
+  expect(getNotificationVisual({ avatar: null, data: { workflow } }).workflowIcon).toBeUndefined();
 });

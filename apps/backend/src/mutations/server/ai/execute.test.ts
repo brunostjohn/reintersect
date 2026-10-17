@@ -98,18 +98,16 @@ describe("[zero.server] ai.executePost", () => {
 
         const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
           where: { id: args.conversationId },
-          include: { sharedWithCircles: true, systemEvents: true },
+          include: { sharedWithCircles: true, systemEvents: true, state: true },
         });
 
         expect(conversation).toMatchObject({
           memberId: BRUNO_MEMBER_ID,
           purpose: "execute",
           initiatedFromPostId: DECISION_DEMO_POST_ID,
-          ongoingStreamId: null,
-          eventCount: 2,
-          messageCount: 1,
+          state: { ongoingStreamId: null, eventCount: 2, messageCount: 1 },
         });
-        expect(conversation.generationRequestedAt).not.toBeNull();
+        expect(conversation.state?.generationRequestedAt).not.toBeNull();
         expect(conversation.sharedWithCircles.map(({ teamId }) => teamId)).toStrictEqual([
           ALL_HANDS_TEAM_ID,
         ]);

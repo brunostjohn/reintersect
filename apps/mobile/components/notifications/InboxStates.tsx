@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ListError } from "@/components/ListError";
 import { Icon } from "@/components/native/Icon";
 import { NotificationSkeleton } from "@/components/notifications/NotificationSkeleton";
-import { OfflineBanner, OfflineState } from "@/components/OfflineState";
+import { OfflineState } from "@/components/OfflineState";
 
 type InboxLoadStatus = "loading" | "complete" | "error";
 
@@ -98,13 +98,8 @@ const FilterNotice = ({ filter, onShowAll }: FilterNoticeProps) => (
 
 export interface InboxListHeaderProps {
   filter: NotificationFilter;
-  offline: boolean;
   onShowAll: () => void;
 }
 
-export const InboxListHeader = ({ filter, offline, onShowAll }: InboxListHeaderProps) => (
-  <>
-    {offline ? <OfflineBanner /> : null}
-    {filter === "none" ? null : <FilterNotice filter={filter} onShowAll={onShowAll} />}
-  </>
-);
+export const InboxListHeader = ({ filter, onShowAll }: InboxListHeaderProps) =>
+  filter === "none" ? null : <FilterNotice filter={filter} onShowAll={onShowAll} />;

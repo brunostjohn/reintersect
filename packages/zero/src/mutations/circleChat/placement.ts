@@ -11,28 +11,20 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Array, Clock, Effect, Option, Order, pipe } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException } from "#effect/errors";
-import { maxActivityId } from "#mutations/activity";
+import { advancesActivity } from "#mutations/activity";
 import { groupMessages, selectPlacementGroups } from "#mutations/circleChat/groups";
 import { touchConversation } from "#mutations/circleChat/participants";
 import { recountSourceConversations } from "#mutations/circleChat/recount";
-import {
-  adjustPlacedPost,
-  removeReplyRows,
-  repointServerRows,
-} from "#mutations/circleChat/replyRows";
+import { removeReplyRows, repointServerRows } from "#mutations/circleChat/replyRows";
 import { logPlacements } from "#mutations/circleChat/serverHooks";
-import { computeEventPlacement } from "#mutations/comment.utils";
+import { advanceTeamHead } from "#mutations/circleState";
+import { computeEventPlacement, removeFromPostCounts } from "#mutations/comment.utils";
 import { lockPostRow, lockTeamRow } from "#mutations/locking";
+import { adjustPostCounts } from "#mutations/turnState";
 
-interface DetachFromSourcesOptions {
-  readonly messages: ReadonlyArray<CircleMessageRow>;
-  readonly now: number;
-}
-
-const detachFromSources = Effect.fn("circleChat.detachFromSources.client")(function* ({
-  messages,
-  now,
-}: DetachFromSourcesOptions) {
+const detachFromSources = Effect.fn("circleChat.detachFromSources.client")(function* (
+  messages: ReadonlyArray<CircleMessageRow>,
+) {
   const events = yield* removeReplyRows(Array.map(messages, ({ id }) => id));
   const sourcePostIds = pipe(
     messages,
@@ -43,12 +35,11 @@ const detachFromSources = Effect.fn("circleChat.detachFromSources.client")(funct
   yield* Effect.forEach(
     sourcePostIds,
     (postId) =>
-      adjustPlacedPost({
+      removeFromPostCounts({
         postId,
         commentDelta: -Array.filter(messages, (message) => message.postId === postId).length,
         eventDelta: -Array.filter(events, (event) => event.rootPostId === postId).length,
-        now,
-      }),
+      }).pipe(Effect.catchTag("NoSuchElementException", () => Effect.void)),
     { discard: true },
   );
 });
@@ -57,14 +48,12 @@ interface AttachToTargetOptions {
   readonly teamId: string;
   readonly toPostId: string;
   readonly groups: ReadonlyArray<ThreadGroup>;
-  readonly now: number;
 }
 
 const attachToTarget = Effect.fn("circleChat.attachToTarget.client")(function* ({
   teamId,
   toPostId,
   groups,
-  now,
 }: AttachToTargetOptions) {
   const tx = yield* TransactionService;
 
@@ -111,32 +100,22 @@ const attachToTarget = Effect.fn("circleChat.attachToTarget.client")(function* (
     eventId > latest ? eventId : latest,
   );
 
-  yield* adjustPlacedPost({
+  yield* adjustPostCounts({
     postId: toPostId,
     commentDelta: attachments.length,
     eventDelta: placed.length + Array.filter(placed, ({ minted }) => minted).length,
-    now,
   });
 
   const feedEvent = yield* tx
     .run(builder.teamMessageBoardEvent.where("postId", "=", toPostId).one())
     .pipe(Effect.map(Option.fromNullable));
-  const team = yield* tx
-    .run(builder.team.where("id", "=", teamId).one())
-    .pipe(Effect.map(Option.fromNullable));
 
-  yield* Effect.transposeMapOption(feedEvent, (event) =>
-    tx.mutate.teamMessageBoardEvent.update({
-      id: event.id,
-      activitySortPath: maxActivityId(event.activitySortPath, latestEventId),
-    }),
+  yield* Effect.transposeMapOption(
+    Option.filter(feedEvent, (event) => advancesActivity(event.activitySortPath, latestEventId)),
+    (event) =>
+      tx.mutate.teamMessageBoardEvent.update({ id: event.id, activitySortPath: latestEventId }),
   );
-  yield* Effect.transposeMapOption(team, (row) =>
-    tx.mutate.team.update({
-      id: row.id,
-      latestActivityId: maxActivityId(row.latestActivityId, latestEventId),
-    }),
-  );
+  yield* advanceTeamHead({ teamId, activityId: latestEventId });
   yield* touchConversation({
     postId: toPostId,
     teamId,
@@ -303,7 +282,7 @@ export const placeMessages = Effect.fn("circleChat.placeMessages.client")(functi
       }),
     { discard: true },
   );
-  yield* detachFromSources({ messages: movingMessages, now }).pipe(
+  yield* detachFromSources(movingMessages).pipe(
     Effect.when(() => Array.isNonEmptyReadonlyArray(movingMessages)),
   );
   yield* Effect.forEach(
@@ -327,7 +306,7 @@ export const placeMessages = Effect.fn("circleChat.placeMessages.client")(functi
   yield* Option.match(Option.fromNullable(toPostId), {
     onNone: () => Effect.void,
     onSome: (postId) =>
-      attachToTarget({ teamId, toPostId: postId, groups: moving, now }).pipe(
+      attachToTarget({ teamId, toPostId: postId, groups: moving }).pipe(
         Effect.when(() => Array.isNonEmptyReadonlyArray(moving)),
       ),
   });

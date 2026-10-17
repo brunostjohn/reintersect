@@ -19,7 +19,7 @@ const CONVERSATION = {
   deletedAt: null,
   id: "conversation-1",
   memberId: "member-owner",
-  messageCount: 1,
+  state: { messageCount: 1 },
   organizationId: "org-1",
   participants: [],
   purpose: "chat",

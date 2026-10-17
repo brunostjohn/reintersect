@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import {
   BRUNO_MEMBER_ID,
@@ -21,12 +22,16 @@ const CHANNEL = "C_WAR";
 const THREADS = 500;
 const REPLIES_PER_THREAD = 10;
 const FOLDED_COMMENTS = THREADS * (REPLIES_PER_THREAD + 1) - 1;
-const FOLD_TRANSACTION_STATEMENT_BUDGET = 30;
+const FOLD_TRANSACTION_STATEMENT_BUDGET = 32;
 const BASE_SECONDS = Date.UTC(2026, 2, 2, 9, 0) / 1000;
 
 const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), ChatImportSchedulingTest);
 
 const tsAt = (offset: number) => `${BASE_SECONDS + offset}.000100`;
+
+const readHead = Effect.flatMap(PrismaService, (db) =>
+  db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID }, select: teamHeadSelect }),
+).pipe(Effect.map(teamHead));
 
 interface MessageSeed {
   readonly id: string;
@@ -314,7 +319,7 @@ describe("foldChannel", () => {
           sourceFileId: "F_DONE",
           fileUploadId: "upload-done",
         });
-        const before = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+        const before = yield* readHead;
         const transactions = yield* traceTransactions;
         const transactionOptions = vi.spyOn(db, "$transaction");
 
@@ -322,8 +327,11 @@ describe("foldChannel", () => {
 
         const traced = transactions();
         const postId = (yield* loadChannel).foldedPostId ?? "";
-        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
-        const after = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: postId },
+          select: { counts: { select: { commentCount: true, eventCount: true } } },
+        });
+        const after = yield* readHead;
         const nested = yield* db.teamMessageBoardPostComment.count({
           where: { postId, repliesToId: { not: null } },
         });
@@ -340,7 +348,7 @@ describe("foldChannel", () => {
         const foldTransactions = Array.filter(traced, isFoldTransaction);
         const foldStatements = Array.flatten(foldTransactions);
 
-        expect(post).toMatchObject({ commentCount: FOLDED_COMMENTS, eventCount: FOLDED_COMMENTS });
+        expect(post.counts).toEqual({ commentCount: FOLDED_COMMENTS, eventCount: FOLDED_COMMENTS });
         expect(nested).toBe((THREADS - 1) * REPLIES_PER_THREAD);
         expect(linked).toBe(FOLDED_COMMENTS);
         expect(upload).toMatchObject({
@@ -356,22 +364,21 @@ describe("foldChannel", () => {
         expect(Math.max(...Array.map(traced, Array.length))).toBeLessThanOrEqual(
           FOLD_TRANSACTION_STATEMENT_BUDGET,
         );
-        const teamStatements = Array.filter(foldStatements, (sql) =>
-          sql.includes('"public"."Team"'),
+        const headWrites = Array.takeRight(foldStatements, 2);
+        const locks = Array.filterMap(foldStatements, (sql) =>
+          Option.fromNullable(/FROM "(\w+)".* FOR (?:NO KEY )?UPDATE/s.exec(sql)?.[1]),
         );
 
-        expect(Array.takeRight(teamStatements, 2)).toEqual(Array.takeRight(foldStatements, 2));
-        expect(Array.map(teamStatements, (sql) => sql.trimStart().split(" ")[0])).toEqual([
-          "SELECT",
-          "UPDATE",
-          "UPDATE",
+        expect(Array.every(headWrites, (sql) => sql.includes('"TeamHead"'))).toBe(true);
+        expect(Array.map(headWrites, (sql) => sql.trimStart().split(/\s/)[0])).toEqual([
+          "WITH",
           "UPDATE",
         ]);
         expect(
-          Array.filterMap(foldStatements, (sql) =>
-            Option.fromNullable(/FROM "(\w+)".* FOR (?:NO KEY )?UPDATE/s.exec(sql)?.[1]),
-          ),
-        ).toEqual(["Team", "ChatImportChannel", "ChatArchiveMessage"]);
+          Array.filter(foldStatements, (sql) => /^\s*UPDATE "public"\."Team"\s/.test(sql)),
+        ).toStrictEqual([]);
+        expect(Array.take(locks, 3)).toEqual(["Team", "ChatImportChannel", "ChatArchiveMessage"]);
+        expect(Array.every(Array.drop(locks, 3), (table) => table === "Team")).toBe(true);
       }).pipe(Effect.provide(testLayer)),
     60_000,
   );
@@ -382,12 +389,12 @@ describe("foldChannel", () => {
 
       yield* seedChannel(SMALL_CHANNEL);
       const first = yield* foldDirectly;
-      const team = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const head = yield* readHead;
       const exit = yield* Effect.exit(foldDirectly);
 
       expect(exit).toStrictEqual(Exit.fail(new SlackChannelFoldConflict({ channelId: CHANNEL })));
       expect((yield* loadChannel).foldedPostId).toBe(first.postId);
-      expect(yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } })).toEqual(team);
+      expect(yield* readHead).toEqual(head);
       expect(yield* db.teamMessageBoardPostComment.count({ where: { postId: first.postId } })).toBe(
         first.replies,
       );
@@ -403,12 +410,12 @@ describe("foldChannel", () => {
       const { pglite } = yield* PgliteTestService;
 
       yield* seedChannel(SMALL_CHANNEL);
-      const team = yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } });
+      const head = yield* readHead;
       const conversations = yield* countConversations;
 
       yield* Effect.promise(() =>
         pglite.exec(
-          `ALTER TABLE "Team" ADD CONSTRAINT "fold_test_post_count" CHECK ("id" <> '${BRUNO_TEAM_ID}' OR "postCount" <= ${team.postCount})`,
+          `ALTER TABLE "TeamHead" ADD CONSTRAINT "fold_test_post_count" CHECK ("id" <> '${BRUNO_TEAM_ID}' OR "postCount" <= ${head.postCount})`,
         ),
       );
       const failed = yield* Effect.exit(foldDirectly);
@@ -421,10 +428,10 @@ describe("foldChannel", () => {
         }),
       ).toBe(0);
       expect(yield* countConversations).toEqual(conversations);
-      expect(yield* db.team.findUniqueOrThrow({ where: { id: BRUNO_TEAM_ID } })).toEqual(team);
+      expect(yield* readHead).toEqual(head);
 
       yield* Effect.promise(() =>
-        pglite.exec(`ALTER TABLE "Team" DROP CONSTRAINT "fold_test_post_count"`),
+        pglite.exec(`ALTER TABLE "TeamHead" DROP CONSTRAINT "fold_test_post_count"`),
       );
       const folded = yield* foldDirectly;
 

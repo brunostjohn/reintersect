@@ -60,11 +60,12 @@ const siblingGap = (previous: JSONContent, node: JSONContent) => {
 
 const listItemGap = (node: JSONContent) => (LIST_TYPES.has(node.type ?? "") ? 8 : 6);
 
-export const blockGapClass = (parent: JSONContent | undefined, node: JSONContent) => {
+export const blockGap = (parent: JSONContent | undefined, node: JSONContent) => {
   const previous = previousSibling(parent, node);
-  if (previous === undefined) return undefined;
+  if (previous === undefined) return 0;
 
-  const gap = parent?.type === "listItem" ? listItemGap(node) : siblingGap(previous, node);
-
-  return GAP_CLASSES[gap];
+  return parent?.type === "listItem" ? listItemGap(node) : siblingGap(previous, node);
 };
+
+export const blockGapClass = (parent: JSONContent | undefined, node: JSONContent) =>
+  GAP_CLASSES[blockGap(parent, node)];

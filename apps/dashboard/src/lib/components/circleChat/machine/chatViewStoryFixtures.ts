@@ -98,6 +98,7 @@ const PROACTIVE_ENTRY: FakeStreamRow = messageEntry("e9999999999.reintersect-dki
     citations: ["kai-dkim"],
     dismissedAt: null,
     feedback: null,
+    relatedPostId: null,
   },
 });
 

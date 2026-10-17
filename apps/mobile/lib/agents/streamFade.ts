@@ -2,6 +2,10 @@ import { Array, Option } from "effect";
 
 export const WORD_FADE_MS = 500;
 
+export const STREAM_FRAME_MS = 50;
+
+export const ARRIVAL_GRID_MS = 100;
+
 const WORDS = /\S+\s*|\s+/gu;
 
 export interface FadeRun {
@@ -10,6 +14,8 @@ export interface FadeRun {
 }
 
 export const wordsOf = (text: string) => text.match(WORDS) ?? [];
+
+export const arrivalStamp = (now: number) => now - (now % ARRIVAL_GRID_MS);
 
 export const withArrivals = (arrivals: readonly number[], count: number, now: number) =>
   count > arrivals.length

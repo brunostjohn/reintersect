@@ -115,7 +115,7 @@ const fixture = (options: FixtureOptions = {}) => {
       Layer.mergeAll(
         Layer.succeed(PrismaService, {
           memberAgentConversation: {
-            findUnique: () => Effect.sync(() => lifecycles.shift() ?? IDLE),
+            findUnique: () => Effect.sync(() => ({ state: lifecycles.shift() ?? IDLE })),
           },
           memberAgentConversationCodingSandbox: {
             findUnique: () =>

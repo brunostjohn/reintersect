@@ -8,6 +8,7 @@ import { Icon } from "@/components/native/Icon";
 import { SheetHeader } from "@/components/native/SheetHeader";
 import { TextField } from "@/components/native/TextField";
 import { ProvenanceSheetScope } from "@/components/ProvenanceSheet";
+import { IdentityCardsProvider } from "@/components/profileCard/IdentityCardsProvider";
 
 export interface NativeSheetProps extends NativeSheetChromeProps {
   visible: boolean;
@@ -64,7 +65,9 @@ export const NativeSheet = ({
     <GestureHandlerRootView style={styles.fill}>
       <EmojiPickerProvider>
         <ProvenanceSheetScope>
-          <SheetChrome {...chrome} />
+          <IdentityCardsProvider>
+            <SheetChrome {...chrome} />
+          </IdentityCardsProvider>
         </ProvenanceSheetScope>
       </EmojiPickerProvider>
     </GestureHandlerRootView>

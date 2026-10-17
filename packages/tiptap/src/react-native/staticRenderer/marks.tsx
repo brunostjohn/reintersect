@@ -8,7 +8,7 @@ import { sanitizeUrl } from "#isomorphic/nodes/utils.ts";
 import { ProvenanceAttrsSchema } from "#isomorphic/provenance/attrs.ts";
 import { TextReactionMarkAttrsSchema } from "#react-native/textReactions/markTextReactions.ts";
 import { LineStrut, useInlineBoxAlignment, WORD_JOINER } from "./chip";
-import { useTiptapContentOptions } from "./context";
+import { usePressGuard, useTiptapContentOptions } from "./context";
 import { TextReactionMarker } from "./textReactionMarker";
 import { MONO_FONT_CLASS } from "./typography";
 
@@ -72,6 +72,7 @@ const CodeChip = ({ code }: { code: string }) => {
 
 export const LinkMark = ({ mark, children }: MarkRendererProps) => {
   const { onOpenLink } = useTiptapContentOptions();
+  const guard = usePressGuard();
   const href = sanitizeUrl(mark.attrs?.href);
 
   const handlePress = () => {
@@ -87,7 +88,7 @@ export const LinkMark = ({ mark, children }: MarkRendererProps) => {
     <InlineText
       className="text-blue-600 underline dark:text-blue-400"
       accessibilityRole={href ? "link" : undefined}
-      onPress={href ? handlePress : undefined}
+      onPress={href ? guard(handlePress) : undefined}
     >
       {children}
     </InlineText>
@@ -96,6 +97,7 @@ export const LinkMark = ({ mark, children }: MarkRendererProps) => {
 
 export const ProvenanceMark = ({ mark, children }: MarkRendererProps) => {
   const { onPressProvenance } = useTiptapContentOptions();
+  const guard = usePressGuard();
   const { colorScheme } = useColorScheme();
   const attrs = Option.getOrUndefined(
     Schema.decodeUnknownOption(ProvenanceAttrsSchema)(mark.attrs),
@@ -105,7 +107,7 @@ export const ProvenanceMark = ({ mark, children }: MarkRendererProps) => {
   return (
     <InlineText
       accessibilityRole={onPressProvenance ? "button" : undefined}
-      onPress={onPressProvenance ? () => onPressProvenance(attrs.sources) : undefined}
+      onPress={onPressProvenance ? guard(() => onPressProvenance(attrs.sources)) : undefined}
       style={{
         textDecorationLine: "underline",
         textDecorationColor: hslWithAlpha(
@@ -121,6 +123,7 @@ export const ProvenanceMark = ({ mark, children }: MarkRendererProps) => {
 
 export const TextReactionMark = ({ mark, children }: MarkRendererProps) => {
   const { onPressTextReaction } = useTiptapContentOptions();
+  const guard = usePressGuard();
   const attrs = Option.getOrUndefined(
     Schema.decodeUnknownOption(TextReactionMarkAttrsSchema)(mark.attrs),
   );
@@ -130,7 +133,7 @@ export const TextReactionMark = ({ mark, children }: MarkRendererProps) => {
 
   return (
     <>
-      <InlineText className="bg-brand-500/15 dark:bg-brand-400/20" onPress={press}>
+      <InlineText className="bg-brand-500/15 dark:bg-brand-400/20" onPress={press && guard(press)}>
         {children}
       </InlineText>
       {attrs.marker === null ? null : WORD_JOINER}

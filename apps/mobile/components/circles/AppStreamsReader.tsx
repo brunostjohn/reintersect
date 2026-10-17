@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
 import { EXCLUDED_APP_STREAMS_MAX, getAppConversationPageQuery, mutators } from "@reintersect/zero";
+import { appActivityAt } from "@reintersect/zero/helpers";
 import { APP_STREAM_MARK_SEEN_MAX_STREAMS } from "@reintersect/zero/mutations";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -32,7 +33,10 @@ import { ZeroList } from "@/components/zero";
 import { captureMobileEvent } from "@/lib/analytics";
 import { runMutation } from "@/lib/runMutation";
 
-const LIST_BOTTOM_CLEARANCE = 96;
+const APP_CONVERSATION_ESTIMATE = 96;
+
+const SEEN_VIEWABILITY = { viewAreaCoveragePercentThreshold: 0, minimumViewTime: 250 };
+
 const CONVERSATION_ROW_TYPE = "conversation";
 
 const conversationRowType = (conversation: AppConversation) =>
@@ -163,7 +167,8 @@ export const AppStreamsReader = ({
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: Array<{ item: AppConversation | null }> }) => {
       const latest = viewableItems.reduce(
-        (current, token) => Math.max(current, token.item?.lastAppActivityAt ?? 0),
+        (current, token) =>
+          Math.max(current, token.item === null ? 0 : (appActivityAt(token.item) ?? 0)),
         0,
       );
       if (latest > 0) setThroughActivityAt((current) => Math.max(current ?? 0, latest));
@@ -194,9 +199,11 @@ export const AppStreamsReader = ({
       key={`${teamId}:${selectedId}:${showAll}:${retry}`}
       testID="circleAppStreamsList"
       contentInsetAdjustmentBehavior="never"
-      renderScrollComponent={ScrollComponent}
+      renderScrollComponent={(props) => <ScrollComponent {...props} />}
       onScroll={onScroll}
+      estimatedItemSize={APP_CONVERSATION_ESTIMATE}
       onViewableItemsChanged={onViewableItemsChanged}
+      viewabilityConfig={SEEN_VIEWABILITY}
       getPageQuery={(limit, start, dir) =>
         getAppConversationPageQuery({
           teamId,
@@ -218,7 +225,7 @@ export const AppStreamsReader = ({
           {header()}
         </>
       )}
-      contentContainerStyle={{ paddingBottom: insets.bottom + LIST_BOTTOM_CLEARANCE }}
+      contentContainerStyle={{ paddingBottom: insets.bottom }}
       skeleton={() => scrollFrame(header())}
       empty={() =>
         scrollFrame(

@@ -5,23 +5,11 @@ import { AgentExecuteKickoff } from "@/components/agents/AgentExecuteKickoff";
 import { AgentTranscriptUserEvent } from "@/components/agents/AgentTranscriptUserEvent";
 import { kickoffStartedWith, toExecuteKickoff } from "@/lib/agents/executeKickoff";
 
-export const AgentTranscriptEvent = ({
-  event,
-  turn,
-  nextReply,
-  onLayout,
-}: AgentTranscriptEventProps) => {
+export const AgentTranscriptEvent = ({ event, turn, nextReply }: AgentTranscriptEventProps) => {
   const { userMessage, systemEvent } = event;
 
   if (userMessage)
-    return (
-      <AgentTranscriptUserEvent
-        event={event}
-        userMessage={userMessage}
-        turn={turn}
-        onLayout={onLayout}
-      />
-    );
+    return <AgentTranscriptUserEvent event={event} userMessage={userMessage} turn={turn} />;
   if (systemEvent?.kind === "compaction")
     return (
       <AgentCompactionRow

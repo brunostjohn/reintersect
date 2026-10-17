@@ -5,7 +5,6 @@ import { useQuery, useZero } from "@reintersect/database/zero/react";
 import { Text } from "@reintersect/ui-react-native";
 import { mutators, queries } from "@reintersect/zero";
 import { CALL_INVITEES_MAX } from "@reintersect/zero/mutations";
-import { captureException } from "@sentry/react-native";
 import { Stack, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -16,6 +15,7 @@ import {
 import { useGuestEmails } from "@/components/calls/schedule/useGuestEmails";
 import { SheetHeader } from "@/components/native/SheetHeader";
 import { useMyMemberId } from "@/lib/member";
+import { observeMutation } from "@/lib/optimisticMutation";
 import { showToast } from "@/lib/toast";
 
 const TOO_MANY_ERROR = m.calls_invite_error_too_many({ max: CALL_INVITEES_MAX });
@@ -30,7 +30,6 @@ export const InviteCallForm = ({ call }: InviteCallFormProps) => {
   const myMemberId = useMyMemberId();
   const [reference] = useQuery(queries.calls.reference({ callId: call.id }));
   const [memberIds, setMemberIds] = useState<ReadonlyArray<string>>([]);
-  const [pending, setPending] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const guests = useGuestEmails(new Set(call.invites.map(({ email }) => email.toLowerCase())));
   const excluded = new Set([
@@ -40,7 +39,7 @@ export const InviteCallForm = ({ call }: InviteCallFormProps) => {
   const nothingSelected =
     memberIds.length === 0 && guests.emails.length === 0 && guests.input.trim() === "";
 
-  const submit = async () => {
+  const submit = () => {
     const chips = guests.commit();
     const emails = chips.filter(({ status }) => status === "valid").map(({ email }) => email);
 
@@ -48,45 +47,39 @@ export const InviteCallForm = ({ call }: InviteCallFormProps) => {
     if (memberIds.length + emails.length === 0) return;
     if (memberIds.length > CALL_INVITEES_MAX || emails.length > CALL_INVITEES_MAX) return;
 
-    setPending(true);
-
-    const { server } = z.mutate(
-      mutators.calls.invite({
-        callId: call.id,
-        members: memberIds.map((memberId) => ({ participantId: createId(), memberId })),
-        emails: emails.map((email) => ({ inviteId: createId(), email })),
-      }),
+    const invite = observeMutation(() =>
+      z.mutate(
+        mutators.calls.invite({
+          callId: call.id,
+          members: memberIds.map((memberId) => ({ participantId: createId(), memberId })),
+          emails: emails.map((email) => ({ inviteId: createId(), email })),
+        }),
+      ),
     );
-    const result = await server.catch((error: unknown) => {
-      captureException(error);
-      return { type: "error" as const };
-    });
 
-    setPending(false);
-
-    if (result.type === "error") {
-      showToast({ kind: "error", title: m.calls_invite_failed() });
-      return;
-    }
-
-    showToast({ kind: "success", title: m.calls_invite_sent() });
+    void invite.confirmed.then((confirmed) =>
+      showToast(
+        confirmed
+          ? { kind: "success", title: m.calls_invite_sent() }
+          : { kind: "error", title: m.calls_invite_failed() },
+      ),
+    );
     router.back();
   };
 
   return (
     <View testID="inviteCallScreen" className="flex-1 bg-elevated">
-      <Stack.Screen options={{ gestureEnabled: !pending, scrollEdgeEffects: { top: "hidden" } }} />
+      <Stack.Screen options={{ scrollEdgeEffects: { top: "hidden" } }} />
       <SheetHeader
         title={m.common_labels_invite_people()}
         cancel={{
           label: m.common_actions_cancel(),
           onPress: () => router.back(),
-          disabled: pending,
         }}
         confirm={{
           label: m.calls_invite_submit(),
-          onPress: () => void submit(),
-          disabled: pending || nothingSelected,
+          onPress: submit,
+          disabled: nothingSelected,
           testID: "inviteCallSubmit",
         }}
       />
@@ -107,14 +100,12 @@ export const InviteCallForm = ({ call }: InviteCallFormProps) => {
             teamSlug={reference.team.slug}
             memberIds={memberIds}
             excludedMemberIds={excluded}
-            disabled={pending}
             onChange={setMemberIds}
           />
         ) : null}
         <CallGuestEmailsGroup
           header={m.calls_invite_emails_label()}
           guests={guests}
-          disabled={pending}
           tooManyError={TOO_MANY_ERROR}
           scrollRef={scrollRef}
         />

@@ -1,3 +1,4 @@
+import type { AvatarUser } from "@/components/AvatarWrapper";
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
@@ -17,6 +18,7 @@ export const memberRoleLabel = (role: string | null | undefined) => {
 export interface MemberRowProps {
   testID: string;
   memberId: string;
+  user: AvatarUser | null;
   name: string;
   email: string | null | undefined;
   role: string | null;
@@ -28,6 +30,7 @@ export interface MemberRowProps {
 export const MemberRow = ({
   testID,
   memberId,
+  user,
   name,
   email,
   role,
@@ -39,7 +42,7 @@ export const MemberRow = ({
   const roleLabel = (
     <Text className="text-[13px] text-muted-foreground">{memberRoleLabel(role)}</Text>
   );
-  const avatar = <AvatarWrapper memberId={memberId} className="size-9" />;
+  const avatar = <AvatarWrapper memberId={memberId} user={user} className="size-9" />;
 
   if (menuItems.length === 0) {
     return (

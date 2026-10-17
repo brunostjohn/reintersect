@@ -1,15 +1,63 @@
 import { m } from "@reintersect/copy/messages";
-import { Text } from "@reintersect/ui-react-native";
+import { useQuery, useZero } from "@reintersect/database/zero/react";
+import { Skeleton, Text } from "@reintersect/ui-react-native";
+import { mutators, queries } from "@reintersect/zero";
 import { captureException } from "@sentry/react-native";
 import * as Notifications from "expo-notifications";
 import { Bell, CircleCheck, TriangleAlert } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Linking, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
+import { InsetGroup } from "@/components/native/InsetGroup";
+import { GroupedSwitchRow } from "@/components/settings/GroupedRows";
 import { SettingsButton } from "@/components/settings/SettingsButton";
+import { SettingsMessageRow } from "@/components/settings/SettingsControls";
 import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { requestPushPermission } from "@/hooks/usePushNotifications";
 import { useStatusColor } from "@/hooks/useStatusColor";
+import { observeMutation } from "@/lib/optimisticMutation";
+import { showToast } from "@/lib/toast";
+
+const DndCallsRingRow = () => {
+  const z = useZero();
+  const [me, details] = useQuery(queries.people.meMember());
+
+  const setEnabled = (enabled: boolean) =>
+    void observeMutation(() =>
+      z.mutate(mutators.member.setDndCallsRing({ enabled })),
+    ).confirmed.then((ok) => {
+      if (!ok) showToast({ kind: "error", title: m.member_status_dnd_calls_failed() });
+    });
+
+  if (me !== undefined) {
+    return (
+      <GroupedSwitchRow
+        testID="settingsDndCallsRingSwitch"
+        label={m.member_status_dnd_calls_label()}
+        subtitle={m.member_status_dnd_calls_description()}
+        value={me.dndCallsRing}
+        onValueChange={setEnabled}
+      />
+    );
+  }
+  if (details.type === "error") {
+    return (
+      <SettingsMessageRow tone="destructive" title={m.common_feedback_settings_load_failed()} />
+    );
+  }
+
+  return (
+    <View className="min-h-14 flex-row items-center gap-4 px-4 py-3.5">
+      <View className="min-w-0 flex-1">
+        <Text className="font-medium text-sm">{m.member_status_dnd_calls_label()}</Text>
+        <Text className="mt-px text-[13px] text-muted-foreground leading-[18px]">
+          {m.member_status_dnd_calls_description()}
+        </Text>
+      </View>
+      <Skeleton className="h-[31px] w-[51px] rounded-full" />
+    </View>
+  );
+};
 
 export default function NotificationSettingsScreen() {
   const [status, setStatus] = useState<string | null>(null);
@@ -128,6 +176,9 @@ export default function NotificationSettingsScreen() {
       {failed || (checkFailed && status !== null) ? (
         <Text className="mx-4 mt-3 text-destructive text-sm">{m.mobile_push_sync_failed()}</Text>
       ) : null}
+      <InsetGroup header={m.member_status_presence_dnd()} testID="settingsDndCallsSetting">
+        <DndCallsRingRow />
+      </InsetGroup>
     </SettingsScaffold>
   );
 }

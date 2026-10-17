@@ -9,7 +9,6 @@
   "connections_callback_github_install_unverified": "Couldn't confirm the GitHub App install. Try installing it again.",
   "connections_callback_failed": "That connection did not complete.",
   "connections_callback_failure_with_provider": "{provider}: {message}",
-  "connections_callback_connected": "{app} connected",
   "connections_flow_no_authorization_url": "No authorization URL was returned",
   "connections_flow_no_connection_created": "No connection was created",
   "connections_status_failed": "Connection failed",

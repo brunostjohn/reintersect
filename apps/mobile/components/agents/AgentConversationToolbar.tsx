@@ -1,3 +1,4 @@
+import type { ActivityItemChrome } from "@/components/activity";
 import type { ActionConversation } from "@/components/agents/agentConversationActions";
 import type { NativeIconName } from "@/lib/nativeIcons.generated";
 import { m } from "@reintersect/copy/messages";
@@ -15,6 +16,7 @@ export interface AgentConversationToolbarProps {
   isOwner: boolean;
   canRename: boolean;
   canCompact: boolean;
+  activity: ActivityItemChrome;
   onShare: () => void;
   onOpenPanel?: () => void;
   onCompact: () => Promise<void>;
@@ -80,12 +82,13 @@ export const AgentConversationToolbar = ({
   isOwner,
   canRename,
   canCompact,
+  activity,
   onShare,
   onOpenPanel,
   onCompact,
   onDeleted,
 }: AgentConversationToolbarProps) => {
-  const actions = useAgentConversationActions(conversation, onDeleted);
+  const actions = useAgentConversationActions(conversation, { onDeleted, confirmArchive: true });
   const favourites = useFavouriteActions();
   const target = { _tag: "conversation" as const, conversationId: conversation.id };
   const compact = () =>
@@ -97,16 +100,27 @@ export const AgentConversationToolbar = ({
       }),
     );
   const primary: MenuEntry[] = [
-    { key: "share", label: m.agents_native_share(), icon: "share", onPress: onShare },
     ...(favourites.ready
       ? [
           toggleEntry({
             key: "favourite",
             on: favourites.rowFor(target) !== undefined,
-            onEntry: { label: m.mobile_home_favourites_remove(), icon: "heart-off" },
+            onEntry: { label: m.sidebar_favourites_remove(), icon: "heart-off" },
             offEntry: { label: m.sidebar_favourites_add(), icon: "heart" },
             onPress: () => favourites.toggle(target),
           }),
+        ]
+      : []),
+    { key: "share", label: m.common_actions_share(), icon: "share-2", onPress: onShare },
+    { key: "link", label: m.common_actions_copy_link(), icon: "link", onPress: actions.copyLink },
+    ...(actions.canMakeCopy
+      ? [
+          {
+            key: "copy",
+            label: m.agents_menu_make_a_copy(),
+            icon: "copy" as const,
+            onPress: actions.makeCopy,
+          },
         ]
       : []),
     ...(isOwner && canRename && CAN_PROMPT_RENAME
@@ -119,88 +133,83 @@ export const AgentConversationToolbar = ({
           },
         ]
       : []),
-    { key: "link", label: m.common_actions_copy_link(), icon: "link", onPress: actions.copyLink },
-    ...(actions.canMakeCopy
-      ? [
-          {
-            key: "copy",
-            label: m.agents_menu_make_a_copy(),
-            icon: "copy" as const,
-            onPress: actions.makeCopy,
-          },
-        ]
-      : []),
   ];
   const secondary = stateEntries(actions, canCompact ? compact : undefined);
 
   return (
-    <Stack.Toolbar placement="right">
-      {onOpenPanel ? (
-        <Stack.Toolbar.Button
-          icon={NATIVE_ICONS["panel-right"]}
-          iconRenderingMode="template"
-          accessibilityLabel={m.agents_panel_toggle()}
-          onPress={onOpenPanel}
-        />
-      ) : null}
-      <Stack.Toolbar.Menu
-        icon={NATIVE_ICONS.ellipsis}
-        iconRenderingMode="template"
-        accessibilityLabel={m.common_a11y_conversation_actions()}
-      >
-        <Stack.Toolbar.Menu inline>
-          {primary.map((entry) => (
-            <Stack.Toolbar.MenuAction
-              key={entry.key}
-              icon={NATIVE_ICONS[entry.icon]}
-              iconRenderingMode="template"
-              onPress={entry.onPress}
-            >
-              {entry.label}
-            </Stack.Toolbar.MenuAction>
-          ))}
-        </Stack.Toolbar.Menu>
-        <Stack.Toolbar.Menu inline>
-          {secondary.map((entry) => (
-            <Stack.Toolbar.MenuAction
-              key={entry.key}
-              icon={NATIVE_ICONS[entry.icon]}
-              iconRenderingMode="template"
-              onPress={entry.onPress}
-            >
-              {entry.label}
-            </Stack.Toolbar.MenuAction>
-          ))}
-        </Stack.Toolbar.Menu>
-        {isOwner && !actions.isArchived ? (
-          <Stack.Toolbar.MenuAction
-            icon={NATIVE_ICONS.archive}
+    <>
+      <Stack.Toolbar placement="right">
+        {activity.toolbarItems}
+        {onOpenPanel ? (
+          <Stack.Toolbar.Button
+            icon={NATIVE_ICONS["panel-right"]}
             iconRenderingMode="template"
-            onPress={actions.archive}
-          >
-            {m.common_actions_archive()}
-          </Stack.Toolbar.MenuAction>
+            accessibilityLabel={m.agents_panel_toggle()}
+            onPress={onOpenPanel}
+          />
         ) : null}
-        {isOwner && actions.isArchived ? (
+        <Stack.Toolbar.Menu
+          icon={NATIVE_ICONS.ellipsis}
+          iconRenderingMode="template"
+          accessibilityLabel={m.common_a11y_conversation_actions()}
+        >
           <Stack.Toolbar.Menu inline>
-            <Stack.Toolbar.MenuAction
-              icon={NATIVE_ICONS["archive-restore"]}
-              iconRenderingMode="template"
-              onPress={actions.unarchive}
-            >
-              {m.common_actions_unarchive()}
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction
-              icon={NATIVE_ICONS["trash-2"]}
-              iconRenderingMode="template"
-              destructive
-              onPress={actions.remove}
-            >
-              {m.common_actions_delete_conversation()}
-            </Stack.Toolbar.MenuAction>
+            {primary.map((entry) => (
+              <Stack.Toolbar.MenuAction
+                key={entry.key}
+                icon={NATIVE_ICONS[entry.icon]}
+                iconRenderingMode="template"
+                onPress={entry.onPress}
+              >
+                {entry.label}
+              </Stack.Toolbar.MenuAction>
+            ))}
           </Stack.Toolbar.Menu>
-        ) : null}
-      </Stack.Toolbar.Menu>
-    </Stack.Toolbar>
+          <Stack.Toolbar.Menu inline>
+            {secondary.map((entry) => (
+              <Stack.Toolbar.MenuAction
+                key={entry.key}
+                icon={NATIVE_ICONS[entry.icon]}
+                iconRenderingMode="template"
+                onPress={entry.onPress}
+              >
+                {entry.label}
+              </Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+          {isOwner && !actions.isArchived ? (
+            <Stack.Toolbar.Menu inline>
+              <Stack.Toolbar.MenuAction
+                icon={NATIVE_ICONS.archive}
+                iconRenderingMode="template"
+                onPress={actions.archive}
+              >
+                {m.common_actions_archive()}
+              </Stack.Toolbar.MenuAction>
+            </Stack.Toolbar.Menu>
+          ) : null}
+          {isOwner && actions.isArchived ? (
+            <Stack.Toolbar.Menu inline>
+              <Stack.Toolbar.MenuAction
+                icon={NATIVE_ICONS["archive-restore"]}
+                iconRenderingMode="template"
+                onPress={actions.unarchive}
+              >
+                {m.common_actions_unarchive()}
+              </Stack.Toolbar.MenuAction>
+              <Stack.Toolbar.MenuAction
+                icon={NATIVE_ICONS["trash-2"]}
+                iconRenderingMode="template"
+                destructive
+                onPress={actions.remove}
+              >
+                {m.common_actions_delete()}
+              </Stack.Toolbar.MenuAction>
+            </Stack.Toolbar.Menu>
+          ) : null}
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+      {activity.sheet}
+    </>
   );
 };

@@ -185,6 +185,29 @@ so a pin never fetches, lands, or pages. Pass keys exactly as `getRowKey` return
 list from the open-editor state so the pin clears when the editor closes, and use
 `controller.ensureVisible` rather than a pin to bring a row into view.
 
+A row that needs a read of its own before it can paint whole is held, never painted half and
+patched. Circle chat's card chips and the app log's moved-thread titles are the examples: each
+reads a shared row once per distinct id with its own `.one()` query (never under the row, see the
+`zero-queries` fan-out checklist), and a bounded preload such as `circleChat.recentCards` warms
+those reads. Until a row's reads settle, put its key in `hiddenRowKeys`: the list leaves it out of
+the visible run and the tail as if it weren't loaded, so nothing paints and nothing shifts when the
+read lands.
+
+- A row that has already painted keeps its last version while a newer read is pending; never hide
+  it again.
+- Never hide the landing or permalink target.
+- Cap the wait, then paint without the read (circle chat: `STREAM_CARD_WAIT_MS`, 2 s).
+- Cover an opening or landing with one veil until every read in the window settles, rather than
+  revealing rows one by one. A page that arrives later joins whole.
+
+`StreamCards` (`circleChat/chat/streamCards.svelte.ts`) is the reference: per-conversation readers
+register into a map, `heldKeys` feeds `hiddenRowKeys`, `veiled` keeps one skeleton veil up from
+opening or landing until the window settles plus two frames, and `decorate` (the `ChatRowViews`
+stage that calls `withMessageCards`) applies the cards. `AppLogRelease`
+(`circleChat/apps/appLogRelease.svelte.ts`) holds each newly arrived app log page the same way.
+See [Circle chat: Cards per conversation](/architecture/circle-chat#cards-per-conversation) in
+`docs/architecture/circle-chat.mdx`.
+
 ### The loaded-run model
 
 The list holds exactly one contiguous run of loaded rows, with no holes and no synthesized
@@ -267,6 +290,9 @@ surface or a prefetch — add or reuse a builder so both sides share one constru
 ### Preload policy
 
 Full rules: `docs/architecture/zero.mdx`, "Preload policy". In short:
+
+- **Identity.** `usePrefetch` keys on query identity (name plus args, or the ZQL hash) and TTL, not
+  object identity, so a request rebuilt with the same name and args keeps its preload.
 
 - **Intent.** Navigation targets use `usePrefetchIntent` from `$lib/prefetches/usePrefetchIntent.svelte`
   and gate `usePrefetch` on `intent.active`. Hover arms after a 150 ms rest following real pointer

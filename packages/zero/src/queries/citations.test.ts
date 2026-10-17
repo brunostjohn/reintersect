@@ -17,7 +17,7 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL, validParagraphContent } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, runZQL, validParagraphContent } from "#__test__/index";
 import { citationQueries } from "#queries/citations";
 
 interface CitationContext {
@@ -457,4 +457,24 @@ describe("citations.citedMessage", () => {
       expect(message?.streamEntry).toBeFalsy();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
+});
+
+describe("citations.citedSource plan", () => {
+  it("gates replies and resolution notes with a plain exists pinned by id, never a scalar", () => {
+    const gates = [
+      ["reply", "teamMessageBoardPost>comments"],
+      ["resolution_note", "teamMessageBoardPost>decisions"],
+    ] as const;
+
+    for (const [kind, path] of gates) {
+      const joins = queryJoins(
+        citationQueries.citedSource.fn({ args: { kind, ref: "ref-1" }, ctx: brunoContext }),
+      );
+
+      expect(joins.find((join) => join.path === path)).toMatchObject({
+        scalar: undefined,
+        pins: ["id"],
+      });
+    }
+  });
 });

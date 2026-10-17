@@ -36,7 +36,7 @@ export const ConversionTransitionBanner = () => {
     <View className="mx-4 mt-3">
       <View
         testID="connectConversionBanner"
-        className="gap-3 rounded-xl border border-border px-3 py-3"
+        className="gap-3 rounded-xl border border-border bg-background px-3 py-3"
         style={{ borderCurve: "continuous" }}
       >
         <View className="flex-row items-start gap-2.5">

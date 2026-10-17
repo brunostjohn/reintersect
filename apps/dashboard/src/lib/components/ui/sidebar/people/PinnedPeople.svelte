@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { NamedPeopleSignal } from "$lib/components/peopleAll/types";
   import type { PinnedRowDnd } from "$lib/dnd/pinnedRowDnd.svelte";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { createRowMotion } from "$lib/dnd/rowMotion.svelte";
   import PersonItem from "./PersonItem.svelte";
 
@@ -23,7 +24,7 @@
     user={person.user}
     conversation={person.fromConversations[0]}
     timeZone={person.timeZone}
-    status={person}
+    status={memberPresence(person)}
     pinned
     class={ROW_CLASS}
     data-pinned-person=""

@@ -12,7 +12,7 @@ import { commentReactions } from "./comment";
 import { circleHostedBlockMirrors, circleHostedBlocks } from "./integrationBlock";
 import { inAccessibleTeam, inAccessibleTeamBySession, postReactions } from "./post";
 import { ilikeContains } from "./search";
-import { hasAccess } from "./team";
+import { withConversationState, withPostCounts } from "./turnState";
 
 export const ConversationsTabSchema = Schema.Literal("all", "needsMe", "agentWorking", "doneSince");
 
@@ -51,7 +51,7 @@ const withCardHeadline = <TReturn>(q: Query<"conversationCard", LiveSchema, TRet
       .related("whyMessage", (message) => message.related("author", withActorIdentity)),
   );
 
-const withStreamCard = <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
+export const withStreamCard = <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
   withCardHeadline(q).related("members", (member) =>
     member
       .where("waitingOn", "=", true)
@@ -83,15 +83,11 @@ const withCallCard =
 const withProactive =
   (ctx: WithMemberId) =>
   <TReturn>(q: Query<"proactiveMessage", LiveSchema, TReturn>) =>
-    q
-      .related("decision", (decision) =>
-        decision
-          .whereExists("post", inAccessibleTeam(ctx))
-          .related("post", (post) => post.related("team")),
-      )
-      .related("relatedConversation", (card) =>
-        card.whereExists("team", hasAccess(ctx)).related("team"),
-      );
+    q.related("decision", (decision) =>
+      decision
+        .whereExists("post", inAccessibleTeam(ctx))
+        .related("post", (post) => post.related("team")),
+    );
 
 export const withAppInvocationHeader = <TReturn>(q: Query<"appInvocation", LiveSchema, TReturn>) =>
   q.related("invoker", (member) => member.related("user")).related("app");
@@ -123,8 +119,7 @@ export const withChatMessage =
         executeConversationsChip(ctx)(run).related("member", (member) =>
           member.related("user").one(),
         ),
-      )
-      .related("post", (post) => post.where("teamId", "=", teamId).related("card", withStreamCard));
+      );
 
 export const withStreamEntry =
   (scope: CircleChatScope) =>
@@ -132,7 +127,7 @@ export const withStreamEntry =
     q
       .related("message", withChatMessage(scope))
       .related("post", (post) =>
-        post
+        withPostCounts(post)
           .where("teamId", "=", scope.teamId)
           .related("author", withActorIdentity)
           .related("reactions", postReactions)
@@ -162,7 +157,9 @@ export const withPaneEvent =
       .related("reply", (reply) => withMessageBody({ ctx, teamId })(reply).related("streamEntry"))
       .related("sourcePost", (post) => post.related("team"))
       .related("sourceComment", (comment) => comment.related("author", withActorIdentity))
-      .related("agentConversation", accessibleNarrowedAgentConversation(ctx))
+      .related("agentConversation", (conversation) =>
+        withConversationState(accessibleNarrowedAgentConversation(ctx)(conversation)),
+      )
       .related("actorMember", (member) => member.related("user"))
       .related("call", withCallCard(teamId))
       .related("callMirror")
@@ -173,7 +170,7 @@ const withCardPeople = <T extends Query<"conversationCard", LiveSchema>>(q: T) =
 
 export const withCardSummary = <T extends Query<"conversationCard", LiveSchema>>(q: T) =>
   withCardPeople(q).related("post", (post) =>
-    post.related("author", withActorIdentity).related("currentDecision"),
+    withPostCounts(post).related("author", withActorIdentity).related("currentDecision"),
   );
 
 const withStatusHistory = <T extends Query<"conversationStatusChange", LiveSchema>>(q: T) =>
@@ -191,7 +188,7 @@ export const withCardDetail =
   <T extends Query<"conversationCard", LiveSchema>>(q: T) =>
     withCardPeople(q)
       .related("post", (post) =>
-        post
+        withPostCounts(post)
           .related("author", withActorIdentity)
           .related("currentDecision")
           .related("latestDecisionRun")

@@ -1,5 +1,6 @@
 import { Array, Duration, Order } from "effect";
 import { describe, expect, it } from "vitest";
+import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import {
   CIRCLE_ACTIVE_LIMIT,
   CIRCLE_EXTERNAL_LIMIT,
@@ -16,11 +17,15 @@ import { buildCircleSignals, type CircleMembershipInput, mentionedTeamIds } from
 const NOW = Date.UTC(2026, 9, 11, 12);
 const DAY = Duration.toMillis(Duration.days(1));
 
-interface MembershipOverrides extends Partial<Omit<CircleMembershipInput, "team">> {
+interface MembershipOverrides
+  extends Partial<Omit<CircleMembershipInput, "team" | "readState" | "head">> {
   readonly name: string;
   readonly external?: boolean;
   readonly visibility?: "public" | "private";
   readonly joinPolicy?: "open" | "default" | "everyone";
+  readonly chatReadEntryId?: string | null;
+  readonly lastSeenActivityId?: string | null;
+  readonly latestStreamEntryId?: string | null;
 }
 
 const membership = ({
@@ -28,6 +33,9 @@ const membership = ({
   external = false,
   visibility = "private",
   joinPolicy = "open",
+  chatReadEntryId = null,
+  lastSeenActivityId = null,
+  latestStreamEntryId = null,
   ...overrides
 }: MembershipOverrides): CircleMembershipInput => ({
   id: `tm-${name}`,
@@ -38,8 +46,7 @@ const membership = ({
   pinPosition: null,
   notificationsMutedAt: null,
   notificationsMutedUntil: null,
-  lastSeenActivityId: null,
-  chatReadEntryId: null,
+  ...readStateFixture({ id: `tm-${name}`, chatReadEntryId, lastSeenActivityId }),
   ...overrides,
   team: {
     id: name,
@@ -50,8 +57,7 @@ const membership = ({
     joinPolicy,
     external,
     kind: "chat",
-    latestActivityId: null,
-    latestStreamEntryId: null,
+    ...teamHeadFixture({ id: name, latestStreamEntryId }),
     messageBoardActivity: null,
   },
 });
@@ -116,14 +122,8 @@ describe("buildCircleSignals", () => {
 });
 
 describe("chat news", () => {
-  const withStream = (name: string, overrides: Partial<Omit<CircleMembershipInput, "team">>) => {
-    const base = membership({ name, ...overrides });
-
-    return {
-      ...base,
-      team: base.team && { ...base.team, latestStreamEntryId: "01JA0000000000000000000009" },
-    };
-  };
+  const withStream = (name: string, overrides: Omit<MembershipOverrides, "name">) =>
+    membership({ name, latestStreamEntryId: "01JA0000000000000000000009", ...overrides });
   const BEHIND = { chatReadEntryId: "01JA0000000000000000000001" };
 
   it("counts chat news only once a read marker exists", () => {
@@ -134,6 +134,24 @@ describe("chat news", () => {
 
     expect(behind?.hasNew).toBe(true);
     expect(untracked?.hasNew).toBe(false);
+  });
+
+  it("reads the legacy marker and stream head while their side rows are missing", () => {
+    const base = withStream("legacy", {});
+    const [legacy] = signalsOf([
+      {
+        ...base,
+        readState: null,
+        legacyChatReadEntryId: "01JA0000000000000000000001",
+        team: base.team && {
+          ...base.team,
+          head: null,
+          legacyLatestStreamEntryId: "01JA0000000000000000000009",
+        },
+      },
+    ]);
+
+    expect(legacy?.hasNew).toBe(true);
   });
 
   it("ignores the chat marker while circle chat is off", () => {

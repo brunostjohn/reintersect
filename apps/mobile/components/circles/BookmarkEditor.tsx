@@ -31,7 +31,7 @@ interface BookmarkEditorProps {
   mode: BookmarkEditorMode;
   folders: ReadonlyArray<BookmarkRow>;
   customEmoji: ReadonlyArray<BookmarkCustomEmoji>;
-  onSave: (values: BookmarkValues) => Promise<boolean>;
+  onSave: (values: BookmarkValues) => boolean;
   onClose: () => void;
 }
 
@@ -48,7 +48,6 @@ export const BookmarkEditor = ({
   const [parentId, setParentId] = useState<string | null>(initialBookmarkParentId(mode));
   const [fieldError, setFieldError] = useState<BookmarkFieldError | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   const kind = bookmarkKind(mode);
   const copy = bookmarkEditorCopy(mode);
   const filled = bookmarkFieldsFilled({ kind, link, name });
@@ -61,25 +60,22 @@ export const BookmarkEditor = ({
   const errorFor = (field: BookmarkFieldError["field"]) =>
     fieldError?.field === field ? fieldError.message : undefined;
 
-  const save = async () => {
-    if (pending) return;
+  const save = () => {
     const fields = parseBookmarkFields({ kind, link, name });
     if (Either.isLeft(fields)) {
       setFieldError(fields.left);
       return;
     }
 
-    setPending(true);
     setFieldError(null);
     setSaveError(null);
-    const saved = await onSave({
+    const saved = onSave({
       kind,
       ...fields.right,
       editId: mode.kind === "edit" ? mode.row.id : null,
       emoji,
       parentId: kind === "folder" ? null : parentId,
     });
-    setPending(false);
     if (saved) {
       onClose();
       return;
@@ -93,13 +89,12 @@ export const BookmarkEditor = ({
     <NativeSheet
       visible
       title={copy.title}
-      dismissible={!pending}
       onClose={onClose}
-      cancel={{ label: m.common_actions_cancel(), onPress: onClose, disabled: pending }}
+      cancel={{ label: m.common_actions_cancel(), onPress: onClose }}
       confirm={{
         label: copy.action,
-        onPress: () => void save(),
-        disabled: pending || !filled || !dirty,
+        onPress: save,
+        disabled: !(filled && dirty),
       }}
     >
       <ScrollView
@@ -134,7 +129,6 @@ export const BookmarkEditor = ({
               autoCapitalize="none"
               autoCorrect={false}
               autoFocus={mode.kind === "addLink"}
-              editable={!pending}
               invalid={fieldError?.field === "link"}
               accessibilityLabel={m.circles_bookmarks_link_label()}
               placeholder={LINK_PLACEHOLDER}
@@ -157,7 +151,6 @@ export const BookmarkEditor = ({
               if (fieldError?.field === "name") setFieldError(null);
             }}
             autoFocus={mode.kind === "addFolder"}
-            editable={!pending}
             invalid={fieldError?.field === "name"}
             maxLength={TEAM_BOOKMARK_NAME_MAX_LENGTH}
             placeholder={m.common_forms_name()}
@@ -170,17 +163,11 @@ export const BookmarkEditor = ({
           emoji={emoji}
           customEmoji={customEmoji.filter((item) => item.deletedAt === null)}
           helper={kind === "link" ? m.circles_bookmarks_emoji_hint() : undefined}
-          disabled={pending}
           onChange={setEmoji}
         />
         {kind === "link" && folders.length > 0 ? (
           <FormField label={m.circles_bookmarks_folder_field_label()}>
-            <BookmarkFolderSelect
-              folders={folders}
-              value={parentId}
-              disabled={pending}
-              onChange={setParentId}
-            />
+            <BookmarkFolderSelect folders={folders} value={parentId} onChange={setParentId} />
           </FormField>
         ) : null}
       </ScrollView>

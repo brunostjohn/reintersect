@@ -13,6 +13,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { teamHead, teamHeadSelect } from "@reintersect/database/turnState";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import {
@@ -304,7 +305,12 @@ describe("[zero.client] commentReaction on an unpromoted app conversation", () =
         const comment = yield* db.teamMessageBoardPostComment.create({
           data: { postId, authorId: appStreamActorId(streamId), content: validParagraphContent },
         });
-        const teamBefore = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamBefore = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
         const reactionId = createId();
 
         const created = yield* runMutator(commentReactionClientMutators.create, {
@@ -320,7 +326,12 @@ describe("[zero.client] commentReaction on an unpromoted app conversation", () =
         const unread = yield* db.teamMessageBoardPostSubscriber.count({
           where: { postId, hasUnreadActivity: true },
         });
-        const teamAfter = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const teamAfter = teamHead(
+          yield* db.team.findUniqueOrThrow({
+            where: { id: ALL_HANDS_TEAM_ID },
+            select: teamHeadSelect,
+          }),
+        );
 
         expect(created).toStrictEqual(Exit.succeed(undefined));
         expect(reaction).toMatchObject({ commentId: comment.id, emoji: "👀" });

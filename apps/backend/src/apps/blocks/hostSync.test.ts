@@ -414,12 +414,15 @@ describe("integration block host sync", () => {
         const db = yield* PrismaService;
 
         const { prepared } = yield* seedDeveloperBlock;
+        const createdAt = new Date();
         const circle = yield* db.team.create({
           data: {
             name: "Without the developer",
             slug: `without-developer-${createId()}`,
             emoji: "🌱",
             orgId: REINTERSECT_ORG_ID,
+            createdAt,
+            head: { create: { createdAt } },
             teamMembers: {
               create: [
                 { memberId: FABIA_MEMBER_ID, role: "owner" },

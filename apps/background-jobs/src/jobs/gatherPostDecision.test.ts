@@ -204,6 +204,7 @@ const gatheredConversation = (connected: boolean, origin: ConversationOrigin = "
         slug: TEAM_ID,
         orgId: REINTERSECT_ORG_ID,
         teamMembers: { create: { memberId: BRUNO_MEMBER_ID, role: "owner" } },
+        head: { create: { createdAt: new Date() } },
       },
     });
     yield* seedMemories;

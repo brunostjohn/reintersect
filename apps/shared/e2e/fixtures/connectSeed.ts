@@ -98,7 +98,7 @@ const SEEDED_VIEWER_SESSIONS: ReadonlyArray<SeedViewerSession> = [
   { connectionId: CONNECT_ENDED_CONNECTION_ID, token: CONNECT_ENDED_VIEWER_TOKEN },
 ];
 
-const postRow = ({ id, teamId, title, body, createdAtMs, replyCount = 0 }: SeedPost) => ({
+const postRow = ({ id, teamId, title, body, createdAtMs }: SeedPost) => ({
   id,
   teamId,
   authorId: BRUNO_MEMBER_ID,
@@ -106,8 +106,13 @@ const postRow = ({ id, teamId, title, body, createdAtMs, replyCount = 0 }: SeedP
   content: textDocument(body),
   createdAt: new Date(createdAtMs),
   updatedAt: new Date(createdAtMs),
+});
+
+const postCountsRow = ({ id, createdAtMs, replyCount = 0 }: SeedPost) => ({
+  id,
   commentCount: replyCount,
   eventCount: replyCount,
+  updatedAt: new Date(createdAtMs),
 });
 
 const sharedReply = (index: number): SeedReply => ({
@@ -187,6 +192,7 @@ const createCircle = Effect.fn("e2e.shared.seedConnect.circle")(function* ({
       visibility: "private",
       kind: "posts",
       createdAt: new Date(SEEDED_AT_MS),
+      head: { create: { createdAt: new Date(SEEDED_AT_MS) } },
       teamMembers: {
         create: [{ memberId: BRUNO_MEMBER_ID, role: "owner", notificationMode: "relevant" }],
       },
@@ -198,6 +204,7 @@ const createConversations = Effect.gen(function* () {
   const db = yield* PrismaService;
 
   yield* db.teamMessageBoardPost.createMany({ data: Array.map(SEEDED_POSTS, postRow) });
+  yield* db.teamMessageBoardPostCounts.createMany({ data: Array.map(SEEDED_POSTS, postCountsRow) });
   yield* db.teamMessageBoardPostComment.createMany({
     data: Array.map(THREAD_REPLIES, ({ id, text, createdAtMs, internal }) => ({
       id,

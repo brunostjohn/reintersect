@@ -6,7 +6,9 @@ import type { NativeMenuItem } from "@/components/native/types";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { ChevronDown } from "lucide-react-native";
+import { useState } from "react";
 import { View } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { AGENT_KIND_MENU_ICONS, agentMenuItems } from "@/components/agents/AgentPicker";
 import { reasoningEffortLabel } from "@/components/agents/agentConversationMeta";
 import { BrandLogo, MODEL_PROVIDER_BRANDS } from "@/components/brand/BrandLogo";
@@ -20,6 +22,7 @@ import {
 } from "@/components/models/modelMenuItems";
 import { modelLeafLabel } from "@/components/models/modelMenuTree";
 import { Icon } from "@/components/native/Icon";
+import { PRESENCE_FAST_MS, presenceFadeIn } from "@/components/native/presenceMotion";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { agentKindName } from "@/lib/agents/agentKind";
 
@@ -53,6 +56,8 @@ export const AgentRunSettings = ({
   onRetry,
 }: AgentRunSettingsProps) => {
   const noun = useAgentNoun();
+  const reduceMotion = useReducedMotion();
+  const [readyAtMount] = useState(status === "ready");
 
   if (status !== "ready")
     return <StatusTrigger status={status} appearance="chip" onRetry={onRetry} />;
@@ -95,8 +100,9 @@ export const AgentRunSettings = ({
       label={m.agents_run_settings_label({ noun: noun.title })}
       items={reverseForBottomAnchor(items)}
     >
-      <View
+      <Animated.View
         testID="agentRunSettings"
+        entering={readyAtMount ? undefined : presenceFadeIn(reduceMotion, PRESENCE_FAST_MS)}
         accessibilityRole="button"
         accessibilityLabel={m.agents_run_settings_label({ noun: noun.title })}
         accessibilityValue={{
@@ -117,7 +123,7 @@ export const AgentRunSettings = ({
           </>
         ) : null}
         <Icon icon={ChevronDown} size={13} tone="secondary" />
-      </View>
+      </Animated.View>
     </NativeDropdown>
   );
 };

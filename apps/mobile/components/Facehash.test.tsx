@@ -5,6 +5,13 @@ import { render } from "@testing-library/react-native";
 import { Path, Rect, Text as SvgText } from "react-native-svg";
 import { Facehash, facehashInitials } from "./Facehash";
 
+const mockRaster: { image: unknown } = { image: undefined };
+
+jest.mock("./facehashRaster", () => ({
+  facehashRasters: { capture: () => () => undefined, get: () => mockRaster.image },
+}));
+jest.mock("expo-image", () => ({ Image: () => null }));
+
 const SEEDED_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
 
 it("paints the colour and face the shared facehash core picks for the id", () => {
@@ -24,6 +31,24 @@ it("draws the initials on the face plane only when they are given", () => {
 
   expect(withInitials.UNSAFE_getByType(SvgText).props.children).toBe("BS");
   expect(withoutInitials.UNSAFE_queryAllByType(SvgText)).toHaveLength(0);
+});
+
+it("draws the cached raster in place of the Svg once the face has been rasterised", () => {
+  mockRaster.image = { width: 120 };
+
+  const screen = render(<Facehash id={SEEDED_MEMBER_ID} initials="BS" size={40} />);
+
+  expect(screen.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
+  mockRaster.image = undefined;
+});
+
+it("keeps the Svg for a size it can't key", () => {
+  mockRaster.image = { width: 120 };
+
+  const screen = render(<Facehash id={SEEDED_MEMBER_ID} initials="BS" />);
+
+  expect(screen.UNSAFE_getAllByType(Rect).length).toBeGreaterThan(0);
+  mockRaster.image = undefined;
 });
 
 it("takes the first letter of the first two words like the web avatar", () => {

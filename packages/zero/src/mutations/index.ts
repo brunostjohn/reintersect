@@ -64,6 +64,7 @@ import {
   settledCopiedAssistantMessage,
   stampSharedReply,
   UpgradeTranscriptsArgsSchema,
+  updateConversationOnSend,
   upsertMessageAttachments,
   upsertParticipant,
   upsertTranscriptRows,
@@ -354,6 +355,7 @@ export * from "#mutations/apiKey";
 export { privacyCounts } from "#mutations/chatImportPrivacy";
 export * from "#mutations/circleChat/schemas";
 export * from "#mutations/circleMembership";
+export * from "#mutations/circleState";
 export { commentSubtreeReplyIds } from "#mutations/comment";
 export * from "#mutations/dmExtras/index";
 export {
@@ -374,6 +376,7 @@ export {
   pollClientMutators,
 } from "#mutations/poll";
 export { markChatConversationOpened } from "#mutations/postSubscriberRead";
+export * from "#mutations/turnState";
 export {
   AddFavouriteArgsSchema,
   AddMessageReactionArgsSchema,
@@ -585,6 +588,7 @@ export {
   UpdateCircleEmojiArgsSchema,
   UpdateTeamBookmarkArgsSchema,
   UpgradeTranscriptsArgsSchema,
+  updateConversationOnSend,
   upsertMessageAttachments,
   upsertParticipant,
   upsertTranscriptRows,

@@ -71,12 +71,33 @@ export const resolveExternalActor = Effect.fn("connect.resolveExternalActor")(
 
     const profile = externalProfile(profileOptions);
     const externalUserId = profileOptions.originActor.id;
+    const key = { sourcePeerId_externalUserId: { sourcePeerId: sourcePeer.id, externalUserId } };
+    const current = yield* db.actor
+      .findUnique({
+        where: key,
+        select: { id: true, displayName: true, avatarUrl: true, externalWorkspaceName: true },
+      })
+      .pipe(
+        Effect.map(Option.fromNullable),
+        Effect.map(
+          Option.filter(
+            (found) =>
+              found.displayName === profile.displayName &&
+              found.avatarUrl === profile.avatarUrl &&
+              found.externalWorkspaceName === profile.externalWorkspaceName,
+          ),
+        ),
+      );
 
-    return yield* db.actor.upsert({
-      where: { sourcePeerId_externalUserId: { sourcePeerId: sourcePeer.id, externalUserId } },
-      create: { kind: "external", sourcePeerId: sourcePeer.id, externalUserId, ...profile },
-      update: profile,
-      select: { id: true },
+    return yield* Option.match(current, {
+      onSome: ({ id }) => Effect.succeed({ id }),
+      onNone: () =>
+        db.actor.upsert({
+          where: key,
+          create: { kind: "external", sourcePeerId: sourcePeer.id, externalUserId, ...profile },
+          update: profile,
+          select: { id: true },
+        }),
     });
   },
   (effect, { tx }) => Effect.provideService(effect, PrismaTransactionClientService, tx),

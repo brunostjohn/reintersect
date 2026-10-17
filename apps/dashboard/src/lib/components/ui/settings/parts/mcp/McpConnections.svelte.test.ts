@@ -115,10 +115,13 @@ describe("McpConnections", () => {
     const claude = row();
     const cursor = row({ clientId: "client_cursor", name: "Cursor" });
 
-    render(McpConnections, props({ rows: [claude, cursor] }));
+    const onDisconnected = vi.fn();
+
+    render(McpConnections, props({ rows: [claude, cursor], onDisconnected }));
 
     disconnect.current?.onSuccess(undefined, claude);
-    expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Claude Code disconnected");
+    expect(onDisconnected).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
 
     disconnect.current?.onError(new Error("nope"), cursor);
     expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Failed to disconnect Cursor");

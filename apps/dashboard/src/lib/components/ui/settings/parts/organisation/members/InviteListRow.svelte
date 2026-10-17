@@ -71,8 +71,13 @@
 
         return yield* client.ResendInvitation({ invitationId });
       }),
-      onSuccess: (_result: InvitationMutationResult, { invitationId }: InvitationMutationOptions) =>
-        onresent(invitationId),
+      onSuccess: (
+        _result: InvitationMutationResult,
+        { invitationId }: InvitationMutationOptions,
+      ) => {
+        onresent(invitationId);
+        toast.success(m.settings_workspace_invite_resent_toast());
+      },
     }),
   );
 
@@ -81,7 +86,6 @@
       idle: m.settings_workspace_invite_resend(),
       running: m.settings_workspace_invite_resending(),
       completed: m.settings_workspace_invite_resent(),
-      toast: m.settings_workspace_invite_resent_toast(),
       errorToast: m.settings_workspace_invite_resend_failed(),
     },
   }));

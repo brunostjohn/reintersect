@@ -4,6 +4,7 @@ import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { ListChecks, MessagesSquare, Shapes, SquareTerminal, X } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { useResolvedScheme } from "@/hooks/useTheme";
@@ -75,7 +76,7 @@ export const AgentStarterCard = ({ starter, onPick, onDismiss }: AgentStarterCar
         testID="agentStarterCard"
         accessibilityRole="button"
         accessibilityLabel={`${starter.title}, ${starter.text}`}
-        onPress={() => onPick(starter)}
+        onPress={guardMenuPress(() => onPick(starter))}
         className="flex-row items-start gap-3 rounded-xl border border-border/70 bg-background py-4 pr-11 pl-4 active:bg-accent"
         style={{ borderCurve: "continuous" }}
       >
@@ -95,7 +96,7 @@ export const AgentStarterCard = ({ starter, onPick, onDismiss }: AgentStarterCar
         accessibilityRole="button"
         accessibilityLabel={m.agents_starter_dismiss()}
         hitSlop={8}
-        onPress={() => onDismiss(starter)}
+        onPress={guardMenuPress(() => onDismiss(starter))}
         className="absolute top-3 right-3 size-7 items-center justify-center rounded-full active:bg-accent"
       >
         <Icon icon={X} size={15} tone="secondary" />

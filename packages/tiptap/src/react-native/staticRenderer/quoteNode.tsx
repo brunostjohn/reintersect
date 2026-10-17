@@ -21,7 +21,7 @@ import {
 } from "#isomorphic/quote/attrs.ts";
 import { blockGapClass } from "./blockSpacing";
 import { InlineChip } from "./chip";
-import { useTiptapContentOptions } from "./context";
+import { usePressGuard, useTiptapContentOptions } from "./context";
 import { ContentIcon } from "./symbol";
 
 const QUOTE_BODY_CLASS = "text-[15px] leading-[22px] text-foreground/85";
@@ -50,32 +50,36 @@ export const QuoteSourceRow = ({
   note,
   onPress,
   accessibilityLabel,
-}: QuoteSourceRowProps) => (
-  <Pressable
-    className="mt-1.5 h-5 max-w-full flex-row items-center gap-1.5 self-start active:opacity-60"
-    onPress={onPress}
-    disabled={!onPress}
-    accessibilityRole={onPress ? "link" : undefined}
-    accessibilityLabel={accessibilityLabel}
-    hitSlop={{ top: 12, bottom: 12 }}
-  >
-    {avatar ?? <View className="size-4 rounded-full bg-muted opacity-0" />}
-    {author ? (
-      <Text className="shrink font-medium text-foreground/75 text-xs leading-4" numberOfLines={1}>
-        {author}
-      </Text>
-    ) : null}
-    {author && time ? <Dot /> : null}
-    {time ? <Text className="text-muted-foreground text-xs leading-4">{time}</Text> : null}
-    {author && note ? <Dot /> : null}
-    {note ? (
-      <Text className="shrink text-muted-foreground text-xs italic leading-4" numberOfLines={1}>
-        {note}
-      </Text>
-    ) : null}
-    {onPress ? <ContentIcon icon={ChevronRight} size={14} tone="secondary" /> : null}
-  </Pressable>
-);
+}: QuoteSourceRowProps) => {
+  const guard = usePressGuard();
+
+  return (
+    <Pressable
+      className="mt-1.5 h-5 max-w-full flex-row items-center gap-1.5 self-start active:opacity-60"
+      onPress={onPress && guard(onPress)}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "link" : undefined}
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={{ top: 12, bottom: 12 }}
+    >
+      {avatar ?? <View className="size-4 rounded-full bg-muted opacity-0" />}
+      {author ? (
+        <Text className="shrink font-medium text-foreground/75 text-xs leading-4" numberOfLines={1}>
+          {author}
+        </Text>
+      ) : null}
+      {author && time ? <Dot /> : null}
+      {time ? <Text className="text-muted-foreground text-xs leading-4">{time}</Text> : null}
+      {author && note ? <Dot /> : null}
+      {note ? (
+        <Text className="shrink text-muted-foreground text-xs italic leading-4" numberOfLines={1}>
+          {note}
+        </Text>
+      ) : null}
+      {onPress ? <ContentIcon icon={ChevronRight} size={14} tone="secondary" /> : null}
+    </Pressable>
+  );
+};
 
 export const callQuoteSourceLine = (source: CallQuoteSource, title?: string) =>
   Match.value(source).pipe(

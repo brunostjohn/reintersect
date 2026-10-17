@@ -122,13 +122,24 @@ describe("circle memberships", () => {
       Array.map(workspace.entries, ({ id, createdAt }) => [id, timeOf(createdAt)] as const),
     );
 
+    const chatReadOf = HashMap.fromIterable(
+      Array.map(
+        workspace.teamMemberReadStates,
+        ({ id, chatReadEntryId }) => [id, chatReadEntryId] as const,
+      ),
+    );
+
     for (const row of workspace.teamMembers) {
-      if (row.lastVisitedAt === null) expect(row.chatReadEntryId).toBeNull();
-      if (row.chatReadEntryId === null || row.chatReadEntryId === undefined) continue;
+      expect(HashMap.has(chatReadOf, row.id)).toBe(true);
+
+      const chatReadEntryId = Option.getOrNull(HashMap.get(chatReadOf, row.id));
+
+      if (row.lastVisitedAt === null) expect(chatReadEntryId).toBeNull();
+      if (chatReadEntryId === null) continue;
 
       expect(
         Option.exists(
-          HashMap.get(entryTimes, row.chatReadEntryId),
+          HashMap.get(entryTimes, chatReadEntryId),
           (at) => at <= timeOf(row.lastVisitedAt),
         ),
       ).toBe(true);

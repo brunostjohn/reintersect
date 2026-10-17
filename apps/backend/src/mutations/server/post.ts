@@ -24,7 +24,7 @@ import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers"
 import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { builder } from "@reintersect/zero";
-import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
+import { isActiveTeamMemberBySession, teamHead } from "@reintersect/zero/helpers";
 import {
   DismissPostLinkArgsSchema,
   DismissPostResourceArgsSchema,
@@ -218,10 +218,11 @@ export const postServerMutators = {
       });
       const { content } = quotes;
 
+      const { latestActivityId } = teamHead(team);
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
         createdAt: rawCreatedAt,
-        floorMs: team.latestActivityId === null ? undefined : decodeUlidTime(team.latestActivityId),
+        floorMs: latestActivityId === null ? undefined : decodeUlidTime(latestActivityId),
       });
 
       const consumedDraft = yield* Option.match(Option.fromNullable(draftId), {

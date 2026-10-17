@@ -4,6 +4,7 @@ import {
   bumpLatestStreamEntryId,
   writeConversationSurface,
 } from "@reintersect/database/circleChat/prisma";
+import { advanceTeamHead } from "@reintersect/database/turnState";
 import {
   buildSortPath,
   clampSortPath,
@@ -72,10 +73,11 @@ export const seedWelcomeChatMessage = Effect.fn("workspace.seedWelcomeChatMessag
           authorId: CIRCLE_AGENT_ACTOR_ID,
           createdAt,
           updatedAt: createdAt,
-          commentCount: 1,
-          eventCount: 1,
           seeded: true,
           fromChat: true,
+          counts: {
+            create: { commentCount: 1, eventCount: 1, appEventCount: 0, updatedAt: createdAt },
+          },
         },
       });
       yield* db.teamMessageBoardPostComment.create({
@@ -112,13 +114,7 @@ export const seedWelcomeChatMessage = Effect.fn("workspace.seedWelcomeChatMessag
           actorId: CIRCLE_AGENT_ACTOR_ID,
         },
       });
-      yield* db.team.updateMany({
-        where: {
-          id: general.id,
-          OR: [{ latestActivityId: null }, { latestActivityId: { lt: entryId } }],
-        },
-        data: { latestActivityId: entryId },
-      });
+      yield* advanceTeamHead({ teamId: general.id, activityId: entryId });
 
       yield* db.circleStreamEntry.create({
         data: { id: entryId, teamId: general.id, kind: "message", messageId, createdAt },

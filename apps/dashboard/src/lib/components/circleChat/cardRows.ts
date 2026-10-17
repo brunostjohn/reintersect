@@ -18,6 +18,7 @@ import type {
   StatusHistoryItem,
 } from "./types";
 import { conversationPath } from "@reintersect/effect/schema";
+import { postCounts } from "@reintersect/zero/helpers";
 import { Array, Option, pipe } from "effect";
 import { linePending } from "./linePending";
 import { chatAuthor, citedMessage, conversationTitle, membersWhere, statusChip } from "./rowLabels";
@@ -90,7 +91,11 @@ export const conversationCard = (
       viewerId,
     }),
     linked: [],
-    messageCount: row.post?.commentCount ?? 0,
+    messageCount: pipe(
+      Option.fromNullable(row.post),
+      Option.map((post) => postCounts(post).commentCount),
+      Option.getOrElse(() => 0),
+    ),
     lastMessageAt: row.lastMessageAt,
     unread: false,
     href: conversationPath({ postId: row.id, teamSlug: context.teamSlug }),

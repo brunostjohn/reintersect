@@ -45,8 +45,9 @@ const revokeFixture = (commands: ReadonlyArray<Record<string, unknown>>) => {
             return { id: "system-event-1" };
           }),
       },
-      memberAgentConversation: {
-        update: () => Effect.succeed({}),
+      $queryRaw: () => Effect.succeed([{ created: 0 }]),
+      memberAgentConversationState: {
+        updateMany: () => Effect.succeed({ count: 1 }),
       },
     } as unknown as PrismaService),
     Layer.succeed(CodingRuntimeScheduling, {

@@ -9,19 +9,11 @@ import { haptics } from "@/lib/haptics";
 import { useMyMemberId } from "@/lib/member";
 import { memberDisplayName } from "@/lib/people";
 import { runMutation } from "@/lib/runMutation";
-import { showToast } from "@/lib/toast";
 import { PollCard } from "./PollCard";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-const notifyFailure = () => showToast({ kind: "error", title: m.editor_poll_failed() });
-
-const commit = (result: MutatorResult) => {
-  runMutation(result, { silent: true });
-  void Promise.all([result.client, result.server]).then((outcomes) => {
-    if (outcomes.some((outcome) => outcome.type === "error")) notifyFailure();
-  }, notifyFailure);
-};
+const commit = (result: MutatorResult) => runMutation(result, { title: m.editor_poll_failed() });
 
 interface NextSelectionOptions {
   selected: ReadonlyArray<string>;

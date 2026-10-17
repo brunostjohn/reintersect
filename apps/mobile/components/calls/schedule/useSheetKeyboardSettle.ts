@@ -1,13 +1,13 @@
 import type { RefObject } from "react";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useRef } from "react";
 import { Keyboard, type ScrollView } from "react-native";
+import { useSettledHeaderHeight } from "@/hooks/useSettledHeaderHeight";
 
 const SETTLE_TOLERANCE = 1;
 
 export const useSheetKeyboardSettle = (scrollRef: RefObject<ScrollView | null>) => {
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useSettledHeaderHeight();
   const metrics = useRef({ content: 0, layout: 0, offset: 0 });
 
   useEffect(() => {

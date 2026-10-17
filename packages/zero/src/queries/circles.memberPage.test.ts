@@ -143,6 +143,8 @@ describe("circles.memberPage", () => {
           where: { id: ALL_HANDS_TEAM_ID },
           data: { slug: "member-page-shared" },
         });
+        const createdAt = new Date();
+
         yield* db.team.create({
           data: {
             id: "duplicate-all-hands-sandbox",
@@ -150,6 +152,8 @@ describe("circles.memberPage", () => {
             slug: "member-page-shared",
             emoji: "👩‍💻",
             orgId: SANDBOX_ORG_ID,
+            createdAt,
+            head: { create: { createdAt } },
             teamMembers: { create: { memberId: sandboxMember.id, role: "owner" } },
           },
         });
@@ -161,6 +165,8 @@ describe("circles.memberPage", () => {
             emoji: "🔒",
             orgId: REINTERSECT_ORG_ID,
             visibility: "private",
+            createdAt,
+            head: { create: { createdAt } },
             teamMembers: { create: { memberId: BRUNO_MEMBER_ID, role: "owner" } },
           },
         });

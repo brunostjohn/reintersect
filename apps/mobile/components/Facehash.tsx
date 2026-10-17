@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import type { FacehashData, FaceType } from "@reintersect/facehash/core";
 import type { ColumnMajorTransformMatrix } from "react-native-svg";
 import {
@@ -6,14 +7,21 @@ import {
   FACE_SVG_DATA,
   getColor,
 } from "@reintersect/facehash/core";
-import { useMemo } from "react";
+import { Image } from "expo-image";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import Svg, { Defs, G, Path, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
+import { facehashRasters } from "./facehashRaster";
+import { facehashRasterKey } from "./facehashRasterKey";
 
 export interface FacehashProps {
   id: string;
   initials?: string;
   size?: number;
+}
+
+interface FacehashSvgProps extends FacehashProps {
+  rasterKey: string | null;
 }
 
 const PLANE = 100;
@@ -93,7 +101,7 @@ const facehashScene = (id: string, hasInitials: boolean) => {
 
   return {
     color: getColor(DEFAULT_COLORS, colorIndex),
-    paths,
+    paths: paths.map((d, index) => ({ d, key: `${d}:${index}` })),
     faceTransform: [
       scale,
       0,
@@ -118,12 +126,19 @@ export const facehashInitials = (name: string) =>
     .join("")
     .toUpperCase();
 
-export const Facehash = ({ id, initials, size }: FacehashProps) => {
+const FacehashSvg = ({ id, initials, size, rasterKey }: FacehashSvgProps) => {
   const hasInitials = Boolean(initials);
   const scene = useMemo(() => facehashScene(id, hasInitials), [id, hasInitials]);
+  const svg = useRef<Svg>(null);
+
+  useLayoutEffect(() => {
+    if (rasterKey === null || size === undefined) return;
+
+    return facehashRasters.capture(rasterKey, { size, target: () => svg.current });
+  }, [rasterKey, size]);
 
   return (
-    <Svg height={size ?? "100%"} viewBox={`0 0 ${PLANE} ${PLANE}`} width={size ?? "100%"}>
+    <Svg ref={svg} height={size ?? "100%"} viewBox={`0 0 ${PLANE} ${PLANE}`} width={size ?? "100%"}>
       <Defs>
         <RadialGradient cx="50%" cy="50%" id={GRADIENT_ID} r="100%">
           <Stop offset="0" stopColor="#ffffff" stopOpacity={0.15} />
@@ -134,8 +149,8 @@ export const Facehash = ({ id, initials, size }: FacehashProps) => {
       <Rect fill={`url(#${GRADIENT_ID})`} height={PLANE} width={PLANE} />
       <G transform={scene.planeTransform}>
         <G transform={scene.faceTransform}>
-          {scene.paths.map((d) => (
-            <Path d={d} fill={FACE_COLOR} key={d} {...scene.faceStroke} />
+          {scene.paths.map(({ d, key }) => (
+            <Path d={d} fill={FACE_COLOR} key={key} {...scene.faceStroke} />
           ))}
         </G>
         {hasInitials ? (
@@ -156,3 +171,20 @@ export const Facehash = ({ id, initials, size }: FacehashProps) => {
     </Svg>
   );
 };
+
+const FacehashView = ({ id, initials, size }: FacehashProps) => {
+  if (size === undefined || !Number.isInteger(size)) {
+    return <FacehashSvg id={id} initials={initials} size={size} rasterKey={null} />;
+  }
+
+  const rasterKey = facehashRasterKey({ id, initials: initials ?? "", size });
+  const raster = facehashRasters.get(rasterKey);
+
+  if (raster === undefined) {
+    return <FacehashSvg id={id} initials={initials} size={size} rasterKey={rasterKey} />;
+  }
+
+  return <Image source={raster} recyclingKey={rasterKey} style={{ height: size, width: size }} />;
+};
+
+export const Facehash = memo(FacehashView);

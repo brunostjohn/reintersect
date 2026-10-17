@@ -12,6 +12,7 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, cn, DropdownContextMenu, Sidebar, Skeleton } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
+  import { memberPresence } from "@reintersect/zero/helpers";
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
@@ -42,8 +43,11 @@
     errorMessage: m.sidebar_account_show_setup_failed(),
   }));
 
-  const memberStatus = useMemberStatus(() => meMemberQuery.current);
-  const presenceOverride = useActivePresenceOverride(() => meMemberQuery.current);
+  const myPresence = $derived(
+    meMemberQuery.current === undefined ? undefined : memberPresence(meMemberQuery.current),
+  );
+  const memberStatus = useMemberStatus(() => myPresence);
+  const presenceOverride = useActivePresenceOverride(() => myPresence);
 
   const setupHidden = $derived(meMemberQuery.current?.setupChecklistDismissedAt != null);
   const timeZone = $derived(

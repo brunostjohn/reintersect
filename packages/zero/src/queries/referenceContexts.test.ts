@@ -10,7 +10,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, runZQL } from "#__test__/index";
 import {
   REFERENCE_CONTEXTS_PER_POST_MAX,
   referenceContextQueries,
@@ -260,4 +260,22 @@ describe("referenceContexts.forMessage", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+});
+
+describe("[zero.queries] referenceContexts.forMessage plan", () => {
+  it("drives the message's circle and post access from the pinned comment", () => {
+    const joins = queryJoins(
+      referenceContextQueries.forMessage.fn({ args: { messageId: "comment-1" }, ctx }),
+    );
+    const planned = joins.filter(({ flip, scalar }) => flip === undefined && scalar !== true);
+
+    expect(planned).toEqual([]);
+    expect(joins.map(({ path }) => path)).toEqual(
+      expect.arrayContaining([
+        "referenceContext>comment",
+        "referenceContext>comment>team>teamMembers",
+        "referenceContext>comment>post>team>teamMembers",
+      ]),
+    );
+  });
 });
