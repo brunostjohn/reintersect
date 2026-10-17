@@ -201,6 +201,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "AppAuthorizationCode",
   "AppDomain",
   "AppGithubTrust",
+  "HostedRepository",
   "AppDelivery",
   "AppInvocation",
   "AppInvocationToken",
@@ -278,6 +279,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
       organizationId: "$1::text",
       ownerMemberId: `(CASE WHEN "ownerMemberId" IN (${MEMBERS}) THEN "ownerMemberId" END)`,
       endpointUrl: "NULL",
+      sourceRepositoryId: "NULL",
     },
   },
   {

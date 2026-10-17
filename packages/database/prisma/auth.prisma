@@ -152,6 +152,7 @@ model Organization {
   integrationBlockMirrors   IntegrationBlockMirror[]
   appInvocations            AppInvocation[]
   mcpConnectors             McpConnector[]
+  hostedRepositories        HostedRepository[]
 
   @@unique([slug])
   @@map("organization")
@@ -325,6 +326,7 @@ model Member {
   mcpConnections                                   McpConnection[]
   agentToolApprovals                               AgentToolApproval[]
   connectorResourceAccess                          ConnectorResourceMemberAccess[]
+  createdHostedRepositories                     HostedRepository[]                        @relation("HostedRepositoryCreatedBy")
 
   memberPromisesOwned       MemberPromise[]            @relation("MemberPromiseOwner")
   memberPromiseCounterparts MemberPromiseCounterpart[] @relation("MemberPromiseCounterpart")

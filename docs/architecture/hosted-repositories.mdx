@@ -1,0 +1,339 @@
+---
+title: "Hosted repositories"
+description: "How Reintersect creates and stores git repositories for a workspace on GitHub or code.storage, brokers sandbox git without real tokens, guards the first push, moves a repository to GitHub and retires what it leaves behind."
+icon: "code-branch"
+---
+
+A hosted repository is a git repository Reintersect creates and keeps for a workspace: today the
+source of an agent-built app, later agent artifacts. It lives on GitHub when the workspace's GitHub
+organization allows it, and otherwise on [code.storage](https://code.storage/docs). Agents never hold
+a real credential; every network git operation runs from the worker with a one-shot credential that
+lives outside the sandbox.
+
+## Layers
+
+| Layer | Code | Knows |
+| --- | --- | --- |
+| Provider core | `CodeStorage` (`packages/effect/src/services/codeStorage`), `GithubRepositoriesApp` (`services/githubRepositoriesApp`) | code.storage's API and token signing; the "Reintersect Repositories" GitHub App: installations, scoped tokens, repository creation and existence checks, Actions variables. No workspaces or apps. |
+| Hosted repositories | `HostedRepositories` (`services/hostedRepositories`), worker git in `apps/background-jobs/src/hostedRepositories` | Workspaces, members, providers, the access rule, credentials, the bootstrap guard, the move and retention. Apps only through the `App.sourceRepositoryId` link. |
+| Agent tools | `apps/background-jobs/src/ai/tools/hostedRepositories` | The five generic tools below, their refusals and analytics. |
+| Feature adapters | `LinkAppRepository`, `ShowAppPreview.sourceRepository` and the builder instructions (`ai/tools/appBuilder`); the Settings source card, the `AppsRPC` move RPCs and the download route (`apps/backend/src/apps/registry/source*.ts`) | Everything app specific. |
+
+## Data model
+
+`packages/database/prisma/hostedRepositories.prisma`, migration `20261217110000_hosted_repositories`.
+
+| Column | Meaning |
+| --- | --- |
+| `organizationId`, `createdByMemberId` | The workspace that owns the repository and the member who created it (set null if that member row goes). |
+| `kind` | `AppSource` or `AgentArtifact`. |
+| `provider` and identity | `CodeStorage` with `codeStorageName` (unique), or `GitHub` with `githubOwner`, `githubName` and `githubRepositoryId` (unique). The service checks that a row carries its provider's identity and treats a row without it as a defect. |
+| `defaultBranch`, `headSha`, `lastPushedAt` | `headSha` is null until the bootstrap push and is recorded after every push. |
+| `status` | `Active`, `Moving` (a move to GitHub is running, `moveStartedAt`), `Moved` (`movedAt`, `movedToId` points at the GitHub row) or `Retired` (`retiredAt`; the code.storage copy is deleted, or a failed move's GitHub target was given up). |
+
+`App.sourceRepositoryId` is a nullable unique FK (one repository per app); deleting the repository
+row sets it null. The code.storage name is `<namespace>/<workspaceId>/<repositoryId>`, where the
+namespace comes from `APP_ENV` (`production`, `staging`, anything else `development`), because one
+code.storage organization serves every environment.
+
+Zero syncs the table read-only, and only through the app: `apps.byId`
+(`packages/zero/src/queries/apps.ts`) carries `sourceRepository` with its `movedTo` row, so the
+app's Settings page reads its source without a second query. The table is in
+the snapshot manifest's `EXCLUDED_TABLES`, and the `App` entry exports `sourceRepositoryId` as
+`NULL`.
+
+## Choosing a provider
+
+`HostedRepositories.create({ workspaceId, creatorMemberId, kind, name, preferGithub })`:
+
+1. With `preferGithub`, `githubTarget(workspaceId)` reads the workspace's GitHub integration (the
+   existing Reintersect GitHub App installation) for the organization login, then asks the
+   Repositories app for that organization's installation with `GET /orgs/{org}/installation`. It is
+   ready only when the integration is active, the account is an organization, the installation is
+   not suspended, has access to all repositories and holds Administration, Contents, Workflows and
+   Variables write plus Metadata read. Otherwise it answers a reason: `not-configured`,
+   `not-connected`, `not-organization`, `app-not-installed`, `suspended`, `missing-permission`,
+   `selected-repositories` or `unavailable`.
+2. `chooseHostedRepositoryProvider` picks GitHub when ready, else code.storage (keeping the reason
+   for the caller to report), else fails `HostedRepositoryProviderUnavailableError`.
+3. GitHub: `POST /orgs/{org}/repos` (private, `auto_init: false`) named after the slug, then `-2`,
+   `-3` and so on when the name is taken (ten tries). code.storage: `createRepository` with the
+   generated name. The row is written after the provider repository exists, with `headSha` null.
+
+Both the agent's create and the move go through `createGithubRepositoryNamed({ target, name,
+exactName })`. `create` passes `exactName: false` for the `-2` fallback above. The move passes
+`exactName: true`: it tries only the name the member typed and answers
+`HostedRepositoryNameTakenError` ("acme already has a repository named …") when GitHub refuses it,
+so a typed name never silently becomes `-2`.
+
+## Credentials and sandbox brokering
+
+`credentialsFor({ repository, access })` is scoped and returns `{ remoteUrl, username, password,
+authorization }` with the secrets `Redacted`:
+
+- code.storage: `CodeStorage.mintGitCredential`, a 10 minute JWT (`git:read`, plus `git:write` and a
+  `no-force-push` ref policy for writes), username `t`. Not revocable, so it never enters a sandbox.
+- GitHub: a Repositories app installation token for that one repository (`contents: read`, or
+  `contents` and `workflows` write), username `x-access-token`, revoked when the scope closes.
+
+`withHostedRepositoryAccess` (worker) generates a placeholder, takes the turn's existing harness
+session from `CodingConversationContext.pushRules` (or opens one on the sandbox), installs one
+request transformation that matches the remote's host and `{repo}.git` path plus
+`Authorization: Basic base64("<user>:<placeholder>")` and swaps in the real header, runs git, then
+withdraws the rule. Git runs as `/usr/bin/git` with the isolated environment from
+`codingWorkspaceGitIsolation.ts` (no global config, credential helper or hooks, one URL-scoped
+extra header carrying the placeholder). The placeholder and header are redacted from git output.
+`cloneHostedRepository`, `pullHostedRepository` and `pushHostedRepository` build on it; a fresh
+remote answers `initialized-empty` on clone (`git init -b <branch>` with `origin` set), and every
+checkout records `git config reintersect.repository <id>`.
+
+## Pushes and the bootstrap guard
+
+`pushHostedRepository` lists the remote's heads with `git ls-remote --heads` through the same rule,
+then `planHostedPush` decides:
+
+| Row and remote | Plan |
+| --- | --- |
+| Row not `Active` | Refused `inactive`. |
+| Remote has the default branch | Fast-forward: a plain `HEAD:refs/heads/<branch>` push, no lease and no `+`, so git and the provider reject anything that isn't a fast-forward. |
+| No default branch, `headSha` recorded | Refused `branch-missing`; history is never recreated. |
+| No default branch, other branches exist | Refused `not-empty`. |
+| `headSha` null and the remote empty | Bootstrap: `--force-with-lease=refs/heads/<branch>:`, which only creates the branch if it still doesn't exist. |
+
+Only rows this service wrote can reach the planner, so the bootstrap exception never applies to an
+arbitrary repository. Before either push, `assertNoSecretCommits` (`hostedRepositories/commit.ts`)
+runs `git diff --name-only --diff-filter=d <remote head or the empty tree> HEAD` in the clone and
+passes the paths the push would add through `assertNoSecretPaths`, so a secret-looking file the
+agent committed itself (`git add -f .dev.vars`) is refused as `secret-files` too; a remote head the
+clone doesn't have answers `moved`. After a push `recordPush` sets `headSha` and `lastPushedAt` only
+while the row is `Active`; a bootstrap records only while `headSha` is still null. A rejected push is `HostedRepositoryPushRejectedError`
+with `moved`, `protected-branch` (GitHub rulesets), `workflows-permission` or `rejected`.
+
+## Agent tools
+
+`HostedRepositoryToolkit` (`apps/background-jobs/src/ai/tools/hostedRepositories`) gives an agent
+five tools. They are offered together with the app builder tools: on a coding turn of Reintersect's
+own agent, Claude Code or Codex, when `appBuilderEnabled` passes (the `integrations` flag, plus the
+`agent-harnesses` gate for Claude Code and Codex). `loadHostedRepositoryTools` builds them inside
+`makeAgentToolsets` and `buildHarnessToolset` with the coding tools' semaphore, so they never race a
+command or the sandbox's first boot, and `HOSTED_REPOSITORY_TOOL_NAMES` joins the harness host tool
+names. Claude Code and Codex freeze their tool list at the first turn, so only new conversations get
+them. None of them asks for approval. Each one acquires the conversation's sandbox through
+`CodingWorkspace.sandbox()` and runs worker-side git through `withHostedRepositoryAccess`; the
+agent's own shell never reaches the remote.
+
+| Tool | Input | Answer |
+| --- | --- | --- |
+| `ListHostedRepositories` | `kind?` (only `AppSource`), `appId?` | `{ repositories, truncated }`: the repositories the member may use (`HostedRepositories.listUsable`: all of the workspace's for an admin, otherwise the ones they created and the ones linked to apps they own), `Active` or `Moving`, newest push first, at most 50. |
+| `CreateHostedRepository` | `kind` (only `AppSource`), `appId?`, `name?`, `path`, `message?` | `created` with the repository, `path`, `branch`, `headSha`, `pushed`, `pushRefusal?`, `linkedAppId`, `githubUnavailableReason`, `githubFix?` (`{ reason, url }`), `workspaceConfiguration?` (`added` or `existing`) and a `next` line saying later pushes fast-forward the default branch. |
+| `CloneHostedRepository` | `repositoryId`, `path?` | `cloned`, `initialized-empty` or `already-cloned`, with `path` (default `/reintersect/sandbox/reintersect-apps/<name>` for an app source), `headSha` and, on `cloned` only, `setup?` (`completed`, `skipped` or `failed`). |
+| `PullHostedRepository` | `repositoryId`, `path` | `fast-forwarded`, `up-to-date`, `remote-empty` or `diverged` (with a rebase `recovery`); never merges. |
+| `PushHostedRepository` | `repositoryId`, `path`, `message?` | `pushed` or `up-to-date`, with `headSha`, `committed` and `firstPush`. A later push that landed but wasn't recorded, because a move began meanwhile, re-reads the row and answers `repository-moving`, or `repository-moved` with the GitHub row's id, instead of `pushed`. |
+
+The tools' `kind` accepts only `AppSource`: nothing reads an `AgentArtifact` repository yet (no card,
+download, move or retention), so the enum value stays in the database but agents can't create one.
+Every summary is `{ repositoryId, kind, name, provider: "github" | "code_storage", url, defaultBranch,
+headSha, lastPushedAt, moving, appId }`, where `url` is the GitHub page, or null for code.storage,
+whose authenticated git remote isn't browsable. Transcript schemas decode `url` with `NullOr`, so
+stored answers that carried the remote still decode. For a stored repository the `next` line tells
+the agent to say Reintersect stores it and the member can download it or move it to GitHub from the
+app's settings.
+
+`CreateHostedRepository` checks everything it can before a provider repository exists: the folder is
+inside `/reintersect/sandbox`, an `appId` names an app the member owns or administers that has no
+repository yet (otherwise it answers `app-already-linked` with that repository's id), the folder
+isn't already a clone of another repository, no new file looks like a secret
+(`assertNoSecretFiles`), and there is a commit to push. It then initialises git when the folder has
+none, commits uncommitted files with the member as author and `Reintersect Agent
+<agent@users.noreply.reintersect.com>` as committer and co-author (`hostedCommitAuthor`, the
+member's GitHub noreply address when they have a personal GitHub connection), calls
+`HostedRepositories.create` with `preferGithub`, links the app with a guarded update, marks the
+checkout (`reintersect.repository`, `origin`) and makes the bootstrap push. A refused first push
+keeps the repository and answers `pushed: false` with the refusal, so a later
+`PushHostedRepository` from the same folder makes the bootstrap. Push commits the same way first.
+
+`CreateHostedRepository` first writes `reintersect.toml` from
+`create-reintersect/workspaceConfiguration` (`ensureWorkspaceConfiguration` in
+`ai/tools/hostedRepositories/workspaceConfiguration.ts`) when the folder has none, so a later
+sandbox can install the project the way a scaffolded app installs. The package manager comes from
+the first lockfile in `WORKSPACE_LOCKFILES` order (`pnpm-lock.yaml`, `bun.lock`, `bun.lockb`,
+`yarn.lock`, `package-lock.json`; npm when there is none). Yarn is the one manager the sandbox image
+lacks: when `package.json` has no Yarn `packageManager` pin (read with the worker's own
+`packageManagerPin`, which accepts Corepack's `+sha` suffix), the file also pins
+`[toolchain.versions] yarn` to Yarn classic, which setup provisions from the `yarn` package. It never
+overwrites an existing file, and the answer's `workspaceConfiguration` is `added` or `existing`
+(absent for an empty folder). The file goes into the first commit with the rest of
+the folder.
+
+When code.storage was chosen because GitHub wasn't ready, the answer carries `githubFix` from
+`githubRepositoryFix(reason)` (`services/hostedRepositories/githubTarget.ts`) and its `next` line
+tells the agent to say why in one plain sentence and give the member `githubFix.url` when it is set.
+`app-not-installed`, `suspended`, `missing-permission` and `selected-repositories` link the
+Repositories app's install page (`https://github.com/apps/<slug>/installations/new`, from
+`GITHUB_REPOSITORIES_APP_SLUG`; null when the slug isn't configured), because installing or
+reconfiguring that app fixes them. `not-configured`, `not-connected`, `not-organization`,
+`other-organization` and `unavailable` answer `url: null`: the member can't fix them on GitHub's
+install page. The agent never falls back to code.storage silently; the tool card shows the same
+reason and link.
+
+`CloneHostedRepository` runs the repository's workspace setup after a fresh clone, the same setup
+`OpenRepository` runs: `CodingWorkspace.runCheckoutSetup` (`services/codingWorkspaceCheckoutSetup.ts`)
+returns nothing when the clone has no `reintersect.toml`, otherwise creates a `RepositorySetup`
+agent task (`Set up <name>`, no continuation) and runs `runRepositorySetup` inline with the hosted
+repository id as the cache key, so the tools it provisions land under
+`repositoryToolchainRoot(<hosted repository id>)`. `RunCommand` (`startCommand` in
+`services/codingWorkspaceCommands.ts`) reads the working directory's `reintersect.repository` mark
+in the same shell command that checks the directory exists, and when no opened GitHub repository
+contains the directory it wraps the command with `withRepositoryToolchain(<that id>)`, so those
+tools are on `PATH` for later commands in the clone. The answer's `setup` is the setup status OpenRepository reports
+(`completed` with `taskId`, duration, steps and warnings), `skipped` when there is no
+`reintersect.toml`, or `failed` with the setup's message, its output and a recovery that says to fix
+`reintersect.toml` or the failing command and push the fix. A failed setup never removes the clone,
+and the clone's analytics are captured before setup runs. `already-cloned` and `initialized-empty`
+run no setup. Setup analytics are the coding ones: `agent_task_completed` on success and
+`agent_coding_setup_failed` on failure.
+
+Expected failures answer `{ status: "refused", reason, message, recovery }` instead of failing the
+tool, so the agent and the transcript see why. `withHostedRefusals` maps the leaf errors:
+`not-found`, `forbidden`, `repository-moved` (with the GitHub row's `repositoryId`),
+`repository-moving`, `repository-retired`, `branch-moved` (someone pushed first: pull, then push
+again), `protected-branch` and `workflows-permission` (use `OpenRepository` and a pull request; for
+`workflows-permission` an organization owner can also approve the Repositories app's Workflows
+permission),
+`push-rejected`, `branch-missing`, `not-empty`, `no-commits`, `secret-files`, `invalid-path`,
+`checkout-mismatch`, `app-not-found`, `app-forbidden`, `app-already-linked`, `wrong-kind`,
+`repository-linked`, `name-taken`, `provider-unavailable`, `git-failed` (with the redacted git
+output as `detail`) and `sandbox-unavailable`. Anything else fails the tool as usual.
+
+Analytics, captured on the server after the row or push commits and never blocking the tool:
+
+| Event | Properties |
+| --- | --- |
+| `hosted_repository_created` | `repository_id`, `kind`, `provider`, `agent_kind`, `linked_app`, `github_unavailable_reason` (when code.storage was chosen because GitHub wasn't ready) |
+| `hosted_repository_pushed` | `repository_id`, `kind`, `provider`, `agent_kind`, `bootstrap`, `committed` (only when something was pushed) |
+| `hosted_repository_cloned` | `repository_id`, `kind`, `provider`, `agent_kind`, `empty`, `repository_age_days` (not for `already-cloned`); it tells how often a later conversation continues a saved app |
+| `app_source_linked` | `app_id`, `repository_id`, `provider`, `agent_kind`, `via` (`create` or `link`) |
+| `app_source_downloaded` | `app_id`, `provider` (captured by the download route once the archive's first bytes stream) |
+
+The transcript renders the tools with `HostedRepositoryToolStep`
+(`apps/dashboard/src/lib/components/agents/hostedRepositories`) and slim previews from
+`packages/database/src/agentTranscript/previewHostedRepositories.ts`; mobile titles come from
+`apps/mobile/lib/agents/hostedRepositoryTitles.ts`.
+
+## Settings
+
+The app's overview in Settings > Developer > Apps renders `AppSourceRepository.svelte`
+(`apps/dashboard/src/lib/components/ui/settings/parts/apps`) between Credentials and the section
+list, only when `apps.byId` returns a `sourceRepository`:
+
+- GitHub: `owner/name` linked to GitHub, the default branch, last save and short sha, and "Open on
+  GitHub".
+- code.storage: "Stored by Reintersect" with the same line, "Download source" once something was
+  pushed, and a GitHub row that always says why the source can or can't move ("Ready to move to
+  acme on GitHub.", or the reason with its fix: the Repositories app install page from the answer's
+  `url`, Connect GitHub for admins, Try again) beside "Move to GitHub". The line's height is
+  reserved while `GetAppSourceGithubTarget` loads with the card. Archived apps keep Download only.
+- A running move (the source `Moving`, or its `movedTo` target `Moving`) replaces that row with a
+  shimmering "Moving to owner/name on GitHub…"; the card flips to the GitHub row through Zero when
+  `completeMove` commits. A failed move (the `movedTo` target `Retired`) shows "Couldn't move the
+  source to GitHub. Try again." above the GitHub line, with Move still offered. There is no success
+  toast; failed RPC calls show an error toast only.
+
+`MoveAppSourceToGithubDialog.svelte` shows the organization from the target, an editable repository
+name prefilled with `suggestedName` (lowercase letters and numbers with single `-`, `.` or `_`
+between them; the repository is always private), and "Deploy from GitHub", checked by default,
+which becomes the job's `wireDeploys`. An unavailable target explains the reason with its fix
+instead of the form, and `HostedRepositoryNameTakenError` shows on the name field.
+
+`AppsRPC` (`apps/backend/src/apps/registry/source.ts`), both behind `loadManagedApp` (the app's
+owner or a workspace admin):
+
+| RPC | Answer | Errors |
+| --- | --- | --- |
+| `GetAppSourceGithubTarget({ appId })` | `{ status: "ready", accountLogin, suggestedName }`: the first of the slug's `githubRepositoryNameCandidates` that is free, skipping names a GitHub row of the workspace already uses for that owner and names `HostedRepositories.githubRepositoryExists` (`GithubRepositoriesApp.repositoryExists`) finds on GitHub. The empty target an earlier failed move left counts as free, because the move reuses it; a failed GitHub check is logged and the name offered anyway. Or `{ status: "unavailable", reason, url }` from `githubRepositoryFix`. | The managed-app errors. |
+| `MoveAppSourceToGithub({ appId, repositoryName, wireDeploys })` | `{ repositoryId, state: "Moving" }` | `AppSourceNotFoundError` (no linked source), `HostedRepositoryMoveRefusedError` (already on GitHub, or not active), `HostedRepositoryMoveInProgressError` (the source is `Moving`, including when another admin's `beginMove` won first), `HostedRepositoryGithubUnavailableError`, `HostedRepositoryNameTakenError`, `AppGithubUnavailableError` (GitHub didn't answer), `AppSourceMoveUnavailableError` (the job couldn't be queued). |
+
+`MoveAppSourceToGithub` checks the source and resolves the target, then claims the source with
+`beginMove` (`Active` code.storage to `Moving`, `moveStartedAt` set), so the card shows the move from
+the click and the hourly stall sweep covers every later failure, including a job that never runs.
+When two admins move at once, the second `beginMove` loses and answers
+`HostedRepositoryMoveInProgressError`. It then runs `prepareMoveTarget` itself, which creates exactly
+`repositoryName`, so a taken name (`HostedRepositoryNameTakenError`, shown on the dialog's name
+field) or a GitHub blocker answers the dialog directly, and enqueues
+`move-hosted-repository-to-github` with `attempts: 1` and a fresh idempotency key
+(`<repositoryId>:<cuid>`), passing the created repository's name. Any failure after the claim
+(GitHub refusing, a taken name, the queue refusing, an interruption) runs `failMove` in the same
+Effect, so the source is `Active` again and any target it made is `Retired`.
+
+The download is a plain authenticated route, because RPC over ndjson doesn't stream binary:
+`GET /apps/:appId/source.tar.gz` (`sourceRoutes.ts`, a one-endpoint `HttpApi` behind
+`OrgMiddleware`, served with `CodeStorageWhenConfigured`). `downloadAppSource`
+(`sourceDownload.ts`) runs `loadManagedApp` (archived apps allowed), then streams
+`CodeStorage.archive` of the default branch as `application/gzip` with
+`Content-Disposition: attachment; filename="<slug>-source.tar.gz"` and `Cache-Control: private,
+no-store`. `CodeStorage.archive` opens the archive response before the route answers, so its
+status is known first: a repository or ref code.storage doesn't have answers 404 and any other
+code.storage failure 502, with no bytes sent. It also answers 404 for a GitHub source, an app
+without a source, a source nothing was pushed to, or code.storage missing; 403 for members who
+don't manage the app; and 502 when the database fails.
+
+## Move to GitHub
+
+`moveHostedRepositoryToGithub({ repositoryId, owner, name, wireDeploys, memberId })` runs in the
+`move-hosted-repository-to-github` job, queued by `MoveAppSourceToGithub`:
+
+1. The RPC already claimed the source with `beginMove` and ran `prepareMoveTarget`, which resolves
+   the GitHub target (the owner must be the workspace's connected organization), reuses the empty
+   GitHub row an earlier failed move left (`movedToId`) when it has the requested name, or creates
+   exactly that name (`exactName: true`), and writes the GitHub row as `Moving` with the source's
+   `movedToId` pointing at it.
+2. The job loads the source for the member and accepts it only when it is `Moving` and its
+   `movedToId` row is a `Moving` GitHub row with the payload's owner and name; anything else is
+   `HostedRepositoryMoveRefusedError`.
+3. A short-lived Vercel sandbox from the coding image (network limited to code.storage and
+   github.com, deleted when the step ends) runs `git clone --bare` from code.storage, records the
+   cloned heads, and pushes `refs/heads/*` and `refs/tags/*` to GitHub without force, behind two
+   placeholder rules. It then lists the source's heads again with `git ls-remote`; when any differ
+   from what was cloned (someone pushed during the move), the move fails, so the push isn't lost and
+   the source stays usable.
+4. `completeMove` in one transaction: the GitHub row becomes `Active` with the mirrored head, the
+   source becomes `Moved`, and the app's `sourceRepositoryId` follows to the GitHub row.
+5. With `wireDeploys` and a linked app, `wireDeploys` adds the "Deploy from GitHub" `AppGithubTrust`
+   (no pinned ref or environment, the default branch, at most 10 per app) and sets the
+   `REINTERSECT_APP_ID` Actions variable. A failure here is reported as `deploys: "failed"` without
+   undoing the move.
+
+Any job failure after it read the row, including a `load` that is forbidden or fails, runs
+`failMove(source)`: in one transaction the source returns to `Active` (its code.storage data was
+never touched) and the unfilled `Moving` GitHub row its `movedToId` points at becomes `Retired`.
+A push that lands on the source while it is `Moving` isn't recorded (`recordPush` only records an
+`Active` row), so `PushHostedRepository` answers `repository-moving` or `repository-moved` instead
+of `pushed`. Reintersect never deletes a
+repository in a customer's GitHub organization. `hosted_repository_moved_to_github` is captured at
+the terminal outcome with `repository_id`, `kind`, `status`, `failure_reason`, `deploys` and
+`duration_ms`.
+
+## Retention
+
+`sweep-hosted-repositories` runs hourly:
+
+- a source stuck in `Moving` for more than an hour (a crashed worker, a lost job, or a job that
+  never ran) is restored with `failMove`, which also retires the target the RPC prepared;
+- a `Moved` code.storage copy is deleted (`CodeStorage.deleteRepository`) and marked `Retired` seven
+  days after the move, because the GitHub copy is the source from then on.
+
+Nothing else deletes a code.storage repository. Archiving an app keeps its source: for a member
+without GitHub it is the only copy of the app's code. GitHub repositories are never deleted. Each
+row is handled on its own; a failure is logged and the row is picked up by the next run.
+
+## Configuration and boot
+
+The backend and worker provide `HostedRepositoriesLive`. `CodeStorage.Default` is wrapped in
+`CodeStorageWhenConfigured`, which logs and leaves `CodeStorage` out of the context when
+`CODE_STORAGE_API_KEY_BASE64` is missing or invalid, so boot never fails on it;
+`HostedRepositories` reads it with `Effect.serviceOption` and answers
+`HostedRepositoryProviderUnavailableError { provider: "CodeStorage" }` when a code.storage operation
+is needed. The Repositories app reads `GITHUB_REPOSITORIES_APP_ID` and
+`GITHUB_REPOSITORIES_APP_PRIVATE_KEY` on each call (the key decoded like `GITHUB_APP_PRIVATE_KEY`,
+signed with the shared `signGithubAppJwt`), so a missing value only makes `githubTarget` answer
+`not-configured`. One Repositories app serves every environment; it has no webhooks.

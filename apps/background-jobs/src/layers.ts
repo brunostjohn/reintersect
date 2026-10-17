@@ -31,6 +31,7 @@ import {
   GranolaClient,
   GranolaReferences,
   getLoggerLayer,
+  HostedRepositoriesLive,
   IntegrationsLive,
   LinearIssues,
   LinkFetcher,
@@ -300,6 +301,7 @@ export const MainLive = Layer.mergeAll(
   HarnessSessionsLayer,
   HarnessSessionBackupLayer,
   HarnessAdaptersLive,
+  HostedRepositoriesLive.pipe(Layer.provide(PrismaLayer)),
   IntegrationsLive.pipe(
     Layer.provide(
       Layer.mergeAll(

@@ -63,6 +63,7 @@
               "architecture/agent-tool-approvals",
               "architecture/connected-tools",
               "architecture/app-agent-builder",
+              "architecture/hosted-repositories",
               "architecture/marketing",
               "architecture/ai",
               "architecture/agent-collaboration",

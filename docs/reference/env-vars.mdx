@@ -46,6 +46,7 @@ names the share app's origin: every service derives it (see `shareUrl` below and
 | `HEXCLAVE_PROJECT_ID` | Hexclave project id read by the `Hexclave` service in `@reintersect/effect`. Each backend environment needs its own Hexclave project, because a project's Better Auth integration trusts exactly one issuer. |
 | `HEXCLAVE_SECRET_SERVER_KEY` | Hexclave secret server key for the same project. Only read by a process that provides `Hexclave.Default`. |
 | `HEXCLAVE_API_URL` | Optional Hexclave API origin. Defaults to `https://api.hexclave.com`. |
+| `CODE_STORAGE_API_KEY_BASE64` | Secret. The code.storage signing key, base64-encoded so the PEM's newlines survive env vars: the private key the code.storage dashboard's **Create key** shows once (an ECDSA P-256 key, stored as a PKCS8 PEM; a SEC1 PEM or a private JWK is also accepted). The `CodeStorage` service in `@reintersect/effect` decodes and imports it when its layer is built and signs a short-lived ES256 JWT with it for every request and git credential. The organization (`reintersect`) is a constant, not a variable, and one code.storage organization serves dev, staging and prod, so every environment holds the same value. The backend and worker read it through `HostedRepositoriesLive`, whose `CodeStorageWhenConfigured` layer logs and skips code.storage when the value is missing or invalid instead of failing boot. See the code.storage section of [the effect package](/packages/effect) and [Hosted repositories](/architecture/hosted-repositories). |
 | `R2_ACCESS_KEY_ID` | Object storage access key id. |
 | `R2_SECRET_ACCESS_KEY` | Object storage secret access key. |
 | `R2_ENDPOINT` | S3-compatible object storage endpoint. |
@@ -244,6 +245,11 @@ Infisical environment named `dev` is *local development*, not the deployed stage
 | `GITHUB_APP_CLIENT_ID` | GitHub App client id. |
 | `GITHUB_APP_CLIENT_SECRET` | GitHub App client secret. |
 | `GITHUB_APP_SLUG` | GitHub App slug. Builds the install URL; a missing value fails `reconcileGithubInstallation` rather than degrading. |
+| `GITHUB_APP_ID` | GitHub App id, the `iss` of the RS256 app JWT (`githubAppJwt` in `@reintersect/effect`) that reads installations and mints installation access tokens. Backend (workspace GitHub integration) and worker (coding credentials). |
+| `GITHUB_APP_PRIVATE_KEY` | Secret. The GitHub App's private key that signs that app JWT, stored as a base64-encoded PEM because raw PEM newlines do not survive env vars; a raw PEM value is also accepted. Backend and worker. |
+| `GITHUB_REPOSITORIES_APP_ID` | Id of the separate "Reintersect Repositories" GitHub App (Administration, Contents, Workflows and Variables write, Metadata read, no webhooks) that creates hosted repositories in a workspace's organization; the `iss` of its app JWT. One app serves every environment, so every environment holds the same value. Read on each call by `GithubRepositoriesApp` in `@reintersect/effect`; without it hosted repositories fall back to code.storage. Backend and worker. See [Hosted repositories](/architecture/hosted-repositories). |
+| `GITHUB_REPOSITORIES_APP_SLUG` | That app's slug. Builds its install URL (`https://github.com/apps/<slug>/installations/new`) for Settings. Backend and worker. |
+| `GITHUB_REPOSITORIES_APP_PRIVATE_KEY` | Secret. That app's private key, a base64-encoded PEM decoded the same way as `GITHUB_APP_PRIVATE_KEY` (a raw PEM is also accepted). Backend and worker. |
 | `COMPOSIO_API_KEY` | Composio API key. |
 | `COMPOSIO_WEBHOOK_SECRET` | Composio webhook signing secret. Read when the `Composio` service is constructed, so every process that builds that layer needs it or it will not start. |
 | `GITHUB_WEBHOOK_SIGNING_SECRET` | GitHub webhook signing secret, verified over the raw body with `@octokit/webhooks-methods`. |

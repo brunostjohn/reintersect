@@ -11,8 +11,19 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { AppDomainResolver, AppRuntimeLogs } from "@reintersect/effect/services";
-import { AppSecretsEncryptionTestLayer, S3TestLayer } from "@reintersect/effect/test";
+import {
+  AppDomainResolver,
+  AppRuntimeLogs,
+  HostedRepositories,
+} from "@reintersect/effect/services";
+import {
+  AppSecretsEncryptionTestLayer,
+  CodeStorageTestLayer,
+  GithubRepositoriesAppTest,
+  GithubRepositoriesAppTestLayer,
+  githubRepositoriesTestInstallation,
+  S3TestLayer,
+} from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Schema } from "effect";
 import { githubRepositoriesTestLayer } from "#apps/deploy/testFixtures";
@@ -32,7 +43,10 @@ export const MEMBER = { memberId: FABIA_MEMBER_ID, userId: FABIA_USER_ID, role: 
 export const VERIFIED_TXT = new Map<string, ReadonlyArray<string>>();
 
 export const RegistryTestLayer = Layer.mergeAll(
-  createAllDbsLayer({ seed: true }),
+  HostedRepositories.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(Layer.mergeAll(CodeStorageTestLayer, GithubRepositoriesAppTestLayer)),
+    Layer.provideMerge(createAllDbsLayer({ seed: true })),
+  ),
   AppSecretsEncryptionTestLayer,
   BackgroundJobsTestLayer,
   McpConnectTestLayer,
@@ -135,4 +149,96 @@ export const seedRegistryInstall = Effect.fn("test.seedRegistryInstall")(functio
     },
     select: { id: true },
   });
+});
+
+export const SOURCE_SLUG = "oncall-handover";
+
+export const SOURCE_HEAD = "4be81d09c2f7aa13";
+
+export const GITHUB_OWNER = "acme";
+
+interface ConnectGithubOptions {
+  readonly installed: boolean;
+}
+
+export const connectGithub = Effect.fn("test.connectGithub")(function* ({
+  installed,
+}: ConnectGithubOptions) {
+  const db = yield* PrismaService;
+  const github = yield* GithubRepositoriesAppTest;
+
+  yield* db.workspaceIntegration.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "Github",
+      accountLabel: GITHUB_OWNER,
+      metadata: {
+        github: { repositorySelection: "all", targetType: "Organization", rateLimitedUntil: null },
+      },
+    },
+  });
+
+  if (installed) yield* github.install(githubRepositoriesTestInstallation(GITHUB_OWNER));
+});
+
+interface SeedCodeStorageSourceOptions {
+  readonly appId: string;
+  readonly headSha?: string | null;
+}
+
+export const seedCodeStorageSource = Effect.fn("test.seedCodeStorageSource")(function* ({
+  appId,
+  headSha = SOURCE_HEAD,
+}: SeedCodeStorageSourceOptions) {
+  const db = yield* PrismaService;
+  const repositories = yield* HostedRepositories;
+
+  const { repository } = yield* repositories.create({
+    workspaceId: REINTERSECT_ORG_ID,
+    creatorMemberId: OWNER.memberId,
+    kind: "AppSource",
+    name: SOURCE_SLUG,
+    preferGithub: false,
+  });
+
+  if (headSha !== null) {
+    yield* repositories.recordPush({ repository, headSha, bootstrap: true });
+  }
+
+  yield* db.app.update({ where: { id: appId }, data: { sourceRepositoryId: repository.id } });
+
+  return repository;
+});
+
+interface SeedGithubSourceOptions {
+  readonly appId?: string;
+  readonly name: string;
+}
+
+export const seedGithubSource = Effect.fn("test.seedGithubSource")(function* ({
+  appId,
+  name,
+}: SeedGithubSourceOptions) {
+  const db = yield* PrismaService;
+
+  const repository = yield* db.hostedRepository.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      createdByMemberId: OWNER.memberId,
+      kind: "AppSource",
+      provider: "GitHub",
+      name,
+      githubOwner: GITHUB_OWNER,
+      githubName: name,
+      githubRepositoryId: `github-${name}`,
+      headSha: SOURCE_HEAD,
+    },
+    select: { id: true },
+  });
+
+  if (appId !== undefined) {
+    yield* db.app.update({ where: { id: appId }, data: { sourceRepositoryId: repository.id } });
+  }
+
+  return repository;
 });

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { AppSourceRepository } from "#agentTranscript/hostedRepositories";
 
 const AppAccessChange = Schema.Literal(
   "scopes",
@@ -25,6 +26,7 @@ export const ShowAppPreviewOutput = Schema.Union(
     versionNumber: Schema.Int,
     playgroundUrl: Schema.String,
     environmentUrl: Schema.String,
+    sourceRepository: Schema.optional(Schema.NullOr(AppSourceRepository)),
   }),
   Schema.Struct({ status: Schema.Literal("failed"), reason: ShowAppPreviewFailureReason }),
 );
@@ -118,6 +120,7 @@ export const TryAppPreviewOutput = Schema.Union(
     block: Schema.optional(TryAppPreviewBlock),
     updates: Schema.Array(Schema.String),
     findings: Schema.Array(TryAppPreviewFinding),
+    sourceRepository: Schema.optional(Schema.NullOr(AppSourceRepository)),
   }),
   Schema.Struct({
     status: Schema.Literal("failed"),

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
 import { Effect } from "effect";
 import {
   AUSTIN_CTX,
@@ -71,6 +77,61 @@ describe("apps.byId", () => {
         expect((yield* appFor(fabiaApp.appId, AUSTIN_CTX))?.id).toBe(fabiaApp.appId);
         expect((yield* appFor(fabiaApp.appId, BRUNO_CTX))?.id).toBe(fabiaApp.appId);
         expect(yield* appFor(brunoApp.appId, FABIA_CTX)).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "carries the app's source repository and the GitHub repository it is moving to",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const app = yield* seedApp({ ownerMemberId: FABIA_MEMBER_ID });
+        const bare = yield* seedApp({ ownerMemberId: FABIA_MEMBER_ID });
+        const targetId = createId();
+        const sourceId = createId();
+
+        yield* db.hostedRepository.create({
+          data: {
+            id: targetId,
+            organizationId: REINTERSECT_ORG_ID,
+            kind: "AppSource",
+            provider: "GitHub",
+            name: "deploy-board",
+            githubOwner: "acme",
+            githubName: "deploy-board",
+            githubRepositoryId: "4242",
+            status: "Moving",
+          },
+        });
+        yield* db.hostedRepository.create({
+          data: {
+            id: sourceId,
+            organizationId: REINTERSECT_ORG_ID,
+            createdByMemberId: FABIA_MEMBER_ID,
+            kind: "AppSource",
+            provider: "CodeStorage",
+            name: "deploy-board",
+            codeStorageName: `development/${REINTERSECT_ORG_ID}/${sourceId}`,
+            headSha: "4be81d09c2f7aa13",
+            movedToId: targetId,
+          },
+        });
+        yield* db.app.update({ where: { id: app.appId }, data: { sourceRepositoryId: sourceId } });
+
+        const forOwner = yield* appFor(app.appId, FABIA_CTX);
+        const forAdmin = yield* appFor(app.appId, AUSTIN_CTX);
+
+        expect(forOwner?.sourceRepository).toMatchObject({
+          id: sourceId,
+          provider: "CodeStorage",
+          status: "Active",
+          headSha: "4be81d09c2f7aa13",
+          movedTo: { id: targetId, status: "Moving", githubOwner: "acme" },
+        });
+        expect(forAdmin?.sourceRepository?.id).toBe(sourceId);
+        expect((yield* appFor(bare.appId, FABIA_CTX))?.sourceRepository).toBeNull();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

@@ -32,6 +32,7 @@ import {
   DiscordConnect,
   DrizzleClientLive,
   DrizzleLive,
+  HostedRepositoriesLive,
   IntegrationsLive,
   LinkFetcher,
   LiveKit,
@@ -69,6 +70,7 @@ import { AppInvocationsRPCLive } from "#apps/invocations/handlers";
 import { AppPublishRequestsRPCLive } from "#apps/publishRequests/handlers";
 import { AppReferencesRPCLive } from "#apps/references/handlers";
 import { AppsRPCLive } from "#apps/registry/handlers";
+import { AppSourceRoutes } from "#apps/registry/sourceRoutes";
 import { AppRuntimeCallbackRoutes } from "#apps/runtime/routes";
 import { CircleChatLayer } from "#circleChat/layer";
 import { CliDeviceRPCLive } from "#cli/handlers";
@@ -383,6 +385,7 @@ const AllRoutes = Layer.mergeAll(
   ReintersectApiRoutes,
   ReintersectAppApiRoutes,
   McpConnectRoutes,
+  AppSourceRoutes,
   AppRuntimeCallbackRoutes,
   AppTokenJwksRoute,
 ).pipe(Layer.provide(CorsMiddleware));
@@ -508,6 +511,7 @@ const LayersLive = Layer.mergeAll(
     ),
   ),
   ProductUsageLive,
+  HostedRepositoriesLive.pipe(Layer.provide(PrismaLayer)),
 ).pipe(Layer.provideMerge(AppSecretsEncryption.Default)) satisfies Layer.Layer<
   Layer.Layer.Success<typeof CircleChatLayer>,
   unknown,

@@ -53,5 +53,10 @@ export const loadOwnAgentAppBuilder = Effect.fn("ai.appBuilder.ownAgent")(functi
     onFalse: () => Effect.succeed(Option.none<AppBuilderSandboxAccess>()),
   });
 
-  return { tools: loaded.tools, instructions: loaded.instructions, sandbox };
+  return {
+    enabled: loaded.enabled,
+    tools: loaded.tools,
+    instructions: loaded.instructions,
+    sandbox,
+  };
 });

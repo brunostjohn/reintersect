@@ -29,6 +29,7 @@ import {
   SubmitDraftPullRequest,
 } from "#ai/tools/coding/tools";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { loadHostedRepositoryTools } from "#ai/tools/hostedRepositories/index";
 import { integrationsEnabled } from "#ai/tools/integrations/flag";
 import { loadAttendedIntegrationTools } from "#ai/tools/integrations/index";
 import {
@@ -64,6 +65,7 @@ export interface AgentToolsetsOptions {
   readonly turnRuntime: Runtime.Runtime<AgentTurnServices>;
   readonly direct: Option.Option<DirectRunScope>;
   readonly appBuilderTools: Readonly<Record<string, ToolSet[string]>>;
+  readonly hostedRepositories: boolean;
 }
 
 export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
@@ -80,6 +82,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
   turnRuntime,
   direct,
   appBuilderTools,
+  hostedRepositories,
 }: AgentToolsetsOptions) {
   const scope = yield* Effect.scope;
   const codingToolSemaphore = yield* Effect.makeSemaphore(1);
@@ -325,6 +328,14 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
     transformToolEffect: transformCodingToolEffect,
   });
 
+  const hostedRepositoryTools = yield* loadHostedRepositoryTools({
+    enabled: codingEnabled && hostedRepositories,
+    agentKind: "reintersect",
+    user,
+    coding: codingConversationContext,
+    semaphore: codingToolSemaphore,
+  });
+
   const withIntegrationTools = yield* loadAttendedIntegrationTools({
     conversationId: chatId,
     user,
@@ -353,6 +364,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
         ...privateConversationTools,
         ...(codingEnabled && {
           ...appBuilderTools,
+          ...hostedRepositoryTools,
           ...codingToolsForModel,
           OpenRepository: streamingOpenRepository,
           RunCommand: streamingRunCommand,

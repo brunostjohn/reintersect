@@ -17,6 +17,10 @@
   import { harnessChainItems } from "$lib/components/agents/harness/harnessItems";
   import SubagentGroupActivity from "$lib/components/agents/harness/SubagentGroupActivity.svelte";
   import { groupSubagents } from "$lib/components/agents/harness/subagentGroups";
+  import {
+    HostedRepositoryToolStep,
+    isHostedRepositoryToolPart,
+  } from "$lib/components/agents/hostedRepositories";
   import { IntegrationToolStep, isIntegrationToolPart } from "$lib/components/agents/integrations";
   import AssetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.svelte";
   import { groupAssetReads } from "$lib/components/agents/parts/assetReadGroups";
@@ -111,6 +115,8 @@
     <IntegrationToolStep {part} {partIndex} {isLast} {shimmer} {conversationId} {disclosureKey} />
   {:else if isAppBuilderToolPart(part)}
     <AppBuilderToolStep {part} {isLast} {shimmer} {conversationId} />
+  {:else if isHostedRepositoryToolPart(part)}
+    <HostedRepositoryToolStep {part} {isLast} {shimmer} {disclosureKey} />
   {:else if codingPart}
     <CodingToolActivity
       part={codingPart}

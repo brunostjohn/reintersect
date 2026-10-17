@@ -27,6 +27,18 @@ export interface AppVersionRequest {
   readonly versionId: string;
 }
 
+export interface LinkableApp {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly sourceRepositoryId: Option.Option<string>;
+}
+
+export interface LinkAppRepositoryRequest {
+  readonly appId: string;
+  readonly repositoryId: string;
+}
+
 export interface ProposeAppPublishOptions extends AppVersionRequest {
   readonly user: AppBuilderUser;
   readonly conversationId: string;

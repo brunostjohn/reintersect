@@ -237,6 +237,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     turnRuntime,
     direct: directRun,
     appBuilderTools: appBuilder.tools,
+    hostedRepositories: appBuilder.enabled,
   });
 
   const meta = yield* makeMessageTiming(agentMessages, replyStartedAt);

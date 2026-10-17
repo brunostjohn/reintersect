@@ -2390,7 +2390,7 @@ App platform reads use Zero; anything secret stays in Zero-excluded tables (`App
 | `integrationBlocks.viewerValues({ blockId })` | Only the caller's own picks. | Same, scalar `whereExists`. |
 | `integrationBlocks.tallies({ blockId })` | Server-maintained counts with `voters` (always empty for anonymous inputs). | Same, and `restricted = false` or a slot the caller passes (`visibleAudienceSlots`). |
 | `integrationBlockMirrors.byId({ mirrorId })` | A read-only copy of a block in a Connect peer. | `accessibleIntegrationBlockMirror`: the caller's workspace and active membership of the mirror's own circle (`team`). Mirrors of blocks in chat messages have no `postId`, so access never goes through a conversation. |
-| `apps.mine()`, `apps.byId({ appId })` | Developer → Apps list and detail (display fields, the latest 20 versions). | Owner, or workspace owners and admins for `byId`. |
+| `apps.mine()`, `apps.byId({ appId })` | Developer → Apps list and detail (display fields, the latest 20 versions; `byId` also relates `sourceRepository` with its `movedTo` row for the source card). | Owner, or workspace owners and admins for `byId`. |
 | `appInstalls.workspace()` | Workspace installs (not revoked) with app, published version and installer; every member sees it because the slash menu needs installed apps. | Active workspace. |
 | `appInstalls.mine()` | The caller's development installs. | Caller. |
 | `mcpConnectors.workspace()`, `mcpConnections.mine()` | Custom MCP servers (display fields) and the caller's connections. | Workspace, caller. |

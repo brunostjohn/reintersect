@@ -117,6 +117,8 @@ model App {
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
   archivedAt         DateTime?
+  sourceRepositoryId String?                @unique
+  sourceRepository   HostedRepository?      @relation("AppSourceRepository", fields: [sourceRepositoryId], references: [id], onDelete: SetNull)
   secret             AppSecret?
   versions           AppVersion[]
   envVars            AppEnvVar[]

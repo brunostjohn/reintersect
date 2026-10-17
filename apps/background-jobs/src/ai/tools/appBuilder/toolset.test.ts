@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
 import {
   AppInteractiveDeliveries,
+  HostedRepositories,
   IntegrationBlockAssetStore,
   IntegrationBlockUi,
   RedisClientService,
@@ -24,6 +25,7 @@ const UnusedServices = Layer.mergeAll(
   Layer.succeed(AppInteractiveDeliveries, {} as never),
   Layer.succeed(IntegrationBlockUi, {} as never),
   Layer.succeed(IntegrationBlockAssetStore, {} as never),
+  Layer.succeed(HostedRepositories, {} as never),
 );
 
 const TestLayer = Layer.merge(createAllDbsLayer({ seed: true }), UnusedServices);
@@ -41,6 +43,25 @@ describe("loadAppBuilderTools", () => {
       expect(instructions).toContain("TryAppPreview");
       expect(instructions).toContain("changesConnectedTools");
       expect(instructions).not.toMatch(/\u2014|\bRei\b/u);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("tells the agent to keep the app's source in a repository and never start over", () =>
+    Effect.gen(function* () {
+      const loaded = yield* loadAppBuilderTools(TURN);
+      const instructions = Option.getOrThrow(loaded.instructions);
+
+      expect(instructions).toContain(
+        "you must call CreateHostedRepository with kind AppSource, the appId and the project folder as path",
+      );
+      expect(instructions).toContain("ListHostedRepositories");
+      expect(instructions).toContain("CloneHostedRepository");
+      expect(instructions).toContain("PullHostedRepository");
+      expect(instructions).toContain("PushHostedRepository");
+      expect(instructions).toContain("Never rebuild an app from scratch when it has a repository");
+      expect(instructions).toContain("sourceRepository as null");
+      expect(instructions).toContain("githubFix.url");
+      expect(instructions).toContain("reintersect.toml");
     }).pipe(Effect.provide(TestLayer)),
   );
 

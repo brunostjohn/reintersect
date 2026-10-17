@@ -59,6 +59,10 @@ const TAG_LINES: Record.ReadonlyRecord<string, () => string> = {
   AppFieldManagedByManifestError: () => m.apps_error_field_managed_by_manifest(),
   AppIconSetInCodeError: () => m.apps_error_icon_set_in_code(),
   AppMcpHostUnverifiedError: () => m.apps_error_mcp_host_unverified(),
+  AppSourceNotFoundError: () => m.apps_error_source_not_found(),
+  HostedRepositoryMoveInProgressError: () => m.apps_error_source_moving(),
+  HostedRepositoryMoveRefusedError: () => m.apps_error_source_not_movable(),
+  HostedRepositoryGithubUnavailableError: () => m.apps_error_source_github_unavailable(),
 };
 
 export const appsFailureTag = (error: unknown) =>

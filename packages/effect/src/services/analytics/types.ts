@@ -701,6 +701,49 @@ export interface BackendAnalyticsEventProperties {
     decided_by_requester: boolean;
     wait_ms: number;
   };
+  hosted_repository_created: {
+    repository_id: string;
+    kind: HostedRepositoryAnalyticsKind;
+    provider: HostedRepositoryAnalyticsProvider;
+    agent_kind: ConversationType;
+    linked_app: boolean;
+    github_unavailable_reason?: HostedRepositoryGithubFallbackReason;
+  };
+  hosted_repository_pushed: {
+    repository_id: string;
+    kind: HostedRepositoryAnalyticsKind;
+    provider: HostedRepositoryAnalyticsProvider;
+    agent_kind: ConversationType;
+    bootstrap: boolean;
+    committed: boolean;
+  };
+  hosted_repository_cloned: {
+    repository_id: string;
+    kind: HostedRepositoryAnalyticsKind;
+    provider: HostedRepositoryAnalyticsProvider;
+    agent_kind: ConversationType;
+    empty: boolean;
+    repository_age_days: number;
+  };
+  app_source_linked: {
+    app_id: string;
+    repository_id: string;
+    provider: HostedRepositoryAnalyticsProvider;
+    agent_kind: ConversationType;
+    via: AppSourceLinkedVia;
+  };
+  app_source_downloaded: {
+    app_id: string;
+    provider: HostedRepositoryAnalyticsProvider;
+  };
+  hosted_repository_moved_to_github: {
+    repository_id: string;
+    kind: HostedRepositoryAnalyticsKind;
+    status: HostedRepositoryMoveStatus;
+    failure_reason?: HostedRepositoryMoveFailureReason;
+    deploys: HostedRepositoryDeploysOutcome;
+    duration_ms: number;
+  };
   integration_block_inserted: {
     app_id: string;
     block_id: string;
@@ -2827,6 +2870,39 @@ export type AppAnalyticsHosting = "self" | "reintersect";
 export type AppAnalyticsDistribution = "private" | "link";
 
 export type AppCreatedVia = "dashboard" | "cli" | "github_action" | "agent_builder";
+
+export type HostedRepositoryAnalyticsKind = "app_source" | "agent_artifact";
+
+export type HostedRepositoryAnalyticsProvider = "github" | "code_storage";
+
+export type HostedRepositoryGithubFallbackReason =
+  | "not_configured"
+  | "not_connected"
+  | "not_organization"
+  | "other_organization"
+  | "app_not_installed"
+  | "suspended"
+  | "missing_permission"
+  | "selected_repositories"
+  | "unavailable";
+
+export type AppSourceLinkedVia = "create" | "link";
+
+export type HostedRepositoryMoveStatus = "moved" | "failed";
+
+export type HostedRepositoryMoveFailureReason =
+  | "github_unavailable"
+  | "name_taken"
+  | "not_movable"
+  | "mirror_failed"
+  | "unexpected";
+
+export type HostedRepositoryDeploysOutcome =
+  | "wired"
+  | "not_requested"
+  | "no_app"
+  | "failed"
+  | "skipped";
 
 export type AppPublishDecision = "approved" | "declined";
 

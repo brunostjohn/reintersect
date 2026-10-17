@@ -124,6 +124,10 @@
       "types": "./src/services/apps/runtime/errors.ts",
       "default": "./src/services/apps/runtime/errors.ts"
     },
+    "./services/hostedRepositoryErrors": {
+      "types": "./src/services/hostedRepositories/errors.ts",
+      "default": "./src/services/hostedRepositories/errors.ts"
+    },
     "./services/appRuntimeLogSchemas": {
       "types": "./src/services/apps/runtime/logSchemas.ts",
       "default": "./src/services/apps/runtime/logSchemas.ts"

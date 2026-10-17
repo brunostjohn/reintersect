@@ -229,6 +229,7 @@
     "@reintersect/slack-export": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "blurhash": "^2.0.5",
+    "create-reintersect": "workspace:*",
     "fflate": "catalog:",
     "ioredis": "catalog:",
     "mammoth": "catalog:",

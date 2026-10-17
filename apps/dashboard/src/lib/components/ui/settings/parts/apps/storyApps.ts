@@ -428,3 +428,105 @@ export const STORY_LOGS: ReadonlyArray<AppRuntimeLogEntry> = [
   logEntry(3, { truncated: true, droppedLogs: 14, versionId: "version-2" }),
   logEntry(4, { logs: [], deliveryId: null, installId: null }),
 ];
+
+export const STORY_SOURCE_REPOSITORY_ID = "repository-source";
+const TARGET_ID = "repository-target";
+
+const hostedRepository = (fields: Record<string, unknown>) => ({
+  id: STORY_SOURCE_REPOSITORY_ID,
+  organizationId: STORY_ORG_ID,
+  createdByMemberId: OWNER_ID,
+  kind: "AppSource",
+  provider: "CodeStorage",
+  name: "release-gate",
+  codeStorageName: `production/${STORY_ORG_ID}/${STORY_SOURCE_REPOSITORY_ID}`,
+  githubOwner: null,
+  githubName: null,
+  githubRepositoryId: null,
+  defaultBranch: "main",
+  headSha: "9f1c2e7a8b3d4c5e",
+  lastPushedAt: NOW - 3 * HOUR_MS,
+  status: "Active",
+  moveStartedAt: null,
+  movedAt: null,
+  retiredAt: null,
+  movedToId: null,
+  createdAt: NOW - 6 * DAY_MS,
+  updatedAt: NOW - 3 * HOUR_MS,
+  movedTo: undefined,
+  ...fields,
+});
+
+const githubRepository = (fields: Record<string, unknown>) =>
+  hostedRepository({
+    id: TARGET_ID,
+    provider: "GitHub",
+    codeStorageName: null,
+    githubOwner: "acme",
+    githubName: "release-gate",
+    githubRepositoryId: "4242",
+    headSha: null,
+    lastPushedAt: null,
+    status: "Moving",
+    moveStartedAt: NOW - 2 * MINUTE_MS,
+    ...fields,
+  });
+
+export const STORY_STORED_SOURCE_APP = { ...STORY_APP, sourceRepository: hostedRepository({}) };
+
+export const STORY_UNSAVED_SOURCE_APP = {
+  ...STORY_APP,
+  sourceRepository: hostedRepository({ headSha: null, lastPushedAt: null }),
+};
+
+export const STORY_GITHUB_SOURCE_APP = {
+  ...STORY_APP,
+  sourceRepository: githubRepository({
+    status: "Active",
+    headSha: "9f1c2e7a8b3d4c5e",
+    lastPushedAt: NOW - 3 * HOUR_MS,
+    moveStartedAt: null,
+  }),
+};
+
+export const STORY_MOVING_SOURCE_APP = {
+  ...STORY_APP,
+  sourceRepository: hostedRepository({ movedToId: TARGET_ID, movedTo: githubRepository({}) }),
+};
+
+export const STORY_MOVE_FAILED_SOURCE_APP = {
+  ...STORY_APP,
+  sourceRepository: hostedRepository({
+    movedToId: TARGET_ID,
+    movedTo: githubRepository({
+      status: "Retired",
+      moveStartedAt: null,
+      retiredAt: NOW - 8 * MINUTE_MS,
+    }),
+  }),
+};
+
+export const STORY_ARCHIVED_SOURCE_APP = { ...STORY_STORED_SOURCE_APP, archivedAt: NOW - HOUR_MS };
+
+export const STORY_GITHUB_TARGET_READY = {
+  status: "ready",
+  accountLogin: "acme",
+  suggestedName: "release-gate",
+} as const;
+
+const INSTALL_URL = "https://github.com/apps/reintersect-repositories/installations/new";
+
+export const STORY_GITHUB_TARGET_UNAVAILABLE = {
+  notConfigured: { status: "unavailable", reason: "not-configured", url: null },
+  notConnected: { status: "unavailable", reason: "not-connected", url: null },
+  notOrganization: { status: "unavailable", reason: "not-organization", url: null },
+  appNotInstalled: { status: "unavailable", reason: "app-not-installed", url: INSTALL_URL },
+  suspended: { status: "unavailable", reason: "suspended", url: INSTALL_URL },
+  missingPermission: { status: "unavailable", reason: "missing-permission", url: INSTALL_URL },
+  selectedRepositories: {
+    status: "unavailable",
+    reason: "selected-repositories",
+    url: INSTALL_URL,
+  },
+  unreachable: { status: "unavailable", reason: "unavailable", url: null },
+} as const;

@@ -13,6 +13,7 @@
   import AppCredentials from "./AppCredentials.svelte";
   import AppIconEditor from "./AppIconEditor.svelte";
   import AppSectionsNav from "./AppSectionsNav.svelte";
+  import AppSourceRepository from "./AppSourceRepository.svelte";
   import AppUnavailable from "./AppUnavailable.svelte";
   import ArchiveAppSection from "./ArchiveAppSection.svelte";
   import { DISTRIBUTION_LABELS, HOSTING_LABELS } from "./appLabels";
@@ -92,6 +93,12 @@
     <div class="mt-6">
       <AppCredentials {app} />
     </div>
+
+    {#if app.sourceRepository}
+      <div class="mt-6">
+        <AppSourceRepository {app} repository={app.sourceRepository} />
+      </div>
+    {/if}
 
     <div class="mt-6">
       <AppSectionsNav {app} />

@@ -1285,8 +1285,8 @@ events are under [Public link events](#public-link-events).
 
 ## Services
 
-`src/services/index.ts` exports services for Analytics, Coding repositories cache, Deepgram live
-transcription, Discord, Drizzle, Expo, Granola, image transform, link fetch, LiveKit, live transcription,
+`src/services/index.ts` exports services for Analytics, code.storage, Coding repositories cache, Deepgram live
+transcription, Discord, Drizzle, Expo, the GitHub Repositories App, Granola, hosted repositories, image transform, link fetch, LiveKit, live transcription,
 logging, Meilisearch (including the search token cache), Mux, PostHog, Prisma, Recent activity,
 Redis, Redis KV, Resend, S3, Slack, Stripe, TypeSafe, Vercel Sandbox, WaitTokens, and Web Push.
 
@@ -1380,6 +1380,130 @@ retryable, other 4xx is `Rejected`, transport failures are `Network` and retryab
 URL failures are defects. `code` carries Hexclave's `x-hexclave-known-error` header when present.
 No application layer provides `Hexclave.Default` yet: the dashboard's `@hexclave/js` performs its
 own token exchange in the browser.
+
+### code.storage
+
+`CodeStorage` (`src/services/codeStorage`) is a thin client for [code.storage](https://code.storage/docs),
+the managed git storage from The Pierre Computer Company. It calls the HTTP API through
+`HttpClient` with `Schema` decoders written from the public OpenAPI spec
+(`https://code.storage/openapi.json`) instead of the Promise-based `@pierre/storage` SDK. It knows
+repositories, branches and git credentials only; workspaces, members and apps belong to the layers
+built on it.
+
+The organization is `CODE_STORAGE_ORG` (`reintersect`, a constant: one code.storage organization
+serves every environment). The API origin is `https://api.reintersect.code.storage` and the git
+origin `https://reintersect.code.storage`, the hosts the docs give for an organization's subdomain.
+
+At construction the service reads `CODE_STORAGE_API_KEY_BASE64` with `Config.redacted`,
+base64-decodes it (whitespace and line wrapping are ignored), and accepts a PKCS8 PEM
+(`BEGIN PRIVATE KEY`), a SEC1 PEM (`BEGIN EC PRIVATE KEY`) or a private JWK, as long as the key is
+ECDSA P-256. `node:crypto` parses the key and WebCrypto imports it once as a non-extractable ES256
+signing key. Construction fails with `CodeStorageConfigurationError { reason, message }`, where
+`reason` is `missing`, `not-base64`, `not-private-key` or `unsupported-key` (RSA, another curve,
+Ed25519). The error never carries any part of the value.
+
+Every call signs its own JWT (header `{ alg: "ES256", typ: "JWT" }`, no `kid`) with the claims the
+docs define: `iss` the organization, `sub` `reintersect.<operation>`, `scopes` exactly what the
+endpoint documents, `repo` for every repository-scoped call, optional `refs` ref policies as ordered
+`[pattern, ops]` pairs, and `iat` and `exp` from `Clock`. API tokens live for
+`CODE_STORAGE_TOKEN_LIFETIME` (5 minutes) and git credentials for
+`CODE_STORAGE_GIT_CREDENTIAL_LIFETIME` (10 minutes), both well under the one hour a restricted key
+allows. Tokens stay `Redacted`, travel only in the `Authorization` header (which `@effect/platform`
+redacts on HTTP spans), and spans carry only `code_storage.operation`, `code_storage.repository`
+and `code_storage.status`. Repository names are URL-encoded as one path segment.
+
+| Method | Endpoint and scope | Behaviour |
+| --- | --- | --- |
+| `createRepository({ name, defaultBranch?, upstream? })` | `POST /api/repos`, `repo:write` | Returns `{ name, created }`: `201` is `created: true`, `200` (the name already exists) is `false`. A `409` (the name exists with another upstream) fails `CodeStorageAlreadyExistsError`. Runs once; create is idempotent on the name, so a caller may compose a retry. |
+| `getRepository(name)` | `GET /api/repos/{name}` then `GET .../branches?limit=1`, `git:read` | `Option<CodeStorageRepository>` with `name`, `defaultBranch`, `createdAt`, `upstream` and `empty` (no branches yet). A missing or deleted repository is `Option.none()`. |
+| `deleteRepository(name)` | `DELETE /api/repos/{name}`, `repo:write` | `{ deleted }`, `false` when the repository was missing or already deleted. Runs once. |
+| `listRepositories({ query?, cursor?, limit? })` | `GET /api/repos`, `org:read` (no `repo` claim) | One page of summaries and `nextCursor`. `query` is code.storage's case-insensitive substring match. |
+| `listBranches({ repository, cursor?, limit?, ephemeral? })` | `GET .../branches`, `git:read` | One page of `{ name, headSha, createdAt }` and `nextCursor`. |
+| `archive({ repository, ref, prefix?, includeGlobs?, excludeGlobs? })` | `POST .../archive`, `git:read` | Opens the response first and fails with its error (`CodeStorageNotFoundError` for a missing repository or ref), then succeeds with a `Stream<Uint8Array>` of the ref's `.tar.gz`. |
+| `pullUpstream(name)` | `POST .../upstream/pull`, `git:write` | Starts an asynchronous sync from the repository's upstream. Runs once. |
+| `detachUpstream(name)` | `DELETE .../upstream`, `repo:write` | Detaches the upstream; code.storage treats a repeat as success. Runs once. |
+| `mintGitCredential({ repository, access, namespace?, refPolicies? })` | none (local signing) | `{ username: "t", password, authorization, remoteUrl, expiresAt }` for git over HTTPS. `read` is `git:read`, `write` is `git:read` plus `git:write`. `password` (the JWT) and `authorization` (`Basic base64("t:<jwt>")`) are `Redacted`; `remoteUrl` carries no credentials and points at `{repo}.git`, `{repo}+ephemeral.git` or `{repo}+import.git`. |
+
+`codeStorageRemoteUrl({ repository, namespace? })` builds the same credential-free remote URL.
+code.storage has no per-token revocation (deleting the key is the only kill switch), so callers keep
+credentials short and outside sandboxes.
+
+Failures are semantic leaves keyed on the RFC 9457 problem `code` (an unknown code counts as the
+generic code for its status), each with `operation`, `repository?`, `code?` and our own `message`
+(never the upstream `detail`): `CodeStorageNotFoundError`, `CodeStorageAlreadyExistsError`,
+`CodeStorageConflictError`, `CodeStorageUnauthorizedError` (401, 403, `insufficient_scope`),
+`CodeStorageRateLimitedError` (429, with `retryAfterSeconds` from `Retry-After`),
+`CodeStorageInvalidRequestError` (400, 412, 422, `repo_name_mismatch`, `route_not_found`) and
+`CodeStorageUnavailableError` with `reason` `network`, `timeout`, `upstream` (5xx),
+`authentication` (`authentication_unavailable`), `thawing` (`repository_thawing`) or `sync`
+(`sync_in_progress`). `CodeStorageError { operation, cause }` covers the rest, with a closed cause of
+`CodeStorageMalformedResponseCause`, `CodeStorageUnexpectedStatusCause` or
+`CodeStorageSigningCause`. `CodeStorageFailure` is the union of all of them. Each request is bounded
+by `CODE_STORAGE_REQUEST_TIMEOUT` (30 seconds). Reads (`getRepository`, `listRepositories`,
+`listBranches`, `archive`) retry `CodeStorageUnavailableError` and `CodeStorageRateLimitedError`
+with `CODE_STORAGE_READ_RETRY` (jittered exponential from 200 ms, three retries) and mint a fresh
+token per attempt; the retry does not wait for `Retry-After`. Writes run once.
+
+`CodeStorageTestLayer` (`src/testFixtures/codeStorage.ts`) serves the service from in-memory
+repositories and branches for consumers' tests; it is not part of the merged test layer. The
+`CodeStorageTest` tag reads `calls` and `repositories`, seeds branches with `setBranches` (a
+repository with a branch is no longer `empty`), and injects a failure with `failNext`. The backend
+and worker provide it through `HostedRepositoriesLive`, wrapped in `CodeStorageWhenConfigured`
+(`services/hostedRepositories/layer.ts`), which logs and leaves `CodeStorage` out of the context when
+the key is missing or invalid so boot never fails on it.
+
+### GitHub Repositories App
+
+`GithubRepositoriesApp` (`src/services/githubRepositoriesApp`) is the client for the separate
+"Reintersect Repositories" GitHub App (Administration, Contents, Workflows and Variables write,
+Metadata read, no webhooks, one app for every environment); the Reintersect GitHub App in
+[Workspace integrations](#workspace-integrations) is unchanged. It signs its app JWT with
+`signGithubAppJwt` from `workspaceIntegrations/adapters/github/app.ts` (the same RS256 signer and
+base64 PEM decoding as `githubAppJwt`) from `GITHUB_REPOSITORIES_APP_ID` and
+`GITHUB_REPOSITORIES_APP_PRIVATE_KEY`, read on every call, so a missing value fails only that call
+with `GithubRepositoriesAppNotConfiguredError`.
+
+| Method | Does |
+| --- | --- |
+| `installationFor(owner)` | `GET /orgs/{org}/installation`. Fails `GithubRepositoriesAppNotInstalledError` (404), `GithubRepositoriesAppSuspendedError` or `GithubRepositoriesAppPermissionMissingError { missing }` (checked against `GITHUB_REPOSITORIES_REQUIRED_PERMISSIONS`); otherwise the installation id, owner, account type, repository selection and permissions. |
+| `mintToken`, `scopedToken`, `revokeToken` | An installation token narrowed to `permissions` and optional `repositoryIds`; `scopedToken` revokes it (`DELETE /installation/token`) when the scope closes. |
+| `createRepository({ installationId, owner, name, description? })` | `POST /orgs/{org}/repos`, private and empty (`auto_init: false`), with a one-shot `administration: write` token. A taken name is `GithubRepositoryNameTakenError`. |
+| `repositoryExists({ installationId, owner, name })` | `GET /repos/{owner}/{name}` with a one-shot `metadata: read` token: `true` on 200, `false` on 404, any other status `GithubRepositoriesAppRequestError` (`operation: "repositoryExists"`). The installation must see all repositories, as `githubTarget` requires, for a 404 to mean the name is free. |
+| `setRepositoryVariable({ ..., variable, value })` | Creates the Actions variable, or updates it after a `409`, with a one-shot `actions_variables: write` token for that repository. |
+| `installUrl` | `https://github.com/apps/<GITHUB_REPOSITORIES_APP_SLUG>/installations/new`. |
+
+Other failures are `GithubRepositoriesAppRequestError { operation, status?, retryable }`; nothing
+is retried. `GithubRepositoriesAppTestLayer` (`src/testFixtures/githubRepositoriesApp.ts`) is an
+in-memory fake with a `GithubRepositoriesAppTest` tag to install organizations, make every
+installation lookup fail as a GitHub outage (`failInstallations`), take names and read
+created repositories, minted tokens, revocations and variables; its `repositoryExists` answers from
+the taken and created names.
+
+### Hosted repositories
+
+`HostedRepositories` (`src/services/hostedRepositories`) owns `HostedRepository` rows and their
+provider repositories; see [Hosted repositories](/architecture/hosted-repositories) for the design.
+It depends on `PrismaService` and `GithubRepositoriesApp`, and reads `CodeStorage` with
+`Effect.serviceOption`. Records carry a `HostedRepositoryLocation` tagged enum (`CodeStorage { name }`
+or `GitHub { owner, name, repositoryId }`) and `Option` for nullable columns.
+
+| Method | Does |
+| --- | --- |
+| `githubTarget(workspaceId)` | `Either<{ installationId, owner }, GithubRepositoryUnavailableReason>` for the workspace's connected organization. |
+| `githubRepositoryExists({ target, name })` | `GithubRepositoriesApp.repositoryExists` for that target; `GetAppSourceGithubTarget` uses it to suggest a free name. |
+| `githubRepositoryFix(reason)` (exported function, not a method) | `{ reason, url }` for a `GithubRepositoryUnavailableReason`: `app-not-installed`, `suspended`, `missing-permission` and `selected-repositories` get the Repositories app's install page from `GITHUB_REPOSITORIES_APP_SLUG` (null when it isn't configured); every other reason gets `url: null`. `CreateHostedRepository` answers it as `githubFix`, and `GetAppSourceGithubTarget` as its unavailable target. |
+| `create({ workspaceId, creatorMemberId, kind, name, preferGithub })` | Picks the provider with `chooseHostedRepositoryProvider`, creates the empty provider repository, writes the row with `headSha` null, and returns the record plus the reason GitHub wasn't used. |
+| `find`, `get`, `load({ repositoryId, workspaceId, memberId })` | Read by id (`get` fails `HostedRepositoryNotFoundError`); `load` also applies `mayUseHostedRepository` (admin, creator or linked app owner) and fails `HostedRepositoryForbiddenError`. |
+| `listUsable({ workspaceId, memberId, kind, appId, limit })` | The `Active` or `Moving` repositories the member may use (all of the workspace's for an admin, otherwise created by them or linked to an app they own), newest push first. |
+| `credentialsFor({ repository, access })` | Scoped one-shot git credential (`remoteUrl`, `username`, `Redacted` password and `Basic` header). |
+| `recordPush({ repository, headSha, bootstrap })` | Records the pushed head; a bootstrap records only while `headSha` is null. |
+| `beginMove`, `prepareMoveTarget`, `completeMove`, `failMove`, `wireDeploys`, `staleMoves` | The steps of a move to GitHub. `failMove(source)` returns a `Moving` source to `Active` and retires the unfilled `Moving` row its `movedToId` points at, in one transaction, so any caller can restore a move without holding the target. `prepareMoveTarget` creates exactly the requested name and fails `HostedRepositoryNameTakenError` when it is taken, while `create` falls back to `-2` through `-10`; both call `createGithubRepositoryNamed` with an explicit `exactName`. |
+| `dueForRetirement`, `retire(repository)` | `Moved` code.storage copies whose `movedAt` is past `HOSTED_REPOSITORY_RETENTION` (7 days); `retire` deletes that copy and marks the row `Retired`, and refuses any row that isn't `Moved`. Nothing else deletes a code.storage repository; archived apps keep their source. |
+
+`planHostedPush` is the pure bootstrap guard and `HostedPushPlan` its result.
+`hostedRepositoryRemoteUrl(location)` and `hostedRepositoryPageUrl(location)` give a location's git
+remote and its GitHub page (null for code.storage, whose authenticated remote isn't browsable). `HostedRepositoriesLive`
+is `HostedRepositories.Default` with `CodeStorageWhenConfigured`.
 
 ### Expo push
 

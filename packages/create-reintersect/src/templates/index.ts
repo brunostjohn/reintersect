@@ -1,6 +1,6 @@
 import type { GeneratedFile, ProjectPlan } from "#types";
 import { DEPLOY_WORKFLOW_PATH, deployWorkflow } from "@reintersect/deploy-action/workflow";
-import { Array, Match } from "effect";
+import { Array, Match, Option } from "effect";
 import { agentsDoc } from "./agentsDoc";
 import {
   EFFECT_APP_TEST,
@@ -23,7 +23,7 @@ import {
   NEXT_ROUTE_PATH,
   sourceDirectory,
 } from "./layout";
-import { packageJson } from "./manifests";
+import { packageJson, packageManagerPin } from "./manifests";
 import {
   PROMISE_APP_TEST,
   PROMISE_TASK_BLOCK,
@@ -44,6 +44,7 @@ import {
   pnpmWorkspace,
 } from "./support";
 import { tsconfigJson } from "./tsconfig";
+import { WORKSPACE_CONFIGURATION_PATH, workspaceConfiguration } from "./workspaceConfiguration";
 
 export { SKILL_PATH } from "./skillDoc";
 
@@ -99,6 +100,13 @@ export const generateProject = (plan: ProjectPlan): ReadonlyArray<GeneratedFile>
     file("CLAUDE.md", CLAUDE_MD),
     file(SKILL_PATH, skillDoc(plan)),
     file(DEPLOY_WORKFLOW_PATH, deployWorkflow({ packageManager: plan.packageManager.name })),
+    file(
+      WORKSPACE_CONFIGURATION_PATH,
+      workspaceConfiguration({
+        packageManager: plan.packageManager.name,
+        packageManagerPinned: Option.isSome(packageManagerPin(plan)),
+      }),
+    ),
     ...Array.map(Object.entries(appSources(plan)), ([name, content]) =>
       file(`${source}/${name}`, content),
     ),

@@ -133,6 +133,13 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
   };
 
   const stored = yield* sessions.load(chatId);
+  const appBuilder = yield* loadAppBuilderTools({
+    user,
+    conversationId: chatId,
+    agentKind: kind,
+    codingSandbox: true,
+    mode: "attended",
+  });
   const current = yield* buildHarnessToolset({
     kind,
     purpose,
@@ -145,18 +152,12 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
       onNone: () => [],
       onSome: ({ toolSpecs }) => Array.map(toolSpecs, ({ name }) => name),
     }),
+    hostedRepositories: appBuilder.enabled,
   });
   const withIntegrationTools = yield* loadAttendedIntegrationTools({
     conversationId: chatId,
     user,
     agentKind: kind,
-  });
-  const appBuilder = yield* loadAppBuilderTools({
-    user,
-    conversationId: chatId,
-    agentKind: kind,
-    codingSandbox: true,
-    mode: "attended",
   });
   const frozen = yield* freezeHarnessToolset({
     frozen: Option.map(stored, ({ toolSpecs }) => toolSpecs),

@@ -12,6 +12,8 @@ export type AppDomain = AppDetail["domains"][number];
 
 export type AppInstall = AppDetail["installs"][number];
 
+export type AppSourceRepository = NonNullable<AppDetail["sourceRepository"]>;
+
 export type AppEnvVar = Effect.Effect.Success<ReturnType<AppsClient["ListAppEnvVars"]>>[number];
 
 export type AppEnvironmentName = AppEnvVar["environment"];
@@ -52,6 +54,25 @@ export type AppGithubRepositoryOption = Extract<
 export type AppGithubTrustScopes = Effect.Effect.Success<
   ReturnType<AppsClient["ListAppGithubTrustScopes"]>
 >;
+
+export type AppSourceGithubTarget = Effect.Effect.Success<
+  ReturnType<AppsClient["GetAppSourceGithubTarget"]>
+>;
+
+export type AppSourceGithubUnavailable = Extract<
+  AppSourceGithubTarget,
+  { readonly status: "unavailable" }
+>;
+
+export type AppSourceGithubReason = AppSourceGithubUnavailable["reason"];
+
+export type AppSourceMoveState = "idle" | "moving" | "failed";
+
+export interface AppSourceMoveSnapshot {
+  readonly state: AppSourceMoveState;
+  readonly targetId: string | null;
+  readonly retiredAt: number | null;
+}
 
 export type AppDeliveryFilter = "all" | "failed" | "dead";
 

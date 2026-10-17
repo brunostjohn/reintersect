@@ -3,6 +3,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { DEPLOY_WORKFLOW_PATH, deployWorkflow } from "@reintersect/deploy-action/workflow";
 import { Array, Option, Schema } from "effect";
 import { generateProject, SKILL_PATH } from "#templates/index";
+import {
+  WORKSPACE_CONFIGURATION_PATH,
+  workspaceConfiguration,
+} from "#templates/workspaceConfiguration";
 import { ALL_STACKS, stackLabel, TEST_SDK_VERSION, testPlan } from "./testFixtures";
 
 const PackageJsonSchema = Schema.parseJson(
@@ -41,6 +45,7 @@ const COMMON_FILES = [
   "CLAUDE.md",
   SKILL_PATH,
   DEPLOY_WORKFLOW_PATH,
+  WORKSPACE_CONFIGURATION_PATH,
 ];
 
 describe("generateProject", () => {
@@ -228,6 +233,10 @@ describe("template details", () => {
     expect(contentOf(files, DEPLOY_WORKFLOW_PATH)).toContain(`        run: ${install}\n`);
     expect(contentOf(files, "README.md")).toContain(`${name} install`);
     expect(pathsOf(files).includes("pnpm-workspace.yaml")).toBe(name === "pnpm");
+    expect(contentOf(files, WORKSPACE_CONFIGURATION_PATH)).toBe(
+      workspaceConfiguration({ packageManager: name, packageManagerPinned: name === "pnpm" }),
+    );
+    expect(contentOf(files, WORKSPACE_CONFIGURATION_PATH)).toContain(`command = "${install}"`);
   });
 
   it.each([
@@ -268,6 +277,33 @@ describe("template details", () => {
       expect(sandbox).toContain("`npx reintersect deploy --preview --json`");
       expect(sandbox).not.toContain("`npx reintersect build`");
       expect(sandbox).toContain("Deploy that server first");
+    });
+  });
+
+  it("names the repository tools and keeps reintersect.toml in the sandbox section", () => {
+    const files = generateProject(
+      testPlan({
+        stack: { template: "hosted", schema: "zod" },
+        packageManager: { name: "npm", version: Option.none() },
+      }),
+    );
+
+    Array.forEach(["AGENTS.md", SKILL_PATH], (path) => {
+      const sandbox = contentOf(files, path).split("## In a Reintersect sandbox")[1] ?? "";
+
+      Array.forEach(
+        [
+          "CloneHostedRepository",
+          "PullHostedRepository",
+          "CreateHostedRepository",
+          "PushHostedRepository",
+          "OpenRepository",
+        ],
+        (tool) => expect(sandbox).toContain(`\`${tool}\``),
+      );
+      expect(sandbox).toContain(
+        "Keep it: when you change the package manager or tooling, update it, never delete it.",
+      );
     });
   });
 

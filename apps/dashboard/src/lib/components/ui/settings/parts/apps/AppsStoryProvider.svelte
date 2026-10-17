@@ -1,5 +1,10 @@
 <script module lang="ts">
-  import type { AppDeliveriesPage, AppEnvVar, AppRuntimeLogEntry } from "./types";
+  import type {
+    AppDeliveriesPage,
+    AppEnvVar,
+    AppRuntimeLogEntry,
+    AppSourceGithubTarget,
+  } from "./types";
 
   export type StoryRows<T> = "loading" | "error" | T;
 
@@ -20,6 +25,7 @@
     appDeliveriesQueryOptions,
     appEnvVarsQueryOptions,
     appRuntimeLogsQueryOptions,
+    appSourceGithubTargetQueryKey,
   } from "./appsQueries";
   import { STORY_APP_ID, STORY_MEMBERS } from "./storyApps";
 
@@ -31,6 +37,7 @@
     envVars?: StoryRows<ReadonlyArray<AppEnvVar>>;
     deliveries?: StoryRows<AppDeliveriesPage>;
     logs?: StoryRows<ReadonlyArray<AppRuntimeLogEntry>>;
+    githubTarget?: StoryRows<AppSourceGithubTarget>;
     memberRole?: "owner" | "admin" | "member";
   }
 
@@ -42,6 +49,7 @@
     envVars = "loading",
     deliveries = "loading",
     logs = "loading",
+    githubTarget = "loading",
     memberRole = "owner",
   }: Props = $props();
 
@@ -123,6 +131,11 @@
       queryKey: appRuntimeLogsQueryOptions(appId).queryKey,
       state: logs,
       data: (entries) => entries,
+    });
+    seed({
+      queryKey: appSourceGithubTargetQueryKey(appId),
+      state: githubTarget,
+      data: (target) => target,
     });
   });
 </script>

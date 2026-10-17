@@ -39,6 +39,7 @@ export type AppBuilderActivityIcon =
   | "preview"
   | "try"
   | "publish"
+  | "repository"
   | "approval"
   | "denied"
   | "expired"

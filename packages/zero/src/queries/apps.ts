@@ -32,6 +32,7 @@ export const appQueries = {
       .related("versions", (version) => version.orderBy("number", "desc").limit(APP_VERSIONS_LIMIT))
       .related("domains", (domain) => domain.orderBy("domain", "asc"))
       .related("githubTrusts", (trust) => trust.orderBy("createdAt", "asc"))
+      .related("sourceRepository", (repository) => repository.related("movedTo"))
       .related("installs", (install) =>
         install
           .where("organizationId", "=", ctx.orgId)

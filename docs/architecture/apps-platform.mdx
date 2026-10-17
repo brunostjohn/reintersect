@@ -34,7 +34,7 @@ agent tools in [Background jobs](/apps/background-jobs#apps-platform); the dashb
 
 | Model | Holds |
 | --- | --- |
-| `App` | An app owned by one workspace: globally unique slug, name, distribution (`Private` or `Link`), hosting (`Hosted` or `SelfHosted`), endpoint url, client id, redirect URIs, icon (`iconAssetId`, and `iconSetInCode` while the live production version's manifest declares it), owner member, `archivedAt`. |
+| `App` | An app owned by one workspace: globally unique slug, name, distribution (`Private` or `Link`), hosting (`Hosted` or `SelfHosted`), endpoint url, client id, redirect URIs, icon (`iconAssetId`, and `iconSetInCode` while the live production version's manifest declares it), owner member, `archivedAt`, and `sourceRepositoryId`, the [hosted repository](/architecture/hosted-repositories) that holds its source. |
 | `AppSecret`, `AppEnvVar` | The client secret hash and the sealed signing key (the previous key stays valid until `previousSigningKeyExpiresAt` after a rotation); sealed env vars per environment (`Preview`, `Production`). |
 | `AppVersion` | An immutable manifest per deploy, numbered per app, with its hash and access digest, status (`Preview`, `Published`, `Superseded`), author (`createdVia` `Member` or `GithubOidc`, `createdByMemberId`, GitHub repository, ref and sha), and bundle sha and compatibility date for hosted versions. |
 | `AppInstall` | `Workspace` (one live per app and workspace) or `DevMember` (one per developer and app). Status `Active`, `AwaitingReconsent`, `Suspended` or `Revoked`; the version it runs and an optional pinned version; granted scopes; delivery failure stamps. |
@@ -213,6 +213,7 @@ Server-side captures (PostHog), all with `app_id` and an `install_kind` where an
 | Blocks and references | `integration_block_inserted`, `integration_block_action_committed`, `integration_block_action_failed`, `integration_block_value_set`, `integration_reference_resolved` |
 | Commands, message actions and memories | `app_command_run`, `app_command_failed`, `app_message_action_run` (with `context` and `visibility`), `app_message_action_failed`, `app_memory_written` |
 | Agent builder | `app_preview_tried`, `app_publish_proposed`, `app_publish_decided` |
+| App source repositories ([Hosted repositories](/architecture/hosted-repositories)) | `hosted_repository_created` (`repository_id`, `kind`, `provider`, `agent_kind`, `linked_app`, `github_unavailable_reason?`), `hosted_repository_pushed` (`repository_id`, `kind`, `provider`, `agent_kind`, `bootstrap`, `committed`), `hosted_repository_cloned` (`repository_id`, `kind`, `provider`, `agent_kind`, `empty`, `repository_age_days`), `hosted_repository_moved_to_github` (`repository_id`, `kind`, `status`, `failure_reason?`, `deploys`, `duration_ms`), `app_source_linked` (`app_id`, `repository_id`, `provider`, `agent_kind`, `via`), `app_source_downloaded` (`app_id`, `provider`) |
 | Agent tools and MCP | `agent_tool_approval_decided`, `agent_tool_input_resolved`, `mcp_connector_added`, `mcp_connector_removed`, `mcp_connection_connected`, `mcp_connection_failed`, `mcp_connection_disconnected`, `mcp_tool_call_completed`, `composio_tool_call_completed` |
 
 These match the contract's event list; `mcp_connection_disconnected` is an addition.

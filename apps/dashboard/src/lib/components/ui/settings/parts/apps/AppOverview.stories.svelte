@@ -2,7 +2,14 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import AppOverview from "./AppOverview.svelte";
   import AppsStoryProvider from "./AppsStoryProvider.svelte";
-  import { STORY_APP, STORY_APP_ID, STORY_ARCHIVED_APP, STORY_SELF_HOSTED_APP } from "./storyApps";
+  import {
+    STORY_APP,
+    STORY_APP_ID,
+    STORY_ARCHIVED_APP,
+    STORY_GITHUB_TARGET_READY,
+    STORY_SELF_HOSTED_APP,
+    STORY_STORED_SOURCE_APP,
+  } from "./storyApps";
 
   const { Story } = defineMeta({
     title: "Dashboard/Settings/Developer apps/App overview",
@@ -32,6 +39,12 @@
 
 <Story name="Hosted app">
   <AppsStoryProvider app={STORY_APP}>
+    <AppOverview appId={STORY_APP_ID} />
+  </AppsStoryProvider>
+</Story>
+
+<Story name="Hosted app with its source stored by Reintersect">
+  <AppsStoryProvider app={STORY_STORED_SOURCE_APP} githubTarget={STORY_GITHUB_TARGET_READY}>
     <AppOverview appId={STORY_APP_ID} />
   </AppsStoryProvider>
 </Story>

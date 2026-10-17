@@ -12,6 +12,7 @@ import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { listPreviews, showPreview, stopPreview } from "./codingPreviewRegistry";
 import { publishOpenedRepositories } from "./codingWorkspaceAutoPublish";
+import { type CheckoutSetupOptions, runCheckoutSetup } from "./codingWorkspaceCheckoutSetup";
 import {
   commandResult,
   readCommandOutput,
@@ -206,6 +207,8 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         ) => withServices(openRepository(options, onSetupProgress)),
         runRepositorySetup: (options: PrepareOpenRepositoryOptions) =>
           withServices(prepareOpenRepository(options)),
+        runCheckoutSetup: (options: CheckoutSetupOptions) =>
+          withServices(runCheckoutSetup(options)),
         saveRepositoryCaches: (repositoryId: string) =>
           withServices(saveRepositoryCaches(repositoryId)),
         readFile: (options: Parameters<typeof readFile>[0]) => withServices(readFile(options)),

@@ -14,6 +14,7 @@ import type {
 import { m } from "@reintersect/copy/messages";
 import {
   APP_BUILDER_TOOL_PART_TYPES,
+  LinkAppRepositoryOutput,
   ProposeAppPublishOutput,
   ShowAppPreviewOutput,
 } from "@reintersect/database/agentTranscript";
@@ -56,6 +57,8 @@ const ACCESS_NOUNS = {
 const decodePreview = Schema.decodeUnknownOption(ShowAppPreviewOutput);
 
 const decodePublish = Schema.decodeUnknownOption(ProposeAppPublishOutput);
+
+const decodeLink = Schema.decodeUnknownOption(LinkAppRepositoryOutput);
 
 export const isAppBuilderToolPart = (part: { readonly type: string }): part is AppBuilderToolPart =>
   APP_BUILDER_TYPES.has(part.type);
@@ -131,11 +134,34 @@ const publishActivity = (part: AppBuilderToolPart): AppBuilderActivity => {
   });
 };
 
+const linkActivity = (part: AppBuilderToolPart): AppBuilderActivity => {
+  if (!SETTLED_STATES.has(part.state)) {
+    return { icon: "repository", label: m.agent_approvals_app_source_linking() };
+  }
+
+  return Option.match(decodeLink(outputOf(part)), {
+    onNone: () => alert(m.agent_approvals_app_source_link_failed()),
+    onSome: (output) =>
+      Match.value(output).pipe(
+        Match.when({ status: "linked" }, ({ appName }) => ({
+          icon: "repository" as const,
+          label: m.agent_approvals_app_source_linked({ appName }),
+        })),
+        Match.when({ status: "already-linked" }, ({ appName }) => ({
+          icon: "repository" as const,
+          label: m.agent_approvals_app_source_already_linked({ appName }),
+        })),
+        Match.orElse(() => alert(m.agent_approvals_app_source_link_failed())),
+      ),
+  });
+};
+
 export const appBuilderActivityOf = (part: AppBuilderToolPart) =>
   Match.value(part.type).pipe(
     Match.when("tool-ShowAppPreview", () => previewActivity(part)),
     Match.when("tool-TryAppPreview", () => tryActivity(part)),
     Match.when("tool-ProposeAppPublish", () => publishActivity(part)),
+    Match.when("tool-LinkAppRepository", () => linkActivity(part)),
     Match.exhaustive,
   );
 

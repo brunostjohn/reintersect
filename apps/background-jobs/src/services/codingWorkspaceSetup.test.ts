@@ -31,6 +31,7 @@ const repositoryPath = "/reintersect/sandbox/repositories/example";
 const commandOutput = (command: string, nodeVersion: string | undefined) => {
   if (command.includes("node --version")) return nodeVersion ?? "v24.18.0";
   if (command.includes("pnpm --version")) return "11.15.1";
+  if (command.includes("yarn --version")) return "4.5.0";
   if (command.includes("echo /reintersect/sandbox super-secret")) {
     return "cwd=/reintersect/sandbox super-secret";
   }
@@ -371,6 +372,22 @@ setup = ["echo /reintersect/sandbox super-secret"]`,
       const commands = fixture.commands.map(({ command }) => command);
 
       expect(commands.join("\n")).toContain("'pnpm@11.15.1'");
+    }),
+  );
+
+  it.effect("reads a Corepack packageManager pin that carries a hash", () =>
+    Effect.gen(function* () {
+      const { effect, fixture } = runWithSandbox({
+        [`${repositoryPath}/reintersect.toml`]: "version = 1",
+        [`${repositoryPath}/package.json`]: JSON.stringify({
+          packageManager: "yarn@4.5.0+sha512.0b9bd7a1",
+        }),
+      });
+
+      yield* effect;
+      const commands = fixture.commands.map(({ command }) => command);
+
+      expect(commands.join("\n")).toContain("'@yarnpkg/cli-dist@4.5.0'");
     }),
   );
 

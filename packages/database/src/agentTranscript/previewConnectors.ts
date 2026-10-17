@@ -14,6 +14,7 @@ import {
   PreviewText,
   slimPayload,
 } from "#agentTranscript/previewFields";
+import { HOSTED_REPOSITORY_PAYLOADS } from "#agentTranscript/previewHostedRepositories";
 import { searchToolsPayload } from "#agentTranscript/previewSearch";
 import { isWebSearchSlug, webSearchSourcesOf } from "#agentTranscript/webSearch";
 
@@ -282,6 +283,7 @@ const CONNECTOR_PAYLOADS: Record.ReadonlyRecord<
     Schema.decodeUnknownOption(AppVersionInput),
     Schema.decodeUnknownOption(ProposeAppPublishOutput),
   ),
+  ...HOSTED_REPOSITORY_PAYLOADS,
 };
 
 export const connectorToolPayload = (source: TranscriptToolPayloadSource & { type: string }) =>

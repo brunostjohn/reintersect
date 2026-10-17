@@ -23,11 +23,12 @@ and whether the turn has a coding sandbox as explicit inputs:
 | Piece | Where |
 | --- | --- |
 | Scaffolder and skill | `create-reintersect` writes `AGENTS.md` and `.agents/skills/reintersect-app/SKILL.md`, both with an agent sandbox section (skip `login` and `dev` when `REINTERSECT_API_KEY` is set; run `check --json`, `build`, `deploy --preview --json`) and links to `https://developers.reintersect.com` and its `llms.txt`. Agents scaffold with `npm create reintersect@latest` inside the sandbox. The sandbox image carries only the builder skill, `sandbox/skills/reintersect-app-builder/SKILL.md`, at `/opt/reintersect/skills/reintersect-app-builder/SKILL.md`; see [Sandbox image: App builder](/operations/sandbox-image#app-builder). The skill and the scaffold's sandbox section agree: no `login` or `dev`, the brokered `REINTERSECT_API_KEY`, `deploy --preview`, `TryAppPreview`, `ShowAppPreview` with the playground opened in the sandbox browser, and never signing in there. |
-| Instructions | `APP_BUILDER_INSTRUCTIONS`: appended to new harness sessions, and to the own agent's system instructions in `runAgent` on every coding turn where the builder is on. They point at the skill path the image installs (`APP_BUILDER_SKILL_PATH`), name `npm create reintersect@latest` for scaffolding and `llms.txt` for SDK and API detail, and cover `TryAppPreview`, the approval rule and the sandbox browser. |
+| Instructions | `APP_BUILDER_INSTRUCTIONS`: appended to new harness sessions, and to the own agent's system instructions in `runAgent` on every coding turn where the builder is on. They point at the skill path the image installs (`APP_BUILDER_SKILL_PATH`), name `npm create reintersect@latest` for scaffolding and `llms.txt` for SDK and API detail, and cover `TryAppPreview`, the approval rule, the sandbox browser and the source repository: look for one before building, clone it instead of starting over, create it after the first preview the member keeps, push after each later one. |
 | Credential (harness) | `brokerAppBuilderAccess` (`appBuilder/broker.ts`) issues a `reibld_` token at turn open, bound to member, user, workspace and conversation, hashed in Redis, living for the harness turn cap plus 10 minutes and revoked when the turn's scope closes. A sandbox request transformation swaps the `REINTERSECT_API_KEY` placeholder for it on `<backend>/v0/apps…` only. |
 | Credential (own agent) | `loadOwnAgentAppBuilder` (`appBuilder/ownAgent.ts`) runs in `runAgent` and puts an `AppBuilderSandboxAccess` on the turn's `CodingConversationContext`. The first sandbox lease of the turn (`codingWorkspaceSandbox.sandbox`) calls its `install`, which opens one request-transformation session on the sandbox, stores it as the turn's `pushRules` (so GitHub pushes merge into it instead of colliding), and runs the same `brokerAppBuilderAccess` core. The placeholder is `appBuilderPlaceholder(conversationId)`. `startCommand` adds `REINTERSECT_BASE_URL` and `REINTERSECT_API_KEY` to every command. The token's lifetime, budget and revocation match the harness; the rule is withdrawn when the turn ends. |
 | Developer API | `ReintersectAppDeveloperMiddleware` accepts the token as an `agent` principal (`apps/backend/src/apps/builder/agentToken.ts`). It may sync and deploy previews of apps the member owns; production targets fail with `ReintersectAppDeployTargetForbiddenError`. A development app it creates is recorded with `createdVia: "agent_builder"`. Each preview it deploys is remembered for its conversation for 30 days (`rememberAgentDeploy` → `rememberAgentPreview`). |
-| Tools | `ShowAppPreview`, `TryAppPreview` and `ProposeAppPublish` (`AppBuilderToolkit`), offered to harness turns and own-agent coding turns. |
+| Tools | `ShowAppPreview`, `TryAppPreview`, `ProposeAppPublish` and `LinkAppRepository` (`AppBuilderToolkit`), offered to harness turns and own-agent coding turns, plus the generic [hosted repository tools](/architecture/hosted-repositories#agent-tools) (`ListHostedRepositories`, `CreateHostedRepository`, `CloneHostedRepository`, `PullHostedRepository`, `PushHostedRepository`) behind the same gate. |
+| Source repository | Each app keeps its source in one hosted repository (`App.sourceRepositoryId`): a private GitHub repository in the workspace's organization when Reintersect can create one there, otherwise one Reintersect stores on code.storage. `appBuilder/sourceRepository.ts` loads a linkable app (owner or admin, not archived), links it with a guarded update and reads `sourceRepository` for `ShowAppPreview` and `TryAppPreview`. |
 | Review | `/apps/install?publish=<requestId>` in the dashboard and `AppPublishRequestsRPC` in the backend. |
 
 ## Flow
@@ -39,16 +40,29 @@ and whether the turn has a coding sandbox as explicit inputs:
 2. `TryAppPreview` runs one of the preview's commands or message actions and returns what came back
    (see below). The agent fixes what's wrong and deploys again.
 3. `ShowAppPreview({ appId, versionId })` checks the member owns the version and returns the
-   playground url (`/dev/<appId>?version=<versionId>`) and, when the app needs secrets, the
-   environment page. The chat renders it as a preview card. An agent with a browser tool also opens
-   the playground in the sandbox browser to look at the blocks; that page needs a signed-in member,
-   so the agent stops at a sign-in page rather than signing in.
-4. When the member wants the workspace to use it, `ProposeAppPublish` creates an `AppPublishRequest`
+   playground url (`/dev/<appId>?version=<versionId>`), when the app needs secrets the environment
+   page, and `sourceRepository` (`{ repositoryId, provider, url, defaultBranch }`, or null while the
+   source isn't kept anywhere, which nudges the agent to save it). The chat renders it as a preview
+   card. An agent with a browser tool also opens the playground in the sandbox browser to look at
+   the blocks; that page needs a signed-in member, so the agent stops at a sign-in page rather than
+   signing in.
+4. After the first preview the member keeps, the agent must call `CreateHostedRepository({ kind:
+   "AppSource", appId, path })` with the project folder. It creates the repository (GitHub when the
+   workspace's organization has the Reintersect Repositories app with every permission, otherwise
+   code.storage, with the reason in `githubUnavailableReason`), links the app, and makes the guarded
+   first push. Each later preview the member keeps ends with `PushHostedRepository`, a fast-forward
+   of the default branch. `LinkAppRepository` links a repository created without `appId`.
+5. A later conversation about the same app starts with `ListHostedRepositories` (or the
+   `sourceRepository` that `ShowAppPreview` returns), `CloneHostedRepository` into
+   `/reintersect/sandbox/reintersect-apps/<name>` and `PullHostedRepository` before editing a clone
+   it didn't just make. Deploying from that clone keeps the same slug, so it lands on the same
+   development app. The agent never rebuilds an app from scratch when it has a repository.
+6. When the member wants the workspace to use it, `ProposeAppPublish` creates an `AppPublishRequest`
    for the preview version (`not-preview` fails anything else), supersedes older pending requests for
    the app, and notifies the workspace's owners and admins other than the requester
    (`app-publish-requested`). It returns the review url and who reviews it, and the chat renders a
    request card. This holds even when the member is an admin.
-5. An admin opens the review page: the version, its access, and the install config form.
+7. An admin opens the review page: the version, its access, and the install config form.
    `ApproveAppPublishRequest` claims the request, refuses when production env values are missing (`env-missing`) or the manifest no longer validates, publishes a
    production version from the preview's manifest and bundle, deploys it, and installs the app in the
    workspace (or approves the reconsent of an existing install). A failure releases the claim so the
@@ -97,9 +111,11 @@ services (`packages/effect/src/services/apps/invocations`) without a surface:
   preview. It never includes answer text or option values. The member-facing `app_command_run` and
   `app_message_action_run` events don't fire for tries.
 
-The dashboard renders the three tools in own-agent and harness chains alike
+The dashboard renders the builder tools in own-agent and harness chains alike
 (`lib/components/agents/appBuilder`): the run name, the status, the inline block and the approval
-card, with `PendingTryApprovals` under a collapsed chain. Claude Code and Codex conversations freeze
+card, with `PendingTryApprovals` under a collapsed chain. `LinkAppRepository` is a plain step, and
+the hosted repository tools render as `HostedRepositoryToolStep` rows. Claude Code and Codex conversations freeze
 their tool set at the first turn, so `TryAppPreview` reaches only their new conversations.
 
-`app_preview_tried`, `app_publish_proposed` and `app_publish_decided` record the outcomes.
+`app_preview_tried`, `app_publish_proposed`, `app_publish_decided`, `app_source_linked` and the
+`hosted_repository_*` events record the outcomes.

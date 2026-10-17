@@ -1,6 +1,7 @@
 import type { AppBuilderEvalCase, AppBuilderEvalFixture } from "#evals/appBuilder/types";
 import { Array, Effect, HashSet, Match, Option, pipe } from "effect";
 import { APP_BUILDER_TOOL_NAMES } from "#ai/tools/appBuilder/constants";
+import { HOSTED_REPOSITORY_TOOL_NAMES } from "#ai/tools/hostedRepositories/constants";
 import { readAppBuilderFixtures } from "#evals/appBuilder/fixtures";
 import { stepMatches } from "#evals/appBuilder/score";
 import { APP_BUILDER_EVAL_CATEGORIES } from "#evals/appBuilder/types";
@@ -49,7 +50,10 @@ const stepProblems = (evalCase: AppBuilderEvalCase) =>
     Match.value(step).pipe(
       Match.when({ kind: "tool" }, ({ id, tool }) =>
         check(
-          !Array.contains<string>(APP_BUILDER_TOOL_NAMES, tool),
+          !Array.contains<string>(
+            [...APP_BUILDER_TOOL_NAMES, ...HOSTED_REPOSITORY_TOOL_NAMES],
+            tool,
+          ),
           `step ${id} names ${tool}, which the app builder does not offer`,
         ),
       ),

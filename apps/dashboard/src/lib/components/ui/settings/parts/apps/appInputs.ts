@@ -51,6 +51,13 @@ export const isValidDomain = (domain: string) =>
 export const isValidGithubRepository = (repository: string) =>
   GITHUB_REPOSITORY_PATTERN.test(repository);
 
+const SOURCE_REPOSITORY_NAME_MAX = 96;
+
+const SOURCE_REPOSITORY_NAME_PATTERN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
+
+export const isValidSourceRepositoryName = (name: string) =>
+  name.length <= SOURCE_REPOSITORY_NAME_MAX && SOURCE_REPOSITORY_NAME_PATTERN.test(name);
+
 export const githubRefOf = (branchOrRef: string) =>
   branchOrRef.startsWith("refs/") ? branchOrRef : `refs/heads/${branchOrRef}`;
 

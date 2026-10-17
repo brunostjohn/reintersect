@@ -64,6 +64,16 @@ describe("coding workspace provisioning commands", () => {
     }
   });
 
+  it.each([
+    ["1.22.22", "yarn@1.22.22"],
+    ["1", "yarn@1"],
+    ["4.5.0", "@yarnpkg/cli-dist@4.5.0"],
+  ])("installs Yarn %s from %s", (version, installed) => {
+    const command = provisionToolCommand({ root: "/toolchain", tool: "yarn", version });
+
+    expect(command).toContain(`--prefix ${shellQuote("/toolchain/yarn")} ${shellQuote(installed)}`);
+  });
+
   it("prioritizes isolated tools and preserves existing installations and custom binaries", () => {
     const root = mkdtempSync(join(tmpdir(), "coding-provision-path-"));
 

@@ -7,7 +7,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Clock, Effect, Match, Option } from "effect";
+import { Clock, Effect, Match, Option, String } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
   CodingActionableError,
@@ -18,6 +18,7 @@ import { disableAgentTaskContinuationForCommand } from "#exports/services/agentT
 import { createAgentTask } from "#exports/services/agentTasks";
 import { markCodingCommandTerminal } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { HOSTED_REPOSITORY_CONFIG_KEY } from "#hostedRepositories/constants";
 import { COMMAND_RUNNER_PATH } from "#services/codingCommandRunner";
 import {
   CodingEnvironmentVariables,
@@ -129,7 +130,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
     repositories,
   } = yield* resolveWorkspacePath({ sandboxId: row.id, requested: options.cwd ?? "." });
   const directory = yield* wrapper.executeCommand({
-    command: `[ -d ${shellQuote(commandCwd)} ]`,
+    command: `[ -d ${shellQuote(commandCwd)} ] || exit 1; git -C ${shellQuote(commandCwd)} config --get ${HOSTED_REPOSITORY_CONFIG_KEY} 2>/dev/null; exit 0`,
   });
 
   if (directory.exitCode !== 0) {
@@ -164,10 +165,15 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   });
   const personalEnvironmentIncluded = includePersonal && environment.personalIncluded;
   const displayCwd = redactSecrets(commandCwd);
+  const hostedCheckout = Option.liftPredicate(String.trim(directory.stdout), String.isNonEmpty);
+  const toolchain = Option.orElse(
+    Option.map(repository, (repo) => repo.githubRepositoryId),
+    () => hostedCheckout,
+  );
   const encodedCommand = Buffer.from(
-    Option.match(repository, {
+    Option.match(toolchain, {
       onNone: () => options.command,
-      onSome: (repo) => withRepositoryToolchain(repo.githubRepositoryId, options.command),
+      onSome: (repositoryId) => withRepositoryToolchain(repositoryId, options.command),
     }),
   ).toString("base64");
   const execution = yield* wrapper.startCommand({

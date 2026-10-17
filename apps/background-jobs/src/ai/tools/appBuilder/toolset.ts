@@ -2,6 +2,7 @@ import type { PrismaService } from "@reintersect/database";
 import type {
   AnalyticsService,
   AppInteractiveDeliveries,
+  HostedRepositories,
   IntegrationBlockAssetStore,
   IntegrationBlockUi,
   RedisClientService,
@@ -21,6 +22,7 @@ import { withTryApproval } from "./tryApproval";
 type AppBuilderToolServices =
   | PrismaService
   | AnalyticsService
+  | HostedRepositories
   | RedisClientService
   | AppInteractiveDeliveries
   | IntegrationBlockUi

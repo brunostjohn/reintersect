@@ -12,3 +12,11 @@ export const AppVersionParameters = {
       "The version id from `version.id` in the JSON that `reintersect deploy --preview --json` printed.",
   }),
 };
+
+export const LinkAppRepositoryParameters = {
+  appId: AppVersionParameters.appId,
+  repositoryId: Schema.propertySignature(AppIdParameter).annotations({
+    description:
+      "The repositoryId from ListHostedRepositories or CreateHostedRepository. Never guess it.",
+  }),
+};

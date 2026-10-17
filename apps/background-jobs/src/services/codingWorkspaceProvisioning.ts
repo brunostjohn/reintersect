@@ -17,6 +17,8 @@ export const setupVersionMatches = (actual: string, expected: string) => {
   );
 };
 
+const YARN_CLASSIC_VERSION = /^1(?:\.|$)/u;
+
 interface ProvisionToolCommandOptions {
   readonly root: string;
   readonly tool: string;
@@ -37,7 +39,7 @@ export const provisionToolCommand = ({ root, tool, version }: ProvisionToolComma
     pnpm: npmInstall("pnpm"),
     python: `uv python install --default --force --install-dir ${shellQuote(`${root}/python`)} ${shellQuote(version)}`,
     uv: `curl -LsSf ${shellQuote(`https://astral.sh/uv/${version}/install.sh`)} | env UV_INSTALL_DIR=${shellQuote(`${prefix}/bin`)} sh`,
-    yarn: npmInstall("@yarnpkg/cli-dist"),
+    yarn: npmInstall(YARN_CLASSIC_VERSION.test(version) ? "yarn" : "@yarnpkg/cli-dist"),
   };
   const installation = installations[tool];
 

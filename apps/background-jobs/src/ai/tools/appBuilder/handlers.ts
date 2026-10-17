@@ -2,9 +2,15 @@ import type { Toolkit } from "@effect/ai";
 import type { ShowAppPreviewOutput } from "@reintersect/database/agentTranscript";
 import type { AppVersionRequest } from "./types";
 import { Effect, Option } from "effect";
+import { withHostedRefusals } from "#ai/tools/hostedRepositories/refusals";
 import { withSafeToolFailure } from "#ai/tools/lib";
 import { AppBuilderTurn } from "./context";
 import { proposeAppPublish } from "./publishRequest";
+import {
+  linkAppRepository,
+  withShownSourceRepository,
+  withTriedSourceRepository,
+} from "./sourceRepository";
 import { AppBuilderToolkit } from "./tools";
 import { tryAppPreview } from "./tryPreview";
 import { environmentUrl, loadOwnedVersion, playgroundUrl } from "./versions";
@@ -36,10 +42,13 @@ export const showAppPreview = Effect.fn("ai.appBuilder.showPreview")(function* (
 
 export const AppBuilderToolkitLive = AppBuilderToolkit.toLayer(
   Effect.succeed({
-    ShowAppPreview: (request) => withSafeToolFailure(showAppPreview(request)),
+    ShowAppPreview: (request) =>
+      withSafeToolFailure(showAppPreview(request).pipe(Effect.flatMap(withShownSourceRepository))),
     TryAppPreview: (request) =>
       withSafeToolFailure(
-        Effect.flatMap(AppBuilderTurn, (turn) => tryAppPreview({ ...request, turn })),
+        Effect.flatMap(AppBuilderTurn, (turn) => tryAppPreview({ ...request, turn })).pipe(
+          Effect.flatMap(withTriedSourceRepository),
+        ),
       ),
     ProposeAppPublish: (request) =>
       withSafeToolFailure(
@@ -47,5 +56,7 @@ export const AppBuilderToolkitLive = AppBuilderToolkit.toLayer(
           proposeAppPublish({ ...request, user, conversationId }),
         ),
       ),
+    LinkAppRepository: (request) =>
+      withSafeToolFailure(withHostedRefusals(linkAppRepository(request))),
   } satisfies Toolkit.HandlersFrom<(typeof AppBuilderToolkit)["tools"]>),
 );

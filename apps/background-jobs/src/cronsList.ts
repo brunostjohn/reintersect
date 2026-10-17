@@ -321,6 +321,13 @@ const frequentCrons = [
     schedule: everyHours({ hours: 1, minute: 45, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "integration-block-image-sweep-hourly",
   },
+  {
+    jobId: "sweep-hosted-repositories",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-hosted-repositories-hourly",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [

@@ -17,6 +17,7 @@ import { BOOT_SCRIPT_PATH, SANDBOX_IMAGE_MANIFEST } from "#services/codingSandbo
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { startCommand } from "./codingWorkspaceCommands";
+import { repositoryToolchainRoot } from "./codingWorkspaceHelpers";
 import { CodingTouchedRepositories } from "./codingWorkspaceTypes";
 
 const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
@@ -68,6 +69,7 @@ interface FixtureOptions {
   readonly environment?: Readonly<Record<string, string>>;
   readonly repositories?: ReadonlyArray<typeof repositoryRow>;
   readonly directoryExitCode?: number;
+  readonly hostedMark?: string;
   readonly setupTask?: { readonly id: string; readonly state: string };
 }
 
@@ -92,11 +94,13 @@ const startFixture = (options: FixtureOptions = {}) => {
     extendTimeout: () => Effect.void,
     writeFile: () => Effect.void,
     executeCommand: ({ command }: { readonly command: string }) => {
-      const stdout = command.includes(BOOT_SCRIPT_PATH) ? PROBE_STDOUT : "";
+      const directory = command.startsWith("[ -d ");
+      const mark = directory && options.hostedMark !== undefined ? `${options.hostedMark}\n` : "";
+      const stdout = command.includes(BOOT_SCRIPT_PATH) ? PROBE_STDOUT : mark;
 
       return Effect.succeed({
         commandId: "probe",
-        exitCode: command.startsWith("[ -d ") ? (options.directoryExitCode ?? 0) : 0,
+        exitCode: directory ? (options.directoryExitCode ?? 0) : 0,
         output: stdout,
         stderr: "",
         stdout,
@@ -283,6 +287,28 @@ describe("startCommand", () => {
       expect(fixture.created[0]).toMatchObject({ repositoryId: undefined });
     }).pipe(Effect.provide(fixture.layer));
   });
+
+  it.scoped(
+    "puts the toolchain a hosted clone's setup provisioned on PATH inside that clone",
+    () => {
+      const fixture = startFixture({ repositories: [], hostedMark: "hosted-repository-1" });
+
+      return Effect.gen(function* () {
+        yield* startCommand({
+          command: "yarn test",
+          cwd: "/reintersect/sandbox/reintersect-apps/oncall-handover/src",
+          background: false,
+        });
+
+        const launched = launchedCommand(fixture.launches[0]);
+
+        expect(launched).toMatch(/^export PATH=/u);
+        expect(launched).toContain(`${repositoryToolchainRoot("hosted-repository-1")}/yarn/bin`);
+        expect(launched).toMatch(/; yarn test$/u);
+        expect(fixture.created[0]).toMatchObject({ repositoryId: undefined });
+      }).pipe(Effect.provide(fixture.layer));
+    },
+  );
 
   it.scoped("trims a padded cwd before resolving it", () => {
     const fixture = startFixture();

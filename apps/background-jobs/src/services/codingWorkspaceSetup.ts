@@ -24,12 +24,23 @@ export {
   type WorkspaceSetupTarget,
 } from "./codingWorkspaceSetupTypes";
 
-const PackageJsonSchema = Schema.Struct({ packageManager: Schema.optional(Schema.String) });
+const PackageJsonSchema = Schema.parseJson(
+  Schema.Struct({ packageManager: Schema.optional(Schema.String) }),
+);
 
 const versionFromPackageManager = (value: string) => {
-  const match = /^([A-Za-z]+)@([^\s+]+)$/.exec(value.trim());
+  const match = /^([A-Za-z]+)@([^\s+]+)(?:\+\S+)?$/.exec(value.trim());
   return match === null ? undefined : { tool: match[1].toLowerCase(), version: match[2] };
 };
+
+const isNumericPin = ({ version }: { readonly version: string }) => /^\d/.test(version);
+
+export const packageManagerPin = (packageJson: string) =>
+  Schema.decodeUnknownOption(PackageJsonSchema)(packageJson).pipe(
+    Option.flatMapNullable(({ packageManager }) => packageManager),
+    Option.flatMapNullable(versionFromPackageManager),
+    Option.filter(isNumericPin),
+  );
 
 const normalizeVersion = (version: string) =>
   version
@@ -60,32 +71,13 @@ const nativePins = Effect.fn("codingWorkspaceSetup.nativePins")(function* (
       onNone: () => [],
       onSome: (version) => [{ tool, version: normalizeVersion(version.split("\n")[0]) }],
     });
-  const packageJson = yield* Option.match(candidates.packageJson, {
-    onNone: () => Effect.succeed(Option.none<Schema.Schema.Type<typeof PackageJsonSchema>>()),
-    onSome: (content) =>
-      Effect.try({ try: () => JSON.parse(content), catch: () => ({}) }).pipe(
-        Effect.flatMap((parsed) =>
-          Schema.decodeUnknown(PackageJsonSchema)(parsed).pipe(
-            Effect.map(Option.some),
-            Effect.orElseSucceed(() => Option.none()),
-          ),
-        ),
-      ),
-  });
-  const packagePin = Option.match(packageJson, {
-    onNone: () => [],
-    onSome: ({ packageManager }) => {
-      const pin =
-        packageManager === undefined ? undefined : versionFromPackageManager(packageManager);
-      return pin === undefined ? [] : [pin];
-    },
-  });
+  const packagePin = Option.toArray(Option.flatMap(candidates.packageJson, packageManagerPin));
   const prioritized = [
     ...filePin(candidates.nodeVersionFile, "node"),
     ...filePin(candidates.nodeVersion, "node"),
     ...filePin(candidates.pythonVersion, "python"),
     ...packagePin,
-  ].filter(({ version }) => /^\d/.test(version));
+  ].filter(isNumericPin);
 
   return globalThis.Array.from(
     new Map(prioritized.map((pin) => [pin.tool, pin] as const)).values(),

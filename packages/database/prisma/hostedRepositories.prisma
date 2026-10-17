@@ -1,0 +1,49 @@
+enum HostedRepositoryKind {
+  AppSource
+  AgentArtifact
+}
+
+enum HostedRepositoryProvider {
+  CodeStorage
+  GitHub
+}
+
+enum HostedRepositoryStatus {
+  Active
+  Moving
+  Moved
+  Retired
+}
+
+model HostedRepository {
+  id                 String                   @id @default(cuid())
+  organizationId     String
+  organization       Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdByMemberId  String?
+  createdByMember    Member?                  @relation("HostedRepositoryCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  kind               HostedRepositoryKind
+  provider           HostedRepositoryProvider
+  name               String
+  codeStorageName    String?                  @unique
+  githubOwner        String?
+  githubName         String?
+  githubRepositoryId String?                  @unique
+  defaultBranch      String                   @default("main")
+  headSha            String?
+  lastPushedAt       DateTime?
+  status             HostedRepositoryStatus   @default(Active)
+  moveStartedAt      DateTime?
+  movedAt            DateTime?
+  retiredAt          DateTime?
+  movedToId          String?                  @unique
+  movedTo            HostedRepository?        @relation("HostedRepositoryMove", fields: [movedToId], references: [id], onDelete: SetNull)
+  movedFrom          HostedRepository?        @relation("HostedRepositoryMove")
+  app                App?                     @relation("AppSourceRepository")
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([organizationId, kind])
+  @@index([createdByMemberId])
+  @@index([provider, status, movedAt])
+  @@index([status, moveStartedAt])
+}

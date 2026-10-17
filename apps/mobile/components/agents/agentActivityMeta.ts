@@ -9,6 +9,7 @@ import {
   CodeXml,
   FileCode,
   FlaskConical,
+  FolderSearch,
   GitCommitHorizontal,
   GitPullRequest,
   Hammer,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react-native";
 import { decoded } from "@/components/agents/AgentToolOutputSchemas";
 import { toolSearchViewOf } from "@/lib/agents/connectorSearch";
+import { hostedRepositoryTitle } from "@/lib/agents/hostedRepositoryTitles";
 
 const SEARCH_CONNECTOR_TOOLS = CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS;
 
@@ -129,6 +131,21 @@ export const activityMeta = (name: string): ActivityMeta => {
       return { title: m.agents_activity_app_builder_trying_preview(), icon: FlaskConical };
     case "ProposeAppPublish":
       return { title: m.agents_activity_app_builder_asking_to_publish(), icon: Send };
+    case "LinkAppRepository":
+      return {
+        title: m.agents_activity_app_builder_linking_repository(),
+        icon: GitCommitHorizontal,
+      };
+    case "ListHostedRepositories":
+      return { title: m.agents_activity_hosted_repository_listing(), icon: FolderSearch };
+    case "CreateHostedRepository":
+      return { title: m.agents_activity_hosted_repository_creating(), icon: GitCommitHorizontal };
+    case "CloneHostedRepository":
+      return { title: m.agents_activity_hosted_repository_cloning(), icon: GitCommitHorizontal };
+    case "PullHostedRepository":
+      return { title: m.agents_activity_hosted_repository_pulling(), icon: GitCommitHorizontal };
+    case "PushHostedRepository":
+      return { title: m.agents_activity_hosted_repository_pushing(), icon: Upload };
     default:
       return { title: m.mobile_agent_activity(), icon: Hammer };
   }
@@ -172,6 +189,11 @@ interface ActivityTitleOptions extends SearchToolsTitleOptions {
 
 const ownTitle = ({ name, input, output, state }: ActivityTitleOptions) => {
   if (isConnectorSearchTool(name)) return searchToolsTitle({ input, output, state });
+  if (state === "output-available") {
+    const hosted = hostedRepositoryTitle({ name, output });
+
+    if (hosted !== undefined) return hosted;
+  }
   if (isConnectorExecuteTool(name)) return connectedAppsTitle(state);
   if (name === "multiChoice" && state === "output-error")
     return m.agents_activity_questions_failed();

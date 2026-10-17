@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Array, Effect, Option, Predicate, pipe, Ref, type Scope } from "effect";
 import { vi } from "vitest";
 import { CodingConversationContext } from "#ai/tools/coding/context";
+import { HOSTED_REPOSITORY_TOOL_NAMES } from "#ai/tools/hostedRepositories/index";
 import {
   CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES,
   FullReintersectToolkit,
@@ -36,6 +37,7 @@ interface AssembleOptions {
   readonly connectedCircle?: boolean;
   readonly pushRules?: Ref.Ref<Option.Option<HarnessSandboxSession>>;
   readonly frozenToolNames?: ReadonlyArray<string>;
+  readonly hostedRepositories?: boolean;
 }
 
 const assemble = ({
@@ -45,6 +47,7 @@ const assemble = ({
   connectedCircle = false,
   pushRules = Ref.unsafeMake(Option.none<HarnessSandboxSession>()),
   frozenToolNames = [],
+  hostedRepositories = false,
 }: AssembleOptions) =>
   buildHarnessToolset({
     kind,
@@ -59,6 +62,7 @@ const assemble = ({
     memory: { connectedCircle } as never,
     coding: { conversationId: "conversation-1", pushRules },
     frozenToolNames,
+    hostedRepositories,
   }) as Effect.Effect<Toolset, never, Scope.Scope>;
 
 const namesOf = (tools: Toolset) => Object.keys(tools).sort();
@@ -198,6 +202,24 @@ describe("buildHarnessToolset", () => {
         expect(namesOf(tools)).not.toContain("ConnectorWorkbench");
         expect(namesOf(tools)).not.toContain("ManageConnections");
       }),
+  );
+
+  it.scoped("offers the hosted repository tools only while the app builder is on", () =>
+    Effect.gen(function* () {
+      const off = yield* assemble({ kind: "claudeCode", purpose: "chat", flags: true });
+      const on = yield* assemble({
+        kind: "claudeCode",
+        purpose: "chat",
+        flags: true,
+        hostedRepositories: true,
+      });
+
+      for (const name of HOSTED_REPOSITORY_TOOL_NAMES) {
+        expect(namesOf(off)).not.toContain(name);
+        expect(namesOf(on)).toContain(name);
+        expect(HARNESS_CODING_TOOL_NAMES).not.toContain(name);
+      }
+    }),
   );
 
   it.scoped("lets every conversation hand files to the person with PublishFiles", () =>

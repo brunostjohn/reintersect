@@ -732,7 +732,15 @@ code can import it. It exports the row and summary types from `src/agentTranscri
   `ProposeAppPublishFailureReason`, `TryAppPreviewRun`, `TryAppPreviewBlock`,
   `TryAppPreviewFinding`, `TryAppPreviewNotice` and `AppAccessChange` types) are the one source for
   the worker tools' success schemas, the preview's slim decode and the dashboard's chain cards, so
-  `APP_BUILDER_TOOL_PART_TYPES` and the shapes it names live together.
+  `APP_BUILDER_TOOL_PART_TYPES` and the shapes it names live together. `ShowAppPreviewOutput` and
+  the answered `TryAppPreviewOutput` carry an optional `sourceRepository` (`AppSourceRepository` or
+  null).
+- Hosted repository outputs (`hostedRepositories.ts`). `HostedRepositorySummary`,
+  `HostedRepositoryRefusal` with its closed `HostedRepositoryRefusalReason`, and the outputs of
+  `ListHostedRepositories`, `CreateHostedRepository`, `CloneHostedRepository`,
+  `PullHostedRepository`, `PushHostedRepository` and `LinkAppRepository`.
+  `HOSTED_REPOSITORY_TOOL_PART_TYPES` are chain parts, and `previewHostedRepositories.ts` keeps
+  their slim previews (the list keeps only a count).
 
 Its projections fill the JSON columns:
 
@@ -2413,7 +2421,7 @@ Zero-excluded satellite tables so a synced row never carries one.
 
 | Model | Purpose | Zero |
 | --- | --- | --- |
-| `App` | Slug, name, icon asset, owner, workspace, `distribution` (`Private`, `Link`), `hosting` (`SelfHosted`, `Hosted`), endpoint, client id, redirect URIs, `archivedAt`. | synced |
+| `App` | Slug, name, icon asset, owner, workspace, `distribution` (`Private`, `Link`), `hosting` (`SelfHosted`, `Hosted`), endpoint, client id, redirect URIs, `archivedAt`, and the unique `sourceRepositoryId` that links the app to its `HostedRepository` (set null when the repository row goes). | synced |
 | `AppSecret` | Client secret hash, sealed signing key plus the previous key and its expiry. | excluded |
 | `AppVersion` | Immutable manifest, `manifestHash`, `bundleSha`, compat date, `status` (`Preview`, `Published`, `Superseded`), `accessDigest`, author (member, GitHub, agent builder), `createdVia`. | synced |
 | `AppEnvVar` | Sealed value per environment (`Preview`, `Production`) and key. | excluded |
@@ -2443,6 +2451,21 @@ workspace, one live dev install per app and member, and one published version pe
 workspace event subscription, and the due-delivery index. `dbObjects/connectCapture.ts` adds the
 `connect_capture_integration_block` triggers that mirror blocks to Connect peers. Tests built with
 `prisma migrate diff` (PGlite) do not have these objects.
+
+## Hosted repository models
+
+`hostedRepositories.prisma` holds the git repositories Reintersect creates and stores for a workspace,
+read by the `HostedRepositories` service in `@reintersect/effect`. See
+[Hosted repositories](/architecture/hosted-repositories).
+
+| Model | Purpose | Zero |
+| --- | --- | --- |
+| `HostedRepository` | One repository: workspace, creator member, `kind` (`AppSource`, `AgentArtifact`), `provider` (`CodeStorage`, `GitHub`) with its identity (`codeStorageName`, or `githubOwner`, `githubName` and the unique `githubRepositoryId`), default branch, `headSha` (null until the bootstrap push) and `lastPushedAt`, `status` (`Active`, `Moving`, `Moved`, `Retired`) with `moveStartedAt`, `movedAt` and `retiredAt`, and the unique self-reference `movedToId` from a code.storage row to the GitHub row it moved to. | synced |
+
+Provider identity is checked by the service, not by a CHECK constraint. Migration
+`20261217110000_hosted_repositories` adds the table, its enums and `App.sourceRepositoryId`.
+`HostedRepository` is in the snapshot manifest's `EXCLUDED_TABLES` (its rows point at
+environment-bound storage) and the `App` snapshot entry overrides `sourceRepositoryId` to `NULL`.
 
 Migration `20261213120000_integrations_platform` builds all of this: the `prisma migrate diff`
 output followed by the `dbObjects` groups appended with `db:objects:migration --append`.

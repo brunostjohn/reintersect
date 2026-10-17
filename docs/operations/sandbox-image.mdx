@@ -604,7 +604,12 @@ specific is installed:
   `https://developers.reintersect.com/llms.txt` for API detail, test and typecheck,
   `reintersect check --json`, `reintersect build`, `reintersect deploy --preview --json`,
   `TryAppPreview`, `ShowAppPreview` (opening the playground link in the sandbox browser when the
-  agent has one), and `ProposeAppPublish`. The SDK rules themselves stay in the skill
+  agent has one), saving the source (`ListHostedRepositories` or `ShowAppPreview`'s
+  `sourceRepository` first, `CloneHostedRepository` and `PullHostedRepository` for an app that has
+  a repository, `CreateHostedRepository` after the first preview the member keeps and
+  `PushHostedRepository` after each later one, saying why when the code went to Reintersect instead
+  of GitHub), and `ProposeAppPublish`. It also tells the agent to keep the scaffold's
+  `reintersect.toml`. The SDK rules themselves stay in the skill
   create-reintersect writes into each project, and the scaffold's "In a Reintersect sandbox"
   section says the same about `login`, `dev`, `--preview` and the sandbox browser, so the two
   never drift. Nothing installs it as a native Claude Code or Codex skill:

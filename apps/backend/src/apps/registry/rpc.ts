@@ -1,5 +1,11 @@
 import { Rpc, RpcGroup } from "@effect/rpc";
 import { AppVersionNotDeployableError } from "@reintersect/effect/services/appRuntimeErrors";
+import {
+  HostedRepositoryGithubUnavailableError,
+  HostedRepositoryMoveInProgressError,
+  HostedRepositoryMoveRefusedError,
+  HostedRepositoryNameTakenError,
+} from "@reintersect/effect/services/hostedRepositoryErrors";
 import { Schema } from "effect";
 import { DbError, UnauthorizedError } from "#errors/index";
 import { OrgRpcMiddleware } from "#middleware/org/definition";
@@ -38,6 +44,8 @@ import {
   AppRuntimeLogsUnavailableError,
   AppSecretStorageError,
   AppSlugUnavailableError,
+  AppSourceMoveUnavailableError,
+  AppSourceNotFoundError,
   AppsDisabledError,
 } from "./errors";
 import {
@@ -68,12 +76,18 @@ import {
   SetAppRedirectUrisPayload,
   UpdateAppPayload,
 } from "./schemas";
+import {
+  AppSourceGithubTargetSchema,
+  MoveAppSourceToGithubPayload,
+  MovedAppSourceSchema,
+} from "./sourceSchemas";
 
 export * from "./activitySchemas";
 export * from "./errors";
 export * from "./githubSchemas";
 export * from "./iconSchemas";
 export * from "./schemas";
+export * from "./sourceSchemas";
 
 const APP_ACCESS_ERRORS = [AppsDisabledError, UnauthorizedError, DbError] as const;
 
@@ -186,6 +200,25 @@ export class AppsRPC extends RpcGroup.make(
     payload: AppGithubTrustPayload,
     success: Schema.Void,
     error: Schema.Union(...MANAGED_APP_ERRORS, AppGithubTrustNotFoundError),
+  }),
+  Rpc.make("GetAppSourceGithubTarget", {
+    payload: AppIdPayload,
+    success: AppSourceGithubTargetSchema,
+    error: Schema.Union(...MANAGED_APP_ERRORS),
+  }),
+  Rpc.make("MoveAppSourceToGithub", {
+    payload: MoveAppSourceToGithubPayload,
+    success: MovedAppSourceSchema,
+    error: Schema.Union(
+      ...MANAGED_APP_ERRORS,
+      AppSourceNotFoundError,
+      HostedRepositoryMoveRefusedError,
+      HostedRepositoryMoveInProgressError,
+      HostedRepositoryGithubUnavailableError,
+      HostedRepositoryNameTakenError,
+      AppGithubUnavailableError,
+      AppSourceMoveUnavailableError,
+    ),
   }),
   Rpc.make("ListAppDeliveries", {
     payload: ListAppDeliveriesPayload,

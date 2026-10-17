@@ -38,11 +38,13 @@ import { ExtractDmPairMemory } from "#jobs/extractDmPairMemory";
 import { FlushConversationLoopChanges } from "#jobs/flushConversationLoopChanges";
 import { GenerateHomeBrief } from "#jobs/generateHomeBrief";
 import { McpToolSnapshot, McpToolSnapshotSweep } from "#jobs/mcpToolSnapshot";
+import { MoveHostedRepositoryToGithub } from "#jobs/moveHostedRepositoryToGithub";
 import { NotifyConversationStatusChange } from "#jobs/notifyConversationStatusChange";
 import { ResyncAppAnswerMirror } from "#jobs/resyncAppAnswerMirror";
 import { StructureDmPair } from "#jobs/structureDmPair";
 import { SweepActivity } from "#jobs/sweepActivity";
 import { SweepDmExtras } from "#jobs/sweepDmExtras";
+import { SweepHostedRepositories } from "#jobs/sweepHostedRepositories";
 import {
   AddWaitlistContactToAttioAndLoops,
   AnswerReplyQuestion,
@@ -528,6 +530,8 @@ export const jobs = [
   ExtractCircleChatSmalltalkMemory,
   ExtractDmPairMemory,
   ExportStructuringTrainingData,
+  MoveHostedRepositoryToGithub,
+  SweepHostedRepositories,
   ...chatImportJobs,
 ] as const;
 

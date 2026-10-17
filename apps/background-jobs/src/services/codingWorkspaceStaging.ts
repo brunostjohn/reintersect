@@ -6,7 +6,8 @@ import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/to
 import { shellQuote } from "./codingWorkspaceHelpers";
 
 const LISTED_FILE_LIMIT = 20;
-const ENVIRONMENT_EXAMPLES = new Set([".env.example", ".env.sample"]);
+const ENVIRONMENT_EXAMPLES = new Set([".env.example", ".env.sample", ".dev.vars.example"]);
+const WORKER_VARIABLES = ".dev.vars";
 const SSH_PRIVATE_KEY = /^id_(?:rsa|dsa|ecdsa|ed25519)/u;
 const SECRET_EXTENSIONS = [".pem", ".key", ".env", "_env"];
 
@@ -19,6 +20,7 @@ export const secretLookingPath = (path: string) => {
 
   if (ENVIRONMENT_EXAMPLES.has(name)) return false;
   if (name === ".env" || name.startsWith(".env.")) return true;
+  if (name === WORKER_VARIABLES || name.startsWith(`${WORKER_VARIABLES}.`)) return true;
   if (SSH_PRIVATE_KEY.test(name)) return true;
 
   return Array.some(SECRET_EXTENSIONS, (extension) => name.endsWith(extension));

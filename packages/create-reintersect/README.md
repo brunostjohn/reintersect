@@ -21,8 +21,9 @@ the app, installs its dependencies and offers to sign you in and start `reinters
 
 Every app starts with a Task block and its `move` action, a task reference with search, a `/task`
 command, a **File as a task** message action, typed env and install config, and tests. It also
-comes with a GitHub workflow that deploys with `reintersect/deploy@v1`, plus an `AGENTS.md` and an
-SDK skill that teach coding agents how to build the app.
+comes with a GitHub workflow that deploys with `reintersect/deploy@v1`, an `AGENTS.md` and an SDK
+skill that teach coding agents how to build the app, and a `reintersect.toml` that tells a
+Reintersect coding sandbox how to install it.
 
 ## Flags
 

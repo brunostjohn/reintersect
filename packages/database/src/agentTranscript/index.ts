@@ -124,6 +124,22 @@ export {
   readsOwnOutput,
 } from "#agentTranscript/harnessTools";
 export {
+  AppSourceRepository,
+  CloneHostedRepositoryOutput,
+  CreateHostedRepositoryOutput,
+  GithubFallbackReason,
+  HostedCheckoutSetup,
+  HostedRepositoryKindName,
+  HostedRepositoryProviderName,
+  HostedRepositoryRefusal,
+  HostedRepositoryRefusalReason,
+  HostedRepositorySummary,
+  LinkAppRepositoryOutput,
+  ListHostedRepositoriesOutput,
+  PullHostedRepositoryOutput,
+  PushHostedRepositoryOutput,
+} from "#agentTranscript/hostedRepositories";
+export {
   TRANSCRIPT_FOOTER_ANCHOR,
   type TranscriptChildIdOptions,
   type TranscriptChildSortPathOptions,
@@ -142,6 +158,8 @@ export {
   APP_BUILDER_TOOL_PART_TYPES,
   type AppBuilderToolPartType,
   getReasoningHeading,
+  HOSTED_REPOSITORY_TOOL_PART_TYPES,
+  type HostedRepositoryToolPartType,
   isChainPart,
   isErrorPart,
   isProgressUpdatePart,

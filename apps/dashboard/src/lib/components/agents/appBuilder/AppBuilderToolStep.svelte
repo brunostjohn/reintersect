@@ -4,6 +4,7 @@
   import Clock3Icon from "@lucide/svelte/icons/clock-3";
   import CodeXmlIcon from "@lucide/svelte/icons/code-xml";
   import FlaskConicalIcon from "@lucide/svelte/icons/flask-conical";
+  import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
   import SendIcon from "@lucide/svelte/icons/send";
   import ShieldQuestionIcon from "@lucide/svelte/icons/shield-question";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
@@ -85,6 +86,8 @@
       <FlaskConicalIcon class="size-4" />
     {:else if activity.icon === "publish"}
       <SendIcon class="size-4" />
+    {:else if activity.icon === "repository"}
+      <GitCommitIcon class="size-4" />
     {:else if activity.icon === "approval"}
       <ShieldQuestionIcon class="text-foreground size-4" />
     {:else if activity.icon === "denied"}

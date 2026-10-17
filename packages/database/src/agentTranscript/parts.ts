@@ -28,12 +28,24 @@ export const APP_BUILDER_TOOL_PART_TYPES = [
   "tool-ShowAppPreview",
   "tool-TryAppPreview",
   "tool-ProposeAppPublish",
+  "tool-LinkAppRepository",
 ] as const;
 
 export type AppBuilderToolPartType = (typeof APP_BUILDER_TOOL_PART_TYPES)[number];
 
+export const HOSTED_REPOSITORY_TOOL_PART_TYPES = [
+  "tool-ListHostedRepositories",
+  "tool-CreateHostedRepository",
+  "tool-CloneHostedRepository",
+  "tool-PullHostedRepository",
+  "tool-PushHostedRepository",
+] as const;
+
+export type HostedRepositoryToolPartType = (typeof HOSTED_REPOSITORY_TOOL_PART_TYPES)[number];
+
 const CHAIN_PART_TYPES: ReadonlySet<string> = new Set([
   ...APP_BUILDER_TOOL_PART_TYPES,
+  ...HOSTED_REPOSITORY_TOOL_PART_TYPES,
   "tool-multiChoice",
   "tool-createConnection",
   "tool-SetTodos",

@@ -34,6 +34,8 @@ describe("secretLookingPath", () => {
       "deploy/signing.key",
       "id_rsa",
       "keys/id_ed25519.pub",
+      ".dev.vars",
+      "apps/worker/.dev.vars.production",
     ]) {
       expect(secretLookingPath(path)).toBe(true);
     }
@@ -47,6 +49,7 @@ describe("secretLookingPath", () => {
       "docs/keys.md",
       "README.md",
       "src/env/index.ts",
+      ".dev.vars.example",
     ]) {
       expect(secretLookingPath(path)).toBe(false);
     }

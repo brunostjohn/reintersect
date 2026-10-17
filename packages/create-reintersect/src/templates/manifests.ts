@@ -1,6 +1,6 @@
 import type { ProjectPlan, SchemaLibrary, Stack } from "#types";
 import type { TemplatePackage, TemplateVersions } from "./versions";
-import { Array, Match, Order } from "effect";
+import { Array, Match, Option, Order } from "effect";
 import { pnpmVersionOf } from "#packageManager";
 import { jsonFile, sourceDirectory } from "./layout";
 import { EFFECT_TEMPLATE_VERSIONS, TEMPLATE_VERSIONS } from "./versions";
@@ -92,6 +92,11 @@ const versionsOf = ({ names, versions, pinned = {} }: VersionsOfOptions) =>
     ),
   );
 
+export const packageManagerPin = (plan: ProjectPlan) =>
+  Option.liftPredicate(plan.packageManager, ({ name }) => name === "pnpm").pipe(
+    Option.map((pnpm) => `pnpm@${pnpmVersionOf(pnpm)}`),
+  );
+
 export const packageJson = (plan: ProjectPlan) => {
   const { dependencies, devDependencies, scripts, versions } = packagesOf(plan.stack);
   const entry =
@@ -110,8 +115,9 @@ export const packageJson = (plan: ProjectPlan) => {
       pinned: { "@reintersect/sdk": `^${plan.sdkVersion}` },
     }),
     devDependencies: versionsOf({ names: devDependencies, versions }),
-    ...(plan.packageManager.name === "pnpm"
-      ? { packageManager: `pnpm@${pnpmVersionOf(plan.packageManager)}` }
-      : {}),
+    ...Option.match(packageManagerPin(plan), {
+      onNone: () => ({}),
+      onSome: (packageManager) => ({ packageManager }),
+    }),
   });
 };

@@ -1,8 +1,10 @@
 import type { AppDeliveriesPage, AppDeliveryFilter } from "./types";
-import { Effect } from "effect";
+import { Duration, Effect } from "effect";
 import { AppsRPCClient, eq } from "$lib/effect";
 
 const RUNTIME_LOGS_LIMIT = 100;
+
+const SOURCE_GITHUB_TARGET_STALE_TIME = Duration.toMillis(Duration.minutes(1));
 
 const DELIVERY_STATUS_FILTER = {
   all: undefined,
@@ -20,6 +22,12 @@ const appDeliveriesQueryKey = (appId: string, filter: AppDeliveryFilter) => [
 ];
 
 const appRuntimeLogsQueryKey = (appId: string) => ["apps", "runtime-logs", appId];
+
+export const appSourceGithubTargetQueryKey = (appId: string) => [
+  "apps",
+  "source-github-target",
+  appId,
+];
 
 export const appEnvVarsQueryOptions = (appId: string) =>
   eq.queryOptions({
@@ -54,5 +62,16 @@ export const appRuntimeLogsQueryOptions = (appId: string) =>
       const client = yield* AppsRPCClient;
 
       return yield* client.ReadAppRuntimeLogs({ appId, limit: RUNTIME_LOGS_LIMIT });
+    }),
+  });
+
+export const appSourceGithubTargetQueryOptions = (appId: string) =>
+  eq.queryOptions({
+    queryKey: appSourceGithubTargetQueryKey(appId),
+    staleTime: SOURCE_GITHUB_TARGET_STALE_TIME,
+    queryFn: Effect.fnUntraced(function* () {
+      const client = yield* AppsRPCClient;
+
+      return yield* client.GetAppSourceGithubTarget({ appId });
     }),
   });

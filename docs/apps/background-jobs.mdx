@@ -347,6 +347,12 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   keeps promises a guest reports as sent, then schedules `extract-call-memories` and
   `write-call-debrief`. Described under [Calls in the memory loop](#calls-in-the-memory-loop).
 - `MirrorDecisionMemory`
+- `MoveHostedRepositoryToGithub` (`move-hosted-repository-to-github`, payload
+  `{ repositoryId, owner, name, wireDeploys, memberId }`): moves a code.storage hosted repository to
+  the private repository `MoveAppSourceToGithub` already prepared in the workspace's GitHub
+  organization (the source is `Moving` and its `movedToId` is that row) through a short-lived
+  utility sandbox, then links the app to it and optionally wires its deploys. Every failure restores
+  the code.storage source and retires the prepared target. See [Hosted repositories](/architecture/hosted-repositories#move-to-github).
 - `OnboardUserInMarketing`
 - `OpenAgentInitiatedConversation`
 - `PendingFileCleanup`
@@ -522,6 +528,9 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `SweepChatStructuring` (`sweep-chat-structuring`, payload `{}`, concurrency 1, every 5 minutes):
   restarts stalled circle chat place and card windows and moves idle conversations to Quiet.
 - `SweepExpiredCodingSandboxes`
+- `SweepHostedRepositories` (`sweep-hosted-repositories`, payload `{}`, hourly at minute 50):
+  restores moves stuck for an hour and deletes a moved code.storage copy seven days after the move.
+  Archived apps keep their source. See [Hosted repositories](/architecture/hosted-repositories#retention).
 - `SweepModelLimitSchedules` (`sweep-model-limit-schedules`, payload `{ forceDue }`, concurrency 1,
   always on, every minute): enqueues the model window warm-ups that are due. See
   [Model window warm-ups](#model-window-warm-ups).
@@ -2112,7 +2121,9 @@ Shell commits get the same attribution. Each turn's sandbox lease installs chain
 repository's own hook from its `core.hooksPath` (husky included) or `.git/hooks` after
 `prepare-commit-msg` appends the trailer when it is missing; `reference-transaction` and
 `post-index-change` are not chained. CommitChanges keeps add-all but refuses new files named like
-secrets or holding a token or private key (`SECRET_FILES`).
+secrets (`secretLookingPath`: `.env` files, Workers' `.dev.vars` files, env dumps and private keys,
+but not `.env.example`, `.env.sample` or `.dev.vars.example`) or holding a token or private key
+(`SECRET_FILES`).
 
 When a harness execute turn ends with unpublished work, `assertHarnessRepositoriesPublished` commits
 the leftovers, pushes, and opens or updates the draft without rewriting its title or body, then
@@ -5442,7 +5453,12 @@ of live blocks. `src/ai/tools/appBuilder` adds `ShowAppPreview`, `TryAppPreview`
 `ProposeAppPublish` to Claude Code and Codex turns when the `agent-harnesses` and `integrations` flags
 are on, and to Reintersect's own agent in a turn with coding enabled when `integrations` is on
 (`appBuilderEnabled`). It brokers the `reibld_` token into the sandbox for both. See
-[Agent builder](/architecture/app-agent-builder).
+[Agent builder](/architecture/app-agent-builder). `LinkAppRepository` joins them, and behind the
+same gate `src/ai/tools/hostedRepositories` adds `ListHostedRepositories`,
+`CreateHostedRepository`, `CloneHostedRepository`, `PullHostedRepository` and
+`PushHostedRepository` (`loadHostedRepositoryTools`, run under the coding tools' semaphore); their
+git runs through `src/hostedRepositories` (`commit.ts` for the local init, mark and attributed
+commit). See [Hosted repositories](/architecture/hosted-repositories#agent-tools).
 
 ## Deployment
 

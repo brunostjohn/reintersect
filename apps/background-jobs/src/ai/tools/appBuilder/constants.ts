@@ -15,6 +15,7 @@ export const APP_BUILDER_TOOL_NAMES = [
   "ShowAppPreview",
   "TryAppPreview",
   "ProposeAppPublish",
+  "LinkAppRepository",
 ] as const;
 
 export const TRY_APP_PREVIEW_WAIT = Duration.seconds(20);

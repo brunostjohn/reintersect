@@ -36,6 +36,10 @@ import {
 } from "#ai/tools/coding/handlers";
 import { CodingToolkit, OpenRepository, SubmitDraftPullRequest } from "#ai/tools/coding/tools";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import {
+  HOSTED_REPOSITORY_TOOL_NAMES,
+  loadHostedRepositoryTools,
+} from "#ai/tools/hostedRepositories/index";
 import { integrationsEnabled } from "#ai/tools/integrations/flag";
 import {
   CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES,
@@ -165,6 +169,7 @@ export interface BuildHarnessToolsetOptions {
   readonly memory: AgentMemoryToolContextValue;
   readonly coding: CodingConversationContextValue;
   readonly frozenToolNames: ReadonlyArray<string>;
+  readonly hostedRepositories: boolean;
 }
 
 export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function* ({
@@ -176,6 +181,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
   memory,
   coding,
   frozenToolNames,
+  hostedRepositories,
 }: BuildHarnessToolsetOptions) {
   const runtime = yield* Effect.runtime<HarnessToolServices>();
   const scope = yield* Effect.scope;
@@ -240,6 +246,13 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     transformToolEffect: transformCodingToolEffect,
     runtime,
   }).pipe(Effect.provide(CodingToolkitLive));
+  const hostedRepositoryTools = yield* loadHostedRepositoryTools({
+    enabled: hostedRepositories,
+    agentKind: kind,
+    user,
+    coding,
+    semaphore: codingToolSemaphore,
+  });
   const mcpConnectors = yield* integrationsEnabled(user);
   const connectedTurn: ConnectedToolsTurn = {
     actor: user,
@@ -263,6 +276,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
       privateConversation: turnContext.privateConversation,
       connectedCircle: memory.connectedCircle,
     }),
+    ...(hostedRepositories ? HOSTED_REPOSITORY_TOOL_NAMES : []),
   ]);
 
   const tools = Record.filter(
@@ -273,6 +287,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
       ...executeTools,
       ...privateConversationTools,
       ...codingTools,
+      ...hostedRepositoryTools,
       OpenRepository: effectStreamToolToAiSdkTool({
         tool: OpenRepository,
         handle: OpenRepositoryStreamLive,

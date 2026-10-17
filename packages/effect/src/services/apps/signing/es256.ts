@@ -6,7 +6,7 @@ interface SignEs256JwsOptions {
   readonly claims: Readonly<Record<string, unknown>>;
 }
 
-const ES256_KEY_ALGORITHM = { name: "ECDSA", namedCurve: "P-256" } as const;
+export const ES256_KEY_ALGORITHM = { name: "ECDSA", namedCurve: "P-256" } as const;
 export const ES256_SIGNATURE_ALGORITHM = { name: "ECDSA", hash: "SHA-256" } as const;
 
 const SEGMENT_PATTERN = /^[A-Za-z0-9_-]+$/;

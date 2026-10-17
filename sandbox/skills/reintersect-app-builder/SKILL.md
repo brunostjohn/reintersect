@@ -12,14 +12,15 @@ and message actions to Reintersect. Reintersect hosts the app; you never run ser
 The loop is always the same:
 
 1. Scope the request against [What the platform can't do](#what-the-platform-cant-do).
-2. Scaffold a project, or reopen the one you already built.
+2. Scaffold a project, or clone the app's repository.
 3. Read the docs: the project's own rules, then `llms.txt` for API detail. Then write the code.
 4. Test and typecheck.
 5. Run `reintersect check --json` until it is clean.
 6. Build, then deploy a preview with `deploy --preview`.
 7. Try the preview with `TryAppPreview` and fix what's wrong.
 8. Call `ShowAppPreview`, give the member the playground link, and look at the blocks yourself.
-9. When the member is happy, call `ProposeAppPublish`. Only an admin can publish.
+9. Save the source to the app's repository after each preview the member keeps.
+10. When the member is happy, call `ProposeAppPublish`. Only an admin can publish.
 
 ## Credentials in this sandbox
 
@@ -45,13 +46,16 @@ production or publish.
 
 ## 2. Scaffold or reopen
 
-Apps live in `/reintersect/sandbox/reintersect-apps/<project-name>`.
+Apps live in `/reintersect/sandbox/reintersect-apps/<project-name>`. Before you build or change an
+app, call `ListHostedRepositories` (or read `sourceRepository` from `ShowAppPreview`) to find out
+whether it already has a repository.
 
 | Situation | Do |
 |---|---|
-| New app | `mkdir -p /reintersect/sandbox/reintersect-apps && cd /reintersect/sandbox/reintersect-apps && npm create reintersect@latest <project-name> -- --yes --template hosted --pm npm --no-git` |
-| Follow-up change, project folder exists | Work in that folder. Never scaffold a second project for the same app. |
-| Follow-up change, folder is gone (a new sandbox) | Tell the member the source isn't in this sandbox. Offer to rebuild it from the description, keeping the same `slug` so the preview lands on the same app. |
+| New app, no repository | `mkdir -p /reintersect/sandbox/reintersect-apps && cd /reintersect/sandbox/reintersect-apps && npm create reintersect@latest <project-name> -- --yes --template hosted --pm npm --no-git` |
+| The app has a repository and no folder here | `CloneHostedRepository` with its `repositoryId`, then work in the folder it returns. It installs the project from `reintersect.toml`; when its `setup` failed, fix what the output says before you go on. Never rebuild an app that has a repository. |
+| The folder exists | Work in that folder, after `PullHostedRepository` if you didn't just clone it. Never scaffold a second project for the same app. |
+| No repository and no folder (an app from before repositories) | Tell the member the source isn't in this sandbox. Offer to rebuild it from the description, keeping the same `slug` so the preview lands on the same app. |
 
 - `hosted` with Zod (the default schema library) is the default. Use another template or schema
   library only if the member asks.
@@ -59,6 +63,8 @@ Apps live in `/reintersect/sandbox/reintersect-apps/<project-name>`.
   the current SDK. The project's own `reintersect` CLI then runs through `npx reintersect`.
 - The scaffold installs its dependencies. If the install fails, report the error; don't retry
   in a loop.
+- The scaffold writes `reintersect.toml`, which tells a Reintersect sandbox how to install the
+  project. Keep it: when you change the package manager or tooling, update it, never delete it.
 
 ## 3. Read the docs, then write the code
 
@@ -186,7 +192,28 @@ yourself: labels, layout, empty and error states. Fix what looks wrong and deplo
 page asks you to sign in, stop there: never sign in, never ask the member for a code or password,
 and rely on `TryAppPreview` and your tests.
 
-## 9. Propose publishing
+## 9. Save the source
+
+The sandbox doesn't last, so the app's source lives in a repository.
+
+- After the first preview the member keeps, call `CreateHostedRepository` with `kind` `AppSource`,
+  the `appId` and the project folder as `path`. It links the app, makes the first push and adds a
+  `reintersect.toml` if the folder has none. Never create a second repository for an app.
+- After each later preview the member keeps, call `PushHostedRepository`. It fast-forwards the
+  default branch and never forces.
+
+| Push refused with | Do |
+|---|---|
+| `branch-moved` | `PullHostedRepository`, then push again. If the pull answers `diverged`, rebase onto `origin/<branch>` in the clone first. |
+| `protected-branch`, `workflows-permission` | Open the repository with `OpenRepository` and submit the change as a pull request. |
+
+Tell the member where the code lives: the GitHub repository's `url`, or, when `url` is null, that
+Reintersect stores it and they can download it or move it to GitHub from the app's settings. When
+`CreateHostedRepository` saved it to Reintersect because GitHub wasn't available, tell them in one
+sentence why (`githubFix.reason` in plain words), give them `githubFix.url` when it's set, and say
+they can move the code to GitHub from the app's settings once that's fixed.
+
+## 10. Propose publishing
 
 - Call `ProposeAppPublish` with the same `appId` and `versionId` only when the member asks to
   publish or says yes to your offer.
@@ -230,4 +257,5 @@ Say so plainly when a request needs one of these, then offer the closest support
 - Lead with what the member can do now: the playground link, or the review link.
 - Name what you built in one or two sentences, what you tried with `TryAppPreview` and how it
   answered, plus anything they must set or decide.
+- Say where the code lives, and why it isn't on GitHub when it isn't.
 - Never paste tokens, secret values, the sandbox's environment, or long command output.

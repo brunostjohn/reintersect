@@ -12,6 +12,7 @@ import { setAppIcon } from "./icon";
 import { rollbackAppVersion } from "./rollback";
 import { AppsRPC } from "./rpc";
 import { readAppRuntimeLogs } from "./runtimeLogs";
+import { appSourceGithubTarget, moveAppSourceToGithub } from "./source";
 
 const logFailure = logRpcFailure({
   scope: "apps",
@@ -22,6 +23,7 @@ const logFailure = logRpcFailure({
     "AppRollbackFailedError",
     "AppIconUploadFailedError",
     "AppGithubUnavailableError",
+    "AppSourceMoveUnavailableError",
   ],
 });
 
@@ -50,6 +52,10 @@ export const AppsRPCLive = AppsRPC.toLayer({
     listAppGithubTrustScopes(payload).pipe(logFailure("listAppGithubTrustScopes")),
   RemoveAppGithubTrust: (payload) =>
     removeAppGithubTrust(payload).pipe(logFailure("removeAppGithubTrust")),
+  GetAppSourceGithubTarget: (payload) =>
+    appSourceGithubTarget(payload).pipe(logFailure("getAppSourceGithubTarget")),
+  MoveAppSourceToGithub: (payload) =>
+    moveAppSourceToGithub(payload).pipe(logFailure("moveAppSourceToGithub")),
   ListAppDeliveries: (payload) => listAppDeliveries(payload).pipe(logFailure("listAppDeliveries")),
   ReplayAppDelivery: (payload) => replayDelivery(payload).pipe(logFailure("replayAppDelivery")),
   ResumeAppDeliveries: ({ appId }) =>

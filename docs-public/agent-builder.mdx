@@ -59,6 +59,10 @@ or hold credentials in code. When a secret is needed, it asks you to set it in t
     where you try the blocks in interactive, read-only and agent text modes, paste links, and click
     through actions. Ask for changes in the chat; each round deploys a new preview.
   </Step>
+  <Step title="It saves the code">
+    Once you keep a preview, the agent puts the app's code in a repository and pushes each later
+    preview you keep, so the code outlives the conversation. See [Where the code lives](#where-the-code-lives).
+  </Step>
   <Step title="It proposes publishing">
     When you're happy, ask the agent to publish. It creates a publish request and shows a card with
     what the app will be able to access. Workspace owners and admins get a notification.
@@ -75,6 +79,55 @@ A newer publish request replaces an older pending one for the same app. Publishi
 a required production environment variable has no value; the review page links to the app's
 Environment page.
 
+## Where the code lives
+
+The agent keeps each app's code in its own private git repository:
+
+- **On GitHub**, when your workspace's GitHub organization has the Reintersect Repositories app
+  installed with access to all repositories. The agent creates a private repository named after
+  the app in that organization.
+- **Stored by Reintersect** otherwise, for example when GitHub isn't connected or the app is
+  missing a permission. You can move it to GitHub later from the app's settings; the move keeps
+  every commit.
+
+When the agent can't use GitHub, it tells you why in a sentence and how to fix it. When installing
+the Reintersect Repositories app or changing its access fixes it, the agent gives you the link to
+that page.
+
+The repository holds the app's full history. Each push only adds commits on top of the default
+branch and never rewrites it, and files that look like secrets, such as `.env` and `.dev.vars`
+files, never reach the repository, even when a commit adds them. If a branch rule on GitHub blocks direct pushes, the agent opens a pull request instead.
+
+When you ask for changes in a new conversation, the agent finds the app's repository and continues
+from it rather than starting over.
+
+Every app repository has a `reintersect.toml` file that tells a Reintersect coding sandbox how to
+install the app's tools and dependencies. New apps start with one, and the agent adds one when your
+project doesn't have it. When the agent continues an app, the sandbox installs it from that file
+before the agent changes anything. Keep the file: if you change the package manager or tooling,
+update it rather than deleting it.
+
+### In the app's settings
+
+Open the app in **Settings → Developer → Apps** to see its **Source code**. The app's owner and
+workspace admins see it:
+
+- **On GitHub**: **Open on GitHub** takes you to the repository.
+- **Stored by Reintersect**: **Download source** gives you the default branch as a `.tar.gz` file.
+  A line beside **Move to GitHub** says whether the source can move, or what to fix first: install
+  the Reintersect Repositories app, approve its new permissions, allow it all repositories, or
+  connect GitHub.
+
+**Move to GitHub** copies every branch, tag and commit into a new private repository in your
+organization, named after the app unless you change it. Reintersect creates exactly the name you
+choose; if your organization already has a repository with that name, the dialog says so and you
+pick another. With **Deploy from GitHub** checked, which
+is the default, Reintersect also trusts the repository to deploy production and sets the
+`REINTERSECT_APP_ID` repository variable, so the app's GitHub workflow deploys each push to the
+default branch. When the move finishes, the agent pushes to GitHub from then on, and the copy
+stored by Reintersect is deleted seven days later. If a move fails, or someone pushes to the source
+while it moves, the source stays where it was, with every push, and you can try again.
+
 ## What the agent can and can't do
 
 The sandbox never holds a real Reintersect credential. For each turn, Reintersect issues a short-lived
@@ -83,7 +136,9 @@ endpoints. With it, the agent can:
 
 - create and sync your development app, upload previews and set preview environment values,
 - run `reintersect check` with the full validator,
-- reach only apps you own.
+- reach only apps you own,
+- create, clone and push to the repositories that keep your apps' code, through Reintersect rather
+  than with a token of its own.
 
 It can't deploy production, set production environment values, publish, or read your app's signing
 secret. Publishing takes an admin's approval.
@@ -91,7 +146,8 @@ secret. Publishing takes an admin's approval.
 ## After publishing
 
 The app is an ordinary app in **Settings → Developer → Apps**, owned by you. Ask the agent for changes
-in a conversation, or move the code into your own repository and deploy new versions like any other
-app.
+in any conversation: it picks the code up from the app's repository. You can also clone that
+repository yourself when it's on GitHub, or move it there first, and deploy new versions like any
+other app.
 Versions that ask for more access go through [admin review](/concepts/install-and-consent#publishing-new-versions)
 as usual.

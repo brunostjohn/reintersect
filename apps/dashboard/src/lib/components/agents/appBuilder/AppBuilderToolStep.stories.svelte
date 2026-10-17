@@ -78,6 +78,40 @@
     output: { status: "expired", approvalId: STORY_TRY_APPROVAL.approvalId, message: "Expired" },
   });
 
+  const LINK = "tool-LinkAppRepository";
+  const LINKING = storyPart({ type: LINK });
+  const LINKED = storyPart({
+    type: LINK,
+    state: "output-available",
+    output: {
+      status: "linked",
+      appId: STORY_PREVIEW.appId,
+      appName: STORY_PREVIEW.appName,
+      repository: {
+        repositoryId: "repository-standup-poll",
+        kind: "AppSource",
+        name: "standup-poll",
+        provider: "github",
+        url: "https://github.com/acme/standup-poll",
+        defaultBranch: "main",
+        headSha: "4f2c9a1e7b3d5f60a8c1e2d3b4a5f6e7d8c9b0a1",
+        lastPushedAt: "2026-10-17T09:12:00.000Z",
+        moving: false,
+        appId: STORY_PREVIEW.appId,
+      },
+    },
+  });
+  const LINK_REFUSED = storyPart({
+    type: LINK,
+    state: "output-available",
+    output: {
+      status: "refused",
+      reason: "app-forbidden",
+      message: "Only the app's owner and workspace admins can keep its source",
+      recovery: "Tell the member.",
+    },
+  });
+
   const ready = (fields: Parameters<typeof storyRequest>[0] = {}): PublishRequestView => ({
     _tag: "ready",
     request: storyRequest(fields),
@@ -157,3 +191,9 @@
 <Story name="Try approval denied" asChild>{@render step(TRY_DENIED)}</Story>
 
 <Story name="Try approval expired" asChild>{@render step(TRY_EXPIRED)}</Story>
+
+<Story name="Linking the app's repository" asChild>{@render step(LINKING, undefined, true)}</Story>
+
+<Story name="Linked the app's repository" asChild>{@render step(LINKED)}</Story>
+
+<Story name="Link refused" asChild>{@render step(LINK_REFUSED)}</Story>

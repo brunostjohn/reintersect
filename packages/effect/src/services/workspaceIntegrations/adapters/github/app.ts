@@ -24,12 +24,15 @@ const decodePrivateKey = (raw: string) =>
 const base64UrlJson = (value: Record<string, string | number>) =>
   base64UrlEncode(new TextEncoder().encode(JSON.stringify(value)).buffer);
 
-export const githubAppJwt = Effect.gen(function* () {
-  const { appId, privateKey } = yield* Effect.all({
-    appId: Config.string(GITHUB_APP_ID_KEY),
-    privateKey: Config.redacted(GITHUB_APP_PRIVATE_KEY_KEY).pipe(Effect.map(Redacted.value)),
-  }).pipe(wrapConfigErrors);
+export interface SignGithubAppJwtOptions {
+  readonly appId: string;
+  readonly privateKey: Redacted.Redacted<string>;
+}
 
+export const signGithubAppJwt = Effect.fn("workspaceIntegrations.githubApp.signJwt")(function* ({
+  appId,
+  privateKey,
+}: SignGithubAppJwtOptions) {
   const now = yield* Clock.currentTimeMillis;
   const nowSeconds = Math.floor(now / 1000);
 
@@ -44,10 +47,19 @@ export const githubAppJwt = Effect.gen(function* () {
     try: () =>
       `${header}.${payload}.${createSign("RSA-SHA256")
         .update(`${header}.${payload}`)
-        .sign(decodePrivateKey(privateKey))
+        .sign(decodePrivateKey(Redacted.value(privateKey)))
         .toString("base64url")}`,
     catch: misconfigured,
   });
+});
+
+export const githubAppJwt = Effect.gen(function* () {
+  const options = yield* Effect.all({
+    appId: Config.string(GITHUB_APP_ID_KEY),
+    privateKey: Config.redacted(GITHUB_APP_PRIVATE_KEY_KEY),
+  }).pipe(wrapConfigErrors);
+
+  return yield* signGithubAppJwt(options);
 });
 
 export const githubAppInstallationsUrl = Config.string(GITHUB_APP_SLUG_KEY).pipe(

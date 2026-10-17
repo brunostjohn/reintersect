@@ -121,3 +121,13 @@ export class AppMcpHostUnverifiedError extends Schema.TaggedError<AppMcpHostUnve
   "AppMcpHostUnverifiedError",
   { appId: Schema.String },
 ) {}
+
+export class AppSourceNotFoundError extends Schema.TaggedError<AppSourceNotFoundError>()(
+  "AppSourceNotFoundError",
+  { appId: Schema.String },
+) {}
+
+export class AppSourceMoveUnavailableError extends Schema.TaggedError<AppSourceMoveUnavailableError>()(
+  "AppSourceMoveUnavailableError",
+  { appId: Schema.String },
+) {}
