@@ -9,10 +9,8 @@ import { circleAgentMutators, circleChatClientMutators } from "@reintersect/zero
 import { BRUNO_CTX, FABIA_CTX, runMutator } from "@reintersect/zero/test";
 import { Effect } from "effect";
 import { MemoryFeatureGateOverride } from "#memory/flag";
-import {
-  ChatInlineReplyNotification,
-  scheduleChatInlineReply,
-} from "#notifications/circleChat/inlineReply";
+import { ChatInlineReplyNotification } from "#notifications/circleChat/inlineReply";
+import { scheduleChatInlineReply } from "#notifications/circleChat/inlineReplyScheduling";
 import { chatMessageKeys, loadChatMessage } from "#notifications/circleChat/message";
 import {
   CHAT_TEAM_ID,

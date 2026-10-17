@@ -6,7 +6,7 @@ import type {
   CallLiveItemWire,
   CallMomentWire,
   CallTranscriptSegmentWire,
-} from "@reintersect/effect/schema";
+} from "@reintersect/effect/schema/callLive";
 import type { Effect, HashSet, Option, Stream } from "effect";
 import type { RoomSessionError } from "./roomSession";
 

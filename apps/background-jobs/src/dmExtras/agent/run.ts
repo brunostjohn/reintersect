@@ -3,7 +3,7 @@ import type { AgentWriteMember } from "#circleAgent/writeTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { DM_AGENT_RUN_TITLE_MAX_LENGTH, startDmAgentRun } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, ServerZero, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, pipe, String } from "effect";

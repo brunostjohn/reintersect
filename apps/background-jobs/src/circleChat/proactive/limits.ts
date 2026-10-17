@@ -1,4 +1,4 @@
-import type { ProactiveCase } from "@reintersect/effect/schema";
+import type { ProactiveCase } from "@reintersect/effect/schema/circleChat";
 import type { RateLimitReason, SpokenEntry } from "./types.ts";
 import { Array, Duration, HashSet, Option, Order } from "effect";
 import {

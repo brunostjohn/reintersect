@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { Effect, Either, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
 import { ReinforceMemories } from "#jobs/reinforceMemories";

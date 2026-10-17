@@ -10,7 +10,7 @@ import type {
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { callLiveHeadlineKey } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { ALL_HANDS_TEAM_ID, BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import {

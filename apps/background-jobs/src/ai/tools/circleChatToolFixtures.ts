@@ -1,4 +1,4 @@
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import {
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,

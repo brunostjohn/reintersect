@@ -1,4 +1,4 @@
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { EchoGateReads } from "./echoReads";
 import type { ListenerCall, OnGuestJoinedOptions } from "./types";
 import {

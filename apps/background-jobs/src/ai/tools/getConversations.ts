@@ -1,7 +1,7 @@
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { ConversationPhaseSchema, LOOP_PHASES } from "@reintersect/effect/schema";
+import { ConversationPhaseSchema, LOOP_PHASES } from "@reintersect/effect/schema/circleChat";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Schema } from "effect";
 import { CompactCard } from "#ai/tools/conversationCard";

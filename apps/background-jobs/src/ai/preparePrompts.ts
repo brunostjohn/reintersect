@@ -5,7 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
 import { getAgentConversationPermalink } from "@reintersect/effect/schema";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option } from "effect";
 import { ATTACHMENT_MARKER_SENTENCE } from "#ai/prompts/sections";

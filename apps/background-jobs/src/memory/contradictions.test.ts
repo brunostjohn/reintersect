@@ -2,7 +2,7 @@ import type { MemoryContradictionWrite, MemoryRecordResult } from "@reintersect/
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { Effect, Layer, Option } from "effect";
 import { qualifyingContradictions, recordExtractionContradictions } from "#memory/contradictions";
 

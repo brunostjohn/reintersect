@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { STRUCTURING_CONTRACT_VERSION } from "@reintersect/chat-structuring/contract";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { ProactiveCaseSchema } from "@reintersect/effect/schema";
+import { ProactiveCaseSchema } from "@reintersect/effect/schema/circleChat";
 import { Array, Duration, Effect, HashSet, Option, Schema } from "effect";
 import { PROACTIVE_CASE_COOLDOWN, PROACTIVE_MODES } from "./config.ts";
 

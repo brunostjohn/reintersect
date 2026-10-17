@@ -6,7 +6,7 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";

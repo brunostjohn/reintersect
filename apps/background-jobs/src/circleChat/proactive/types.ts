@@ -1,5 +1,5 @@
 import type { ConversationCard } from "@reintersect/chat-structuring/contract";
-import type { ConversationPhase, ProactiveCase } from "@reintersect/effect/schema";
+import type { ConversationPhase, ProactiveCase } from "@reintersect/effect/schema/circleChat";
 import type { Option } from "effect";
 import type { CircleScope, CircleSkipReason } from "#circleChat/types";
 import type { ProactiveCandidate } from "./candidate.ts";

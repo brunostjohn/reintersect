@@ -1,6 +1,6 @@
 import type { AgentConversationRow } from "./agentConversationDocuments";
 import { describe, expect, it } from "@effect/vitest";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import { buildAgentConversationDocument } from "./agentConversationDocuments";
 

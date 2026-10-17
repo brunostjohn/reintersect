@@ -1,7 +1,7 @@
 import type { MemberAgentConversationCodingSandbox } from "@reintersect/database";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
 import { markHarnessTasksLost } from "#ai/harness/activity/index";

@@ -1,11 +1,11 @@
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { GroundedMinuteItem, LiveTranscriptSegment, OnLiveMinuteOptions } from "./types";
 import {
   CALL_LIVE_REQUEST_THROTTLE_TTL,
   callLiveRequestThrottleKey,
 } from "@reintersect/effect/calls";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, HashSet, Option, Order, pipe, String } from "effect";
 import { keepShownEcho, listEchoes } from "./echoStore";

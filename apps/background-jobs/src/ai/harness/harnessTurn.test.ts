@@ -21,7 +21,7 @@ import {
   UserModelCredentialsProvider,
   VercelSandboxOperationFailedError,
 } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { agentRecallTokenHash } from "@reintersect/effect/utils";
 import {
   Deferred,

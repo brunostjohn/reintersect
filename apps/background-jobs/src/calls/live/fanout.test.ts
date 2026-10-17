@@ -7,9 +7,9 @@ import {
   CALL_MOMENT_TOPIC,
   CALL_RECORD_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
-} from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+} from "@reintersect/effect/schema/callLive";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Array, Duration, Effect, Option, Stream, TestClock } from "effect";
 import { makeInterimPublisher, welcomeParticipant } from "#calls/live/fanout";
 import { appendMoments } from "#calls/live/momentStore";

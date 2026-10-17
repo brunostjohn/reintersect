@@ -8,7 +8,7 @@ import {
   summarizeTranscript,
 } from "@reintersect/database/agentTranscript";
 import { agentConversationViewingRedisKey, NotificationKeys } from "@reintersect/effect/schema";
-import { RedisClientService as RedisClient } from "@reintersect/effect/services";
+import { RedisClientService as RedisClient } from "@reintersect/effect/services/redis";
 import {
   AnalyticsTestLayer,
   RedisTestLayer,

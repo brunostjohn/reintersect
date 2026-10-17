@@ -1,5 +1,5 @@
 import type { AwayTracker } from "./types";
-import { CALL_AWAY_UNTIL_ATTRIBUTE } from "@reintersect/effect/schema";
+import { CALL_AWAY_UNTIL_ATTRIBUTE } from "@reintersect/effect/schema/callLive";
 import { Array, Effect, HashMap, Option, pipe, Ref } from "effect";
 
 export const awayUntil = (attributes: Readonly<Record<string, string>>) =>

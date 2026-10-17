@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Layer, Ref } from "effect";
 import { AGENT_WRITES_PAUSED_KEY, assertAgentWritesAllowed } from "./agentWriteGate";
 

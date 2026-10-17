@@ -1,7 +1,7 @@
 import type { StructuringTask } from "@reintersect/chat-structuring/contract";
 import type { TaskRoute } from "./types.ts";
 import { dev } from "@reintersect/effect";
-import { CIRCLE_CHAT_STRUCTURING_ULTRAFAST_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_CHAT_STRUCTURING_ULTRAFAST_FLAG } from "@reintersect/effect/schema/circleChat";
 import { Array, Config, Effect, FiberRef, Option } from "effect";
 import { evaluateOrganizationFlag, MemoryFeatureGateOverride } from "#memory/flag";
 import { STRUCTURING_FRONTIER_MODEL } from "./config.ts";

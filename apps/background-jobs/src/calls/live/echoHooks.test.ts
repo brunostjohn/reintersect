@@ -1,4 +1,8 @@
-import type { CallAgendaWire, CallEchoWire, CallLiveItemWire } from "@reintersect/effect/schema";
+import type {
+  CallAgendaWire,
+  CallEchoWire,
+  CallLiveItemWire,
+} from "@reintersect/effect/schema/callLive";
 import type { AgendaMinuteOptions } from "./agenda";
 import type { DecideEchoOptions } from "./echoGate";
 import type { GuestMemoryOptions } from "./guestMemory";

@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";

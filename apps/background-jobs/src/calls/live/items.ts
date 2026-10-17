@@ -1,5 +1,5 @@
 import type { Prisma } from "@reintersect/database";
-import type { CallLiveItemWire } from "@reintersect/effect/schema";
+import type { CallLiveItemWire } from "@reintersect/effect/schema/callLive";
 import type { ConfirmMinuteItemsOptions, GroundedMinuteItem, ListenerCall } from "./types";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";

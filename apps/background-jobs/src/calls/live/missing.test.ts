@@ -3,7 +3,7 @@ import type { MissingEchoOptions } from "./missing";
 import type { AbsentMemberTopics } from "./nudgeGate";
 import { describe, expect, it } from "@effect/vitest";
 import { claimNudge } from "@reintersect/effect/calls";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Effect, HashSet, Option } from "effect";
 import { missingEcho } from "./missing";
 

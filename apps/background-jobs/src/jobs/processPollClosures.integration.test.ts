@@ -8,7 +8,7 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { ConnectCircleReadOnlyError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { WebPushTestLayer } from "@reintersect/effect/test";
 import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { createAllDbsLayer } from "@reintersect/zero/test";

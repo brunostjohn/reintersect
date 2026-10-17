@@ -7,7 +7,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { AnalyticsProductSchema, CurrentProduct } from "@reintersect/effect/product";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Duration, Effect, Layer, Option, Schema } from "effect";
 import { insertAssistantPlaceholder } from "#ai/persistAssistantResponse";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";

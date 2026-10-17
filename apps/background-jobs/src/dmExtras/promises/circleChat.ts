@@ -1,5 +1,5 @@
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Duration, Effect, Option, Schedule, Schema } from "effect";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
 import { CIRCLE_CHAT_PROMISE_CURSOR_KEY, PROMISE_SCAN_BATCH } from "#dmExtras/constants";

@@ -1,5 +1,5 @@
-import { RedisClientService } from "@reintersect/effect/services";
 import { connectWakeSignals } from "@reintersect/effect/services/connect";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Layer, Schedule, Stream } from "effect";
 import { ConnectWake } from "#connect/types";
 

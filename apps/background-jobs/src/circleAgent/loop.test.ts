@@ -5,7 +5,7 @@ import type { CircleAgentModelRoute } from "./loopTypes";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import {
   AiObservabilityTestLayer,
   PosthogTest,

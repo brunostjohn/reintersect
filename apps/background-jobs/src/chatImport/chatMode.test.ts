@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { chatModeFlag, isChatMode, withHistoryMode } from "#chatImport/chatMode";

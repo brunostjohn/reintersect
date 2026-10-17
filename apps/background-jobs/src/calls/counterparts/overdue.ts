@@ -1,6 +1,6 @@
 import { COUNTERPART_PROMISE_TAG } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Duration, Effect, HashSet, Option, pipe } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { memoryExtrasOn } from "#memory/extrasFlag";

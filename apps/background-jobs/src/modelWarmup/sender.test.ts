@@ -5,7 +5,7 @@ import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { ModelCredentialsMissingError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { UserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";

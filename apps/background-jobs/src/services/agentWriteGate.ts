@@ -1,4 +1,4 @@
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Schema } from "effect";
 
 export const AGENT_WRITES_PAUSED_KEY = "agent-conversation-writes-paused";

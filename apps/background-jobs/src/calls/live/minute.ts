@@ -1,4 +1,4 @@
-import type { CallHeadlineWire } from "@reintersect/effect/schema";
+import type { CallHeadlineWire } from "@reintersect/effect/schema/callLive";
 import type {
   AwayTracker,
   CircleMember,

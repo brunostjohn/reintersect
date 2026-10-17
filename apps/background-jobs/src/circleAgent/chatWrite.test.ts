@@ -12,7 +12,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { withoutTypographicDashes } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { makeUserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import {
   documentNode,

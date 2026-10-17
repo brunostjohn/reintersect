@@ -1,4 +1,4 @@
-import type { ProactiveCase } from "@reintersect/effect/schema";
+import type { ProactiveCase } from "@reintersect/effect/schema/circleChat";
 import { Config, Duration, Effect } from "effect";
 
 export const PROACTIVE_MODES = ["would_speak", "speak"] as const;

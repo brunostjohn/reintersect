@@ -1,6 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
-import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { AiObservabilityTestLayer, S3TestLayer } from "@reintersect/effect/test";
@@ -20,6 +19,7 @@ import {
   type ScheduleNotificationRelevanceOptions,
 } from "#notifications/relevance";
 import { memberActorRow } from "#testFixtures/actors";
+import { NotificationsTest, NotificationsTestLayer } from "#testFixtures/notifications";
 
 const extras = vi.hoisted(() => ({ enabled: true }));
 

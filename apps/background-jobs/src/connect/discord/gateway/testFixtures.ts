@@ -7,12 +7,12 @@ import type {
 } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { DiscordGatewayConnector } from "@reintersect/effect/services/discordGateway";
-import { RedisTestLayer } from "@reintersect/effect/test";
 import {
   DISCORD_EMULATOR_CONNECT_APP,
   DiscordEmulatorTestLayer,
   DiscordGatewayEmulatorTestLayer,
 } from "@reintersect/effect/test/discordEmulator";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { type ConfigError, ConfigProvider, Effect, Layer, Option, Queue } from "effect";
 import { DiscordGuildCache } from "#connect/discord/gateway/cache";

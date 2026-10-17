@@ -1,4 +1,7 @@
-import { CIRCLE_CHAT_FLAG, CIRCLE_CHAT_NOTIFICATIONS_FLAG } from "@reintersect/effect/schema";
+import {
+  CIRCLE_CHAT_FLAG,
+  CIRCLE_CHAT_NOTIFICATIONS_FLAG,
+} from "@reintersect/effect/schema/circleChat";
 import { Cache, Duration, Effect, Exit, Option } from "effect";
 import { evaluateOrganizationFlag } from "#memory/flag";
 

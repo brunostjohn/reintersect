@@ -1,4 +1,4 @@
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Schema } from "effect";
 
 const TOP_LEVEL_THREAD = "top";

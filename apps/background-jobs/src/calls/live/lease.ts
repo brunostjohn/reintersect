@@ -1,6 +1,6 @@
 import type { ListenerExitReason } from "./types";
 import { callListenerLeaseName } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Deferred, Effect, Fiber } from "effect";
 
 export const callListenerLease = (callId: string) =>

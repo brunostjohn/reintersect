@@ -1,5 +1,5 @@
 import type { CallMinuteOutput } from "@reintersect/agent-memory/prompts";
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { HashSet } from "effect";
 import type { LiveWindowScore } from "./liveScore";
 

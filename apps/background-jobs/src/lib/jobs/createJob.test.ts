@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Layer, Schema } from "effect";
 import { afterEach, vi } from "vitest";
 import { createJob } from "./createJob";

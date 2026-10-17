@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { InitiationScheduling } from "#memory/initiations/scheduling";
 import { ScanAgentInitiations } from "./scanAgentInitiations";

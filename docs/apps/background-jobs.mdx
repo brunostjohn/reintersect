@@ -5416,7 +5416,9 @@ are on, and to Reintersect's own agent in a turn with coding enabled when `integ
   `pnpm stack urls --json`. Playwright receives a separate controller-provided E2E port.
 - BullMQ queue names use braces for Redis cluster slotting.
 - Instrumentation short-circuits under `VITEST` and `IN_PLAYWRIGHT`.
-- Vitest runs two global setups: the Zero PGlite snapshot (`packages/zero/src/__test__/dbSetup.ts`) for DB-backed tests such as the agent-tool authorization suite, and the Redis fixture. Local workers are capped at 2 because PGlite at `cpus - 1` concurrency is unstable.
+- Vitest runs two global setups: the Zero PGlite snapshot (`packages/zero/src/__test__/dbSetup.ts`) for DB-backed tests such as the agent-tool authorization suite, and the Redis fixture. Worker tests use isolated forks with local concurrency capped at 40% of logical CPUs.
+- Notification-only tests import `#testFixtures/notifications` directly. The aggregate worker fixture also imports the background-job scheduler and its job registry. The notification fixture must not import the aggregate services barrel.
+- `notifications/circleChat/inlineReplyScheduling.ts` owns inline-reply enqueueing separately from the renderer in `inlineReply.ts`. Comment-notification jobs use the scheduling module so they do not load notification rendering and its message catalog. `jobs/createCommentNotifications.imports.test.ts` guards both this boundary and the absence of the job registry from the notification fixture.
 
 
 ## Agent write pause prerequisite

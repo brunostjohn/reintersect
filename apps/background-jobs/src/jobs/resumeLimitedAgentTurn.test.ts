@@ -2,7 +2,7 @@ import type { ResumeGenerationOptions } from "#services/generationScheduling";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Layer, Option } from "effect";
 import { GenerationScheduler } from "#services/generationScheduling";
 import { ResumeLimitedAgentTurn } from "./resumeLimitedAgentTurn";

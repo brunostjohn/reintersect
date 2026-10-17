@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Logger } from "effect";
 import { vi } from "vitest";

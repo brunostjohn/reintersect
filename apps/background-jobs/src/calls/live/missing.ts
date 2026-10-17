@@ -1,4 +1,4 @@
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { MemberOwnership } from "./absentReads";
 import type { EchoGateReads } from "./echoReads";
 import type { AbsentMemberTopics } from "./nudgeGate";

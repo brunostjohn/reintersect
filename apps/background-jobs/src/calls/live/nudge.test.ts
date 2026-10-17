@@ -2,7 +2,7 @@ import type { CallSchedulingService } from "#calls/scheduling";
 import type { NudgeDecision } from "./nudgeGate";
 import { describe, expect, it } from "@effect/vitest";
 import { claimNudge, nudgeSpent } from "@reintersect/effect/calls";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Deferred, Effect, Fiber, Layer, Option } from "effect";
 import { CallScheduling } from "#calls/scheduling";
 import { AddNotificationError } from "#exports/errors/index";

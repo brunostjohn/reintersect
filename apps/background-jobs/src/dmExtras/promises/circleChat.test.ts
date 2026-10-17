@@ -11,7 +11,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import {

@@ -3,7 +3,7 @@ import type { RecordDocumentMemoryOptions } from "#memory/documentMemory";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import {

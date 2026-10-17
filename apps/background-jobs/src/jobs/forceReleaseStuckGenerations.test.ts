@@ -11,7 +11,7 @@ import {
 import { Prisma } from "@reintersect/database/generatedClient";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
 import { AnalyticsService, RedisClientService, VercelSandbox } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Duration, Effect, Layer, Logger, Option, TestClock } from "effect";
 import { insertAssistantPlaceholder } from "#ai/persistAssistantResponse";

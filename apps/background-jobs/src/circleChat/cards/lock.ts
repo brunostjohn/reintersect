@@ -1,4 +1,4 @@
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Option, Schedule } from "effect";
 
 export const CARD_LOCK_PREFIX = "structuring:card:";

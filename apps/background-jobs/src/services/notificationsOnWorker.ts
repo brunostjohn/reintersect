@@ -1,6 +1,6 @@
 import type { NotificationQueueData } from "#services/notificationWorker";
 import { CurrentProduct } from "@reintersect/effect/product";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { type JobsOptions, Queue } from "bullmq";
 import { Array, Effect, FiberRef, Option, Schema } from "effect";

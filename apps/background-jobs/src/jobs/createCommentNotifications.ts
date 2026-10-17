@@ -2,7 +2,7 @@ import { Duration, Effect, Option, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { scheduleCommentMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
-import { scheduleChatInlineReply } from "#notifications/circleChat/inlineReply";
+import { scheduleChatInlineReply } from "#notifications/circleChat/inlineReplyScheduling";
 import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
 
 const POST_ACTIVITY_NOTIFICATION_DELAY = Duration.seconds(10);

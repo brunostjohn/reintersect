@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { CALL_LIVE_HEADLINE_TTL, callLiveHeadlineKey } from "@reintersect/effect/calls";
-import { CallHeadlineWire } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { CallHeadlineWire } from "@reintersect/effect/schema/callLive";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Effect, Option, Schema } from "effect";
 
 const StoredHeadlineSchema = Schema.parseJson(CallHeadlineWire);

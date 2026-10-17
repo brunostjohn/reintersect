@@ -1,4 +1,4 @@
-import type { MessageFiling } from "@reintersect/effect/schema";
+import type { MessageFiling } from "@reintersect/effect/schema/circleChat";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
 import type { PlacementOutcome } from "#circleChat/place/logRows";

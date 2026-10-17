@@ -5,7 +5,7 @@ import type {
   CallRecordWire,
   CallTopicsWire,
   CallTranscriptSegmentWire,
-} from "@reintersect/effect/schema";
+} from "@reintersect/effect/schema/callLive";
 import type {
   CallEcho,
   CallMoment,
@@ -27,7 +27,7 @@ import {
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
   CallAgendaWire as CallAgendaWireSchema,
   CallEchoWire,
-} from "@reintersect/effect/schema";
+} from "@reintersect/effect/schema/callLive";
 import { Array, Clock, Duration, Effect, Option, Queue, Ref, Schema, Stream } from "effect";
 import { withCallEventSpan } from "./eventSpan";
 import { readHeadline } from "./headlineStore";

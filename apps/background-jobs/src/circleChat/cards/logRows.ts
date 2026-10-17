@@ -4,7 +4,7 @@ import type {
   StatusPhase,
   StatusSet,
 } from "@reintersect/chat-structuring/contract";
-import type { ConversationChangeSource } from "@reintersect/effect/schema";
+import type { ConversationChangeSource } from "@reintersect/effect/schema/circleChat";
 import type { AgreedJevCheck } from "#circleChat/agreed/types";
 import type { CardTaskLogRow, SettledCardTask } from "#circleChat/cards/log";
 import type { CardTaskAttempt } from "#circleChat/cards/task";

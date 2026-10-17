@@ -1,4 +1,4 @@
-import type { ProactiveCase } from "@reintersect/effect/schema";
+import type { ProactiveCase } from "@reintersect/effect/schema/circleChat";
 import type { ProactiveMode } from "./config.ts";
 import type { ProactiveLogOutput, ProactiveLogRow } from "./ledger.ts";
 import type {

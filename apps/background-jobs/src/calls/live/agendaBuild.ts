@@ -1,6 +1,6 @@
 import type { CallSummary, CallSummaryItem, CallSummaryQuestion } from "@reintersect/calls";
 import type { LastCall } from "@reintersect/effect/calls";
-import type { CallAgendaItemWire } from "@reintersect/effect/schema";
+import type { CallAgendaItemWire } from "@reintersect/effect/schema/callLive";
 import type { EchoGateReads } from "./echoReads";
 import type { ListenerCall } from "./types";
 import { COUNTERPART_PROMISE_TAG } from "@reintersect/agent-memory";

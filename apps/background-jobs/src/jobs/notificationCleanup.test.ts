@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Effect, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
 import { RemoveCircleMemberNotifications } from "#jobs/removeCircleMemberNotifications";

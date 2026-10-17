@@ -1,6 +1,6 @@
 import type { SettledOutput, StatusOutput } from "@reintersect/chat-structuring/contract";
 import type { SettledTrigger } from "@reintersect/chat-structuring/status";
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { CardUpdate } from "@reintersect/zero/mutations";
 import type { AgreedJevCheck } from "#circleChat/agreed/types";
 import type { ConfirmedAgreement } from "#circleChat/cards/inference";

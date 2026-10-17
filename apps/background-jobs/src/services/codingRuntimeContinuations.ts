@@ -2,7 +2,7 @@ import type { ConversationType, ModelProvider, ReasoningEffort } from "@reinters
 import type { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import {
   CANCELLABLE_CONTINUATION_STATES,

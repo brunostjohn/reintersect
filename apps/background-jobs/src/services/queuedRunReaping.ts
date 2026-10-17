@@ -1,5 +1,5 @@
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Effect } from "effect";
 import { scheduleRunAbandoned } from "#circleChat/status/runs";
 import { steerContextClaimId, steerInjectClaimId } from "#exports/services/messageQueue";

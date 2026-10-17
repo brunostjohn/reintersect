@@ -10,7 +10,7 @@ import type {
   Recheck,
   RewindSmalltalkOptions,
 } from "./types.ts";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Effect, Layer, Option } from "effect";
 import { markSmalltalkRewind } from "#circleChat/smalltalk/cursor";
 import {

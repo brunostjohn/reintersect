@@ -8,7 +8,7 @@ import type {
   RoomSessionEvent,
 } from "./types";
 import { parseCallIdentity } from "@reintersect/effect/calls";
-import { CALL_RECORD_TOPIC } from "@reintersect/effect/schema";
+import { CALL_RECORD_TOPIC } from "@reintersect/effect/schema/callLive";
 import {
   Array,
   Duration,

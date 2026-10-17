@@ -1,5 +1,5 @@
 import type { Prisma } from "@reintersect/database";
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type {
   ChatNotificationCircle,
   LoopChangeEntry,

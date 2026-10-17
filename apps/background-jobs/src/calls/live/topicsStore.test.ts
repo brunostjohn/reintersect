@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { callLiveTopicsKey } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Effect, Option } from "effect";
 import { readLiveTopics, writeLiveTopics } from "./topicsStore";
 

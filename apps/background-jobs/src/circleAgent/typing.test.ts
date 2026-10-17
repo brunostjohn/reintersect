@@ -1,7 +1,7 @@
 import type { AgentTypingOptions } from "./typing";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey, typingRedisKey } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Schema, TestClock } from "effect";
 import {
   AGENT_TYPING_HEARTBEAT,

@@ -1,4 +1,4 @@
-import type { CallListenerState } from "@reintersect/effect/schema";
+import type { CallListenerState } from "@reintersect/effect/schema/callLive";
 import type { ListenerState } from "./types";
 import { HashSet, Option } from "effect";
 

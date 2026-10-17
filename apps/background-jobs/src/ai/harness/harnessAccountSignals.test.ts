@@ -5,7 +5,7 @@ import {
   UserModelCredentialsProvider,
   writeBinding,
 } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HarnessAccountDecision } from "./harnessAccountSignalReading";
 import { HarnessAccountSignal } from "./harnessAccountSignalSchemas";

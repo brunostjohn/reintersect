@@ -2,7 +2,7 @@ import type { Prisma } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { WebPushTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";

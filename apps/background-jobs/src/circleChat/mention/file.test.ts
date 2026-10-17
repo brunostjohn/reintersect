@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { ServerZero } from "@reintersect/zero/server";

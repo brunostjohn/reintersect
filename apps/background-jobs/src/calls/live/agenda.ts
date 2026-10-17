@@ -1,4 +1,4 @@
-import type { CallAgendaItemWire, CallAgendaWire } from "@reintersect/effect/schema";
+import type { CallAgendaItemWire, CallAgendaWire } from "@reintersect/effect/schema/callLive";
 import type { EchoGateReads } from "./echoReads";
 import type { ListenerCall, MinuteAgendaCoverage, OnLiveMinuteOptions } from "./types";
 import { PrismaService } from "@reintersect/database";

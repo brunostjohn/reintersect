@@ -1,7 +1,6 @@
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import {
@@ -21,6 +20,7 @@ import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { markDiscordOrigin } from "#testFixtures/discordOrigin";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { NotificationsTest, NotificationsTestLayer } from "#testFixtures/notifications";
 
 const summaryMocks = vi.hoisted(() => ({ privacyModes: [] as boolean[] }));
 

@@ -1,7 +1,7 @@
 import type { Recheck } from "./types.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect } from "effect";
 import { vi } from "vitest";
 import { structuringLockId } from "#circleChat/place/circle";

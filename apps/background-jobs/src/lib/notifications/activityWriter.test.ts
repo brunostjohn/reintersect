@@ -8,7 +8,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, TestClock } from "effect";

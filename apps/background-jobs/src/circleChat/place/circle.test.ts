@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, Either, Layer } from "effect";
 import { MemoryFeatureGateOverride } from "#memory/flag";

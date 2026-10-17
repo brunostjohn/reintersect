@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Layer, Option } from "effect";
 import { SweepStaleGenerations } from "./sweepStaleGenerations";
 

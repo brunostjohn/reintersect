@@ -6,7 +6,7 @@ import {
   agentMemoryAccessibleBy,
   PrismaService,
 } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { externalReferenceText } from "@reintersect/tiptap/isomorphic";
 import { projectDocumentSegments } from "@reintersect/tiptap/isomorphic/projection";
 import { Cause, Effect, Exit, Fiber, Layer, Option, TestClock } from "effect";

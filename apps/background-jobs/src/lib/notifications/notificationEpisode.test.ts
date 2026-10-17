@@ -12,7 +12,7 @@ import {
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Duration, Effect, Layer, Option, Ref, Schema, TestClock } from "effect";
 import { parse } from "superjson";
-import { NotificationsOnWorker } from "#services/index";
+import { NotificationsOnWorker } from "#services/notificationsOnWorker";
 import { createNotificationEpisode } from "./createNotificationEpisode";
 import { decodeNotificationEpisode } from "./notificationEpisode";
 import { updateNotificationEpisode } from "./notificationEpisodePersistence";

@@ -17,7 +17,10 @@ import {
   PersonMentionedInPostNotification,
   PostActivityNotification,
 } from "#notifications/index";
-import { createNotificationProcessor, type NotificationQueueData } from "#services/index";
+import {
+  createNotificationProcessor,
+  type NotificationQueueData,
+} from "#services/notificationWorker";
 
 interface UndigestedNotificationForTest {
   isDigested: false;

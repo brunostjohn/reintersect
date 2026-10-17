@@ -1,4 +1,4 @@
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { ReintersectSearchSubject } from "#services/reintersectSearch/types";
 import { agentConversationAccessibleBy, type Prisma } from "@reintersect/database";
 import { Array, DateTime, Match, Option, pipe, Schema } from "effect";

@@ -1,7 +1,7 @@
 import type { CandidateCard } from "@reintersect/chat-structuring/contract";
 import type { Placement, PlacementBatch } from "@reintersect/chat-structuring/rules";
 import type { ScoredCandidate, ScoredTarget } from "@reintersect/chat-structuring/scorer";
-import type { MessageFiling } from "@reintersect/effect/schema";
+import type { MessageFiling } from "@reintersect/effect/schema/circleChat";
 import type { MoveDecision } from "#circleChat/place/hysteresis";
 import type { LoggedPass, NewConversationHint, PipelineRun, ShadowRun } from "#circleChat/types";
 import { createId } from "@paralleldrive/cuid2";

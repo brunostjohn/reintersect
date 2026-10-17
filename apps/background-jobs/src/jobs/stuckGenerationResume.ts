@@ -3,7 +3,7 @@ import type { RedisMutex } from "@reintersect/effect/services";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Effect, Option, Schema } from "effect";
 import { GenerationScheduler } from "#services/generationScheduling";
 

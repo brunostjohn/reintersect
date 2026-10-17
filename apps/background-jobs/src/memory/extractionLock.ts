@@ -1,4 +1,4 @@
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect } from "effect";
 
 const MUTEX_WAIT = Duration.seconds(20);

@@ -1,4 +1,4 @@
-import type { CallTranscriptSegmentWire } from "@reintersect/effect/schema";
+import type { CallTranscriptSegmentWire } from "@reintersect/effect/schema/callLive";
 import type { EchoGateReads, OpenCommitment } from "./echoReads";
 import type { OnLiveSegmentOptions } from "./types";
 import {

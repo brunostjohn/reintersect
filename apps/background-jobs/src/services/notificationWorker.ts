@@ -5,7 +5,7 @@ import {
   AnalyticsProductSchema,
   CurrentProduct,
 } from "@reintersect/effect/product";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { traceContextLinks } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { Worker } from "bullmq";

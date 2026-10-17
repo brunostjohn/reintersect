@@ -1,4 +1,4 @@
-import type { CallLiveItemWire } from "@reintersect/effect/schema";
+import type { CallLiveItemWire } from "@reintersect/effect/schema/callLive";
 import type { BackendAnalyticsEventProperties } from "@reintersect/effect/services";
 import type { ListenerCall, ListeningCall } from "./types";
 import { PrismaService } from "@reintersect/database";

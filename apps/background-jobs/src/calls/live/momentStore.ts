@@ -4,8 +4,8 @@ import {
   CALL_LIVE_MOMENTS_TTL,
   callLiveMomentsKey,
 } from "@reintersect/effect/calls";
-import { CallMomentWire } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { CallMomentWire } from "@reintersect/effect/schema/callLive";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, HashSet, Option, Schema } from "effect";
 
 const StoredMomentsSchema = Schema.parseJson(Schema.Array(CallMomentWire));

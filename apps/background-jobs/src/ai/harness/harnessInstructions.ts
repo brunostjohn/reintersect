@@ -3,7 +3,7 @@ import type { PromptsAndArgs } from "@reintersect/effect/types";
 import type { AgentPromptVariableContext } from "#ai/preparePrompts";
 import { dev } from "@reintersect/effect";
 import { getAgentConversationPermalink } from "@reintersect/effect/schema";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Effect, Match } from "effect";
 import {

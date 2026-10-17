@@ -1,7 +1,7 @@
 import type { EvaluateFeatureFlagOptions } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { CALLS_LIVE_FLAG, callsLiveEnabled } from "#calls/live/flag";

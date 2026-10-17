@@ -1,6 +1,6 @@
 import type { PendingPushReceipt } from "@reintersect/effect/services";
 import { createId } from "@paralleldrive/cuid2";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Queue } from "bullmq";
 import { Clock, Duration, Effect, Option } from "effect";
 import { AddJobError, CreateQueueError } from "#exports/errors/index";

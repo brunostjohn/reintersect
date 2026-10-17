@@ -1,4 +1,4 @@
-import type { CallHeadlineWire } from "@reintersect/effect/schema";
+import type { CallHeadlineWire } from "@reintersect/effect/schema/callLive";
 import type { ListenerCall, RoomSession } from "./types";
 import { Array, Effect, Option, pipe, String } from "effect";
 import { HEADLINE_MAX_CHARS, MENTION_MIN_NAME_LENGTH } from "./constants";

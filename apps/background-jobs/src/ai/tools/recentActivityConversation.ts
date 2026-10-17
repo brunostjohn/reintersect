@@ -1,4 +1,4 @@
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { JSONContent } from "@tiptap/core";
 import type { CircleSummary, ReplySummary } from "./recentActivityOutput";
 import { getConversationPermalink } from "@reintersect/effect/schema";

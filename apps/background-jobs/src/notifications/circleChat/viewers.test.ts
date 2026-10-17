@@ -12,7 +12,7 @@ import {
   circleChatViewingRedisKey,
   REALTIME_ACTIVITY_VIEWING_TTL,
 } from "@reintersect/effect/schema";
-import { RedisClientService as RedisClient } from "@reintersect/effect/services";
+import { RedisClientService as RedisClient } from "@reintersect/effect/services/redis";
 import {
   AnalyticsTestLayer,
   observeRedisPublications,

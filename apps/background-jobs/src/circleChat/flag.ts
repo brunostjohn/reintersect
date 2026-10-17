@@ -1,4 +1,4 @@
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { Cache, Duration, Effect, Layer } from "effect";
 import { evaluateOrganizationFlag } from "#memory/flag";

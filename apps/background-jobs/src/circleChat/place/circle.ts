@@ -8,8 +8,8 @@ import {
   isStructuringFollower,
 } from "@reintersect/database/circleChat";
 import { CHAT_CAPABLE_PEER_SELECT } from "@reintersect/database/circleChat/prisma";
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, Either, HashSet, Option } from "effect";
 import { STRUCTURING_LOCK_PREFIX } from "#circleChat/constants";
 import { evaluateOrganizationFlag } from "#memory/flag";

@@ -1,6 +1,6 @@
 import type { CallProcessingStatus, CallStatus } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,

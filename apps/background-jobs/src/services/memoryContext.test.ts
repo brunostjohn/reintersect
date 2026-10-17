@@ -2,7 +2,7 @@ import type { MemoryScope, ScopeProfile } from "@reintersect/agent-memory";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { Effect, Fiber, Layer, TestClock } from "effect";
 import { beforeEach, vi } from "vitest";
 import { loadMemoryContext } from "./memoryContext";

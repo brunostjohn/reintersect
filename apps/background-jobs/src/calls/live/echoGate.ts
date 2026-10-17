@@ -1,5 +1,5 @@
 import type { RetrievedMemory } from "@reintersect/agent-memory";
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { CallHit } from "@reintersect/effect/services";
 import type { EchoCitation, EchoGateReads, OpenCommitment } from "./echoReads";
 import type { KeptMatch } from "./kept";

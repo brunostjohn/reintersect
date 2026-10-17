@@ -1,8 +1,8 @@
 import type { ListenerCall, RoomPublishOptions, RoomSession } from "#calls/live/types";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { CALL_HEADLINE_TOPIC } from "@reintersect/effect/schema";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { CALL_HEADLINE_TOPIC } from "@reintersect/effect/schema/callLive";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
 import { Effect, Layer, Option, Stream, TestClock } from "effect";
 import { CallTestLayer, seedCall } from "#calls/callTestFixtures";

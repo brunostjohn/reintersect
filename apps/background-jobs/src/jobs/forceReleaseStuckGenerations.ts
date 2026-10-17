@@ -1,6 +1,6 @@
 import type { RedisMutex } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import { deleteStalePendingCompactions } from "#ai/compaction/index";
 import { isGenerationAlive } from "#ai/generationHeartbeat";

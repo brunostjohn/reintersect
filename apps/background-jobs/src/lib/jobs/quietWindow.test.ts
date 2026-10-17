@@ -3,7 +3,7 @@ import type { QuietWindowTiming } from "#lib/jobs/quietWindow";
 import { describe, expect, it } from "@effect/vitest";
 import { advanceQuietWindow } from "@reintersect/chat-structuring/window";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Array, Duration, Effect, Option } from "effect";
 import {
   advanceQuietWindows,

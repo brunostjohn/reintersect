@@ -4,7 +4,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, createAllDbsLayer, runMutator } from "@reintersect/zero/test";

@@ -1,6 +1,6 @@
 import type { DmPair, DmPairStateSnapshot, DmStructureSkipReason } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
 import { dmPairKey, dmPairOf } from "@reintersect/zero/mutations";
 import { Array, Effect, Either, Option } from "effect";
 import { evaluateOrganizationFlag } from "#memory/flag";

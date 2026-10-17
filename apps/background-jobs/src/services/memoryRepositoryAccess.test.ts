@@ -1,7 +1,7 @@
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { MemoryRepositoryAccess, RepositoryAccessUnavailable } from "@reintersect/agent-memory";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { CodingGithubUnavailableError } from "#ai/tools/coding/errors";
 import { GithubCoding } from "#services/githubCoding";

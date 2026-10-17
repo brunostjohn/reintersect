@@ -7,7 +7,8 @@ import {
   GranolaClient,
   sealIntegrationSecrets,
 } from "@reintersect/effect/services";
-import { AppSecretsEncryptionTestLayer, PosthogTestLayer } from "@reintersect/effect/test";
+import { AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { Array, Effect, Layer, Logger, Option, TestClock } from "effect";
 import { beforeEach, vi } from "vitest";
 import { PollGranolaNotes } from "#jobs/pollGranolaNotes";

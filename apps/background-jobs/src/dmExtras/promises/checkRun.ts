@@ -5,7 +5,7 @@ import type { PromiseCheckAnswer } from "./checkPrompt.ts";
 import type { CheckedPromiseRow } from "./checkScope.ts";
 import type { PromiseCheckVerdict } from "./checkVerdict.ts";
 import { PrismaService } from "@reintersect/database";
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
 import { Cause, Clock, Effect, Match, Option } from "effect";
 import {
   DM_EXTRAS_NOTIFY_OPTIONS,

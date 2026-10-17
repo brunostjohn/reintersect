@@ -3,7 +3,7 @@ import type {
   StatusEvidence,
   StatusState,
 } from "@reintersect/chat-structuring/status";
-import type { ConversationStatusCause } from "@reintersect/effect/schema";
+import type { ConversationStatusCause } from "@reintersect/effect/schema/circleChat";
 import type { MachinePhaseChange } from "@reintersect/zero/mutations";
 import type { CardState } from "#circleChat/cards/types";
 import { createId } from "@paralleldrive/cuid2";

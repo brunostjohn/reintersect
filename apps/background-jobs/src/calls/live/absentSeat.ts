@@ -1,6 +1,6 @@
 import type { AgentMemory } from "@reintersect/agent-memory";
 import type { PrismaService } from "@reintersect/database";
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import type { Context } from "effect";
 import type { CallScheduling } from "#calls/scheduling";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_USER_ID, PrismaService, SANDBOX_ORG_ID } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { WebPushTestLayer } from "@reintersect/effect/test";
 import { Array, Duration, Effect, Layer, TestClock } from "effect";
 import {

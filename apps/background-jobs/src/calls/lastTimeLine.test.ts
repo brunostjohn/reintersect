@@ -2,7 +2,7 @@ import type { LatestWorkStateOptions } from "@reintersect/agent-memory";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { Effect, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import {

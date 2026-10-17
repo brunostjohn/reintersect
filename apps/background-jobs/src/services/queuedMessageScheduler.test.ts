@@ -26,7 +26,7 @@ import {
 } from "@reintersect/database/agentTranscript/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { TestLayer as ServicesTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Clock, Duration, Effect, Exit, Layer, Option } from "effect";

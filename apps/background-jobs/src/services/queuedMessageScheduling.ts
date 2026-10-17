@@ -1,5 +1,5 @@
 import type { PrismaService } from "@reintersect/database";
-import type { RedisClientService } from "@reintersect/effect/services";
+import type { RedisClientService } from "@reintersect/effect/services/redis";
 import type { Effect } from "effect";
 import { Context } from "effect";
 

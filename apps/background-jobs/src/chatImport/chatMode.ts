@@ -1,5 +1,5 @@
 import type { ChatImportRow } from "#chatImport/types";
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
 import { Effect, FiberRef, Layer, Option } from "effect";
 import { evaluateOrganizationFlag } from "#memory/flag";
 

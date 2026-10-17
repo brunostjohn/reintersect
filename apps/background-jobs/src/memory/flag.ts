@@ -1,8 +1,8 @@
-import type { FeatureFlagNames } from "@reintersect/effect/services";
+import type { FeatureFlagNames } from "@reintersect/effect/services/posthog";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { E2E_SWITCHABLE_FLAGS, e2eFlagSwitchOf } from "@reintersect/effect/schema";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { Array, Config, Effect, FiberRef, Option } from "effect";
 
 export const AGENT_MEMORY_FLAG = "agent-memory";

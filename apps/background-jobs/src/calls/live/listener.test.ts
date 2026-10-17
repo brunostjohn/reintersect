@@ -19,7 +19,7 @@ import {
   CALL_AWAY_UNTIL_ATTRIBUTE,
   CALL_ECHO_TOPIC,
   CALL_LISTENER_TOPIC,
-} from "@reintersect/effect/schema";
+} from "@reintersect/effect/schema/callLive";
 import {
   LiveKit,
   LiveTranscription,

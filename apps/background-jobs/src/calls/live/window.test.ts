@@ -10,8 +10,8 @@ import {
   callLiveStateKey,
   callLiveTopicsKey,
 } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Array, Effect } from "effect";
 import {
   appendLiveSegment,

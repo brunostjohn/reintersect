@@ -1,4 +1,4 @@
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import { Array, Option, pipe } from "effect";
 import { surfacedLines } from "#ai/tools/surfacedNotes";
 import {

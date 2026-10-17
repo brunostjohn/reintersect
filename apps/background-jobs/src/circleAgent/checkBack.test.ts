@@ -6,7 +6,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { PosthogTest } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Layer } from "effect";

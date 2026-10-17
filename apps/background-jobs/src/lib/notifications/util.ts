@@ -12,7 +12,7 @@ import {
   type NotificationEncoded,
   NotificationSchema,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";

@@ -1,7 +1,7 @@
 import type { AgentCodingSandboxState } from "@reintersect/database";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Exit, Fiber, Layer, Option, Ref, TestClock } from "effect";
 import {
   CodingSandboxRuntime,

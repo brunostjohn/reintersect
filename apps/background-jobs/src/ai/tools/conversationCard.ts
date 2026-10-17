@@ -1,6 +1,6 @@
 import { ConversationCardSchema } from "@reintersect/chat-structuring/contract";
 import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
-import { ConversationPhaseSchema } from "@reintersect/effect/schema";
+import { ConversationPhaseSchema } from "@reintersect/effect/schema/circleChat";
 import { Array, Effect, HashMap, Option, pipe, Schema, String } from "effect";
 import { MESSAGE_LINK_SELECT, messageExcerpt, messageUrl } from "#ai/tools/conversationReplies";
 import { formatActorName, formatDisplayName } from "#ai/tools/lib";

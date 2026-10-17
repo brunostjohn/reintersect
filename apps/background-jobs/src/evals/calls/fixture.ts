@@ -1,6 +1,6 @@
 import type { CallSummarySource } from "#calls/types";
 import { CallPurposeSchema, CallSummaryItemKindSchema } from "@reintersect/calls";
-import { CallLiveItemKind } from "@reintersect/effect/schema";
+import { CallLiveItemKind } from "@reintersect/effect/schema/callLive";
 import { Array, Option, Schema } from "effect";
 
 const nullableString = Schema.optionalWith(Schema.NullOr(Schema.String), { default: () => null });

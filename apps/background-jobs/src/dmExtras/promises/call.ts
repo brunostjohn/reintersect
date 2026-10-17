@@ -1,7 +1,7 @@
 import type { ChatMessage, People } from "@reintersect/chat-structuring/contract";
 import { actOver } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Record } from "effect";
 import { userDisplayName } from "#circleChat/load/messages";
 import { peopleName } from "#circleChat/load/people";

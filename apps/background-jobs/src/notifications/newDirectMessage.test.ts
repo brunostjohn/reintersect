@@ -9,7 +9,7 @@ import {
   REALTIME_ACTIVITY_VIEWING_TTL,
   WebPushPayloadSchema,
 } from "@reintersect/effect/schema";
-import { RedisClientService as RedisClient } from "@reintersect/effect/services";
+import { RedisClientService as RedisClient } from "@reintersect/effect/services/redis";
 import {
   AnalyticsTestLayer,
   observeRedisPublications,

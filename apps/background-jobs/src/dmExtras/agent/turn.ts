@@ -6,7 +6,7 @@ import type { DmAgentPlan } from "./plan.ts";
 import type { DmAgentAnswer, DmAgentOutcome } from "./reply.ts";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
 import { documentNode, paragraphNode } from "@reintersect/tiptap/isomorphic";
 import { Cause, Clock, Duration, Effect, Either, Option } from "effect";
 import { noModelReply, PAUSED_REPLY, staleModelReply } from "#circleAgent/copy";

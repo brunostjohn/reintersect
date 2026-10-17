@@ -1,7 +1,7 @@
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import { describe, expect, it } from "@effect/vitest";
 import { callLiveEchoesKey } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { AnalyticsTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { Array, Effect, Layer, Order } from "effect";
 import {

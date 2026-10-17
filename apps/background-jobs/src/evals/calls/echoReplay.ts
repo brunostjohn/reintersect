@@ -1,4 +1,4 @@
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { EchoGateReads } from "#calls/live/echoReads";
 import type { OnLiveSegmentOptions } from "#calls/live/types";
 import type { EchoReplayEcho, EchoReplayState } from "./types";

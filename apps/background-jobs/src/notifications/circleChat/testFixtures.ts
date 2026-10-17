@@ -1,4 +1,4 @@
-import type { ChatNotificationMode } from "@reintersect/effect/schema";
+import type { ChatNotificationMode } from "@reintersect/effect/schema/circleChat";
 import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";

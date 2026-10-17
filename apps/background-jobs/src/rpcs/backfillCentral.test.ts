@@ -1,9 +1,9 @@
-import type { RedisClientService } from "@reintersect/effect/services";
+import type { RedisClientService } from "@reintersect/effect/services/redis";
 import type { RetoolContext } from "retoolrpc";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, JSONSchema, Layer, Ref, Schema } from "effect";
 import { JsonObjectSchema } from "#backfills/central/types";

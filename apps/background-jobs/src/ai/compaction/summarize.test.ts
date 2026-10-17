@@ -9,7 +9,7 @@ import type {
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { claudeCodeProviderOptions } from "@reintersect/effect/ai";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { AiObservabilityTestLayer, UserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import { jsonSchema, simulateReadableStream, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";

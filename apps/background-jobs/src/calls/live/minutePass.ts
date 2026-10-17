@@ -1,5 +1,5 @@
 import type { CallMinuteItem, CallMinuteOutput } from "@reintersect/agent-memory/prompts";
-import type { CallLiveItemKind } from "@reintersect/effect/schema";
+import type { CallLiveItemKind } from "@reintersect/effect/schema/callLive";
 import type { MinutePerson, MinutePresenceOptions, MinuteStoredItem } from "./minuteInputs";
 import type {
   CircleMember,
@@ -20,7 +20,7 @@ import {
   callLiveMinuteBudgetKey,
 } from "@reintersect/effect/calls";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Duration, Effect, HashMap, HashSet, Match, Option, pipe, String } from "effect";
 import { safeText } from "#memory/callTurns";
 import { groundCoverage, quotableFinals } from "./agendaCheck";

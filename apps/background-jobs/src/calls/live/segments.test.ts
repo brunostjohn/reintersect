@@ -17,7 +17,7 @@ import {
   CALL_ECHO_TOPIC,
   CALL_MOMENT_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
-} from "@reintersect/effect/schema";
+} from "@reintersect/effect/schema/callLive";
 import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID } from "@reintersect/zero/test";
 import { Array, Duration, Effect, Fiber, Layer, Option, Stream, TestClock } from "effect";
 import { CallTestLayer, seedCall, seedListenSession, seedSegments } from "#calls/callTestFixtures";

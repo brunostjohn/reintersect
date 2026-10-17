@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Array, Effect, Layer, Option, Ref, TestClock } from "effect";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
 import { StructuringScheduling } from "#circleChat/jobs/scheduling";

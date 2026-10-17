@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { Effect, Layer, Option } from "effect";
 import { CreateCommentNotifications } from "#jobs/createCommentNotifications";
 import { MemoryFeatureGateOverride } from "#memory/flag";
+import { NotificationsTest, NotificationsTestLayer } from "#testFixtures/notifications";
 
 interface CommentPostForTest {
   appStreamId: string | null;

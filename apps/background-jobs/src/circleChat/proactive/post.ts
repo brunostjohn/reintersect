@@ -1,4 +1,4 @@
-import type { ProactiveCase } from "@reintersect/effect/schema";
+import type { ProactiveCase } from "@reintersect/effect/schema/circleChat";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { ProactiveContext, ProactiveSpeech } from "./types.ts";
 import { createId } from "@paralleldrive/cuid2";

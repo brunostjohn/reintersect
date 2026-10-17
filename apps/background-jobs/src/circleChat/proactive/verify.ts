@@ -5,7 +5,7 @@ import type {
   ProactiveSkipReason,
   VerifyProactiveCandidateOptions,
 } from "./types.ts";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Duration, Effect, Either, Match, Option } from "effect";
 import { openCircle } from "#circleChat/place/circle";
 import { connectedCirclePeerId } from "#services/connectedCircles";

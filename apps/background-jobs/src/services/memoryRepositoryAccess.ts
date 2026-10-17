@@ -4,7 +4,7 @@ import type {
 } from "@reintersect/agent-memory";
 import { KeyValueStore } from "@effect/platform";
 import { MemoryRepositoryAccess, RepositoryAccessUnavailable } from "@reintersect/agent-memory";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, Layer, Option } from "effect";
 import { GithubCoding } from "#services/githubCoding";
 

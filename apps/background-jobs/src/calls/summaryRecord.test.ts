@@ -3,7 +3,7 @@ import type { ScheduleCallTranscriptSyncOptions } from "#services/searchSync";
 import { describe, expect, it } from "@effect/vitest";
 import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { BRUNO_USER_ID, PrismaService } from "@reintersect/database";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,

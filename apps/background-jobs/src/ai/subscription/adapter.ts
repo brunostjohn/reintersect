@@ -1,6 +1,6 @@
 import type { ProviderOptions } from "@ai-sdk/provider-utils";
 import type { KeyValueStore } from "@effect/platform";
-import type { RedisClientService } from "@reintersect/effect/services";
+import type { RedisClientService } from "@reintersect/effect/services/redis";
 import type { SubscriptionAdapterOptions } from "./types";
 import { ModelProvider } from "@reintersect/database";
 import { claudeCodeProviderOptions, createClaudeCode, createCodex } from "@reintersect/effect/ai";

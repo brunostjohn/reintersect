@@ -1,6 +1,6 @@
 import { CALL_LIVE_TOPICS_TTL, callLiveTopicsKey } from "@reintersect/effect/calls";
-import { CallTopicsWire } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { CallTopicsWire } from "@reintersect/effect/schema/callLive";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, Equal, HashSet, Option, pipe, Schema } from "effect";
 
 const StoredTopicsSchema = Schema.parseJson(CallTopicsWire);

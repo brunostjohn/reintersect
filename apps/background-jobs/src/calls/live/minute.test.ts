@@ -1,5 +1,5 @@
 import type { CallMinuteOutput } from "@reintersect/agent-memory/prompts";
-import type { CallAgendaWire, CallTopicsWire } from "@reintersect/effect/schema";
+import type { CallAgendaWire, CallTopicsWire } from "@reintersect/effect/schema/callLive";
 import type {
   ListenerCall,
   LiveMinuteOutcome,
@@ -15,8 +15,8 @@ import {
   CALL_AWAY_UNTIL_ATTRIBUTE,
   CALL_HEADLINE_TOPIC,
   CALL_TOPICS_TOPIC,
-} from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+} from "@reintersect/effect/schema/callLive";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
 import {
   Deferred,

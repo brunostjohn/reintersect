@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { memberFocusedRedisKey, REALTIME_ACTIVITY_FOCUS_TTL } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import { Clock, Duration, Effect, Layer } from "effect";
 import { resolveFocusedMembers } from "#lib/notifications/focusedMembers";

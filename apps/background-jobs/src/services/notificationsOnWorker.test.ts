@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { CurrentProduct } from "@reintersect/effect/product";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { NotificationsOnWorker } from "./notificationsOnWorker";

@@ -4,7 +4,7 @@ import {
   callLiveEchoesKey,
   callLiveEchoThrottleKey,
 } from "@reintersect/effect/calls";
-import { CallEchoWire } from "@reintersect/effect/schema";
+import { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { Array, Effect, Option, Schema } from "effect";
 import { ECHO_THROTTLE } from "./constants";

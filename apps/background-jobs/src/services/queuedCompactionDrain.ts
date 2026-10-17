@@ -12,7 +12,7 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { CompactionSystemEventDataSchema } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, Option, Schema } from "effect";
 import { abandonCompactionEvent, beginCompactionEvent } from "#ai/compaction/index";
 import {

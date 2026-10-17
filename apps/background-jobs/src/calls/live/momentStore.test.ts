@@ -1,8 +1,8 @@
 import type { CallMoment } from "#calls/live/types";
 import { describe, expect, it } from "@effect/vitest";
 import { callLiveMomentsKey } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Array, Effect } from "effect";
 import { appendMoments, listMoments, listMomentsSince } from "#calls/live/momentStore";
 

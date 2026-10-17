@@ -1,12 +1,9 @@
 import type { LayersProvidedByMainLive } from "#layers";
 import type { NotificationRelevanceScheduling } from "#notifications/relevance";
+import type { NotificationsOnWorker } from "#services/notificationsOnWorker";
 import { Array, Effect, Layer, Option } from "effect";
 import { FailedToFindNotificationForJobError } from "#exports/errors/index";
-import {
-  makeNotificationWorker,
-  type NotificationsOnWorker,
-  type QueuedNotificationJob,
-} from "#services/index";
+import { makeNotificationWorker, type QueuedNotificationJob } from "#services/notificationWorker";
 import { notifications } from "./notificationsList";
 
 export const NotificationsLive = Layer.scopedDiscard(

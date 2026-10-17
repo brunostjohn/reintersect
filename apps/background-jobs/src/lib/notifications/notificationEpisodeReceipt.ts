@@ -1,5 +1,5 @@
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Duration, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { tryPipeline } from "./redis";
 

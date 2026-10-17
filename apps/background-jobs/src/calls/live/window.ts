@@ -1,4 +1,3 @@
-import type { CallListenerState } from "@reintersect/effect/schema";
 import type { LiveTranscriptSegment } from "./types";
 import {
   CALL_LIVE_STATE_TTL,
@@ -16,8 +15,11 @@ import {
   callLiveStateKey,
   callLiveTopicsKey,
 } from "@reintersect/effect/calls";
-import { CallTranscriptSegmentWire } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import {
+  type CallListenerState,
+  CallTranscriptSegmentWire,
+} from "@reintersect/effect/schema/callLive";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, Option, pipe, Record, Schema } from "effect";
 
 const SEGMENT_FIELD = "segment";

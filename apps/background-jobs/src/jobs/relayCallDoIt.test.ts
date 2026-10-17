@@ -1,5 +1,5 @@
 import type { TranscriptRowsOptions } from "@reintersect/database/agentTranscript";
-import type { CallDoItWire } from "@reintersect/effect/schema";
+import type { CallDoItWire } from "@reintersect/effect/schema/callLive";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {

@@ -1,9 +1,10 @@
 import type { NotificationEncoded } from "@reintersect/effect/schema";
+import type { NotificationQueueData } from "#services/notificationWorker";
 import type { OpenNotificationEpisode } from "./notificationEpisode";
 import type { ScheduledNotificationEpisodeWindow } from "./notificationEpisodeWindow";
 import { createId } from "@paralleldrive/cuid2";
 import { Array, Clock, type Duration, Effect, HashSet, Option, pipe } from "effect";
-import { type NotificationQueueData, NotificationsOnWorker } from "#services/index";
+import { NotificationsOnWorker } from "#services/notificationsOnWorker";
 import { pushPolicyForRows } from "./activityEpisode";
 import { completeNotificationEpisodeWindow } from "./notificationEpisodeWindow";
 import { createNotificationDeliveries, sendNotificationAlerts } from "./util";

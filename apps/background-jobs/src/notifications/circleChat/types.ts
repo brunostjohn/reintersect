@@ -1,4 +1,4 @@
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { Effect, Option } from "effect";
 import type { loadChatMessage } from "#notifications/circleChat/message";
 

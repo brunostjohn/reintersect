@@ -4,7 +4,7 @@ import {
   RedisError,
   RedisGenericCause,
 } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Exit, Layer, Ref } from "effect";
 import {
   CircleAgentThreadBusyError,

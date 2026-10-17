@@ -1,4 +1,4 @@
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { CallHit } from "@reintersect/effect/services";
 import type { PastCallDetails } from "./echoReads";
 import { memorySourceLabel } from "@reintersect/agent-memory";

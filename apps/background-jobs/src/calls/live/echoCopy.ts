@@ -1,4 +1,4 @@
-import type { CallEchoKind } from "@reintersect/effect/schema";
+import type { CallEchoKind } from "@reintersect/effect/schema/callLive";
 import { localDateFor } from "#memory/observedOn";
 
 const COMMITMENT_OWNER_PREFIX = /^[^:\n]{1,80}:\s+/u;

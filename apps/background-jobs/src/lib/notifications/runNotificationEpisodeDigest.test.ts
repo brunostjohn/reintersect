@@ -17,7 +17,7 @@ import {
   TestClock,
 } from "effect";
 import { beforeEach, vi } from "vitest";
-import { NotificationsOnWorker } from "#services/index";
+import { NotificationsOnWorker } from "#services/notificationsOnWorker";
 import { createNotificationEpisode } from "./createNotificationEpisode";
 import { advanceNotificationEpisodeWindows } from "./notificationEpisodeWindow";
 import { sendNotificationAlerts } from "./util";

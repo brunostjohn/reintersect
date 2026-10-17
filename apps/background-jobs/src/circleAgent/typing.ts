@@ -10,7 +10,7 @@ import {
   TYPING_TTL,
   typingRedisKey,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Duration, Effect, Fiber, Option, pipe, Schedule, Schema } from "effect";
 
 export const AGENT_TYPING_HEARTBEAT = Duration.seconds(3);

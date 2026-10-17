@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { dev } from "@reintersect/effect";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Layer, pipe } from "effect";
 import {

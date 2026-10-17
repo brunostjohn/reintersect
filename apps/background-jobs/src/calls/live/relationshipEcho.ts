@@ -1,4 +1,4 @@
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire } from "@reintersect/effect/schema/callLive";
 import type { RoomRelationship, RoomStatement } from "./relationshipReads";
 import type { LiveTranscriptSegment, OnLiveSegmentOptions } from "./types";
 import { parseCallIdentity } from "@reintersect/effect/calls";

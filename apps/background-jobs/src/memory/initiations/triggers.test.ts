@@ -1,7 +1,7 @@
 import type { ConsolidationCandidateGroup } from "#memory/consolidation/types";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { Effect, Layer } from "effect";
 import { initiationCandidates, recordConflictInitiations } from "#memory/initiations/triggers";
 

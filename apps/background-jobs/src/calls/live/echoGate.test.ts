@@ -7,7 +7,7 @@ import type { LiveTranscriptSegment, OnLiveSegmentOptions } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { callLiveTopicsKey } from "@reintersect/effect/calls";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Fiber, HashSet, Layer, Option, TestClock } from "effect";
 import { decideEcho } from "./echoGate";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisClientService } from "@reintersect/effect/services";
 import { wakeConnectDrain } from "@reintersect/effect/services/connect";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Duration, Effect, Layer, Queue, Ref, Stream, TestClock } from "effect";
 import { ConnectWake } from "#connect/types";
 import { CONNECT_WAKE_RESUBSCRIBE_CAP, ConnectWakeLive } from "#connect/wake";

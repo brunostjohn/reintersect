@@ -1,4 +1,4 @@
-import type { ConversationPhase } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { ProposalAnswer } from "./prompt.ts";
 import { STATUS_LABEL_MAX_LENGTH } from "@reintersect/chat-structuring/contract";
 import { Array, Either, HashSet, Option, pipe } from "effect";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Duration, Effect, Layer, Option, TestClock } from "effect";
 import {
   GENERATION_HEARTBEAT_TTL,

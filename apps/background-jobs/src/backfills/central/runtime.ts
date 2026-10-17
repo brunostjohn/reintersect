@@ -1,5 +1,5 @@
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Effect, Layer } from "effect";
 import { captureBackfillCompletion } from "./completion";
 import { discoverRun } from "./discovery";

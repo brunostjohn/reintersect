@@ -3,7 +3,7 @@ import type { DmAgentContext } from "./context.ts";
 import type { DmAgentPlan } from "./plan.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { getMentionedPersonIds } from "@reintersect/tiptap/isomorphic";
 import { ServerZero } from "@reintersect/zero/server";
 import { Array, Effect, Layer, Option, Order } from "effect";

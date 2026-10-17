@@ -6,7 +6,7 @@ import type {
 } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { callLiveRequestThrottleKey } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { AnalyticsTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Option } from "effect";
 import { listEchoes } from "./echoStore";

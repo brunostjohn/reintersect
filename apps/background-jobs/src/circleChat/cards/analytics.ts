@@ -1,5 +1,8 @@
 import type { SettledTrigger } from "@reintersect/chat-structuring/status";
-import type { ConversationPhase, ConversationStatusCause } from "@reintersect/effect/schema";
+import type {
+  ConversationPhase,
+  ConversationStatusCause,
+} from "@reintersect/effect/schema/circleChat";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { CircleScope } from "#circleChat/types";
 import { AnalyticsService } from "@reintersect/effect/services";

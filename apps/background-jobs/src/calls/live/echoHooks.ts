@@ -1,6 +1,6 @@
 import type { AgentMemory } from "@reintersect/agent-memory";
 import type { PrismaService } from "@reintersect/database";
-import type { CallEchoWire, CallLiveItemWire } from "@reintersect/effect/schema";
+import type { CallEchoWire, CallLiveItemWire } from "@reintersect/effect/schema/callLive";
 import type {
   AnalyticsService,
   LiveKit,

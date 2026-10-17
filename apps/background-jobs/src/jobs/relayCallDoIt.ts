@@ -1,4 +1,4 @@
-import type { CallDoItWire } from "@reintersect/effect/schema";
+import type { CallDoItWire } from "@reintersect/effect/schema/callLive";
 import type { TextUIPart } from "ai";
 import { EXECUTE_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import {

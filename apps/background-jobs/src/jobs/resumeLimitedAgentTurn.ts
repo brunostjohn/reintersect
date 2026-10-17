@@ -1,6 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { agentConversationWritableBy, PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { LimitedAgentTurnResumePayload } from "#services/agentTurnResumeScheduling";

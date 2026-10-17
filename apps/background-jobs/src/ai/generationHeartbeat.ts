@@ -1,4 +1,4 @@
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Duration, Effect, Schedule } from "effect";
 
 export const GENERATION_HEARTBEAT_INTERVAL = Duration.seconds(10);

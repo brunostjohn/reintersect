@@ -5,7 +5,7 @@ import type { CircleMember, ListenerCall, LiveTranscriptSegment } from "./types"
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { callLiveMinuteBudgetKey } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
 import { Array, Deferred, Effect, Fiber, HashMap, Layer, Option, TestClock } from "effect";
 import { CallTestLayer, seedCall } from "#calls/callTestFixtures";

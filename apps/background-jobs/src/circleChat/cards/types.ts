@@ -12,7 +12,10 @@ import type {
   SettledAskMark,
   TimedReaction,
 } from "@reintersect/chat-structuring/status";
-import type { ConversationChangeSource, ConversationPhase } from "@reintersect/effect/schema";
+import type {
+  ConversationChangeSource,
+  ConversationPhase,
+} from "@reintersect/effect/schema/circleChat";
 import type { Array, Option } from "effect";
 import type { DerivedAsks } from "#circleChat/load/cards";
 import type { CircleScope, CircleSkipReason, StructuringMessage } from "#circleChat/types";

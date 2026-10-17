@@ -1,5 +1,5 @@
 import type { StatusChange, WorkEvidence } from "@reintersect/chat-structuring/status";
-import type { ConversationStatusCause } from "@reintersect/effect/schema";
+import type { ConversationStatusCause } from "@reintersect/effect/schema/circleChat";
 import type { InferredStatus } from "#circleChat/cards/inference";
 import type { PhaseChangeProvenance } from "#circleChat/cards/status";
 import type { InferredBy } from "#circleChat/cards/types";

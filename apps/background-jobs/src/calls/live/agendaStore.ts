@@ -1,6 +1,6 @@
 import { CALL_LIVE_GESTURE_TTL, callLiveAgendaKey } from "@reintersect/effect/calls";
-import { CallAgendaWire } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { CallAgendaWire } from "@reintersect/effect/schema/callLive";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Option, Schema } from "effect";
 
 const StoredAgendaSchema = Schema.parseJson(CallAgendaWire);

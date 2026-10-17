@@ -1,7 +1,7 @@
 import type { ChatMessage, MessageSource } from "@reintersect/chat-structuring/contract";
 import type { ScoredTarget } from "@reintersect/chat-structuring/scorer";
 import type { PassResult } from "@reintersect/chat-structuring/simulate";
-import type { MessageFiling, TeamKind } from "@reintersect/effect/schema";
+import type { MessageFiling, TeamKind } from "@reintersect/effect/schema/circleChat";
 import type { Duration, HashSet, Option } from "effect";
 import type { AssignModelOutput, PromiseAct } from "#circleChat/prompts/assign";
 import type { ServiceTier, StructuringProvider } from "#circleChat/route/types";

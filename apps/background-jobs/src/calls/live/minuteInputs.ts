@@ -4,7 +4,7 @@ import type {
   CallMinutePersonStatus,
 } from "@reintersect/agent-memory/prompts";
 import type { Prisma } from "@reintersect/database";
-import type { CallAgendaItemWire, CallAgendaWire } from "@reintersect/effect/schema";
+import type { CallAgendaItemWire, CallAgendaWire } from "@reintersect/effect/schema/callLive";
 import type {
   CircleMember,
   GroundedMinuteItem,

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { AddNotificationError } from "@reintersect/background-jobs/errors";
-import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
 import { Effect, Layer, Option } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { schedulePostMentionNotifications } from "#jobs/mentionNotificationScheduling";
+import { NotificationsTest, NotificationsTestLayer } from "#testFixtures/notifications";
 
 const addNotificationFailure = new AddNotificationError({ originalError: Option.none() });
 

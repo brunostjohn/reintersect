@@ -2,7 +2,7 @@ import type { NotificationIds, NotificationPayloads } from "#notificationsList";
 import type { NotificationQueueData } from "#services/notificationWorker";
 import { createId } from "@paralleldrive/cuid2";
 import { CurrentProduct } from "@reintersect/effect/product";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { type JobsOptions, Queue } from "bullmq";
 import { Effect, FiberRef, Option, type Schema } from "effect";

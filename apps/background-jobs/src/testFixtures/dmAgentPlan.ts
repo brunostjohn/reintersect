@@ -1,7 +1,7 @@
 import type { CircleAgentSchedulingService } from "#circleAgent/scheduling";
 import type { DmExtrasSchedulingService } from "#dmExtras/scheduling";
 import { KeyValueStore } from "@effect/platform";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { makeUserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { CircleAgentScheduling } from "#circleAgent/scheduling";

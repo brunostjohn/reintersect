@@ -1,5 +1,5 @@
 import type { MakeJobWorkerOptions, QueuedJob } from "./types";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Worker } from "bullmq";
 import { Effect, Option, type Schema } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
