@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { SVGAttributes } from "svelte/elements";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   const { class: className, ...rest }: SVGAttributes<SVGSVGElement> = $props();
 </script>

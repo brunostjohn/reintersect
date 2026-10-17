@@ -2,7 +2,7 @@
   import type { ChatImportProvider } from "$lib/components/chatImport/types";
   import type { DetectedIntegration } from "./detectedIntegrations";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { resolve } from "$app/paths";
   import { INTEGRATION_SETUP_CTA, INTEGRATIONS_HEADINGS, INTEGRATIONS_NOTE } from "./extrasCopy";
 

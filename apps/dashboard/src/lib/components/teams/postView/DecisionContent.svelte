@@ -5,7 +5,7 @@
   import Gavel from "@lucide/svelte/icons/gavel";
   import { m } from "@reintersect/copy/messages";
   import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { DecisionResources } from "$lib/components/teams/postView/resources";
   import { testIdProps } from "$lib/utils";
   import DecisionCardFooter from "./DecisionCardFooter.svelte";

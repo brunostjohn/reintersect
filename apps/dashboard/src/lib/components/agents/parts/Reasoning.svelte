@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { GroupedReasoningPart } from "./reasoningGroups";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     END_FOLLOW_REENGAGE_PX,
     EndFollow,

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ChatImportProvider } from "$lib/components/chatImport/types";
   import Lock from "@lucide/svelte/icons/lock";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { DISCORD_KEEPS_BACK_LINES, KEEPS_BACK_HEADINGS, keepsBackLines } from "./extrasCopy";
 
   interface Props {

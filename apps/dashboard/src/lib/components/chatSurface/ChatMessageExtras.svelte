@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import AppInvocationNoticeCard from "$lib/components/circleChat/apps/invocations/AppInvocationNoticeCard.svelte";
   import { useAppInvocationActions } from "$lib/components/circleChat/apps/invocations/appInvocationActions.svelte";

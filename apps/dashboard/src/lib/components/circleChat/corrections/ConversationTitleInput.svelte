@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { CONVERSATION_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
   import { String } from "effect";
   import { untrack } from "svelte";

@@ -19,7 +19,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { BoardGroup, BoardItem, BoardPhase } from "./boardColumns";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { measureRow, RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { Array, Option } from "effect";
   import { MediaQuery } from "svelte/reactivity";

@@ -19,7 +19,7 @@
   import Video from "@lucide/svelte/icons/video";
   import VideoOff from "@lucide/svelte/icons/video-off";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ControlButton from "./ControlButton.svelte";
   import DevicePill from "./DevicePill.svelte";
   import LeaveMenu from "./LeaveMenu.svelte";

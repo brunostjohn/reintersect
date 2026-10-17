@@ -23,7 +23,7 @@
 
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useAgentNoun } from "$lib/preferences";
 
   interface Props {

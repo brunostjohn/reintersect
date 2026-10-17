@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { MessageAttachmentView } from "$lib/components/agents/model";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
   import { isImageAttachmentView } from "$lib/components/agents/model";
   import { isVideoAttachmentView } from "$lib/components/agents/model/messageAttachmentViews";

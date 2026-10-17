@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import CallActionButton from "$lib/components/calls/CallActionButton.svelte";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";

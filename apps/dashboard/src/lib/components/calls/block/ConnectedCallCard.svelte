@@ -5,7 +5,7 @@
   import Phone from "@lucide/svelte/icons/phone";
   import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     joinedMirrorPeople,
     mirrorFacts,

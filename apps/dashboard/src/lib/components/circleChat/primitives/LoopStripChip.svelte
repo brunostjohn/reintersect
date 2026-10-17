@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LoopStripKind } from "$lib/components/circleChat/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PhaseGlyph from "./PhaseGlyph.svelte";
   import { LOOP_STRIP_PHASES } from "./phases";
 

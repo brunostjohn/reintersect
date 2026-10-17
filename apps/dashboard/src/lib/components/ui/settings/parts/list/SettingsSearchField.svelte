@@ -2,7 +2,7 @@
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 
   interface Props {

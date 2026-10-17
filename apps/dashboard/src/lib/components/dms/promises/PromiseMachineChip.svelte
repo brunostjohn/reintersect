@@ -2,7 +2,7 @@
   import type { PromiseDoneChange, PromiseRemovedChange } from "./promiseMachine";
   import type { ChatPromise } from "./promises";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PromiseWhy from "./PromiseWhy.svelte";
   import { PROMISE_CHIP_CLASS, PROMISE_GLYPHS } from "./promiseChipParts";
   import { promiseLabel } from "./promises";

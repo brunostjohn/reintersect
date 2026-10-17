@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ChatStoryState } from "./chatStoryFixtures";
   import { AgentBlockFallback, AgentBlockFrame } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { setContext } from "svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import AgentReplyChatBlock from "./AgentReplyChatBlock.svelte";

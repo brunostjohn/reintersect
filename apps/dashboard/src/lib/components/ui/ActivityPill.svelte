@@ -3,7 +3,7 @@
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     children: Snippet;

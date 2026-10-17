@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
   import type { ExternalIdentity } from "$lib/identity/actorIdentity";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ReactionActorAvatar from "$lib/components/reactions/ReactionActorAvatar.svelte";
 
   interface AvatarStackEntry {

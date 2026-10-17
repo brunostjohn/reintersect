@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CallRsvpResponse } from "$lib/components/calls/callRecord";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { CALL_RSVP_LABELS } from "./callPeople";
 
   const RESPONSES: readonly CallRsvpResponse[] = ["going", "maybe", "declined"];

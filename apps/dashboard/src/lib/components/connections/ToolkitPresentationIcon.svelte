@@ -1,6 +1,6 @@
 <script lang="ts">
   import SearchIcon from "@lucide/svelte/icons/search";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     providerFromParam,
     workspaceIntegrationFor,

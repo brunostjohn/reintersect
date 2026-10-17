@@ -12,7 +12,7 @@
 
 <script lang="ts">
   import Globe from "@lucide/svelte/icons/globe";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     kind: ProfileLinkKind;

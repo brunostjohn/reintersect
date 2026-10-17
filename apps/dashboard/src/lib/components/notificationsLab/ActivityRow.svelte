@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LabStack } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ReasonMark from "./ReasonMark.svelte";
   import { reasonText } from "./reasons";
   import SubjectGlyph from "./SubjectGlyph.svelte";

@@ -13,7 +13,7 @@
   import type { FlowSpeed } from "$lib/story/fakeBackend";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     stage: string;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LabStack } from "$lib/components/notificationsLab/types";
   import type { HeaderSlots } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { MachineText } from "$lib/components/circleChat/primitives";
   import StackEventRow from "$lib/components/notificationsLab/StackEventRow.svelte";
 

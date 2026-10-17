@@ -1,7 +1,7 @@
-import type { EvaluateFeatureFlagOptions } from "@reintersect/effect/services";
+import type { EvaluateFeatureFlagOptions } from "@reintersect/effect/services/posthog";
 import { describe, expect, it } from "@effect/vitest";
 import { PosthogError, PosthogFeatureFlagCause } from "@reintersect/effect/errors";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { type Context, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { memoryExtrasEnabled } from "#memoryExtrasFlag";

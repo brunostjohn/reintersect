@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useCircleConnection } from "./circleConnection.svelte";
 
   interface Props {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { OnboardingStepSlug } from "./steps";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array, Option, pipe } from "effect";
   import { useOnboardingFlow } from "./useOnboardingFlow.svelte";
 

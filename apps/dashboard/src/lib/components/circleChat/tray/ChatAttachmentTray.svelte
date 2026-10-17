@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ReplyWithContent } from "$lib/components/circleChat/quotes/types";
   import type { AttachmentTrayItem } from "$lib/components/circleChat/types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
   import MessageAttachmentPreview from "$lib/components/agents/messages/MessageAttachmentPreview.svelte";
   import ChatAlbum from "./ChatAlbum.svelte";

@@ -2,7 +2,7 @@
   import type { CallAgendaItemKind } from "$lib/components/calls/types";
   import type { AgendaSections } from "./agendaModel";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { createRowMotion } from "$lib/dnd/rowMotion.svelte";
   import { AGENDA_COVERED_HEADING_KEY, agendaRowOrder } from "./agendaModel";
   import ContextAgendaRow from "./ContextAgendaRow.svelte";

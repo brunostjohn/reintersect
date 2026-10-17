@@ -2,7 +2,7 @@
   import type { CallParticipantView } from "$lib/components/calls/types";
   import MicOff from "@lucide/svelte/icons/mic-off";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { attachTrack } from "$lib/components/calls/room/trackAttach";
   import TileAvatar from "$lib/components/calls/stage/TileAvatar.svelte";
 

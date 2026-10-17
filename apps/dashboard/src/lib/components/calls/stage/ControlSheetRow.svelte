@@ -1,6 +1,6 @@
 <script lang="ts">
   import type Coffee from "@lucide/svelte/icons/coffee";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     icon: typeof Coffee;

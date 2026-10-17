@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LabStack } from "./types";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import LabFace from "./LabFace.svelte";
   import { REASON_GLYPHS } from "./reasons";
 

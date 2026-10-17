@@ -13,7 +13,7 @@
   import type { HintCitationSource } from "$lib/components/teams/postView/hints/hintCitations";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import { analytics } from "$lib/analytics";
   import { filedConversationId } from "$lib/components/circleChat/corrections/correctionOptions";

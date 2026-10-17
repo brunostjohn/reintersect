@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DoorwayPerson } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import TileAvatar from "$lib/components/calls/stage/TileAvatar.svelte";
 

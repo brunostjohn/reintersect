@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ContextCall } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { isInJoinWindow } from "$lib/components/calls/callCardState";
   import { formatScheduledFor, formatStartsIn } from "$lib/components/calls/callFormat";
   import { KindGlyph } from "$lib/components/circleChat/primitives";

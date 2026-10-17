@@ -13,7 +13,7 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { NEEDS_YOU_BADGE_CAP } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ActivityPrefetch from "$lib/prefetches/ActivityPrefetch.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 

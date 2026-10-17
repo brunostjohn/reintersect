@@ -7,8 +7,8 @@
     faviconSrcset,
     useOptionalCustomEmojiAdapter,
   } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
+  import { cn } from "@reintersect/ui/utils";
   import { Option, Schema } from "effect";
   import { Folder, FolderOpen } from "lucide";
   import { MorphIcon } from "morphicons/svelte";

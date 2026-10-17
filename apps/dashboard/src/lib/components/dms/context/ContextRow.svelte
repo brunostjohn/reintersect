@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { MACHINE_TITLE_TONE, MachineText } from "$lib/components/circleChat/primitives";
 
   interface Props {

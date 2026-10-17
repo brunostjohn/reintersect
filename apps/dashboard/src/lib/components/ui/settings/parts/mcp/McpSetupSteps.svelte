@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { McpSetupStep } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import McpSnippet from "./McpSnippet.svelte";
 
   interface Props {

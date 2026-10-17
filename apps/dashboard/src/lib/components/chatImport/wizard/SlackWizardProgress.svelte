@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ChatImportWizardStep } from "$lib/components/chatImport/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { SLACK_WIZARD_SEGMENTS, segmentPosition } from "$lib/components/chatImport/wizardSteps";
 
   interface Props {

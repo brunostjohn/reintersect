@@ -3,7 +3,7 @@
   import type { StoredOutputStatus } from "./itemDetail";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array, Option } from "effect";
   import { useIdleArmed } from "$lib/hooks";
 

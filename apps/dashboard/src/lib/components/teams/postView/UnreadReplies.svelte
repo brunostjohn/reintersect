@@ -6,7 +6,7 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
   import { analytics } from "$lib/analytics";

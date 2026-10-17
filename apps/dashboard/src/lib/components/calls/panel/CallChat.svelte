@@ -8,7 +8,7 @@
   } from "$lib/components/calls/types";
   import { m } from "@reintersect/copy/messages";
   import { recapCopy } from "@reintersect/recap-svelte/clipboard";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { EndFollow, measureRow, RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { Array, Option, Order } from "effect";
   import { tick } from "svelte";

@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import type { ChatAuthor } from "$lib/components/circleChat/types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import FaceStack from "$lib/components/circleChat/primitives/FaceStack.svelte";
   import ActorAvatar from "$lib/components/identity/ActorAvatar.svelte";
 

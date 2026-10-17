@@ -32,7 +32,7 @@
   import type { ConversationType } from "@reintersect/database/browser";
   import type { ActivityReason } from "@reintersect/effect/schema";
   import type { ActivityEntry } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { PhaseGlyph } from "$lib/components/circleChat/primitives";
   import { reasonTone } from "./activityReasons";
   import { agentGlyph } from "./agentGlyph";

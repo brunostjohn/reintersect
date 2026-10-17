@@ -2,7 +2,7 @@
   import type { TaskOutcome } from "$lib/components/agents/messages/executeParts";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import CircleCheckBig from "@lucide/svelte/icons/circle-check-big";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { testIdProps } from "$lib/utils";
 
   interface Props {

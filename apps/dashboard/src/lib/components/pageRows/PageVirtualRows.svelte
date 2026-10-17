@@ -13,7 +13,7 @@
   import type { Range, VirtualizerOptions } from "@reintersect/virtual-svelte";
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { defaultRangeExtractor, measureRow, RunesVirtualizer } from "@reintersect/virtual-svelte";
   import { Array, Option, Order } from "effect";
   import { on } from "svelte/events";

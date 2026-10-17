@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LabStack } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import StackCard from "./StackCard.svelte";
 
   interface Props {

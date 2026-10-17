@@ -3,7 +3,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import type { CircleChatView } from "$lib/components/circleChat/shell/types";
   import { circleViewPath } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import CircleHoverCardHost from "./CircleHoverCardHost.svelte";
   import { CircleHover } from "./circleHover.svelte";
 

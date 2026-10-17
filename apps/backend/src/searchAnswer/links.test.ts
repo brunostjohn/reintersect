@@ -1,6 +1,6 @@
 import type { MultiSearchParams } from "meilisearch";
 import { describe, expect, it } from "@effect/vitest";
-import { MeilisearchService } from "@reintersect/effect/services";
+import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
 import { type Context, Effect, Layer } from "effect";
 import { searchLinks } from "#searchAnswer/links";
 

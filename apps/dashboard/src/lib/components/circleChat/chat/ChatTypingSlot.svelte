@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import { CIRCLE_AGENT_ACTOR_ID, TYPING_TTL } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Duration } from "effect";
   import { watch } from "runed";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";

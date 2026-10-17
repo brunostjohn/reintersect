@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import { devToolsStore } from "$lib/devtools/devToolsStore.svelte";
   import { useDevToolsPosition } from "$lib/devtools/useDevToolsPosition.svelte";

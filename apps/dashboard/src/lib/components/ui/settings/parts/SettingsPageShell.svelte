@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
 
   interface Props {

@@ -7,7 +7,7 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { arrowSequence, ESCAPE_SEQUENCE, INTERRUPT_SEQUENCE, TAB_SEQUENCE } from "./terminalKeys";
 
   interface Props {

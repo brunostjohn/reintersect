@@ -34,7 +34,7 @@
 </script>
 
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     class?: string;

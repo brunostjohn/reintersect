@@ -27,7 +27,7 @@
   } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { videoMomentBucketMs } from "@reintersect/effect/schema/videoMoments";
   import { refreshableQuery, settledQuery, setVideoAdapter } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import ChatStoryProvider from "$lib/components/circleChat/chat/ChatStoryProvider.svelte";
   import {

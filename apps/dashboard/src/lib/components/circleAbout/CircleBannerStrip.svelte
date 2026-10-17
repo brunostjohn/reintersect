@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array } from "effect";
   import { buildAssetVariantUrl } from "$lib/attachments/imageSources";
   import { getRedirectUrl } from "$lib/utils";

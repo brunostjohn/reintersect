@@ -5,7 +5,7 @@
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import UsersRound from "@lucide/svelte/icons/users-round";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { READ_SCOPE_HEADING, READ_SCOPE_ITEMS } from "./connectCopy";
 
   interface Props {

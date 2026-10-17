@@ -4,8 +4,8 @@
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
   import Search from "@lucide/svelte/icons/search";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
   import { FileTypeIcon } from "@reintersect/ui/file-type-icon";
+  import { cn } from "@reintersect/ui/utils";
   import { RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { SvelteSet } from "svelte/reactivity";
   import { filterReviewFiles, flattenReviewTree, reviewTree } from "./reviewFiles";

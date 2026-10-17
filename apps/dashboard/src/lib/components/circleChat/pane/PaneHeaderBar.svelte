@@ -7,7 +7,7 @@
   import type { PaneDecision } from "./paneRows";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ConversationTitleInput from "$lib/components/circleChat/corrections/ConversationTitleInput.svelte";
   import { MachineText, StatusChip, statusChipLabel } from "$lib/components/circleChat/primitives";
   import PaneActions from "./PaneActions.svelte";

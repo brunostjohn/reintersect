@@ -7,7 +7,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { ConversationLabel } from "$lib/components/circleChat/types";
   import type { ChatStructure } from "./chatStructure";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { StatusChip, SwitchTag } from "$lib/components/circleChat/primitives";
   import { dissolve, materialise } from "./chatArrival";
   import { useChatInteraction } from "./chatInteraction.svelte";

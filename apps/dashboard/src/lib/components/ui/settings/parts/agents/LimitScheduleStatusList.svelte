@@ -2,7 +2,7 @@
   import type { WarmupStatus } from "./limitSchedule";
   import type { ProviderRow } from "./providerRow";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array, Match, Option } from "effect";
   import { accountIdentity } from "./accountIdentity";
   import { accountUsage, formatLimitedUntil } from "./accountUsage";

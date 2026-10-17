@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { PanePerson } from "$lib/components/circleChat/pane/paneRows";
   import type { ChatAuthor } from "$lib/components/circleChat/types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import ConversationPeople from "$lib/components/circleChat/board/ConversationPeople.svelte";
   import PanePeople from "$lib/components/circleChat/pane/PanePeople.svelte";

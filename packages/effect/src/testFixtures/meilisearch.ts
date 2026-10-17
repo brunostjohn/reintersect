@@ -42,7 +42,7 @@ import {
   Ref,
   Tuple,
 } from "effect";
-import { MeilisearchService } from "#services/index";
+import { MeilisearchService } from "#services/meilisearch";
 import {
   createMeilisearchTestIndexDocuments,
   createMeilisearchTestIndexEffects,

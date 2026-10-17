@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PersonRow } from "$lib/search/zeroInstant.svelte";
   import { createTiptap, setMentionAdapter, Tiptap } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
   import { Option, Schema } from "effect";
   import { setContext } from "svelte";

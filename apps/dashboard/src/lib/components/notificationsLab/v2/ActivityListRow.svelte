@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LabStack } from "$lib/components/notificationsLab/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import LabFace from "$lib/components/notificationsLab/LabFace.svelte";
   import { REASON_GLYPHS, reasonText } from "$lib/components/notificationsLab/reasons";
   import SubjectGlyph from "$lib/components/notificationsLab/SubjectGlyph.svelte";

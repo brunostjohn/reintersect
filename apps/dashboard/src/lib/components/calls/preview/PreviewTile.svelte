@@ -2,7 +2,7 @@
   import type { Attachment } from "svelte/attachments";
   import VideoOff from "@lucide/svelte/icons/video-off";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     stream: MediaStream | null;

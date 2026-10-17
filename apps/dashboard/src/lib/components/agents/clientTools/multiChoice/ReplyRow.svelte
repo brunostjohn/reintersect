@@ -1,6 +1,6 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { EASE, type MultiChoiceReply } from "./lib";
   import ReplyBody from "./ReplyBody.svelte";
 

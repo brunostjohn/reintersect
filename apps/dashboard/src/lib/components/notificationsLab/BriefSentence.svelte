@@ -3,7 +3,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import { agentKindName } from "$lib/components/agents/composer/agentKind";
   import { FaceStack, MachineText } from "$lib/components/circleChat/primitives";

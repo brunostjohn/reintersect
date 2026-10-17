@@ -6,7 +6,11 @@ import {
   PosthogGroupIdentifyCause,
   PosthogIdentifyCause,
 } from "#errors/index";
-import { type GroupIdentifyMessage, type IdentifyMessage, PosthogService } from "#services/index";
+import {
+  type GroupIdentifyMessage,
+  type IdentifyMessage,
+  PosthogService,
+} from "#services/posthog/index";
 
 export class PosthogTest extends Context.Tag("@reintersect/effect/testFixtures/posthog")<
   PosthogTest,

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import { VideoAssetPlayer } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { attachmentAspectRatio } from "$lib/components/agents/model/messageAttachmentViews";
   import { useVideoMediaArming } from "./videoMediaArming.svelte";
 

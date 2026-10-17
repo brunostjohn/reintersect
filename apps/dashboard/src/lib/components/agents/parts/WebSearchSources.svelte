@@ -2,7 +2,7 @@
   import type { WebSearchSource } from "./webSearchSources";
   import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
   import { REFERENCE_CHIP_COMPACT_CLASS, ReferenceChip } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array, Option } from "effect";
   import { analytics } from "$lib/analytics";
   import { WEB_SEARCH_SOURCE_LIMIT } from "./webSearchSources";

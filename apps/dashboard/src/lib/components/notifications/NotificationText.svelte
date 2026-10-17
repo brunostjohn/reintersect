@@ -6,7 +6,7 @@
     READ_ONLY_TITLE_CONFIG,
     setRichContentInteractive,
   } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option, Schema } from "effect";
   import ShortcodeText from "$lib/components/ui/ShortcodeText.svelte";
 

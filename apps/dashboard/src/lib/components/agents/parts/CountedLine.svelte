@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { PopInLine } from "$lib/components/teams/postView/agentRuns";
   import ReelNumber from "./ReelNumber.svelte";
 

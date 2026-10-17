@@ -4,7 +4,7 @@
   import { getUserContent } from "@reintersect/background-jobs/ai";
   import { m } from "@reintersect/copy/messages";
   import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import { EditAgentPromptEditor } from "$lib/components/agents/composer";
   import {

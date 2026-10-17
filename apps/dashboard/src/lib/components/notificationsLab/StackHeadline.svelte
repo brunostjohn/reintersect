@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import type { LabStack } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { MachineText } from "$lib/components/circleChat/primitives";
   import ReasonMark from "./ReasonMark.svelte";
   import { reasonText } from "./reasons";

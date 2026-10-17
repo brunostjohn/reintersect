@@ -64,6 +64,18 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./services/redis": {
+      "types": "./src/services/redis.ts",
+      "default": "./src/services/redis.ts"
+    },
+    "./services/posthog": {
+      "types": "./src/services/posthog/index.ts",
+      "default": "./src/services/posthog/index.ts"
+    },
+    "./services/meilisearch": {
+      "types": "./src/services/meilisearch.ts",
+      "default": "./src/services/meilisearch.ts"
+    },
     "./services": {
       "types": "./src/services/index.ts",
       "default": "./src/services/index.ts"
@@ -251,6 +263,18 @@
     "./schema/connectorResources": {
       "types": "./src/schema/connectorResources.ts",
       "default": "./src/schema/connectorResources.ts"
+    },
+    "./test/redis": {
+      "types": "./src/testFixtures/redis.ts",
+      "default": "./src/testFixtures/redis.ts"
+    },
+    "./test/posthog": {
+      "types": "./src/testFixtures/posthog.ts",
+      "default": "./src/testFixtures/posthog.ts"
+    },
+    "./test/meilisearch": {
+      "types": "./src/testFixtures/meilisearch.ts",
+      "default": "./src/testFixtures/meilisearch.ts"
     },
     "./test": {
       "types": "./src/testFixtures/index.ts",

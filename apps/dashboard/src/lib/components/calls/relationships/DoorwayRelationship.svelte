@@ -4,7 +4,7 @@
   import Clock from "@lucide/svelte/icons/clock";
   import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { promiseMeta, shortDate } from "./relationshipModel";
 
   interface Props {

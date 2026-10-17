@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props extends HTMLButtonAttributes {
     title: string;

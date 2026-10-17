@@ -6,7 +6,7 @@
     AGENT_MARKDOWN_THEME,
     AGENT_MERMAID_THEME_VARIABLES,
   } from "@reintersect/agent-markdown-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { mode } from "mode-watcher";
   import { onDestroy, untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";

@@ -2,7 +2,7 @@
   import type { ProactiveMessage } from "$lib/components/circleChat/types";
   import type { ProactiveCitation as Citation } from "./machineRows";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
   import { proactiveCitations } from "./machineRows";
   import ProactiveCitation from "./ProactiveCitation.svelte";

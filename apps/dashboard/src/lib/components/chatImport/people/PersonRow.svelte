@@ -2,7 +2,7 @@
   import type { PeopleDraft, PersonEntry } from "./peopleDraft.svelte";
   import type { PersonRowSuggestion } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import PersonIdentity from "./PersonIdentity.svelte";
   import PersonMenuButton from "./PersonMenuButton.svelte";

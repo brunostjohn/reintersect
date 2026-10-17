@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SnapshotProgress } from "./snapshotLines";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import StatusLine from "$lib/components/chatImport/StatusLine.svelte";
   import SlackWorkspaceMark from "./SlackWorkspaceMark.svelte";
   import { snapshotLines } from "./snapshotLines";

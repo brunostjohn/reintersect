@@ -3,7 +3,7 @@
   import type { AgentEventRow, AgentSegmentEventRow } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
   import type { ZeroVirtualListController } from "$lib/components/zero";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useConversationActivity } from "$lib/components/agents/activity/conversationActivity.svelte";
   import {
     turnBetweenSteps,

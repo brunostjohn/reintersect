@@ -3,7 +3,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { labelSegments } from "./items";
   import { SETUP_PART_BY_ID } from "./parts";
   import { SETUP_ITEM_ICONS } from "./stepVisuals";

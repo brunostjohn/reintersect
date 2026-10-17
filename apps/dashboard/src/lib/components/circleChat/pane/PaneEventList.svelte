@@ -9,7 +9,7 @@
   import { m } from "@reintersect/copy/messages";
   import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
   import { provideFacehashDetail } from "@reintersect/facehash";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     CIRCLE_CHAT_PANE_PAGE_SIZE,
     getCircleChatPaneEventsPageQuery,

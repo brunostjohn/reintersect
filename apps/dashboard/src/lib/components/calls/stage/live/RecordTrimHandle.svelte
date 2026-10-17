@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RecordEdge } from "./recordDraft";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { nearestRecordWord, recordWordElement } from "./recordWordHit";
 
   interface Props {

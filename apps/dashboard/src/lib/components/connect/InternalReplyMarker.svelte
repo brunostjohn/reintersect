@@ -7,7 +7,7 @@
     QUALIFIER_CHIP_CLASS,
   } from "@reintersect/connect-svelte/metaChip";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     class?: string;

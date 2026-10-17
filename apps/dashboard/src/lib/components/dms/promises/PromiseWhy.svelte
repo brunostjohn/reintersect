@@ -3,7 +3,7 @@
   import type { PromiseMachineChange } from "./promiseMachine";
   import type { PromiseState } from "./promises";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import StatusWhy from "$lib/components/circleChat/primitives/StatusWhy.svelte";
   import PromiseWhySummary from "./PromiseWhySummary.svelte";
   import { usePromiseCited } from "./promiseCited.svelte";

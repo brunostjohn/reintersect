@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LabStack } from "$lib/components/notificationsLab/types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import LabFace from "$lib/components/notificationsLab/LabFace.svelte";
   import { settle } from "$lib/components/notificationsLab/labMotion";
   import { REASON_GLYPHS, reasonText } from "$lib/components/notificationsLab/reasons";

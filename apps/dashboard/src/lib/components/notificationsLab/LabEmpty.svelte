@@ -1,7 +1,7 @@
 <script lang="ts">
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     title?: string;

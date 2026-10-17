@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CodingToolPart, StreamedOpenedRepositoryOutput } from "./codingActivity";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
   import { nestedDisclosureKey, useDisclosure } from "$lib/components/agents/disclosure";

@@ -6,7 +6,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { ConversationLabel } from "$lib/components/circleChat/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useRowInteractive } from "$lib/hooks";
   import DividerLine from "./DividerLine.svelte";
   import StatusChip from "./StatusChip.svelte";

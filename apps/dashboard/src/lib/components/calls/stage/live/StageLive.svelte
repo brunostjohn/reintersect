@@ -8,7 +8,7 @@
     DoItStart,
   } from "$lib/components/calls/types";
   import type { OnTheRecord } from "./onTheRecord.svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { watch } from "runed";
   import { rewindLines } from "$lib/components/calls/room/transcriptBuffer";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";

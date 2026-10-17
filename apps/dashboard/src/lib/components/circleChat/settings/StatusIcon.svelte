@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConversationPhase } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import { PHASE_ICONS, PHASE_TONES } from "$lib/components/circleChat/primitives/phases";
   import { STATUS_ICONS, statusIconFrom } from "./statusIcons";

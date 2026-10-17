@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import type { RowRail } from "./chatStructure";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useChatInteraction } from "./chatInteraction.svelte";
 
   interface Props {

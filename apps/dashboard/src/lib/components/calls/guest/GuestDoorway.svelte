@@ -4,7 +4,7 @@
   import type { CallMediaChoice, CallMeta, GuestEntryDetails } from "$lib/components/calls/types";
   import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import { isInJoinWindow } from "$lib/components/calls/callCardState";
   import Doorway from "$lib/components/calls/preview/Doorway.svelte";

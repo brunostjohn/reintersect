@@ -2,8 +2,8 @@
   import type { ReviewFile, ReviewPatch } from "./types.ts";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
   import { FileTypeIcon } from "@reintersect/ui/file-type-icon";
+  import { cn } from "@reintersect/ui/utils";
   import ReviewLineCounts from "./ReviewLineCounts.svelte";
   import { directoryName, fileName } from "./reviewFiles";
 

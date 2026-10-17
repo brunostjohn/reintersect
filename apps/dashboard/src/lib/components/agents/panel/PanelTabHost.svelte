@@ -3,7 +3,7 @@
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ConversationPanelState } from "./panelState.svelte";
   import type { PanelTabRow } from "./types.ts";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { ActivityTab, SubagentTab } from "./activity";
   import { BrowserTab } from "./browser";
   import { ReviewTab } from "./review";

@@ -3,7 +3,7 @@
   import type { AskToJoinState } from "./askToJoin";
   import type { EchoActionVariant } from "./types";
   import Check from "@lucide/svelte/icons/check";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import CallSpinner from "$lib/components/calls/stage/CallSpinner.svelte";
   import { askToJoinLabel, canAsk, isSettled } from "./askToJoin";
   import { ECHO_ACTION_CLASSES } from "./echoAction";

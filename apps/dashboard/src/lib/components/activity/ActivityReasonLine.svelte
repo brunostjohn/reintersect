@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ActivityEntry } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import CircleHoverCard from "$lib/components/circleAbout/CircleHoverCard.svelte";
   import ActivityReasonMark from "./ActivityReasonMark.svelte";
   import { namesCircleBesideTitle } from "./activityEntry";

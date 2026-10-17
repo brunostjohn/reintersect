@@ -2,7 +2,7 @@
   import type { AgentConversationRow } from "./types";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { agentOutcome } from "./agentOutcome";
   import { outcomeLine } from "./outcomeLine";
 

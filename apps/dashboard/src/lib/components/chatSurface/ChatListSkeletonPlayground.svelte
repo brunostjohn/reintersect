@@ -31,7 +31,7 @@
 
 <script lang="ts">
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import ChatStoryProvider from "$lib/components/circleChat/chat/ChatStoryProvider.svelte";
   import ChatStoryRows from "$lib/components/circleChat/chat/ChatStoryRows.svelte";

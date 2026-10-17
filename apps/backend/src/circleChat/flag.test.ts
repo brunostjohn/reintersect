@@ -1,4 +1,4 @@
-import type { EvaluateFeatureFlagOptions } from "@reintersect/effect/services";
+import type { EvaluateFeatureFlagOptions } from "@reintersect/effect/services/posthog";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { PosthogError, PosthogFeatureFlagCause } from "@reintersect/effect/errors";
@@ -7,7 +7,7 @@ import {
   CIRCLE_CHAT_NOTIFICATIONS_FLAG,
   E2eFlagSwitchSchema,
 } from "@reintersect/effect/schema";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { Cause, ConfigProvider, type Context, Effect, Exit, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
 import { CircleChatFlagCache, circleChatEnabled } from "#circleChat/flag";

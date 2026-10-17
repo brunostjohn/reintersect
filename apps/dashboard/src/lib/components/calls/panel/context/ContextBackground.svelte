@@ -2,7 +2,7 @@
   import type { CallContext, CallContextClickKind } from "./types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ContextLastCall from "./ContextLastCall.svelte";
   import ContextOpenRow from "./ContextOpenRow.svelte";
   import ContextSection from "./ContextSection.svelte";

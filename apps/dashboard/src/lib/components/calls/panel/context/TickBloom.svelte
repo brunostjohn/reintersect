@@ -1,6 +1,6 @@
 <script lang="ts">
   import CircleCheck from "@lucide/svelte/icons/circle-check";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     blooming?: boolean;

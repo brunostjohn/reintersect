@@ -1,6 +1,6 @@
 import type { CircleAgentEnabledOptions } from "#circleAgent/types";
 import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { dev } from "@reintersect/effect/utils";
 import { Effect } from "effect";
 

@@ -2,7 +2,7 @@
   import type { DraftThread } from "./types";
   import MessageSquareLock from "@lucide/svelte/icons/message-square-lock";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array, Option } from "effect";
   import { shortDate } from "./evidenceCopy";
   import { ROW_ACTION_CLASS } from "./rowStyles";

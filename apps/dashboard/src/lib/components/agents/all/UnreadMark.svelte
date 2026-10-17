@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { useConversationReadState } from "$lib/components/agents/hooks";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     readState: ReturnType<typeof useConversationReadState>;

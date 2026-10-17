@@ -11,7 +11,7 @@
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { CONVERSATION_TABLE_LIMIT_MAX } from "./conversationTable.svelte";
   import TableFallbackRows from "./TableFallbackRows.svelte";
   import TablePagedRows from "./TablePagedRows.svelte";

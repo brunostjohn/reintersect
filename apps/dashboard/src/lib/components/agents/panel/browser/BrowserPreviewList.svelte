@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CodingPreviewRow } from "./types.ts";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     PREVIEW_DOT_CLASS,
     previewPresentation,

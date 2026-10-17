@@ -2,7 +2,7 @@
   import type { InputModality } from "$lib/composerAutofocus";
   import type { ActivityFocus, ActivityItem, ActivityMode, ActivityTab, LabStatus } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array, Option } from "effect";
   import { onMount, untrack } from "svelte";
   import ActivityHeader, {

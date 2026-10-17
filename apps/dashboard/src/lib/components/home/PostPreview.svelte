@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PostPreviewTag from "$lib/components/home/PostPreviewTag.svelte";
 
   interface Props {

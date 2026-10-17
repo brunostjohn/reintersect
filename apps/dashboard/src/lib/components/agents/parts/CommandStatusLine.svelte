@@ -3,7 +3,7 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import XIcon from "@lucide/svelte/icons/x";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     presentation: CommandStatusPresentation;

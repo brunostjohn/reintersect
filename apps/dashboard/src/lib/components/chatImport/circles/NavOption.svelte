@@ -17,7 +17,7 @@
   import type { NavEntry } from "./workbenchView";
   import Globe from "@lucide/svelte/icons/globe";
   import Lock from "@lucide/svelte/icons/lock";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import { circleDisplayName } from "./circleDraftGroup";
   import { isExistingCircle } from "./circlePrivacy";

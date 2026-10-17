@@ -4,7 +4,7 @@
   import Command from "@lucide/svelte/icons/command";
   import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
   import Option from "@lucide/svelte/icons/option";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     ctrl?: boolean;

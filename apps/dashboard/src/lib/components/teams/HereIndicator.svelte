@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { TransitionConfig } from "svelte/transition";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
 

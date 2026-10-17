@@ -2,7 +2,7 @@
   import Bell from "@lucide/svelte/icons/bell";
   import House from "@lucide/svelte/icons/house";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   type NavPlace = "home" | "activity";
 

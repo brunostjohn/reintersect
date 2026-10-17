@@ -3,7 +3,7 @@
   import type { SetupPartDefinition } from "./parts";
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { backOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import { scale, slide } from "svelte/transition";

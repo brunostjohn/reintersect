@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { BoardGroup, BoardPhase } from "./boardColumns";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import { viewPillClass } from "$lib/components/circleChat/primitives/viewControls";

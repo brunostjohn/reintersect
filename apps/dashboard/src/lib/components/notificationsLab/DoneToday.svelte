@@ -2,7 +2,7 @@
   import type { LabStack } from "./types";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import StackList from "./StackList.svelte";
 
   interface Props {

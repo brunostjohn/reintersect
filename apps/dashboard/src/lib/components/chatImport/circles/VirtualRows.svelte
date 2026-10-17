@@ -9,7 +9,7 @@
 
 <script lang="ts" generics="Row extends VirtualRow">
   import type { Snippet } from "svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { PageVirtualRows } from "$lib/components/pageRows";
   import { useWorkbench } from "./workbench.svelte";
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ActivityEntry } from "./types";
   import Bot from "@lucide/svelte/icons/bot";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ActivityFace from "./ActivityFace.svelte";
   import { REASON_GLYPHS } from "./activityReasons";
   import { agentGlyph } from "./agentGlyph";

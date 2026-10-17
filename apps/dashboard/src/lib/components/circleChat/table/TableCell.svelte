@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { TableColumnId } from "./tableSort";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { TABLE_CELL, tableColumnClass } from "./tableLayout";
 
   interface Props {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { TaskOutcome } from "$lib/components/agents/messages/executeParts";
   import type { RunPhase } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import AgentRunStatusIcon from "./AgentRunStatusIcon.svelte";
   import PopInLine from "./PopInLine.svelte";
 

@@ -4,7 +4,7 @@
     ProactiveMessage as ProactiveModel,
   } from "$lib/components/circleChat/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ChatRowFlash from "$lib/components/circleChat/chat/ChatRowFlash.svelte";
   import { useRowInteractive } from "$lib/hooks";
   import AnnotationHook from "./AnnotationHook.svelte";

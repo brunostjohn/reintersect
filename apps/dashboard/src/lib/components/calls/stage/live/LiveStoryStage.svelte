@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";
   import { LIVE_DOCK } from "./liveCard";
 

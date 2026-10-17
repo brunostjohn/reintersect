@@ -4,7 +4,7 @@
   import type { CallRelationshipPromise } from "./types";
   import Brain from "@lucide/svelte/icons/brain";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PersonCardShell from "$lib/components/calls/panel/PersonCardShell.svelte";
   import { firstName, promiseMeta, shortDate, talkText } from "./relationshipModel";
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConversationType } from "@reintersect/database/browser";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { agentKindIcon, agentKindName } from "$lib/components/agents/composer/agentKind";
 
   interface Props {

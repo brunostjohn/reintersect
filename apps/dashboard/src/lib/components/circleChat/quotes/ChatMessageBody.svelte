@@ -9,7 +9,7 @@
   import type { ReplyWithContent } from "./types";
   import { MaybeStaticContent, READ_ONLY_COMPACT_CONFIG } from "@reintersect/tiptap-svelte";
   import { REPLY_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { provideHostedIntegrationBlocks } from "$lib/components/editor/adapters/hostedIntegrationBlocks";
   import ChatBodyQuoteSurface from "./ChatBodyQuoteSurface.svelte";
 

@@ -12,8 +12,8 @@
   import ImageOffIcon from "@lucide/svelte/icons/image-off";
   import { m } from "@reintersect/copy/messages";
   import { attachmentThumbUrl, attachmentViewerUrl } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
   import BlurhashCanvas from "@reintersect/ui/components/BlurhashCanvas";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import { useImageGallery } from "$lib/components/agents/mdx/lightbox/context";
   import ChatAlbumVideoTile from "./ChatAlbumVideoTile.svelte";

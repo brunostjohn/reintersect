@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { providerDisplayName } from "./providerRow";
 
   interface Props {

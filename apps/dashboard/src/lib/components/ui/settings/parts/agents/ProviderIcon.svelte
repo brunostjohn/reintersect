@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Match } from "effect";
   import ClaudeCodeIcon from "$lib/components/ui/settings/parts/agents/ClaudeCodeIcon.svelte";
   import OpenAIIcon from "$lib/components/ui/settings/parts/agents/OpenAIIcon.svelte";

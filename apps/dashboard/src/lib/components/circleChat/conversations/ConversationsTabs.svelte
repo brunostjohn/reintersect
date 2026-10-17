@@ -2,7 +2,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { ConversationsTab } from "./conversationsFilters";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { HorizontalOverflow } from "$lib/components/circleChat/board/horizontalOverflow.svelte";
   import { viewPillClass } from "$lib/components/circleChat/primitives/viewControls";
   import { useAgentNoun } from "$lib/preferences";

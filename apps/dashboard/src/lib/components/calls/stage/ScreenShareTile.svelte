@@ -2,7 +2,7 @@
   import type { Track } from "livekit-client";
   import MonitorUp from "@lucide/svelte/icons/monitor-up";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { attachTrack } from "$lib/components/calls/room/trackAttach";
 
   interface Props {

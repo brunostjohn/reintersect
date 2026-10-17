@@ -2,7 +2,7 @@
   import type { useInlineEdit } from "$lib/components/agents/hooks";
   import type { ConversationCore } from "./conversationCore.svelte";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     conversationTitle,
     isConversationGenerating,

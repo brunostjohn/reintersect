@@ -5,7 +5,7 @@
     META_CHIP_SIZE_CLASS,
   } from "@reintersect/connect-svelte/metaChip";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { newReplyIndicatorExit } from "$lib/components/teams/postView/newReplyIndicator.svelte";
 
   interface Props {

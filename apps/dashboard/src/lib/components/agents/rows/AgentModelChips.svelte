@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConversationType } from "@reintersect/database/browser";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import AgentKindChip from "./AgentKindChip.svelte";
   import {
     AGENT_META_CHIP_CLASS,

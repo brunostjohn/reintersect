@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import CircleAboutStoryProvider from "./CircleAboutStoryProvider.svelte";
   import CircleBookmarkQuickList from "./CircleBookmarkQuickList.svelte";

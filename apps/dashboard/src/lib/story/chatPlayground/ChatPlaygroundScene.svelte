@@ -2,7 +2,7 @@
   import type { ChatStructure } from "$lib/components/circleChat/chat/chatStructure";
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import type { ChatRow } from "$lib/components/circleChat/types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import CircleChatViewSlot from "$lib/components/circleChat/shell/CircleChatViewSlot.svelte";

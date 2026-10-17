@@ -6,7 +6,7 @@
   import Pause from "@lucide/svelte/icons/pause";
   import Play from "@lucide/svelte/icons/play";
   import { CORPUS } from "@reintersect/chat-structuring";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { formatPlaybackOffset } from "./playbackTime";
 
   interface Props {

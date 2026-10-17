@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AppAvatar } from "$lib/identity/actorIdentity";
   import BlocksIcon from "@lucide/svelte/icons/blocks";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ToolkitLogo from "$lib/components/connections/ToolkitLogo.svelte";
 
   interface Props {

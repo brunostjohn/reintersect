@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { McpClientId } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { clientIconFor } from "./clientIcon";
 
   interface Props {

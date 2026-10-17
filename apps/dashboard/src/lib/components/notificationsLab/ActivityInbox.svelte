@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LabStack, LabStatus } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ActivityRow from "./ActivityRow.svelte";
   import LabEmpty from "./LabEmpty.svelte";
   import LabError from "./LabError.svelte";

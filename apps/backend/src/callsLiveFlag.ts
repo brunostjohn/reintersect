@@ -1,4 +1,4 @@
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { dev } from "@reintersect/effect/utils";
 import { Effect } from "effect";
 

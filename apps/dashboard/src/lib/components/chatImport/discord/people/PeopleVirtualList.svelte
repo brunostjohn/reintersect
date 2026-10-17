@@ -1,7 +1,7 @@
 <script lang="ts" generics="Row">
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { PERSON_ROW_HEIGHT } from "./discordPeople";
 

@@ -6,7 +6,7 @@
   import type { ChatImportPersonRow } from "$lib/components/chatImport/types";
   import type { DiscordPersonStatus } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PersonMenuButton from "$lib/components/chatImport/people/PersonMenuButton.svelte";
   import PersonRowLayout from "$lib/components/chatImport/people/PersonRowLayout.svelte";
   import { PERSON_MENU_ATTR } from "$lib/components/chatImport/people/personMenu.svelte";

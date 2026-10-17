@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { MemberStatusSource } from "$lib/presence/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import TextReactionGlyph from "$lib/components/textReactions/TextReactionGlyph.svelte";
   import { useMemberStatus } from "$lib/presence/customStatus.svelte";
   import {

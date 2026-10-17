@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { MovePreviewLine } from "./moveRequests";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { ActorAvatar } from "$lib/components/identity";
   import { formatMoveTime } from "./moveRequests";
 

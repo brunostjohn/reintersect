@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Array, Option } from "effect";
   import { circleDisplayName } from "./circleDraftGroup";
   import { useWorkbench } from "./workbench.svelte";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import House from "@lucide/svelte/icons/house";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     needsYou: number;

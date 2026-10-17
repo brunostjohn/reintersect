@@ -4,7 +4,7 @@
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import { stringAttr } from "@reintersect/agent-markdown-svelte";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { queries } from "@reintersect/zero";
   import { String } from "effect";
   import { isAllowedAgentLink } from "$lib/components/agents/mdx/agentHrefPolicy";

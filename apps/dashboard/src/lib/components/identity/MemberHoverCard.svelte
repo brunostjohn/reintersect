@@ -6,7 +6,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { personPath } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import MemberCardPrefetch from "$lib/prefetches/MemberCardPrefetch.svelte";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
   import MemberHoverCardLayer from "./MemberHoverCardLayer.svelte";

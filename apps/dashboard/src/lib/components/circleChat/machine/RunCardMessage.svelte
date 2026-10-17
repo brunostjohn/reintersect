@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RunCard } from "$lib/components/circleChat/types";
   import { AgentBlockNode } from "@reintersect/tiptap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     run: RunCard;

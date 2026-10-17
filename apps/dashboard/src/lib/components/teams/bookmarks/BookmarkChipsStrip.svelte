@@ -4,7 +4,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { TEAM_BOOKMARK_LIMIT } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { Option } from "effect";
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";

@@ -10,7 +10,7 @@
 
 <script lang="ts">
   import type { MessageAttachmentView } from "$lib/components/agents/model";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import ChatAlbumTile from "./ChatAlbumTile.svelte";
   import { albumLayout, singleAspect, singleWidth } from "./trayLayout";
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Bot from "@lucide/svelte/icons/bot";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { EXECUTE_CONVERSATIONS_CHIP_LIMIT } from "@reintersect/zero/helpers";
   import { useAgentNoun } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";

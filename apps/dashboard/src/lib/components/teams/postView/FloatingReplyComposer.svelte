@@ -4,7 +4,7 @@
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { on } from "svelte/events";
   import { prefersReducedMotion } from "svelte/motion";
   import { dismissComposerOnSwipe } from "./composerTouchGesture";

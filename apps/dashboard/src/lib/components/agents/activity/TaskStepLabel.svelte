@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PartActivity as PartActivityShape } from "$lib/components/agents/parts/activity";
   import type { ConversationTask, TaskPhase } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PartActivity from "$lib/components/agents/parts/PartActivity.svelte";
   import { PopInLine } from "$lib/components/teams/postView/agentRuns";
   import { isTaskPhaseOngoing } from "./conversationTasks";

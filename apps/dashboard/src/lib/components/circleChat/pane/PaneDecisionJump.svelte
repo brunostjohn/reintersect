@@ -2,7 +2,7 @@
   import type { PaneDecision } from "./paneRows";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Gavel from "@lucide/svelte/icons/gavel";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     decision: PaneDecision;

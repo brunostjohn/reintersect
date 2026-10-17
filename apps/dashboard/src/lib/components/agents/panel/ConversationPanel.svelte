@@ -5,7 +5,7 @@
   import type { PanelTabDnd } from "./panelTabDnd.svelte";
   import type { PanelTabRow } from "./types.ts";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import PanelEmptyState from "./PanelEmptyState.svelte";
   import PanelErrorState from "./PanelErrorState.svelte";
   import PanelTabHost from "./PanelTabHost.svelte";

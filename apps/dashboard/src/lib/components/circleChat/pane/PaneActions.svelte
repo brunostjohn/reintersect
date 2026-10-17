@@ -3,7 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import CallActionButton from "$lib/components/calls/CallActionButton.svelte";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";

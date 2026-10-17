@@ -3,7 +3,7 @@
   import type { DebriefCarriedRow as CarriedRow, DebriefOpenKind } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { RECAP_GROUP_HEADING } from "@reintersect/recap-svelte";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import DebriefCarriedRow from "./DebriefCarriedRow.svelte";
 
   interface Props {

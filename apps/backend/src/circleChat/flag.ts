@@ -1,7 +1,7 @@
 import type { CircleChatEnabledOptions } from "#circleChat/types";
 import { PrismaService } from "@reintersect/database";
 import { CIRCLE_CHAT_FLAG, e2eFlagSwitchOf } from "@reintersect/effect/schema";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { dev } from "@reintersect/effect/utils";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { Array, Cache, Config, Duration, Effect, Equal, Exit, Hash, Option } from "effect";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ConversationType } from "@reintersect/database/browser";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { queries } from "@reintersect/zero";
   import { useConversationActivity } from "$lib/components/agents/activity/conversationActivity.svelte";
   import { isTaskPhaseOngoing, taskPhase } from "$lib/components/agents/activity/conversationTasks";

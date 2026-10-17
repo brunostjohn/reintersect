@@ -15,6 +15,8 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
 
 - `@reintersect/effect`
 - `@reintersect/effect/services`
+- `@reintersect/effect/services/redis`, `@reintersect/effect/services/posthog`, and
+  `@reintersect/effect/services/meilisearch` (individual service modules)
 - `@reintersect/effect/services/connect` (the Connect chat core the backend and worker share; see
   [Connect](#connect))
 - `@reintersect/effect/services/discordGateway` (`DiscordGatewayConnector` and `connectDiscordGateway`;
@@ -57,6 +59,8 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
 - `@reintersect/effect/utils/userDisplayName`
 - `@reintersect/effect/utils/hashSecret`
 - `@reintersect/effect/test`
+- `@reintersect/effect/test/redis`, `@reintersect/effect/test/posthog`, and
+  `@reintersect/effect/test/meilisearch` (individual fixture modules)
 - `@reintersect/effect/test/slackEmulator`
 - `@reintersect/effect/test/discordEmulator`
 - `@reintersect/effect/previewUrls`
@@ -66,6 +70,11 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
 - `@reintersect/effect/ai` (the Vercel AI SDK bridge, including the `HarnessAgent` wrapper)
 - `@reintersect/effect/ai/harness` (Claude Code and Codex adapters, pinned bootstraps, failure
   classification; see [Claude Code and Codex harnesses](#claude-code-and-codex-harnesses))
+
+Prefer an individual service or fixture entrypoint when it supplies every imported symbol. These
+entrypoints resolve to the same implementations as the aggregate exports, while avoiding unrelated
+services and fixtures during module discovery. Fixture modules also import their owning services
+directly. The Redis fixture still requires the existing Redis global setup and worktree stack.
 
 The `previewUrls` entrypoint contains the Effect 3 control request/response schemas (including the
 `PreviewTarget` and `PreviewRedirectOrigin` structs the Worker's grant reuses), gateway and viewer

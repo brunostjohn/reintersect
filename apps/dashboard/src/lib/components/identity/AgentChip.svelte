@@ -5,7 +5,7 @@
     type MetaChipSize,
     QUALIFIER_CHIP_CLASS,
   } from "@reintersect/connect-svelte/metaChip";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { useAgentNoun } from "$lib/preferences";
 
   interface Props {

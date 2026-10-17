@@ -2,7 +2,7 @@
   import type { LabStack } from "./types";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { FaceStack, MachineText } from "$lib/components/circleChat/primitives";
   import LabFace from "./LabFace.svelte";
   import ReasonMark from "./ReasonMark.svelte";

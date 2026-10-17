@@ -9,7 +9,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { TEAM_BOOKMARK_LIMIT } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { SvelteSet } from "svelte/reactivity";
   import { analytics } from "$lib/analytics";
   import { openAddBookmarkDialog } from "$lib/components/teams/bookmarks";

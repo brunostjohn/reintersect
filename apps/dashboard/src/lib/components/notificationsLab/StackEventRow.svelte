@@ -10,7 +10,7 @@
   import ShieldQuestion from "@lucide/svelte/icons/shield-question";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { MachineText, PhaseGlyph } from "$lib/components/circleChat/primitives";
   import LabFace from "./LabFace.svelte";
   import { settle } from "./labMotion";

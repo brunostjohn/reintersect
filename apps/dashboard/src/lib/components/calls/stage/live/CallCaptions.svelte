@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CallRewindLine } from "$lib/components/calls/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { emerge, sink } from "./liveCard";
 
   interface Props {

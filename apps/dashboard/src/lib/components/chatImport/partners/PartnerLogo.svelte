@@ -2,7 +2,7 @@
   import type { PartnerIdentity } from "./types";
   import Building2 from "@lucide/svelte/icons/building-2";
   import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     partner: Pick<PartnerIdentity, "teamId" | "name" | "iconUrl">;

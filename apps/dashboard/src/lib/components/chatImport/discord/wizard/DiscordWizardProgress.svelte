@@ -2,7 +2,7 @@
   import type { DiscordWizardStep } from "$lib/components/chatImport/discord/types";
   import type { ChatImportMethod } from "$lib/components/chatImport/types";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import {
     discordSegmentPosition,
     discordSegments,

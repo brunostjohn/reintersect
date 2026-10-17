@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConversationPhase } from "$lib/components/circleChat/types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { PHASE_ICONS, PHASE_TONES } from "./phases";
 
   interface Props {

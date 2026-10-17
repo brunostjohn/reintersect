@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import type { CallMeta } from "$lib/components/calls/types";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { formatElapsed } from "./callTime";
 
   interface Props {

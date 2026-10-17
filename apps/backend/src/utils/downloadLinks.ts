@@ -1,7 +1,7 @@
 import { RateLimiter } from "@effect/experimental";
 import { createId } from "@paralleldrive/cuid2";
 import { NotFoundError, RateLimitError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Option, Schema } from "effect";
 import { prepareSharedFileDownload } from "#utils/fileDownload";
 

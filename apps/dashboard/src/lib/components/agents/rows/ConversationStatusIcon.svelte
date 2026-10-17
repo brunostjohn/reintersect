@@ -3,7 +3,7 @@
   import ShieldQuestion from "@lucide/svelte/icons/shield-question";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { m } from "@reintersect/copy/messages";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
 
   interface Props {
     isWaiting: boolean;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
-  import { cn } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui/utils";
   import { on } from "svelte/events";
   import { AgentMarkdown } from "$lib/components/agents/mdx";
 
