@@ -223,6 +223,17 @@ one conversation/repository. The additive migration defaults existing rows to `f
 before the direct-storage worker rollout. Reopening can update the setting, and background saves
 read it from the database.
 
+## Unborn coding repositories
+
+`MemberAgentConversationCodingRepository.baseSha` is nullable. `null` means the repository had no
+commits on GitHub when OpenRepository opened it, so the checkout was initialized locally and its
+first `SubmitDraftPullRequest` creates the default branch. That push sets `baseSha` to the pushed
+head, after which the row behaves like any other claim. Readers treat `null` as the empty tree:
+branch diffs, review snapshots and the review routes compare against it, salvage skips the row,
+and publication counts an unborn row with no commits as current. The
+`20261216130000_coding_repository_unborn_base` migration only drops `NOT NULL`, so existing rows
+are untouched; apply it before the worker that writes `null`.
+
 ## Upload copy provenance
 
 `FileUpload.copiedFromId` is a nullable source upload ID used to recognize an existing destination

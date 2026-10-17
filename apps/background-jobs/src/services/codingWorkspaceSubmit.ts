@@ -11,6 +11,7 @@ import { WORKSPACE_CONFIGURATION_FILENAME } from "#services/codingWorkspaceConfi
 import { GithubCoding } from "#services/githubCoding";
 import { commitAttributionProperties } from "./codingCommitAnalytics";
 import { storedPullRequestState } from "./codingWorkspaceHelpers";
+import { pushInitialCommit } from "./codingWorkspaceInitialPush";
 import { pushClaimedBranch } from "./codingWorkspacePush";
 import { markRepositoryTouched, repository } from "./codingWorkspaceRepositoryResolution";
 
@@ -92,13 +93,22 @@ export const submitDraftPullRequest = Effect.fn("codingWorkspace.submitDraftPull
     const { conversationId } = yield* CodingConversationContext;
 
     const opened = yield* repository(options);
+    const { baseSha } = opened.repo;
+    if (baseSha === null) {
+      return yield* pushInitialCommit({
+        sandbox: opened.sandbox,
+        repo: opened.repo,
+        autoPublished: options.autoPublished ?? false,
+      });
+    }
+
     const configurationBase = yield* github.inspectDefaultBranch({
       orgId: currentUser.orgId,
       repositoryId: opened.repo.githubRepositoryId,
     });
     const pushed = yield* pushClaimedBranch({
       sandbox: opened.sandbox,
-      repo: opened.repo,
+      repo: { ...opened.repo, baseSha },
       defaultHeadSha: configurationBase.baseSha,
       base: Option.fromNullable(options.base),
       autoPublished: options.autoPublished ?? false,

@@ -3,9 +3,10 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect } from "effect";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import { GithubCoding } from "#services/githubCoding";
+import { checkoutRepository } from "./codingWorkspaceEmptyRepository";
 import { repositoryGitUrl, runIsolatedGit } from "./codingWorkspaceGitIsolation";
 import { environmentFailure, shellQuote } from "./codingWorkspaceHelpers";
-import { cloneWithReadCredential, withReadCredential } from "./codingWorkspaceReadCredential";
+import { withReadCredential } from "./codingWorkspaceReadCredential";
 import { SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
 
 export const REPOSITORIES_PATH = `${SANDBOX_WORKSPACE_DIR}/repositories`;
@@ -50,24 +51,55 @@ export const cloneRepository = Effect.fn("codingWorkspace.cloneRepository")(func
     Effect.catchTag("VercelSandboxFileNotFoundError", () => Effect.void),
     environmentFailure("clear an incomplete repository clone"),
   );
-  const cloned = yield* cloneWithReadCredential({
+
+  return yield* checkoutRepository({
     sandbox: wrapper,
     credential: repositoryCredential(access),
     fullName: access.repository.fullName,
-    branch: access.repository.defaultBranch,
+    defaultBranch: access.repository.defaultBranch,
     path: localPath,
   });
-  if (cloned.exitCode !== 0) {
+});
+
+interface StartTaskBranchOptions {
+  readonly wrapper: VercelSandboxInstance;
+  readonly localPath: string;
+  readonly fullName: string;
+  readonly branch: string;
+}
+
+const startTaskBranch = Effect.fn("codingWorkspace.startTaskBranch")(function* ({
+  wrapper,
+  localPath,
+  fullName,
+  branch,
+}: StartTaskBranchOptions) {
+  const prepared = yield* wrapper
+    .executeCommand({
+      cwd: localPath,
+      command: `git remote set-url origin ${shellQuote(`https://github.com/${fullName}.git`)} && git checkout -b ${shellQuote(branch)}`,
+    })
+    .pipe(environmentFailure("create the branch for this task"));
+  if (prepared.exitCode !== 0) {
     return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't clone the repository.",
+      message: "The coding environment couldn't create the branch for this task.",
     });
   }
+  const base = yield* wrapper.executeCommand({ cwd: localPath, command: "git rev-parse HEAD" });
+  if (base.exitCode !== 0) {
+    return yield* new CodingEnvironmentUnavailableError({
+      message: "The coding environment couldn't read the commit this work starts from.",
+    });
+  }
+
+  return base.stdout.trim();
 });
 
 interface ClaimRepositoryBranchOptions {
   readonly access: RepositoryAccess;
   readonly branchName: string;
   readonly bypassCache: boolean;
+  readonly empty: boolean;
   readonly localPath: string;
   readonly sandboxId: string;
   readonly wrapper: VercelSandboxInstance;
@@ -77,6 +109,7 @@ export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryB
   access,
   branchName,
   bypassCache,
+  empty,
   localPath,
   sandboxId,
   wrapper,
@@ -136,23 +169,16 @@ export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryB
         [branchName, ...Array.makeBy(99, (index) => `${branchName}-${index + 2}`)].find(
           (candidate) => !occupied.has(candidate),
         ) ?? `${branchName}-101`;
-      const prepared = yield* wrapper
-        .executeCommand({
-          cwd: localPath,
-          command: `git remote set-url origin ${shellQuote(`https://github.com/${access.repository.fullName}.git`)} && git checkout -b ${shellQuote(branch)}`,
-        })
-        .pipe(environmentFailure("create the branch for this task"));
-      if (prepared.exitCode !== 0) {
-        return yield* new CodingEnvironmentUnavailableError({
-          message: "The coding environment couldn't create the branch for this task.",
-        });
-      }
-      const base = yield* wrapper.executeCommand({ cwd: localPath, command: "git rev-parse HEAD" });
-      if (base.exitCode !== 0) {
-        return yield* new CodingEnvironmentUnavailableError({
-          message: "The coding environment couldn't read the commit this work starts from.",
-        });
-      }
+      const baseSha = yield* Effect.if(empty, {
+        onTrue: () => Effect.succeed(null),
+        onFalse: () =>
+          startTaskBranch({
+            wrapper,
+            localPath,
+            fullName: access.repository.fullName,
+            branch,
+          }),
+      });
 
       return yield* db.memberAgentConversationCodingRepository.create({
         data: {
@@ -164,7 +190,7 @@ export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryB
           name: access.repository.name,
           localPath,
           defaultBranch: access.repository.defaultBranch,
-          baseSha: base.stdout.trim(),
+          baseSha,
           branchName: branch,
         },
       });

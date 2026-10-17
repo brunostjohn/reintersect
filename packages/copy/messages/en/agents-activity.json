@@ -232,6 +232,8 @@
   "agents_activity_coding_updating_draft_pull_request_lead": "Updating draft pull request ",
   "agents_activity_coding_opened_draft_pull_request_lead": "Opened draft pull request ",
   "agents_activity_coding_opening_draft_pull_request_lead": "Opening draft pull request ",
+  "agents_activity_coding_pushed_first_commit_lead": "Pushed the first commit to ",
+  "agents_activity_coding_default_branch_noun": "the default branch",
   "agents_activity_coding_checking_pull_request": "Checking the pull request",
   "agents_activity_coding_checked_pull_request_lead": "Checked pull request ",
   "agents_activity_coding_marking_pull_request_ready": "Marking the pull request ready for review",

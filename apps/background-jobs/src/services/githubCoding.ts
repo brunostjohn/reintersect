@@ -26,6 +26,7 @@ import {
 } from "./githubCodingPullRequestOperations";
 import {
   handedBranch,
+  initialPushTarget,
   inspectDefaultBranch,
   publishBranch,
   pushTarget,
@@ -102,6 +103,8 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
           withServices(publishBranch(options)),
         pushTarget: (options: Parameters<typeof pushTarget>[0]) =>
           withServices(pushTarget(options)),
+        initialPushTarget: (options: Parameters<typeof initialPushTarget>[0]) =>
+          withServices(initialPushTarget(options)),
         handedBranch: (options: Parameters<typeof handedBranch>[0]) =>
           withServices(handedBranch(options)),
         markPullRequestReady: (options: Parameters<typeof markPullRequestReady>[0]) =>

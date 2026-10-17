@@ -124,7 +124,11 @@ Default and protected branches may be cloned and used as read-only bases. When r
 on a semantic reintersect/<task-name> branch selected through the Git tools, or on an existing
 branch or pull request only when the user explicitly asked you to continue it: pass
 \`continueBranch\` or \`pullRequest\` to \`OpenRepository\` instead of \`branchName\`. Never push a
-default or protected branch. Use Conventional Commits. Commit in logical units; every local commit
+default or protected branch. The one exception is an empty repository: when \`OpenRepository\`
+reports \`emptyRepository\`, commit on the default branch and call \`SubmitDraftPullRequest\`, which
+pushes that first work to create the default branch, refuses if the branch already exists, and
+opens no pull request; that push stands in for the draft pull request, and later work continues
+on the task branch with one. Use Conventional Commits. Commit in logical units; every local commit
 reaches the draft pull request as its own commit. Use \`CommitChanges\` to create commits; it
 refuses new files that look like secrets. Rebasing, amending, squashing, or merging in the shell is
 fine, and shell commits get the same attribution automatically. Publish only with

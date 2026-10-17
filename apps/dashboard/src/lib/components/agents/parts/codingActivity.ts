@@ -282,6 +282,8 @@ export const getInputQuery = (part: CodingToolPart) =>
 
 export const getOutputStatus = (part: CodingToolPart) => stringField(part.output, "status");
 
+export const getOutputBranch = (part: CodingToolPart) => stringField(part.output, "branch");
+
 export const isCommandRunning = (status: CommandStatus) =>
   status === "queued" || status === "running";
 

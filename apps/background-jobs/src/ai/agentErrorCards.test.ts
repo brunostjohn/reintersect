@@ -94,6 +94,21 @@ describe("agent notes", () => {
     ).toBe("Updated draft PR #42 in acme/widget with the unpublished work");
   });
 
+  it("names the branch an empty repository's first push created instead of a pull request", () => {
+    expect(
+      draftPublishedNote({
+        provider: CLAUDE,
+        published: {
+          repository: "acme/widget",
+          branch: "main",
+          url: "https://github.com/acme/widget",
+          status: "initialCommit",
+          committed: true,
+        },
+      }).title,
+    ).toBe("Pushed the unpublished work to main as the first commit in acme/widget");
+  });
+
   it("records an account switch as its own quiet kind", () => {
     expect(accountSwitchNote({ provider: CLAUDE, account: "b@example.com" })).toEqual({
       kind: "account-switched",

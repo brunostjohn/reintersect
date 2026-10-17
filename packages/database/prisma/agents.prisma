@@ -241,7 +241,7 @@ model MemberAgentConversationCodingRepository {
   name                   String
   localPath              String
   defaultBranch          String
-  baseSha                String
+  baseSha                String?
   branchName             String?
   branchHanded           Boolean                                      @default(false)
   publishedHeadSha       String?

@@ -131,6 +131,7 @@ export const addedFiles = Effect.fn("codingWorkspace.pushAddedFiles")(function* 
       "-z",
       "--diff-filter=A",
       "--name-only",
+      "--root",
       "--format=%x01%H",
       head,
       "--not",

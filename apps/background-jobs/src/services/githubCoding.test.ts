@@ -100,6 +100,7 @@ interface PullRequestStatusFixture {
 
 interface GithubResponseOptions {
   readonly branchExists?: boolean;
+  readonly emptyRepository?: boolean;
   readonly pullRequestStatus?: PullRequestStatusFixture;
   readonly configurationPresent?: boolean;
   readonly existingDrafts?: ReadonlyArray<Record<string, unknown>>;
@@ -280,6 +281,21 @@ const githubResponse = (
           object: { sha: "configuration-head", type: "commit" },
         })
       : HttpClientResponse.fromWeb(request, new Response("{}", { status: 404 }));
+  }
+
+  if (options.emptyRepository !== undefined && request.url.endsWith("/git/ref/heads/main")) {
+    return options.emptyRepository
+      ? HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify({ message: "Git Repository is empty." }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }),
+        )
+      : jsonResponse(request, {
+          ref: "refs/heads/main",
+          object: { sha: "their-first-commit", type: "commit" },
+        });
   }
 
   if (request.url.includes("/pulls?")) {
@@ -1766,6 +1782,44 @@ describe("push access", () => {
       });
       expect(Option.getOrNull(target.remoteHead)).toBe("moved-remote-head");
     }).pipe(Effect.provide(testLayer(pullRequest(), [], { remoteHeadSha: "moved-remote-head" }))),
+  );
+
+  const initialTarget = Effect.gen(function* () {
+    const github = yield* GithubCoding;
+
+    return yield* github.initialPushTarget({ orgId: "org-1", repositoryId: "123" });
+  });
+
+  it.effect("reads an empty repository's default branch as absent for its first push", () =>
+    Effect.gen(function* () {
+      const target = yield* initialTarget;
+
+      expect(target.repository.defaultBranch).toBe("main");
+      expect(Option.isNone(target.remoteHead)).toBe(true);
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { emptyRepository: true }))),
+  );
+
+  it.effect("reports the default branch tip once someone made the first push", () =>
+    Effect.gen(function* () {
+      const target = yield* initialTarget;
+
+      expect(Option.getOrNull(target.remoteHead)).toBe("their-first-commit");
+    }).pipe(Effect.provide(testLayer(pullRequest(), [], { emptyRepository: false }))),
+  );
+
+  it.effect("refuses the first push to a default branch a ruleset protects", () =>
+    Effect.gen(function* () {
+      const error = yield* initialTarget.pipe(Effect.flip);
+
+      expect(error._tag).toBe("CodingProtectedBranchError");
+    }).pipe(
+      Effect.provide(
+        testLayer(pullRequest(), [], {
+          emptyRepository: true,
+          protectedRules: [{ type: "pull_request" }],
+        }),
+      ),
+    ),
   );
 
   it.effect("reports no tip when GitHub has no claimed branch yet", () =>

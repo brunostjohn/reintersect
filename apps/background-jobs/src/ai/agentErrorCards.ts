@@ -140,17 +140,27 @@ export interface DraftPublishedNoteOptions {
   readonly published: AutoPublishedRepository;
 }
 
+const draftPublishedTitle = (published: AutoPublishedRepository) => {
+  if (published.status === "initialCommit") {
+    return m.agents_errors_first_commit_pushed({
+      branch: published.branch,
+      repository: published.repository,
+    });
+  }
+
+  return published.status === "updated"
+    ? m.agents_errors_draft_updated({ number: published.number, repository: published.repository })
+    : m.agents_errors_draft_opened({ number: published.number, repository: published.repository });
+};
+
 export const draftPublishedNote = ({
   provider,
-  published: { number, repository, status },
+  published,
 }: DraftPublishedNoteOptions): AgentErrorData => ({
   kind: "draft-published",
   phase: "recovered",
   provider,
-  title:
-    status === "updated"
-      ? m.agents_errors_draft_updated({ number, repository })
-      : m.agents_errors_draft_opened({ number, repository }),
+  title: draftPublishedTitle(published),
   retryable: false,
 });
 

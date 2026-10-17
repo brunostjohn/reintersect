@@ -63,13 +63,21 @@ const publishFailure =
     });
   };
 
-export interface AutoPublishedRepository {
-  readonly repository: string;
-  readonly number: number;
-  readonly url: string;
-  readonly status: "created" | "updated" | "recreated";
-  readonly committed: boolean;
-}
+export type AutoPublishedRepository =
+  | {
+      readonly repository: string;
+      readonly number: number;
+      readonly url: string;
+      readonly status: "created" | "updated" | "recreated";
+      readonly committed: boolean;
+    }
+  | {
+      readonly repository: string;
+      readonly branch: string;
+      readonly url: string;
+      readonly status: "initialCommit";
+      readonly committed: boolean;
+    };
 
 const publishRepository = Effect.fn("codingWorkspace.autoPublishRepository")(function* (
   repositoryId: string,
@@ -104,13 +112,23 @@ const publishRepository = Effect.fn("codingWorkspace.autoPublishRepository")(fun
     ),
   );
 
-  return Option.some<AutoPublishedRepository>({
-    repository: submitted.repository,
-    number: submitted.number,
-    url: submitted.url,
-    status: submitted.status,
-    committed: dirty,
-  });
+  return Option.some<AutoPublishedRepository>(
+    submitted.status === "initialCommit"
+      ? {
+          repository: submitted.repository,
+          branch: submitted.branch,
+          url: submitted.url,
+          status: submitted.status,
+          committed: dirty,
+        }
+      : {
+          repository: submitted.repository,
+          number: submitted.number,
+          url: submitted.url,
+          status: submitted.status,
+          committed: dirty,
+        },
+  );
 });
 
 export const publishOpenedRepositories = Effect.gen(function* () {

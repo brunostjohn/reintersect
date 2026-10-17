@@ -64,6 +64,7 @@
   "agents_errors_publish_repository_fallback": "the repository",
   "agents_errors_draft_opened": "Opened draft PR #{number} in {repository} with the unpublished work",
   "agents_errors_draft_updated": "Updated draft PR #{number} in {repository} with the unpublished work",
+  "agents_errors_first_commit_pushed": "Pushed the unpublished work to {branch} as the first commit in {repository}",
   "agents_errors_resume_when_available": "Resume when available",
   "agents_errors_resume_failed": "Couldn't schedule the resume. Try again.",
   "agents_errors_resumes_today": "Picks back up at {time}",

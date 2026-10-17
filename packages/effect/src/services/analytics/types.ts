@@ -1212,12 +1212,14 @@ export interface BackendAnalyticsEventProperties {
     workflows: boolean;
     commits_pushed: number;
     auto_published: boolean;
+    initial_commit: boolean;
   };
   agent_coding_branch_push_refused: {
     conversation_id: string;
     repository_id: string;
     reason: AgentCodingBranchPushRefusal;
     auto_published: boolean;
+    initial_commit: boolean;
   };
   agent_coding_configuration_pull_request_opened: CodingPullRequestProperties &
     CodingCommitAttributionProperties;
@@ -1243,6 +1245,7 @@ export interface BackendAnalyticsEventProperties {
   agent_coding_repository_opened: {
     conversation_id: string;
     repository_id: string;
+    empty_repository: boolean;
     setup_async: boolean;
     setup_duration_ms?: number;
     setup_warning_count?: number;

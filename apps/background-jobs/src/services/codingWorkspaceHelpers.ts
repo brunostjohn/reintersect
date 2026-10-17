@@ -31,8 +31,8 @@ export const visibleErrorMessage = (message: string) => redactSecrets(message).s
 
 interface RepositoryPublicationState {
   readonly status: string;
-  readonly sourceHeadSha: string;
-  readonly baseSha: string;
+  readonly sourceHeadSha: string | null;
+  readonly baseSha: string | null;
   readonly publishedSourceHeadSha: string | null;
   readonly pullRequestNumber: number | null;
   readonly pullRequestState: string | null;

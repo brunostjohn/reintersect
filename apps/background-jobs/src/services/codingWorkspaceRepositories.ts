@@ -22,6 +22,11 @@ import {
   captureRepositoryOpened,
 } from "./codingWorkspaceCacheAnalytics";
 import {
+  EMPTY_TREE_SHA,
+  emptyRepositoryField,
+  workingBranch,
+} from "./codingWorkspaceEmptyRepository";
+import {
   claimHandedBranch,
   continuedField,
   continueOpenRepository,
@@ -38,7 +43,12 @@ import { assertRepositoryAccess, repository } from "./codingWorkspaceRepositoryR
 import { runRepositorySetup, settledSetupStep } from "./codingWorkspaceRepositorySetup";
 import { sandbox } from "./codingWorkspaceSandbox";
 
-const diffCommand = (mode: GitDiffMode, baseSha: string) =>
+const branchDiffCommand = (baseSha: string | null) =>
+  baseSha === null
+    ? `git rev-parse --verify --quiet HEAD >/dev/null || exit 0; git diff --no-ext-diff --binary ${EMPTY_TREE_SHA} HEAD -- .`
+    : `git diff --no-ext-diff --binary ${shellQuote(baseSha)} HEAD -- .`;
+
+const diffCommand = (mode: GitDiffMode, baseSha: string | null) =>
   Match.value(mode).pipe(
     Match.when(
       "working-tree",
@@ -46,7 +56,7 @@ const diffCommand = (mode: GitDiffMode, baseSha: string) =>
         "git add --intent-to-add --all >/dev/null 2>&1; git diff --no-ext-diff --binary -- .; code=$?; git reset --quiet -- . >/dev/null 2>&1; exit $code",
     ),
     Match.when("staged", () => "git diff --cached --no-ext-diff --binary -- ."),
-    Match.when("branch", () => `git diff --no-ext-diff --binary ${shellQuote(baseSha)} HEAD -- .`),
+    Match.when("branch", () => branchDiffCommand(baseSha)),
     Match.exhaustive,
   );
 
@@ -150,6 +160,7 @@ const prepareRepository = Effect.fn("codingWorkspace.prepareRepository")(functio
     yield* captureRepositoryOpened({
       conversationId,
       repositoryId: repositoryRow.githubRepositoryId,
+      empty: repositoryRow.baseSha === null,
       setupAsync: true,
     });
 
@@ -167,6 +178,7 @@ const prepareRepository = Effect.fn("codingWorkspace.prepareRepository")(functio
   yield* captureRepositoryOpened({
     conversationId,
     repositoryId: repositoryRow.githubRepositoryId,
+    empty: repositoryRow.baseSha === null,
     setupAsync: false,
     setupDurationMilliseconds: result.durationMilliseconds,
     setupWarningCount: result.warnings.length,
@@ -213,7 +225,7 @@ export const diff = Effect.fn("codingWorkspace.diff")(function* (
   return {
     ...fileChangeSet(response.stdout),
     mode,
-    baseSha: mode === "branch" ? opened.repo.baseSha : undefined,
+    baseSha: mode === "branch" ? (opened.repo.baseSha ?? undefined) : undefined,
   } satisfies GitDiffResult;
 });
 
@@ -287,10 +299,14 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       repositoryId,
       fullName: `${claimed.owner}/${claimed.name}`,
       defaultBranch: claimed.defaultBranch,
-      branch: claimed.branchName ?? branchName ?? claimed.defaultBranch,
+      branch:
+        claimed.baseSha === null
+          ? claimed.defaultBranch
+          : (claimed.branchName ?? branchName ?? claimed.defaultBranch),
       workDir: redactSecrets(claimed.localPath),
       alreadyOpen: true,
       ...continuedField(claimed),
+      ...emptyRepositoryField(claimed),
       cacheBypassed,
       cache: [],
     } satisfies OpenedRepository;
@@ -337,12 +353,12 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
     wrapper,
   };
 
-  yield* cloneRepository({ access, localPath, wrapper });
+  const { empty } = yield* cloneRepository({ access, localPath, wrapper });
 
   const created = yield* Match.valueTags(plan, {
     Handed: ({ handed: handedOne }) => claimHandedBranch({ ...claim, handed: handedOne }),
     Created: ({ branchName: requested }) =>
-      claimRepositoryBranch({ ...claim, branchName: requested }),
+      claimRepositoryBranch({ ...claim, branchName: requested, empty }),
   });
 
   yield* captureCacheBypassChanged({ conversationId, repositoryId, cacheBypassed: true }).pipe(
@@ -356,9 +372,10 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       repositoryId,
       fullName: access.repository.fullName,
       defaultBranch: created.defaultBranch,
-      branch: created.branchName ?? created.defaultBranch,
+      branch: workingBranch(created),
       workDir: redactSecrets(localPath),
       ...continuedField(created),
+      ...emptyRepositoryField(created),
       cacheBypassed: created.cacheBypassed,
       cache: [],
     },

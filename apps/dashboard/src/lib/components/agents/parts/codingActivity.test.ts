@@ -731,6 +731,30 @@ describe("coding activity", () => {
     expect(getCodingActivityLabel(pending)).toBe("Opening a draft pull request…");
   });
 
+  it("labels the first push into an empty repository instead of a pull request", () => {
+    const pushed = codingPart({
+      type: "tool-SubmitDraftPullRequest",
+      state: "output-available",
+      toolCallId: "first-push",
+      output: {
+        status: "initialCommit",
+        repository: "reintersect/app",
+        branch: "main",
+        url: "https://github.com/reintersect/app",
+        headSha: "0123456789abcdef",
+        commitsPushed: 2,
+        note: "Pushed your work to main.",
+      },
+    });
+
+    expect(getCodingActivityLabelParts(pushed)).toEqual([
+      { kind: "text", text: "Pushed the first commit to " },
+      { kind: "subject", text: "main" },
+      { kind: "text", text: "." },
+    ]);
+    expect(getCodingActivityLabel(pushed)).not.toContain("pull request");
+  });
+
   it("labels a pull request a reviewer marked ready without the draft wording", () => {
     const base = {
       type: "tool-SubmitDraftPullRequest",

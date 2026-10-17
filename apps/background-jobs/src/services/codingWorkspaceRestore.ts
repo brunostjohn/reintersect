@@ -6,9 +6,10 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { Effect } from "effect";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import { GithubCoding } from "#services/githubCoding";
+import { checkoutRepository } from "./codingWorkspaceEmptyRepository";
 import { repositoryGitUrl, runIsolatedGit } from "./codingWorkspaceGitIsolation";
 import { environmentFailure, shellQuote } from "./codingWorkspaceHelpers";
-import { cloneWithReadCredential, withReadCredential } from "./codingWorkspaceReadCredential";
+import { withReadCredential } from "./codingWorkspaceReadCredential";
 import { REPOSITORIES_PATH, repositoryCredential } from "./codingWorkspaceRepositoryClone";
 
 interface RestoreTaskBranchOptions {
@@ -101,18 +102,13 @@ export const restoreRepositories = Effect.fn("codingWorkspace.restoreRepositorie
         }
         const credential = repositoryCredential(access);
         const fullName = `${repository.owner}/${repository.name}`;
-        const cloned = yield* cloneWithReadCredential({
+        const { empty } = yield* checkoutRepository({
           sandbox: wrapper,
           credential,
           fullName,
-          branch: repository.defaultBranch,
+          defaultBranch: repository.defaultBranch,
           path: localPath,
         });
-        if (cloned.exitCode !== 0) {
-          return yield* new CodingEnvironmentUnavailableError({
-            message: "The coding environment couldn't clone a repository again.",
-          });
-        }
         yield* setup
           .prepare({
             repositoryId: repository.githubRepositoryId,
@@ -121,7 +117,7 @@ export const restoreRepositories = Effect.fn("codingWorkspace.restoreRepositorie
             workspaceId: orgId,
           })
           .pipe(environmentFailure("set up a restored repository"));
-        if (branch !== null) {
+        if (branch !== null && !empty) {
           yield* restoreTaskBranch({
             wrapper,
             credential,

@@ -131,6 +131,23 @@ export const pushTarget = Effect.fn("githubCoding.pushTarget")(function* (
   };
 });
 
+export const initialPushTarget = Effect.fn("githubCoding.initialPushTarget")(function* (
+  options: RepositoryTargetOptions,
+) {
+  const client = yield* HttpClient.HttpClient;
+
+  const access = yield* accessRepository(options);
+  const request = { ...access, client, branch: access.repository.defaultBranch };
+
+  yield* assertBranchUnprotected(request);
+
+  return {
+    repository: access.repository,
+    installationId: access.installationId,
+    remoteHead: yield* readBranchHead(request),
+  };
+});
+
 interface HandedBranchOptions extends RepositoryTargetOptions {
   readonly target: HandedBranchTarget;
 }

@@ -18,7 +18,7 @@ interface SnapshotRepository {
   readonly id: string;
   readonly localPath: string;
   readonly defaultBranch: string;
-  readonly baseSha: string;
+  readonly baseSha: string | null;
   readonly reviewSnapshot: { readonly id: string; readonly revision: string } | null;
 }
 

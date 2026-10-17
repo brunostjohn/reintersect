@@ -20,13 +20,8 @@ import {
 
 type PushableRepository = Pick<
   MemberAgentConversationCodingRepository,
-  | "githubRepositoryId"
-  | "localPath"
-  | "branchName"
-  | "branchHanded"
-  | "baseSha"
-  | "publishedHeadSha"
->;
+  "githubRepositoryId" | "localPath" | "branchName" | "branchHanded" | "publishedHeadSha"
+> & { readonly baseSha: string };
 
 export interface PushClaimedBranchOptions {
   readonly sandbox: VercelSandboxInstance;
@@ -128,6 +123,7 @@ export const pushClaimedBranch = Effect.fn("codingWorkspace.pushClaimedBranch")(
   const reported = {
     repository_id: options.repo.githubRepositoryId,
     auto_published: options.autoPublished,
+    initial_commit: false,
   };
 
   return yield* pushBranch(options, branch).pipe(

@@ -47,6 +47,7 @@ export const SANDBOX_GITHUB_READ_PERMISSIONS: Readonly<
   statuses: "read",
 };
 
+const FALLBACK_DEFAULT_BRANCH = "main";
 const GITHUB_NOT_CONNECTED_OPERATION = "look up this workspace's GitHub connection";
 const REFRESH_CONNECTION_OPERATION = "refresh this workspace's GitHub connection";
 const NO_REPOSITORY_ACCESS = "Reintersect doesn't have access to this repository on GitHub.";
@@ -197,7 +198,8 @@ export const accessRepository = Effect.fn("githubCoding.accessRepository")(funct
       owner: repository.owner.login,
       name: repository.name,
       fullName: repository.full_name,
-      defaultBranch: repository.default_branch,
+      defaultBranch:
+        repository.default_branch === "" ? FALLBACK_DEFAULT_BRANCH : repository.default_branch,
       private: repository.private,
     } satisfies RepositorySummary,
     accessToken,

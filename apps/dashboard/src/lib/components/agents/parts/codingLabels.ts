@@ -11,6 +11,7 @@ import {
   getFileChangeOutput,
   getInputQuery,
   getOpenedRepositoryOutput,
+  getOutputBranch,
   getOutputStatus,
   getPublishedFiles,
   getPullRequestOutput,
@@ -408,6 +409,16 @@ const pullRequestLabel = ({ part, settled }: CodingLabelContext): CodingLabelSeg
       ];
 };
 
+const submitDraftPullRequestLabel = (context: CodingLabelContext): CodingLabelSegment[] =>
+  getOutputStatus(context.part) === "initialCommit"
+    ? subjectSentence(
+        m.agents_activity_coding_pushed_first_commit_lead(),
+        getOutputBranch(context.part),
+        m.agents_activity_coding_default_branch_noun(),
+        ".",
+      )
+    : pullRequestLabel(context);
+
 const pullRequestStatusLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
   const status = getPullRequestStatusOutput(part);
 
@@ -640,7 +651,7 @@ const CODING_ACTIVITY_LABELS: Record<
     published: m.agents_activity_coding_published_files,
   }),
   CommitChanges: commitLabel,
-  SubmitDraftPullRequest: pullRequestLabel,
+  SubmitDraftPullRequest: submitDraftPullRequestLabel,
   CheckPullRequest: pullRequestStatusLabel,
   MarkPullRequestReady: pullRequestLifecycleLabel({
     ongoing: m.agents_activity_coding_marking_pull_request_ready(),

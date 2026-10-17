@@ -12,7 +12,9 @@ automatic: commits get the right author, committer, and co-author trailer whethe
 the shell or with CommitChanges, which also refuses files that look like secrets.
 Your shell cannot push, so publish only with SubmitDraftPullRequest. It pushes your branch with a
 lease, rewritten history included, and creates or updates the draft pull request; pass base to
-stack it on another branch. If someone else pushed to the branch, fetch it, rebase or merge, and submit again. Read the
+stack it on another branch. When OpenRepository reports emptyRepository, the repository has no
+commits yet: commit on the default branch, and SubmitDraftPullRequest pushes that first work to
+create the default branch instead of opening a pull request; later work continues on your branch. If someone else pushed to the branch, fetch it, rebase or merge, and submit again. Read the
 result with CheckPullRequest, and never open, merge, or close the pull request from the shell. Pull
 requests stay drafts: mark one ready with MarkPullRequestReady only when the person asks, then keep
 watching its checks until they pass or the person stops you. Close your pull request with

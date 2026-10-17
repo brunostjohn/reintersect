@@ -1,3 +1,4 @@
+import type { HarnessSandboxSession } from "@reintersect/effect/services";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
@@ -8,7 +9,7 @@ import {
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
 import { S3TestLayer } from "@reintersect/effect/test";
-import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
+import { ConfigProvider, Effect, Layer, Option, Redacted, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError, CodingProtectedBranchError } from "#ai/tools/coding/errors";
 import { COMMIT_FILE_LIMIT } from "#ai/tools/coding/schemas";
@@ -113,7 +114,11 @@ const repositoryRow = {
   configurationOfferedAt: null,
 };
 
-const prismaLayer = (repository: Record<string, unknown> = repositoryRow, runningCommands = 0) =>
+const prismaLayer = (
+  repository: Record<string, unknown> = repositoryRow,
+  runningCommands = 0,
+  updates: Array<unknown> = [],
+) =>
   Layer.succeed(PrismaService, {
     memberAgentConversationCodingCommand: {
       count: () => Effect.succeed(runningCommands),
@@ -140,7 +145,12 @@ const prismaLayer = (repository: Record<string, unknown> = repositoryRow, runnin
     memberAgentConversationCodingRepository: {
       findUnique: () => Effect.succeed(repository),
       findMany: () => Effect.succeed([repository]),
-      update: () => Effect.succeed(repository),
+      update: (input: unknown) =>
+        Effect.sync(() => {
+          updates.push(input);
+
+          return repository;
+        }),
     },
   } as unknown as PrismaService);
 
@@ -559,8 +569,89 @@ describe("submitDraftPullRequest", () => {
       expect(bases).toEqual(["123"]);
       expect(targets).toEqual(["123"]);
       expect(new Set(accesses)).toStrictEqual(new Set(["123"]));
-      expect(result.workspaceConfigurationOffer).toMatchObject({ repositoryId: "123" });
+      expect(result).toMatchObject({ workspaceConfigurationOffer: { repositoryId: "123" } });
       expect((yield* Ref.get(touched)).get("conversation-1")).toStrictEqual(new Set(["123"]));
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("pushes an empty repository's first commit instead of opening a pull request", () => {
+    const commands: Array<string> = [];
+    const updates: Array<unknown> = [];
+    const pullRequests: Array<unknown> = [];
+    const defaultBranchReads: Array<unknown> = [];
+    const firstCommit = [
+      "first-sha",
+      "",
+      "Ada Lovelace",
+      "ada@example.com",
+      "2026-10-16T10:00:00Z",
+      "Reintersect Agent",
+      BOT_EMAIL,
+      "2026-10-16T10:00:01Z",
+      `feat(app): scaffold the first page\n\nCo-authored-by: Reintersect Agent <${BOT_EMAIL}>\n`,
+    ].join("\u0000");
+    const route = routed((command) => {
+      if (command.includes("rev-parse --verify HEAD^{commit}")) return { stdout: "first-sha\n" };
+      if (command.includes("--diff-filter=A")) return { stdout: "" };
+      if (command.includes("log -z --reverse")) return { stdout: `${firstCommit}\u0000` };
+
+      return undefined;
+    });
+    const rules = {
+      withdrawRequestTransformations: () => Effect.void,
+      session: { addRequestTransformations: () => Promise.resolve() },
+    } as unknown as HarnessSandboxSession;
+    const layer = Layer.mergeAll(
+      workspaceLayer(route, commands),
+      prismaLayer({ ...repositoryRow, baseSha: null }, 0, updates),
+      Layer.succeed(CodingConversationContext, {
+        conversationId: "conversation-1",
+        pushRules: Ref.unsafeMake(Option.some(rules)),
+      }),
+      Layer.succeed(GithubCoding, {
+        accessRepository: () => Effect.succeed({ repository: { fullName: "acme/widget" } }),
+        agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+        sandboxCredential: () => Effect.succeed(Option.none()),
+        inspectDefaultBranch: (input: unknown) =>
+          Effect.sync(() => defaultBranchReads.push(input)).pipe(
+            Effect.zipRight(Effect.dieMessage("an empty repository has no default branch to read")),
+          ),
+        initialPushTarget: () =>
+          Effect.succeed({ ...pushedTarget, remoteHead: Option.none<string>() }),
+        pushCredential: () => Effect.succeed({ token: Redacted.make("ghs_push_token") }),
+        revokeCredential: () => Effect.void,
+        submitDraftPullRequest: (input: unknown) =>
+          Effect.sync(() => pullRequests.push(input)).pipe(
+            Effect.zipRight(
+              Effect.dieMessage("an empty repository has no base for a pull request"),
+            ),
+          ),
+      } as unknown as GithubCoding),
+    );
+
+    return Effect.gen(function* () {
+      const result = yield* submitDraftPullRequest({
+        repositoryId: "123",
+        title: "feat(app): scaffold the first page",
+        body: "## Summary\n\nStarts the app.",
+      });
+
+      expect(result).toMatchObject({
+        status: "initialCommit",
+        repository: "acme/widget",
+        branch: "main",
+        url: "https://github.com/acme/widget",
+        headSha: "first-sha",
+      });
+      expect(commands).toContain(
+        "/usr/bin/git push --no-verify --no-follow-tags --recurse-submodules=no --porcelain --force-with-lease=refs/heads/main: https://github.com/acme/widget.git first-sha:refs/heads/main",
+      );
+      expect(pullRequests).toStrictEqual([]);
+      expect(defaultBranchReads).toStrictEqual([]);
+      expect(updates).toContainEqual({
+        where: { id: "repository-row" },
+        data: { baseSha: "first-sha", defaultBranch: "main" },
+      });
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 });
@@ -600,9 +691,44 @@ describe("repositoryPublicationIsCurrent", () => {
     );
     expect(repositoryPublicationIsCurrent({ ...base, pullRequestNumber: null })).toBe(false);
   });
+
+  it("treats an empty repository as current until it has commits or changes", () => {
+    const unborn = {
+      ...base,
+      sourceHeadSha: null,
+      baseSha: null,
+      publishedSourceHeadSha: null,
+      pullRequestNumber: null,
+      pullRequestState: null,
+    };
+
+    expect(repositoryPublicationIsCurrent(unborn)).toBe(true);
+    expect(repositoryPublicationIsCurrent({ ...unborn, status: "?? index.html" })).toBe(false);
+    expect(repositoryPublicationIsCurrent({ ...unborn, sourceHeadSha: "first-sha" })).toBe(false);
+  });
 });
 
 describe("salvage", () => {
+  it.effect("leaves an empty repository's unpushed work in the sandbox", () => {
+    const commands: Array<string> = [];
+    const layer = Layer.mergeAll(
+      workspaceLayer(
+        routed((command) =>
+          command.includes("git status --porcelain") ? { stdout: "?? index.html\n" } : undefined,
+        ),
+        commands,
+      ),
+      prismaLayer({ ...repositoryRow, baseSha: null }),
+    );
+
+    return Effect.gen(function* () {
+      yield* salvage;
+
+      expect(commands.some((command) => command.includes("git add -A"))).toBe(false);
+      expect(commands.some((command) => command.includes("git commit"))).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
   it.effect("skips clean repositories already at their base revision", () => {
     const commands: Array<string> = [];
     const layer = workspaceLayer(

@@ -28,7 +28,8 @@ export const publicationState = Effect.fn("codingWorkspace.publicationState")(fu
     cwd: repo.localPath,
     command: "git rev-parse HEAD",
   });
-  if (status.exitCode !== 0 || head.exitCode !== 0) {
+  const unbornWithoutCommits = head.exitCode !== 0 && repo.baseSha === null;
+  if (status.exitCode !== 0 || (head.exitCode !== 0 && !unbornWithoutCommits)) {
     return yield* new CodingEnvironmentUnavailableError({
       message: "The coding environment couldn't read the repository's Git status.",
     });
@@ -40,7 +41,7 @@ export const publicationState = Effect.fn("codingWorkspace.publicationState")(fu
     dirty: changes !== "",
     current: repositoryPublicationIsCurrent({
       status: changes,
-      sourceHeadSha: head.stdout.trim(),
+      sourceHeadSha: unbornWithoutCommits ? null : head.stdout.trim(),
       baseSha: repo.baseSha,
       publishedSourceHeadSha: repo.publishedSourceHeadSha,
       pullRequestNumber: repo.pullRequestNumber,

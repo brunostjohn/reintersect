@@ -1,6 +1,6 @@
 import type { Tool } from "@effect/ai";
 import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
-import type { PullRequestResult } from "./schemas";
+import type { PullRequestResult, SubmitDraftPullRequestResult } from "./schemas";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Effect, Option, Queue, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
@@ -237,7 +237,7 @@ export const SubmitDraftPullRequestStreamLive = Effect.fn("ai.SubmitDraftPullReq
     const workspace = yield* CodingWorkspace;
 
     const opened = yield* normalizeCodingToolFailure(workspace.repository(input));
-    const queue = yield* Queue.unbounded<ToolStreamEvent<PullRequestResult>>();
+    const queue = yield* Queue.unbounded<ToolStreamEvent<SubmitDraftPullRequestResult>>();
     yield* Queue.offerAll(
       queue,
       Option.toArray(storedDraftPullRequest(input.title, opened.repo)).map((value) => ({

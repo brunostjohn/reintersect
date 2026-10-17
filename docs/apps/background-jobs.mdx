@@ -1999,12 +1999,40 @@ Publication is a real `git push` that the worker runs in the sandbox (`codingWor
 
 - **Claim.** It pushes only to the repository row's `branchName`: a `reintersect/` branch
   OpenRepository created, or a branch the member handed over with `continueBranch` or `pullRequest`
-  (`branchHanded`). Never the default branch, never a branch a ruleset protects. Before recording a
-  handed claim, `codingWorkspaceHandedNaming.ts` reads the conversation's user messages from the
-  database, renders them the way the model sees them, and requires one to name the branch, or for a
-  pull request its number (`#1940`, `PR 1940`), its URL, or its branch. Otherwise OpenRepository
-  refuses with `BRANCH_REJECTED` and tells the agent to ask the person. The claim records GitHub's
-  tip from the API, and the checkout uses that SHA.
+  (`branchHanded`). Never the default branch (except an empty repository's first push, below),
+  never a branch a ruleset protects. Before recording a handed claim,
+  `codingWorkspaceHandedNaming.ts` reads the conversation's user messages from the database,
+  renders them the way the model sees them, and requires one to name the branch, or for a pull
+  request its number (`#1940`, `PR 1940`), its URL, or its branch. Otherwise OpenRepository refuses
+  with `BRANCH_REJECTED` and tells the agent to ask the person. The claim records GitHub's tip from
+  the API, and the checkout uses that SHA.
+- **Empty repositories.** When the default-branch clone fails, `checkoutRepository`
+  (`codingWorkspaceEmptyRepository.ts`) runs `git ls-remote --heads` with the read credential. No
+  heads at all means the repository has no commits: the worker runs `git init` on GitHub's
+  `default_branch` (`main` when GitHub reports none), adds the plain `origin` URL, and records the
+  row with `baseSha: null` (an unborn base) and the requested `reintersect/` branch. `ls-remote` is
+  the test rather than the REST `size` field because `size` is computed asynchronously and can read
+  `0` for a repository that just received its first push; `ls-remote` answers from the same Git
+  transport the clone used, at that moment, and runs only after a failed clone, so populated
+  repositories pay nothing. OpenRepository and GetWorkStatus then report `emptyRepository` and the
+  default branch as the working branch. The first `SubmitDraftPullRequest` on an unborn row is the
+  only push that may target the default branch (`codingWorkspaceInitialPush.ts`): it reads the
+  default branch through `GithubCoding.initialPushTarget` (ruleset check, then the tip, where
+  GitHub's `409` for an empty repository counts as absent), runs the same attribution and
+  secret-file checks over every commit, and pushes `HEAD` with
+  `--force-with-lease=refs/heads/<default>:`, an empty expected value, so the push can only create
+  the branch and never overwrite one. It records `origin/<default>`, moves the checkout onto the
+  task branch, sets `baseSha` to the pushed head, and answers `status: "initialCommit"` with the
+  repository link instead of a pull request; from then on the row is an ordinary claim and the
+  default branch is refused again. When the default branch already exists at push time, the push is
+  refused with `BRANCH_MOVED` and fetch-and-rebase recovery, and `baseSha` moves to GitHub's tip so
+  the rebased work publishes through the task branch and a draft pull request. A tip equal to the
+  local head (an earlier push whose bookkeeping didn't finish) completes the bookkeeping without
+  pushing. Salvage skips unborn rows, so an interrupted turn never pushes unfinished work to a
+  default branch; an execute turn's auto-publish does make the first push, and its note names the
+  branch instead of a pull request. Claude Code and Codex reach the same code: their shell
+  credential is read-only, so every push, the first one included, goes through this tool and the
+  turn's `pushRules` session.
 - **Lease.** GitHub's tip is read through the API, recorded as `refs/remotes/origin/<branch>` with a
   matching fetch refspec, and used as `--force-with-lease=refs/heads/<branch>:<tip>`. The refspec is
   `<checked head sha>:refs/heads/<branch>` with `--no-verify`, `--no-follow-tags`, and
@@ -2041,9 +2069,10 @@ Publication is a real `git push` that the worker runs in the sandbox (`codingWor
   60-second timeout and a 1000 bytes per second floor over 20 seconds keep the placeholder window
   short.
 
-Every other worker Git call that reaches GitHub (the default-branch clone, `ls-remote` for free
-branch names, the handed-branch fetch, sandbox restore, the configuration worktree clone, and the
-pre-push fetch of a missing head) goes through `codingWorkspaceReadCredential.ts`: it mints a
+Every other worker Git call that reaches GitHub (the default-branch clone, the empty-repository
+`ls-remote`, `ls-remote` for free branch names, the handed-branch fetch, sandbox restore, the
+configuration worktree clone, and the pre-push fetch of a missing head) goes through
+`codingWorkspaceReadCredential.ts`: it mints a
 `contents: read` token for that one repository, passes it only as a header scoped to the
 `https://github.com/<owner>/<name>.git` URL under the same isolation, and revokes it in an
 `acquireUseRelease` release. The handed-branch fetch and the checkout that can run repository hooks
@@ -2053,7 +2082,8 @@ the default branch, and the checkout is `checkout -B <branch> <tip>` at the SHA 
 recorded. The patch-id comparison reads at most the 1000 newest commits already on the branch.
 
 Pushes record `agent_coding_branch_pushed` (outcome, adopted, created, forced, handed, workflows,
-commits pushed, auto-published) or `agent_coding_branch_push_refused` with a closed reason
+commits pushed, auto-published, and `initial_commit` for an empty repository's first push) or
+`agent_coding_branch_push_refused` (with the same `initial_commit` flag) with a closed reason
 (`pushRefusalReason` in `codingWorkspacePushAnalytics.ts`): `moved` (`BRANCH_MOVED`),
 `attribution` (`COMMIT_ATTRIBUTION_MISSING`), `protected` (`PROTECTED_BRANCH` or a ruleset caught
 before the push), `workflows` (`WORKFLOWS_PERMISSION_MISSING`), `rejected` (`PUSH_REJECTED`),

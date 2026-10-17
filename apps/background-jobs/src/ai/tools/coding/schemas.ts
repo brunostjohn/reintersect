@@ -175,6 +175,12 @@ export const OpenedRepository = Schema.Struct({
       pullRequestUrl: Schema.optional(Schema.String),
     }),
   ),
+  emptyRepository: Schema.optional(
+    Schema.String.annotations({
+      description:
+        "Present only when the repository has no commits on GitHub yet: what the first commit and SubmitDraftPullRequest do there.",
+    }),
+  ),
   cacheBypassed: Schema.Boolean,
   cache: Schema.Array(
     Schema.Struct({
@@ -215,6 +221,18 @@ export const PullRequestResult = Schema.Struct({
     }),
   ),
 });
+
+export const InitialCommitResult = Schema.Struct({
+  status: Schema.Literal("initialCommit"),
+  repository: Schema.String,
+  branch: Schema.String,
+  url: Schema.String,
+  headSha: Schema.String,
+  commitsPushed: Schema.NonNegativeInt,
+  note: Schema.String,
+});
+
+export const SubmitDraftPullRequestResult = Schema.Union(PullRequestResult, InitialCommitResult);
 
 export const PullRequestReadyResult = Schema.Struct({
   repository: Schema.String,
@@ -334,6 +352,7 @@ export const WorkStatusResult = Schema.Struct({
         Schema.Struct({ number: Schema.Int, url: Schema.String, state: Schema.String }),
       ),
       published: Schema.optional(Schema.Boolean),
+      emptyRepository: Schema.optional(Schema.String),
       setup: Schema.optional(
         Schema.Struct({ taskId: Schema.String, state: AgentTaskStateLiteral }),
       ),
@@ -398,6 +417,8 @@ export type RepositoryListing = Schema.Schema.Type<typeof RepositoryListing>;
 export type RepositorySetupStatus = Schema.Schema.Type<typeof RepositorySetupStatus>;
 export type OpenedRepository = Schema.Schema.Type<typeof OpenedRepository>;
 export type PullRequestResult = Schema.Schema.Type<typeof PullRequestResult>;
+export type InitialCommitResult = Schema.Schema.Type<typeof InitialCommitResult>;
+export type SubmitDraftPullRequestResult = Schema.Schema.Type<typeof SubmitDraftPullRequestResult>;
 export type PullRequestReadyResult = Schema.Schema.Type<typeof PullRequestReadyResult>;
 export type PullRequestClosedResult = Schema.Schema.Type<typeof PullRequestClosedResult>;
 export type WorkspaceConfigurationPullRequestResult = Schema.Schema.Type<

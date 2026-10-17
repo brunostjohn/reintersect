@@ -3391,9 +3391,12 @@ and `page` there. The image note is appended to any existing tool note. Only non
 are wrapped as `result`. The prompt's sandbox section (`HARNESS_SANDBOX_SECTION`) tells the CLI
 to use git freely in its shell, that attribution is automatic, and that its shell cannot push, so
 code leaves only through `SubmitDraftPullRequest`; handed branches, `MarkPullRequestReady`, and
-`ClosePullRequest` are only for when the person asks. Publication itself is a real `git push` from
-the sandbox under a one-shot credential, and a handed branch is only claimed when a member named it
-in the conversation
+`ClosePullRequest` are only for when the person asks. It also says that an empty repository
+(OpenRepository reports `emptyRepository`) takes its first commit on the default branch and that
+`SubmitDraftPullRequest` then creates that branch instead of opening a pull request; the CLIs make
+that push through the same tool and credential rule as any other, so no harness-side branch rule
+needs its own exception. Publication itself is a real `git push` from the sandbox under a one-shot
+credential, and a handed branch is only claimed when a member named it in the conversation
 ([Background jobs: coding sandbox runtime](/apps/background-jobs#coding-sandbox-runtime)). An
 execute turn that ends with unpublished work is published by the worker
 (`assertHarnessRepositoriesPublished`), which covers every repository opened in the

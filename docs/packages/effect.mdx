@@ -311,6 +311,11 @@ co-author trailer count. The worker captures these after publication and durable
 identities and commit messages stay out of analytics. See the
 [worker attribution rules](/apps/background-jobs#commit-and-pull-request-attribution).
 
+`agent_coding_branch_pushed` and `agent_coding_branch_push_refused` carry `initial_commit`, true
+only for the push that creates an empty repository's default branch (that push opens no pull
+request, so it has no `agent_coding_pull_request_opened`), and `agent_coding_repository_opened`
+carries `empty_repository` for a checkout initialized instead of cloned.
+
 The typed `agent_coding_cache_bypass_changed` event records committed conversation/repository
 cache preference changes with `cache_bypassed`. It contains no file names, object keys, or transfer
 credentials. Cache transfers themselves use operational spans rather than product events.

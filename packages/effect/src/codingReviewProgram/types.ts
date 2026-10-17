@@ -4,7 +4,7 @@ export type ReviewProgramCommand = "diff" | "patches" | "file" | "watch";
 
 export interface ReviewProgramReferences {
   readonly defaultBranch: string;
-  readonly baseSha: string;
+  readonly baseSha: string | null;
 }
 
 export interface ReviewProgramDiffInput extends ReviewProgramReferences {

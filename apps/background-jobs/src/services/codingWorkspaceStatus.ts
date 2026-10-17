@@ -13,6 +13,7 @@ import {
 } from "#exports/services/agentTasks";
 import { listPreviews } from "./codingPreviewRegistry";
 import { commandStatus } from "./codingWorkspaceCommands";
+import { emptyRepositoryField, workingBranch } from "./codingWorkspaceEmptyRepository";
 import { repositoryPublicationIsCurrent, shellQuote } from "./codingWorkspaceHelpers";
 import { type CodingSandboxLease, CodingSandboxLeaseCache } from "./codingWorkspaceTypes";
 
@@ -22,15 +23,20 @@ interface GitCounts {
   readonly headSha: string;
 }
 
+const UNBORN_COUNTS_COMMAND =
+  "git status --porcelain | wc -l; git rev-list --count HEAD 2>/dev/null || echo 0; git rev-parse --verify --quiet HEAD; true";
+
+const countsCommand = (baseSha: string | null) =>
+  baseSha === null
+    ? UNBORN_COUNTS_COMMAND
+    : `git status --porcelain | wc -l; git rev-list --count ${shellQuote(baseSha)}..HEAD; git rev-parse HEAD`;
+
 const gitCounts = Effect.fn("codingWorkspace.gitCounts")(function* (
   sandbox: VercelSandboxInstance,
   repo: MemberAgentConversationCodingRepository,
 ) {
   const result = yield* sandbox
-    .executeCommand({
-      cwd: repo.localPath,
-      command: `git status --porcelain | wc -l; git rev-list --count ${shellQuote(repo.baseSha)}..HEAD; git rev-parse HEAD`,
-    })
+    .executeCommand({ cwd: repo.localPath, command: countsCommand(repo.baseSha) })
     .pipe(Effect.option);
 
   return Option.flatMap(result, ({ exitCode, stdout }) => {
@@ -40,8 +46,9 @@ const gitCounts = Effect.fn("codingWorkspace.gitCounts")(function* (
       commitsAhead: Number(ahead.trim()),
       headSha: head.trim(),
     };
+    const headKnown = counts.headSha !== "" || repo.baseSha === null;
 
-    return exitCode === 0 && Number.isInteger(counts.dirtyFiles) && counts.headSha !== ""
+    return exitCode === 0 && Number.isInteger(counts.dirtyFiles) && headKnown
       ? Option.some(counts)
       : Option.none();
   });
@@ -53,7 +60,7 @@ const repositoryStatus = (
 ) => ({
   repositoryId: repo.githubRepositoryId,
   fullName: `${repo.owner}/${repo.name}`,
-  branch: repo.branchName ?? repo.defaultBranch,
+  branch: workingBranch(repo),
   workDir: redactSecrets(repo.localPath),
   dirtyFiles: Option.getOrUndefined(Option.map(counts, ({ dirtyFiles }) => dirtyFiles)),
   commitsAhead: Option.getOrUndefined(Option.map(counts, ({ commitsAhead }) => commitsAhead)),
@@ -69,7 +76,7 @@ const repositoryStatus = (
     Option.map(counts, ({ dirtyFiles, headSha }) =>
       repositoryPublicationIsCurrent({
         status: dirtyFiles > 0 ? "dirty" : "",
-        sourceHeadSha: headSha,
+        sourceHeadSha: headSha === "" ? null : headSha,
         baseSha: repo.baseSha,
         publishedSourceHeadSha: repo.publishedSourceHeadSha,
         pullRequestNumber: repo.pullRequestNumber,
@@ -77,6 +84,7 @@ const repositoryStatus = (
       }),
     ),
   ),
+  ...emptyRepositoryField(repo),
 });
 
 export const workStatus = Effect.fn("codingWorkspace.workStatus")(function* () {

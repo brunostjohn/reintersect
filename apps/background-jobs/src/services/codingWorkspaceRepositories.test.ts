@@ -97,6 +97,7 @@ interface FixtureOptions {
   readonly accessRevoked?: boolean;
   readonly cacheBypassed?: boolean;
   readonly analyticsFails?: boolean;
+  readonly cloneFails?: "empty" | "populated";
   readonly created?: boolean;
   readonly initiallyOpen?: boolean;
   readonly latestSetupTask?: SetupTaskRow | null;
@@ -156,7 +157,18 @@ const openFixture = (options: FixtureOptions = {}) => {
       Effect.sync(() => {
         if (args[0] === "clone") clones.push(args[args.indexOf("--") + 1] ?? "");
 
-        return { commandId: "git", exitCode: 0, output: "", stderr: "", stdout: "" };
+        const failedClone = args[0] === "clone" && options.cloneFails !== undefined;
+        const listsEveryHead = args[0] === "ls-remote" && args.length === 3;
+        const stdout =
+          listsEveryHead && options.cloneFails === "populated" ? "abc123\trefs/heads/main\n" : "";
+
+        return {
+          commandId: "git",
+          exitCode: failedClone ? 128 : 0,
+          output: "",
+          stderr: "",
+          stdout,
+        };
       }),
     executeCommand: ({ command }: { readonly command: string }) => {
       commands.push(command);
@@ -744,6 +756,7 @@ describe("openRepository", () => {
           properties: {
             conversation_id: "conversation-1",
             repository_id: "123",
+            empty_repository: false,
             setup_async: true,
             setup_duration_ms: undefined,
             setup_warning_count: undefined,
@@ -786,6 +799,62 @@ describe("openRepository", () => {
         async: false,
         $insert_id: "agent-task-task-1",
       });
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("initializes an empty repository instead of cloning and records an unborn base", () => {
+    const fixture = openFixture({ initiallyOpen: false, cloneFails: "empty" });
+
+    return Effect.gen(function* () {
+      const opened: OpenedRepository = yield* openRepository({
+        repositoryId: "123",
+        branchName: "reintersect/scaffold-the-first-page",
+      });
+
+      expect(opened).toMatchObject({
+        repositoryId: "123",
+        defaultBranch: "main",
+        branch: "main",
+        workDir: "/reintersect/sandbox/repositories/acme-widget",
+      });
+      expect(opened.emptyRepository).toContain("no commits yet");
+      expect(opened.emptyRepository).toContain("SubmitDraftPullRequest");
+      expect(opened.emptyRepository).toContain("reintersect/scaffold-the-first-page");
+      expect(fixture.clones).toHaveLength(1);
+      expect(fixture.commands).toContain(
+        "git init --quiet --initial-branch='main' '/reintersect/sandbox/repositories/acme-widget' && git -C '/reintersect/sandbox/repositories/acme-widget' remote add origin 'https://github.com/acme/widget.git'",
+      );
+      expect(fixture.commands.some((command) => command.includes("git checkout -b"))).toBe(false);
+      expect(fixture.commands).not.toContain("git rev-parse HEAD");
+      expect(yield* Ref.get(fixture.persisted)).toMatchObject({
+        baseSha: null,
+        branchName: "reintersect/scaffold-the-first-page",
+        defaultBranch: "main",
+      });
+      expect(fixture.events[0]).toMatchObject({
+        event: "agent_coding_repository_opened",
+        properties: { empty_repository: true },
+      });
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  it.effect("keeps the clone failure when the repository already has branches", () => {
+    const fixture = openFixture({ initiallyOpen: false, cloneFails: "populated" });
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(
+        openRepository({ repositoryId: "123", branchName: "reintersect/scaffold-the-first-page" }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new CodingEnvironmentUnavailableError({
+            message: "The coding environment couldn't clone the repository.",
+          }),
+        ),
+      );
+      expect(fixture.commands.some((command) => command.includes("git init"))).toBe(false);
+      expect(fixture.tasks).toStrictEqual([]);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 

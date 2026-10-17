@@ -3095,6 +3095,10 @@ list comes from `visibleSetupSteps` in `codingActivity.ts`, which drops the tool
 (`command -v 'node' >/dev/null && node --version`) unless that step failed, so a failing check stays
 visible and a run left with nothing else renders the repository line without a step list.
 
+A `SubmitDraftPullRequest` result with `status: "initialCommit"` (the first push into an empty
+repository) has no pull request, so it renders no pull request card; `codingLabels.ts` labels it
+"Pushed the first commit to `<branch>`." from the result's `branch`.
+
 `AgentDiffBlock.svelte` leaves both scroll axes to `@pierre/diffs`. The wrapper keeps the rounded
 border and no overflow of its own; `unsafeCSS` caps pierre's own `[data-code]` scroller at 24rem
 with `overflow: auto` and `overscroll-behavior: contain`, so a trackpad moves down and sideways in
@@ -4653,8 +4657,9 @@ from the copy catalog, so the card shows them as they arrive and waits for a tit
 appearing.
 
 - **Notes.** `account-switched` (`Continued on <account>`) and `draft-published` ("Opened draft PR
-  #42 in acme/widget with the unpublished work") are one quiet line with the title alone and an
-  icon (`isAgentNote`). Other `recovered` parts read `<title>. Recovered.`
+  #42 in acme/widget with the unpublished work", or "Pushed the unpublished work to main as the
+  first commit in acme/widget" for an empty repository) are one quiet line with the title alone and
+  an icon (`isAgentNote`). Other `recovered` parts read `<title>. Recovered.`
 - **Failures.** A failed card offers Try again (Continue, or Regenerate per `errorRecovery`), Start
   fresh session for `session-unrecoverable`, and Reconnect for credentials and billing.
   `session-start`, `stream-failed`, and `publish-failed` continue the reply like any other failure.

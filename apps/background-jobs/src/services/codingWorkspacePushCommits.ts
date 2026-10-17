@@ -1,4 +1,3 @@
-import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
 import type { RepositorySummary } from "#ai/tools/coding/schemas";
 import type { PushRepository } from "./codingWorkspacePushTypes";
 import { Array, Effect, HashSet, Option } from "effect";
@@ -23,7 +22,10 @@ interface PushTarget {
   readonly baseHead: Option.Option<string>;
 }
 
-type PushedRepository = Pick<MemberAgentConversationCodingRepository, "baseSha" | "branchHanded">;
+interface PushedRepository {
+  readonly baseSha: string;
+  readonly branchHanded: boolean;
+}
 
 interface KnownCommitsOptions {
   readonly local: PushRepository;

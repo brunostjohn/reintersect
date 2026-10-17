@@ -1,4 +1,4 @@
-import { Array, Effect } from "effect";
+import { Array, Effect, Option } from "effect";
 import { CodingCommitRejectedError } from "#ai/tools/coding/errors";
 import { commit } from "./codingWorkspaceGit";
 import {
@@ -100,17 +100,21 @@ const publishSalvagedRepository = Effect.fn("codingWorkspace.publishSalvagedRepo
 export const salvage = Effect.gen(function* () {
   const repositories = yield* conversationRepositories;
 
+  const salvageable = Array.filterMap(repositories, (stored) =>
+    Option.map(Option.fromNullable(stored.baseSha), (baseSha) => ({
+      repositoryId: stored.githubRepositoryId,
+      baseSha,
+      branchName: stored.branchName,
+    })),
+  );
+
   yield* Effect.forEach(
-    repositories,
+    salvageable,
     (stored) =>
-      publishSalvagedRepository({
-        repositoryId: stored.githubRepositoryId,
-        baseSha: stored.baseSha,
-        branchName: stored.branchName,
-      }).pipe(
+      publishSalvagedRepository(stored).pipe(
         Effect.catchAllCause(() =>
           Effect.logWarning("Failed to publish coding work").pipe(
-            Effect.annotateLogs({ repositoryId: stored.githubRepositoryId }),
+            Effect.annotateLogs({ repositoryId: stored.repositoryId }),
           ),
         ),
       ),

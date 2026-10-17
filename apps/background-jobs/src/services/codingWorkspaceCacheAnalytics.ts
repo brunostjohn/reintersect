@@ -27,6 +27,7 @@ export const captureSetupFailed = Effect.fn("codingWorkspace.captureSetupFailed"
 interface CaptureRepositoryOpenedOptions {
   readonly conversationId: string;
   readonly repositoryId: string;
+  readonly empty: boolean;
   readonly setupAsync: boolean;
   readonly setupDurationMilliseconds?: number;
   readonly setupWarningCount?: number;
@@ -42,6 +43,7 @@ export const captureRepositoryOpened = Effect.fn("codingWorkspace.captureReposit
       .capture("agent_coding_repository_opened", {
         conversation_id: options.conversationId,
         repository_id: options.repositoryId,
+        empty_repository: options.empty,
         setup_async: options.setupAsync,
         setup_duration_ms: options.setupDurationMilliseconds,
         setup_warning_count: options.setupWarningCount,

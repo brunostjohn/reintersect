@@ -18,6 +18,7 @@ const CONFIGURATION_BRANCH_BASE = "reintersect/configure-agent-workspace";
 const CONFIGURATION_BRANCH_OPERATION = "check which branch names are free";
 const BRANCH_HEAD_OPERATION = "read the branch for this task";
 const GITHUB_NOT_FOUND = 404;
+const GITHUB_EMPTY_REPOSITORY = 409;
 
 const BranchReferenceSchema = Schema.Struct({
   object: Schema.Struct({ sha: Schema.String, type: Schema.String }),
@@ -100,7 +101,7 @@ export const readBranchHead = Effect.fn("githubCoding.readBranchHead")(function*
     ).pipe(HttpClientRequest.setHeaders(headers(options.accessToken))),
     schema: BranchReferenceSchema,
     operation: BRANCH_HEAD_OPERATION,
-    missingStatuses: [GITHUB_NOT_FOUND],
+    missingStatuses: [GITHUB_NOT_FOUND, GITHUB_EMPTY_REPOSITORY],
   });
   if (Option.exists(reference, ({ object }) => object.type !== "commit")) {
     return yield* new CodingGithubUnavailableError({
