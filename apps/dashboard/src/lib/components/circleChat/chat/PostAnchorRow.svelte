@@ -21,6 +21,7 @@
   import { useChatInteraction } from "./chatInteraction.svelte";
   import { copyConversationLink } from "./chatRowActions";
   import { useChatRowMenu } from "./chatRowMenu.svelte";
+  import { useTapReveal } from "./tapReveal.svelte";
 
   interface Props {
     row: ChatAnchorRow;
@@ -36,6 +37,10 @@
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
   const hover = useHover(() => interactive.ready);
+  const tap = useTapReveal(
+    () => rowElement,
+    () => interactive.ready,
+  );
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
@@ -48,7 +53,8 @@
       ? dropdownOpen || contextMenuOpen
       : sharedMenu.isOpenFor(conversationId),
   );
-  const active = $derived(interactive.ready && (hover.current || emojiPickerOpen || menuOpen));
+  const pinned = $derived(tap.pinned || emojiPickerOpen || menuOpen);
+  const active = $derived(interactive.ready && (hover.current || pinned));
   const rowClass = $derived(
     cn("block px-4 pb-0.5 pt-3 transition-colors", active && "bg-muted/30"),
   );
@@ -89,7 +95,7 @@
 </script>
 
 <div
-  class="relative isolate"
+  class="relative isolate [-webkit-tap-highlight-color:transparent]"
   data-chat-anchor={conversationId}
   bind:this={rowElement}
   {@attach hover.attachment}
@@ -208,6 +214,7 @@
   {#if interactive.ready}
     <ChatMessageActions
       open={active}
+      {pinned}
       inset={BAR_INSET_PX}
       top={BAR_TOP_PX}
       bind:emojiPickerOpen

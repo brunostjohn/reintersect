@@ -47,6 +47,7 @@
   import DeleteChatMessageDialog from "./DeleteChatMessageDialog.svelte";
   import MessageReferenceHost from "./MessageReferenceHost.svelte";
   import { useMessageReactions } from "./messageReactions.svelte";
+  import { useTapReveal } from "./tapReveal.svelte";
 
   interface Props {
     row: ChatMessageRow;
@@ -79,6 +80,10 @@
       interaction.emphasis(row.conversation?.conversationId ?? null) !== "focusDimmed",
   );
   const hover = useHover(() => live);
+  const tap = useTapReveal(
+    () => rowElement,
+    () => live,
+  );
   setRichContentInteractive(() => live);
 
   let dropdownOpen = $state(false);
@@ -96,7 +101,8 @@
       ? dropdownOpen || contextMenuOpen
       : sharedMenu.isOpenFor(row.messageId),
   );
-  const active = $derived(live && !isEditing && (hover.current || emojiPickerOpen || menuOpen));
+  const pinned = $derived(tap.pinned || emojiPickerOpen || menuOpen);
+  const active = $derived(live && !isEditing && (hover.current || pinned));
   const memoKey = $derived(`${row.messageId}:${row.updatedAt}`);
   const referenceBlocks = $derived(holdsBlock(row.content));
   const showRun = $derived(runCardNeeded(row));
@@ -160,7 +166,7 @@
 {/snippet}
 
 <div
-  class="relative isolate"
+  class="relative isolate [-webkit-tap-highlight-color:transparent]"
   data-chat-message={row.messageId}
   data-chat-own={row.author.isViewer ? "" : undefined}
   data-reply-target={replying ? "" : undefined}
@@ -301,6 +307,7 @@
   {#if live && !isEditing}
     <ChatMessageActions
       open={active}
+      {pinned}
       inset={actionsInset}
       top={chatActionsTop(grouped)}
       bind:emojiPickerOpen
@@ -379,7 +386,7 @@
       </div>
     {/if}
     {#if extras?.has(row.messageId)}
-      <ChatMessageExtras messageId={row.messageId} {live} class="mt-1 lg:pr-52" />
+      <ChatMessageExtras messageId={row.messageId} {live} class="mt-1" />
     {/if}
     {#if row.reactions.length > 0}
       <ChatReactions

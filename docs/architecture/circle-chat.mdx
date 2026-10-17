@@ -707,6 +707,18 @@ Conversations, Board and Table.
 - **Show in chat:** every pane message links back to the chat. On the Chat view it jumps the chat in
   place; elsewhere, and on phones, it navigates to `chatMessagePath`.
 
+### Message actions on touch screens
+
+The message action bar (`ChatMessageActions`) opens on hover from the `lg` breakpoint up and stays
+hidden below it. On a touch screen, tapping a message pins its bar at every width
+(`circleChat/chat/tapReveal.svelte.ts`), in chat and DM rows (`CircleChatRow`), pane rows
+(`PaneMessageRow`) and conversation anchors (`PostAnchorRow`). A tap on a link, button or other
+control inside the message keeps its own behavior. The bar stays until a press lands outside the
+row or one of its actions is chosen, and it stays up behind its own reaction picker or More sheet
+while either is open. Taps are recognised from `touchstart`, not `pointerdown`. The context menu
+`Area` around chat rows stops a touch `pointerdown` with `stopImmediatePropagation`, which keeps a
+long press from opening the desktop context menu, so that event never reaches the row.
+
 ### The About pane
 
 The circle's About panel (`components/circleAbout/CircleAboutPanel.svelte`) shares the pane's slot.

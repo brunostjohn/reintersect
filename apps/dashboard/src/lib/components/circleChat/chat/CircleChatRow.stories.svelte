@@ -43,6 +43,19 @@
     await expect(row.querySelector("[data-chat-actions]")).not.toBeNull();
   };
 
+  const tapMessage = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>('[data-chat-message="ada-pricing"]');
+    const body = row?.querySelector<HTMLElement>("[data-chat-body]");
+    if (row === null || body == null) throw new Error("Message is missing");
+
+    await waitFor(() => expect(row.querySelector("[data-chat-actions]")).not.toBeNull());
+    body.dispatchEvent(new Event("touchstart", { bubbles: true }));
+    body.click();
+    await waitFor(() =>
+      expect(within(row).getByRole("button", { name: m.common_actions_reply() })).toBeVisible(),
+    );
+  };
+
   const filteredRowsStayInactive = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const dimmed = canvasElement.querySelector<HTMLElement>('[data-chat-emphasis="focusDimmed"]');
     if (dimmed === null) throw new Error("Expected a filtered-out message");
@@ -185,6 +198,13 @@
   name="Hover shows the action bar, light"
   args={{ scenario: "conversation", theme: "light" }}
   play={hoverMessage}
+/>
+
+<Story
+  name="Tap pins the action bar, phone"
+  args={{ scenario: "conversation", theme: "dark" }}
+  globals={PHONE}
+  play={tapMessage}
 />
 
 <Story

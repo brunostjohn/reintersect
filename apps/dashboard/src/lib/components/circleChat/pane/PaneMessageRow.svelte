@@ -21,6 +21,7 @@
   import DeleteChatMessageDialog from "$lib/components/circleChat/chat/DeleteChatMessageDialog.svelte";
   import MessageReferenceHost from "$lib/components/circleChat/chat/MessageReferenceHost.svelte";
   import { useMessageReactions } from "$lib/components/circleChat/chat/messageReactions.svelte";
+  import { useTapReveal } from "$lib/components/circleChat/chat/tapReveal.svelte";
   import { blurReveal } from "$lib/components/circleChat/machine/agreedMotion.svelte";
   import ChatReplyHint from "$lib/components/circleChat/machine/ChatReplyHint.svelte";
   import ChatMessageBody from "$lib/components/circleChat/quotes/ChatMessageBody.svelte";
@@ -55,6 +56,10 @@
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
   const hover = useHover(() => interactive.ready);
+  const tap = useTapReveal(
+    () => rowElement,
+    () => interactive.ready,
+  );
   setRichContentInteractive(() => interactive.ready);
 
   let emojiPickerOpen = $state(false);
@@ -64,9 +69,8 @@
   const isEditing = $derived(editDrafts.has(editKey));
   const chatHref = $derived(chatMessagePath({ teamSlug: interaction.teamSlug, messageId }));
   const menuOpen = $derived(menu?.isOpenFor(messageId) ?? false);
-  const active = $derived(
-    interactive.ready && !isEditing && (hover.current || emojiPickerOpen || menuOpen),
-  );
+  const pinned = $derived(tap.pinned || emojiPickerOpen || menuOpen);
+  const active = $derived(interactive.ready && !isEditing && (hover.current || pinned));
   const replying = $derived(interaction.isReplyTarget(messageId));
   const authorMemberId = $derived(hoverCardMemberId(row.author.identity));
   const memoKey = $derived(`${messageId}:${row.updatedAt}`);
@@ -120,7 +124,7 @@
 {/snippet}
 
 <div
-  class="relative isolate"
+  class="relative isolate [-webkit-tap-highlight-color:transparent]"
   data-circle-pane-message={row.messageId}
   data-reply-target={replying ? "" : undefined}
   bind:this={rowElement}
@@ -211,6 +215,7 @@
   {#if interactive.ready && !isEditing}
     <ChatMessageActions
       open={active}
+      {pinned}
       bind:emojiPickerOpen
       onReact={(emoji) => reactions.react(emoji, "reaction_picker")}
       primaryAction={row.author.isViewer

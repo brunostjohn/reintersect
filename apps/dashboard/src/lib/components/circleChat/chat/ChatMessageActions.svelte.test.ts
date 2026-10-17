@@ -139,6 +139,22 @@ describe("ChatMessageActions", () => {
     expect(screen.queryByTestId("reaction-picker-open")).not.toBeNull();
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+  ])("hides the toolbar below desktop width unless pinned (pinned: %s)", (pinned, hidden) => {
+    render(ChatMessageActionsHarness, {
+      open: true,
+      pinned,
+      primaryAction: { kind: "reply", onSelect: vi.fn() },
+    });
+    flushSync();
+
+    expect(document.querySelector("[data-chat-actions]")?.classList.contains("max-lg:hidden")).toBe(
+      hidden,
+    );
+  });
+
   it("hands the conversation pane intent to the plain and the live open button", async () => {
     const attached: Array<HTMLElement> = [];
     const props = {

@@ -40,6 +40,7 @@
 
   interface Props {
     open: boolean;
+    pinned?: boolean;
     inset?: number;
     top?: number;
     emojiPickerOpen?: boolean;
@@ -54,6 +55,7 @@
 
   let {
     open,
+    pinned = false,
     inset = 12,
     top = -16,
     emojiPickerOpen = $bindable(false),
@@ -154,7 +156,8 @@
 <div
   bind:this={toolbar}
   class={cn(
-    "absolute z-10 flex items-center gap-0.5 rounded-full border bg-background p-0.5 shadow-sm max-lg:hidden",
+    "absolute z-10 flex items-center gap-0.5 rounded-full border bg-background p-0.5 shadow-sm",
+    !pinned && "max-lg:hidden",
     !open && "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
   )}
   style:top="{top}px"

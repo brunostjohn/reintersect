@@ -6,13 +6,14 @@
 
   interface Props {
     open: boolean;
+    pinned?: boolean;
     primaryAction: ChatPrimaryAction;
     onMore?: () => void;
     onOpenConversation?: () => void;
     openConversationIntent?: Attachment<HTMLElement>;
   }
 
-  const { open, primaryAction, onMore, onOpenConversation, openConversationIntent }: Props =
+  const { open, pinned, primaryAction, onMore, onOpenConversation, openConversationIntent }: Props =
     $props();
 
   let emojiPickerOpen = $state(false);
@@ -22,6 +23,7 @@
   <DropdownContextMenu.Root>
     <ChatMessageActions
       open={open || emojiPickerOpen}
+      {pinned}
       bind:emojiPickerOpen
       onReact={() => undefined}
       {primaryAction}
