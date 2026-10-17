@@ -15,8 +15,9 @@ import {
   personPath,
   replyPath,
 } from "@reintersect/effect/schema";
-import { quoteSourceHash } from "@reintersect/tiptap/isomorphic";
-import { faviconSrc, linkImageUrl, screenStudioMediaUrl } from "@reintersect/tiptap-svelte";
+import { quoteSourceHash } from "@reintersect/tiptap/isomorphic/quote/attrs";
+import { screenStudioMediaUrl } from "@reintersect/tiptap-svelte/embedPoster";
+import { faviconSrc, linkImageUrl } from "@reintersect/tiptap-svelte/webImages";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { provideZeroEditorData } from "./editorData";
 
@@ -106,8 +107,8 @@ vi.mock("@reintersect/zero-svelte", () => ({
     };
   },
 }));
-vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@reintersect/tiptap-svelte")>()),
+vi.mock("@reintersect/tiptap-svelte/adapters", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/tiptap-svelte/adapters")>()),
   setMentionDataAdapter: (adapter: MentionDataAdapter) => {
     mocks.adapters.mention = adapter;
   },

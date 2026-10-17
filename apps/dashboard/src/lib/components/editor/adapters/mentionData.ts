@@ -11,7 +11,7 @@ import {
   fallbackWhenNotFound,
   fromZeroQuery,
   setMentionDataAdapter,
-} from "@reintersect/tiptap-svelte";
+} from "@reintersect/tiptap-svelte/adapters";
 import { queries } from "@reintersect/zero";
 import { uniqueMemoryTexts } from "@reintersect/zero/helpers";
 import { useZero, useZeroQuery } from "@reintersect/zero-svelte";

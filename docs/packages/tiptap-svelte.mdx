@@ -26,7 +26,10 @@ share app. A host evaluates only the entries it imports:
 
 | Export | Source | Contents |
 | --- | --- | --- |
+| `./actorImage` | `src/svelte/nodes/mention/actorImage.ts` | `actorImageUrl` and its resolver options without the mention renderer. |
 | `./adapters` | `src/svelte/leaves/adapters.ts` | Every context a read-only host installs: the query primitives (`ReactiveQuery`, `FromAdapter`, `fromTanstackQuery`, `fromZeroQuery`, `settledQuery`, `hasQueryData`, `isQuerySettled`, `fallbackWhenNotFound`, `TanstackQueryLike`), `provideContentMutations`, `provideContentHydration` with `useContentHydration`, `setRichContentInteractive`, each family's setter and reader (`setMentionDataAdapter`, `setCustomEmojiAdapter`, `setCustomEmojiDataAdapter`, `setCitationDataAdapter`, `setReferenceDataAdapter`, `setMediaAdapter`, `setVideoAdapter` with `refreshableQuery`, `setPollDataAdapter`), `provideVideoPlayerRegistry` and `useVideoPlayerRegistry`, `setReferenceHost` with `referenceContextKey` (the reference "why it matters" host), and the node-owned data types, including `ConnectorResourceRow`, `ImageColumn`, `AttachmentImageOptions`, `EmbedMediaUrls`, `ReferenceHost` and `ReferenceContextData` |
+| `./callReference` | `src/svelte/nodes/externalReference/callReference.ts` | Call reference link and display helpers. |
+| `./callQuoteLink` | `src/svelte/nodes/quote/callQuoteLink.ts` | The call quote recap link helper. |
 | `./readOnlyConfigs` | `src/svelte/editor/presets/readOnlyConfigs.ts` | `READ_ONLY_RICH_TEXT_CONFIG`, `READ_ONLY_COMPACT_CONFIG` and `READ_ONLY_TITLE_CONFIG`, which `presets.ts` re-exports |
 | `./components/MaybeStaticContent` | `src/svelte/leaves/MaybeStaticContent.ts` | The read-only renderer, as its default export |
 | `./components/DecisionMentionCard` | `src/svelte/leaves/DecisionMentionCard.ts` | The decision card, as its default export |
@@ -36,6 +39,8 @@ share app. A host evaluates only the entries it imports:
 | `./components/StaticImage` | `src/svelte/leaves/StaticImage.ts` | The read-only image, as its default export; a `fileUploadId` resolves through the host's media adapter |
 | `./components/InteractiveCodeBlock` | `src/svelte/leaves/InteractiveCodeBlock.ts` | The read-only code block, as its default export; it needs a `tiptapEditor`-classed ancestor with `tiptap.css` loaded |
 | `./imageColumns` | `src/svelte/nodes/image/surfaceImageColumns.ts` | The circle image columns: `FEED_CARD_IMAGE_COLUMN`, `POST_IMAGE_COLUMN`, `REPLY_IMAGE_COLUMN`, `SUBREPLY_IMAGE_COLUMN` |
+| `./embedPoster` | `src/svelte/nodes/referenceBlock/embed/poster.ts` | `screenStudioMediaUrl` and embed poster URL/source helpers. |
+| `./webImages` | `src/svelte/nodes/externalReference/webImages.ts` | Web image URL, favicon, and picture-source helpers. |
 
 `./adapters`, `./readOnlyConfigs` and `./customEmojiAdapter` import nothing outside this package
 but `svelte`. `DecisionMentionCard` reaches `@reintersect/ui` through its leaves and

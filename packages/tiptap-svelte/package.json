@@ -76,6 +76,31 @@
       "types": "./src/svelte/leaves/InteractiveCodeBlock.ts",
       "svelte": "./src/svelte/leaves/InteractiveCodeBlock.ts",
       "default": "./src/svelte/leaves/InteractiveCodeBlock.ts"
+    },
+    "./actorImage": {
+      "types": "./src/svelte/nodes/mention/actorImage.ts",
+      "svelte": "./src/svelte/nodes/mention/actorImage.ts",
+      "default": "./src/svelte/nodes/mention/actorImage.ts"
+    },
+    "./callReference": {
+      "types": "./src/svelte/nodes/externalReference/callReference.ts",
+      "svelte": "./src/svelte/nodes/externalReference/callReference.ts",
+      "default": "./src/svelte/nodes/externalReference/callReference.ts"
+    },
+    "./callQuoteLink": {
+      "types": "./src/svelte/nodes/quote/callQuoteLink.ts",
+      "svelte": "./src/svelte/nodes/quote/callQuoteLink.ts",
+      "default": "./src/svelte/nodes/quote/callQuoteLink.ts"
+    },
+    "./embedPoster": {
+      "types": "./src/svelte/nodes/referenceBlock/embed/poster.ts",
+      "svelte": "./src/svelte/nodes/referenceBlock/embed/poster.ts",
+      "default": "./src/svelte/nodes/referenceBlock/embed/poster.ts"
+    },
+    "./webImages": {
+      "types": "./src/svelte/nodes/externalReference/webImages.ts",
+      "svelte": "./src/svelte/nodes/externalReference/webImages.ts",
+      "default": "./src/svelte/nodes/externalReference/webImages.ts"
     }
   },
   "scripts": {

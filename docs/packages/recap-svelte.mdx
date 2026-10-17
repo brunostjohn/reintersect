@@ -35,6 +35,8 @@ leaves instead, so the guest page evaluates only what it renders:
   `RECAP_SUMMARY_KINDS`), `./sources` for the list keys (`recapSegmentKey`, `recapMessageKey`)
   and row size estimates, and `./fixtures` for tests and stories (`RECAP_SUMMARY_FIXTURES` holds a
   summary per purpose, a mixed call and a notes-only call).
+- `./model` for recap people, item and step derivations; `./time` for recap date and duration
+  formatting; and `./itemLabel` for item-kind labels without the recap glyph components.
 - `./clipboard` for copying under the recap chrome: the `recapCopy(options)` attachment for a
   recap's root (the member recap and the dashboard's live call chat; the share page writes no
   clips), `recapClipsOfRange` (a selection to one call clip per run of units: transcript words,

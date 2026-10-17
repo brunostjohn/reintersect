@@ -1,7 +1,7 @@
 import type { ActorIdentitySource } from "@reintersect/effect/clientUtils";
 import { actorDisplayName } from "@reintersect/effect/clientUtils";
 import { personPath } from "@reintersect/effect/schema";
-import { actorImageUrl } from "@reintersect/tiptap-svelte";
+import { actorImageUrl } from "@reintersect/tiptap-svelte/actorImage";
 import { buildAvatarSrcset } from "$lib/attachments/imageSources";
 import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
 

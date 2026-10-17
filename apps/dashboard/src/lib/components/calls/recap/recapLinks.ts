@@ -2,7 +2,7 @@ import type { RecapPane, RecapSummaryView } from "@reintersect/recap-svelte";
 import type { FrontendAnalyticsEventProperties } from "$lib/analytics/types";
 import { getPublicCallRecapPermalink } from "@reintersect/effect/schema";
 import { decodeCallSummaryTargetParam } from "@reintersect/effect/schema/externalReferences";
-import { parseRecapSummaryView } from "@reintersect/recap-svelte";
+import { parseRecapSummaryView } from "@reintersect/recap-svelte/views";
 import { Option, Schema } from "effect";
 import { replaceState } from "$app/navigation";
 import { page } from "$app/state";

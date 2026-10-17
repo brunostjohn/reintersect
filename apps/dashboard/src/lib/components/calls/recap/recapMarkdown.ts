@@ -17,16 +17,16 @@ import {
   groupTranscriptSegments,
 } from "@reintersect/calls";
 import { m } from "@reintersect/copy/messages";
+import { recapItemLabel } from "@reintersect/recap-svelte/itemLabel";
 import {
-  formatRecapDue,
   personNames,
-  recapItemLabel,
   recapNextStep,
   recapNoteTopics,
   recapPeopleByHandle,
-  recapSectionTitle,
   recapStepGroups,
-} from "@reintersect/recap-svelte";
+} from "@reintersect/recap-svelte/model";
+import { recapSectionTitle } from "@reintersect/recap-svelte/sections";
+import { formatRecapDue } from "@reintersect/recap-svelte/time";
 import { Array, Option } from "effect";
 
 interface RecapMarkdownOptions {

@@ -1,4 +1,4 @@
-import { fromZeroQuery, setCustomEmojiDataAdapter } from "@reintersect/tiptap-svelte";
+import { fromZeroQuery, setCustomEmojiDataAdapter } from "@reintersect/tiptap-svelte/adapters";
 import { queries } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { buildAvatarSrcset } from "$lib/attachments/imageSources";

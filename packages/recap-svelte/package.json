@@ -98,6 +98,21 @@
       "types": "./src/recapViews.ts",
       "svelte": "./src/recapViews.ts",
       "default": "./src/recapViews.ts"
+    },
+    "./itemLabel": {
+      "types": "./src/recapItemLabel.ts",
+      "svelte": "./src/recapItemLabel.ts",
+      "default": "./src/recapItemLabel.ts"
+    },
+    "./model": {
+      "types": "./src/recapModel.ts",
+      "svelte": "./src/recapModel.ts",
+      "default": "./src/recapModel.ts"
+    },
+    "./time": {
+      "types": "./src/recapTime.ts",
+      "svelte": "./src/recapTime.ts",
+      "default": "./src/recapTime.ts"
     }
   },
   "scripts": {

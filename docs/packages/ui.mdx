@@ -96,8 +96,8 @@ global rule for every nested scroller.
 - `@reintersect/ui/isMobile`, `@reintersect/ui/useTimestamp`, `@reintersect/ui/useActionFeedback`,
   `@reintersect/ui/useEmojiColour`, `@reintersect/ui/useClipboard`, `@reintersect/ui/clipboard`,
   `@reintersect/ui/attachments`, `@reintersect/ui/relativeAge`, `@reintersect/ui/timeOfDay`,
-  `@reintersect/ui/overflowFade`, `@reintersect/ui/menuAppearance`, and
-  `@reintersect/ui/usePrefetchIntent`
+  `@reintersect/ui/overflowFade`, `@reintersect/ui/menuAppearance`,
+  `@reintersect/ui/usePrefetchIntent`, and `@reintersect/ui/viewportFrame`
 
 Each `components/<Name>` subpath points at a one-line module in `src/lib/components/leaves/` that
 re-exports one component as its default (`import Button from "@reintersect/ui/components/Button"`).
@@ -127,6 +127,7 @@ the map with `apps/dashboard/scripts/generateEmojiColourMaps.ts`), `./useClipboa
 Connect and public chat viewers), `./overflowFade`, `./menuAppearance` (the `COMPACT_MENU_*` class
 strings) and `./serverFaces` (`provideServerFaces`, `useServerFaces`) are the same kind of leaf for
 hooks, helpers, attachments and contexts;
+`viewportFrame` exposes `ViewportFrame`, `measureViewportFrame`, and its related helpers without evaluating the UI component barrels.
 `cn` and `mergeProps` come from `./utils`. A leaf's module graph must not reach the root,
 `./components`, `components/ui/index.ts` or `hooks/index.ts` barrels: `Timestamp` imports
 `useTimestamp` and `BlurhashCanvas` imports `useBlurhash` from their own files for that reason,

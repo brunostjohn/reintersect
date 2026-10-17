@@ -24,6 +24,9 @@ import ThumbsDown from "@lucide/svelte/icons/thumbs-down";
 import ThumbsUp from "@lucide/svelte/icons/thumbs-up";
 import { m } from "@reintersect/copy/messages";
 import { Match } from "effect";
+import { RECAP_LESSON_LABELS, RECAP_UPDATE_LABELS } from "./recapItemLabel";
+
+export { recapItemLabel } from "./recapItemLabel";
 
 export const RECAP_OFFER_GLYPH = ReceiptText;
 
@@ -57,31 +60,16 @@ export const RECAP_SECTION_GLYPHS = {
 } as const satisfies Record<CallSummarySpineSectionKind, RecapGlyph>;
 
 const LESSON_TAGS = {
-  worked: { icon: RECAP_KIND_GLYPHS["what-worked"], label: () => m.calls_recap_kind_worked() },
-  problem: { icon: RECAP_KIND_GLYPHS.problems, label: () => m.calls_recap_kind_problem() },
-  change: { icon: RECAP_KIND_GLYPHS.changes, label: () => m.calls_recap_kind_change() },
+  worked: { icon: RECAP_KIND_GLYPHS["what-worked"], label: RECAP_LESSON_LABELS.worked },
+  problem: { icon: RECAP_KIND_GLYPHS.problems, label: RECAP_LESSON_LABELS.problem },
+  change: { icon: RECAP_KIND_GLYPHS.changes, label: RECAP_LESSON_LABELS.change },
 } as const satisfies Record<CallSummaryLesson["tone"], unknown>;
 
 const UPDATE_TAGS = {
-  done: { icon: CircleCheck, label: () => m.calls_recap_kind_done() },
-  doing: { icon: Contrast, label: () => m.calls_recap_kind_in_progress() },
-  blocked: { icon: RECAP_KIND_GLYPHS.blocked, label: () => m.calls_recap_kind_blocked() },
+  done: { icon: CircleCheck, label: RECAP_UPDATE_LABELS.done },
+  doing: { icon: Contrast, label: RECAP_UPDATE_LABELS.doing },
+  blocked: { icon: RECAP_KIND_GLYPHS.blocked, label: RECAP_UPDATE_LABELS.blocked },
 } as const satisfies Record<CallSummaryUpdate["status"], unknown>;
-
-export const recapItemLabel = (item: CallSummaryItem) =>
-  Match.valueTags(item, {
-    point: () => null,
-    agreement: () => m.calls_recap_kind_agreement(),
-    question: ({ answer }) =>
-      answer === null ? m.calls_recap_kind_open_question() : m.calls_recap_kind_answered_question(),
-    figure: () => m.calls_recap_kind_figure(),
-    claim: () => m.calls_recap_kind_claim(),
-    concern: () => m.calls_recap_kind_concern(),
-    idea: () => m.calls_recap_kind_idea(),
-    lesson: ({ tone }) => LESSON_TAGS[tone].label(),
-    update: ({ status }) => UPDATE_TAGS[status].label(),
-    quote: () => m.calls_recap_kind_quote(),
-  });
 
 const tag = (icon: RecapGlyph, label: string) => ({ icon, label });
 

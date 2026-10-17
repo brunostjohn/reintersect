@@ -1,5 +1,5 @@
-import { formatRecapDue } from "@reintersect/recap-svelte";
 import { RECAP_SUMMARY_FIXTURES, recapCallFixture } from "@reintersect/recap-svelte/fixtures";
+import { formatRecapDue } from "@reintersect/recap-svelte/time";
 import { describe, expect, it } from "vitest";
 import { recapMarkdown } from "./recapMarkdown";
 

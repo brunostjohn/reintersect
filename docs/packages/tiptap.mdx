@@ -21,6 +21,8 @@ the server commits an independent copy and replaces the image ID and source.
 - `@reintersect/tiptap/isomorphic/emojiExtension`
 - `@reintersect/tiptap/isomorphic/validators`
 - `@reintersect/tiptap/isomorphic/projection`
+- `@reintersect/tiptap/isomorphic/plainText`
+- `@reintersect/tiptap/isomorphic/quote/attrs`
 - `@reintersect/tiptap/isomorphic/codeBlock`
 - `@reintersect/tiptap/isomorphic/blockUi`
 - `@reintersect/tiptap/isomorphic/blockUi/portable`
@@ -37,6 +39,8 @@ the server commits an independent copy and replaces the image ID and source.
 | --- | --- | --- |
 | `isomorphic` | Shared types, schemas, validators, content helpers, extension metadata. | Svelte, browser-only modules, UI packages, server-only APIs. |
 | `isomorphic/contentBuilders` | The JSON document builders (`documentNode`, `paragraphNode`, `textDocument` and the rest) without the barrel, for callers that only build documents, such as the Connect viewer. | Anything beyond `effect` and `@tiptap/core` types. |
+| `isomorphic/plainText` | The renderer-free `plainTextFromContent` projection for Tiptap JSON. | Renderer or extension barrels. |
+| `isomorphic/quote/attrs` | Quote source and attrs schemas, decoding and permalink hash helpers without the quote extension barrel. | Svelte or editor UI. |
 | `isomorphic/codeBlock` | The shared lowlight instance and code-block language metadata. | Anything UI. |
 | `isomorphic/blockUi` | The block-UI schema for app blocks: node specs, attr schemas, limits, validation, sanitizing and text projection. Built to `dist/isomorphic/blockUi`. | Anything UI, and the posts schema. |
 | `isomorphic/blockUi/portable` | The validator and text projection with no editor code: `checkBlockUiDocument` (the `Either` behind `validateBlockUiDocument`), `blockUiText`, and `blockUiIssueText`/`blockUiPathText` for readable issue locations. The SDK bundles it for `reintersect check` and the testing kit, so nothing reachable from it may import `@tiptap/*`, ProseMirror, Svelte or the DOM, even for types. Built to `dist/isomorphic/blockUi`. | Editor code, schemas built with `@tiptap/core`. |
@@ -224,6 +228,7 @@ reply the author can read. `QUOTABLE_CONTENT_TYPES` registers it for `comments`,
 `messages` is there because a DM can hold a quote of the pair's own 1:1 call, so the server reads
 of a DM parse it; the `messages` editor preset still adds the node only when asked (`quotes`).
 A document containing a quote fails to parse under any schema that omits the node.
+Callers that need only quote attrs or `quoteSourceHash` can import `@reintersect/tiptap/isomorphic/quote/attrs` without evaluating the quote extension barrel.
 
 | Export | Purpose |
 | --- | --- |
@@ -648,6 +653,7 @@ The helpers live in `isomorphic/nodes/imageSizing.ts`, which `image.ts` re-expor
 `@reintersect/tiptap/isomorphic` exports `htmlToPlainText(html)`, which strips tags from serialized Tiptap HTML, decodes the entities the serializer produced (`&amp;`, `&lt;`, `&gt;`, `&quot;`), and normalizes non-breaking spaces. The canonical browser pipeline, `contentToPlainText(content, type, options?)`, lives in `@reintersect/tiptap-svelte` because it renders through the Svelte extension set.
 
 `plainTextFromContent(content)`, also in `isomorphic`, flattens Tiptap JSON into single-line text without a renderer, for mobile previews, context-menu titles and recent-search labels. Adjacent inline runs (text, hard breaks, emoji, mentions) join without a separator so marked spans do not split words; blocks join with single spaces.
+Import it from `@reintersect/tiptap/isomorphic/plainText` when that is the only runtime helper needed.
 
 `@reintersect/tiptap/server` exports the two canonical server conversions: `convertToPlainText(type, content)` derives plain text in one pass with Tiptap's `generateText` over the server extension set (mentions render as `@Label` through `renderText`, nested wrapper blocks such as decision details collapse to single blank-line separators), and `convertToMarkdown(type, content)` produces real Markdown by serializing server HTML through `node-html-markdown`. Use these for search indexing, notification text, AI prompt input, and decision `documentText`; do not hand-walk Tiptap JSON.
 

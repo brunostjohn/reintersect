@@ -2,7 +2,7 @@ import type { CircleChatStreamRow } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
 import type { MessageAttachmentView } from "$lib/components/agents/model";
 import type { AttachmentTrayItem } from "./types";
-import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
+import { plainTextFromContent } from "@reintersect/tiptap/isomorphic/plainText";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Option, Order, Predicate, pipe, Schema, String } from "effect";
 

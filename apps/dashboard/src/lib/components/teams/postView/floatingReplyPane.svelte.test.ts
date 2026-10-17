@@ -1,4 +1,4 @@
-import { measureViewportFrame } from "@reintersect/ui";
+import { measureViewportFrame } from "@reintersect/ui/viewportFrame";
 import { flushSync } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { floatingReplyPane } from "./floatingReplyPane.svelte";

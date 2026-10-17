@@ -1,4 +1,4 @@
-import { ViewportFrame } from "@reintersect/ui";
+import { ViewportFrame } from "@reintersect/ui/viewportFrame";
 import { untrack } from "svelte";
 
 export const floatingReplyPane = (getElement: () => HTMLElement | null) => {

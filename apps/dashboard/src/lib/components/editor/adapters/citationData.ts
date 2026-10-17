@@ -6,12 +6,9 @@ import {
   dmCallRecapPath,
   replyPath,
 } from "@reintersect/effect/schema";
-import { quoteSourceHash } from "@reintersect/tiptap/isomorphic";
-import {
-  callQuoteRecapHref,
-  fromZeroQuery,
-  setCitationDataAdapter,
-} from "@reintersect/tiptap-svelte";
+import { quoteSourceHash } from "@reintersect/tiptap/isomorphic/quote/attrs";
+import { fromZeroQuery, setCitationDataAdapter } from "@reintersect/tiptap-svelte/adapters";
+import { callQuoteRecapHref } from "@reintersect/tiptap-svelte/callQuoteLink";
 import { queries } from "@reintersect/zero";
 import { usePrefetch, useZero, useZeroQuery } from "@reintersect/zero-svelte";
 import { Match, Option, pipe } from "effect";

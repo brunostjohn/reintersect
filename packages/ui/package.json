@@ -358,6 +358,11 @@
       "svelte": "./src/lib/hooks/usePrefetchIntent.svelte.ts",
       "default": "./src/lib/hooks/usePrefetchIntent.svelte.ts"
     },
+    "./viewportFrame": {
+      "types": "./src/lib/hooks/viewport-frame.svelte.ts",
+      "svelte": "./src/lib/hooks/viewport-frame.svelte.ts",
+      "default": "./src/lib/hooks/viewport-frame.svelte.ts"
+    },
     "./components/OrgAvatarWrapper": {
       "types": "./src/lib/components/leaves/OrgAvatarWrapper.ts",
       "svelte": "./src/lib/components/leaves/OrgAvatarWrapper.ts",

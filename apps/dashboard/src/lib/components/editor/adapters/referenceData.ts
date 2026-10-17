@@ -6,14 +6,13 @@ import {
   formatDecisionPermalinkHash,
 } from "@reintersect/effect/schema";
 import {
-  callReferenceHref,
-  faviconSrc,
   fromZeroQuery,
-  linkImageUrl,
-  screenStudioMediaUrl,
   setReferenceDataAdapter,
   type ZeroQueryLike,
-} from "@reintersect/tiptap-svelte";
+} from "@reintersect/tiptap-svelte/adapters";
+import { callReferenceHref } from "@reintersect/tiptap-svelte/callReference";
+import { screenStudioMediaUrl } from "@reintersect/tiptap-svelte/embedPoster";
+import { faviconSrc, linkImageUrl } from "@reintersect/tiptap-svelte/webImages";
 import { queries } from "@reintersect/zero";
 import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
 import { Array, Option } from "effect";

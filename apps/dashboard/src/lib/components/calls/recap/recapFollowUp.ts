@@ -1,7 +1,8 @@
 import type { RecapCall } from "@reintersect/recap-svelte";
 import { callSummaryHandleSide } from "@reintersect/calls";
 import { m } from "@reintersect/copy/messages";
-import { formatRecapDue, recapPeopleByHandle } from "@reintersect/recap-svelte";
+import { recapPeopleByHandle } from "@reintersect/recap-svelte/model";
+import { formatRecapDue } from "@reintersect/recap-svelte/time";
 import { Array, Option, pipe } from "effect";
 import { recapMarkdown } from "./recapMarkdown";
 

@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { TrayFileSource } from "./rowContent";
-import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
+import { plainTextFromContent } from "@reintersect/tiptap/isomorphic/plainText";
 import { describe, expect, it } from "vitest";
 import {
   DOC_EXCERPT_MAX_LENGTH,

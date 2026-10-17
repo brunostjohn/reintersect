@@ -63,6 +63,14 @@
       "types": "./src/isomorphic/projection.ts",
       "default": "./src/isomorphic/projection.ts"
     },
+    "./isomorphic/plainText": {
+      "types": "./src/isomorphic/plainText.ts",
+      "default": "./src/isomorphic/plainText.ts"
+    },
+    "./isomorphic/quote/attrs": {
+      "types": "./src/isomorphic/quote/attrs.ts",
+      "default": "./src/isomorphic/quote/attrs.ts"
+    },
     "./isomorphic/codeBlock": {
       "types": "./src/isomorphic/codeBlock/index.ts",
       "default": "./src/isomorphic/codeBlock/index.ts"

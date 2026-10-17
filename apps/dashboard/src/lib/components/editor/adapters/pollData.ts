@@ -4,7 +4,7 @@ import {
   fromZeroQuery,
   setPollActionsAdapter,
   setPollDataAdapter,
-} from "@reintersect/tiptap-svelte";
+} from "@reintersect/tiptap-svelte/adapters";
 import { mutators, queries } from "@reintersect/zero";
 import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
 import { useIsMutating } from "@tanstack/svelte-query";
