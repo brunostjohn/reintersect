@@ -322,4 +322,70 @@ describe("syncAppManifest", () => {
       expect(Exit.isSuccess(privateElsewhere)).toBe(true);
     }).pipe(Effect.provide(RegistryTestLayer)),
   );
+
+  it.effect("releases the owner's dev app under its dev slug and keeps other apps strict", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const { root } = yield* appRuntimeSettings;
+      const devApp = yield* seedRegistryApp({ slug: "acme-deploys-a1b2c3" });
+      const hostedDevApp = yield* seedRegistryApp({ slug: "launchpad-0f0f0f", hosting: "Hosted" });
+      const productionApp = yield* seedRegistryApp({ slug: "acme-prod" });
+
+      const sync = (
+        developer: ReintersectAppDeveloperPrincipal,
+        options: Parameters<typeof syncAppManifest>[0],
+      ) =>
+        Effect.exit(
+          syncAppManifest(options).pipe(
+            Effect.provideService(CurrentReintersectAppDeveloper, developer),
+          ),
+        );
+      const latestManifest = (appId: string) =>
+        db.appVersion
+          .findFirst({ where: { appId }, orderBy: { number: "desc" }, select: { manifest: true } })
+          .pipe(Effect.map((version) => version?.manifest));
+
+      const selfHosted = yield* sync(asMember(OWNER), {
+        appId: devApp.id,
+        manifest: testManifest(),
+        target: "preview",
+      });
+      const hosted = yield* sync(asMember(OWNER), {
+        appId: hostedDevApp.id,
+        manifest: testManifest({
+          slug: "launchpad",
+          hosting: "reintersect",
+          endpoint: undefined,
+          mcp: { url: `https://launchpad.${root}/mcp`, auth: "reintersect" },
+        }),
+        target: "preview",
+      });
+      const administered = yield* sync(asMember(ADMIN), {
+        appId: devApp.id,
+        manifest: testManifest(),
+        target: "preview",
+      });
+      const deployed = yield* sync(asDeploy(devApp.id), {
+        appId: devApp.id,
+        manifest: testManifest(),
+        target: "preview",
+      });
+      const production = yield* sync(asMember(OWNER), {
+        appId: productionApp.id,
+        manifest: testManifest({ slug: "acme" }),
+        target: "production",
+      });
+
+      expect(Exit.isSuccess(selfHosted)).toBe(true);
+      expect(Exit.isSuccess(hosted)).toBe(true);
+      expect(yield* latestManifest(devApp.id)).toMatchObject({ slug: "acme-deploys-a1b2c3" });
+      expect(yield* latestManifest(hostedDevApp.id)).toMatchObject({
+        slug: "launchpad-0f0f0f",
+        mcp: { url: `https://launchpad-0f0f0f.${root}/mcp` },
+      });
+      expect(failureOf(administered)).toMatchObject({ reason: "slug-mismatch" });
+      expect(failureOf(deployed)).toMatchObject({ reason: "slug-mismatch" });
+      expect(failureOf(production)).toMatchObject({ reason: "slug-mismatch" });
+    }).pipe(Effect.provide(RegistryTestLayer)),
+  );
 });

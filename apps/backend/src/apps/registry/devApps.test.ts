@@ -15,7 +15,7 @@ import {
   memoryRedis,
   RateLimiterTestLayer,
 } from "#cli/testFixtures";
-import { devAppSlugBase } from "./devApps";
+import { devAppSlugBase } from "./devManifest";
 import { RegistryRpcServicesTestLayer, RegistryTestLayer, seedRegistryApp } from "./testFixtures";
 
 vi.mock("#services/index", async () => {

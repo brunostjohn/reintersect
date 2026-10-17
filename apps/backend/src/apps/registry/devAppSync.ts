@@ -9,7 +9,6 @@ import {
 import { PrismaService } from "@reintersect/database";
 import {
   AnalyticsService,
-  appRuntimeSettings,
   openAppSigningSecrets,
   resumeAppInstallDeliveries,
 } from "@reintersect/effect/services";
@@ -29,12 +28,6 @@ export interface SyncDevAppOptions {
   readonly revealSigningSecret: boolean;
 }
 
-interface DevManifestOptions {
-  readonly manifest: ReintersectAppManifest;
-  readonly slug: string;
-  readonly runtimeRoot: string;
-}
-
 interface EnsureDevInstallOptions {
   readonly app: { readonly id: string; readonly name: string };
   readonly owner: DevAppOwner;
@@ -44,27 +37,6 @@ const appsUnavailable = () =>
   new ReintersectAppsUnavailableError(
     reintersectApiErrorFields("Apps are not available in this workspace yet."),
   );
-
-const devManifestOf = ({ manifest, slug, runtimeRoot }: DevManifestOptions) => {
-  const baseOrigin = `https://${manifest.slug}.${runtimeRoot}`;
-  const devMcp = Option.filter(
-    Option.fromNullable(manifest.mcp),
-    ({ url }) =>
-      manifest.hosting === "reintersect" &&
-      (url === baseOrigin || url.startsWith(`${baseOrigin}/`)),
-  );
-
-  return {
-    ...manifest,
-    slug,
-    ...Option.match(devMcp, {
-      onNone: () => ({}),
-      onSome: (mcp) => ({
-        mcp: { ...mcp, url: `https://${slug}.${runtimeRoot}${mcp.url.slice(baseOrigin.length)}` },
-      }),
-    }),
-  };
-};
 
 const requireMemberDeveloper = Effect.gen(function* () {
   const developer = yield* CurrentReintersectAppDeveloper;
@@ -176,7 +148,6 @@ export const syncDevApp = Effect.fn("apps.dev.sync")(function* ({
     ]);
   }
 
-  const settings = yield* appRuntimeSettings;
   const { app, created } = yield* findOrCreateDevApp({
     owner,
     manifest,
@@ -184,7 +155,7 @@ export const syncDevApp = Effect.fn("apps.dev.sync")(function* ({
   });
   const version = yield* syncAppManifest({
     appId: app.id,
-    manifest: devManifestOf({ manifest, slug: app.slug, runtimeRoot: settings.root }),
+    manifest,
     target: "preview",
   });
   const devInstallId = yield* ensureDevInstall({ app, owner });

@@ -7,6 +7,7 @@ import { ReintersectApiServiceUnavailableError } from "@reintersect/api/errors";
 import { AppRuntime } from "@reintersect/effect/services";
 import { Effect } from "effect";
 import { rememberAgentDeploy } from "#apps/builder/previews";
+import { releaseManifestFor } from "#apps/registry/devManifest";
 import { promoteHostedVersion, stageHostedVersion } from "#apps/registry/hostedPublish";
 import {
   loadDeveloperApp,
@@ -103,9 +104,10 @@ export const deployAppVersion = Effect.fn("apps.deploy.version")(function* ({
   const runtime = yield* AppRuntime;
 
   const { app, author } = yield* loadDeveloperApp(appId);
+  const released = yield* releaseManifestFor({ app, manifest });
 
   yield* requireDeveloperTarget(target);
-  yield* checkHostedRelease({ app, manifest, target });
+  yield* checkHostedRelease({ app, manifest: released, target });
 
   const bundle = yield* fileSystem
     .readFile(bundlePath)
@@ -123,7 +125,7 @@ export const deployAppVersion = Effect.fn("apps.deploy.version")(function* ({
       AppRuntimeConfigurationError: () => Effect.fail(unavailable(RUNTIME_UNAVAILABLE)),
     }),
   );
-  const options = { app, manifest, author, bundle: { sha: uploaded.sha, compatDate } };
+  const options = { app, manifest: released, author, bundle: { sha: uploaded.sha, compatDate } };
   const publication = yield* Effect.if(target === "production", {
     onTrue: () => releaseHostedVersion(options),
     onFalse: () => previewHostedVersion(options),

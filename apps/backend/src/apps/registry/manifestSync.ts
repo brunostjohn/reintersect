@@ -21,6 +21,7 @@ import { Array, Effect, Option } from "effect";
 import { rememberAgentDeploy } from "#apps/builder/previews";
 import { reintersectApiErrorFields } from "#public/errors";
 import { isWorkspaceManager } from "./access";
+import { releaseManifestFor } from "./devManifest";
 import { HOSTING_TO_WIRE } from "./dto";
 import { publishAppVersion } from "./publish";
 
@@ -294,11 +295,12 @@ export const syncAppManifest = Effect.fn("apps.syncManifest")(function* ({
   target,
 }: SyncAppManifestOptions) {
   const { app, author } = yield* loadDeveloperApp(appId);
+  const released = yield* releaseManifestFor({ app, manifest });
 
   yield* requireDeveloperTarget(target);
-  yield* checkAppManifest({ app, manifest, target, bundled: false });
+  yield* checkAppManifest({ app, manifest: released, target, bundled: false });
 
-  const publication = yield* publishAppVersion({ app, manifest, target, author }).pipe(
+  const publication = yield* publishAppVersion({ app, manifest: released, target, author }).pipe(
     Effect.mapError(unavailable),
   );
 

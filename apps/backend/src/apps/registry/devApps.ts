@@ -4,9 +4,10 @@ import { isReservedAppSlug } from "@reintersect/api/apps";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { AnalyticsService, type AppCreatedVia } from "@reintersect/effect/services";
-import { Array, Effect, Option, Predicate, pipe } from "effect";
+import { Array, Effect, Option, Predicate } from "effect";
 import { dbFailure } from "./access";
 import { newAppCredentials } from "./credentials";
+import { DEV_SLUG_SUFFIX_BYTES, devAppSlugBase, isDevAppSlugOf } from "./devManifest";
 import { HOSTING_FROM_WIRE, HOSTING_TO_WIRE } from "./dto";
 import { AppSlugUnavailableError } from "./errors";
 import { manifestInvalid } from "./manifestSync";
@@ -34,13 +35,7 @@ interface DevApp {
   readonly hosting: keyof typeof HOSTING_TO_WIRE;
 }
 
-const DEV_SLUG_SUFFIX_BYTES = 3;
-
-const DEV_SLUG_SUFFIX_LENGTH = DEV_SLUG_SUFFIX_BYTES * 2;
-
 const DEV_SLUG_CREATE_RETRIES = 2;
-
-const APP_SLUG_MAX_LENGTH = 32;
 
 const DEV_APP_SELECT = {
   id: true,
@@ -52,18 +47,6 @@ const DEV_APP_SELECT = {
   ownerMemberId: true,
   archivedAt: true,
 } as const;
-
-export const devAppSlugBase = (slug: string) =>
-  pipe(
-    slug.slice(0, APP_SLUG_MAX_LENGTH - DEV_SLUG_SUFFIX_LENGTH - 1).replace(/^-+|-+$/gu, ""),
-    Option.liftPredicate((trimmed) => trimmed.length > 0),
-    Option.getOrElse(() => "app"),
-  );
-
-const isDevAppSlugOf = (base: string) => (slug: string) =>
-  slug.startsWith(`${base}-`) &&
-  /^[0-9a-f]+$/u.test(slug.slice(base.length + 1)) &&
-  slug.length === base.length + 1 + DEV_SLUG_SUFFIX_LENGTH;
 
 const createDevApp = Effect.fn("apps.dev.create")(function* ({
   owner,
