@@ -158,6 +158,33 @@ describe("dmMessageRow identity and replies", () => {
     expect(row.replyTo).toMatchObject(expected);
   });
 
+  it("skips quoted content in an inline reply target snippet", () => {
+    const row = dmMessageRow(
+      message({
+        replyToMessageId: "dm-0",
+        replyToMessage: {
+          id: "dm-0",
+          content: doc(
+            {
+              type: "quote",
+              content: [paragraph("Earlier context")],
+            },
+            paragraph("My response"),
+          ),
+          fromMemberId: VIEWER,
+          fromMember: member(VIEWER, "Theo"),
+        },
+      }),
+      CONTEXT,
+    );
+
+    expect(row.replyTo).toMatchObject({
+      kind: "message",
+      messageId: "dm-0",
+      snippet: "My response",
+    });
+  });
+
   it("heads an app's answer with who used what, pointing a message action at its target", () => {
     const row = dmMessageRow(
       message({

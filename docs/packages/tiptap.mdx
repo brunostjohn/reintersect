@@ -62,6 +62,11 @@ the editable `Emoji` lives in the `isomorphic/emojiExtension` leaf (see
 
 The `react-native` export leaves `expo-image`, `expo-symbols`, `nativewind`, and `react-native-enriched-html` to its consumer and keeps them available locally for development.
 
+`plainTextFromContent(content, { ignoreBlocks: [QUOTE_NODE_TYPE] })` omits matching node
+names and their entire subtrees. Without `ignoreBlocks`, it includes every block as before.
+Circle chat and DM inline reply previews use this option to show the author's own words;
+message bodies and other plaintext consumers retain quoted content.
+
 ## JSON content helpers
 
 `@reintersect/tiptap/isomorphic` exports builders for the document shapes shared by fixtures,

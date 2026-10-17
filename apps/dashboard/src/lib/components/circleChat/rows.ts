@@ -15,7 +15,7 @@ import type {
   ChatRow,
   InlineReplyTarget,
 } from "./types";
-import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
+import { plainTextFromContent, QUOTE_NODE_TYPE } from "@reintersect/tiptap/isomorphic";
 import { Array, Match, Option, pipe, Schema } from "effect";
 import { invokedByOf } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import { hostedIntegrationBlocksOf } from "$lib/components/editor/adapters/integrationBlockRows";
@@ -48,7 +48,9 @@ const replyTarget = (message: MessageSource, viewerId: string) =>
             messageId,
             streamEntryId: reply.streamEntry?.id ?? null,
             author: chatAuthor({ actor: reply.author, fallbackId: reply.authorId, viewerId }),
-            snippet: plainTextFromContent(withoutUploads(content)),
+            snippet: plainTextFromContent(withoutUploads(content), {
+              ignoreBlocks: [QUOTE_NODE_TYPE],
+            }),
             attachmentCount: uploadOrder(content).length,
           };
         },

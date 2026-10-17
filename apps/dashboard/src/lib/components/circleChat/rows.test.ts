@@ -1,6 +1,7 @@
 import type { CircleChatStreamRow } from "@reintersect/zero";
 import type { CardDetailSource, MessageSource, StreamSource } from "./rowSources";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { replyTargetOf } from "$lib/components/circleChat/chat/chatRowActions";
 import {
   type CardOptions,
   cardRow,
@@ -13,7 +14,7 @@ import {
   reactionRow,
 } from "$lib/story/chatPlayground/chatRowFixtures";
 import { filingState, statusChip } from "./rowLabels";
-import { paneMessageRow, streamRow, streamRows } from "./rows";
+import { messageRow, paneMessageRow, streamRow, streamRows } from "./rows";
 
 const KAI: FixturePerson = { id: "kai", name: "Kai Brennan", kind: "member" };
 const THEO: FixturePerson = { id: "theo", name: "Theo Lindqvist", kind: "member" };
@@ -39,6 +40,28 @@ const card = (overrides: Partial<CardOptions> = {}): CardDetailSource =>
     decided: false,
     ...overrides,
   });
+
+it("skips quotes in the composer reply preview without changing the message text", () => {
+  const row = messageRow(
+    {
+      ...messageSource({ id: "quoted", person: KAI, text: "", createdAt: AT }),
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "quote",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Earlier context" }] }],
+          },
+          { type: "paragraph", content: [{ type: "text", text: "My response" }] },
+        ],
+      },
+    },
+    { ...CONTEXT, entryId: "entry-quoted" },
+  );
+
+  expect(replyTargetOf(row)).toMatchObject({ snippet: "My response", attachmentCount: 0 });
+  expect(row.plainText).toBe("Earlier context My response");
+});
 
 describe("filingState", () => {
   it("tells pending, small talk and unfiled apart when there's no conversation", () => {
@@ -162,6 +185,42 @@ describe("streamRow", () => {
     expect(row?.kind === "message" && row.reactions.map(({ emoji }) => emoji)).toStrictEqual([
       "👍",
     ]);
+  });
+
+  it("skips quoted content in an inline reply target snippet", () => {
+    const replyTo = {
+      ...citedRow({ id: "m-quoted", person: KAI, text: "", createdAt: AT - 1000 }),
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "quote",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Earlier context" }] }],
+          },
+          { type: "paragraph", content: [{ type: "text", text: "My response" }] },
+        ],
+      },
+    };
+    const row = streamRow(
+      messageEntry(
+        "entry-reply",
+        messageSource({
+          id: "m-reply",
+          person: THEO,
+          text: "Following up",
+          createdAt: AT,
+          postId: null,
+          filing: "pending",
+          replyTo,
+        }),
+      ),
+      CONTEXT,
+    );
+
+    expect(row).toMatchObject({
+      kind: "message",
+      replyTo: { kind: "message", messageId: "m-quoted", snippet: "My response" },
+    });
   });
 
   it("keeps the full content for editing and the update time for the render cache", () => {

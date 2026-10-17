@@ -2,6 +2,8 @@ import type { ChatMessageRow } from "$lib/components/circleChat/types";
 import type { ChatReplyTarget } from "./chatInteraction.svelte";
 import { m } from "@reintersect/copy/messages";
 import { chatMessagePath, getConversationPermalink } from "@reintersect/effect/schema";
+import { plainTextFromContent } from "@reintersect/tiptap/isomorphic/plainText";
+import { QUOTE_NODE_TYPE } from "@reintersect/tiptap/isomorphic/quote/attrs";
 import { toast } from "svelte-sonner";
 
 interface MessageLinkOptions {
@@ -19,7 +21,7 @@ export const replyTargetOf = (row: ChatMessageRow): ChatReplyTarget => ({
   messageId: row.messageId,
   streamEntryId: row.entryId,
   author: row.author,
-  snippet: row.plainText,
+  snippet: plainTextFromContent(row.content, { ignoreBlocks: [QUOTE_NODE_TYPE] }),
   attachmentCount: row.attachments.length,
 });
 

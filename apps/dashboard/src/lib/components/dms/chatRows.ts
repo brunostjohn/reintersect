@@ -19,7 +19,11 @@ import type {
 } from "$lib/components/reactions/reactionActors";
 import { m } from "@reintersect/copy/messages";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { plainTextFromContent, UPLOAD_NODE_TYPES } from "@reintersect/tiptap/isomorphic";
+import {
+  plainTextFromContent,
+  QUOTE_NODE_TYPE,
+  UPLOAD_NODE_TYPES,
+} from "@reintersect/tiptap/isomorphic";
 import {
   DmAppSystemDataSchema,
   DmCallSystemDataSchema,
@@ -29,11 +33,11 @@ import {
 import { Array, Match, Option, Order, Predicate, pipe, Schema } from "effect";
 import { invokedByOf } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import {
-  contentText,
   isGifContent,
   messageContent,
   trayItems,
   uploadOrder,
+  withoutUploads,
 } from "$lib/components/circleChat/rowContent";
 import { chatAuthor, memberAuthor } from "$lib/components/circleChat/rowLabels";
 import { callHeadline } from "$lib/components/circleChat/rows";
@@ -171,7 +175,9 @@ const dmReplyTarget = (message: DmMessageSource, viewerId: string) =>
           messageId,
           streamEntryId: reply.id,
           author: dmAuthor({ ...reply, viewerId }),
-          snippet: contentText(reply.content),
+          snippet: plainTextFromContent(withoutUploads(messageContent(reply.content)), {
+            ignoreBlocks: [QUOTE_NODE_TYPE],
+          }),
           attachmentCount: uploadOrder(messageContent(reply.content)).length,
         }),
       }),

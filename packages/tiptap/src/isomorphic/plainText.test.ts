@@ -67,6 +67,36 @@ describe("plainTextFromContent", () => {
     ).toBe("First Last");
   });
 
+  it("includes every block when no ignore list is passed", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          {
+            content: [{ content: [{ text: "Quoted", type: "text" }], type: "paragraph" }],
+            type: "quote",
+          },
+          { content: [{ text: "Response", type: "text" }], type: "paragraph" },
+        ]),
+      ),
+    ).toBe("Quoted Response");
+  });
+
+  it("skips ignored blocks and all of their content", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          { content: [{ text: "Before", type: "text" }], type: "paragraph" },
+          {
+            content: [{ content: [{ text: "Quoted", type: "text" }], type: "paragraph" }],
+            type: "quote",
+          },
+          { content: [{ text: "After", type: "text" }], type: "paragraph" },
+        ]),
+        { ignoreBlocks: ["quote"] },
+      ),
+    ).toBe("Before After");
+  });
+
   it("renders mentions as @labels and emoji as native characters", () => {
     expect(
       plainTextFromContent(

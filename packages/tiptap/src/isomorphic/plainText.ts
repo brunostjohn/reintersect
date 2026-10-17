@@ -16,7 +16,8 @@ export const htmlToPlainText = (html: string) =>
 
 const INLINE_LEAF_TYPES = new Set(["text", "hardBreak", "emoji", "mention"]);
 
-const collectPlainText = (node: JSONContent): string => {
+const collectPlainText = (node: JSONContent, ignoredBlocks: ReadonlySet<string>): string => {
+  if (ignoredBlocks.has(node.type ?? "")) return "";
   if (node.type === "text") return node.text ?? "";
   if (node.type === "hardBreak") return " ";
   if (node.type === "emoji") {
@@ -31,10 +32,17 @@ const collectPlainText = (node: JSONContent): string => {
 
   const children = node.content ?? [];
   const separator = children.some((child) => !INLINE_LEAF_TYPES.has(child.type ?? "")) ? " " : "";
-  return children.map(collectPlainText).join(separator);
+  return children.map((child) => collectPlainText(child, ignoredBlocks)).join(separator);
 };
 
-export const plainTextFromContent = (content: JSONContent | null | undefined): string => {
+export interface PlainTextOptions {
+  readonly ignoreBlocks?: ReadonlyArray<string>;
+}
+
+export const plainTextFromContent = (
+  content: JSONContent | null | undefined,
+  { ignoreBlocks = [] }: PlainTextOptions = {},
+): string => {
   if (!content) return "";
-  return collectPlainText(content).replace(/\s+/g, " ").trim();
+  return collectPlainText(content, new Set(ignoreBlocks)).replace(/\s+/g, " ").trim();
 };
