@@ -212,6 +212,27 @@ test("bounded groups and nested checks retain successful setup and affected sele
   assert.match(typechecks, /pnpm --silent typecheck:changed "\$\{args\[@\]\}"/u);
 });
 
+test("typechecks plan before expensive prerequisites and skip them for empty selection", () => {
+  const steps = typechecks.split(/\n {6}- /u).slice(1);
+  const planner = steps.findIndex((step) => step.startsWith("name: Install typecheck planner"));
+  const selection = steps.findIndex((step) => step.startsWith("name: Select affected typecheck"));
+  assert.ok(planner >= 0 && planner < selection);
+  assert.match(
+    steps[planner],
+    /pnpm --filter reintersect --filter '@reintersect\/dev-stack\.\.\.' install --frozen-lockfile/u,
+  );
+  for (const name of ["Install dependencies", "Codegen everything", "Set up reviewdog"]) {
+    const index = steps.findIndex((step) => step.startsWith(`name: ${name}`));
+    assert.ok(index > selection, name);
+    assert.match(steps[index], /if: \$\{\{ steps\.detect\.outputs\.projects != '\[\]' \}\}/u);
+  }
+  assert.doesNotMatch(typechecks, /pnpm make-jsons/u);
+  assert.match(
+    steps.find((step) => step.startsWith("name: Test TypeScript annotation severities")),
+    /if: \$\{\{ steps\.typecheck-setup\.outcome == 'success' \}\}/u,
+  );
+});
+
 test("compiler failures remain visible and fail their package step", async (t) => {
   const context = await fixture(t);
   await assert.rejects(

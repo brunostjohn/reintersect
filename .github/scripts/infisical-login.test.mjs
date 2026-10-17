@@ -10,7 +10,7 @@ test("PR logins reject failed or empty tokens before publishing them", () => {
   const logins = [
     ...workflow.matchAll(/ {10}token=\$\(pnpm infisical login[^\n]+\n[^\n]+\n[^\n]+/g),
   ];
-  assert.equal(logins.length, 6);
+  assert.equal(logins.length, 7);
   const directory = mkdtempSync(join(tmpdir(), "infisical-login-"));
   const envFile = join(directory, "env");
 

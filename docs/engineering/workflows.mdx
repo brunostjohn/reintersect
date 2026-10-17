@@ -95,8 +95,13 @@ missing Git history, and selector failures run all checks.
 Documentation under `docs/`, agent instructions, and `.impeccable` metadata do not select checks.
 Keep non-imported test setup under a path containing `setup`; when adding computed local imports
 or source-reading test helpers, extend the conservative rules in `packages/dev-stack/src/checks`.
+Reviewed source readers declare exact files or directory prefixes in `checks/sourceInputs.ts`,
+bound to the reviewed test's SHA-256. Unknown readers and changed test bodies keep broad selection
+until their inputs are reviewed; empty declarations cover temporary or mocked filesystem reads.
 
-Typechecking selects whole packages and their dependents. It does not suppress diagnostics in
+Typechecking selects whole packages and their dependents. CI installs the planner's dependencies
+first and selects packages before the full install and code generation. An empty selection skips
+those prerequisites and annotation setup. It does not suppress diagnostics in
 unchanged files: a changed exported type can break an unchanged caller. PR CI runs two bounded
 Turbo graphs after shared dependency installation and code generation: Svelte packages plus the
 backend, worker, mobile, and Zero use concurrency 4; lighter TypeScript packages use concurrency 8.

@@ -1,6 +1,7 @@
 import { FileSystem } from "@effect/platform";
 import { Clock, Console, Effect, Match, Schema } from "effect";
 import { compose, requireLease, waitFor } from "#compose";
+import { e2eBuildMode, runE2eFrontendBuild } from "#e2e-build";
 import { claimE2eLifecycle, releaseE2eLifecycle, requireE2eLifecycle } from "#e2e-lifecycle";
 import { createE2eEnvironment, createE2ePrismaEnvironment } from "#environment";
 import { sharedPort } from "#identity";
@@ -232,10 +233,10 @@ export const e2eBuild = Effect.fn("devStack.e2eBuild")(function* (runtime: Stack
   yield* requireE2eLifecycle(runtime, lease);
   const frontend = e2eFrontend({ runtime, lease, app });
 
-  return yield* runCommand({
-    command: "pnpm",
+  return yield* runE2eFrontendBuild({
+    runtime,
+    app,
     args: frontend.build,
-    cwd: runtime.cwd,
     environment: frontend.environment,
   });
 });
@@ -289,6 +290,7 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
   args: ReadonlyArray<string>,
 ) {
   const app = yield* selectE2eApp(runtime);
+  const mode = yield* e2eBuildMode(runtime, app);
   const script = runtime.environment.STACK_E2E_SCRIPT ?? "e2e";
   if (
     !["e2e", "e2e:ci", "e2e:ci:combined", "e2e:ci:sharded", "e2e:perf:ci", "e2e:ui"].includes(
@@ -321,7 +323,9 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
               runtime,
               tokenPath,
             });
-            yield* reclaimE2ePorts(runtime, result.lease);
+            yield* reclaimE2ePorts(runtime, result.lease).pipe(
+              Effect.unless(() => mode === "prepare"),
+            );
             const environment = createE2eEnvironment(result.lease, {
               ...runtime.environment,
               REINTERSECT_STACK_E2E_OWNERSHIP_TOKEN: lifecycle.ownershipToken,
@@ -334,7 +338,7 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
                   args: ["--filter", `@reintersect/${app}`, script, ...args],
                   cwd: runtime.cwd,
                   environment,
-                }),
+                }).pipe(Effect.unless(() => mode === "prepare")),
               ),
               Effect.ensuring(
                 reclaimE2ePorts(runtime, result.lease).pipe(
@@ -342,13 +346,20 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
                     Effect.logWarning("Failed to reclaim the leased E2E ports", cause),
                   ),
                   Effect.ignore,
+                  Effect.unless(() => mode === "prepare"),
                 ),
               ),
-              Effect.ensuring(teardownE2e(runtime, result.lease).pipe(Effect.orDie)),
+              Effect.ensuring(
+                teardownE2e(runtime, result.lease).pipe(
+                  Effect.unless(() => mode === "prepare"),
+                  Effect.orDie,
+                ),
+              ),
               Effect.ensuring(releaseE2eLifecycle({ lifecycle, runtime }).pipe(Effect.orDie)),
               Effect.tapBoth({
                 onFailure: (error) => Console.log(`E2E FAILED (exit ${error.exitCode})`),
-                onSuccess: () => Console.log("E2E PASSED"),
+                onSuccess: () =>
+                  Console.log(mode === "prepare" ? "E2E BUILD PREPARED" : "E2E PASSED"),
               }),
             );
           }).pipe(

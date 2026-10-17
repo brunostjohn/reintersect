@@ -231,6 +231,16 @@ deduplicates shared test-list entries, then runs their union in one Playwright i
 combined run sets a 60-minute Playwright global timeout to preserve each cohort's previous
 30-minute allowance; the CI job still has its existing 50-minute limit.
 
+Dashboard CI builds once in a prerequisite job with `STACK_E2E_BUILD_MODE=prepare`, then
+the eight shards and performance job download that artifact and use `reuse`. Preparation claims
+the E2E lifecycle but starts no test services. Reuse requires matching Git HEAD, GitHub run ID,
+public build configuration and leased endpoints, plus nonempty build output. A mismatch fails
+instead of serving a build with another endpoint. Failed-job retries can reuse the same run's
+artifact; a full rerun replaces it. Local runs retain the default `build` mode and rebuild each
+time. Failed preparation fails selected consumers before checkout or installation. Sharing reduces
+repeated build work but adds producer setup and artifact transfer to the
+critical path; measure hosted runner time and elapsed time separately.
+
 `createE2eEnvironment` also keeps every chat model call on the machine. `AI_BASE_URL` and
 `TYPESAFE_BASE_URL` point at the fake Slack server (`/__openrouter/api/v1` and `/__typesafe`), and
 `AI_KEY` and `TYPESAFE_API_KEY` are replaced with placeholders, so an inherited live key never

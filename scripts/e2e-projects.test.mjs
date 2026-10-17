@@ -125,7 +125,7 @@ test("dashboard E2E shards run both listed cohorts once and always upload their 
 
   assert.doesNotMatch(workflow, /\n {2}setup-e2e-shards:\n/u);
   assert.match(job, /name: Run e2e tests .*matrix\.shardIndex.*\/8/u);
-  assert.match(job, /needs: \[optimize_ci, plan-unit-tests\]/u);
+  assert.match(job, /needs: \[optimize_ci, plan-unit-tests, prepare-dashboard-e2e-build\]/u);
   assert.match(job, /needs\.optimize_ci\.outputs\.skip == 'false'/u);
   assert.match(job, /!github\.event\.pull_request\.draft/u);
   assert.match(job, /github\.actor != 'dependabot\[bot\]'/u);
@@ -135,6 +135,7 @@ test("dashboard E2E shards run both listed cohorts once and always upload their 
   assert.doesNotMatch(job, /setup-e2e-shards|shardTotal|shardIndexes/u);
   assert.match(runStep, /run: pnpm stack e2e/u);
   assert.match(runStep, /STACK_E2E_SCRIPT: e2e:ci:combined/u);
+  assert.match(runStep, /STACK_E2E_BUILD_MODE: reuse/u);
   assert.match(runStep, /PLAYWRIGHT_BLOB_OUTPUT_NAME: report-\$\{\{ matrix\.shardIndex \}\}\.zip/u);
   assert.match(runStep, /PLAYWRIGHT_SHARD_INDEX: \$\{\{ matrix\.shardIndex \}\}/u);
   assert.match(runStep, /PLAYWRIGHT_SHARD_TOTAL: '8'/u);
@@ -160,4 +161,39 @@ test("dashboard E2E shards run both listed cohorts once and always upload their 
   assert.match(mergeJob, /needs\.plan-unit-tests\.result == 'success'/u);
   assert.match(mergeJob, /fromJSON\(needs\.plan-unit-tests\.outputs\.jobs\)\.dashboard/u);
   assert.match(mergeJob, /if: always\(\)/u);
+});
+
+test("dashboard shards and performance checks consume the same workflow build artifact", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/pr.yml", import.meta.url), "utf8");
+  const job = (name) => workflow.split(`\n  ${name}:\n`)[1].split(/\n {2}[a-z][a-z0-9-]+:\n/u)[0];
+  const producer = job("prepare-dashboard-e2e-build");
+  assert.match(
+    producer,
+    /outputs\.jobs\)\.dashboard \|\| fromJSON\(needs\.plan-unit-tests\.outputs\.jobs\)\.perf/u,
+  );
+  assert.match(producer, /STACK_E2E_BUILD_MODE: prepare/u);
+  assert.match(producer, /include-hidden-files: true/u);
+  assert.match(producer, /overwrite: true/u);
+  assert.match(producer, /if-no-files-found: error/u);
+  assert.match(producer, /apps\/dashboard\/build/u);
+  assert.match(producer, /apps\/dashboard\/\.svelte-kit\/output/u);
+  assert.match(producer, /apps\/dashboard\/\.svelte-kit\/e2e-build\.json/u);
+  assert.doesNotMatch(producer, /playwright install/u);
+  for (const name of ["run-e2e-tests", "run-perf-benches"]) {
+    const consumer = job(name);
+    assert.match(consumer, /needs: \[optimize_ci, plan-unit-tests, prepare-dashboard-e2e-build\]/u);
+    assert.match(consumer, /if: \$\{\{ !cancelled\(\) && needs\.optimize_ci\.outputs\.skip/u);
+    const [guard] = consumer.split("    steps:\n")[1].split("      - uses:");
+    assert.match(guard, /name: Require dashboard build/u);
+    assert.match(guard, /if: \$\{\{ needs\.prepare-dashboard-e2e-build\.result != 'success' \}\}/u);
+    assert.match(guard, /exit 1/u);
+    assert.match(consumer, /STACK_E2E_BUILD_MODE: reuse/u);
+    assert.match(consumer, /uses: actions\/download-artifact@v8/u);
+    assert.match(consumer, /path: apps\/dashboard/u);
+    assert.match(consumer, /name: dashboard-e2e-build-\$\{\{ github\.run_id \}\}/u);
+  }
+  assert.match(producer, /name: dashboard-e2e-build-\$\{\{ github\.run_id \}\}/u);
+  for (const name of ["run-shared-e2e-tests", "run-pwa-update"]) {
+    assert.doesNotMatch(job(name), /STACK_E2E_BUILD_MODE|prepare-dashboard-e2e-build/u);
+  }
 });
