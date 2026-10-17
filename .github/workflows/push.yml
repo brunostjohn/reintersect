@@ -1036,10 +1036,10 @@ jobs:
           path: create-reintersect-package
       - name: Publish staging create-reintersect 🚀
         if: github.ref_name == 'dev'
-        run: npm publish create-reintersect-package/*.tgz --access public --tag staging
+        run: npm publish ./create-reintersect-package/*.tgz --access public --tag staging
       - name: Publish production create-reintersect 🚀
         if: github.ref_name == 'main'
-        run: npm publish create-reintersect-package/*.tgz --access public
+        run: npm publish ./create-reintersect-package/*.tgz --access public
 
   publish-deploy-action:
     name: Publish deploy action 📦
