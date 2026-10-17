@@ -8,11 +8,22 @@
     full: "w-full",
   } as const satisfies { readonly [Size in ImageAttrs["size"]]: string };
 
+  const SLOT_SIZES = {
+    thumb: "64px",
+    sm: "192px",
+    md: "384px",
+  } as const satisfies { readonly [Size in Exclude<ImageAttrs["size"], "full">]: string };
+
+  const FULL_SLOT_WIDTH = 672;
+
   const RESERVED_RATIO = 4 / 3;
 </script>
 
 <script lang="ts">
-  import type { NaturalSize } from "@reintersect/tiptap/isomorphic/blockUiView";
+  import type {
+    BlockUiImageSources,
+    NaturalSize,
+  } from "@reintersect/tiptap/isomorphic/blockUiView";
   import ImageOff from "@lucide/svelte/icons/image-off";
   import { m } from "@reintersect/copy/messages";
   import { imageBox } from "@reintersect/tiptap/isomorphic/blockUiView";
@@ -23,6 +34,8 @@
     BLOCK_UI_INSET_FOCUS_RING_CLASS,
     BLOCK_UI_TYPE,
   } from "#svelte/nodes/blockUi/primitives/visual.ts";
+  import { useImageColumn } from "#svelte/nodes/image/imageColumn.ts";
+  import { attachmentImageSizes } from "#svelte/nodes/image/pictureSources.ts";
 
   interface Props {
     attrs: Pick<
@@ -34,9 +47,27 @@
   const { attrs }: Props = $props();
 
   const assets = useBlockUiAssetAdapter();
+  const imageColumn = useImageColumn();
 
   let failed = $state(false);
-  const src = $derived(assets?.imageUrl(attrs.assetId));
+  const sizes = $derived(
+    attrs.size === "full"
+      ? attachmentImageSizes({ column: imageColumn.current, slotWidth: FULL_SLOT_WIDTH })
+      : SLOT_SIZES[attrs.size],
+  );
+  const sources = $derived.by(() => {
+    const responsive = assets?.imageSources?.({
+      assetId: attrs.assetId,
+      width: attrs.width,
+      sizes,
+    });
+
+    if (responsive) return responsive;
+
+    const original = assets?.imageUrl(attrs.assetId);
+
+    return original === undefined ? undefined : { src: original };
+  });
   const decorative = $derived(attrs.decorative === true || attrs.alt === undefined);
   const natural = $derived<NaturalSize | undefined>(
     attrs.width !== undefined && attrs.height !== undefined
@@ -47,9 +78,11 @@
   const box = $derived({ ...stored, ratio: stored.ratio ?? RESERVED_RATIO });
 </script>
 
-{#snippet picture(url: string)}
+{#snippet picture(image: BlockUiImageSources)}
   <img
-    src={url}
+    src={image.src}
+    srcset={image.srcset}
+    sizes={image.sizes}
     alt={decorative ? "" : attrs.alt}
     loading="lazy"
     decoding="async"
@@ -58,7 +91,7 @@
   >
 {/snippet}
 
-{#if src !== undefined}
+{#if sources !== undefined}
   <figure
     class={cn(
       "notiptap relative m-0 max-h-[28rem] overflow-hidden rounded-lg after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:ring-1 after:ring-inset after:ring-foreground/10 after:content-['']",
@@ -82,16 +115,16 @@
         {/if}
       </div>
     {:else if decorative}
-      {@render picture(src)}
+      {@render picture(sources)}
     {:else}
       <a
-        href={src}
+        href={sources.src}
         target="_blank"
         rel="noopener noreferrer"
         class={cn("block h-full rounded-lg", BLOCK_UI_INSET_FOCUS_RING_CLASS)}
         aria-label={m.common_a11y_view_image_with_alt({ alt: attrs.alt ?? "" })}
       >
-        {@render picture(src)}
+        {@render picture(sources)}
       </a>
     {/if}
   </figure>

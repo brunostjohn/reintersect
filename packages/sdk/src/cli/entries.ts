@@ -19,6 +19,7 @@ export const inspectEntry = (entry: string, runtimeRoot: string) =>
     'export const appExport = exportName ?? "none";',
     `import { manifestOf, toNodeHandler } from ${JSON.stringify(SDK_APP_MODULE)};`,
     `export const manifest = app === undefined ? undefined : manifestOf(app, { runtimeRoot: ${JSON.stringify(runtimeRoot)} });`,
+    'export const iconFile = app?.["~spec"].options.iconFile;',
     "export const createHandler = (env) =>",
     "  toNodeHandler({ fetch: (request) => app.fetch(request, env) });",
   ].join("\n");

@@ -1,4 +1,4 @@
-import type { IntegrationBlockInactiveReason } from "./types.ts";
+import type { BlockUiAttributionIcon, IntegrationBlockInactiveReason } from "./types.ts";
 import { m } from "@reintersect/copy/messages";
 import { Option, Predicate } from "effect";
 
@@ -39,14 +39,12 @@ export const integrationBlockInactiveReason = ({ install, app }: IntegrationBloc
 
 export const integrationBlockAppFields = (
   source: IntegrationBlockAppSource,
-  iconUrl: string | undefined,
+  icon: BlockUiAttributionIcon,
 ) => {
   const inactive = integrationBlockInactiveReason(source);
   const attribution = Option.match(Option.fromNullable(source.app), {
     onNone: () => ({}),
-    onSome: ({ name }) => ({
-      attribution: { name, ...(iconUrl === undefined ? {} : { iconUrl }) },
-    }),
+    onSome: ({ name }) => ({ attribution: { name, ...icon } }),
   });
 
   return {

@@ -74,7 +74,10 @@ export const originBlockRow = (
   staleAfter: row.staleAfter ?? null,
   developerMemberId:
     row.install?.kind === "DevMember" ? (row.install.memberId ?? undefined) : undefined,
-  ...integrationBlockAppFields(row, wrapApollo(row.app?.iconAssetId)),
+  ...integrationBlockAppFields(row, {
+    iconUrl: wrapApollo(row.app?.iconAssetId),
+    iconTransformedAt: row.app?.iconTransformedAt,
+  }),
 });
 
 export const mirrorBlockRow = (mirror: NonNullable<IntegrationBlockMirrorResult>) =>

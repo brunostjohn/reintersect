@@ -3,6 +3,7 @@ import { getContext, setContext } from "svelte";
 export interface AppMentionApp {
   readonly name: string;
   readonly iconUrl?: string;
+  readonly iconSrcset?: string;
 }
 
 export interface AppMentionAdapter {

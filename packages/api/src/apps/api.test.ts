@@ -60,6 +60,7 @@ describe("ReintersectAppApi", () => {
       ["PUT", "/v0/apps/:appId/manifest", "manifests.sync"],
       ["GET", "/v0/apps/:appId/manifest", "manifests.get"],
       ["POST", "/v0/apps/:appId/versions", "versions.upload"],
+      ["POST", "/v0/apps/:appId/icons", "icons.upload"],
       ["GET", "/v0/apps/:appId/env", "env.list"],
       ["PUT", "/v0/apps/:appId/env/:target/:key", "env.set"],
       ["DELETE", "/v0/apps/:appId/env/:target/:key", "env.remove"],
@@ -82,6 +83,7 @@ describe("ReintersectAppApi", () => {
       blocks,
       check,
       env,
+      icons,
       installs,
       invocations,
       manifests,
@@ -111,6 +113,7 @@ describe("ReintersectAppApi", () => {
     expect([...manifests.endpoints.sync.middlewares]).toEqual([ReintersectAppDeveloperMiddleware]);
     expect([...manifests.endpoints.get.middlewares]).toEqual([ReintersectAppDeveloperMiddleware]);
     expect([...check.endpoints.trees.middlewares]).toEqual([ReintersectAppDeveloperMiddleware]);
+    expect([...icons.endpoints.upload.middlewares]).toEqual([ReintersectAppDeveloperMiddleware]);
     expect(Object.values(env.endpoints).map((endpoint) => [...endpoint.middlewares])).toEqual(
       Array.makeBy(3, () => [ReintersectAppDeveloperMiddleware]),
     );

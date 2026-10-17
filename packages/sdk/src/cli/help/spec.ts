@@ -71,6 +71,7 @@ export const COMMAND_HELP: Readonly<Record<string, CommandHelp>> = {
     details: [
       "Deploys to production unless you pass --preview.",
       "With --preview and no app id, it deploys to your personal dev app.",
+      "When your app sets icon, it uploads that image file with the version.",
     ],
     flags: {
       app: { value: "<id>", description: "The app to deploy. Defaults to REINTERSECT_APP_ID." },

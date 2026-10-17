@@ -114,7 +114,15 @@ const processFileImage = Effect.fn("backfills.images.file")(function* (
   });
 });
 
-const EntityKind = Schema.Literal("app-stream", "member-banner", "org", "team", "user", "emoji");
+const EntityKind = Schema.Literal(
+  "app",
+  "app-stream",
+  "member-banner",
+  "org",
+  "team",
+  "user",
+  "emoji",
+);
 
 const processEntityImage = Effect.fn("backfills.images.entity")(function* (
   request: ProcessBackfillOptions,
@@ -161,6 +169,24 @@ const processEntityImage = Effect.fn("backfills.images.entity")(function* (
               : {
                   image: row.avatarKey,
                   imageTransformedAt: row.avatarTransformedAt,
+                  captionedAt: null,
+                },
+          ),
+        ),
+    ),
+    Match.when("app", () =>
+      db.app
+        .findFirst({
+          where: { ...where, organizationId },
+          select: { iconAssetId: true, iconTransformedAt: true },
+        })
+        .pipe(
+          Effect.map((row) =>
+            row === null
+              ? null
+              : {
+                  image: row.iconAssetId,
+                  imageTransformedAt: row.iconTransformedAt,
                   captionedAt: null,
                 },
           ),
@@ -245,7 +271,7 @@ export const ImageTransformBackfill = defineBackfill({
   id: "image-transforms",
   title: "Image transforms",
   description:
-    "Generate missing attachment, workspace, circle, member avatar and banner, app stream avatar and custom emoji images and eligible emoji captions.",
+    "Generate missing attachment, workspace, circle, member avatar and banner, app stream avatar, app icon and custom emoji images and eligible emoji captions.",
   completion: "Required image derivatives and eligible emoji captions are persisted.",
   version: 1,
   maxConcurrency: 2,

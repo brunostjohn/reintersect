@@ -38,6 +38,9 @@ describe("appsFailureLine", () => {
     ).toBe(
       "Your app's code sets the name, description and endpoint URL. Change them there, then deploy.",
     );
+    expect(appsFailureLine(failure({ _tag: "AppIconSetInCodeError", appId: "app-1" }), "x")).toBe(
+      "Your app's code sets this icon. Change it there, then publish a new version.",
+    );
     expect(
       appsFailureLine(failure({ _tag: "AppMcpHostUnverifiedError", appId: "app-1" }), "x"),
     ).toBe(

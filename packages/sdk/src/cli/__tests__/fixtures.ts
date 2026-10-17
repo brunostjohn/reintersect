@@ -124,16 +124,20 @@ const notFound = (path: string) =>
     pathOrDescriptor: path,
   });
 
-export const memoryFileSystem = (files: Map<string, string>) =>
+export const memoryFileSystem = (
+  files: Map<string, string>,
+  binaries: ReadonlyMap<string, Uint8Array> = new Map(),
+) =>
   FileSystem.layerNoop({
-    exists: (path) => Effect.succeed(files.has(path)),
+    exists: (path) => Effect.succeed(files.has(path) || binaries.has(path)),
     readFileString: (path) =>
       Effect.suspend(() => {
         const text = files.get(path);
 
         return text === undefined ? Effect.fail(notFound(path)) : Effect.succeed(text);
       }),
-    readFile: (path) => Effect.succeed(new TextEncoder().encode(files.get(path) ?? "")),
+    readFile: (path) =>
+      Effect.succeed(binaries.get(path) ?? new TextEncoder().encode(files.get(path) ?? "")),
     stat: () => Effect.succeed({ size: FileSystem.Size(2048) } as FileSystem.File.Info),
     makeDirectory: () => Effect.void,
     writeFileString: (path, text) => Effect.sync(() => void files.set(path, text)),

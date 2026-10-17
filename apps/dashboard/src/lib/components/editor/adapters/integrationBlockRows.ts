@@ -11,6 +11,7 @@ import {
   integrationBlockInactiveReason,
 } from "@reintersect/tiptap/isomorphic/blockUiView";
 import { Array, Option, Schema } from "effect";
+import { appIconSources } from "$lib/components/apps/appIcon";
 import { wrapApollo } from "$lib/utils";
 
 const decodeViewerValue = Schema.decodeUnknownOption(
@@ -35,6 +36,7 @@ export interface BlockInstallSource {
 export interface BlockAppSource {
   readonly name: string;
   readonly iconAssetId?: string | null;
+  readonly iconTransformedAt?: number | null;
   readonly archivedAt?: number | null;
 }
 
@@ -124,7 +126,7 @@ export const integrationBlockRowOf = (
   staleAfter: row.staleAfter ?? null,
   developerMemberId:
     row.install?.kind === "DevMember" ? (row.install.memberId ?? undefined) : undefined,
-  ...integrationBlockAppFields(row, wrapApollo(row.app?.iconAssetId)),
+  ...integrationBlockAppFields(row, appIconSources(row.app ?? {})),
 });
 
 export const viewerValuesOf = (

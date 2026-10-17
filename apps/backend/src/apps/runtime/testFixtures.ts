@@ -154,6 +154,7 @@ interface SeedHostedVersionOptions {
   readonly number: number;
   readonly status: "Preview" | "Published" | "Superseded";
   readonly egressHosts?: ReadonlyArray<string>;
+  readonly icon?: string;
 }
 
 export const seedHostedApp = Effect.fn("test.seedHostedApp")(function* (slug = "launchpad") {
@@ -184,6 +185,7 @@ export const seedHostedVersion = Effect.fn("test.seedHostedVersion")(function* (
   number,
   status,
   egressHosts = ["api.vercel.com"],
+  icon,
 }: SeedHostedVersionOptions) {
   const db = yield* PrismaService;
 
@@ -205,6 +207,7 @@ export const seedHostedVersion = Effect.fn("test.seedHostedVersion")(function* (
         references: [],
         messageActions: [],
         events: [],
+        ...(icon === undefined ? {} : { icon }),
       },
       manifestHash: `hash-${number}`,
       accessDigest: `digest-${number}`,

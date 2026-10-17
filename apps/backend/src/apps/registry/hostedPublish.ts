@@ -126,7 +126,7 @@ export const promoteHostedVersion = Effect.fn("apps.promoteHostedVersion")(funct
         select: VERSION_SELECT,
       });
 
-      yield* applyManifestToApp({ appId: app.id, manifest });
+      const iconChange = yield* applyManifestToApp({ appId: app.id, manifest });
 
       const rollout = yield* rollAppInstalls({
         appId: app.id,
@@ -148,6 +148,7 @@ export const promoteHostedVersion = Effect.fn("apps.promoteHostedVersion")(funct
         rollout,
         reconsentRequired: awaiting > 0,
         newDomainIds,
+        iconChange,
       } satisfies AppVersionPublication;
     }),
   );

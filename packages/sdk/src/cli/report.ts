@@ -1,7 +1,9 @@
 import { Match, Predicate } from "effect";
 import { buildFailedText } from "#cli/ui/plainText";
+import { APP_ICON_PROBLEMS } from "./appIcon";
 import {
   CliAppExportError,
+  CliAppIconError,
   CliAppIdMissingError,
   CliAppLoadError,
   CliBuildFailedError,
@@ -42,6 +44,7 @@ const CLI_FAILURES = [
   CliBuildFailedError,
   CliAppExportError,
   CliAppLoadError,
+  CliAppIconError,
   CliAppIdMissingError,
   CliRequestFailedError,
   CliNetworkError,
@@ -99,6 +102,7 @@ const describeKnownFailure = Match.type<CliFailure>().pipe(
     CliAppExportError: ({ file }) =>
       `${file} doesn't export a Reintersect app. Add export const app = createReintersectApp({ ... }) to it.`,
     CliAppLoadError: ({ file, detail }) => `Couldn't load ${file}: ${detail}`,
+    CliAppIconError: ({ file, reason }) => APP_ICON_PROBLEMS[reason](file),
     CliAppIdMissingError: () =>
       "This command needs your app's id. Pass --app <id> or set REINTERSECT_APP_ID. You'll find the id in Settings → Developer → Apps.",
     CliRequestFailedError: ({ detail }) => detail,

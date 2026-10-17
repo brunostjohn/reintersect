@@ -23,6 +23,7 @@ export const integrationCommandItems = (host: IntegrationCommandHost | undefined
         alias: [command.name, app.slug, app.name],
         icon: Blocks,
         iconUrl: app.iconUrl,
+        iconSrcset: app.iconSrcset,
         commandOptions: Array.map(command.options, ({ name, required }) => ({ name, required })),
         command: ({ editor, range }) => {
           editor.chain().focus().deleteRange(range).run();

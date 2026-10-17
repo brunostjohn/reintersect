@@ -33,9 +33,16 @@ export interface IntegrationBlockAudienceSlot {
 export interface BlockUiAttribution {
   readonly name: string;
   readonly iconUrl?: string;
+  readonly iconSrcset?: string;
+  readonly iconTransformedAt?: number | null;
   readonly href?: string;
   readonly workspace?: string;
 }
+
+export type BlockUiAttributionIcon = Pick<
+  BlockUiAttribution,
+  "iconUrl" | "iconSrcset" | "iconTransformedAt"
+>;
 
 export interface BlockUiFrameHost {
   readonly attribution?: BlockUiAttribution;
@@ -45,8 +52,21 @@ export interface BlockUiFrameHost {
   readonly inactive?: IntegrationBlockInactiveReason;
 }
 
+export interface BlockUiImageRequest {
+  readonly assetId: string;
+  readonly width: number | undefined;
+  readonly sizes: string;
+}
+
+export interface BlockUiImageSources {
+  readonly src: string;
+  readonly srcset?: string;
+  readonly sizes?: string;
+}
+
 export interface BlockUiAssetAdapter {
   readonly imageUrl: (assetId: string) => string | undefined;
+  readonly imageSources?: (request: BlockUiImageRequest) => BlockUiImageSources | undefined;
 }
 
 export interface IntegrationBlockRow extends IntegrationBlockView {

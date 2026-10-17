@@ -114,6 +114,11 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
           .findUnique({ where: { id }, select: { avatarKey: true } })
           .pipe(Effect.map((stream) => stream?.avatarKey)),
       ),
+      Match.tag("app", ({ id }) =>
+        db.app
+          .findUnique({ where: { id }, select: { iconAssetId: true } })
+          .pipe(Effect.map((app) => app?.iconAssetId)),
+      ),
       Match.tag("org", ({ id }) =>
         db.organization
           .findUnique({ where: { id }, select: { logo: true } })
@@ -159,6 +164,12 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
         db.appStream.updateMany({
           where: { id, avatarKey: expectedImage },
           data: { avatarTransformedAt: transformedAt },
+        }),
+      ),
+      Match.tag("app", ({ id }) =>
+        db.app.updateMany({
+          where: { id, iconAssetId: expectedImage },
+          data: { iconTransformedAt: transformedAt },
         }),
       ),
       Match.tag("org", ({ id }) =>

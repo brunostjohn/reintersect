@@ -62,3 +62,38 @@ describe("member banner and app stream transform stamps", () => {
     }),
   );
 });
+
+describe("app icon transform stamps", () => {
+  it.effect("loads the live icon and stamps only while the app still holds the rendered key", () =>
+    Effect.gen(function* () {
+      const icon = "appIcons/app-1/code/icon.png";
+      const load = vi.fn(() => Effect.succeed({ iconAssetId: icon }));
+      const stamp = vi.fn(() => Effect.succeed({ count: 0 }));
+      const database = makeTransformImageDatabase({
+        app: { findUnique: load, updateMany: stamp },
+      } as never);
+      const target = { _tag: "app", id: "app-1" } as const;
+      const transformedAt = new Date(0);
+
+      expect(yield* database.loadEntityImage(target)).toEqual(Option.some(icon));
+      expect(yield* database.stampEntityImage({ target, expectedImage: icon, transformedAt })).toBe(
+        0,
+      );
+      expect(load).toHaveBeenCalledWith({ where: { id: "app-1" }, select: { iconAssetId: true } });
+      expect(stamp).toHaveBeenCalledWith({
+        where: { id: "app-1", iconAssetId: icon },
+        data: { iconTransformedAt: transformedAt },
+      });
+    }),
+  );
+
+  it.effect("finds no image for an app without an icon", () =>
+    Effect.gen(function* () {
+      const database = makeTransformImageDatabase({
+        app: { findUnique: () => Effect.succeed({ iconAssetId: null }) },
+      } as never);
+
+      expect(yield* database.loadEntityImage({ _tag: "app", id: "app-1" })).toEqual(Option.none());
+    }),
+  );
+});

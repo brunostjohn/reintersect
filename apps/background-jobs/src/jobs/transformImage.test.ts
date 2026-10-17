@@ -891,6 +891,50 @@ describe("transform image entity targets", () => {
     }),
   );
 
+  it.effect("renders an app icon with the avatar ladder beside the original in apollo", () =>
+    Effect.gen(function* () {
+      const image = `appIcons/app-1/code/${"a".repeat(64)}.png`;
+      const target = {
+        _tag: "app",
+        id: "app-1",
+        previousImageKey: "appIcons/app-1/settings.png",
+      } as const;
+      const harness = yield* makeHarness({ entityImage: image });
+
+      yield* runTransformImage({ ...harness.capabilities, target });
+
+      expect(yield* harness.reads).toEqual([{ bucket: "apollo", objectUrl: image }]);
+      expect(uploadKeys(yield* harness.uploads)).toEqual(allEntityVariantKeys(image, "avatar"));
+      expect(yield* harness.stamps).toEqual([
+        { expectedImage: image, target, transformedAt: expect.any(Date) },
+      ]);
+      expect(yield* harness.deletions).toEqual([
+        { bucket: "apollo", keys: allEntityVariantKeys(target.previousImageKey, "avatar") },
+      ]);
+    }),
+  );
+
+  it.effect("keeps code icon ladders and other apps' ladders when an app icon changes", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "appIcons/app-1/settings.png" });
+
+      yield* Effect.forEach(
+        [
+          `appIcons/app-1/code/${"b".repeat(64)}.png`,
+          "appIcons/app-2/settings.png",
+          "appIcons/app-10/settings.png",
+        ],
+        (previousImageKey) =>
+          runTransformImage({
+            ...harness.capabilities,
+            target: { _tag: "app", id: "app-1", previousImageKey },
+          }),
+      );
+
+      expect(yield* harness.deletions).toEqual([]);
+    }),
+  );
+
   it.effect("renders a user avatar from apollo and stamps the exact stored value", () =>
     Effect.gen(function* () {
       const stored = "https://apollo.cdn.reintersect.com/avatars/user-1.png";

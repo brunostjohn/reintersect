@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### App icon set in code
+
+`createReintersectApp` takes `icon: "./icon.png"`, a path to a PNG, JPEG, GIF, WebP or AVIF file in
+the project, 1 MB or smaller. `reintersect check` reports a missing, empty, oversized or unsupported
+file, and `reintersect deploy` uploads it and deploys the version with its asset id. The icon goes
+live when a production version that carries it is published, and while the live version sets one,
+Settings shows it as set in code. `reintersect dev` never uploads it, and `manifestOf` leaves `icon`
+out. The app-level `icon` was an asset id before and is now a file path; block and message action
+icons are still Lucide names.
+
 ### Block UI v2
 
 Blocks now describe what things are, and Reintersect decides how they look. You pass structure,

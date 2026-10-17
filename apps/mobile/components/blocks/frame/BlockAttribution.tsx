@@ -49,7 +49,11 @@ export const BlockAttribution = ({
   const href = attribution?.href;
   const mark = (
     <>
-      <AppMark src={attribution?.iconUrl} size="label" />
+      <AppMark
+        src={attribution?.iconUrl}
+        imageTransformedAt={attribution?.iconTransformedAt}
+        size="label"
+      />
       <BlockLabel
         labelRole="meta"
         text={attributionLabel(attribution)}

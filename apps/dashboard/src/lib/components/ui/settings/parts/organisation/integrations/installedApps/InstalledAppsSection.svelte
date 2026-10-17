@@ -56,7 +56,12 @@
           tone={installedAppStateOf(install) === "needsReview" ? "warning" : "neutral"}
         >
           {#snippet leading()}
-            <AppLogo appId={install.appId} {name} iconAssetId={install.app?.iconAssetId ?? null} />
+            <AppLogo
+              appId={install.appId}
+              {name}
+              iconAssetId={install.app?.iconAssetId ?? null}
+              iconTransformedAt={install.app?.iconTransformedAt ?? null}
+            />
           {/snippet}
         </IntegrationDirectoryRow>
       {/each}

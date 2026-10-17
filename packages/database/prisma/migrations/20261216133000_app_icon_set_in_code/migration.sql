@@ -1,0 +1,3 @@
+ALTER TABLE "App" ADD COLUMN "iconSetInCode" BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE "App" ADD COLUMN "iconTransformedAt" TIMESTAMP(3);

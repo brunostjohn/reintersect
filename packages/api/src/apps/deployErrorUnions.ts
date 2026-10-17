@@ -13,6 +13,7 @@ import {
   ReintersectAppDeployTargetForbiddenError,
   ReintersectAppEnvVarLimitError,
   ReintersectAppEnvVarNotFoundError,
+  ReintersectAppIconInvalidError,
   ReintersectAppManifestInvalidError,
   ReintersectAppOidcTokenInvalidError,
   ReintersectAppOidcUntrustedError,
@@ -60,6 +61,11 @@ export const ReintersectAppManifestsSyncError = Schema.Union(
 export const ReintersectAppVersionsUploadError = Schema.Union(
   ReintersectAppManifestsSyncError,
   ReintersectAppBundleInvalidError,
+);
+export const ReintersectAppIconsUploadError = Schema.Union(
+  base,
+  ReintersectAppNotFoundError,
+  ReintersectAppIconInvalidError,
 );
 export const ReintersectAppEnvListError = Schema.Union(base, ReintersectAppNotFoundError);
 export const ReintersectAppEnvSetError = Schema.Union(

@@ -195,7 +195,7 @@ export interface AppOptionsSpec {
   readonly name: string;
   readonly slug: string;
   readonly description: string | undefined;
-  readonly icon: string | undefined;
+  readonly iconFile: string | undefined;
   readonly hosting: "self" | "reintersect";
   readonly endpoint: string | undefined;
   readonly egress: ReadonlyArray<string>;

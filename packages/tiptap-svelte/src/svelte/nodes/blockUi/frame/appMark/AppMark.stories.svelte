@@ -17,6 +17,10 @@
 <Story name="No logo, row" args={{ src: undefined, size: "row" }} />
 <Story name="No logo, chip" args={{ src: undefined, size: "chip" }} />
 <Story name="Broken logo falls back" args={{ src: BROKEN, size: "row" }} />
+<Story
+  name="Missing renditions fall back to the original"
+  args={{ src: STORY_APP_ICON_URL, srcset: `${BROKEN} 64w`, size: "row" }}
+/>
 <Story name="Inline in text">
   {#snippet template()}
     <p class="text-sm">

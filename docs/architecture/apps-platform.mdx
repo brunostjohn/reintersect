@@ -34,7 +34,7 @@ agent tools in [Background jobs](/apps/background-jobs#apps-platform); the dashb
 
 | Model | Holds |
 | --- | --- |
-| `App` | An app owned by one workspace: globally unique slug, name, distribution (`Private` or `Link`), hosting (`Hosted` or `SelfHosted`), endpoint url, client id, redirect URIs, icon, owner member, `archivedAt`. |
+| `App` | An app owned by one workspace: globally unique slug, name, distribution (`Private` or `Link`), hosting (`Hosted` or `SelfHosted`), endpoint url, client id, redirect URIs, icon (`iconAssetId`, and `iconSetInCode` while the live production version's manifest declares it), owner member, `archivedAt`. |
 | `AppSecret`, `AppEnvVar` | The client secret hash and the sealed signing key (the previous key stays valid until `previousSigningKeyExpiresAt` after a rotation); sealed env vars per environment (`Preview`, `Production`). |
 | `AppVersion` | An immutable manifest per deploy, numbered per app, with its hash and access digest, status (`Preview`, `Published`, `Superseded`), author (`createdVia` `Member` or `GithubOidc`, `createdByMemberId`, GitHub repository, ref and sha), and bundle sha and compatibility date for hosted versions. |
 | `AppInstall` | `Workspace` (one live per app and workspace) or `DevMember` (one per developer and app). Status `Active`, `AwaitingReconsent`, `Suspended` or `Revoked`; the version it runs and an optional pinned version; granted scopes; delivery failure stamps. |
@@ -97,7 +97,46 @@ read-write access (the CLI), a `reidep_` deploy token (CI), and a `reibld_` agen
 | `PUT /v0/apps/dev` | Creates or syncs the member's development app and dev install (`reintersect dev`, `deploy --preview` without `--app`). |
 | `PUT /v0/apps/:appId/manifest` | Syncs a self-hosted version's manifest. |
 | `POST /v0/apps/:appId/versions` | Uploads a hosted version's bundle and manifest. |
+| `POST /v0/apps/:appId/icons` | Stores the app icon file `reintersect deploy` read from the app definition and returns its asset id for the manifest's `icon`. |
 | `POST /v0/apps/deploy-tokens/oidc` | Exchanges a GitHub Actions OIDC token for a 15-minute deploy token. |
+
+### App icon set in code
+
+The app definition's `icon` is a project file. Only `reintersect deploy` uploads it
+(`POST /v0/apps/:appId/icons`, `registry/codeIcon.ts`), after the dev app exists and before the
+release, and puts the returned asset id in the manifest it deploys; `reintersect dev` never sends
+one, and `manifestOf` leaves the field out. The route authorizes like every developer write
+(`loadDeveloperApp`: the owner or a workspace admin, a deploy token for that app, an agent builder
+token for an app the member owns), sniffs the format from the bytes with the shared
+`reintersectAppIconContentTypeOf` and enforces `REINTERSECT_APP_ICON_MAX_BYTES`
+(`packages/api/src/apps/icon.ts`, also used by `reintersect check` and the Settings upload). Keys are
+content addressed, `appIcons/<appId>/code/<sha256>.<ext>`, so a repeat upload rewrites the same
+object, and code icons are never deleted because older versions and rollbacks reference them.
+
+The icon belongs to the version. `checkAppManifest` rejects a manifest `icon` that isn't one of this
+app's code icon keys (`icon-unknown`). Only `applyManifestToApp`, which runs whenever a version
+becomes the live production version (a production deploy or sync, an approved publish request, and
+a rollback), copies it to `App.iconAssetId` and sets `App.iconSetInCode`; a production version
+without `icon` clears the flag and keeps the last icon. Previews never touch the app: the playground
+header shows the selected version's manifest icon. While `iconSetInCode` is true, `SetAppIcon`
+refuses with `AppIconSetInCodeError` (a conditional update guards the race with a publish) and
+Settings shows "Set in code" with no upload. The column is the smallest reliable record: deriving it
+from versions in the dashboard would miss the live version once more than 20 previews follow it.
+`app_version_published` carries `icon_set_in_code`.
+
+App icons go through the image transform pipeline like avatars ([Files and
+assets](/architecture/files#image-variants)). Whenever the live icon key changes, the same update
+nulls `App.iconTransformedAt`: the Settings upload (`registry/icon.ts`) and `applyManifestToApp`, which
+returns the change so its callers can schedule the `app` transform target once the version
+transaction commits (`scheduleVersionJobs` in `registry/publish.ts`, and the rollback in
+`runtime/deploy.ts`). The job renders the avatar ladder beside the original in `apollo` and stamps the
+row only while it still holds that key. It deletes the replaced icon's ladder only under
+`appIcons/<appId>/` outside `code/`, because a rollback can bring a code icon back. Code icon uploads
+for previews are not transformed until they go live. Renderers add the ladder once the stamp is set:
+`AppLogo` and every `AppMark` on the dashboard through `appIconSources`
+(`lib/components/apps/appIcon.ts`, which also feeds `BlockUiAttribution.iconSrcset`), and the mobile
+`AppMark` through `entityImageUri` with `BlockUiAttribution.iconTransformedAt`. An install stream
+copies the app's stamp with the icon, so it does not schedule its own `app-stream` render.
 
 The OIDC exchange (`apps/backend/src/apps/deploy/`) verifies the token against GitHub's keys, finds
 an `AppGithubTrust` for the repository, and marks the deploy token `previewOnly` unless the workflow
@@ -119,7 +158,9 @@ preview-only token asking for production fails with `ReintersectAppDeployTargetF
   MCP access, message actions and their context level between versions; widening is what forces
   reconsent.
 - **Block UI.** Trees are validated against `BLOCK_UI_LIMITS` and the component schemas at render
-  time; images are rehosted; audience slots are resolved per viewer. See
+  time; images are rehosted (each new `IntegrationBlock` upload is created `Pending` and scheduled for
+  the attachment transform through the `IntegrationBlockImageTransforms` capability, after the store's
+  timeout so a slow enqueue never drops the image); audience slots are resolved per viewer. See
   [References](/architecture/references) for app references and
   [Connect](/architecture/connect#app-blocks-in-connected-circles) for connected circles.
 

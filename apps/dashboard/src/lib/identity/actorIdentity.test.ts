@@ -160,6 +160,32 @@ describe("installed app icon readiness", () => {
     },
   );
 
+  it("uses the app's own stamp for its current icon, with or without a stream", () => {
+    const stamped = {
+      ...source,
+      appInstall: { app: { ...source.appInstall.app, iconTransformedAt: 1_770_000_000_000 } },
+    };
+
+    expect(
+      [stamped, { ...stamped, appStream: null }].map((actor) => {
+        const identity = actorIdentity(actor, { fallbackId: "f" });
+
+        return identity.kind === "app" && identity.avatar;
+      }),
+    ).toEqual([
+      {
+        kind: "image",
+        url: "https://apollo.test/appIcons/current.png",
+        imageTransformedAt: 1_770_000_000_000,
+      },
+      {
+        kind: "image",
+        url: "https://apollo.test/appIcons/current.png",
+        imageTransformedAt: 1_770_000_000_000,
+      },
+    ]);
+  });
+
   it("does not reuse an old stream stamp after the app icon changes", () => {
     const identity = actorIdentity(
       {

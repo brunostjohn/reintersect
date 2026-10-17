@@ -105,6 +105,8 @@ const BASE_APP = {
   name: "Release Gate",
   description: "Go or no-go checks before every production deploy.",
   iconAssetId: null,
+  iconSetInCode: false,
+  iconTransformedAt: null,
   organizationId: STORY_ORG_ID,
   ownerMemberId: OWNER_ID,
   distribution: "Link",
@@ -232,6 +234,24 @@ export const STORY_UNINSTALLED_APP = { ...STORY_APP, installs: [] };
 export const STORY_DEV_INSTALL_ONLY_APP = {
   ...STORY_APP,
   installs: STORY_APP.installs.filter(({ kind }) => kind === "DevMember"),
+};
+
+const STORY_CODE_ICON = `appIcons/${STORY_APP_ID}/code/${"a".repeat(64)}.png`;
+
+export const STORY_UPLOADED_ICON_APP = {
+  ...STORY_APP,
+  iconAssetId: `appIcons/${STORY_APP_ID}/settings-icon.png`,
+};
+
+export const STORY_CODE_ICON_APP = {
+  ...STORY_APP,
+  iconAssetId: STORY_CODE_ICON,
+  iconSetInCode: true,
+  versions: STORY_VERSIONS.map((entry) =>
+    entry.status === "Published"
+      ? { ...entry, manifest: { ...entry.manifest, icon: STORY_CODE_ICON } }
+      : entry,
+  ),
 };
 
 export const STORY_UNREADABLE_APP = {

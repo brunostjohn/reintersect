@@ -78,7 +78,7 @@ optional peer dependencies `esbuild` and `miniflare` for `build` and `dev`.
 | `manifestOf(app, options?)` | Returns the [manifest](/reference/manifest) Reintersect derives from the app. |
 | `toNodeHandler(app)` | Adapts `app.fetch` to a Node `http` request listener. |
 | Errors | `ReintersectAppConfigurationError`, `ReintersectAppDeliveryInvalidError`, `ReintersectAppHandlerFailedError`, `ReintersectAppInstallTokenError`, `ReintersectAppPieceUnknownError`, `ReintersectAppProgressMismatchError`, `ReintersectAppSchemaRejectedError`, `ReintersectAppSignatureError`, `ReintersectAppViewInvalidError` |
-| Types | `CommandContext`, `CommandOptions`, `CommandOptionsOf`, `MessageActionContext`, `MessageActionContextData`, `InvocationAnswer`, `InvocationProgress`, `ProgressOptions`, `InvocationSurface`, `InvocationRef`, `Defer`, `DeferOptions` and the other piece types. |
+| Types | `CommandContext`, `CommandOptions`, `CommandOptionsOf`, `MessageActionContext`, `MessageActionContextData`, `InvocationAnswer`, `InvocationProgress`, `ProgressOptions`, `InvocationSurface`, `InvocationRef`, `Defer`, `DeferOptions`, `AppIconFile` (the app `icon` path, see [App icon](/concepts/composition#app-icon)) and the other piece types. |
 
 The composed app has `.addBlock`, `.addReference`, `.addEvent`, `.addCommand`, `.addMessageAction`,
 `.addRoute`, `.addMcp(handler, { auth })` and `fetch(request, env?, ctx?)`.

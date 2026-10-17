@@ -158,6 +158,7 @@ describe("publishAppVersion", () => {
           properties: expect.objectContaining({
             version_number: 3,
             access_widened: false,
+            icon_set_in_code: false,
             installs_updated: 2,
           }),
         }),
@@ -338,6 +339,98 @@ describe("publishAppVersion", () => {
       expect(quiet).toEqual({ jobs: 0, events: [] });
       expect(yield* jobs.getScheduledJobs).toHaveLength(1);
       expect(yield* published).toHaveLength(1);
+    }).pipe(Effect.provide(RegistryTestLayer)),
+  );
+
+  it.effect("records when a published version sets the app's icon in code", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const app = yield* seedRegistryApp();
+      const icon = `appIcons/${app.id}/code/${"d".repeat(64)}.png`;
+
+      yield* publishAppVersion({
+        app,
+        manifest: testManifest({ icon }),
+        target: "production",
+        author,
+      });
+
+      const stored = yield* db.app.findUniqueOrThrow({
+        where: { id: app.id },
+        select: { iconAssetId: true, iconSetInCode: true },
+      });
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(stored).toEqual({ iconAssetId: icon, iconSetInCode: true });
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          event: "app_version_published",
+          properties: expect.objectContaining({ app_id: app.id, icon_set_in_code: true }),
+        }),
+      );
+    }).pipe(Effect.provide(RegistryTestLayer)),
+  );
+
+  it.effect("renders a newly live code icon after the version commits, once per icon", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const jobs = yield* BackgroundJobsTest;
+
+      const app = yield* seedRegistryApp();
+      const settingsIcon = `appIcons/${app.id}/settings.png`;
+      const icon = `appIcons/${app.id}/code/${"d".repeat(64)}.png`;
+      const transforms = Effect.map(jobs.getScheduledJobs, (scheduled) =>
+        scheduled.filter(({ jobId }) => jobId === "transform-image"),
+      );
+
+      yield* db.app.update({
+        where: { id: app.id },
+        data: { iconAssetId: settingsIcon, iconTransformedAt: new Date(0) },
+      });
+      yield* publishAppVersion({
+        app,
+        manifest: testManifest({ icon }),
+        target: "preview",
+        author,
+      });
+
+      const afterPreview = yield* transforms;
+      const publication = yield* commitAppVersion({
+        app,
+        manifest: testManifest({ icon }),
+        target: "production",
+        author,
+      });
+      const beforeAnnounce = yield* transforms;
+      const stored = yield* db.app.findUniqueOrThrow({
+        where: { id: app.id },
+        select: { iconAssetId: true, iconTransformedAt: true },
+      });
+
+      yield* announceAppVersion({
+        app,
+        manifest: testManifest({ icon }),
+        author,
+        target: "production",
+        publication,
+      });
+      yield* publishAppVersion({
+        app,
+        manifest: testManifest({ icon, scopes: [] }),
+        target: "production",
+        author,
+      });
+
+      expect(afterPreview).toEqual([]);
+      expect(beforeAnnounce).toEqual([]);
+      expect(stored).toEqual({ iconAssetId: icon, iconTransformedAt: null });
+      expect(yield* transforms).toStrictEqual([
+        expect.objectContaining({
+          payload: { target: { _tag: "app", id: app.id, previousImageKey: settingsIcon } },
+        }),
+      ]);
     }).pipe(Effect.provide(RegistryTestLayer)),
   );
 });

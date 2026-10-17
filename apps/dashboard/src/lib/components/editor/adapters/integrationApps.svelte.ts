@@ -9,9 +9,9 @@ import type {
 import { queries } from "@reintersect/zero";
 import { Array, Option } from "effect";
 import { getContext, setContext } from "svelte";
+import { appIconSources } from "$lib/components/apps/appIcon";
 import { useIntegrationsFlag } from "$lib/components/apps/useIntegrationsFlag.svelte";
 import { useZeroQuery } from "$lib/components/zero";
-import { wrapApollo } from "$lib/utils";
 import { integrationManifestOf } from "./integrationManifest";
 
 const USABLE_INSTALL_STATUSES: ReadonlyArray<string> = ["Active", "AwaitingReconsent"];
@@ -21,6 +21,7 @@ interface AppRow {
   readonly slug: string;
   readonly name: string;
   readonly iconAssetId?: string | null;
+  readonly iconTransformedAt?: number | null;
   readonly archivedAt?: number | null;
   readonly hosting?: string;
 }
@@ -53,7 +54,8 @@ const appIdentityOf = (app: AppRow): IntegrationAppIdentity => ({
   slug: app.slug,
   name: app.name,
   iconAssetId: app.iconAssetId ?? null,
-  iconUrl: wrapApollo(app.iconAssetId),
+  iconTransformedAt: app.iconTransformedAt ?? null,
+  ...appIconSources(app),
 });
 
 const routesToDevServer = (row: InstallRow, app: AppRow) =>
@@ -85,12 +87,22 @@ const commandAppOf = ({
   slug,
   name,
   iconUrl,
+  iconSrcset,
   dev,
   manifest,
 }: InstalledIntegrationApp) =>
   Option.flatMap(manifest, ({ commands }) =>
     Option.liftPredicate(
-      { appId, installId, slug, name, iconUrl, dev, commands } satisfies IntegrationCommandApp,
+      {
+        appId,
+        installId,
+        slug,
+        name,
+        iconUrl,
+        iconSrcset,
+        dev,
+        commands,
+      } satisfies IntegrationCommandApp,
       () => commands.length > 0,
     ),
   );
@@ -150,7 +162,11 @@ export class IntegrationInstalledApps {
 
   attributionOf = (appId: string | undefined): BlockUiAttribution | undefined =>
     Option.getOrUndefined(
-      Option.map(this.byAppId(appId), ({ name, iconUrl }) => ({ name, iconUrl })),
+      Option.map(this.byAppId(appId), ({ name, iconUrl, iconSrcset }) => ({
+        name,
+        iconUrl,
+        iconSrcset,
+      })),
     );
 }
 

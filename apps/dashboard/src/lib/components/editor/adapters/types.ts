@@ -6,7 +6,9 @@ export interface IntegrationAppIdentity {
   readonly slug: string;
   readonly name: string;
   readonly iconAssetId: string | null;
+  readonly iconTransformedAt?: number | null;
   readonly iconUrl?: string;
+  readonly iconSrcset?: string;
 }
 
 export interface InstalledIntegrationApp extends IntegrationAppIdentity {

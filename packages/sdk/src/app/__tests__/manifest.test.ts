@@ -202,6 +202,13 @@ describe("manifestOf", () => {
     expect(() => manifestOf(release(31 * 24 * 60 * 60))).toThrow(TypeError);
   });
 
+  it("leaves the icon file out until reintersect deploy uploads it", () => {
+    const iconic = createReintersectApp({ name: "Iconic", icon: "./icon.png" });
+
+    expect(iconic["~spec"].options.iconFile).toBe("./icon.png");
+    expect(manifestOf(iconic)).not.toHaveProperty("icon");
+  });
+
   it("asks for conversations:read when the app listens for reference events", () => {
     const manifest = manifestOf(
       createReintersectApp({ name: "Linker" })

@@ -78,7 +78,7 @@ the worker, the dashboard, and the mobile app all share; the worker's `transform
 | --- | --- |
 | Attachment (post, reply, DM, agent chat, API, agent-published) | `avif` and `webp` at the `ATTACHMENT_IMAGE_WIDTHS` rungs (320, 768, 1536, 2560) narrower than the source, plus one rung at `min(source width, 2560)`; a `jpeg` model rung at `min(1536, source width)` for model input and, when the source is wider than 1536, a `jpeg` download rung at `min(source width, 2560)`, used by Save image. A source narrower than 320 gets a single rung at its own width. |
 | Animated attachment | Animated `webp` at the same widths, plus the still `jpeg` model and download rungs as posters. |
-| Avatar, workspace logo, and uploaded app-stream avatar | `webp` at 64, 128, and 256, plus `jpeg` at 128 for surfaces that cannot decode WebP (the desktop notification icon). Upscaled when the source is smaller. |
+| Avatar, workspace logo, uploaded app-stream avatar, and app icon | `webp` at 64, 128, and 256, plus `jpeg` at 128 for surfaces that cannot decode WebP (the desktop notification icon). Upscaled when the source is smaller. |
 | Circle and member profile banner | `avif` and `webp` at 512, 1024, and 2048. Upscaled when the source is smaller. |
 | Custom emoji | `webp` at 32, 64, and 128 (`EMOJI_IMAGE_WIDTHS`), fitted inside a square of the rung's size so a wide or tall emoji keeps its aspect ratio. An animated source renders animated `webp`. Never upscaled, so a small source yields rungs at its own size. |
 
@@ -211,9 +211,10 @@ pending: only `Completed` at the current `LADDER_REVISION` serves a rung, so old
 the original. `db:backfill:image-transforms` drains the whole backlog in one invocation, walking each
 group by id until a pass schedules nothing.
 
-Avatars, workspace logos, and banners have no per-rung record. Their ladders upscale, so every rung
-exists once `user.imageTransformedAt`, `organization.imageTransformedAt`, `Team.imageTransformedAt`,
-`MemberProfile.bannerTransformedAt`, or `AppStream.avatarTransformedAt` is set. Writing a new image nulls that stamp in the same update, and the job
+Avatars, workspace logos, app icons, and banners have no per-rung record. Their ladders upscale, so
+every rung exists once `user.imageTransformedAt`, `organization.imageTransformedAt`,
+`Team.imageTransformedAt`, `MemberProfile.bannerTransformedAt`, `AppStream.avatarTransformedAt`, or
+`App.iconTransformedAt` is set. Writing a new image nulls that stamp in the same update, and the job
 stamps only when the row still holds the exact image it rendered, so an upload landing mid-render
 leaves the stamp null for its own job.
 
@@ -237,12 +238,28 @@ missing ladder never fails the upload that produced it. Transforms are scheduled
 - Profile image and banner, onboarding, workspace create and logo, domain logo, uploaded app-stream
   avatar, and circle banner writes, passing
   the previous key as `previousImageKey` where the route already has it.
+- App icons, for the `app` target: the Settings upload, and a live production version whose manifest
+  icon differs from the app's (production deploy or sync, approved publish request, rollback), after
+  the version transaction commits. See [Apps platform](/architecture/apps-platform#app-icon-set-in-code).
+- App block image rehosting (`IntegrationBlockAssetStoreLive`), for each new `IntegrationBlock`
+  upload, which it creates `Pending`. `packages/effect` cannot import the worker, so the store asks the
+  `IntegrationBlockImageTransforms` capability, which `IntegrationBlocksLayer`
+  (`apps/background-jobs/src/apps/live.ts`, also used by the backend) implements with
+  `ImageTransformScheduler` and logs a failed enqueue.
 - `POST /custom-emoji`, after the `CustomEmoji` row is created, for the `emoji` target.
 - Better Auth: the `user.update.before` database hook and `beforeUpdateOrganization` null the stamp
   whenever an update carries `image` or `logo`, and the matching after-hooks schedule when the row
   has a stored key or known-CDN image and no stamp. External avatars from OAuth are never scheduled.
 - The worker's agent publish path (`codingWorkspacePublish.ts`) and the nightly
   `reconcile-image-transforms` cron, through `ImageTransformScheduler`.
+
+### App icon rollout
+
+Apply the additive `App.iconTransformedAt` migration and regenerate the database clients and Zero
+schema before deploying consumers. Deploy a worker that accepts the `app` target before backend
+routes can enqueue it. Existing icons are discoverable by the image-transform backfill in Backfill
+Central (its last discovery phase) and by nightly reconciliation (the `apps` group); until a row is
+stamped every surface serves the original.
 
 ### Banner and app-avatar rollout
 
@@ -265,9 +282,11 @@ then batch delete), as does the agent conversation teardown. Listing the prefix 
 the plan catches rungs from an older ladder revision. Replacing an avatar, logo, or banner passes
 `previousImageKey` to the job, which deletes the previous ladder after stamping the new one, and
 only when the previous key sits under the entity's own prefix (`userProfiles/{id}/`,
-`orgProfiles/{id}/`, `{teamId}/banner/`, or `customEmoji/{id}/`), since the stored value is
-user-writable. Removing a custom emoji is a soft delete (`deletedAt`) that keeps the original and its
-rungs, because existing reactions and inline chips keep rendering it.
+`orgProfiles/{id}/`, `{teamId}/banner/`, `customEmoji/{id}/`, or `appIcons/{id}/` outside
+`appIcons/{id}/code/`), since the stored value is user-writable. Code icon ladders are never deleted:
+code icons are content addressed and a rollback can make an older one live again. Removing a custom
+emoji is a soft delete (`deletedAt`) that keeps the original and its rungs, because existing reactions
+and inline chips keep rendering it.
 
 ### Rendering
 
@@ -283,12 +302,20 @@ the backend clamp:
   responsive thumbnail ladders rather than stretching a fixed 320px source.
 - Avatars and logos get a `srcset` straight from the apollo CDN via `buildAvatarSrcset` in
   `apps/dashboard/src/lib/attachments/imageSources.ts`, only when the row carries `imageTransformedAt`.
-  Uploaded app-stream avatars use `AppStream.avatarTransformedAt`; external/provider avatars keep
-  their original URL. Circle and member profile banners render responsive ladders on their respective
-  asset routes and fall back to the original on error.
+  Uploaded app-stream avatars use `AppStream.avatarTransformedAt`, and app icons use
+  `App.iconTransformedAt` through `appIconSources` (`AppLogo`, and `BlockUiAttribution.iconSrcset` for
+  every tiptap-svelte `AppMark`); external/provider avatars keep their original URL. Circle and
+  member profile banners render responsive ladders on their respective asset routes and fall back to
+  the original on error.
+- App block images (`uiImage`) ask the host's `BlockUiAssetAdapter.imageSources` with the node's
+  stored width and a `sizes` from its size class (`thumb` 64px, `sm` 192px, `md` 384px, `full` the
+  surface's image column). The dashboard answers with `buildAttachmentPictureSources`, and person
+  avatars inside blocks use the 320 thumbnail. Hosts without a ladder, such as Connect viewers, keep
+  `imageUrl`.
 - The mobile app has no `srcset`, so it converts the slot's layout width to physical pixels, then
-  rounds up to a generated rung, capped at the ladder maximum. Avatars, logos, and custom emoji use
-  `entityImageUri` in `apps/mobile/lib/apolloCdn.ts`, gated on transform readiness like the dashboard.
+  rounds up to a generated rung, capped at the ladder maximum. Avatars, logos, app icons (`AppMark`),
+  and custom emoji use `entityImageUri` in `apps/mobile/lib/apolloCdn.ts`, gated on transform
+  readiness like the dashboard.
   Circle banners use the banner ladder once `Team.imageTransformedAt` is set. Attachments pass a
   density-aware `width` to `resolveImageSource` in `@reintersect/tiptap/react-native`; the lightbox
   retains the largest rendition. See [Mobile images](/apps/mobile#images).

@@ -608,6 +608,7 @@ export interface BackendAnalyticsEventProperties {
     version_number: number;
     created_via: AppCreatedVia;
     access_widened: boolean;
+    icon_set_in_code: boolean;
     installs_updated: number;
     installs_awaiting_reconsent: number;
   };

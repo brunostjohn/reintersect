@@ -28,6 +28,7 @@ import {
   ReintersectAppSavedEnvVarSchema,
   ReintersectAppSetEnvVarPayloadSchema,
 } from "./env";
+import { ReintersectAppIconsApi } from "./iconsApi";
 import {
   ReintersectAppBlocksGetError,
   ReintersectAppBlocksInsertError,
@@ -229,6 +230,7 @@ export const ReintersectAppApi = HttpApi.make("ReintersectAppApi")
   .add(ReintersectAppDeployTokensApi)
   .add(ReintersectAppManifestsApi)
   .add(ReintersectAppVersionsApi)
+  .add(ReintersectAppIconsApi)
   .add(ReintersectAppEnvApi)
   .add(ReintersectAppDevAppsApi)
   .add(ReintersectAppLogsApi)

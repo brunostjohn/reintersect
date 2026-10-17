@@ -1,4 +1,9 @@
-import type { IntegrationBlockAssetRequest, IntegrationBlockAssetStoreService } from "./types";
+import type {
+  IntegrationBlockAssetRequest,
+  IntegrationBlockAssetStoreService,
+  IntegrationBlockImageTransformsService,
+  IntegrationBlockStoredImage,
+} from "./types";
 import { createHash } from "node:crypto";
 import { PrismaService } from "@reintersect/database";
 import { Array, Context, Effect, Layer, Option } from "effect";
@@ -17,6 +22,10 @@ export class IntegrationBlockAssetStore extends Context.Tag(
   "@reintersect/effect/IntegrationBlockAssetStore",
 )<IntegrationBlockAssetStore, IntegrationBlockAssetStoreService>() {}
 
+export class IntegrationBlockImageTransforms extends Context.Tag(
+  "@reintersect/effect/IntegrationBlockImageTransforms",
+)<IntegrationBlockImageTransforms, IntegrationBlockImageTransformsService>() {}
+
 const mediaTypeOf = (contentType: string) => (contentType.split(";")[0] ?? "").trim().toLowerCase();
 
 const objectKeyOf = ({ organizationId, blockId, url }: IntegrationBlockAssetRequest) =>
@@ -34,6 +43,7 @@ export const IntegrationBlockAssetStoreLive = Layer.effect(
     const db = yield* PrismaService;
     const fetcher = yield* LinkFetcher;
     const s3 = yield* S3Service;
+    const transforms = yield* IntegrationBlockImageTransforms;
 
     const fetchAccepted = Effect.fn("integrationBlockAssets.fetch")(function* (url: string) {
       const fetched = yield* fetcher.fetchImage(url, {
@@ -80,13 +90,14 @@ export const IntegrationBlockAssetStoreLive = Layer.effect(
                   bucket: INTEGRATION_BLOCK_IMAGE_BUCKET,
                   objectUrl,
                   status: "Uploaded",
+                  transformStatus: "Pending",
                   width,
                   height,
                 },
                 select: { id: true },
               }),
             ),
-            Effect.map(({ id }) => id),
+            Effect.map(({ id }) => ({ id, created: true })),
           ),
       );
     });
@@ -108,22 +119,29 @@ export const IntegrationBlockAssetStoreLive = Layer.effect(
 
           return yield* Option.match(Option.fromNullable(existing), {
             onNone: () => upload(request, objectUrl),
-            onSome: ({ id }) => Effect.succeedSome(id),
+            onSome: ({ id }) => Effect.succeedSome({ id, created: false }),
           });
         },
         (effect, request) =>
           effect.pipe(
             Effect.timeoutTo({
               duration: INTEGRATION_BLOCK_IMAGE_TIMEOUT,
-              onSuccess: (assetId) => assetId,
-              onTimeout: () => Option.none<string>(),
+              onSuccess: (stored) => stored,
+              onTimeout: () => Option.none<IntegrationBlockStoredImage>(),
             }),
             Effect.catchAll((error) =>
               Effect.logInfo("Dropped an integration block image", {
                 blockId: request.blockId,
                 reason: error._tag,
-              }).pipe(Effect.as(Option.none<string>())),
+              }).pipe(Effect.as(Option.none<IntegrationBlockStoredImage>())),
             ),
+            Effect.tap((stored) =>
+              Option.match(stored, {
+                onNone: () => Effect.void,
+                onSome: ({ id, created }) => Effect.when(transforms.schedule(id), () => created),
+              }),
+            ),
+            Effect.map(Option.map(({ id }) => id)),
           ),
       ),
     };

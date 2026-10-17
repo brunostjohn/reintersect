@@ -21,6 +21,7 @@ import { Array, Effect, Option } from "effect";
 import { rememberAgentDeploy } from "#apps/builder/previews";
 import { reintersectApiErrorFields } from "#public/errors";
 import { isWorkspaceManager } from "./access";
+import { isAppCodeIconKeyOf } from "./codeIconKey";
 import { releaseManifestFor } from "./devManifest";
 import { HOSTING_TO_WIRE } from "./dto";
 import { publishAppVersion } from "./publish";
@@ -129,6 +130,14 @@ const manifestFinding = ({ app, manifest, target, bundled }: CheckAppManifestOpt
         ["hosting"],
       ),
       () => !bundled && app.hosting === "Hosted" && target === "production",
+    ),
+    Option.liftPredicate(
+      manifestInvalid(
+        "icon-unknown",
+        "The icon isn't one uploaded for this app. Deploy with reintersect deploy, which uploads the icon file first.",
+        ["icon"],
+      ),
+      () => manifest.icon !== undefined && !isAppCodeIconKeyOf(app.id)(manifest.icon),
     ),
     Array.findFirst(manifest.domains, domainFinding),
     Array.findFirst(manifest.egressHosts, egressHostFinding),

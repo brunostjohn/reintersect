@@ -34,7 +34,13 @@
 </script>
 
 {#if name === "app"}
-  <AppMark src={frame.attribution?.iconUrl} size="inline" label={spoken} class={sizing} />
+  <AppMark
+    src={frame.attribution?.iconUrl}
+    srcset={frame.attribution?.iconSrcset}
+    size="inline"
+    label={spoken}
+    class={sizing}
+  />
 {:else}
   {@const Glyph = LUCIDE_ICONS[name]}
   {#if spoken}

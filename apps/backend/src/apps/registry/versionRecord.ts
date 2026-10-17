@@ -2,7 +2,7 @@ import type { ReintersectAppManifest, ReintersectAppManifestEncoded } from "@rei
 import type { AppVersionAuthor, AppVersionBundle, PublishedAppVersion } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { appAccessDigest, generateAppDomainToken } from "@reintersect/effect/services";
-import { Array, Clock, Effect } from "effect";
+import { Array, Clock, Effect, Option } from "effect";
 
 export const VERSION_SELECT = {
   id: true,
@@ -95,15 +95,32 @@ export const applyManifestToApp = Effect.fn("apps.applyManifest")(function* ({
 }: ApplyManifestOptions) {
   const db = yield* PrismaService;
 
+  const current = yield* db.app.findUnique({ where: { id: appId }, select: { iconAssetId: true } });
+  const iconChange = Option.map(
+    Option.filter(Option.fromNullable(manifest.icon), (icon) => icon !== current?.iconAssetId),
+    (iconAssetId) => ({
+      appId,
+      iconAssetId,
+      previousImageKey: current?.iconAssetId ?? undefined,
+    }),
+  );
+
   yield* db.app.update({
     where: { id: appId },
     data: {
       name: manifest.name,
       description: manifest.description ?? null,
       endpointUrl: manifest.endpoint?.url ?? null,
+      iconSetInCode: manifest.icon !== undefined,
+      ...Option.match(iconChange, {
+        onNone: () => ({}),
+        onSome: ({ iconAssetId }) => ({ iconAssetId, iconTransformedAt: null }),
+      }),
     },
     select: { id: true },
   });
+
+  return iconChange;
 });
 
 export const ensureManifestDomains = Effect.fn("apps.ensureManifestDomains")(function* ({

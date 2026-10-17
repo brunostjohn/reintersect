@@ -1,3 +1,4 @@
+import type { ReintersectAppManifest } from "@reintersect/api/apps";
 import type {
   AppReleaseTarget,
   AppVersionAuthor,
@@ -25,6 +26,7 @@ export const versionCreatedVia = (author: AppVersionAuthor) => VERSION_CREATED_V
 
 interface CaptureVersionOutcomeOptions {
   readonly app: PublishableApp;
+  readonly manifest: ReintersectAppManifest;
   readonly author: AppVersionAuthor;
   readonly target: AppReleaseTarget;
   readonly publication: AppVersionPublication;
@@ -64,6 +66,7 @@ const versionSubject = Effect.fn("apps.versionSubject")(function* (
 
 export const captureVersionOutcome = Effect.fn("apps.captureVersionOutcome")(function* ({
   app,
+  manifest,
   author,
   target,
   publication,
@@ -95,6 +98,7 @@ export const captureVersionOutcome = Effect.fn("apps.captureVersionOutcome")(fun
     version_number: version.number,
     created_via: versionCreatedVia(author),
     access_widened: accessWidened.length > 0,
+    icon_set_in_code: manifest.icon !== undefined,
     installs_updated: rollout.updated,
     installs_awaiting_reconsent: rollout.awaitingReconsent,
     $insert_id: `app-version-published-${version.id}`,

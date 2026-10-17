@@ -48,6 +48,11 @@ export const unstampedEntityImageWheres = (cdnPrefixes: ReadonlyArray<string>) =
       avatarKey: { not: null },
       OR: Array.map(filters, (avatarKey) => ({ avatarKey })),
     },
+    apps: {
+      iconTransformedAt: null,
+      iconAssetId: { not: null },
+      OR: Array.map(filters, (iconAssetId) => ({ iconAssetId })),
+    },
     orgs: {
       imageTransformedAt: null,
       logo: { not: null },
@@ -170,6 +175,14 @@ const loadUnstampedEntities = Effect.fn("ReconcileImageTransformsJob.loadEntitie
         take: RECONCILE_BATCH_SIZE,
       })
       .pipe(Effect.map(Array.map(({ id, avatarKey }) => ({ id, image: avatarKey })))),
+    apps: db.app
+      .findMany({
+        where: { ...wheres.apps, ...afterCursor(drain, "apps") },
+        orderBy: pageOrder(drain, { createdAt: "asc" as const }),
+        select: { id: true, iconAssetId: true },
+        take: RECONCILE_BATCH_SIZE,
+      })
+      .pipe(Effect.map(Array.map(({ id, iconAssetId }) => ({ id, image: iconAssetId })))),
     orgs: db.organization
       .findMany({
         where: { ...wheres.orgs, ...afterCursor(drain, "orgs") },
@@ -219,6 +232,7 @@ export const reconcileImageTransformsPass = Effect.fn("ReconcileImageTransformsJ
         entities: entities.appStreams,
         kind: "app-stream",
       }),
+      apps: yield* scheduleEntityTransforms({ entities: entities.apps, kind: "app" }),
       customEmojis: yield* scheduleEntityTransforms({
         entities: entities.customEmojis,
         kind: "emoji",
@@ -237,6 +251,7 @@ export const reconcileImageTransformsPass = Effect.fn("ReconcileImageTransformsJ
       (current) => advanceCursor(current, "users", entities.users),
       (current) => advanceCursor(current, "memberBanners", entities.memberBanners),
       (current) => advanceCursor(current, "appStreams", entities.appStreams),
+      (current) => advanceCursor(current, "apps", entities.apps),
       (current) => advanceCursor(current, "customEmojis", entities.customEmojis),
       (current) => advanceCursor(current, "customEmojiCaptions", uncaptioned),
     );

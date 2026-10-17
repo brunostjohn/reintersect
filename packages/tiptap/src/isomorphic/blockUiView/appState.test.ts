@@ -45,20 +45,29 @@ describe("integrationBlockAppFields", () => {
     expect(
       integrationBlockAppFields(
         { install: { status: "Revoked" }, app: APP },
-        "https://cdn.test/smoke.png",
+        {
+          iconUrl: "https://cdn.test/smoke.png",
+          iconSrcset: "https://cdn.test/smoke.png__v/w64.webp 64w",
+          iconTransformedAt: 1,
+        },
       ),
     ).toEqual({
-      attribution: { name: "Smoke Poll", iconUrl: "https://cdn.test/smoke.png" },
+      attribution: {
+        name: "Smoke Poll",
+        iconUrl: "https://cdn.test/smoke.png",
+        iconSrcset: "https://cdn.test/smoke.png__v/w64.webp 64w",
+        iconTransformedAt: 1,
+      },
       readOnly: true,
       inactive: "uninstalled",
     });
   });
 
   it("leaves a live block interactive and skips what it doesn't know", () => {
-    expect(
-      integrationBlockAppFields({ install: { status: "Active" }, app: APP }, undefined),
-    ).toEqual({ attribution: { name: "Smoke Poll" } });
-    expect(integrationBlockAppFields({ install: { status: "Active" } }, undefined)).toEqual({});
+    expect(integrationBlockAppFields({ install: { status: "Active" }, app: APP }, {})).toEqual({
+      attribution: { name: "Smoke Poll" },
+    });
+    expect(integrationBlockAppFields({ install: { status: "Active" } }, {})).toEqual({});
   });
 });
 

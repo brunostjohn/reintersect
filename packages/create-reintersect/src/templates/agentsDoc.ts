@@ -41,6 +41,7 @@ ${plan.name.title} is a Reintersect app built with \`@reintersect/sdk\`. It adds
 
 - Read \`${SKILL_PATH}\` before you change anything in \`${source}/\`. It holds the SDK rules for this project.
 - The app is composed in \`${source}/app.ts\` and exported as \`export const app\`. Reintersect tooling imports that name; never add a default export.
+- The app's icon is an image file in this project: set \`icon: "./icon.png"\` in \`createReintersectApp\` and \`reintersect deploy\` uploads it. It goes live with the next production version and replaces any icon uploaded in Settings.
 - ${hostingLine(plan.stack.template)}
 - ${DOCS_POINTER}
 

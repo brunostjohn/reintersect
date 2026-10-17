@@ -17,6 +17,7 @@ export type IntegrationManifestMessageAction = ReintersectAppManifest["messageAc
 export type IntegrationManifestCommand = NonNullable<ReintersectAppManifest["commands"]>[number];
 
 export interface IntegrationManifest {
+  readonly icon?: string;
   readonly blocks: ReadonlyArray<IntegrationManifestBlock>;
   readonly references: ReadonlyArray<IntegrationManifestReference>;
   readonly messageActions: ReadonlyArray<IntegrationManifestMessageAction>;
@@ -27,7 +28,8 @@ export interface IntegrationManifest {
 export const integrationManifestOf = (manifest: unknown) =>
   Option.map(
     Schema.decodeUnknownOption(ReintersectAppManifestSchema)(manifest),
-    ({ blocks, references, messageActions, commands, events }): IntegrationManifest => ({
+    ({ icon, blocks, references, messageActions, commands, events }): IntegrationManifest => ({
+      ...(icon === undefined ? {} : { icon }),
       blocks,
       references,
       messageActions,

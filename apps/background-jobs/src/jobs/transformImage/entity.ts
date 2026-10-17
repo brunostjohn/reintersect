@@ -18,7 +18,7 @@ const entityImageBucket = (target: TransformEntityTarget) =>
   Match.value(target).pipe(
     Match.withReturnType<VariantBucket>(),
     Match.tag("member-banner", "team", () => "aphrodite"),
-    Match.tag("app-stream", "emoji", "org", "user", () => "apollo"),
+    Match.tag("app", "app-stream", "emoji", "org", "user", () => "apollo"),
     Match.exhaustive,
   );
 
@@ -26,7 +26,7 @@ const entityImageContext = (target: TransformEntityTarget) =>
   Match.value(target).pipe(
     Match.withReturnType<EntityImageContext>(),
     Match.tag("member-banner", "team", () => "banner"),
-    Match.tag("app-stream", "org", "user", () => "avatar"),
+    Match.tag("app", "app-stream", "org", "user", () => "avatar"),
     Match.tag("emoji", () => "emoji"),
     Match.exhaustive,
   );
@@ -122,7 +122,7 @@ const stampRenderedEntity = Effect.fn("TransformImageJob.stampEntity")(function*
         ),
       ),
     ),
-    Match.tag("app-stream", "member-banner", "org", "team", "user", (stampedTarget) =>
+    Match.tag("app", "app-stream", "member-banner", "org", "team", "user", (stampedTarget) =>
       database.stampEntityImage({ expectedImage: image, target: stampedTarget, transformedAt }),
     ),
     Match.exhaustive,

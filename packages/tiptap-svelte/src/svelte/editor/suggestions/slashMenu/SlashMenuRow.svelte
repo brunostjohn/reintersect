@@ -47,7 +47,10 @@
 >
   <span class={MENU_ROW_ICON_CLASS}>
     {#if marked}
-      <IntegrationAppMark app={{ name: item.title, iconUrl: item.iconUrl }} size="row" />
+      <IntegrationAppMark
+        app={{ name: item.title, iconUrl: item.iconUrl, iconSrcset: item.iconSrcset }}
+        size="row"
+      />
     {:else}
       <item.icon class="size-4 text-muted-foreground" />
     {/if}

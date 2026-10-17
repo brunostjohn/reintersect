@@ -8,7 +8,7 @@ import {
   announceAppVersion,
   announceReleasedVersion,
   commitAppVersion,
-  scheduleVersionDomains,
+  scheduleVersionJobs,
 } from "#apps/registry/publish";
 import { deployHostedVersion } from "#apps/runtime/deploy";
 import { AppPublishFailedError, AppPublishRequestBlockedError } from "./errors";
@@ -73,7 +73,7 @@ export const publishRequestedVersion = Effect.fn("apps.publishRequests.publish")
       onNone: () =>
         commitAppVersion({ app, manifest, target: "production", author }).pipe(
           Effect.tap((publication) =>
-            announceAppVersion({ app, author, target: "production", publication }),
+            announceAppVersion({ app, manifest, author, target: "production", publication }),
           ),
           Effect.map(({ version }) => version),
         ),
@@ -85,8 +85,14 @@ export const publishRequestedVersion = Effect.fn("apps.publishRequests.publish")
 
           const publication = yield* promoteHostedVersion({ app, manifest, staged });
 
-          yield* scheduleVersionDomains(publication);
-          yield* announceReleasedVersion({ app, author, target: "production", publication });
+          yield* scheduleVersionJobs(publication);
+          yield* announceReleasedVersion({
+            app,
+            manifest,
+            author,
+            target: "production",
+            publication,
+          });
 
           return publication.version;
         }),

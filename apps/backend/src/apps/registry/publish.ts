@@ -13,7 +13,8 @@ import {
   widenedAppAccess,
 } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { scheduleImageTransform } from "#imageTransforms";
 import { syncAppMcpConnectors } from "#mcpConnectors/appConnectors";
 import { captureVersionOutcome, releasedPublication } from "./publishAnalytics";
 import { rollAppInstalls, rolloutAudienceOf } from "./rollout";
@@ -32,6 +33,7 @@ export const UNCHANGED_PUBLICATION = {
   rollout: { updated: 0, awaitingReconsent: 0 },
   reconsentRequired: false,
   newDomainIds: [],
+  iconChange: Option.none(),
 } as const;
 
 export const commitAppVersion = Effect.fn("apps.commitVersion")(function* ({
@@ -91,7 +93,10 @@ export const commitAppVersion = Effect.fn("apps.commitVersion")(function* ({
         bundle,
       });
 
-      yield* Effect.when(applyManifestToApp({ appId: app.id, manifest }), () => production);
+      const iconChange = yield* Effect.if(production, {
+        onTrue: () => applyManifestToApp({ appId: app.id, manifest }),
+        onFalse: () => Effect.succeedNone,
+      });
 
       const rollout = yield* rollAppInstalls({
         appId: app.id,
@@ -112,6 +117,7 @@ export const commitAppVersion = Effect.fn("apps.commitVersion")(function* ({
         rollout,
         reconsentRequired: production && awaiting > 0,
         newDomainIds,
+        iconChange,
       };
     }),
   );
@@ -125,15 +131,25 @@ const outcomeCaptureFailed = (appId: string) =>
     context: { appId },
   });
 
-export const scheduleVersionDomains = (publication: AppVersionPublication) =>
-  Effect.forEach(publication.newDomainIds, scheduleDomainVerification, { discard: true });
+export const scheduleVersionJobs = (publication: AppVersionPublication) =>
+  Effect.all(
+    [
+      Effect.forEach(publication.newDomainIds, scheduleDomainVerification, { discard: true }),
+      Option.match(publication.iconChange, {
+        onNone: () => Effect.void,
+        onSome: ({ appId, iconAssetId, previousImageKey }) =>
+          scheduleImageTransform({ _tag: "app", id: appId, previousImageKey }, iconAssetId),
+      }),
+    ],
+    { discard: true },
+  );
 
 export const announceAppVersion = Effect.fn("apps.announceVersion")(function* (
   options: AnnounceAppVersionOptions,
 ) {
   const { app, publication } = options;
 
-  yield* scheduleVersionDomains(publication);
+  yield* scheduleVersionJobs(publication);
   yield* captureVersionOutcome(options).pipe(
     Effect.when(() => publication.created),
     outcomeCaptureFailed(app.id),

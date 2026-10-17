@@ -1,6 +1,6 @@
 import type { Schema } from "effect";
 import type { AppHostingOptions } from "#app/app";
-import type { AnyApp, App } from "#app/appTypes";
+import type { AnyApp, App, AppIconFile } from "#app/appTypes";
 import type { NoEnv } from "#app/needsTypes";
 import type {
   AppConfigOf,
@@ -17,7 +17,7 @@ interface EffectAppBaseOptions<Name, E, ConfigSchema> {
   readonly name: Name;
   readonly slug?: string;
   readonly description?: string;
-  readonly icon?: string;
+  readonly icon?: AppIconFile;
   readonly egress?: ReadonlyArray<string>;
   readonly domains?: ReadonlyArray<string>;
   readonly env?: E & CheckEffectEnv<E>;

@@ -27,7 +27,7 @@
 
 {#snippet mark()}
   <span class="flex h-[18px] shrink-0 items-center">
-    <AppMark src={attribution?.iconUrl} size="label" />
+    <AppMark src={attribution?.iconUrl} srcset={attribution?.iconSrcset} size="label" />
   </span>
 {/snippet}
 

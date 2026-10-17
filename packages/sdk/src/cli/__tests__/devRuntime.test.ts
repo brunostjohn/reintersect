@@ -3,7 +3,7 @@ import type { DevSession } from "#cli/devSession";
 import type { OutboundRequest, WorkerScript } from "#cli/workerRuntime";
 import { describe, expect, it } from "@effect/vitest";
 import { ReintersectAppManifestSchema } from "@reintersect/api/apps";
-import { Effect, Either, Layer, Redacted, Schema } from "effect";
+import { Effect, Either, Layer, Option, Redacted, Schema } from "effect";
 import { REINTERSECT_COMPATIBILITY_DATE } from "#cli/constants";
 import { makeDevRuntime } from "#cli/devRuntime";
 import { WorkerRuntime } from "#cli/workerRuntime";
@@ -61,6 +61,7 @@ const PROJECT = {
 
 const HOSTED_APP = {
   manifest: MANIFEST,
+  iconFile: Option.none(),
   exportName: "app",
   createHandler: () => () => undefined,
 } satisfies InspectedApp;

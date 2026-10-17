@@ -105,6 +105,11 @@ export class AppIconUploadFailedError extends Schema.TaggedError<AppIconUploadFa
   {},
 ) {}
 
+export class AppIconSetInCodeError extends Schema.TaggedError<AppIconSetInCodeError>()(
+  "AppIconSetInCodeError",
+  { appId: Schema.String },
+) {}
+
 export const AppManifestOwnedField = Schema.Literal("name", "description", "endpointUrl");
 
 export class AppFieldManagedByManifestError extends Schema.TaggedError<AppFieldManagedByManifestError>()(

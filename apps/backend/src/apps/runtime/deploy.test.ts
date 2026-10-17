@@ -1,5 +1,6 @@
 import type { PutAppScriptOptions } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { AppRuntime } from "@reintersect/effect/services";
 import { AppSecretsEncryptionTestLayer, PosthogTest } from "@reintersect/effect/test";
@@ -110,6 +111,55 @@ describe("hosted app deploys", () => {
         created_via: "dashboard",
       });
       expect(event?.properties).not.toHaveProperty("$insert_id");
+    }).pipe(Effect.provide(runtimeLayer(scripts)));
+  });
+
+  it.effect("restores a rolled back version's code icon and schedules its transform", () => {
+    const scripts: Array<PutAppScriptOptions> = [];
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const jobs = yield* BackgroundJobsTest;
+
+      const app = yield* seedHostedApp();
+      const earlierIcon = `appIcons/${app.id}/code/${"e".repeat(64)}.png`;
+      const currentIcon = `appIcons/${app.id}/code/${"f".repeat(64)}.png`;
+      const earlier = yield* seedHostedVersion({
+        appId: app.id,
+        number: 1,
+        status: "Superseded",
+        icon: earlierIcon,
+      });
+
+      yield* seedHostedVersion({ appId: app.id, number: 2, status: "Published" });
+      yield* db.app.update({
+        where: { id: app.id },
+        data: { iconAssetId: currentIcon, iconSetInCode: true, iconTransformedAt: new Date(0) },
+      });
+      yield* rollbackHostedApp({
+        appId: app.id,
+        versionId: earlier.id,
+        actor: { memberId: BRUNO_MEMBER_ID },
+      });
+
+      const stored = yield* db.app.findUniqueOrThrow({
+        where: { id: app.id },
+        select: { iconAssetId: true, iconSetInCode: true, iconTransformedAt: true },
+      });
+
+      expect(stored).toEqual({
+        iconAssetId: earlierIcon,
+        iconSetInCode: true,
+        iconTransformedAt: null,
+      });
+      expect(yield* jobs.getScheduledJobs).toContainEqual(
+        expect.objectContaining({
+          jobId: "transform-image",
+          payload: {
+            target: { _tag: "app", id: app.id, previousImageKey: currentIcon },
+          },
+        }),
+      );
     }).pipe(Effect.provide(runtimeLayer(scripts)));
   });
 });

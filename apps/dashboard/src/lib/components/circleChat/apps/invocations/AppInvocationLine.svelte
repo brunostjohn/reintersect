@@ -2,7 +2,7 @@
   import type { AppInvocationRow } from "./types";
   import { IntegrationAppMark } from "@reintersect/tiptap-svelte";
   import { cn, Shimmer } from "@reintersect/ui";
-  import { wrapApollo } from "$lib/utils";
+  import { appIconSources } from "$lib/components/apps/appIcon";
   import { useAnswerWait } from "./answerWait.svelte";
   import { lineText } from "./appInvocationText";
 
@@ -17,7 +17,7 @@
 
   const app = $derived({
     name: invocation.app?.name ?? "",
-    iconUrl: wrapApollo(invocation.app?.iconAssetId),
+    ...appIconSources(invocation.app ?? {}),
   });
   const text = $derived(lineText({ invocation, app: app.name, waited: wait.waited }));
   const showsOptions = $derived(

@@ -17,7 +17,7 @@ import {
 import {
   announceReleasedVersion,
   commitAppVersion,
-  scheduleVersionDomains,
+  scheduleVersionJobs,
 } from "#apps/registry/publish";
 import { versionCreatedVia } from "#apps/registry/publishAnalytics";
 import { captureAppHostedDeployed } from "#apps/runtime/analytics";
@@ -51,7 +51,7 @@ const previewHostedVersion = Effect.fn("apps.deploy.preview")(function* (
     Effect.mapError(() => unavailable(STORAGE_UNAVAILABLE)),
   );
 
-  yield* scheduleVersionDomains(publication);
+  yield* scheduleVersionJobs(publication);
   yield* Effect.when(
     captureAppHostedDeployed({
       versionId: publication.version.id,
@@ -87,8 +87,8 @@ const releaseHostedVersion = Effect.fn("apps.deploy.release")(function* ({
     Effect.mapError(() => unavailable(STORAGE_UNAVAILABLE)),
   );
 
-  yield* scheduleVersionDomains(publication);
-  yield* announceReleasedVersion({ app, author, target: "production", publication });
+  yield* scheduleVersionJobs(publication);
+  yield* announceReleasedVersion({ app, manifest, author, target: "production", publication });
 
   return publication;
 });

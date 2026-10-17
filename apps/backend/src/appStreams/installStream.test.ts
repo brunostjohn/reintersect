@@ -12,7 +12,7 @@ const STREAM = {
 };
 
 describe("installed app avatar readiness", () => {
-  it.effect("replaces the icon and clears readiness within the same transaction", () =>
+  it.effect("replaces the icon and copies the app icon's readiness in the same transaction", () =>
     Effect.gen(function* () {
       const icon = "appIcons/app-1/new.png";
       const updated = { ...STREAM, avatarKey: icon, avatarTransformedAt: null };
@@ -29,7 +29,7 @@ describe("installed app avatar readiness", () => {
             findUnique: () =>
               Effect.succeed({
                 installedByMemberId: "member-1",
-                app: { name: "Builds", iconAssetId: icon },
+                app: { name: "Builds", iconAssetId: icon, iconTransformedAt: null },
               }),
           },
           appStream: { upsert, update },
@@ -60,7 +60,7 @@ describe("installed app avatar readiness", () => {
             findUnique: () =>
               Effect.succeed({
                 installedByMemberId: "member-1",
-                app: { name: "Builds", iconAssetId: STREAM.avatarKey },
+                app: { name: "Builds", iconAssetId: STREAM.avatarKey, iconTransformedAt: STAMP },
               }),
           },
           appStream: { upsert: () => Effect.succeed(STREAM), update },
@@ -69,6 +69,37 @@ describe("installed app avatar readiness", () => {
 
       expect(update).not.toHaveBeenCalled();
       expect(result).toEqual(STREAM);
+    }),
+  );
+
+  it.effect("carries a rendered app icon into a new or replaced stream avatar", () =>
+    Effect.gen(function* () {
+      const icon = "appIcons/app-1/rendered.png";
+      const update = vi.fn(() => Effect.succeed({ ...STREAM, avatarKey: icon }));
+      const upsert = vi.fn(() => Effect.succeed(STREAM));
+
+      yield* ensureInstallAppStream({ installId: "install-1", teamId: "team-1" }).pipe(
+        Effect.provideService(PrismaService, {
+          $transaction: (effect: Effect.Effect<unknown>) => effect,
+          appInstall: {
+            findUnique: () =>
+              Effect.succeed({
+                installedByMemberId: "member-1",
+                app: { name: "Builds", iconAssetId: icon, iconTransformedAt: STAMP },
+              }),
+          },
+          appStream: { upsert, update },
+        } as never),
+      );
+
+      expect(upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ avatarKey: icon, avatarTransformedAt: STAMP }),
+        }),
+      );
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { avatarKey: icon, avatarTransformedAt: STAMP } }),
+      );
     }),
   );
 });

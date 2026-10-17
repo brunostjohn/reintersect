@@ -11,7 +11,8 @@
   const { installId, imageUrl, size }: Props = $props();
 
   const adapter = useAppMentionAdapter();
-  const src = $derived(imageUrl ?? adapter?.appOf(installId)?.iconUrl);
+  const app = $derived(imageUrl == null ? adapter?.appOf(installId) : undefined);
+  const src = $derived(imageUrl ?? app?.iconUrl);
 </script>
 
-<AppMark {src} {size} />
+<AppMark {src} srcset={app?.iconSrcset} {size} />

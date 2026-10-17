@@ -106,6 +106,7 @@
           appId={install.appId}
           name={appName}
           iconAssetId={install.app?.iconAssetId ?? null}
+          iconTransformedAt={install.app?.iconTransformedAt ?? null}
           size="header"
           class="hidden @lg/settings:flex"
         />
@@ -115,6 +116,7 @@
               appId={install.appId}
               name={appName}
               iconAssetId={install.app?.iconAssetId ?? null}
+              iconTransformedAt={install.app?.iconTransformedAt ?? null}
               class="@lg/settings:hidden"
             />
             <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{appName}</h1>

@@ -114,7 +114,10 @@
   aria-label={m.integration_blocks_search_results_label({ app: app.name })}
 >
   <div class="flex shrink-0 items-center gap-2 px-2 pb-1 pt-2">
-    <IntegrationAppMark app={{ name: app.name, iconUrl: app.iconUrl }} size="label" />
+    <IntegrationAppMark
+      app={{ name: app.name, iconUrl: app.iconUrl, iconSrcset: app.iconSrcset }}
+      size="label"
+    />
     <span class="min-w-0 truncate text-xs font-medium text-primary">{app.name}</span>
   </div>
   {#if kinds.length > 1}

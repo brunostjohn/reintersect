@@ -271,6 +271,7 @@
             "pages": [
               "api-reference/deploy/oidc-token",
               "api-reference/deploy/versions",
+              "api-reference/deploy/icons",
               "api-reference/deploy/manifest-sync",
               "api-reference/deploy/dev-app",
               "api-reference/deploy/env-list",

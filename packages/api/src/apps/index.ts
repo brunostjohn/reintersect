@@ -13,6 +13,8 @@ export * from "./env";
 export * from "./errors";
 export * from "./errorUnions";
 export * from "./eventLimits";
+export * from "./icon";
+export * from "./iconsApi";
 export * from "./installErrorUnions";
 export * from "./interactive";
 export * from "./interactiveResults";

@@ -103,6 +103,8 @@ model App {
   name               String
   description        String?
   iconAssetId        String?
+  iconSetInCode      Boolean                @default(false)
+  iconTransformedAt  DateTime?
   organizationId     String
   organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   ownerMemberId      String?

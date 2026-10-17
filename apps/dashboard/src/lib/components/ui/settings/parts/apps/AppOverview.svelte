@@ -59,7 +59,13 @@
 
   {#if app}
     <header class="mb-8 flex min-w-0 items-center gap-3">
-      <AppLogo appId={app.id} name={app.name} iconAssetId={app.iconAssetId} size="header" />
+      <AppLogo
+        appId={app.id}
+        name={app.name}
+        iconAssetId={app.iconAssetId}
+        iconTransformedAt={app.iconTransformedAt}
+        size="header"
+      />
       <div class="min-w-0">
         <div class="flex min-w-0 items-center gap-2">
           <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{app.name}</h1>

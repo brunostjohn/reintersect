@@ -2,7 +2,7 @@ import type { NodeHandler } from "#app/node";
 import type { CliProject } from "./project";
 import { Path } from "@effect/platform";
 import { type ReintersectAppManifest, ReintersectAppManifestSchema } from "@reintersect/api/apps";
-import { Effect, Predicate, Schema } from "effect";
+import { Effect, type Option, Predicate, Schema } from "effect";
 import { withAppOutputOnStderr } from "#cli/ui/output";
 import { Bundler } from "./bundler";
 import { inspectEntry } from "./entries";
@@ -13,6 +13,7 @@ export type CreateLocalHandler = (env: Readonly<Record<string, string>>) => Node
 
 export interface InspectedApp {
   readonly manifest: ReintersectAppManifest;
+  readonly iconFile: Option.Option<string>;
   readonly exportName: "app" | "default";
   readonly createHandler: CreateLocalHandler;
 }
@@ -20,6 +21,8 @@ export interface InspectedApp {
 const INSPECT_FILE = "inspect.mjs";
 
 const AppExportSchema = Schema.Literal("app", "default", "none");
+
+const IconFileSchema = Schema.OptionFromUndefinedOr(Schema.String);
 
 const isCreateHandler = (value: unknown): value is CreateLocalHandler =>
   Predicate.isFunction(value);
@@ -48,6 +51,14 @@ export const loadInspectedApp = Effect.fn("cli.app.load")(function* (
   ).pipe(
     Effect.mapError((error) => new CliAppLoadError({ file: project.entry, detail: error.message })),
   );
+  const iconFile = yield* Schema.decodeUnknown(IconFileSchema)(
+    Reflect.get(Object(loaded), "iconFile"),
+  ).pipe(
+    Effect.mapError(
+      () =>
+        new CliAppLoadError({ file: project.entry, detail: "its icon option isn't a file path." }),
+    ),
+  );
   const createHandler = Reflect.get(Object(loaded), "createHandler");
 
   if (!isCreateHandler(createHandler)) {
@@ -57,7 +68,7 @@ export const loadInspectedApp = Effect.fn("cli.app.load")(function* (
     });
   }
 
-  return { manifest, exportName, createHandler } satisfies InspectedApp;
+  return { manifest, iconFile, exportName, createHandler } satisfies InspectedApp;
 });
 
 export interface InspectAppOptions {

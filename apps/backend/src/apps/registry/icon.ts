@@ -2,8 +2,10 @@ import type { SetAppIconPayload } from "./iconSchemas";
 import { PrismaService } from "@reintersect/database";
 import { S3Service, uploadProfileImageBytes } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
+import { scheduleImageTransform } from "#imageTransforms";
 import { dbFailure, loadManagedApp } from "./access";
-import { AppIconRejectedError, AppIconUploadFailedError } from "./errors";
+import { isAppCodeIconKey } from "./codeIconKey";
+import { AppIconRejectedError, AppIconSetInCodeError, AppIconUploadFailedError } from "./errors";
 
 const APP_ICON_BUCKET = "apollo";
 
@@ -18,12 +20,13 @@ export const setAppIcon = Effect.fn("apps.setIcon")(function* ({
 
   yield* loadManagedApp({ appId });
 
-  const previous = yield* db.app
-    .findUnique({ where: { id: appId }, select: { iconAssetId: true } })
-    .pipe(
-      Effect.map((row) => Option.fromNullable(row?.iconAssetId)),
-      Effect.mapError(dbFailure("Failed to load the app icon")),
-    );
+  const current = yield* db.app
+    .findUnique({ where: { id: appId }, select: { iconAssetId: true, iconSetInCode: true } })
+    .pipe(Effect.mapError(dbFailure("Failed to load the app icon")));
+
+  if (current?.iconSetInCode === true) return yield* new AppIconSetInCodeError({ appId });
+
+  const previous = Option.fromNullable(current?.iconAssetId);
   const iconAssetId = yield* Option.match(Option.fromNullable(icon), {
     onNone: () => Effect.succeed(null),
     onSome: ({ bytes, contentType }) =>
@@ -37,13 +40,26 @@ export const setAppIcon = Effect.fn("apps.setIcon")(function* ({
         }),
       ),
   });
-
-  yield* db.app
-    .update({ where: { id: appId }, data: { iconAssetId }, select: { id: true } })
+  const saved = yield* db.app
+    .updateMany({
+      where: { id: appId, iconSetInCode: false },
+      data: { iconAssetId, iconTransformedAt: null },
+    })
     .pipe(Effect.mapError(dbFailure("Failed to save the app icon")));
 
+  if (saved.count === 0) return yield* new AppIconSetInCodeError({ appId });
+
+  yield* Option.match(Option.fromNullable(iconAssetId), {
+    onNone: () => Effect.void,
+    onSome: (key) =>
+      scheduleImageTransform(
+        { _tag: "app", id: appId, previousImageKey: Option.getOrUndefined(previous) },
+        key,
+      ),
+  });
+
   yield* Option.match(
-    Option.filter(previous, (key) => key !== iconAssetId),
+    Option.filter(previous, (key) => key !== iconAssetId && !isAppCodeIconKey(key)),
     {
       onNone: () => Effect.void,
       onSome: (key) =>

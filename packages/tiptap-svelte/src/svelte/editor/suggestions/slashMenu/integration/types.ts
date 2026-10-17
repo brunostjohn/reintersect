@@ -25,6 +25,7 @@ export interface IntegrationSlashApp {
   readonly slug: string;
   readonly name: string;
   readonly iconUrl?: string;
+  readonly iconSrcset?: string;
   readonly dev: boolean;
   readonly blocks: ReadonlyArray<IntegrationSlashBlock>;
   readonly kinds: ReadonlyArray<IntegrationSlashKind>;
@@ -115,6 +116,7 @@ export interface IntegrationCommandApp {
   readonly slug: string;
   readonly name: string;
   readonly iconUrl?: string;
+  readonly iconSrcset?: string;
   readonly dev: boolean;
   readonly commands: ReadonlyArray<IntegrationSlashCommand>;
 }

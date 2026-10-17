@@ -33,14 +33,14 @@
   import { renderToSvelteComponent } from "#svelte/staticRenderer/svelteStaticRenderer.ts";
   import { setBlockUiAssetAdapter } from "./assets.ts";
   import { blockUiDataRenderers } from "./index.ts";
-  import { STORY_ASSETS } from "./storyNodes.ts";
+  import { STORY_ASSETS, STORY_RESPONSIVE_ASSETS } from "./storyNodes.ts";
 
   interface Props {
     content: ReadonlyArray<JSONContent>;
     theme?: "light" | "dark";
     width?: StoryWidth;
     mode?: IntegrationBlockMode["kind"];
-    assets?: boolean;
+    assets?: boolean | "responsive";
     live?: boolean;
   }
 
@@ -56,7 +56,9 @@
 
   setRichContentInteractive(() => live || upgraded);
 
-  if (initialAssets) setBlockUiAssetAdapter(STORY_ASSETS);
+  if (initialAssets) {
+    setBlockUiAssetAdapter(initialAssets === "responsive" ? STORY_RESPONSIVE_ASSETS : STORY_ASSETS);
+  }
 
   if (initialMode !== undefined) {
     setIntegrationBlockActionsAdapter({

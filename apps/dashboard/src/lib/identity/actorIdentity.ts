@@ -19,7 +19,7 @@ import {
   userDisplayName,
 } from "@reintersect/effect/clientUtils";
 import { appStreamsPath, personPath } from "@reintersect/effect/schema";
-import { Match, Option, pipe, String } from "effect";
+import { Array, Match, Option, pipe, String } from "effect";
 import { wrapApollo } from "$lib/utils";
 
 export type {
@@ -52,22 +52,35 @@ const imageAvatar = (url: string | undefined, imageTransformedAt?: number | null
     }),
   );
 
-const appAvatar = (avatar: Option.Option<ActorAvatar>, stream?: ActorSource["appStream"]) =>
+type StoredAvatarSource = Pick<ActorSource, "appInstall" | "appStream">;
+
+const storedAvatarTransformedAt = (key: string, source: StoredAvatarSource) =>
+  pipe(
+    [
+      {
+        image: source.appInstall?.app?.iconAssetId,
+        transformedAt: source.appInstall?.app?.iconTransformedAt,
+      },
+      { image: source.appStream?.avatarKey, transformedAt: source.appStream?.avatarTransformedAt },
+    ],
+    Array.findFirst(({ image, transformedAt }) =>
+      image?.trim() === key ? Option.fromNullable(transformedAt) : Option.none(),
+    ),
+    Option.getOrUndefined,
+  );
+
+const appAvatar = (avatar: Option.Option<ActorAvatar>, source: StoredAvatarSource = {}) =>
   Option.match(avatar, {
     onNone: () => GLYPH_AVATAR,
     onSome: ActorAvatar.$match({
-      StorageKey: ({ key }) =>
-        imageAvatar(
-          wrapApollo(key),
-          key === stream?.avatarKey?.trim() ? stream?.avatarTransformedAt : undefined,
-        ),
+      StorageKey: ({ key }) => imageAvatar(wrapApollo(key), storedAvatarTransformedAt(key, source)),
       Url: ({ url }) => imageAvatar(url),
       Toolkit: ({ slug }): AppAvatar => ({ kind: "toolkit", slug }),
     }),
   });
 
 export const appStreamAvatar = (stream: NonNullable<ActorSource["appStream"]>) =>
-  appAvatar(resolveAppStreamAvatar(stream), stream);
+  appAvatar(resolveAppStreamAvatar(stream), { appStream: stream });
 
 const unloadedMember = (fallbackId: string): MemberIdentity => ({
   kind: "member",
@@ -114,7 +127,7 @@ const appIdentity = (source: ActorSource, teamSlug: string | undefined): AppIden
       Option.getOrNull,
     ),
     avatarId: source.id,
-    avatar: appAvatar(resolved.avatar, source.appStream),
+    avatar: appAvatar(resolved.avatar, source),
     streamId,
     streamName,
     appId: Option.getOrNull(Option.map(resolved.app, (app) => app.id)),

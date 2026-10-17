@@ -132,6 +132,7 @@ a wider `context`.
 | Area | Codes |
 | --- | --- |
 | Loading | `build-failed`, `app-load-failed`, `app-export-missing`, `default-export`, `manifest-invalid` |
+| App icon | `app-icon-missing`, `app-icon-empty`, `app-icon-too-large`, `app-icon-unsupported-type` |
 | Rendering | `block-render-failed`, `block-render-slow`, `block-render-skipped`, `block-props-unsampled`, `block-tree-invalid`, `block-tree-warning`, `icon-unknown`, `icon-list-outdated`, `icon-list-behind` |
 | Composition | `block-not-added`, `jsx-block-unregistered`, `block-type-duplicate`, `reference-kind-duplicate`, `message-action-duplicate`, `command-duplicate`, `action-name-duplicate`, `section-duplicate`, `section-handle-foreign`, `choice-value-duplicate` |
 | State and schemas | `state-transform`, `state-initial-invalid`, `state-union`, `state-cross-field`, `schema-json-failed`, `default-drift` |
@@ -158,7 +159,10 @@ Publishes your app's manifest and, for hosted apps, its bundle:
 | neither | Fails: say which app. |
 
 A hosted app is bundled for Workers and uploaded, and a self-hosted app syncs its manifest and
-endpoint. Deploying the same build twice is safe. The result shows the version number, its id, the playground
+endpoint. When the app sets `icon`, `deploy` first checks and uploads that image file, then deploys
+the version with it; the icon goes live when a production version that carries it is published. See
+[App icon](/concepts/composition#app-icon). `reintersect dev` never uploads the icon. Deploying the
+same build twice is safe. The result shows the version number, its id, the playground
 link, and a note when some installs wait for an admin to approve new access.
 
 `--json` prints:

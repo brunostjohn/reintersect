@@ -90,7 +90,7 @@
   >
     <span class="flex w-full min-w-0 items-center" data-app-action={action.key}>
       <IntegrationAppMark
-        app={{ name: action.appName, iconUrl: action.iconUrl }}
+        app={{ name: action.appName, iconUrl: action.iconUrl, iconSrcset: action.iconSrcset }}
         size="label"
         class="mr-2"
       />

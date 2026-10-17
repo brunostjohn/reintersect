@@ -15,6 +15,7 @@ const CONTEXT = {
 } as const;
 const BANNER = "member-1/profile-banner/image";
 const AVATAR = "team-1/app-stream/stream-1/image.png";
+const ICON = `appIcons/app-1/code/${"a".repeat(64)}.png`;
 
 describe("backfill member banners and app stream avatars", () => {
   it.effect("appends discovery phases without changing persisted cursor phases", () =>
@@ -63,7 +64,7 @@ describe("backfill member banners and app stream avatars", () => {
             attributes: { image: AVATAR },
           },
         ],
-        nextCursor: null,
+        nextCursor: { phase: 7, after: null },
       });
       expect(findBanners).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -162,6 +163,74 @@ describe("backfill member banners and app stream avatars", () => {
           payload: { target: { _tag: "member-banner", id: "member-1" } },
         },
         { jobId: "transform-image", payload: { target: { _tag: "app-stream", id: "stream-1" } } },
+      ]);
+    }).pipe(Effect.provide(BackgroundJobsTestLayer)),
+  );
+
+  it.effect("discovers unstamped app icons in the last phase", () =>
+    Effect.gen(function* () {
+      const findApps = vi.fn(() =>
+        Effect.succeed([{ id: "app-1", iconAssetId: ICON, organizationId: "org-1" }]),
+      );
+      const prisma = { app: { findMany: findApps } } as never;
+
+      const apps = yield* discoverImageTransforms({
+        ...CONTEXT,
+        cursor: { phase: 7, after: "app-0" },
+      }).pipe(Effect.provideService(PrismaService, prisma));
+
+      expect(apps).toEqual({
+        items: [{ kind: "app", id: "app-1", workspaceIds: ["org-1"], attributes: { image: ICON } }],
+        nextCursor: null,
+      });
+      expect(findApps).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: { gt: "app-0" },
+            createdAt: { lte: CUTOFF },
+            organizationId: { in: ["org-1"] },
+            iconTransformedAt: null,
+            iconAssetId: { not: null },
+          }),
+        }),
+      );
+    }),
+  );
+
+  it.effect("requeues an unstamped app icon but skips a replaced or completed one", () =>
+    Effect.gen(function* () {
+      const jobs = yield* BackgroundJobsTest;
+      const findApp = vi.fn(() =>
+        Effect.succeed<{ iconAssetId: string; iconTransformedAt: Date | null }>({
+          iconAssetId: ICON,
+          iconTransformedAt: null,
+        }),
+      );
+      const prisma = { app: { findFirst: findApp } } as never;
+      const request: ProcessBackfillOptions = {
+        ...CONTEXT,
+        target: { kind: "app", id: "app-1", workspaceIds: ["org-1"], attributes: { image: ICON } },
+        checkpoint: null,
+        itemId: "item-3",
+        runId: "run-1",
+      };
+      const processApp = ImageTransformBackfill.process(request).pipe(
+        Effect.provideService(PrismaService, prisma),
+      );
+
+      expect((yield* processApp).status).toBe("pending");
+      findApp.mockReturnValue(
+        Effect.succeed({ iconAssetId: "appIcons/app-1/other.png", iconTransformedAt: null }),
+      );
+      expect(yield* processApp).toEqual({ status: "skipped", reason: "image_replaced" });
+      findApp.mockReturnValue(Effect.succeed({ iconAssetId: ICON, iconTransformedAt: CUTOFF }));
+      expect(yield* processApp).toEqual({ status: "succeeded" });
+      expect(findApp).toHaveBeenCalledWith({
+        where: { id: "app-1", createdAt: { lte: CUTOFF }, organizationId: { in: ["org-1"] } },
+        select: { iconAssetId: true, iconTransformedAt: true },
+      });
+      expect(yield* jobs.getScheduledJobs).toMatchObject([
+        { jobId: "transform-image", payload: { target: { _tag: "app", id: "app-1" } } },
       ]);
     }).pipe(Effect.provide(BackgroundJobsTestLayer)),
   );

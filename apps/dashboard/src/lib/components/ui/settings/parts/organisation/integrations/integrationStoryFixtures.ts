@@ -157,6 +157,8 @@ const APP = {
   name: "Hubble",
   description: "Deploy previews and release gates for your team.",
   iconAssetId: null,
+  iconSetInCode: false,
+  iconTransformedAt: null,
   organizationId: "organization-hubble",
   ownerMemberId: null,
   distribution: "Link" as const,

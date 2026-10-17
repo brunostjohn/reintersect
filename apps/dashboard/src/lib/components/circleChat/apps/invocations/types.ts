@@ -26,6 +26,7 @@ export interface AppInvocationAppRow {
   readonly id?: string;
   readonly name: string;
   readonly iconAssetId?: string | null;
+  readonly iconTransformedAt?: number | null;
 }
 
 export interface AppInvocationBlockRow {

@@ -6,6 +6,7 @@ import {
   ReintersectAppDeployTokensApi,
   ReintersectAppDevAppsApi,
   ReintersectAppEnvApi,
+  ReintersectAppIconsApi,
   ReintersectAppInstallsApi,
   ReintersectAppInvocationsApi,
   ReintersectAppLogsApi,
@@ -31,6 +32,7 @@ import { ReintersectAppOAuthApiLive } from "#apps/install/oauthApi";
 import { ReintersectAppDevAppsApiLive } from "#apps/registry/devAppsApi";
 import { ReintersectAppDeveloperMiddlewareLive } from "#apps/registry/developerMiddleware";
 import { ReintersectAppEnvApiLive } from "#apps/registry/envApi";
+import { ReintersectAppIconsApiLive } from "#apps/registry/iconsApi";
 import { ReintersectAppLogsApiLive } from "#apps/registry/logsApi";
 import { ReintersectAppManifestsApiLive } from "#apps/registry/manifestsApi";
 import { ReintersectAppCheckApiLive } from "#apps/tooling/checkApi";
@@ -66,6 +68,7 @@ const ReintersectAppRoutesApi = HttpApi.make("ReintersectAppApi")
   .add(ReintersectAppInstallsApi)
   .add(ReintersectAppDeployTokensApi)
   .add(ReintersectAppVersionsApi)
+  .add(ReintersectAppIconsApi)
   .add(ReintersectAppEnvApi)
   .add(ReintersectAppDevAppsApi)
   .add(ReintersectAppLogsApi)
@@ -87,6 +90,7 @@ const ReintersectAppGroupsLive = Layer.mergeAll(
   ReintersectAppInstallsApiLive,
   ReintersectAppDeployTokensApiLive,
   ReintersectAppVersionsApiLive,
+  ReintersectAppIconsApiLive,
   ReintersectAppEnvApiLive,
   ReintersectAppDevAppsApiLive,
   ReintersectAppLogsApiLive,

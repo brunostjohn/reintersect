@@ -7,7 +7,7 @@ import { node } from "#svelte/nodes/blockUi/data/storyNodes.ts";
 
 vi.mock("#svelte/nodes/blockUi/data/chart/Chart.svelte", () => ({ default: vi.fn() }));
 
-const html = (content: ReadonlyArray<JSONContent>, assets = true) =>
+const html = (content: ReadonlyArray<JSONContent>, assets: boolean | "responsive" = true) =>
   render(BlockUiDataStoryHarness, { props: { content, assets } }).body;
 
 const figureOf = (body: string) =>
@@ -86,5 +86,27 @@ describe("Image", () => {
         node("uiImage", { assetId: "asset_missing", alt: "Gone", aspect: "auto", size: "sm" }),
       ]),
     ).not.toContain("<img");
+  });
+
+  it("asks the host for rendered sources sized to each size class", () => {
+    const imageTag = (size: string) =>
+      html(
+        [node("uiImage", { assetId: "asset_landscape", alt: "Banner", aspect: "auto", size })],
+        "responsive",
+      ).match(/<img\b[^>]*>/u)?.[0] ?? "";
+
+    expect(imageTag("thumb")).toContain('sizes="64px"');
+    expect(imageTag("sm")).toContain('sizes="192px"');
+    expect(imageTag("md")).toContain('sizes="384px"');
+    expect(imageTag("full")).toMatch(/sizes="\(max-width: [^"]+, 672px"/u);
+    expect(imageTag("md")).toMatch(/srcset="data:image\/svg\+xml[^"]* 960w"/u);
+  });
+
+  it("keeps the single source for a host without rendered sources", () => {
+    const body = html([
+      node("uiImage", { assetId: "asset_landscape", alt: "Banner", aspect: "auto", size: "md" }),
+    ]);
+
+    expect(body.match(/<img\b[^>]*>/u)?.[0]).not.toContain("srcset");
   });
 });

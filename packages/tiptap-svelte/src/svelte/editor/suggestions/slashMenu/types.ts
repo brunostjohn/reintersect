@@ -22,6 +22,7 @@ export interface SlashMenuItem {
   readonly kind?: SlashMenuItemKind;
   readonly key?: string;
   readonly iconUrl?: string;
+  readonly iconSrcset?: string;
   readonly detail?: string;
   readonly commandOptions?: ReadonlyArray<SlashMenuCommandOption>;
   readonly available?: () => boolean;

@@ -57,6 +57,7 @@ export const app = createReintersectApp({
 | `name` | `string` | Display name shown on blocks, the consent screen and the integrations directory. At most 80 characters; it may not start with "Reintersect" or be a role such as "Admin". |
 | `slug` | `string` | Unique across Reintersect. 3 to 32 characters from `a-z`, `0-9` and `-`. Defaults to the name in lowercase with dashes. Reserved slugs and slugs starting with `reintersect` are refused. |
 | `description` | `string` | One or two sentences for the consent screen, at most 500 characters. |
+| `icon` | `string` | Path to the app's icon image, relative to the project folder, such as `"./icon.png"`. See [App icon](#app-icon). |
 | `hosting` | `"reintersect" \| "self"` | Defaults to `"reintersect"`. See [Hosting](/hosting/reintersect-hosted). |
 | `endpoint` | `string` | Required with `hosting: "self"`: the HTTPS URL Reintersect delivers to, such as `https://example.com/api/reintersect`. |
 | `egress` | `string[]` | Hosted apps: hosts your code may call, such as `api.vercel.com` or `*.example.com`. Everything else is blocked. At most 50. |
@@ -64,8 +65,34 @@ export const app = createReintersectApp({
 | `env` | `Record<string, Schema \| secret()>` | Environment variables and secrets. See [Environment and config](/concepts/env-and-config). |
 | `installConfig` | Schema | Settings an admin fills in when installing. |
 
-You upload your app's icon in **Settings → Developer → Apps → your app**. It's the only brand mark
-a block shows.
+### App icon
+
+The app icon is the only brand mark a block shows. It also appears on the install page, in
+Integrations and on notifications from your app. Set it in code by pointing `icon` at an image file
+in your project:
+
+```ts src/app.ts
+import { createReintersectApp } from "@reintersect/sdk/app";
+
+export const app = createReintersectApp({
+  name: "Tasks",
+  icon: "./icon.png",
+});
+```
+
+- Use a square PNG, JPEG, GIF, WebP or AVIF file of 1 MB or less. 512 × 512 pixels works well.
+- `reintersect check` reports a missing, empty, oversized or unsupported file.
+- `reintersect deploy` uploads the file and deploys the version with it. `reintersect dev` leaves
+  the icon alone.
+- The icon belongs to the version. A preview shows its icon in that preview's playground, and
+  installs, Settings and every workspace see it once a version that carries it is published to
+  production, by `reintersect deploy` or by an admin approving a publish request.
+- While the live production version sets an icon, the code owns it: **Settings → Developer → Apps →
+  your app** shows it as set in code and offers no upload. Remove `icon` and publish again to manage
+  the icon in Settings; the last icon stays until you change it there.
+
+`icon` on the app is a file. The `icon` on blocks, message actions and components is a
+[Lucide icon name](/components/overview#icons) such as `"rocket"`.
 
 ## Requirements checked by TypeScript
 

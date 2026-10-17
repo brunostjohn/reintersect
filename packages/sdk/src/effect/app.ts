@@ -19,7 +19,7 @@ export type {
   ReadyApp,
   RoutableApp,
 } from "#app/appChecks";
-export type { AnyApp, App, Manifest } from "#app/appTypes";
+export type { AnyApp, App, AppIconFile, Manifest } from "#app/appTypes";
 export type { AnyBlockDef, BlockInsert, BlockPatch, BlockReplacement } from "#app/blockBase";
 export type { BlockPresentation, RenderContext } from "#app/blockTypes";
 export type {

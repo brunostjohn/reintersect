@@ -28,6 +28,7 @@ import {
   AppGithubTrustNotFoundError,
   AppGithubUnavailableError,
   AppIconRejectedError,
+  AppIconSetInCodeError,
   AppIconUploadFailedError,
   AppMcpHostUnverifiedError,
   AppNotFoundError,
@@ -100,7 +101,12 @@ export class AppsRPC extends RpcGroup.make(
   Rpc.make("SetAppIcon", {
     payload: SetAppIconPayload,
     success: AppIconSchema,
-    error: Schema.Union(...MANAGED_APP_ERRORS, AppIconRejectedError, AppIconUploadFailedError),
+    error: Schema.Union(
+      ...MANAGED_APP_ERRORS,
+      AppIconRejectedError,
+      AppIconSetInCodeError,
+      AppIconUploadFailedError,
+    ),
   }),
   Rpc.make("SetAppRedirectUris", {
     payload: SetAppRedirectUrisPayload,

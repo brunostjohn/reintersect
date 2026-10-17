@@ -143,6 +143,15 @@ export interface IntegrationBlockAssetStoreService {
   readonly store: (request: IntegrationBlockAssetRequest) => Effect.Effect<Option.Option<string>>;
 }
 
+export interface IntegrationBlockStoredImage {
+  readonly id: string;
+  readonly created: boolean;
+}
+
+export interface IntegrationBlockImageTransformsService {
+  readonly schedule: (fileUploadId: string) => Effect.Effect<void>;
+}
+
 export interface IntegrationBlockNotification {
   readonly blockId?: string;
   readonly appId: string;

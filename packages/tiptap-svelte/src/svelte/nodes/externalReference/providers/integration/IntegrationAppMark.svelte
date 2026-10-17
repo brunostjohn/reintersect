@@ -12,4 +12,4 @@
   const { app, size = "chip", class: className }: Props = $props();
 </script>
 
-<AppMark src={app?.iconUrl} {size} class={className} />
+<AppMark src={app?.iconUrl} srcset={app?.iconSrcset} {size} class={className} />

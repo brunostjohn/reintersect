@@ -16,6 +16,7 @@
     readonly id: string;
     readonly name: string;
     readonly iconAssetId?: string | null;
+    readonly iconTransformedAt?: number | null;
   }
 
   interface Props {
@@ -36,6 +37,11 @@
   const hasReferences = $derived(manifest.references.length > 0);
   const tabbed = $derived(manifest.blocks.length > 0 && hasReferences);
   const tab = $derived(chosen ?? linkedTab ?? "blocks");
+
+  const iconAssetId = $derived(manifest.icon ?? app.iconAssetId);
+  const iconTransformedAt = $derived(
+    iconAssetId === app.iconAssetId ? app.iconTransformedAt : null,
+  );
 
   const choose = (value: string) => {
     const next = playgroundTabOf(value);
@@ -62,7 +68,7 @@
 <div class="@container/playground flex min-w-0 flex-col gap-6">
   <DevVersionSwitch {installId} current={version} {versions} {linkedVersionId}>
     <div class="flex min-w-0 items-center gap-3">
-      <AppLogo appId={app.id} name={app.name} iconAssetId={app.iconAssetId} size="header" />
+      <AppLogo appId={app.id} name={app.name} {iconAssetId} {iconTransformedAt} size="header" />
       <h1
         class="min-w-0 text-balance text-xl font-semibold tracking-tight [overflow-wrap:anywhere]"
       >

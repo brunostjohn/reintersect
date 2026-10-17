@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { AppDetail } from "./types";
+  import CodeXml from "@lucide/svelte/icons/code-xml";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Upload from "@lucide/svelte/icons/upload";
-  import { APP_ICON_MAX_BYTES } from "@reintersect/backend/client";
+  import { REINTERSECT_APP_ICON_MAX_BYTES } from "@reintersect/api/apps";
   import { m } from "@reintersect/copy/messages";
   import { Button, ImageCropper } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
@@ -22,6 +23,7 @@
   let tooLarge = $state(false);
 
   const readOnly = $derived(app.archivedAt !== null);
+  const setInCode = $derived(app.iconSetInCode);
   const inputId = $derived(`app-icon-${app.id}`);
 
   const setIcon = createMutation(() => eq.mutationOptions({ mutationFn: setAppIconImage }));
@@ -34,7 +36,7 @@
   });
 
   const upload = (image: Blob) => {
-    tooLarge = image.size > APP_ICON_MAX_BYTES;
+    tooLarge = image.size > REINTERSECT_APP_ICON_MAX_BYTES;
 
     if (!tooLarge) setIcon.mutate({ appId: app.id, image });
   };
@@ -44,15 +46,30 @@
   class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-muted-foreground/20 px-4 py-4"
   aria-labelledby="app-icon-heading"
 >
-  <AppLogo appId={app.id} name={app.name} iconAssetId={app.iconAssetId} size="hero" />
+  <AppLogo
+    appId={app.id}
+    name={app.name}
+    iconAssetId={app.iconAssetId}
+    iconTransformedAt={app.iconTransformedAt}
+    size="hero"
+  />
   <div class="min-w-0 flex-1 basis-48">
     <h2 id="app-icon-heading" class="text-sm font-medium">{m.apps_icon_title()}</h2>
-    <p class="mt-px text-[13px] text-muted-foreground">{m.apps_icon_description()}</p>
-    {#if failure}
+    <p class="mt-px text-[13px] text-muted-foreground">
+      {setInCode ? m.apps_icon_set_in_code_description() : m.apps_icon_description()}
+    </p>
+    {#if failure && !setInCode}
       <p class="mt-1 text-[13px] text-destructive" role="alert">{failure}</p>
     {/if}
   </div>
-  {#if !readOnly}
+  {#if setInCode}
+    <p
+      class="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted/60 px-3 text-[13px] font-medium text-muted-foreground"
+    >
+      <CodeXml class="size-3.5" aria-hidden="true" />
+      {m.apps_icon_set_in_code()}
+    </p>
+  {:else if !readOnly}
     <div class="flex shrink-0 items-center gap-2">
       {#if app.iconAssetId}
         <Button

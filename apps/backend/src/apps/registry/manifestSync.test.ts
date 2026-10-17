@@ -389,3 +389,70 @@ describe("syncAppManifest", () => {
     }).pipe(Effect.provide(RegistryTestLayer)),
   );
 });
+
+describe("syncAppManifest with an icon set in code", () => {
+  const codeIcon = (appId: string, digit: string) =>
+    `appIcons/${appId}/code/${digit.repeat(64)}.png`;
+
+  const appIcon = (appId: string) =>
+    Effect.flatMap(PrismaService, (db) =>
+      db.app.findUniqueOrThrow({
+        where: { id: appId },
+        select: { iconAssetId: true, iconSetInCode: true },
+      }),
+    );
+
+  it.effect("moves the app's icon with production versions only", () =>
+    Effect.gen(function* () {
+      const app = yield* seedRegistryApp();
+      const sync = (icon: string | undefined, target: "preview" | "production") =>
+        syncAppManifest({ appId: app.id, manifest: testManifest({ icon }), target }).pipe(
+          Effect.provideService(CurrentReintersectAppDeveloper, asMember(OWNER)),
+        );
+
+      yield* sync(codeIcon(app.id, "a"), "preview");
+
+      const afterPreview = yield* appIcon(app.id);
+
+      yield* sync(codeIcon(app.id, "a"), "production");
+
+      const afterProduction = yield* appIcon(app.id);
+
+      yield* sync(codeIcon(app.id, "b"), "preview");
+
+      const afterSecondPreview = yield* appIcon(app.id);
+
+      yield* sync(undefined, "production");
+
+      const afterRemoval = yield* appIcon(app.id);
+
+      expect(afterPreview).toEqual({ iconAssetId: null, iconSetInCode: false });
+      expect(afterProduction).toEqual({ iconAssetId: codeIcon(app.id, "a"), iconSetInCode: true });
+      expect(afterSecondPreview).toEqual(afterProduction);
+      expect(afterRemoval).toEqual({ iconAssetId: codeIcon(app.id, "a"), iconSetInCode: false });
+    }).pipe(Effect.provide(RegistryTestLayer)),
+  );
+
+  it.effect("refuses icons that were not uploaded for this app", () =>
+    Effect.gen(function* () {
+      const app = yield* seedRegistryApp();
+      const other = yield* seedRegistryApp({ slug: "acme-other" });
+      const sync = (icon: string) =>
+        Effect.exit(
+          syncAppManifest({
+            appId: app.id,
+            manifest: testManifest({ icon }),
+            target: "production",
+          }).pipe(Effect.provideService(CurrentReintersectAppDeveloper, asMember(OWNER))),
+        );
+
+      const foreign = yield* sync(codeIcon(other.id, "a"));
+      const uploadedInSettings = yield* sync(`appIcons/${app.id}/settings-icon.png`);
+      const unchanged = yield* appIcon(app.id);
+
+      expect(failureOf(foreign)).toMatchObject({ reason: "icon-unknown", path: ["icon"] });
+      expect(failureOf(uploadedInSettings)).toMatchObject({ reason: "icon-unknown" });
+      expect(unchanged).toEqual({ iconAssetId: null, iconSetInCode: false });
+    }).pipe(Effect.provide(RegistryTestLayer)),
+  );
+});

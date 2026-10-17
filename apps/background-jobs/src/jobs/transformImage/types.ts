@@ -27,6 +27,7 @@ export const TransformTargetSchema = Schema.Union(
   Schema.TaggedStruct("team", EntityTargetFields),
   Schema.TaggedStruct("member-banner", EntityTargetFields),
   Schema.TaggedStruct("app-stream", EntityTargetFields),
+  Schema.TaggedStruct("app", EntityTargetFields),
   Schema.TaggedStruct("emoji", EntityTargetFields),
   Schema.TaggedStruct("file", { fileUploadId: Schema.String }),
   Schema.TaggedStruct("link", {
@@ -46,7 +47,9 @@ export type TransformFileTarget = Extract<TransformTarget, { readonly _tag: "fil
 
 export type TransformEntityTarget = Extract<
   TransformTarget,
-  { readonly _tag: "app-stream" | "emoji" | "member-banner" | "org" | "team" | "user" }
+  {
+    readonly _tag: "app" | "app-stream" | "emoji" | "member-banner" | "org" | "team" | "user";
+  }
 >;
 
 export type TransformWebTarget = Extract<TransformTarget, { readonly _tag: "favicon" | "link" }>;
@@ -59,14 +62,14 @@ export type TransformStampedEntityTarget = Exclude<
 export const transformTargetId = (target: TransformTarget) =>
   Match.value(target).pipe(
     Match.tag("file", ({ fileUploadId }) => fileUploadId),
-    Match.tag("app-stream", "emoji", "member-banner", "org", "team", "user", ({ id }) => id),
+    Match.tag("app", "app-stream", "emoji", "member-banner", "org", "team", "user", ({ id }) => id),
     Match.tag("link", ({ webPageId }) => webPageId),
     Match.tag("favicon", ({ faviconId }) => faviconId),
     Match.exhaustive,
   );
 
 const entityImageKeyPrefix = (
-  target: Exclude<TransformEntityTarget, { readonly _tag: "app-stream" }>,
+  target: Exclude<TransformEntityTarget, { readonly _tag: "app" | "app-stream" }>,
 ) =>
   Match.value(target).pipe(
     Match.tag("user", ({ id }) => `userProfiles/${id}/`),
@@ -84,6 +87,10 @@ export const isOwnEntityImageKey = (target: TransformEntityTarget, key: string) 
 
       return key.startsWith(`${teamId}/app-stream/${id}/`);
     }),
+    Match.tag(
+      "app",
+      ({ id }) => key.startsWith(`appIcons/${id}/`) && !key.startsWith(`appIcons/${id}/code/`),
+    ),
     Match.orElse((entity) => key.startsWith(entityImageKeyPrefix(entity))),
   );
 

@@ -15,7 +15,7 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | ID | Primary completion | Maximum concurrency |
 | --- | --- | --- |
 | `page-renders` | Missing PDF/iWork preview pages are persisted and their contiguous rendered count advances. | 2 |
-| `image-transforms` | Attachment derivatives or entity image stamps are persisted, including eligible custom emoji captions. | 2 |
+| `image-transforms` | Attachment derivatives or entity image stamps (avatars, logos, banners, app-stream avatars, app icons, custom emoji) are persisted, including eligible custom emoji captions. | 2 |
 | `video-file-nodes` | The document rewrite is committed and the video has ready playback. | 1 |
 | `failed-video-ingests` | A previously failed ingest reaches ready playback or terminal failure. | 2 |
 | `agent-memory` | Selected decision, conversation, and optional post source windows finish persisting memories. | 2 |

@@ -2,6 +2,7 @@ import type { CheckReport } from "#cli/ui/types";
 import type { CliProject } from "./project";
 import { Path } from "@effect/platform";
 import { Array, Effect, Option } from "effect";
+import { appIconFindings } from "#cli/checks/appIcon";
 import { errorFinding, settleFindings } from "#cli/checks/findings";
 import { loadCheckedApp } from "#cli/checks/load";
 import { runChecks } from "#cli/checks/run";
@@ -41,7 +42,13 @@ export const checkReport = Effect.fn("cli.check.report")(function* ({
   const sources = yield* readProjectSources(project.root);
   const devVars = yield* readDevVars(project.root);
   const findings = yield* loadCheckedApp({ project, runtimeRoot }).pipe(
-    Effect.flatMap((app) => runChecks({ app, sources, devVars, appId })),
+    Effect.flatMap((app) =>
+      Effect.zipWith(
+        runChecks({ app, sources, devVars, appId }),
+        appIconFindings({ app, project }),
+        (checks, icon) => [...icon, ...checks],
+      ),
+    ),
     Effect.catchTags({
       CliBuildFailedError: ({ messages }) => Effect.succeed(Array.map(messages, buildFinding)),
       CliAppLoadError: ({ detail }) =>

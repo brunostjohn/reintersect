@@ -45,6 +45,11 @@ export class CliAppLoadError extends Schema.TaggedError<CliAppLoadError>()("CliA
   detail: Schema.String,
 }) {}
 
+export class CliAppIconError extends Schema.TaggedError<CliAppIconError>()("CliAppIconError", {
+  file: Schema.String,
+  reason: Schema.Literal("missing", "empty", "too-large", "unsupported-type"),
+}) {}
+
 export class CliAppIdMissingError extends Schema.TaggedError<CliAppIdMissingError>()(
   "CliAppIdMissingError",
   {},

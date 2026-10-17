@@ -124,7 +124,7 @@ const AppMention = ({ attrs }: { attrs: MentionNodeAttrs }) => {
       label={mentionFallbackLabel(attrs)}
       leading={
         <ChipGlyph>
-          <AppMark src={app?.iconUrl} size="chip" />
+          <AppMark src={app?.iconUrl} imageTransformedAt={app?.iconTransformedAt} size="chip" />
         </ChipGlyph>
       }
     />

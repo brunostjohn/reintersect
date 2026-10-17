@@ -8,9 +8,10 @@ import {
   AppVersionNotDeployableError,
   appAccessGrants,
 } from "@reintersect/effect/services";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { rollAppInstalls } from "#apps/registry/rollout";
 import { applyManifestToApp } from "#apps/registry/versionRecord";
+import { scheduleImageTransform } from "#imageTransforms";
 import { captureAppHostedDeployed } from "./analytics";
 
 export const deployHostedVersion = Effect.fn("apps.runtime.deployHostedVersion")(function* (
@@ -56,7 +57,7 @@ export const rollbackHostedApp = Effect.fn("apps.runtime.rollbackHostedApp")(fun
   const deployment = yield* runtime.deployVersion(versionId);
   const publishedAt = new Date(yield* Clock.currentTimeMillis);
 
-  const rollout = yield* db.$transaction(
+  const committed = yield* db.$transaction(
     Effect.gen(function* () {
       yield* db.$queryRaw(Prisma.sql`SELECT "id" FROM "App" WHERE "id" = ${appId} FOR UPDATE`);
       yield* db.appVersion.updateMany({
@@ -68,17 +69,24 @@ export const rollbackHostedApp = Effect.fn("apps.runtime.rollbackHostedApp")(fun
         data: { status: "Published", publishedAt },
         select: { id: true },
       });
-      yield* applyManifestToApp({ appId, manifest });
-
-      return yield* rollAppInstalls({
+      const iconChange = yield* applyManifestToApp({ appId, manifest });
+      const rollout = yield* rollAppInstalls({
         appId,
         versionId,
         audience: { kind: "allInstalls" },
         grants: appAccessGrants(manifest),
         scopes: manifest.scopes,
       });
+
+      return { rollout, iconChange };
     }),
   );
+
+  yield* Option.match(committed.iconChange, {
+    onNone: () => Effect.void,
+    onSome: ({ iconAssetId, previousImageKey }) =>
+      scheduleImageTransform({ _tag: "app", id: appId, previousImageKey }, iconAssetId),
+  });
 
   yield* captureAppHostedDeployed({
     versionId,
@@ -88,5 +96,5 @@ export const rollbackHostedApp = Effect.fn("apps.runtime.rollbackHostedApp")(fun
     createdVia: "dashboard",
   });
 
-  return { deployment, rollout } satisfies HostedRollback;
+  return { deployment, rollout: committed.rollout } satisfies HostedRollback;
 });

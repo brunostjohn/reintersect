@@ -15,6 +15,11 @@
 
 <Story name="Broken icon" args={{ iconAssetId: "apps/app-hubble/missing-icon.png" }} />
 
+<Story
+  name="Rendered icon without renditions falls back to the original"
+  args={{ iconAssetId: "apps/app-hubble/missing-icon.png", iconTransformedAt: 1 }}
+/>
+
 <Story name="Sizes" asChild>
   <div class="flex items-end gap-4 p-6">
     <AppLogo appId="app-hubble" name="Hubble" iconAssetId={null} size="row" />

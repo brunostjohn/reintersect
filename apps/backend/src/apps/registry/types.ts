@@ -1,5 +1,6 @@
 import type { ReintersectAppManifest } from "@reintersect/api/apps";
 import type { AppHosting } from "@reintersect/database/generatedClient";
+import type { Option } from "effect";
 
 export type AppReleaseTarget = "preview" | "production";
 
@@ -51,6 +52,12 @@ export interface PublishedAppVersion {
   readonly createdAt: Date;
 }
 
+export interface AppIconChange {
+  readonly appId: string;
+  readonly iconAssetId: string;
+  readonly previousImageKey: string | undefined;
+}
+
 export interface AppVersionPublication {
   readonly version: PublishedAppVersion;
   readonly created: boolean;
@@ -58,10 +65,12 @@ export interface AppVersionPublication {
   readonly rollout: AppInstallRollout;
   readonly reconsentRequired: boolean;
   readonly newDomainIds: ReadonlyArray<string>;
+  readonly iconChange: Option.Option<AppIconChange>;
 }
 
 export interface AnnounceAppVersionOptions {
   readonly app: PublishableApp;
+  readonly manifest: ReintersectAppManifest;
   readonly author: AppVersionAuthor;
   readonly target: AppReleaseTarget;
   readonly publication: AppVersionPublication;

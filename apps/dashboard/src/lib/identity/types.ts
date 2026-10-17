@@ -53,6 +53,7 @@ export interface ActorSource {
       readonly id: string;
       readonly name: string;
       readonly iconAssetId?: string | null;
+      readonly iconTransformedAt?: number | null;
     } | null;
   } | null;
 }

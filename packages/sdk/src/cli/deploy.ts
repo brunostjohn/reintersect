@@ -8,6 +8,7 @@ import {
 } from "@reintersect/api/apps";
 import { Effect, Option, Schema } from "effect";
 import { CliOutput } from "#cli/ui/output";
+import { readAppIcon, uploadAppIcon } from "./appIcon";
 import { DEFAULT_EXPORT_HINT, inspectApp, usesDefaultExport } from "./appModule";
 import { deploySession } from "./appTarget";
 import { runtimeRootFor } from "./auth";
@@ -35,6 +36,13 @@ interface ReleaseOptions {
 const BUNDLE_CONTENT_TYPE = "application/javascript+module";
 
 const RERUN_HINT = "Run reintersect deploy again. Deploying the same build twice is safe.";
+
+const ICON_TASK = {
+  id: "icon",
+  label: "Upload the app icon",
+  running: "Uploading the app icon",
+  done: "Uploaded the app icon",
+};
 
 const uploadHostedVersion = Effect.fn("cli.deploy.upload")(function* (
   { client, appId, manifest, target }: ReleaseOptions,
@@ -83,6 +91,7 @@ export const deploy = Effect.fn("cli.deploy")(function* (options: DeployOptions)
       tasks: [
         READ_APP_TASK,
         ...devAppTasks,
+        ICON_TASK,
         {
           id: "bundle",
           label: "Bundle for Reintersect hosting",
@@ -101,7 +110,14 @@ export const deploy = Effect.fn("cli.deploy")(function* (options: DeployOptions)
       Effect.gen(function* () {
         const inspected = yield* tasks.run(
           "inspect",
-          inspectApp({ project, directory: project.devDirectory, runtimeRoot }),
+          inspectApp({ project, directory: project.devDirectory, runtimeRoot }).pipe(
+            Effect.flatMap((read) =>
+              Effect.map(
+                Effect.transposeMapOption(read.iconFile, (file) => readAppIcon(project, file)),
+                (icon) => ({ ...read, icon }),
+              ),
+            ),
+          ),
           ({ manifest }) => `${manifest.name} (${manifest.slug})`,
         );
         const appId = yield* Option.match(requestedAppId, {
@@ -115,7 +131,22 @@ export const deploy = Effect.fn("cli.deploy")(function* (options: DeployOptions)
               )
               .pipe(Effect.map(({ synced }) => synced.appId)),
         });
-        const release = { client, appId, manifest: inspected.manifest, target } as const;
+        const released = yield* Option.match(inspected.icon, {
+          onNone: () =>
+            tasks.skip("icon", "no icon set in code").pipe(Effect.as(inspected.manifest)),
+          onSome: (icon) =>
+            tasks
+              .run(
+                "icon",
+                uploadAppIcon({ client, appId, icon }).pipe(
+                  withRequestFailures(connection),
+                  toRequestFailure,
+                ),
+                () => icon.file,
+              )
+              .pipe(Effect.map((assetId) => ({ ...inspected.manifest, icon: assetId }))),
+        });
+        const release = { client, appId, manifest: released, target } as const;
         const outfile = yield* Effect.if(inspected.manifest.hosting === "reintersect", {
           onTrue: () => tasks.run("bundle", buildBundle(project, "workerd")).pipe(Effect.asSome),
           onFalse: () =>
@@ -128,10 +159,7 @@ export const deploy = Effect.fn("cli.deploy")(function* (options: DeployOptions)
             "release",
             Option.match(outfile, {
               onNone: () =>
-                client.manifests.sync({
-                  path: { appId },
-                  payload: { manifest: inspected.manifest, target },
-                }),
+                client.manifests.sync({ path: { appId }, payload: { manifest: released, target } }),
               onSome: (file) => uploadHostedVersion(release, file),
             }),
             ({ number }) => `version ${number}`,

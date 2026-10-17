@@ -246,10 +246,28 @@ export const discoverImageTransforms = Effect.fn("backfills.images.discover")(fu
           ),
         ),
     ),
+    Match.when(7, () =>
+      db.app
+        .findMany({
+          ...page,
+          where: { ...wheres.apps, ...bounds, organizationId },
+          select: { id: true, iconAssetId: true, organizationId: true },
+        })
+        .pipe(
+          Effect.map(
+            Array.map(({ id, iconAssetId, organizationId: workspaceId }) => ({
+              kind: "app",
+              id,
+              workspaceIds: [workspaceId],
+              attributes: { image: iconAssetId },
+            })),
+          ),
+        ),
+    ),
     Match.orElse(() => Effect.succeed([])),
   );
 
-  return mediaPage({ request, items, phases: 7 });
+  return mediaPage({ request, items, phases: 8 });
 });
 
 export const discoverVideoRewrites = Effect.fn("backfills.videos.discoverRewrites")(function* (

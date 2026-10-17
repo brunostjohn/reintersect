@@ -25,7 +25,15 @@ export type {
   ReadyApp,
   RoutableApp,
 } from "./appChecks";
-export type { AnyApp, App, AppFetch, ClientOf, FetchHandler, Manifest } from "./appTypes";
+export type {
+  AnyApp,
+  App,
+  AppFetch,
+  AppIconFile,
+  ClientOf,
+  FetchHandler,
+  Manifest,
+} from "./appTypes";
 export type { AnyBlockDef, BlockInsert, BlockPatch, BlockReplacement } from "./blockBase";
 export type { BlockDef, BlockPresentation, RenderContext } from "./blockTypes";
 export type {

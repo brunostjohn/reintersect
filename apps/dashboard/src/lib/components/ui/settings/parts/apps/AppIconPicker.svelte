@@ -3,7 +3,7 @@
   import ImagePlus from "@lucide/svelte/icons/image-plus";
   import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
-  import { APP_ICON_MAX_BYTES } from "@reintersect/backend/client";
+  import { REINTERSECT_APP_ICON_MAX_BYTES } from "@reintersect/api/apps";
   import { m } from "@reintersect/copy/messages";
   import {
     isRasterImageMimeType,
@@ -48,7 +48,7 @@
   };
 
   const handleCropped = (image: Blob) => {
-    issue = image.size > APP_ICON_MAX_BYTES ? m.apps_icon_too_large() : null;
+    issue = image.size > REINTERSECT_APP_ICON_MAX_BYTES ? m.apps_icon_too_large() : null;
 
     if (issue === null) icon = image;
   };

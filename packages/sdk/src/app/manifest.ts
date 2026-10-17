@@ -127,7 +127,6 @@ const buildManifest = (app: AppSpec, manifestOptions: ManifestOptions) => {
     name: options.name,
     slug: options.slug,
     ...(options.description === undefined ? {} : { description: options.description }),
-    ...(options.icon === undefined ? {} : { icon: options.icon }),
     hosting: options.hosting,
     ...(options.endpoint === undefined ? {} : { endpoint: { url: options.endpoint } }),
     scopes,

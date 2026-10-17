@@ -33,7 +33,11 @@
   let focusedIndex = $state<number | null>(null);
 
   const command = $derived(commandLabel(form.pick.command.name));
-  const app = $derived({ name: form.pick.app.name, iconUrl: form.pick.app.iconUrl });
+  const app = $derived({
+    name: form.pick.app.name,
+    iconUrl: form.pick.app.iconUrl,
+    iconSrcset: form.pick.app.iconSrcset,
+  });
   const active = $derived(focusedIndex === null ? undefined : form.visible[focusedIndex]);
   const activeText = $derived(active === undefined ? "" : form.textOf(active.name));
   const activeLabel = $derived(active === undefined ? undefined : form.acceptedLabel(active.name));

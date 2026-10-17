@@ -11,8 +11,8 @@
   import { IntegrationBlockNode } from "@reintersect/tiptap-svelte/integrationBlocks";
   import { Button, cn } from "@reintersect/ui";
   import { Option } from "effect";
+  import { appIconSources } from "$lib/components/apps/appIcon";
   import { useIntegrationInstalledApps } from "$lib/components/editor/adapters/integrationApps.svelte";
-  import { wrapApollo } from "$lib/utils";
   import AppInvocationNotice from "./AppInvocationNotice.svelte";
   import {
     failureDetail,
@@ -44,7 +44,7 @@
 
   const app = $derived({
     name: invocation.app?.name ?? "",
-    iconUrl: wrapApollo(invocation.app?.iconAssetId),
+    ...appIconSources(invocation.app ?? {}),
   });
   const failed = $derived(invocation.status === "Failed");
   const document = $derived(Option.getOrUndefined(privateDocumentOf(invocation.privateContent)));

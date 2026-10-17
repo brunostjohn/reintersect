@@ -18,6 +18,7 @@ interface InstallRow {
     readonly id: string;
     readonly name: string;
     readonly iconAssetId?: string | null;
+    readonly iconTransformedAt?: number | null;
     readonly archivedAt?: number | null;
   } | null;
 }
@@ -27,6 +28,7 @@ export interface InstalledApp {
   readonly installId: string;
   readonly name: string;
   readonly iconUrl: string | undefined;
+  readonly iconTransformedAt: number | null;
   readonly dev: boolean;
 }
 
@@ -42,12 +44,17 @@ const installedApp = (row: InstallRow) =>
         installId: row.id,
         name: app.name,
         iconUrl: wrapApollo(app.iconAssetId),
+        iconTransformedAt: app.iconTransformedAt ?? null,
         dev: row.kind === "DevMember",
       }),
     ),
   );
 
-const attributionOf = ({ name, iconUrl }: InstalledApp): BlockUiAttribution => ({ name, iconUrl });
+const attributionOf = ({ name, iconUrl, iconTransformedAt }: InstalledApp): BlockUiAttribution => ({
+  name,
+  iconUrl,
+  iconTransformedAt,
+});
 
 export const useInstalledApps = () => {
   const flag = useFeatureFlagResult("integrations", posthog);

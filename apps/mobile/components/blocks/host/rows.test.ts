@@ -111,6 +111,22 @@ describe("originBlockRow", () => {
   });
 });
 
+describe("originBlockRow icon", () => {
+  it("carries the app icon's render stamp into the attribution", () => {
+    const app = {
+      name: "Smoke Poll",
+      iconAssetId: "icons/smoke.png",
+      iconTransformedAt: 1_700_000_000_000,
+      archivedAt: null,
+    };
+
+    expect(originBlockRow(origin({ app }), viewer).attribution).toMatchObject({
+      iconUrl: "https://cdn.test/icons/smoke.png",
+      iconTransformedAt: 1_700_000_000_000,
+    });
+  });
+});
+
 describe("mirrorBlockRow", () => {
   it("reads mirrors as read-only with the origin workspace in the attribution", () => {
     const mirror = {

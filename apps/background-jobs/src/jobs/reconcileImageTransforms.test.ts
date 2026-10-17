@@ -53,6 +53,9 @@ const makePrisma = () => {
   const findAppStreams = vi.fn(() =>
     Effect.succeed<ReadonlyArray<{ readonly id: string; readonly avatarKey: string }>>([]),
   );
+  const findApps = vi.fn(() =>
+    Effect.succeed<ReadonlyArray<{ readonly id: string; readonly iconAssetId: string }>>([]),
+  );
   const findFiles = vi.fn(() => Effect.succeed([{ id: "file-1" }, { id: "file-2" }]));
   const findOrgs = vi.fn(() => Effect.succeed([{ id: "org-1", logo: "logos/org-1.png" }]));
   const findTeams = vi.fn(() => Effect.succeed([{ id: "team-1", image: "banners/team-1.png" }]));
@@ -71,12 +74,14 @@ const makePrisma = () => {
     fileUpload: { findMany: findFiles },
     memberProfile: { findMany: findMemberBanners },
     appStream: { findMany: findAppStreams },
+    app: { findMany: findApps },
     organization: { findMany: findOrgs },
     team: { findMany: findTeams },
     user: { findMany: findUsers },
   } as never);
 
   return {
+    findApps,
     findAppStreams,
     findMemberBanners,
     findEmojis,
@@ -139,6 +144,44 @@ describe("ReconcileImageTransforms", () => {
           }),
         }),
       );
+    }),
+  );
+
+  it.effect("schedules unstamped app icons with the icon key and an id keyset cursor", () =>
+    Effect.gen(function* () {
+      const prisma = makePrisma();
+      const scheduler = yield* makeScheduler;
+      const icon = `appIcons/app-1/code/${"a".repeat(64)}.png`;
+
+      prisma.findApps.mockReturnValue(Effect.succeed([{ id: "app-1", iconAssetId: icon }]));
+
+      const pass = yield* reconcileImageTransformsPass(Option.some({ apps: "app-0" })).pipe(
+        Effect.provide(Layer.merge(prisma.layer, scheduler.layer)),
+        Effect.withConfigProvider(STAGING_CONFIG),
+      );
+
+      expect(yield* scheduler.scheduled).toContainEqual({
+        imageKey: icon,
+        target: { _tag: "app", id: "app-1" },
+      });
+      expect(pass.cursor).toMatchObject({ apps: "app-1" });
+      expect(pass.counts).toMatchObject({ apps: 1 });
+      expect(prisma.findApps).toHaveBeenCalledWith({
+        where: {
+          id: { gt: "app-0" },
+          iconTransformedAt: null,
+          iconAssetId: { not: null },
+          OR: [
+            { iconAssetId: { not: { startsWith: "http" } } },
+            ...cdnPrefixesForStage("staging").map((prefix) => ({
+              iconAssetId: { startsWith: prefix },
+            })),
+          ],
+        },
+        orderBy: { id: "asc" },
+        select: { id: true, iconAssetId: true },
+        take: 500,
+      });
     }),
   );
 
@@ -224,6 +267,7 @@ describe("ReconcileImageTransforms", () => {
       expect(pass.counts).toEqual({
         memberBanners: 0,
         appStreams: 0,
+        apps: 0,
         files: 2,
         orgs: 1,
         teams: 1,

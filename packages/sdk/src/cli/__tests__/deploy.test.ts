@@ -85,6 +85,7 @@ interface DeployLayerOptions {
   readonly environment?: Partial<CliEnvironmentShape>;
   readonly routes?: FakeRoutes;
   readonly files?: Map<string, string>;
+  readonly binaries?: ReadonlyMap<string, Uint8Array>;
 }
 
 const deployLayer = ({
@@ -94,6 +95,7 @@ const deployLayer = ({
   environment = {},
   routes = () => ({ status: 200, body: VERSION }),
   files = projectFiles(),
+  binaries = new Map(),
 }: DeployLayerOptions) =>
   Layer.mergeAll(
     fakeHttpClient(requests, routes),
@@ -103,7 +105,7 @@ const deployLayer = ({
     PlainOutputLive,
   ).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(signedInEnvironment(environment), memoryFileSystem(files), PathLive),
+      Layer.mergeAll(signedInEnvironment(environment), memoryFileSystem(files, binaries), PathLive),
     ),
   );
 
@@ -114,6 +116,15 @@ const HOSTED = {
 };
 
 const NO_APP_ID = { appId: Option.none() };
+
+const ICON_ASSET_ID = `appIcons/app_1/code/${"a".repeat(64)}.png`;
+
+const PNG_ICON = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+
+const iconRoutes: FakeRoutes = ({ method, path }) =>
+  method === "POST" && path === "/v0/apps/app_1/icons"
+    ? { status: 200, body: { assetId: ICON_ASSET_ID } }
+    : { status: 200, body: VERSION };
 
 describe("reintersect deploy", () => {
   it.effect("uploads the workerd bundle with the manifest for hosted apps", () => {
@@ -338,5 +349,84 @@ describe("reintersect deploy --preview without an app id", () => {
       expect(requests).toStrictEqual([]);
       expect(builds).toStrictEqual([]);
     });
+  });
+
+  it.effect("uploads the icon set in code and deploys the version with its asset id", () => {
+    const requests: Array<RecordedRequest> = [];
+    const builds: Array<string> = [];
+
+    return Effect.gen(function* () {
+      yield* deploy({ preview: false, app: Option.none(), entry: Option.none() });
+
+      const [icon, upload] = requests;
+      const uploadedIcon = icon?.form?.get("icon");
+
+      expect(requests.map(({ method, path }) => [method, path])).toStrictEqual([
+        ["POST", "/v0/apps/app_1/icons"],
+        ["POST", "/v0/apps/app_1/versions"],
+      ]);
+      expect(uploadedIcon).toBeInstanceOf(Blob);
+      expect(uploadedIcon instanceof Blob ? uploadedIcon.type : undefined).toBe("image/png");
+      expect(JSON.parse(String(upload?.form?.get("manifest")))).toMatchObject({
+        icon: ICON_ASSET_ID,
+      });
+    }).pipe(
+      Effect.provide(
+        deployLayer({
+          requests,
+          builds,
+          inspected: { ...HOSTED, iconFile: "./assets/icon.png" },
+          routes: iconRoutes,
+          binaries: new Map([["/project/assets/icon.png", PNG_ICON]]),
+        }),
+      ),
+    );
+  });
+
+  it.effect("stops before syncing anything when the icon file is missing or not an image", () => {
+    const requests: Array<RecordedRequest> = [];
+    const builds: Array<string> = [];
+
+    return Effect.gen(function* () {
+      const deployWith = (iconFile: string) =>
+        Effect.flip(
+          deploy({ preview: true, app: Option.none(), entry: Option.none() }).pipe(
+            Effect.provide(
+              deployLayer({
+                requests,
+                builds,
+                inspected: { ...HOSTED, iconFile },
+                routes: iconRoutes,
+                files: projectFiles([["/project/icon.png", "not an image"]]),
+              }),
+            ),
+          ),
+        );
+
+      const missing = yield* deployWith("./missing.png");
+      const notImage = yield* deployWith("./icon.png");
+
+      expect(missing).toMatchObject({
+        _tag: "CliAppIconError",
+        file: "missing.png",
+        reason: "missing",
+      });
+      expect(notImage).toMatchObject({ _tag: "CliAppIconError", reason: "unsupported-type" });
+      expect(requests).toStrictEqual([]);
+    });
+  });
+
+  it.effect("syncs the manifest without an icon when the app sets none", () => {
+    const requests: Array<RecordedRequest> = [];
+    const builds: Array<string> = [];
+
+    return Effect.gen(function* () {
+      yield* deploy({ preview: true, app: Option.none(), entry: Option.none() });
+
+      const [upload] = requests;
+
+      expect(requests.map(({ path }) => path)).toStrictEqual(["/v0/apps/app_1/versions"]);
+      expect(JSON.parse(String(upload?.form?.get("manifest")))).not.toHaveProperty("icon");
+    }).pipe(Effect.provide(deployLayer({ requests, builds, inspected: HOSTED })));
   });
 });

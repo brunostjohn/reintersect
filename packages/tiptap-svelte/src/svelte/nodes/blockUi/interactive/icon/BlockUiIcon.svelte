@@ -15,7 +15,12 @@
 </script>
 
 {#if name === "app"}
-  <AppMark src={frame.attribution?.iconUrl} size="inline" class={className} />
+  <AppMark
+    src={frame.attribution?.iconUrl}
+    srcset={frame.attribution?.iconSrcset}
+    size="inline"
+    class={className}
+  />
 {:else}
   {@const Glyph = LUCIDE_ICONS[name]}
   <Glyph class={className} aria-hidden="true" />

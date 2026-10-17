@@ -46,6 +46,13 @@ export const REINTERSECT_APP_MANIFEST_INVALID_REASONS = [
   "command-option-choices",
   "command-option-object-kind",
   "command-option-order",
+  "icon-unknown",
+] as const;
+
+export const REINTERSECT_APP_ICON_INVALID_REASONS = [
+  "empty",
+  "too-large",
+  "unsupported-type",
 ] as const;
 
 export class ReintersectAppManifestInvalidError extends Schema.TaggedError<ReintersectAppManifestInvalidError>()(
@@ -67,6 +74,12 @@ export class ReintersectAppPatternInvalidError extends Schema.TaggedError<Reinte
 export class ReintersectAppBundleInvalidError extends Schema.TaggedError<ReintersectAppBundleInvalidError>()(
   "ReintersectAppBundleInvalidError",
   { ...commonErrorFields, reason: openLiteral("empty", "too-large", "not-a-module") },
+  HttpApiSchema.annotations({ status: 422 }),
+) {}
+
+export class ReintersectAppIconInvalidError extends Schema.TaggedError<ReintersectAppIconInvalidError>()(
+  "ReintersectAppIconInvalidError",
+  { ...commonErrorFields, reason: openLiteral(...REINTERSECT_APP_ICON_INVALID_REASONS) },
   HttpApiSchema.annotations({ status: 422 }),
 ) {}
 

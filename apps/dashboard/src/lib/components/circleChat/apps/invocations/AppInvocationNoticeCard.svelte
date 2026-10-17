@@ -3,7 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { IntegrationAppMark } from "@reintersect/tiptap-svelte";
   import { Button, cn } from "@reintersect/ui";
-  import { wrapApollo } from "$lib/utils";
+  import { appIconSources } from "$lib/components/apps/appIcon";
   import AppInvocationNotice from "./AppInvocationNotice.svelte";
 
   interface Props {
@@ -26,7 +26,7 @@
 
   const app = $derived({
     name: invocation.app?.name ?? "",
-    iconUrl: wrapApollo(invocation.app?.iconAssetId),
+    ...appIconSources(invocation.app ?? {}),
   });
   const actionable = $derived(onDismiss !== undefined || onRunAgain !== undefined);
 </script>

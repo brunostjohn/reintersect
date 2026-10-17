@@ -310,6 +310,15 @@ lost `swatch`.
 - Schemas on the Promise entry must implement Standard Schema V1 and Standard JSON Schema V1 (ArkType
   2.1.28+, Zod 4.2+, Valibot with `toStandardJsonSchema`); block state schemas may not transform.
 - Apps export `export const app`; the CLI warns on a default export.
+- The app-level `icon` is a project file (`AppIconFile`: a path ending in a PNG, JPEG, GIF, WebP or
+  AVIF extension), kept on the spec as `options.iconFile` and never put in `manifestOf`'s output.
+  Block and message action icons stay Lucide names. `reintersect deploy` reads the file
+  (`cli/appIcon.ts`), uploads it to `POST /v0/apps/:appId/icons` once the app id is known, and deploys
+  the version with the returned asset id as the manifest `icon`; `reintersect dev` never uploads it.
+  `reintersect check` runs the same file checks (`checks/appIcon.ts`: `app-icon-missing`,
+  `app-icon-empty`, `app-icon-too-large`, `app-icon-unsupported-type`) with the shared
+  `REINTERSECT_APP_ICON_MAX_BYTES` and byte sniffer from `@reintersect/api/apps`. See
+  [App icon set in code](/architecture/apps-platform#app-icon-set-in-code).
 - The SDK ships no editor schema. Tree validation and the text projection come from the block
   catalog's portable module, which the SDK's `package.json` `imports` maps to `#blockCatalog` so no
   SDK source names the editor package. It's Effect-only, with no editor or DOM code: its content
@@ -427,7 +436,7 @@ interactive output, with plain and `--json` renderers (`ui/plainOutput.ts`, `ui/
 (esbuild watch, `devRuntime.ts` runs Miniflare for hosted apps or a local Node server, `relay.ts`
 WebSocket relay with reconnects, `devSession.ts` caches the signing secret in
 `.reintersect/dev/session.json`), `build`, `deploy` (`--preview` without `--app` syncs the dev app
-first), `env`, `logs`, `check` (`checks/*`: render with sampled props, structure, sections, forms,
+first, then uploads the app icon file when the app sets one), `env`, `logs`, `check` (`checks/*`: render with sampled props, structure, sections, forms,
 icons, patterns with the bundled public suffix list, state, schemas, JSX block scan, Effect.fn handler
 lint, access widening against `GET /v0/apps/:appId/manifest`, and the block validator: locally
 through `checkTree`, which runs the server's rules, or through `POST /v0/apps/check/trees` when

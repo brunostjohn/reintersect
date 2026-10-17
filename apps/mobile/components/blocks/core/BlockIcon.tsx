@@ -13,7 +13,13 @@ export interface BlockIconProps {
 const AppIcon = () => {
   const frame = useBlockFrame();
 
-  return <AppMark src={frame.attribution?.iconUrl} size="chip" />;
+  return (
+    <AppMark
+      src={frame.attribution?.iconUrl}
+      imageTransformedAt={frame.attribution?.iconTransformedAt}
+      size="chip"
+    />
+  );
 };
 
 export const BlockIcon = ({ name, size = 14, color }: BlockIconProps) =>

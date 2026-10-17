@@ -1493,11 +1493,11 @@ use.
 
 `TransformImage` (`transform-image`) renders the image variant ladders described in
 [Files and assets](/architecture/files#image-variants). Its payload is one `TransformTarget`: a tagged
-union of `file` (`fileUploadId`), `user`, `org`, `team`, `member-banner`, `app-stream`, or `emoji` (`id` plus an optional
-`previousImageKey`), `link` (`webPageId`, with the previous image key and width), and `favicon`
-(`faviconId`, with the previous icon key), so one job covers attachments, avatars, workspace logos,
-circle and member profile banners, uploaded app-stream avatars, custom emoji, and the page images
-and favicons the web crawl stores. The file
+union of `file` (`fileUploadId`), `user`, `org`, `team`, `member-banner`, `app-stream`, `app`, or
+`emoji` (`id` plus an optional `previousImageKey`), `link` (`webPageId`, with the previous image key
+and width), and `favicon` (`faviconId`, with the previous icon key), so one job covers attachments,
+avatars, workspace logos, circle and member profile banners, uploaded app-stream avatars, app icons,
+custom emoji, and the page images and favicons the web crawl stores. The file
 branch lives in `src/jobs/transformImage/run.ts`, the entity branch in `entity.ts`, the web branch
 in `web.ts`, and the shared skip and stale-write logging in `log.ts`. `loadWebImage` and
 `stampWebImage` in `database.ts` read and stamp a `WebPage` or `WebFavicon`, `transformWebImage`
@@ -1510,9 +1510,11 @@ from `planVariants`, uploads every rung to `aphrodite` under `attachmentVariantK
 `width`, `height`, `blurhash`, `imageAnimated`, `transformStatus: "Completed"`, `transformedAt`, and
 `transformRevision`. An entity target strips the known CDN prefixes from the stored image or logo,
 renders the avatar, banner, or emoji plan beside the original (`apollo` for users, orgs, app-streams,
-and custom emoji, `aphrodite` for teams and member banners), stamps `imageTransformedAt`
-(`bannerTransformedAt` on `MemberProfile`, `avatarTransformedAt` on `AppStream`), then deletes the ladder under
-`previousImageKey`, logging a failed delete instead of failing. The plan is built from the probe, so
+apps, and custom emoji, `aphrodite` for teams and member banners), stamps `imageTransformedAt`
+(`bannerTransformedAt` on `MemberProfile`, `avatarTransformedAt` on `AppStream`, `iconTransformedAt`
+on `App`), then deletes the ladder under `previousImageKey`, logging a failed delete instead of
+failing. An `app` target never deletes a ladder under `appIcons/<appId>/code/`, because rollbacks can
+make a code icon live again. The plan is built from the probe, so
 an animated custom emoji gets animated WebP rungs.
 
 An `emoji` target loads `CustomEmoji.image` whether or not the row is soft deleted, since reactions
@@ -1621,15 +1623,18 @@ safety net. Its payload is `{ drain }`, defaulting to `false`. The nightly cron 
 `TRANSFORMABLE_MIME_TYPES` (the raster types plus `application/pdf`), starts with
 `application/vnd.apple.`, or whose file name ends in `.pdf`, `.pages`, `.numbers`, or `.key`, with
 `transformRevision < LADDER_REVISION`, oldest first, and up to 500 each of users, organizations,
-teams, and custom emoji (the `customEmojis` group, soft-deleted rows included) whose image is set,
-not an external URL, and unstamped. The same pass runs the caption backfill as the
+teams, member banners, app-stream avatars, app icons (the `apps` group), and custom emoji (the
+`customEmojis` group, soft-deleted rows included) whose image is set, not an external URL, and
+unstamped. The same pass runs the caption backfill as the
 `customEmojiCaptions` group (see "Custom emoji captions" below). `{ drain: true }` walks every group by
 an id keyset cursor, pass after pass, until a pass schedules nothing. There is no boot run.
 
 Manual image maintenance uses the `image-transforms` definition in
 [Backfill Central](/reference/backfill-central), through `StartBackfillRun`, previews, and the
-shared run-detail RPCs. It includes workspace logos, circle images, members' shared avatars, uploaded
-files, and eligible custom emoji captions. Shared avatars are deduplicated by user ID, and removed
+shared run-detail RPCs. It includes workspace logos, circle images, members' shared avatars and
+profile banners, uploaded app-stream avatars, app icons, uploaded files, and eligible custom emoji
+captions, in eight discovery phases (files, organizations, circles, users, custom emoji, member
+banners, app streams, apps). Shared avatars are deduplicated by user ID, and removed
 emoji are excluded. Completion waits for persisted transforms and eligible captions.
 
 `pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:image-transforms`

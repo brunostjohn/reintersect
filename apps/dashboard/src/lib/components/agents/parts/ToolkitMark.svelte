@@ -18,6 +18,7 @@
     appId={connector.app.appId}
     name={connector.name}
     iconAssetId={connector.app.iconAssetId}
+    iconTransformedAt={connector.app.iconTransformedAt}
     class="size-4"
   />
 {:else if connector}

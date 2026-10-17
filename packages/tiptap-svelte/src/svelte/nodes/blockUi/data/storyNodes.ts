@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { BlockUiAssetAdapter } from "./types.ts";
+import { Option } from "effect";
 
 export const node = (
   type: string,
@@ -44,4 +45,16 @@ const STORY_IMAGES: Readonly<Record<string, string>> = {
 
 export const STORY_ASSETS: BlockUiAssetAdapter = {
   imageUrl: (assetId) => STORY_IMAGES[assetId],
+};
+
+export const STORY_RESPONSIVE_ASSETS: BlockUiAssetAdapter = {
+  ...STORY_ASSETS,
+  imageSources: ({ assetId, sizes }) =>
+    Option.getOrUndefined(
+      Option.map(Option.fromNullable(STORY_IMAGES[assetId]), (src) => ({
+        src,
+        srcset: `${src} 960w`,
+        sizes,
+      })),
+    ),
 };

@@ -46,6 +46,7 @@ const blockItem = ({ adapter, app, block, target }: BlockItemOptions): SlashMenu
   alias: [app.slug, app.name, block.type],
   icon: Blocks,
   iconUrl: app.iconUrl,
+  iconSrcset: app.iconSrcset,
   command: ({ editor, range }) => {
     const insert = () => adapter.insertBlock({ app, block, target });
 
@@ -74,6 +75,7 @@ const searchItem = (app: IntegrationSlashApp): SlashMenuItem => ({
   alias: [app.slug, app.name],
   icon: Search,
   iconUrl: app.iconUrl,
+  iconSrcset: app.iconSrcset,
   command: ({ editor, range }) =>
     editor.chain().focus().insertContentAt(range, `/${app.slug} `).run(),
 });

@@ -57,6 +57,7 @@ const TAG_LINES: Record.ReadonlyRecord<string, () => string> = {
   AppRuntimeLogsUnavailableError: () => m.apps_error_runtime_logs_unavailable(),
   AppRollbackFailedError: () => m.apps_error_rollback_failed(),
   AppFieldManagedByManifestError: () => m.apps_error_field_managed_by_manifest(),
+  AppIconSetInCodeError: () => m.apps_error_icon_set_in_code(),
   AppMcpHostUnverifiedError: () => m.apps_error_mcp_host_unverified(),
 };
 

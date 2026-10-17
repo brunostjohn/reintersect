@@ -229,7 +229,9 @@ components, never with app code.
 - **Adapters.** Hosts provide `IntegrationBlockDataAdapter` (`useBlock`, `useViewerValues`,
   `useTallies`, `viewer`) and `IntegrationBlockActionsAdapter` (`dispatch`, `setViewerValue`,
   `reopen`, `searchOptions`, `refresh`) through context (`blockUi/context`), and image urls through
-  `setBlockUiAssetAdapter({ imageUrl })`. The dashboard implements them over Zero and the
+  `setBlockUiAssetAdapter({ imageUrl, imageSources? })`. `uiImage` asks `imageSources` with its
+  stored width and a `sizes` from its size class and falls back to `imageUrl` without it; person
+  avatars use `imageUrl`. The dashboard implements them over Zero and the
   `IntegrationBlocks` RPC. Chat, DM and thread rows provide the block rows their page query
   preloaded (`provideHostedIntegrationBlocks`), and the dashboard adapter serves them synchronously
   as `complete`, so a block paints its full tree in the row's first frame. The block's own
@@ -338,7 +340,8 @@ components, never with app code.
   check on the picked one and leaves Enter and Tab to the host until the arrow keys move. Key it
   by option, because its entries source is chosen when it mounts. `IntegrationAppMark` (the app's
   icon through `AppMark`, `chip` size by default) is exported for hosts that draw the command chip
-  and invocation lines.
+  and invocation lines. `AppMark` takes the attribution's `iconSrcset` with a `sizes` per mark size,
+  and drops it for the plain `src` when a rendition fails to load.
 
 ### Fuzzing block UI
 

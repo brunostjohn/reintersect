@@ -4,7 +4,11 @@ import { Context, Effect, Layer, Option, Ref } from "effect";
 import { LinkTooLargeError } from "#errors/linkFetch";
 import { LinkFetcher } from "#services/linkFetch/service";
 import { S3Test, S3TestLayer } from "#testFixtures/s3";
-import { IntegrationBlockAssetStore, IntegrationBlockAssetStoreLive } from "./assets";
+import {
+  IntegrationBlockAssetStore,
+  IntegrationBlockAssetStoreLive,
+  IntegrationBlockImageTransforms,
+} from "./assets";
 
 const pngOf = (width: number, height: number) => {
   const bytes = new Uint8Array(24);
@@ -26,6 +30,7 @@ interface CreatedUpload {
   readonly objectUrl: string;
   readonly uploadLocation: string | null;
   readonly locationId: string | null;
+  readonly transformStatus: string | null;
 }
 
 class CreatedUploads extends Context.Tag("test/CreatedUploads")<
@@ -33,11 +38,25 @@ class CreatedUploads extends Context.Tag("test/CreatedUploads")<
   Ref.Ref<ReadonlyArray<CreatedUpload>>
 >() {}
 
+class ScheduledTransforms extends Context.Tag("test/ScheduledTransforms")<
+  ScheduledTransforms,
+  Ref.Ref<ReadonlyArray<string>>
+>() {}
+
 const run = <A, E>(
-  use: Effect.Effect<A, E, IntegrationBlockAssetStore | S3Test | CreatedUploads>,
+  use: Effect.Effect<
+    A,
+    E,
+    IntegrationBlockAssetStore | S3Test | CreatedUploads | ScheduledTransforms
+  >,
 ) =>
   Effect.gen(function* () {
     const created = yield* Ref.make<ReadonlyArray<CreatedUpload>>([]);
+    const scheduled = yield* Ref.make<ReadonlyArray<string>>([]);
+
+    const transforms = Layer.succeed(IntegrationBlockImageTransforms, {
+      schedule: (fileUploadId) => Ref.update(scheduled, (ids) => [...ids, fileUploadId]),
+    });
     const prisma = Layer.succeed(PrismaService, {
       fileUpload: {
         findFirst: ({ where }: { readonly where: { readonly objectUrl: string } }) =>
@@ -62,10 +81,11 @@ const run = <A, E>(
       Effect.provide(
         Layer.provideMerge(
           IntegrationBlockAssetStoreLive,
-          Layer.mergeAll(prisma, fetcher, S3TestLayer),
+          Layer.mergeAll(prisma, fetcher, S3TestLayer, transforms),
         ),
       ),
       Effect.provideService(CreatedUploads, created),
+      Effect.provideService(ScheduledTransforms, scheduled),
     );
   });
 
@@ -86,8 +106,13 @@ describe("IntegrationBlockAssetStoreLive", () => {
           expect.stringMatching(/^org_1\/integration-blocks\/block_1\/[0-9a-f]{64}$/u),
         ]);
         expect(yield* Ref.get(yield* CreatedUploads)).toEqual([
-          expect.objectContaining({ uploadLocation: "IntegrationBlock", locationId: "block_1" }),
+          expect.objectContaining({
+            uploadLocation: "IntegrationBlock",
+            locationId: "block_1",
+            transformStatus: "Pending",
+          }),
         ]);
+        expect(yield* Ref.get(yield* ScheduledTransforms)).toEqual(["asset_new"]);
       }),
     ),
   );
@@ -98,6 +123,7 @@ describe("IntegrationBlockAssetStoreLive", () => {
         expect(yield* store("https://cdn.example.com/huge.png")).toEqual(Option.none());
         expect(yield* store("https://cdn.example.com/vector.svg")).toEqual(Option.none());
         expect(yield* store("https://cdn.example.com/missing.png")).toEqual(Option.none());
+        expect(yield* Ref.get(yield* ScheduledTransforms)).toEqual([]);
       }),
     ),
   );

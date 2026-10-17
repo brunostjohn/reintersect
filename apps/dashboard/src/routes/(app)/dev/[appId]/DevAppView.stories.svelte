@@ -37,6 +37,11 @@
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
 
+  const CODE_ICON_MANIFEST: IntegrationManifest = {
+    ...STORY_DEV_MANIFEST,
+    icon: `appIcons/${STORY_DEV_APP.id}/code/${"b".repeat(64)}.png`,
+  };
+
   const openTab =
     (name: string) =>
     async ({ canvasElement }: { canvasElement: HTMLElement }) => {
@@ -64,6 +69,10 @@
 {/snippet}
 
 <Story name="Populated" asChild> {@render playground({ preview: STORY_DEV_PREVIEW })} </Story>
+
+<Story name="Preview with an icon set in code" asChild>
+  {@render playground({ preview: STORY_DEV_PREVIEW, manifest: CODE_ICON_MANIFEST })}
+</Story>
 
 <Story name="Props as JSON" asChild play={openTab("JSON")}>
   {@render playground({ preview: STORY_DEV_PREVIEW })}

@@ -113,6 +113,24 @@ describe("zeroIntegrationInstalledApps", () => {
     expect(Option.isNone(installed.byInstallId("install-suspended"))).toBe(true);
   });
 
+  it("attributes a rendered icon with its transformed ladder", () => {
+    zero.rows = {
+      ...zero.rows,
+      mine: [],
+      workspace: [
+        install("install-active", {
+          app: { ...APP, iconAssetId: "appIcons/app-deploys/icon.png", iconTransformedAt: 1 },
+        }),
+      ],
+    };
+
+    const installed = zeroIntegrationInstalledApps();
+
+    expect(installed.attributionOf("app-deploys")?.iconSrcset).toContain(
+      "appIcons/app-deploys/icon.png__v/w64.webp 64w",
+    );
+  });
+
   it("offers the commands of installs that declare any", () => {
     const deploy = { name: "deploy", description: "Deploy a service", options: [] };
 

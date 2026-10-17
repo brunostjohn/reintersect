@@ -18,6 +18,10 @@ import type { AnyReferenceDef } from "./referenceTypes";
 import type { AnyRouteDef } from "./routeTypes";
 import type { AppSpec } from "./specTypes";
 
+type AppIconExtension = "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif";
+
+export type AppIconFile = `${string}.${AppIconExtension | Uppercase<AppIconExtension>}`;
+
 export type FetchHandler = (request: Request, env?: unknown, ctx?: unknown) => Promise<Response>;
 
 export type AppFetch<

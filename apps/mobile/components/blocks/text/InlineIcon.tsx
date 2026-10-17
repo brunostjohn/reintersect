@@ -19,7 +19,12 @@ const Glyph = ({ name, label, tone }: IconAttrs) => {
   const toned = useToneInk(tone ?? "neutral");
 
   return name === "app" ? (
-    <AppMark src={frame.attribution?.iconUrl} size="inline" label={label} />
+    <AppMark
+      src={frame.attribution?.iconUrl}
+      imageTransformedAt={frame.attribution?.iconTransformedAt}
+      size="inline"
+      label={label}
+    />
   ) : (
     <Icon icon={BLOCK_ICONS[name]} size={INLINE_ICON_SIZE} color={tone ? toned : ink} />
   );

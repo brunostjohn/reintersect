@@ -81,7 +81,13 @@
           onclick={(event) => navigateWithinSettings(event, href)}
           class="group flex items-center gap-3 px-4 py-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(hover:hover)]:hover:bg-muted/50"
         >
-          <AppLogo appId={app.id} name={app.name} iconAssetId={app.iconAssetId} size="list" />
+          <AppLogo
+            appId={app.id}
+            name={app.name}
+            iconAssetId={app.iconAssetId}
+            iconTransformedAt={app.iconTransformedAt}
+            size="list"
+          />
           <span class="min-w-0 flex-1">
             <span class="flex min-w-0 items-baseline gap-2">
               <span class="truncate text-sm font-medium">{app.name}</span>

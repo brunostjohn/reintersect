@@ -1,5 +1,6 @@
 import { Headers } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { AppRuntime } from "@reintersect/effect/services";
 import { AppSecretsEncryptionTestLayer, S3Test } from "@reintersect/effect/test";
@@ -7,7 +8,7 @@ import { Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
 import { recordingCloudflare } from "#apps/runtime/testFixtures";
 import { UnauthorizedError } from "#errors/index";
-import { AppIconRejectedError } from "./errors";
+import { AppIconRejectedError, AppIconSetInCodeError } from "./errors";
 import { AppsRPCLive } from "./handlers";
 import { AppsRPC } from "./rpc";
 import {
@@ -31,6 +32,12 @@ const IconTestLayer = AppRuntime.DefaultWithoutDependencies.pipe(
 const setIcon = AppsRPC.accessHandler("SetAppIcon").pipe(Effect.provide(AppsRPCLive));
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+const scheduledTransforms = Effect.flatMap(BackgroundJobsTest, ({ getScheduledJobs }) =>
+  Effect.map(getScheduledJobs, (jobs) =>
+    jobs.filter(({ jobId }) => jobId === "transform-image").map(({ payload }) => payload),
+  ),
+);
 
 describe("AppsRPC SetAppIcon", () => {
   it.effect("stores an uploaded icon, replaces it and removes it", () =>
@@ -69,6 +76,35 @@ describe("AppsRPC SetAppIcon", () => {
         { key: first.iconAssetId, bucket: "apollo" },
         { key: second.iconAssetId, bucket: "apollo" },
       ]);
+      expect(yield* scheduledTransforms).toMatchObject([
+        { target: { _tag: "app", id: app.id } },
+        { target: { _tag: "app", id: app.id, previousImageKey: first.iconAssetId } },
+      ]);
+    }).pipe(Effect.provide(IconTestLayer)),
+  );
+
+  it.effect("clears the rendered icon stamp when Settings replaces the icon", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const app = yield* seedRegistryApp();
+      const set = yield* setIcon.pipe(Effect.provide(actingAs(OWNER)));
+
+      yield* db.app.update({
+        where: { id: app.id },
+        data: { iconAssetId: `appIcons/${app.id}/old.png`, iconTransformedAt: new Date(0) },
+      });
+
+      const replaced = yield* set(
+        { appId: app.id, icon: { contentType: "image/png", bytes: PNG } },
+        Headers.empty,
+      );
+      const stored = yield* db.app.findUniqueOrThrow({
+        where: { id: app.id },
+        select: { iconAssetId: true, iconTransformedAt: true },
+      });
+
+      expect(stored).toEqual({ iconAssetId: replaced.iconAssetId, iconTransformedAt: null });
     }).pipe(Effect.provide(IconTestLayer)),
   );
 
@@ -92,5 +128,42 @@ describe("AppsRPC SetAppIcon", () => {
         ),
       );
     }).pipe(Effect.provide(IconTestLayer)),
+  );
+
+  it.effect(
+    "leaves the icon to the code while the live version sets it, and keeps code icons",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const s3 = yield* S3Test;
+
+        const app = yield* seedRegistryApp();
+        const codeIcon = `appIcons/${app.id}/code/${"c".repeat(64)}.png`;
+        const set = yield* setIcon.pipe(Effect.provide(actingAs(OWNER)));
+
+        yield* db.app.update({
+          where: { id: app.id },
+          data: { iconAssetId: codeIcon, iconSetInCode: true },
+        });
+
+        const refused = yield* Effect.exit(
+          set({ appId: app.id, icon: { contentType: "image/png", bytes: PNG } }, Headers.empty),
+        );
+
+        yield* db.app.update({ where: { id: app.id }, data: { iconSetInCode: false } });
+
+        const replaced = yield* set(
+          { appId: app.id, icon: { contentType: "image/png", bytes: PNG } },
+          Headers.empty,
+        );
+
+        expect(refused).toStrictEqual(Exit.fail(new AppIconSetInCodeError({ appId: app.id })));
+        expect(yield* scheduledTransforms).toMatchObject([
+          { target: { _tag: "app", id: app.id, previousImageKey: codeIcon } },
+        ]);
+        expect(replaced.iconAssetId).not.toBe(codeIcon);
+        expect(yield* s3.getUploadedFiles).toHaveLength(1);
+        expect(yield* s3.getDeletedFiles).toEqual([]);
+      }).pipe(Effect.provide(IconTestLayer)),
   );
 });

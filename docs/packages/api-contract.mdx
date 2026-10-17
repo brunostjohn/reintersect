@@ -159,7 +159,7 @@ endpoint docs live in `docs-public/api-reference/`.
 | `streams` | `streams.ts` | `POST /v0/streams/events` (the install's own stream in a circle: `{ circleId, threadKey?, title?, content` or `markdown, persona? }`, answers `{ conversationId, url, created }`) | install, with `replies:write` checked by the handler |
 | `searchObjects`, `memories` | `knowledgeApi.ts`, `search.ts`, `memories.ts` | `PUT /v0/search/objects`, `DELETE /v0/search/objects/:kind/:externalId`, `POST /v0/memories` | install |
 | `oauth`, `installs` | `api.ts`, `deploy.ts` | `POST /v0/apps/oauth/token` (form-encoded), `POST /v0/apps/installs/:installId/access-tokens` | none, and `ReintersectAppClientMiddleware` (HTTP Basic client credentials) |
-| `deployTokens`, `manifests`, `versions`, `env` | `api.ts`, `manifestsApi.ts`, `deploy.ts`, `env.ts` | OIDC exchange, manifest sync and get, multipart version upload, env list, set and remove | `ReintersectAppDeveloperMiddleware` |
+| `deployTokens`, `manifests`, `versions`, `icons`, `env` | `api.ts`, `manifestsApi.ts`, `deploy.ts`, `iconsApi.ts`, `icon.ts`, `env.ts` | OIDC exchange, manifest sync and get, multipart version upload, multipart app icon upload (`POST /v0/apps/:appId/icons`, answers `{ assetId }`), env list, set and remove | `ReintersectAppDeveloperMiddleware` |
 | `devApps`, `logs`, `check`, `cli` | `toolingApi.ts` | `PUT /v0/apps/dev`, `GET /v0/apps/:appId/logs`, `POST /v0/apps/check/trees`, the CLI device flow and session | developer, or none for the device flow |
 
 The SDK app client (`packages/sdk/src/client`) exposes these as `blocks`, `references`,
@@ -174,7 +174,8 @@ Principals (`server.ts`): `ReintersectAppInstallPrincipal` (`installId`, `appId`
 with `conversationId`), and the client principal (`appId`, `clientId`). Each middleware's failure union
 lives in `errorUnions.ts` with the category unions. Per-endpoint unions live in `installErrorUnions.ts`
 for the install groups and `deployErrorUnions.ts` for `oauth`, `installs`, `deployTokens`, `manifests`,
-`versions` and `env`. Leaves are in `errors.ts`, `deployErrors.ts`, `knowledgeErrors.ts`,
+`versions`, `icons` (`ReintersectAppIconInvalidError` with `empty`, `too-large` or
+`unsupported-type`) and `env`. Leaves are in `errors.ts`, `deployErrors.ts`, `knowledgeErrors.ts`,
 `publishedManifest.ts` and `logs.ts`.
 
 Other modules:
@@ -207,6 +208,9 @@ Other modules:
 - `devRelay.ts`: dev relay frames, limits and close codes `4000` to `4007`.
 - `checkTrees.ts`, `publishedManifest.ts`, `cli.ts`, `logs.ts`, `env.ts`, `devApps.ts`, `deploy.ts`:
   tooling payloads.
+- `icon.ts`: the app icon limits shared by the CLI, `reintersect check`, the backend and the
+  dashboard (`REINTERSECT_APP_ICON_MAX_BYTES`, 1 MiB; `REINTERSECT_APP_ICON_CONTENT_TYPES`), the
+  byte sniffer `reintersectAppIconContentTypeOf` and the icon upload payload and response.
 - `reservedNames.ts`, `deployConstants.ts`, `primitives.ts`: reserved slugs and names, the GitHub
   production event rules shared with the deploy Action, scopes, event types, tones, status states
   and identifier schemas.

@@ -1,6 +1,6 @@
 import type { ReintersectRenderFamily } from "@reintersect/jsx/internal";
 import type { AddMcpOptions } from "./appChecks";
-import type { App } from "./appTypes";
+import type { App, AppIconFile } from "./appTypes";
 import type { AnyBlockDef } from "./blockBase";
 import type { CommandDef } from "./commandTypes";
 import type { CheckEnv, EnvOf, EnvRecord, NoEnv } from "./needsTypes";
@@ -23,7 +23,7 @@ interface AppBaseOptions<Name, E, ConfigSchema> {
   readonly name: Name;
   readonly slug?: string;
   readonly description?: string;
-  readonly icon?: string;
+  readonly icon?: AppIconFile;
   readonly egress?: ReadonlyArray<string>;
   readonly domains?: ReadonlyArray<string>;
   readonly env?: E & CheckEnv<E>;
@@ -175,7 +175,7 @@ export function createReintersectApp(options: RuntimeAppOptions): object {
       name: options.name,
       slug: assertName("app slug", options.slug ?? slugOf(options.name)),
       description: options.description,
-      icon: options.icon,
+      iconFile: options.icon,
       hosting: options.hosting ?? "reintersect",
       endpoint: options.endpoint,
       egress: options.egress ?? [],

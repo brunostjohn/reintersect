@@ -90,6 +90,7 @@ ${DOCS_POINTER}
 | Scopes | Declare the scopes each piece uses, for example \`scopes: ["blocks:write"]\` | Ask for scopes you don't use: widening scopes makes every workspace re-consent |
 | Env | Declare \`env\` once in \`createReintersectApp\` and pass the same object to pieces that read it | Render, log, return or store a secret |
 | Install config | \`installConfig\` on the app, \`config: InstallConfig\` on pieces that read it | Read per-workspace settings from env |
+| App icon | \`icon: "./icon.png"\` in \`createReintersectApp\`: a square PNG, JPEG, GIF, WebP or AVIF file in this project, 1 MB or smaller. When asked for an icon, make the image file yourself (draw or generate it) and point \`icon\` at it. \`reintersect deploy\` uploads it. A preview shows it in the playground; installs see it once that version is published to production, and from then on the code owns the icon | A Lucide icon name (those are for blocks, message actions and components), an SVG, a URL, or telling the member to upload the icon in Settings |
 
 ${plan.stack.template === "effect" ? effectFamily : promiseFamily}
 
@@ -97,7 +98,7 @@ ${plan.stack.template === "effect" ? effectFamily : promiseFamily}
 
 1. Change the code in \`${source}/\`.
 2. Cover the change with a test next to the code.
-3. Run \`${commands.test}\`, \`${commands.typecheck}\` and \`${commands.check}\`. \`reintersect check\` renders every block with sample props and checks patterns, scopes, icons and the export. It runs the full validator when you're signed in, and the SDK's structure rules otherwise.
+3. Run \`${commands.test}\`, \`${commands.typecheck}\` and \`${commands.check}\`. \`reintersect check\` renders every block with sample props and checks patterns, scopes, icons, the app icon file and the export. It runs the full validator when you're signed in, and the SDK's structure rules otherwise.
 4. Try it with \`${commands.dev}\`. It prints a playground link and sends real deliveries to your local code. Sign in first with \`${commands.login}\`. In a Reintersect sandbox, skip this step and follow the next section.
 
 ${sandboxSection(commands, plan.stack.template)}
@@ -113,5 +114,6 @@ ${sandboxSection(commands, plan.stack.template)}
 | \`pattern-host-unclaimed\` | List every pattern host in the app's \`domains\`, and verify it before sharing the app by link |
 | \`schema-json-failed\` | Describe the value in JSON Schema: a \`jsonSchema\` annotation in Effect Schema, a \`toJsonSchema\` fallback in an ArkType \`scope\` |
 | \`access-widened\` | Expected when you add scopes or hosts: workspaces must approve again |
+| \`app-icon-missing\`, \`app-icon-empty\`, \`app-icon-too-large\`, \`app-icon-unsupported-type\` | Point \`icon\` at an image file in the project that is a PNG, JPEG, GIF, WebP or AVIF of 1 MB or less |
 `;
 };

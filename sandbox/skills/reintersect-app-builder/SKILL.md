@@ -84,6 +84,25 @@ page you need. In short:
 - Replace the scaffold's example Task block, task reference, `/task` command and message action
   instead of shipping them.
 
+### The app icon
+
+The app's icon is set in code, never in Settings. When the member asks for an icon, give the app
+one:
+
+1. Make a square image file in the project, for example `icon.png` at 512 × 512. Draw it with
+   Pillow (`python3`), or write a simple SVG and convert it with
+   `magick icon.svg -resize 512x512 icon.png`. Keep it simple: the app's subject in one or two
+   colours, and no small text, because Reintersect shows the icon as small as 24 pixels.
+2. Set `icon: "./icon.png"` in `createReintersectApp`. It takes a PNG, JPEG, GIF, WebP or AVIF file
+   of 1 MB or less, relative to the project folder. Lucide names such as `"rocket"` are only for
+   blocks, message actions and components.
+3. `npx reintersect check --json` reports a missing, empty, oversized or unsupported icon file.
+   `npx reintersect deploy --preview --json` uploads it.
+
+The preview shows the new icon in its playground. Installs and Settings show it once an admin
+publishes that version, and from then on the code owns the icon. Never tell the member to upload
+the icon in Settings.
+
 ## 4. Test and typecheck
 
 Run these in the project folder and fix every failure before moving on:

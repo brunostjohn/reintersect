@@ -97,7 +97,7 @@ interface AppManifest {
 | --- | --- | --- |
 | `schemaVersion` | The SDK | Always `1` for this version of the format. |
 | `name`, `slug`, `description` | `createReintersectApp` options | Shown on blocks, the consent screen and the integrations directory. |
-| `icon` | The `icon` option | An uploaded asset id. Upload your app's icon in Developer → Apps instead; Reintersect shows that one. |
+| `icon` | The `icon` option, after `reintersect deploy` uploads the file | The asset id of the app's icon ([Upload an app icon](/api-reference/deploy/icons)). `manifestOf` leaves it out, because the id only exists once the file is uploaded. A production version that sets it replaces the app's icon; see [App icon](/concepts/composition#app-icon). |
 | `hosting` | The `hosting` option | `"reintersect"` by default. |
 | `endpoint` | The `endpoint` option | Self-hosted apps only: where Reintersect delivers. |
 | `scopes` | Every piece's `scopes`, plus scopes implied by subscribed events | The union. See [Scopes](/reference/scopes). |
@@ -145,6 +145,7 @@ working:
 | `env-missing` | A required environment variable has no value in the target environment. |
 | `schema-too-complex` | A JSON Schema over budget, recursive, or using remote or dynamic references. |
 | `mcp-host-unverified` | The MCP server's host isn't covered by a verified domain. |
+| `icon-unknown` | The `icon` isn't an asset id uploaded for this app. Deploy with `reintersect deploy`, which uploads the icon file first. |
 
 Invalid reference patterns fail with `ReintersectAppPatternInvalidError`. `reintersect check` runs
 the same rules before you deploy.

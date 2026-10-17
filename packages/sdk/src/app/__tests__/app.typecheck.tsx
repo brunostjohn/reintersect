@@ -396,3 +396,11 @@ createReintersectApp({ name: "NoEndpoint", hosting: "self" });
 
 // @ts-expect-error hosted apps take no endpoint
 createReintersectApp({ name: "Hosted", endpoint: "https://example.com/reintersect" });
+
+createReintersectApp({ name: "Iconic", icon: "./assets/icon.png" });
+
+// @ts-expect-error the app icon is an image file in the project, not an icon name
+createReintersectApp({ name: "IconName", icon: "rocket" });
+
+// @ts-expect-error the app icon is a PNG, JPEG, GIF, WebP or AVIF file
+createReintersectApp({ name: "VectorIcon", icon: "./icon.svg" });

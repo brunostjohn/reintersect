@@ -58,6 +58,7 @@ const slashEntryOf = (
       slug: installed.slug,
       name: installed.name,
       iconUrl: installed.iconUrl,
+      iconSrcset: installed.iconSrcset,
       dev: installed.dev,
       blocks: Array.map(insertable, ({ block }) => block),
       kinds: Array.filterMap(manifest.references, (reference) =>

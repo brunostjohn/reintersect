@@ -3,6 +3,7 @@ import { Blocks } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { Icon } from "@/components/native/Icon";
+import { avatarRung, entityImageUri } from "@/lib/apolloCdn";
 
 export type AppMarkSize = "inline" | "chip" | "label" | "row";
 
@@ -17,14 +18,18 @@ const GLYPH_SCALE = 0.7;
 
 export interface AppMarkProps {
   readonly src: string | null | undefined;
+  readonly imageTransformedAt?: number | null;
   readonly size: AppMarkSize;
   readonly label?: string;
 }
 
-export const AppMark = ({ src, size, label }: AppMarkProps) => {
+export const AppMark = ({ src, imageTransformedAt, size, label }: AppMarkProps) => {
   const [failedSrc, setFailedSrc] = useState<string>();
   const { size: side, radius } = APP_MARK_SIZES[size];
-  const shown = src && failedSrc !== src ? src : undefined;
+  const uri = src
+    ? entityImageUri({ image: src, imageTransformedAt, context: "avatar", width: avatarRung(side) })
+    : undefined;
+  const shown = uri && failedSrc !== uri ? uri : undefined;
   const frame = { width: side, height: side, borderRadius: radius };
 
   if (shown) {

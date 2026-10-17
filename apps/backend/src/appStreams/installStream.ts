@@ -34,10 +34,14 @@ export const ensureInstallAppStream = Effect.fn("appStreams.ensureInstallStream"
       const install = yield* transaction.appInstall
         .findUnique({
           where: { id: installId },
-          select: { installedByMemberId: true, app: { select: { name: true, iconAssetId: true } } },
+          select: {
+            installedByMemberId: true,
+            app: { select: { name: true, iconAssetId: true, iconTransformedAt: true } },
+          },
         })
         .pipe(Effect.andThen(Option.fromNullable));
       const identity = { name: install.app.name, avatarKey: install.app.iconAssetId };
+      const avatarTransformedAt = install.app.iconTransformedAt;
       const stream = yield* transaction.appStream.upsert({
         where: { teamId_appInstallId: { teamId, appInstallId: installId } },
         create: {
@@ -45,6 +49,7 @@ export const ensureInstallAppStream = Effect.fn("appStreams.ensureInstallStream"
           appInstallId: installId,
           createdByMemberId: install.installedByMemberId,
           ...identity,
+          avatarTransformedAt,
         },
         update: { name: identity.name },
         select: INSTALL_STREAM_SELECT,
@@ -54,7 +59,7 @@ export const ensureInstallAppStream = Effect.fn("appStreams.ensureInstallStream"
 
       return yield* transaction.appStream.update({
         where: { id: stream.id },
-        data: { avatarKey: identity.avatarKey, avatarTransformedAt: null },
+        data: { avatarKey: identity.avatarKey, avatarTransformedAt },
         select: INSTALL_STREAM_SELECT,
       });
     }),

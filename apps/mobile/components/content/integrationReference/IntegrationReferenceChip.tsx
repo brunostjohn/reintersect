@@ -53,7 +53,15 @@ export const IntegrationChipIcon = ({
     return <Icon icon={BLOCK_ICONS[icon]} size={size} tone="secondary" />;
   }
 
-  return <AppMark src={attributionOf(integrationAppIdOf(attrs.identifier))?.iconUrl} size="chip" />;
+  const attribution = attributionOf(integrationAppIdOf(attrs.identifier));
+
+  return (
+    <AppMark
+      src={attribution?.iconUrl}
+      imageTransformedAt={attribution?.iconTransformedAt}
+      size="chip"
+    />
+  );
 };
 
 export const IntegrationReferenceGlyph = ({

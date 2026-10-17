@@ -75,6 +75,20 @@ describe("integrationBlockRowOf", () => {
       ),
     ).not.toHaveProperty("inactive");
   });
+
+  it("attributes the block with the app icon's ladder once it is rendered", () => {
+    const icon = "appIcons/app-1/icon.png";
+    const app = { name: "Smoke Poll", iconAssetId: icon, archivedAt: null };
+
+    expect(
+      integrationBlockRowOf({ ...BLOCK, app: { ...app, iconTransformedAt: 1 } }, true).attribution
+        ?.iconSrcset,
+    ).toContain(`${icon}__v/w64.webp 64w`);
+    expect(
+      integrationBlockRowOf({ ...BLOCK, app: { ...app, iconTransformedAt: null } }, true)
+        .attribution?.iconSrcset,
+    ).toBeUndefined();
+  });
 });
 
 describe("viewer values and tallies", () => {
