@@ -72,12 +72,16 @@ The npm package ships `README.md` beside `dist`; npm packs a root README whateve
 ## Release
 
 The package publishes to npm as `create-reintersect` after `@reintersect/sdk`, because the templates
-pin the SDK version. `push.yml` runs `prepare-create-reintersect` (tests, typecheck, build, pack) and
-`publish-create-reintersect` only in a push that also releases the SDK. A `dev` push stages
-`<version>-staging.<first 12 characters of the commit>` and publishes it under the `staging`
-dist-tag; a `main` push publishes `<version>`. A version already on npm is skipped, so a template
-change reaches npm only with the next SDK release, and reaches a stable version only with a version
-bump here.
+pin the SDK version. `sdk-release-policy` in `push.yml` outputs that pin as `pinned_version`: the SDK
+version a push releases, or on `main` without an SDK release, the version in
+`packages/sdk/package.json`. `prepare-create-reintersect` checks npm first and runs the tests,
+typecheck, build and pack only for a version npm doesn't have yet. Without an SDK release in the
+push, it also fails if the pinned SDK version isn't on npm. `publish-create-reintersect` then waits
+for `publish-sdk`, which passes once the runtime deploys succeed, whether or not it published an SDK.
+
+A `dev` push stages `<version>-staging.<first 12 characters of the commit>` under the `staging`
+dist-tag, and only alongside a staging SDK release. A `main` push publishes `<version>` whenever npm
+doesn't have it, so a stable template change ships with a version bump here and no SDK release.
 
 The agent builder runs `npm create reintersect@latest` inside the sandbox, so a published release
 reaches agents without an image rebuild. See

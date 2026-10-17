@@ -212,6 +212,21 @@ The npm package must trust GitHub organization `reintersect`, repository `reinte
 `push.yml`, with `npm publish` allowed. The publish job authenticates with OIDC and has no long-lived
 npm token. Because the repository is private, the package doesn't explicitly request provenance.
 
+### The `reintersect` package
+
+`npx reintersect` installs the npm package `reintersect`, a thin wrapper published from the template
+in `.github/release/reintersect`. It depends on `@reintersect/sdk` at the exact same version, and
+its `cli.mjs` imports the file the SDK manifest names as its `reintersect` bin, so the CLI itself
+only ships in the SDK. The template sits outside the pnpm workspace and the SDK's release inputs, so
+editing it needs no SDK version bump.
+
+`publish-reintersect-cli` in `push.yml` runs after `publish-sdk` with the SDK's `pinned_version`:
+it stamps that version and dependency, packs the template, installs the tarball in a scratch
+project, checks that `reintersect --version` prints the version, then publishes. `main` publishes
+the source SDK version whenever npm doesn't have it, and `dev` publishes under `staging` only
+alongside a staging SDK release. The `reintersect` package needs the same npm trusted publisher as
+the SDK.
+
 Response decoding validates documented fields and strips unknown fields so additive API responses
 remain compatible with older SDK clients. Request inputs remain strict.
 

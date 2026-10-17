@@ -270,24 +270,67 @@ test("SDK publication waits for all runtime activation", async () => {
   assert.match(publishSdk, /needs\.deploy-preview-url-proxy\.result == 'success'/u);
 });
 
+test("the SDK publication gate passes without an SDK release but publishes only a prepared one", async () => {
+  const workflow = await readWorkflow();
+  const publishSdk = jobSection(workflow, "publish-sdk");
+  assert.doesNotMatch(publishSdk, /release_required == 'true'/u);
+  assert.match(
+    publishSdk,
+    /needs\.sdk-release-policy\.outputs\.release_required != 'true' \|\| needs\.prepare-sdk\.result == 'success'/u,
+  );
+  assert.match(
+    publishSdk,
+    /SDK_RELEASED: \$\{\{ needs\.prepare-sdk\.outputs\.should_publish == 'true' \}\}/u,
+  );
+  const publishSteps = publishSdk.match(/if: .*\n\s+run: npm publish/gu) ?? [];
+  assert.equal(publishSteps.length, 2);
+  for (const step of publishSteps) assert.match(step, /env\.SDK_RELEASED == 'true'/u);
+});
+
+test("dependent packages pin the released SDK on dev and the source SDK on main", async () => {
+  const workflow = await readWorkflow();
+  const policy = jobSection(workflow, "sdk-release-policy");
+  assert.match(policy, /pinned_version: \$\{\{ steps\.pinned\.outputs\.version \}\}/u);
+  assertOrdered(policy, ['if [ "$RELEASE_REQUIRED" = "true" ]', 'elif [ "$BRANCH" = "main" ]']);
+});
+
 test("create-reintersect publishes only after the SDK version it pins", async () => {
   const workflow = await readWorkflow();
   const preparation = jobSection(workflow, "prepare-create-reintersect");
   const publication = jobSection(workflow, "publish-create-reintersect");
-  assert.match(preparation, /needs\.prepare-sdk\.outputs\.should_publish == 'true'/u);
+  assert.match(preparation, /needs\.sdk-release-policy\.outputs\.pinned_version != ''/u);
   assert.match(
     preparation,
-    /REINTERSECT_SDK_VERSION: \$\{\{ needs\.sdk-release-policy\.outputs\.target_version \}\}/u,
+    /REINTERSECT_SDK_VERSION: \$\{\{ needs\.sdk-release-policy\.outputs\.pinned_version \}\}/u,
   );
+  assert.match(preparation, /npm view "@reintersect\/sdk@\$REINTERSECT_SDK_VERSION"/u);
   assertOrdered(preparation, [
-    "Validate create-reintersect",
     "Stage create-reintersect version",
     "Check npm registry",
+    "Validate create-reintersect",
     "Build create-reintersect",
     "Pack create-reintersect",
   ]);
   assert.match(publication, /\[prepare-create-reintersect, publish-sdk\]/u);
   assert.match(publication, /needs\.publish-sdk\.result == 'success'/u);
+  assert.match(publication, /--tag staging/u);
+});
+
+test("the reintersect CLI publishes the pinned SDK version after a smoke run", async () => {
+  const workflow = await readWorkflow();
+  const publication = jobSection(workflow, "publish-reintersect-cli");
+  assert.match(publication, /\[sdk-release-policy, publish-sdk\]/u);
+  assert.match(publication, /needs\.publish-sdk\.result == 'success'/u);
+  assert.match(publication, /needs\.sdk-release-policy\.outputs\.pinned_version != ''/u);
+  assert.match(publication, /dependencies\.@reintersect\/sdk=\$SDK_VERSION/u);
+  assertOrdered(publication, [
+    "Check npm registry",
+    "Pack reintersect",
+    "Smoke-test reintersect",
+    "Publish staging reintersect",
+    "Publish production reintersect",
+  ]);
+  assert.match(publication, /reintersect --version\)" = "\$SDK_VERSION"/u);
   assert.match(publication, /--tag staging/u);
 });
 

@@ -1,0 +1,33 @@
+{
+  "name": "reintersect",
+  "version": "0.0.0",
+  "description": "The Reintersect CLI: build, run and deploy Reintersect apps",
+  "license": "ISC",
+  "type": "module",
+  "bin": {
+    "reintersect": "./cli.mjs"
+  },
+  "files": [
+    "cli.mjs"
+  ],
+  "keywords": [
+    "reintersect",
+    "cli",
+    "apps"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/reintersect/reintersect.git",
+    "directory": ".github/release/reintersect"
+  },
+  "homepage": "https://developers.reintersect.com",
+  "bugs": {
+    "url": "https://github.com/reintersect/reintersect/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@reintersect/sdk": "0.0.0"
+  }
+}
