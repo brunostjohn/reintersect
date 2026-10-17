@@ -283,7 +283,8 @@ test("the SDK publication gate passes without an SDK release but publishes only 
     publishSdk,
     /SDK_RELEASED: \$\{\{ needs\.prepare-sdk\.outputs\.should_publish == 'true' \}\}/u,
   );
-  const publishSteps = publishSdk.match(/if: .*\n\s+run: \|\n\s+set -o pipefail\n\s+npm publish/gu) ?? [];
+  const publishSteps =
+    publishSdk.match(/if: .*\n\s+run: \|\n\s+set -o pipefail\n\s+npm publish/gu) ?? [];
   assert.equal(publishSteps.length, 2);
   for (const step of publishSteps) assert.match(step, /env\.SDK_RELEASED == 'true'/u);
 });
