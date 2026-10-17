@@ -5,7 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { agentRecallTokenHash } from "@reintersect/effect/utils";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
-import { McpWorkspace } from "#mcp/services/index";
+import { McpWorkspace } from "#mcp/services/workspace";
 import { resolvePrincipal } from "#mcp/utils/resolvePrincipal";
 import { BetterAuth } from "#services/index";
 

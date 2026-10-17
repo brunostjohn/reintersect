@@ -15,11 +15,10 @@ import { Effect, Match, Option, Schedule, Schema } from "effect";
 import { buildChatSnapshot } from "./chat";
 import { buildChatConversationSnapshot } from "./chatConversation";
 import { buildChatMessageSnapshot } from "./chatMessage";
+import { PUBLIC_LINK_SNAPSHOT_MAX_BYTES } from "./constants";
 import { buildDecisionSnapshot } from "./decision";
 import { buildPassportSnapshot } from "./passport";
 import { buildPostSnapshot } from "./post";
-
-export const PUBLIC_LINK_SNAPSHOT_MAX_BYTES = 2_000_000;
 
 const SNAPSHOT_WRITE_RETRY = Schedule.exponential("200 millis").pipe(
   Schedule.jittered,

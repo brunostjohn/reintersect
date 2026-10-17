@@ -14,8 +14,8 @@ import {
 import { S3DeleteCause, S3Error } from "@reintersect/effect/errors";
 import { RedisClientService, S3Service } from "@reintersect/effect/services";
 import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
-import { createAllDbsLayer } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { resetAgentSession } from "#routes/chatAgentSession";
 

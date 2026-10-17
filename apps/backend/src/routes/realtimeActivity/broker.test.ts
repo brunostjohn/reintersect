@@ -9,8 +9,8 @@ import {
   ONLINE_SCOPE_KEY,
   orgActivityChannel,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Chunk, type Context, Duration, Effect, Layer, Mailbox, Option, TestClock } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import {

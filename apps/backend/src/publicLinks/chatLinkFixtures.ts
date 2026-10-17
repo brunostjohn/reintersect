@@ -10,8 +10,8 @@ import {
   PublicChatConversationPayloadSchema,
   PublicChatMessagePayloadSchema,
 } from "@reintersect/effect/types";
+import { seedDecision } from "@reintersect/zero/test";
 import { Effect, Schema } from "effect";
-import { seedDecision } from "#__test__/index";
 import { BRUNO_OWNER_FABIA_MEMBER, seedInternalCircle } from "#connect/testFixtures";
 import { minutesAfterBase } from "#connect/viewTestFixtures";
 import { buildChatConversationSnapshot } from "#publicLinks/snapshot/chatConversation";

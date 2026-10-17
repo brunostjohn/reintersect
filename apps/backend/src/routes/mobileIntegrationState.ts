@@ -1,7 +1,7 @@
 import type { IntegrationProviderValue } from "#schema/integrations";
 import { HttpServerRequest } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { dev } from "@reintersect/effect/utils";
 import { Duration, Effect, Option, Schema } from "effect";
 import { resolveAuthCookiePrefix } from "#auth/authCookiePrefix";

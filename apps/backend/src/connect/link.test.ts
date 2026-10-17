@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { ConnectPeerNotFoundError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { shareUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Exit } from "effect";
 import { createServerTestLayer } from "#__test__/index";

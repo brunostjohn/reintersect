@@ -8,7 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import { CallRoutesTestLayer, CallsConfigProvider, FABIA_AUTH, seedCall } from "./callTestFixtures";
 import { deleteCallRecap } from "./recapDelete";

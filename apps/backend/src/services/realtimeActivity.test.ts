@@ -14,7 +14,7 @@ import {
   observeRedisPublications,
   RedisTestLayer,
   runRedisCommand,
-} from "@reintersect/effect/test";
+} from "@reintersect/effect/test/redis";
 import { Effect, Layer, TestClock } from "effect";
 import { RealtimeActivityService } from "./realtimeActivity";
 

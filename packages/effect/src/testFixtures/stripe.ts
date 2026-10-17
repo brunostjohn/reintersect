@@ -1,6 +1,6 @@
 import type StripeClient from "stripe";
 import { Context, Effect, Layer } from "effect";
-import { Stripe } from "#services/index";
+import { Stripe } from "#services/stripe";
 
 interface RetrievedSubscription {
   subscriptionId: string;

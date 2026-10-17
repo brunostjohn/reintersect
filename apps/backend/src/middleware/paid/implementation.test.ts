@@ -3,7 +3,7 @@ import type { DrizzleService } from "@reintersect/effect/services";
 import type { OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { describe, expect, it } from "@effect/vitest";
 import { Drizzle, RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Duration, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import {

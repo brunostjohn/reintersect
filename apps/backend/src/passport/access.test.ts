@@ -2,7 +2,7 @@ import type { Passport } from "#schema/passport";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { buildScopedKey } from "@reintersect/effect/services";
+import { buildScopedKey } from "@reintersect/effect/services/redis";
 import { PosthogTestLayer, RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import { Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";

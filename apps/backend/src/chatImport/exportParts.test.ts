@@ -16,8 +16,8 @@ import {
 } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Effect, Exit, Layer, TestClock } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import {
   CHAT_IMPORT_EXPORT_PART_MAX_BYTES,

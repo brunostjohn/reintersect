@@ -9,7 +9,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { CALL_RECORD_TOPIC } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import { CallsConfigProvider, callRoutesTestLayer, FABIA_AUTH, seedCall } from "./callTestFixtures";
 import { setCallOffRecord } from "./offRecord";

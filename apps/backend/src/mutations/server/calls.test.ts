@@ -13,7 +13,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { PublicLinksDisabledError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { CallNotScheduledError } from "@reintersect/zero/mutations";
 import { Clock, Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

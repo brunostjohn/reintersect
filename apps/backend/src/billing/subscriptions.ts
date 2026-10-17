@@ -1,5 +1,5 @@
 import { and, eq, Member, sql } from "@reintersect/database/drizzle";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect } from "effect";
 import { drizzle } from "#db";
 

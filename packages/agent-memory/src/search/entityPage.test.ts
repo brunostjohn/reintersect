@@ -13,7 +13,7 @@ import {
   REINTERSECT_ORG_ID,
   REINTERSECT_WORKSPACE_MEMORY_ID,
 } from "@reintersect/database";
-import { MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { entityPage } from "./entityPage";

@@ -213,6 +213,7 @@ test("release preparation preserves content-addressed cache boundaries", async (
 
   for (const [jobId, dockerCacheKey] of preparations) {
     const preparation = jobSection(workflow, jobId);
+    assert.match(preparation, /\n {4}timeout-minutes: 23\n/u);
     assert.match(preparation, /uses: useblacksmith\/setup-docker-builder@v2/u);
     assert.match(preparation, new RegExp(`cache-key: ${dockerCacheKey}`, "u"));
     assert.match(preparation, /uses: actions\/cache@v5/u);
@@ -222,7 +223,18 @@ test("release preparation preserves content-addressed cache boundaries", async (
     );
     assert.match(preparation, /run: pnpm install --frozen-lockfile/u);
     assert.match(preparation, /RAILWAY_GIT_COMMIT_SHA: \$\{\{ github\.sha \}\}/u);
+    assertOrdered(preparation, [
+      "uses: useblacksmith/setup-docker-builder@v2",
+      "uses: useblacksmith/build-push-action@v2",
+      "id: immutable-image",
+      "name: Bound Docker build cache",
+    ]);
+    assert.match(
+      preparation,
+      /name: Bound Docker build cache\n {8}continue-on-error: true\n {8}timeout-minutes: 3\n {8}run: docker buildx prune --force --all --max-used-space 10gb/u,
+    );
   }
+  assert.equal(workflow.match(/run: docker buildx prune/gu)?.length, preparations.length);
 
   const [root, backend, worker, dashboard, landing, memo, shared] = await Promise.all(
     [

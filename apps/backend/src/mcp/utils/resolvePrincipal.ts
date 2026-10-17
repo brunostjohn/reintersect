@@ -3,7 +3,7 @@ import { HttpServerRequest } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { AGENT_RECALL_TOKEN_PREFIX } from "@reintersect/effect/utils";
 import { Clock, Effect, Option, Redacted } from "effect";
-import { McpWorkspace } from "#mcp/services/index";
+import { McpWorkspace } from "#mcp/services/workspace";
 import { SUPPORTED_MCP_PROTOCOL_VERSIONS } from "#mcp/utils/constants";
 import { recallTokenPrincipal } from "#mcp/utils/recallTokenPrincipal";
 import { unauthorized, unsupportedProtocolVersion } from "#mcp/utils/rpcErrors";

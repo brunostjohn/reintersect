@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Option } from "effect";
 
 const IDEMPOTENCY_TTL = Duration.days(1);

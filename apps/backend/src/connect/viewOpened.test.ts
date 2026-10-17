@@ -2,7 +2,7 @@ import { RateLimiter } from "@effect/experimental";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID } from "@reintersect/database/seedIds";
 import { ConnectLinkInvalidError, NotFoundError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Array, Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";

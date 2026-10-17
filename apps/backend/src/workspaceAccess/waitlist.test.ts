@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { seedUser } from "./testFixtures";

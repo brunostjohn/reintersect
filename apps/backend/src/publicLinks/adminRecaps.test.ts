@@ -12,7 +12,7 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
 import { NotAllowedError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Array, DateTime, Effect, Exit, Order } from "effect";
 import { BRUNO_OWNER_FABIA_MEMBER, seedInternalCircle } from "#connect/testFixtures";
 import { CurrentOrgAndMember, OrgAndMember } from "#middleware/org/definition";

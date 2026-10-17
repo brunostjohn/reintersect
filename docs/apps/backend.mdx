@@ -2390,6 +2390,10 @@ after they commit (`scheduleMcpConnectorToolsSync` in `src/meilisearchSync.ts`);
 
 ## Gotchas
 
+- Database-only tests import their fixtures from `@reintersect/zero/test`. Import backend config,
+  assertion, and file-upload helpers from their `#__test__/config`, `#__test__/assertions`, and
+  `#__test__/fileUpload` modules. The `#__test__/index` barrel also loads `createServerTestLayer`
+  and its worker scheduler graph; reserve it for tests that need the full server harness.
 - Keep instrumentation import ordering intact.
 - Use route/API definitions and route implementation modules together; do not define ad hoc Hono-style routes for domain APIs unless they are explicitly custom routes like proxies or Better Auth.
 - Backend exports used by dashboard come through package exports; keep those boundaries stable.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { guestState } from "@reintersect/effect/calls";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import { CallRoutesTestLayer, CallsConfigProvider, seedCall } from "./callTestFixtures";
 import { joinCallAsGuest } from "./guestJoin";

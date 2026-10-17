@@ -8,7 +8,7 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { CallChatReactionEmoji } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, Schema } from "effect";
 import {
   CallsConfigProvider,

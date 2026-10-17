@@ -13,12 +13,8 @@ import {
   withAiSpan,
   withAiTrace,
 } from "#services/aiObservability/index";
-import {
-  AiObservabilityTestLayer,
-  PosthogTest,
-  PosthogTestLayer,
-  provideTestAiTrace,
-} from "#testFixtures/index";
+import { AiObservabilityTestLayer, provideTestAiTrace } from "#testFixtures/aiObservability";
+import { PosthogTest, PosthogTestLayer } from "#testFixtures/posthog";
 
 class Boom extends Schema.TaggedError<Boom>()("Boom", { message: Schema.String }) {}
 

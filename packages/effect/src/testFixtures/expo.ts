@@ -16,7 +16,7 @@ import {
   type PendingPushReceipt,
   type PushDeviceNotRegisteredOptions,
   type SendPushNotificationsResult,
-} from "#services/index";
+} from "#services/expo";
 
 export class ExpoTest extends Context.Tag("@reintersect/effect/testFixtures/expo")<
   ExpoTest,

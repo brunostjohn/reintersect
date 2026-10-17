@@ -7,7 +7,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

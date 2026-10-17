@@ -7,7 +7,7 @@ import {
   ConnectLinkInvalidError,
   RateLimitError,
 } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Array, Duration, Effect, Exit, Layer, Option, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";

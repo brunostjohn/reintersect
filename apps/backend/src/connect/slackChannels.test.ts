@@ -12,7 +12,7 @@ import {
   SlackRateLimitedError,
 } from "@reintersect/effect/errors";
 import { revokeChatInstallation } from "@reintersect/effect/services/connect";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { finalizeChatPeerDisconnect } from "#connect/chat/lifecycle";

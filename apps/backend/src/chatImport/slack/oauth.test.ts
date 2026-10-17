@@ -18,8 +18,8 @@ import {
   Slack,
 } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Effect, Exit, Layer, Option, Redacted } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { beginSlackImport, completeSlackOAuth } from "./oauth";
 import { putSlackOAuthHandoff, takeSlackOAuthState } from "./oauthSession";

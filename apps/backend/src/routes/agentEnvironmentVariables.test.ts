@@ -11,8 +11,8 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { AgentEnvironmentEncryption } from "@reintersect/effect/services";
+import { createAllDbsLayer, PgliteTestService } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, Exit, Layer, Redacted } from "effect";
-import { createAllDbsLayer, PgliteTestService } from "#__test__/index";
 import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { AgentEnvironmentVariablesRPC } from "#rpc";
 import { AgentEnvironmentVariablesRPCLive } from "./agentEnvironmentVariables";

@@ -7,8 +7,8 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect } from "effect";
-import { createAllDbsLayer } from "#__test__/index";
 import { recordChatParticipation } from "#routes/chatParticipation";
 
 const SHARED_AT = new Date("2026-01-01T00:00:00.000Z");

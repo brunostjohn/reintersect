@@ -9,7 +9,7 @@ import type {
   MemoryNearDuplicateResult,
 } from "./types";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { MeilisearchService } from "@reintersect/effect/services";
+import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
 import { Effect, Array as EffectArray, HashMap, Option, Order, pipe } from "effect";
 import { SUBJECT_ROLE_MEMORY_KINDS } from "#extraction/invariants";
 import { memoryStatus, scopeKey } from "#schema/index";

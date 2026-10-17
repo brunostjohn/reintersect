@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, HashMap, Option } from "effect";
-import { createAllDbsLayer } from "#__test__/index";
 import { passportMembers } from "./members";
 import { seedPassportPerson } from "./testFixtures";
 

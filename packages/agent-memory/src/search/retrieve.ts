@@ -1,7 +1,7 @@
 import type { MultiSearchQuery, RecordAny } from "meilisearch";
 import type { MemoryScope, MemorySubject } from "#schema/index";
 import type { IndexedMemoryHit, MemoryHop, RetrievedMemory } from "./types";
-import { MeilisearchService } from "@reintersect/effect/services";
+import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
 import { Clock, Effect, Array as EffectArray, HashSet, Option, pipe } from "effect";
 import { normalizeEntityName } from "#schema/index";
 import {

@@ -2,8 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { scheduleConnectSubscriptionLifecycle } from "./connectLapse";
 
 const testLayer = Layer.mergeAll(

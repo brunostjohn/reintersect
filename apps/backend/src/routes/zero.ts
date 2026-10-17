@@ -1,5 +1,5 @@
 import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
-import { buildScopedKey, RedisClientService } from "@reintersect/effect/services";
+import { buildScopedKey, RedisClientService } from "@reintersect/effect/services/redis";
 import { externalSpanFromTraceparent } from "@reintersect/effect/utils";
 import {
   Cache,

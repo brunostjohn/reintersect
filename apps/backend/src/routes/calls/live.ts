@@ -19,7 +19,7 @@ import {
   CallMomentWire,
   CallTopicsWire,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Option, Schema } from "effect";
 import { callsLiveEnabled } from "#callsLiveFlag";
 

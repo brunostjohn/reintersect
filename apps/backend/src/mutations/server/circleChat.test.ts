@@ -12,7 +12,7 @@ import {
 import { createUlid } from "@reintersect/database/ulid";
 import { CircleChatUnavailableError } from "@reintersect/effect/errors";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import {
   createTextAnchor,
   projectAnchorText,

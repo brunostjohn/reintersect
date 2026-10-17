@@ -11,7 +11,7 @@ import {
 } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { appStreamHookPath, appStreamToken } from "@reintersect/effect/utils";
 import { Array, ConfigProvider, Effect, Layer, Option, Order, Redacted } from "effect";
 import { createServerTestLayer } from "#__test__/index";

@@ -9,9 +9,9 @@ import {
 import { ChatImportDisabledError, ChatImportNotFoundError } from "@reintersect/effect/errors";
 import { PosthogService } from "@reintersect/effect/services";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { UnauthorizedError } from "#errors/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { DISCORD_IMPORT_FLAG, loadImportForAdmin } from "./access";

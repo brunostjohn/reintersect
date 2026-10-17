@@ -25,7 +25,7 @@ import {
 } from "@reintersect/database/drizzle";
 import { cdnPrefixesForStage, stripKnownCdnPrefixes } from "@reintersect/effect/imageVariants";
 import { normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
-import { buildScopedKey, RedisClientService } from "@reintersect/effect/services";
+import { buildScopedKey, RedisClientService } from "@reintersect/effect/services/redis";
 import {
   appUrl,
   backendUrl,

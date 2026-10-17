@@ -12,7 +12,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { CIRCLE_AGENT_ACTOR_ID, customReactionKey } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, Exit } from "effect";
 import {
   createAllDbsLayer,

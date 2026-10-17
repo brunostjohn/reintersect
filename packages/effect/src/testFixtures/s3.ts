@@ -15,7 +15,7 @@ import type {
 } from "./types";
 import { Array, Context, Effect, Layer, Option, pipe, Ref, Stream } from "effect";
 import { GetFileCause, S3Error } from "#errors/s3";
-import { S3Service } from "#services/index";
+import { S3Service } from "#services/s3/index";
 
 export class S3Test extends Context.Tag("@reintersect/effect/testFixtures/s3")<
   S3Test,

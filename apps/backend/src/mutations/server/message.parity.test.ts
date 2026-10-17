@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { NotificationsTest } from "@reintersect/background-jobs/test";
 import { AUSTIN_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import {
   BRUNO_CTX,

@@ -2,8 +2,8 @@ import { RateLimiter } from "@effect/experimental";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID } from "@reintersect/database/seedIds";
-import { PosthogTest } from "@reintersect/effect/test";
 import { DiscordEmulator } from "@reintersect/effect/test/discordEmulator";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Array, Effect, Layer, Option } from "effect";
 import {
   connectDiscordChannel,

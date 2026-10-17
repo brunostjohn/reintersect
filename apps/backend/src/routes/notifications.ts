@@ -2,7 +2,7 @@ import {
   NotificationDeliveryEnvelopeSchema,
   type NotificationStreamEvent,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { currentTraceContext, traceContextLinks } from "@reintersect/effect/utils";
 import { Effect, Mailbox, Option, pipe, Schema, Stream } from "effect";
 import { parse } from "superjson";

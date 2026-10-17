@@ -9,7 +9,7 @@ import {
   REINTERSECT_ORG_ID,
   REINTERSECT_WORKSPACE_MEMORY_ID,
 } from "@reintersect/database";
-import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { scopeKey } from "#schema/index";

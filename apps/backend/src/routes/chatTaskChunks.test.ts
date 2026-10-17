@@ -9,8 +9,8 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect } from "effect";
-import { createAllDbsLayer } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { agentTaskOutput } from "#routes/chatTaskChunks";
 

@@ -6,7 +6,7 @@ import {
   memberFocusedRedisKey,
   messageViewingRedisKey,
 } from "@reintersect/effect/schema";
-import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
+import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test/redis";
 import { type Context, Effect, Layer, Mailbox, Option } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";

@@ -4,7 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { FABIA_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
 import { generateShareToken } from "@reintersect/effect/calls";
 import { Effect } from "effect";
-import { createFileUpload } from "#__test__/index";
+import { createFileUpload } from "#__test__/fileUpload";
 import { minutesAfterBase, paragraphDocument } from "#connect/viewTestFixtures";
 import { createPublicLinksTestLayer, seedPostLink, sendPublicLinkRequest } from "./testFixtures";
 

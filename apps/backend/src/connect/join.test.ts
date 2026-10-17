@@ -6,7 +6,7 @@ import {
   ConnectAlreadyConnectedError,
   ConnectInviteInvalidError,
 } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Duration, Effect, Exit, TestClock } from "effect";
 import { createServerTestLayer, validParagraphContent } from "#__test__/index";
 import { createInvite } from "./invite";

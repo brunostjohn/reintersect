@@ -1,5 +1,5 @@
 import type { Duration } from "effect";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { mintConnectToken } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 

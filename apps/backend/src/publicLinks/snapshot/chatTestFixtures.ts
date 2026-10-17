@@ -5,7 +5,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { plainTitleDocument } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
-import { createFileUpload } from "#__test__/index";
+import { createFileUpload } from "#__test__/fileUpload";
 import { paragraphDocument, seedAgentActor } from "#connect/viewTestFixtures";
 
 export const text = (value: string) => ({ type: "text", text: value });

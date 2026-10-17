@@ -1,7 +1,7 @@
 import type { CircleAgentTriggered, ScheduleReplyAssistanceOptions } from "#circleAgent/types";
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { type Context, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { scheduleCircleAgentTurn, scheduleReplyAssistance } from "#circleAgent/schedule";

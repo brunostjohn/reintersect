@@ -6,7 +6,7 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Array, Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { personPinServerMutators } from "#mutations/server/personPin";

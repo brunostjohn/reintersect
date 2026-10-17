@@ -2153,6 +2153,9 @@ schema options.
 | Backend HTTP server: `apps/backend/src/index.ts` | `Layer.sync` over the `drizzle` client from `#db`, the pool the backend Zero push path already uses, so the server opens no second pool. The public replies route runs `ServerZero` here. |
 | Tests: `createAllDbsLayer` in `@reintersect/zero/test` | A PGlite drizzle client from `@reintersect/database/drizzle/pglite` over the harness's PGlite instance, so tests run the production adapter. The harness keeps its Prisma layers for other services. |
 
+The database test harness loads its analytics fixture through `@reintersect/effect/test/analytics`
+so database-only tests do not evaluate the aggregate of unrelated integration fixtures.
+
 `ServerZeroDatabaseLive` attaches an `error` listener to its pool and to every client the pool
 connects, logging a warning with only the error name and code, so a dropped connection cannot
 crash the process, and bounds the pool with a 10 s connection timeout and a 30 s client-side query

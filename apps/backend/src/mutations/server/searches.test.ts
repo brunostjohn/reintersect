@@ -8,7 +8,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, Exit } from "effect";
 import {
   createAllDbsLayer,

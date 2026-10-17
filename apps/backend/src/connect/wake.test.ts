@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { CONNECT_WAKE_CHANNEL } from "@reintersect/effect/services/connect";
-import { observeRedisPublications } from "@reintersect/effect/test";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Exit } from "effect";
 import { BRUNO_CTX, createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

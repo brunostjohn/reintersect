@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID } from "@reintersect/database/seedIds";
 import { ConnectLinkInvalidError, RateLimitError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Array, Duration, Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";

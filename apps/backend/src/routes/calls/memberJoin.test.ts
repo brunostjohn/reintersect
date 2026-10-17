@@ -8,7 +8,7 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { LiveKitError, type MintLiveKitTokenOptions } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Duration, Effect, Ref, TestClock } from "effect";
 import {
   CallRoutesTestLayer,

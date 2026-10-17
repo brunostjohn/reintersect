@@ -1,0 +1,1 @@
+export const PUBLIC_LINK_SNAPSHOT_MAX_BYTES = 2_000_000;

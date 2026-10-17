@@ -3,7 +3,7 @@ import { NotFoundError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Layer, Option } from "effect";
 import { DbError } from "#errors/index";
-import { McpWorkspace } from "#mcp/services/index";
+import { McpWorkspace } from "#mcp/services/workspace";
 import { CurrentSessionAndUser } from "#middleware/auth/definition";
 import { toMcpConnections } from "#routes/mcp.utils";
 import { McpRPC } from "#rpc";

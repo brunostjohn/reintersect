@@ -2,10 +2,10 @@ import { nextTick } from "node:process";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Deferred, Effect, Fiber, Layer } from "effect";
-import { createAllDbsLayer } from "#__test__/index";
 import { cancelConversationGeneration } from "#services/generationCancellation";
 
 const TEST_LAYER = Layer.mergeAll(createAllDbsLayer({ seed: true }), RedisTestLayer);

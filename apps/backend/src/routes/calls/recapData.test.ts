@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { CALL_SUMMARY_SCHEMA_VERSION, type CallSummary } from "@reintersect/calls";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { generateShareToken, issueRecapToken } from "@reintersect/effect/calls";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import { CallRoutesTestLayer, CallsConfigProvider, seedCall, seedGuest } from "./callTestFixtures";
 import { recordCallRecapOpen } from "./recapData";

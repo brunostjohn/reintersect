@@ -5,7 +5,7 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { m } from "@reintersect/copy/messages";
 import { PrismaConnectionError, PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { slackDisconnectedNotice } from "./slackCopy";

@@ -9,7 +9,7 @@ import {
   resolvePublicRecapEventsCall,
   verifyRecapToken,
 } from "@reintersect/effect/calls";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Effect, Layer } from "effect";
 import { PostgresTestLayer } from "#__test__/postgres";
 import { seedCall } from "#routes/calls/callTestFixtures";

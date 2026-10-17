@@ -264,6 +264,10 @@
       "types": "./src/schema/connectorResources.ts",
       "default": "./src/schema/connectorResources.ts"
     },
+    "./test/analytics": {
+      "types": "./src/testFixtures/analytics.ts",
+      "default": "./src/testFixtures/analytics.ts"
+    },
     "./test/redis": {
       "types": "./src/testFixtures/redis.ts",
       "default": "./src/testFixtures/redis.ts"
@@ -311,6 +315,14 @@
     "./schema/callChatReaction": {
       "types": "./src/schema/callChatReaction.ts",
       "default": "./src/schema/callChatReaction.ts"
+    },
+    "./schema/callLive": {
+      "types": "./src/schema/callLive.ts",
+      "default": "./src/schema/callLive.ts"
+    },
+    "./schema/circleChat": {
+      "types": "./src/schema/circleChat.ts",
+      "default": "./src/schema/circleChat.ts"
     }
   },
   "scripts": {

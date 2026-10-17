@@ -3,7 +3,7 @@ import { HttpServerResponse } from "@effect/platform";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";

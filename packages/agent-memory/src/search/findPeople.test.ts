@@ -8,7 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { findPeople } from "./findPeople";

@@ -13,7 +13,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { CircleChatUnavailableError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import {
   documentNode,
   paragraphNode,

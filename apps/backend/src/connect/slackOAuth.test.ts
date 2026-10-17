@@ -9,7 +9,7 @@ import {
 } from "@reintersect/effect/schema";
 import { AgentEnvironmentEncryption } from "@reintersect/effect/services";
 import { revokeChatInstallation } from "@reintersect/effect/services/connect";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { appUrl, shareUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Exit, Layer, Option, Redacted } from "effect";
 import { createServerTestLayer } from "#__test__/index";

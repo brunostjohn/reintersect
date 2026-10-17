@@ -11,7 +11,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import {
   createServerTestLayer,

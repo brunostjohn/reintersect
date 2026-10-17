@@ -1,7 +1,7 @@
 import type { RedisError } from "@reintersect/effect/errors";
 import type { Passport } from "#schema/passport";
 import type { PassportSubject } from "./types";
-import { buildScopedKey, RedisClientService } from "@reintersect/effect/services";
+import { buildScopedKey, RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Option, Record, Schema } from "effect";
 import { PassportSchema } from "#schema/passport";
 import {

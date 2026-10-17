@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, FABIA_USER_ID } from "@reintersect/database/seedIds";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
 import { minutesAfterBase } from "#connect/viewTestFixtures";
 import { seedChatConversation } from "#publicLinks/snapshot/chatTestFixtures";

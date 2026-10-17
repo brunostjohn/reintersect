@@ -10,7 +10,7 @@ import {
   type UploadLocation,
 } from "@reintersect/database";
 import { customReactionKey } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

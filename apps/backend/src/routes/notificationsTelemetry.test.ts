@@ -1,7 +1,7 @@
 import { NodeSdk } from "@effect/opentelemetry";
 import { Headers as EffectHeaders } from "@effect/platform";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Layer, Mailbox, Stream } from "effect";
 import { stringify } from "superjson";
 import { describe, expect, test } from "vitest";

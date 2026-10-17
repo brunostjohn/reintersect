@@ -4,7 +4,7 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { ALL_HANDS_TEAM_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { CircleChatUnavailableError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import { BRUNO_CTX, createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

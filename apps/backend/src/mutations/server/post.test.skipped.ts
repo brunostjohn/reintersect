@@ -3,8 +3,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { IdError } from "@reintersect/effect/errors";
 import { AssertPostIdValidError } from "@reintersect/tiptap/errors";
+import { createAllDbsLayer, runMutator } from "@reintersect/zero/test";
 import { Effect, Exit } from "effect";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { postServerMutators } from "#mutations/server/post";
 
 describe("[zero.server] post.delete", () => {

@@ -8,7 +8,7 @@ import {
   ConnectViewSignInRequiredError,
 } from "@reintersect/effect/errors";
 import { connectViewAuthPath } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { SlackEmulator } from "@reintersect/effect/test/slackEmulator";
 import { backendUrl, shareUrl } from "@reintersect/effect/utils";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";

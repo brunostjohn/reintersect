@@ -10,7 +10,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { CustomEmojiNameSchema } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, Option, Schema } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { customEmojiServerMutators } from "#mutations/server/customEmoji";

@@ -11,7 +11,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { LiveKit, RedisClientService } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { nextQueuePosition } from "@reintersect/zero/mutations";
 import { Array, Effect, Layer, Option, pipe } from "effect";
 import { vi } from "vitest";

@@ -9,7 +9,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Option } from "effect";
 import {
   createServerTestLayer,

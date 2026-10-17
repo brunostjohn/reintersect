@@ -5,7 +5,7 @@ import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/da
 import { FABIA_USER_ID, SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
 import { applySessionJoined } from "@reintersect/effect/calls";
 import { CallChatReactionEmoji } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { makeCallQuoteNode } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Either, Order, Ref, Schema } from "effect";
 import {

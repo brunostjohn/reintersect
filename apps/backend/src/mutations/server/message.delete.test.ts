@@ -8,14 +8,10 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { messageClientMutators } from "@reintersect/zero/mutations";
+import { createAllDbsLayer, runMutator, validParagraphContent } from "@reintersect/zero/test";
 import { Effect, Exit, Option } from "effect";
-import {
-  createAllDbsLayer,
-  expectParseError,
-  MockConfigProvider,
-  runMutator,
-  validParagraphContent,
-} from "#__test__/index";
+import { expectParseError } from "#__test__/assertions";
+import { MockConfigProvider } from "#__test__/config";
 import { messageServerMutators } from "#mutations/server/message";
 
 const ctx = {

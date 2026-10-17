@@ -8,7 +8,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { GenerationInProgressException } from "@reintersect/zero/effect/errors";
 import { Duration, Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

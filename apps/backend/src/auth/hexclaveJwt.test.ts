@@ -1,11 +1,11 @@
 import { createPublicKey, type JsonWebKey, verify } from "node:crypto";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaClientService } from "@reintersect/database";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { Array, Effect, Layer, Option } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { hexclaveJwtPlugin } from "#auth/hexclaveJwt";
 
 const BASE_URL = "http://localhost:3999";

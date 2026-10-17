@@ -10,7 +10,7 @@ import { Clock, Context, Effect, FiberRef, Layer, Option, pipe } from "effect";
 import { WorkspaceNotRequired } from "#mcp/annotations/workspaceNotRequired";
 import { MCP_ICONS } from "#mcp/icons";
 import { currentMcpPrincipal } from "#mcp/principal";
-import { McpAnalytics } from "#mcp/services/index";
+import { McpAnalytics } from "#mcp/services/analytics";
 import { FullToolkit, FullToolkitLive } from "#mcp/toolkit";
 import { captureCommon } from "#mcp/utils/captureCommon";
 import {

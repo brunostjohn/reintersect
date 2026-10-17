@@ -11,7 +11,7 @@ import {
 } from "@reintersect/database";
 import { nudgeSpent } from "@reintersect/effect/calls";
 import { RedisError, RedisSetCause } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Deferred, Effect, Either, Fiber, Layer, Option } from "effect";
 import { vi } from "vitest";
 import {

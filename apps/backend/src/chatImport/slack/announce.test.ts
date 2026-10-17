@@ -17,8 +17,8 @@ import { connectJoinUrl } from "@reintersect/effect/schema";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { shareUrl } from "@reintersect/effect/utils";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Array, Clock, Effect, Exit, Layer, Option, Redacted } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { announceSlackImport } from "./announce";
 

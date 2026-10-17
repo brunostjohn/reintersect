@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { meilisearchTokenKey, RedisClientService } from "@reintersect/effect/services";
-import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
+import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test/redis";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, Layer } from "effect";
 import { vi } from "vitest";

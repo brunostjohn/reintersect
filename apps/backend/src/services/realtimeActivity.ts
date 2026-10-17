@@ -33,7 +33,7 @@ import {
   typingRedisKey,
   viewingRedisKey,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
 
 /** `memberId:connectionId` instance members → distinct member ids. */

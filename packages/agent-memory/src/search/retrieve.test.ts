@@ -15,8 +15,8 @@ import {
   REINTERSECT_WORKSPACE_MEMORY_ID,
 } from "@reintersect/database";
 import { MeilisearchError, MeilisearchSearchCause } from "@reintersect/effect/errors";
-import { MeilisearchService } from "@reintersect/effect/services";
-import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
+import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Array as EffectArray, Layer, Option } from "effect";
 import { COUNTERPART_FACT_TAG, COUNTERPART_PROMISE_TAG } from "#store/counterpartTags";

@@ -1,5 +1,5 @@
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect } from "effect";
 
 export interface ScheduleRollbackOptions {

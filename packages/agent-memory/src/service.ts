@@ -45,7 +45,7 @@ import type {
 } from "#store/index";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
-import { MeilisearchService } from "@reintersect/effect/services";
+import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
 import { Config, Effect } from "effect";
 import { allowedScopesForConversation, allowedScopesForMember } from "#access/index";
 import { readableGraph } from "#graph/index";

@@ -3,7 +3,7 @@ import type { Passport } from "#schema/passport";
 import { HttpApi, HttpLayerRouter, HttpServer } from "@effect/platform";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { PrismaConnectionError } from "@reintersect/database";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Context, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { PassportApi } from "#api";

@@ -16,7 +16,7 @@ import {
 import { createUlid } from "@reintersect/database/ulid";
 import { callLiveDoItKey, readDoIts } from "@reintersect/effect/calls";
 import { LiveKit, RedisClientService } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
 import { ExecutePostNotFoundError } from "@reintersect/zero/mutations";

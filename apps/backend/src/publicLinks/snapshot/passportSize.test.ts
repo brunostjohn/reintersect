@@ -9,7 +9,7 @@ import {
   PASSPORT_EDGE_LIMIT,
   PASSPORT_PEOPLE_LIMIT,
 } from "#passport/constants";
-import { PUBLIC_LINK_SNAPSHOT_MAX_BYTES } from "./index";
+import { PUBLIC_LINK_SNAPSHOT_MAX_BYTES } from "./constants";
 
 const SNAPSHOT_BUDGET = PUBLIC_LINK_SNAPSHOT_MAX_BYTES * 0.8;
 

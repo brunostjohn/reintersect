@@ -3,8 +3,8 @@ import { PrismaService } from "@reintersect/database";
 import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { plainTitleDocument } from "@reintersect/tiptap/server";
+import { seedDecision } from "@reintersect/zero/test";
 import { Effect } from "effect";
-import { seedDecision } from "#__test__/index";
 import { createHostConnection } from "./peers";
 import {
   BRUNO_OWNER_FABIA_MEMBER,

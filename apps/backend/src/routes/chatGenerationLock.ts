@@ -1,7 +1,7 @@
 import type { ConversationType } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
 import { GenericError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { acquireGenerationLock } from "@reintersect/zero/server";
 import { Effect } from "effect";
 

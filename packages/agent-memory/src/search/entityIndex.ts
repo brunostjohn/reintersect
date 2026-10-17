@@ -1,6 +1,6 @@
 import type { MultiSearchQuery, RecordAny } from "meilisearch";
 import type { MemoryScope } from "#schema/index";
-import { MeilisearchService } from "@reintersect/effect/services";
+import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
 import { Effect, Array as EffectArray, Option, pipe, Schema } from "effect";
 import {
   ENTITIES_INDEX_UID,

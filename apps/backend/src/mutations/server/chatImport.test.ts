@@ -12,7 +12,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Array, Effect, Equal, Exit, Option, Record, Ref } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

@@ -6,8 +6,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database/seedIds";
 import { Discord, DiscordTransport, RedisClientService } from "@reintersect/effect/services";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, Layer } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { Paid } from "#middleware/paid/definition";
 
 export const DISCORD_TEST_API = "https://discord.com/api/v10";

@@ -6,8 +6,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { memberStatusScopeKey, orgActivityChannel } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Chunk, Duration, Effect, Equal, Exit, Stream } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";

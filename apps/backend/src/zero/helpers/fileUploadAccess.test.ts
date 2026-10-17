@@ -10,13 +10,9 @@ import {
 } from "@reintersect/database";
 import { NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
 import { assertFileLocationAccess, hasAccessToFile } from "@reintersect/effect/services";
+import { createAllDbsLayer, testPostId, validParagraphContent } from "@reintersect/zero/test";
 import { Cause, Effect, Exit, Option } from "effect";
-import {
-  createAllDbsLayer,
-  createFileUpload,
-  testPostId,
-  validParagraphContent,
-} from "#__test__/index";
+import { createFileUpload } from "#__test__/fileUpload";
 
 const failureOf = (exit: Exit.Exit<unknown, Error>) =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.failureOption(exit.cause)) : undefined;

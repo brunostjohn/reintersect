@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Option, Order } from "effect";
-import { createAllDbsLayer } from "#__test__/index";
 import { passportBearer } from "./bearer";
 import { passportAvatar } from "./people";
 import { seedPassportCircle, seedPassportPerson } from "./testFixtures";

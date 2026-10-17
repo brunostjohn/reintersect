@@ -17,7 +17,7 @@ import {
 } from "@reintersect/effect/errors";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Composio } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import {
   PublicChatConversationPayloadSchema,
   PublicChatMessagePayloadSchema,

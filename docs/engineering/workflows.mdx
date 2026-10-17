@@ -243,6 +243,11 @@ Task concurrency is not a total memory limit because tasks can launch child proc
 Capacities follow Blacksmith's
 [instance table](https://docs.blacksmith.sh/blacksmith-runners/overview).
 
+PR dashboard E2E build preparation, share-app E2E, and performance benches use 4 vCPU / 16 GB.
+The reported dashboard preparation peak of 9 GB rules out the 2-vCPU / 8-GB runner. These
+allocations still need hosted runtime and peak-memory verification; performance bench results
+must be compared on the same runner size.
+
 Backend and worker image preparation also use 8 vCPU / 32 GB. The
 [backend measurement](https://app.blacksmith.sh/reintersect/runs/38807701947/jobs/116672840070?attempt=1&tab=metrics)
 peaked at 7,387 MB, and the
@@ -333,6 +338,15 @@ set from the installed `setup-bun` version in the PR build and both deployment p
 The PR build pins the same Bun version as those deployment jobs. Changing Bun therefore invalidates
 cached CI binaries. For local binary builds, supply `BUN_VERSION=$(bun --version)` before invoking
 Turbo; an unset local value does not share a key with a versioned CI build.
+
+After pushing and recording each backend or worker image digest, the preparation job prunes its
+selected Blacksmith builder's least recently used cache toward 10 GB with
+`docker buildx prune --force --all --max-used-space 10gb`. This runs before the builder action
+persists its sticky disk. The limit applies to reclaimable build cache, not published registry
+images, the sandbox builder, or Playwright browsers. Active records and disk overhead can leave
+the reported disk size above the target. Cleanup failures do not fail preparation, and the job's
+23-minute limit adds three minutes of cleanup headroom to its previous build budget. The overall
+job timeout still applies. Inspect failed cleanup steps if usage starts growing again.
 
 Build task hashes retain `NODE_OPTIONS` because options such as custom module conditions can change
 outputs. The `@reintersect/effect` package build sets its own `NODE_OPTIONS` heap limit, so its

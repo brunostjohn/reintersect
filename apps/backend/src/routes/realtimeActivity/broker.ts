@@ -7,7 +7,7 @@ import {
   ONLINE_SCOPE_KEY,
   orgActivityChannel,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Exit, Option, Schedule, Schema, Scope, Stream } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import {

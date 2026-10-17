@@ -2,7 +2,7 @@ import { Cookies } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { appUrl } from "@reintersect/effect/utils";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Array, ConfigProvider, Effect, Option } from "effect";

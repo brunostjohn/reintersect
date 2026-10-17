@@ -10,7 +10,7 @@ import {
   CONNECT_WAKE_CHANNEL,
   freezeRoster,
 } from "@reintersect/effect/services/connect";
-import { observeRedisPublications } from "@reintersect/effect/test";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { Array, ConfigProvider, Effect, Layer, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { chooseChannel } from "./slackChannels";

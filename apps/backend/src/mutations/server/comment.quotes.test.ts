@@ -10,7 +10,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { type QuoteSource, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit } from "effect";

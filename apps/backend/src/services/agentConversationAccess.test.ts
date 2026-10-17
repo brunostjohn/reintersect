@@ -11,8 +11,8 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect } from "effect";
-import { createAllDbsLayer } from "#__test__/index";
 
 const TEST_LAYER = createAllDbsLayer({ seed: true });
 

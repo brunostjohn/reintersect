@@ -1,6 +1,6 @@
 import type { MemoryScope } from "#schema/index";
 import { describe, expect, it } from "@effect/vitest";
-import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { Effect } from "effect";
 import { ENTITIES_INDEX_UID, MEMORY_ENTITY_INDEX_SCORE_THRESHOLD } from "./constants";
 import { searchEntityIndex } from "./entityIndex";

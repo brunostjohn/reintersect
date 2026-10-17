@@ -11,14 +11,14 @@ import {
 } from "@reintersect/database";
 import { BadRequestError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
 import { S3TestLayer } from "@reintersect/effect/test";
-import { Effect, Exit, Layer } from "effect";
 import {
   createAllDbsLayer,
   createContentWithFile,
   createContentWithFileAndImage,
-  createFileUpload,
   validParagraphContent,
-} from "#__test__/index";
+} from "@reintersect/zero/test";
+import { Effect, Exit, Layer } from "effect";
+import { createFileUpload } from "#__test__/fileUpload";
 import { runInServerTransaction } from "#__test__/serverTransaction";
 import {
   associateUploads,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { StructuringSchedulingLive } from "@reintersect/background-jobs";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { Array, Effect, Layer } from "effect";
 import {
   CircleChatStructuringSchedulerLive,

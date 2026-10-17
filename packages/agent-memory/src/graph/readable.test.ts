@@ -11,7 +11,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, TestClock } from "effect";
 import { normalizeEntityName } from "#schema/index";

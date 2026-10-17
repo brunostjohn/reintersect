@@ -3,8 +3,8 @@ import type { PassportPersonDraft, PassportSubject } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService, REINTERSECT_ORG_ID, teamAccessibleBy } from "@reintersect/database";
+import { createAllDbsLayer, seedDecision, validParagraphContent } from "@reintersect/zero/test";
 import { Array, Effect, Number, Option } from "effect";
-import { createAllDbsLayer, seedDecision, validParagraphContent } from "#__test__/index";
 import { peopleChapter } from "./people";
 
 const TRANSFORMED_AT = new Date("2026-09-01T00:00:00.000Z");

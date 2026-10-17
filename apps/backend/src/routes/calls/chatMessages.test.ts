@@ -14,7 +14,7 @@ import {
   displayNameForParticipant,
   listChatMessages,
 } from "@reintersect/effect/calls";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { makeCallQuoteNode, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { Effect } from "effect";
 import {

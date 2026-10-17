@@ -18,7 +18,7 @@ import {
   callLiveStateKey,
   callLiveTopicsKey,
 } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect } from "effect";
 import { vi } from "vitest";
 import { CallRoutesTestLayer, CallsConfigProvider, FABIA_AUTH, seedCall } from "./callTestFixtures";

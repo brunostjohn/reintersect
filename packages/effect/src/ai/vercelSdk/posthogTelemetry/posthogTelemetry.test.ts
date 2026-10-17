@@ -6,7 +6,8 @@ import { MockLanguageModelV4 } from "ai/test";
 import { Deferred, Effect, Fiber, Runtime, Schema } from "effect";
 import { streamText } from "#ai/vercelSdk/streamText";
 import { tool } from "#ai/vercelSdk/tool";
-import { AiObservabilityTestLayer, PosthogTest, provideTestAiTrace } from "#testFixtures/index";
+import { AiObservabilityTestLayer, provideTestAiTrace } from "#testFixtures/aiObservability";
+import { PosthogTest } from "#testFixtures/posthog";
 import { makePostHogTelemetry } from "./index";
 
 const USAGE = {

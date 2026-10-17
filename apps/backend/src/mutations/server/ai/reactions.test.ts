@@ -7,7 +7,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { customReactionKey } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit, Option } from "effect";
 import {

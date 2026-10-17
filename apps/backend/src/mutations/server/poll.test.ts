@@ -4,7 +4,7 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { documentNode, makePollNode, textDocument } from "@reintersect/tiptap/isomorphic";
 import { Effect, Exit } from "effect";
 import {

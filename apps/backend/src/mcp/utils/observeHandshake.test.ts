@@ -9,7 +9,7 @@ import type { McpPrincipal } from "#mcp/types";
 import { HttpServerRequest } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { McpAnalytics } from "#mcp/services/index";
+import { McpAnalytics } from "#mcp/services/analytics";
 import { observeHandshake } from "#mcp/utils/observeHandshake";
 import { readJsonRpcMessages } from "#mcp/utils/readJsonRpcMessages";
 

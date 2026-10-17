@@ -14,7 +14,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { generateShareToken, verifyRecapToken } from "@reintersect/effect/calls";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit } from "effect";
 import { vi } from "vitest";

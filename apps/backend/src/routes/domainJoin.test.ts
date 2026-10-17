@@ -2,7 +2,7 @@ import { Headers } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_USER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { RedisKeyValueStoreLayer } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer } from "#__test__/index";

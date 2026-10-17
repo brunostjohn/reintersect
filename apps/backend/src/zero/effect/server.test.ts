@@ -9,11 +9,12 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { RedisClientService } from "@reintersect/effect/services";
 import { CONNECT_WAKE_CHANNEL, CONNECT_WAKE_TIMEOUT } from "@reintersect/effect/services/connect";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { defer } from "@reintersect/effect/utils";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { createAllDbsLayer, runMutator } from "@reintersect/zero/test";
 import {
   Array,
   ConfigProvider,
@@ -27,7 +28,6 @@ import {
   Schema,
   TestClock,
 } from "effect";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { defineServerEffectMutator } from "./server";
 
 interface WakeProbe {

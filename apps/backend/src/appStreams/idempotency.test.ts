@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { RedisError, RedisGetCause, RedisSetCause } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Exit, Layer, Option } from "effect";
 import { findIdempotentResponse, rememberIdempotentResponse } from "./idempotency.ts";
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { InvalidTiptapContentError } from "@reintersect/tiptap/errors";
 import { isValidTiptapContent } from "@reintersect/tiptap/utils";
-import { Effect, Equal, Exit } from "effect";
 import {
   createContentWithFile,
   createContentWithImage,
@@ -10,7 +9,8 @@ import {
   filePlaceholderContent,
   imagePlaceholderContent,
   validParagraphContent,
-} from "#__test__/index";
+} from "@reintersect/zero/test";
+import { Effect, Equal, Exit } from "effect";
 
 describe("isValidTiptapContent", () => {
   it.effect(

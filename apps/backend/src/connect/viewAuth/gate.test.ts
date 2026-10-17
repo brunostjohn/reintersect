@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
 import { ConnectLinkInvalidError, RateLimitError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
 import { Array, Effect, Exit } from "effect";
 import { rotateLink } from "#connect/link";

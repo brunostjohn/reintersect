@@ -1,6 +1,6 @@
 import type { JsonRpcMessage, McpPrincipal } from "#mcp/types";
 import { Array, Effect } from "effect";
-import { McpAnalytics } from "#mcp/services/index";
+import { McpAnalytics } from "#mcp/services/analytics";
 import { FullToolkit } from "#mcp/toolkit";
 import { captureCommon } from "#mcp/utils/captureCommon";
 import { MISSING_CAPABILITY_TOOL_NAME } from "#mcp/utils/constants";

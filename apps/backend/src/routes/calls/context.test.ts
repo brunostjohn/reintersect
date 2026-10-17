@@ -19,8 +19,8 @@ import {
 import { callLiveTopicsKey } from "@reintersect/effect/calls";
 import { MeilisearchError, MeilisearchGenericCause } from "@reintersect/effect/errors";
 import { getConversationPermalink } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { Effect, Option, TestClock } from "effect";
 import { vi } from "vitest";

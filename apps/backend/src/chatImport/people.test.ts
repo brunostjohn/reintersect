@@ -11,11 +11,11 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database/seedIds";
 import { ChatImportStateError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { AnalyticsTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Array, type Context, Effect, Exit, Layer, TestClock } from "effect";
 import { vi } from "vitest";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { BetterAuth } from "#services/index";
 import { CHAT_IMPORT_INVITE_CHUNK_SIZE, inviteChatImportPeople } from "./people";

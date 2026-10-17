@@ -4,7 +4,7 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { ConnectCircleReadOnlyError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { documentNode, makePollNode, textDocument } from "@reintersect/tiptap/isomorphic";
 import { Effect, Equal, Exit, Record } from "effect";
 import {

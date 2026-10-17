@@ -16,7 +16,7 @@ import {
   transcriptMessageData,
 } from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";

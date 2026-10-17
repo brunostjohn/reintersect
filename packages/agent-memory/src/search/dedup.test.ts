@@ -10,7 +10,7 @@ import {
   SUPERSEDED_MEMORY_ID,
   SUPERSEDING_MEMORY_ID,
 } from "@reintersect/database";
-import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { memoryContentHash } from "#store/contentHash";

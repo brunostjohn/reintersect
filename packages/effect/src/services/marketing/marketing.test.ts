@@ -12,7 +12,8 @@ import { updateUserPropertiesLoops } from "#services/marketing/updateUserPropert
 import { updateUserPropertiesOnceLoops } from "#services/marketing/updateUserPropertiesOnceLoops";
 import { addToWaitlist } from "#services/marketing/waitlist";
 import { S3Service } from "#services/s3/index";
-import { AttioTest, AttioTestLayer, LoopsTest, LoopsTestLayer } from "#testFixtures/index";
+import { AttioTest, AttioTestLayer } from "#testFixtures/attio";
+import { LoopsTest, LoopsTestLayer } from "#testFixtures/loops";
 
 const user = { id: "user_1", email: "user@example.com" };
 const NOW = "2026-06-01T00:00:00.000Z";

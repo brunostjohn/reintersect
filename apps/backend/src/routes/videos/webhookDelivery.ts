@@ -1,6 +1,6 @@
 import type { MuxWebhookEvent } from "@reintersect/effect/services";
 import { HttpApiError } from "@effect/platform";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Exit } from "effect";
 import { dispatchMuxEvent } from "./webhookDispatch";
 

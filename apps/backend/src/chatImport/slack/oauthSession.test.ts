@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Layer, Option } from "effect";
 import {
   putSlackOAuthHandoff,

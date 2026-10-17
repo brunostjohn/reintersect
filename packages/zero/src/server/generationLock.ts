@@ -1,5 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Schedule } from "effect";
 import { GenerationInProgressException } from "#effect/errors";
 

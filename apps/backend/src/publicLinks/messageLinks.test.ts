@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { Effect } from "effect";
-import { MockConfigProvider } from "#__test__/index";
+import { MockConfigProvider } from "#__test__/config";
 import { runInServerTransaction } from "#__test__/serverTransaction";
 import { seedChatConversationLink, seedChatMessageLink } from "./chatLinkFixtures";
 import { revalidateCorrectedPublicLinks } from "./messageLinks";

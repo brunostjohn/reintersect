@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Duration, Effect, Option, Schema } from "effect";
 
 export const SLACK_OAUTH_SESSION_TTL = Duration.minutes(10);

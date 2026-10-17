@@ -16,7 +16,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit } from "effect";

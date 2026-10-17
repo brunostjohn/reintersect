@@ -1,5 +1,5 @@
 import { PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Clock, Effect, Option } from "effect";
 
 export type GenerationCancelOutcome = "interrupted" | "queued-cancelled" | "idle";

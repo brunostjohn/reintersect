@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { FABIA_MEMBER_ID, PrismaConnectionError, PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect } from "effect";
 import { CallRoutesTestLayer, CallsConfigProvider, seedCall } from "./callTestFixtures";
 import { deliverLiveKitEvent } from "./webhookDispatch";

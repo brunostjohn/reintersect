@@ -1,10 +1,11 @@
 import type { AnalyticsService, PosthogService } from "@reintersect/effect/services";
+import type { PosthogTest } from "@reintersect/effect/test/posthog";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { DB_OBJECT_GROUPS, renderAll } from "@reintersect/database/dbObjects";
 import { drizzlePglite } from "@reintersect/database/drizzle/pglite";
 import { schema } from "@reintersect/database/zero";
-import { AnalyticsTestLayer, type PosthogTest } from "@reintersect/effect/test";
+import { AnalyticsTestLayer } from "@reintersect/effect/test/analytics";
 import { makeServerZeroDatabase, ServerZero, ServerZeroDatabase } from "@reintersect/zero/server";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";

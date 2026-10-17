@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { AiObservability } from "#services/aiObservability/index";
-import { AiObservabilityTestLayer, PosthogTest, provideTestAiTrace } from "#testFixtures/index";
+import { AiObservabilityTestLayer, provideTestAiTrace } from "#testFixtures/aiObservability";
+import { PosthogTest } from "#testFixtures/posthog";
 
 const embedding = {
   model: "openai/text-embedding-3-small",

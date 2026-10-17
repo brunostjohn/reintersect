@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { RedisKeyValueStoreLayer } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Array, Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer } from "#__test__/index";

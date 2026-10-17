@@ -3,8 +3,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { customReactionKey } from "@reintersect/effect/schema";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { createAllDbsLayer, runTransaction } from "@reintersect/zero/test";
 import { Effect, Equal, Exit } from "effect";
-import { createAllDbsLayer, runTransaction } from "#__test__/index";
 import { requireWorkspaceReactionKey } from "#mutations/server/reactionKey";
 
 const ctx = { orgId: REINTERSECT_ORG_ID };

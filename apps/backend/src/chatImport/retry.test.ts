@@ -8,8 +8,8 @@ import {
 } from "@reintersect/database/seedIds";
 import { ChatImportStateError } from "@reintersect/effect/errors";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Effect, Exit, Layer, TestClock } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { retryChatImport } from "./retry";
 

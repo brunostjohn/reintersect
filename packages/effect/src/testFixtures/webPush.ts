@@ -2,7 +2,7 @@ import type { Buffer } from "node:buffer";
 import type { PushSubscription, RequestOptions } from "web-push";
 import { Context, Effect, Layer } from "effect";
 import { WebPushSendError } from "#errors/index";
-import { WebPush } from "#services/index";
+import { WebPush } from "#services/webPush";
 
 export interface SentWebPushNotification {
   subscription: PushSubscription;

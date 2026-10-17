@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { GenericError, MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Exit, Fiber, Layer, Ref, TestClock } from "effect";
 import { lockChatGeneration } from "#routes/chatGenerationLock";
 

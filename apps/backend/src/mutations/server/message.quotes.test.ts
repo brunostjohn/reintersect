@@ -15,7 +15,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import {
   getQuoteSources,
   makeVideoQuoteNode,

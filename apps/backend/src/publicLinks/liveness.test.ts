@@ -7,9 +7,9 @@ import {
 } from "@reintersect/database/seedIds";
 import { generateShareToken } from "@reintersect/effect/calls";
 import { PublicLinkUnavailableError } from "@reintersect/effect/errors";
+import { seedDecision } from "@reintersect/zero/test";
 import { Effect, Exit, Option } from "effect";
 import { vi } from "vitest";
-import { seedDecision } from "#__test__/index";
 import { BRUNO_OWNER_FABIA_MEMBER, seedInternalCircle } from "#connect/testFixtures";
 import { minutesAfterBase, seedPost } from "#connect/viewTestFixtures";
 import { readCachedVerdict } from "#passport/cache";

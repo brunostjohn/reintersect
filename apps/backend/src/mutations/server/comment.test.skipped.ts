@@ -6,8 +6,8 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { IdError } from "@reintersect/effect/errors";
+import { createAllDbsLayer, runMutator } from "@reintersect/zero/test";
 import { Effect, Exit } from "effect";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { commentServerMutators } from "#mutations/server/comment";
 
 describe("[zero.server] comment.create", () => {

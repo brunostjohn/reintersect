@@ -5,7 +5,7 @@ import { InvocationStatus } from "@reintersect/effect/ai";
 import { Effect, Schema } from "effect";
 import { WorkspaceNotRequired } from "#mcp/annotations/workspaceNotRequired";
 import { requireMcpPrincipal } from "#mcp/principal";
-import { McpWorkspace } from "#mcp/services/index";
+import { McpWorkspace } from "#mcp/services/workspace";
 
 export const SetWorkspace = Tool.make("SetWorkspace", {
   parameters: {

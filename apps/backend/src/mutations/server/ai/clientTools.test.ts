@@ -21,7 +21,7 @@ import {
   activitySubjectKey,
   NotificationKeys,
 } from "@reintersect/effect/schema";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Array, Effect } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { aiClientToolServerMutators } from "./clientTools.ts";

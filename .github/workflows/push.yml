@@ -194,7 +194,7 @@ jobs:
 
   prepare-backend:
     name: Prepare backend image 📦
-    timeout-minutes: 20
+    timeout-minutes: 23
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -301,10 +301,14 @@ jobs:
             exit 1
           fi
           echo "image_ref=ghcr.io/reintersect/server@$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
+      - name: Bound Docker build cache
+        continue-on-error: true
+        timeout-minutes: 3
+        run: docker buildx prune --force --all --max-used-space 10gb
 
   prepare-worker:
     name: Prepare worker image 📦
-    timeout-minutes: 20
+    timeout-minutes: 23
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -411,6 +415,10 @@ jobs:
             exit 1
           fi
           echo "image_ref=ghcr.io/reintersect/worker@$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
+      - name: Bound Docker build cache
+        continue-on-error: true
+        timeout-minutes: 3
+        run: docker buildx prune --force --all --max-used-space 10gb
 
   prepare-web:
     name: Prepare ${{ matrix.app }} build 📦

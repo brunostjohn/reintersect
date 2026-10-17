@@ -12,7 +12,7 @@ import {
 } from "@reintersect/database";
 import { CircleKindLockedByConnectionError } from "@reintersect/effect/errors";
 import { meilisearchTokenKey, RedisClientService } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Cause, Effect, Equal, Exit, Option, ParseResult } from "effect";
 import { vi } from "vitest";

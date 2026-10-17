@@ -3,8 +3,8 @@ import type { PassportSubject } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService, REINTERSECT_ORG_ID, teamAccessibleBy } from "@reintersect/database";
+import { createAllDbsLayer, seedDecision, validParagraphContent } from "@reintersect/zero/test";
 import { Array, Effect, Option, Order } from "effect";
-import { createAllDbsLayer, seedDecision, validParagraphContent } from "#__test__/index";
 import { decisionEvents, decisionsChapter } from "./decisions";
 
 const at = (iso: string) => Date.parse(iso);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
-import { RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Ref } from "effect";
 import { at, createAllDbsLayer, seedConversation } from "#__test__/index";
 import { withScheduleRollback } from "./scheduleRollback";

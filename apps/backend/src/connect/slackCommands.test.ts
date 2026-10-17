@@ -4,7 +4,7 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { mrkdwnLink } from "@reintersect/tiptap/server";
 import { Effect, Layer, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";

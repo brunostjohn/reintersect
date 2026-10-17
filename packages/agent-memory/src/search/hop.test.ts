@@ -13,8 +13,8 @@ import {
   REINTERSECT_WORKSPACE_MEMORY_ID,
 } from "@reintersect/database";
 import { MeilisearchError, MeilisearchSearchCause } from "@reintersect/effect/errors";
-import { MeilisearchService } from "@reintersect/effect/services";
-import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
+import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
+import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test/meilisearch";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
 import { MEMORY_ENTITY_QUERY_HIT_LIMIT } from "./constants";

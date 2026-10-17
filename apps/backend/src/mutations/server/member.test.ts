@@ -8,7 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { SETUP_ITEM_SLUGS } from "@reintersect/zero/mutations";
 import { Effect, Equal, Exit } from "effect";

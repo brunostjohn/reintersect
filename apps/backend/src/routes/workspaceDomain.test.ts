@@ -8,7 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { PosthogTest } from "@reintersect/effect/test";
+import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer } from "#__test__/index";

@@ -9,9 +9,9 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer } from "effect";
-import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
 import { CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE, claimChatImportPerson } from "./claim";
 
 const SCALE_POSTS = 10_000;
