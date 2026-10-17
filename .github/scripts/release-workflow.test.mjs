@@ -7,6 +7,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 
 const WORKFLOW_PATH = new URL("../workflows/push.yml", import.meta.url);
+const PR_WORKFLOW_PATH = new URL("../workflows/pr.yml", import.meta.url);
 const ROOT_TURBO_PATH = new URL("../../turbo.json", import.meta.url);
 const BACKEND_TURBO_PATH = new URL("../../apps/backend/turbo.json", import.meta.url);
 const WORKER_TURBO_PATH = new URL("../../apps/background-jobs/turbo.json", import.meta.url);
@@ -298,13 +299,18 @@ test("create-reintersect publishes only after the SDK version it pins", async ()
   const workflow = await readWorkflow();
   const preparation = jobSection(workflow, "prepare-create-reintersect");
   const publication = jobSection(workflow, "publish-create-reintersect");
-  assert.match(preparation, /needs\.sdk-release-policy\.outputs\.pinned_version != ''/u);
   assert.match(
     preparation,
-    /REINTERSECT_SDK_VERSION: \$\{\{ needs\.sdk-release-policy\.outputs\.pinned_version \}\}/u,
+    /needs\.sdk-release-policy\.outputs\.pinned_version != '' \|\| needs\.sdk-release-policy\.outputs\.create_reintersect_release == 'true'/u,
   );
+  assert.match(
+    preparation,
+    /PINNED_VERSION: \$\{\{ needs\.sdk-release-policy\.outputs\.pinned_version \}\}/u,
+  );
+  assert.match(preparation, /echo "REINTERSECT_SDK_VERSION=\$VERSION" >> "\$GITHUB_ENV"/u);
   assert.match(preparation, /npm view "@reintersect\/sdk@\$REINTERSECT_SDK_VERSION"/u);
   assertOrdered(preparation, [
+    "Resolve pinned SDK version",
     "Stage create-reintersect version",
     "Check npm registry",
     "Validate create-reintersect",
@@ -314,6 +320,25 @@ test("create-reintersect publishes only after the SDK version it pins", async ()
   assert.match(publication, /\[prepare-create-reintersect, publish-sdk\]/u);
   assert.match(publication, /needs\.publish-sdk\.result == 'success'/u);
   assert.match(publication, /--tag staging/u);
+});
+
+test("pushes detect a create-reintersect version increase and pull requests enforce it", async () => {
+  const workflow = await readWorkflow();
+  const policy = jobSection(workflow, "sdk-release-policy");
+  assert.match(
+    policy,
+    /create_reintersect_release: \$\{\{ steps\.create_reintersect\.outputs\.release_required \}\}/u,
+  );
+  assert.match(
+    policy,
+    /create-reintersect-release-policy\.mjs check-push "\$BEFORE_SHA" "\$HEAD_SHA"/u,
+  );
+
+  const pullRequest = jobSection(await readFile(PR_WORKFLOW_PATH, "utf8"), "sdk-release-policy");
+  assertOrdered(pullRequest, [
+    "node --test .github/scripts/create-reintersect-release-policy.test.mjs",
+    'create-reintersect-release-policy.mjs check-pr "$BASE_SHA" "$HEAD_SHA"',
+  ]);
 });
 
 test("the reintersect CLI publishes the pinned SDK version after a smoke run", async () => {

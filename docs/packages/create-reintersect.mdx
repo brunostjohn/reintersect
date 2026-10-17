@@ -80,8 +80,16 @@ push, it also fails if the pinned SDK version isn't on npm. `publish-create-rein
 for `publish-sdk`, which passes once the runtime deploys succeed, whether or not it published an SDK.
 
 A `dev` push stages `<version>-staging.<first 12 characters of the commit>` under the `staging`
-dist-tag, and only alongside a staging SDK release. A `main` push publishes `<version>` whenever npm
-doesn't have it, so a stable template change ships with a version bump here and no SDK release.
+dist-tag when it releases a staging SDK or raises the version here. Without a staging SDK in the
+push, it pins the source SDK version if npm has it, or the `staging` build of that version. A `main`
+push publishes `<version>` whenever npm doesn't have it.
+
+So every change that should reach new apps needs a version bump here. The pull request check
+`create-reintersect-release-policy.mjs check-pr` (in pr.yml's release policy job) fails when a pull
+request changes a non-test file in this package or `packages/deploy-action/src/workflow.ts` (bundled
+into the scaffold), or changes the SDK version at all, without raising `version` above the base to
+a version npm doesn't have yet. Any SDK version change counts because the scaffold bakes in the SDK
+pin and bundles the SDK's CLI kit. Pushes run `check-push` to tell `dev` whether to stage.
 
 The agent builder runs `npm create reintersect@latest` inside the sandbox, so a published release
 reaches agents without an image rebuild. See

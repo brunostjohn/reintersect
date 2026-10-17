@@ -71,6 +71,9 @@ them. Everything is behind the `integrations` PostHog flag.
   `/v0` rate limits go through `consumeTokenBudget` (`#public/rateLimit`). Do not respell them.
 - **Analytics.** Capture at the committed boundary on the server (`app_*`, `integration_*`, `mcp_*`,
   `agent_tool_*`); the event list is in `docs/architecture/apps-platform.mdx`.
+- **Scaffold releases.** Raise `version` in `packages/create-reintersect/package.json` in any pull
+  request that changes create-reintersect, `packages/deploy-action/src/workflow.ts` or the SDK
+  version. npm only gets a new scaffold on a new version, and the PR check fails without one.
 
 ## Schema and migrations
 

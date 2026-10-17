@@ -52,6 +52,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/sdk-release-policy.mjs check-pr "$BASE_SHA" "$HEAD_SHA"
+      - name: Test create-reintersect release policy 🧪
+        run: node --test .github/scripts/create-reintersect-release-policy.test.mjs
+      - name: Validate create-reintersect version increase 🔢
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/create-reintersect-release-policy.mjs check-pr "$BASE_SHA" "$HEAD_SHA"
 
   preview-url-proxy:
     name: Validate preview URL proxy 🧪
