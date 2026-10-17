@@ -819,20 +819,24 @@ vcr.vercel.com/<team-slug>/<project-slug>/reintersect-sandbox:staging-<hash>
 
 ## CI pipeline
 
-`.github/workflows/sandbox-image.yml` runs on pushes to `dev` and `main` that touch `sandbox/**`,
-the workflow, or `.github/scripts/sandbox-*.mjs`; on pull requests that touch `sandbox/**` (build
-and verify only, never a push); and on `workflow_dispatch` with a `stage` choice and a `force`
-toggle.
+`.github/workflows/sandbox-image.yml` runs on every push to `dev` and `main`; on pull requests
+that touch `sandbox/**` (build and verify only, never a push); and on `workflow_dispatch` with a
+`stage` choice and a `force` toggle. Pushes carry no `paths` filter because GitHub evaluates it
+against only the first 300 files of a push diff: a large deploy to `main` on 2026-10-17 changed
+4,883 files, the `sandbox/` changes sat past that window, and production kept the old image under
+a worker that expected the new one until a manual release.
 
 | Job | Work |
 | --- | --- |
-| `resolve` | picks the stage (dispatch input, else `main` means production), computes the hash and tag, reads the VCR coordinates from Infisical, logs in, and reports whether the tag already exists |
+| `resolve` | picks the stage (dispatch input, else `main` means production), computes the hash and tag, reads the VCR coordinates from Infisical, logs in, reports whether the tag already exists, and reports whether the stage's `CODING_SANDBOX_IMAGE` in Infisical already is this tag (`released`) |
 | `build` | builds the image with `--load`, runs `verify.sh --json --no-network`, diffs the result against `sandbox/manifest.json`, and pushes the tags on non-PR events |
 | `smoke` | starts a real sandbox on the published image and runs `.github/scripts/sandbox-smoke.mjs` |
 | `release` | sets the shared Railway `CODING_SANDBOX_IMAGE` in the target environment, redeploys the worker, then mirrors the same tag into Infisical without failing the job |
 
 `build` is skipped when the tag already exists, unless the run is a pull request or `force` is
-set. The manifest diff fails with `run pnpm sandbox:verify and commit sandbox/manifest.json`.
+set. On a push, `smoke` (and so `release`) runs only when the stage does not already run this
+manifest's image, so ordinary pushes cost one `resolve` job and never redeploy the worker, while
+any drift between the stage and the manifest heals on the next push. A dispatch always releases. The manifest diff fails with `run pnpm sandbox:verify and commit sandbox/manifest.json`.
 `release` runs whenever `resolve` and `smoke` succeed, so a re-run on a tag that already exists
 still releases it; without that explicit condition GitHub propagates the skipped `build` to it.
 
