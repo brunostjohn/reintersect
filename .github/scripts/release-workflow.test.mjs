@@ -283,7 +283,7 @@ test("the SDK publication gate passes without an SDK release but publishes only 
     publishSdk,
     /SDK_RELEASED: \$\{\{ needs\.prepare-sdk\.outputs\.should_publish == 'true' \}\}/u,
   );
-  const publishSteps = publishSdk.match(/if: .*\n\s+run: npm publish/gu) ?? [];
+  const publishSteps = publishSdk.match(/if: .*\n\s+run: \|\n\s+set -o pipefail\n\s+npm publish/gu) ?? [];
   assert.equal(publishSteps.length, 2);
   for (const step of publishSteps) assert.match(step, /env\.SDK_RELEASED == 'true'/u);
 });
@@ -320,6 +320,23 @@ test("create-reintersect publishes only after the SDK version it pins", async ()
   assert.match(publication, /\[prepare-create-reintersect, publish-sdk\]/u);
   assert.match(publication, /needs\.publish-sdk\.result == 'success'/u);
   assert.match(publication, /--tag staging/u);
+});
+
+test("every npm publish passes when npm already has the version and fails on anything else", async () => {
+  const workflow = await readWorkflow();
+  const publishes =
+    workflow
+      .match(/run: \|\n(?: +.*\n){1,5}/gu)
+      ?.filter((block) => block.includes("npm publish")) ?? [];
+  assert.equal(publishes.length, 6);
+  for (const block of publishes) {
+    assertOrdered(block, [
+      "set -o pipefail",
+      "npm publish",
+      '| tee "$RUNNER_TEMP/npm-publish.log" || {',
+      'grep -q "cannot publish over the previously published versions" "$RUNNER_TEMP/npm-publish.log"',
+    ]);
+  }
 });
 
 test("pushes detect a create-reintersect version increase and pull requests enforce it", async () => {

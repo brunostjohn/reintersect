@@ -1055,10 +1055,20 @@ jobs:
           path: packages/sdk/dist
       - name: Publish staging SDK 🚀
         if: env.SDK_RELEASED == 'true' && github.ref_name == 'dev'
-        run: npm publish ./packages/sdk/dist --access public --tag staging
+        run: |
+          set -o pipefail
+          npm publish ./packages/sdk/dist --access public --tag staging 2>&1 | tee "$RUNNER_TEMP/npm-publish.log" || {
+            grep -q "cannot publish over the previously published versions" "$RUNNER_TEMP/npm-publish.log"
+            echo "::notice::This version is already on npm; nothing to publish."
+          }
       - name: Publish production SDK 🚀
         if: env.SDK_RELEASED == 'true' && github.ref_name == 'main'
-        run: npm publish ./packages/sdk/dist --access public
+        run: |
+          set -o pipefail
+          npm publish ./packages/sdk/dist --access public 2>&1 | tee "$RUNNER_TEMP/npm-publish.log" || {
+            grep -q "cannot publish over the previously published versions" "$RUNNER_TEMP/npm-publish.log"
+            echo "::notice::This version is already on npm; nothing to publish."
+          }
 
   publish-create-reintersect:
     name: Publish create-reintersect to npm 📦
@@ -1089,10 +1099,20 @@ jobs:
           path: create-reintersect-package
       - name: Publish staging create-reintersect 🚀
         if: github.ref_name == 'dev'
-        run: npm publish ./create-reintersect-package/*.tgz --access public --tag staging
+        run: |
+          set -o pipefail
+          npm publish ./create-reintersect-package/*.tgz --access public --tag staging 2>&1 | tee "$RUNNER_TEMP/npm-publish.log" || {
+            grep -q "cannot publish over the previously published versions" "$RUNNER_TEMP/npm-publish.log"
+            echo "::notice::This version is already on npm; nothing to publish."
+          }
       - name: Publish production create-reintersect 🚀
         if: github.ref_name == 'main'
-        run: npm publish ./create-reintersect-package/*.tgz --access public
+        run: |
+          set -o pipefail
+          npm publish ./create-reintersect-package/*.tgz --access public 2>&1 | tee "$RUNNER_TEMP/npm-publish.log" || {
+            grep -q "cannot publish over the previously published versions" "$RUNNER_TEMP/npm-publish.log"
+            echo "::notice::This version is already on npm; nothing to publish."
+          }
 
   publish-reintersect-cli:
     name: Publish reintersect CLI to npm 📦
@@ -1149,10 +1169,20 @@ jobs:
           test "$(./node_modules/.bin/reintersect --version)" = "$SDK_VERSION"
       - name: Publish staging reintersect 🚀
         if: steps.registry.outputs.should_publish == 'true' && github.ref_name == 'dev'
-        run: npm publish "$RUNNER_TEMP/reintersect/reintersect-$SDK_VERSION.tgz" --access public --tag staging
+        run: |
+          set -o pipefail
+          npm publish "$RUNNER_TEMP/reintersect/reintersect-$SDK_VERSION.tgz" --access public --tag staging 2>&1 | tee "$RUNNER_TEMP/npm-publish.log" || {
+            grep -q "cannot publish over the previously published versions" "$RUNNER_TEMP/npm-publish.log"
+            echo "::notice::This version is already on npm; nothing to publish."
+          }
       - name: Publish production reintersect 🚀
         if: steps.registry.outputs.should_publish == 'true' && github.ref_name == 'main'
-        run: npm publish "$RUNNER_TEMP/reintersect/reintersect-$SDK_VERSION.tgz" --access public
+        run: |
+          set -o pipefail
+          npm publish "$RUNNER_TEMP/reintersect/reintersect-$SDK_VERSION.tgz" --access public 2>&1 | tee "$RUNNER_TEMP/npm-publish.log" || {
+            grep -q "cannot publish over the previously published versions" "$RUNNER_TEMP/npm-publish.log"
+            echo "::notice::This version is already on npm; nothing to publish."
+          }
 
   publish-deploy-action:
     name: Publish deploy action 📦
