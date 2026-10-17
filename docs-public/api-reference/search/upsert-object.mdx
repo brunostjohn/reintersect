@@ -40,3 +40,6 @@ The stored object (`kind`, `externalId`, `title`, `url`, `subtitle`, `updatedAt`
 | `ReintersectAppReferenceKindUnknownError` | 422 | The installed version has no such kind. |
 | `ReintersectAppReferenceKindNotSearchableError` | 422 | The kind has no `search`. |
 | `ReintersectAppCircleNotFoundError` | 404 | A circle isn't in the workspace or your app can't reach it; `circleIds` lists them. |
+
+With the SDK, call `reintersect.searchObjects.upsert({ kind, externalId, title, url, updatedAt, visibility })`,
+passing `updatedAt` as a `Date`.

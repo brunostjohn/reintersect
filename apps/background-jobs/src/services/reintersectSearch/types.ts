@@ -8,6 +8,7 @@ import type {
 import { Schema } from "effect";
 
 export const ReintersectSearchKind = Schema.Literal(
+  "appObject",
   "call",
   "circle",
   "conversation",
@@ -51,6 +52,25 @@ export interface ReintersectSearchCircleContext {
 
 export interface ReintersectSearchCircle extends ReintersectSearchCircleContext {
   readonly description: string | null;
+}
+
+export interface ReintersectSearchAppInstall {
+  readonly appId: string;
+  readonly appName: string;
+  readonly installId: string;
+}
+
+export interface ReintersectAppObjectSearchResult {
+  readonly kind: "appObject";
+  readonly appId: string;
+  readonly appName: string;
+  readonly excerpt: string;
+  readonly externalId: string;
+  readonly id: string;
+  readonly objectKind: string;
+  readonly subtitle: string | null;
+  readonly title: string;
+  readonly url: string;
 }
 
 export interface ReintersectCallSearchResult {
@@ -178,6 +198,7 @@ export interface ReintersectImportedMessageSearchResult {
 }
 
 export type ReintersectSearchResult =
+  | ReintersectAppObjectSearchResult
   | ReintersectCallSearchResult
   | ReintersectChatMessageSearchResult
   | ReintersectCircleSearchResult

@@ -48,6 +48,11 @@ export const toPromiseClient = (
       update: (input) => run(client.invocations.update(input)),
     },
     streams: { sendEvent: (input) => run(client.streams.sendEvent(input)) },
+    searchObjects: {
+      upsert: (input) => run(client.searchObjects.upsert(input)),
+      remove: (target) => run(client.searchObjects.remove(target)),
+    },
+    memories: { create: (input) => run(client.memories.create(input)) },
   };
 };
 

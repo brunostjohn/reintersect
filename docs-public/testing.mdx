@@ -181,7 +181,8 @@ expect(reply.conversationId).toBe(decision.decision.conversationId);
 
 Operations are `blocks.insert`, `blocks.update`, `blocks.replace`, `blocks.updateWhere`,
 `blocks.revalidate`, `references.push`, `references.revalidate`, `notifications.send`,
-`replies.create`, `streams.sendEvent`, `invocations.respond` and `invocations.update`. An `invocations.respond` call records
+`replies.create`, `streams.sendEvent`, `searchObjects.upsert`, `searchObjects.remove`,
+`memories.create`, `invocations.respond` and `invocations.update`. An `invocations.respond` call records
 the `interactionToken` and the rendered `answer`, whether your code called it or a deferred task did.
 A deferred task that fails records the SDK's failure answer, a private `danger` notice:
 `{ visibility: "private", notice: { tone: "danger", text } }`.

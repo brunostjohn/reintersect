@@ -24,8 +24,8 @@ consent screen.
 | `notifications:write` | Sending inbox and push notifications to members. | `reintersect.notifications.send`, `POST /v0/notifications`, `notify` in action results |
 | `blocks:write` | Inserting blocks and changing their state outside an interaction. | `blocks.insert`, `update`, `replace`, `updateWhere` |
 | `references:write` | Pushing reference fields and asking Reintersect to resolve one again. | `references.push`, `references.revalidate`, `PUT /v0/references` |
-| `search:write` | Adding your app's objects to Reintersect search. | `PUT` and `DELETE /v0/search/objects` |
-| `memories:write` | Saving workspace memories, credited to your app. | `POST /v0/memories` |
+| `search:write` | Adding your app's objects to Reintersect search. | `searchObjects.upsert`, `searchObjects.remove`, `PUT` and `DELETE /v0/search/objects` |
+| `memories:write` | Saving workspace memories, credited to your app. | `memories.create`, `POST /v0/memories` |
 | `decisions:write` | Reserved. No endpoint uses it yet. | none |
 
 For now, read scopes only control which events your app receives. Apps have no read endpoints.

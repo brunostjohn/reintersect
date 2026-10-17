@@ -178,7 +178,7 @@ const searchAs = Effect.fn("test.searchAs")(function* (
     select: { id: true, description: true, emoji: true, name: true, slug: true },
   });
 
-  return yield* makeSearchResultHydrator(db)({ circles, hits, subject });
+  return yield* makeSearchResultHydrator(db)({ appInstalls: [], circles, hits, subject });
 });
 
 const inCircleAudience = (allowedCircleIds: ReadonlyArray<string>) =>

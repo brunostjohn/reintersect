@@ -60,18 +60,25 @@ export const Todos = Schema.Struct({
     Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, status: Schema.String })),
   ),
 });
-export const SearchResults = Schema.Struct({
-  results: Schema.Array(
-    Schema.Struct({
-      kind: Schema.Literal("circle", "conversation", "decision", "file", "person", "reply"),
-      url: Schema.String,
-      title: Schema.optional(Schema.String),
-      name: Schema.optional(Schema.String),
-      fileName: Schema.optional(Schema.String),
-      excerpt: Schema.optional(Schema.String),
-    }),
-  ),
+const LinkedSearchResult = Schema.Struct({
+  kind: Schema.Literal("circle", "conversation", "decision", "file", "person", "reply"),
+  url: Schema.String,
+  title: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  fileName: Schema.optional(Schema.String),
+  excerpt: Schema.optional(Schema.String),
 });
+const AppObjectSearchResult = Schema.Struct({
+  kind: Schema.Literal("appObject"),
+  appId: Schema.String,
+  appName: Schema.String,
+  title: Schema.String,
+  subtitle: Schema.NullOr(Schema.String),
+  excerpt: Schema.String,
+  url: Schema.String,
+});
+export const SearchResult = Schema.Union(LinkedSearchResult, AppObjectSearchResult);
+export const SearchResults = Schema.Struct({ results: Schema.Array(Schema.Unknown) });
 export const Command = Schema.Struct({
   commandId: Schema.String,
   command: Schema.String,

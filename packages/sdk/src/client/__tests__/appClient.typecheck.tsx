@@ -1,4 +1,4 @@
-import type { AppReply } from "@reintersect/sdk";
+import type { AppReply, SearchObject } from "@reintersect/sdk";
 import type { Equal, Expect } from "#app/__tests__/expect";
 import { createReintersectClient, Paragraph } from "@reintersect/sdk";
 import { ReintersectAppClient } from "@reintersect/sdk/effect";
@@ -7,7 +7,7 @@ import {
   defineEvent as defineEffectEvent,
 } from "@reintersect/sdk/effect/app";
 import { Effect } from "effect";
-import { Card, Launch, pushApp, readerApp, Shipment, Ticket } from "./fixtures";
+import { Card, knowledgeApp, Launch, pushApp, readerApp, Shipment, Ticket } from "./fixtures";
 
 const reintersect = createReintersectClient(pushApp, { token: "reiapp_token" });
 
@@ -98,7 +98,47 @@ export async function readOnly() {
 
   // @ts-expect-error the app's derived scopes do not include references:write
   await reader.references.push({ kind: "ticket", externalId: "T-1", fields: {}, version: 1 });
+
+  // @ts-expect-error the app's derived scopes do not include search:write
+  await reader.searchObjects.remove({ kind: "ticket", externalId: "T-1" });
+
+  // @ts-expect-error the app's derived scopes do not include memories:write
+  await reader.memories.create({ text: "Ships on Thursdays" });
 }
+
+const indexer = createReintersectClient(knowledgeApp, { token: "reiapp_token" });
+
+export async function knowledge() {
+  await indexer.searchObjects.upsert({
+    kind: Ticket.kind,
+    externalId: "T-1",
+    title: "Fix the build",
+    url: "https://tickets.example.com/T-1",
+    updatedAt: new Date(),
+    visibility: { circleIds: ["circle_1"] },
+  });
+  await indexer.searchObjects.remove({ kind: "ticket", externalId: "T-1" });
+  await indexer.memories.create({ text: "Ships on Thursdays", about: { memberId: "m_1" } });
+
+  // @ts-expect-error the app has no "deployment" reference kind
+  await indexer.searchObjects.remove({ kind: "deployment", externalId: "dpl_1" });
+
+  await indexer.searchObjects.upsert({
+    kind: "ticket",
+    externalId: "T-1",
+    title: "Fix the build",
+    url: "https://tickets.example.com/T-1",
+    // @ts-expect-error updatedAt takes a Date
+    updatedAt: "2026-10-05",
+    visibility: "workspace",
+  });
+}
+
+type Upserted = Awaited<ReturnType<typeof indexer.searchObjects.upsert>>;
+
+export type UpsertedObject = Expect<
+  Equal<Extract<Upserted, { readonly error: null }>["data"], SearchObject>
+>;
 
 const ShipmentWriter = defineEffectEvent(
   "app.installed",

@@ -489,8 +489,8 @@ Tools that honour it:
   `ListCircleBookmarks` (`services/circleBookmarks.ts`) and `SearchReintersect`
   (`services/reintersectSearch/`) read through `readableCircleWhere`, which limits circles to
   `allowedCircleIds`. Search drops the
-  member-private file branches, and `fileResults.ts` checks each file hit against the audience a
-  second time.
+  member-private file branches and the caller's development app installs, and `fileResults.ts`
+  checks each file hit against the audience a second time.
 - `ViewAsset` and `FindInAsset` resolve files through the `circles` policy in
   `packages/effect/src/services/fileAccess.ts` (chosen in `assets/accessibleAsset.ts`): a file must
   sit on a post or reply in an allowed circle, and files in direct messages, drafts and agent
@@ -575,7 +575,8 @@ side already sees:
   `connectedCircle` set (`sharedRepliesOnly` in `ai/tools/audience.ts`). `ReadCircleChat` holds
   chat messages to it too, keeps only conversation anchors that pass `CONNECT_SHARED_POST_WHERE`,
   drops call entries and leaves out an inline reply's target when the target is hidden.
-  `ReadAppLog` refuses with `CircleUnavailableError`, because app events never cross.
+  `ReadAppLog` refuses with `CircleUnavailableError`, because app events never cross, and
+  `SearchReintersect` searches no app objects there.
 - Two things the agent starts do cross: a decision it starts crosses as a decision card, gathered
   under the firewall (see [Connect](/architecture/connect#memory-firewall)), and a call it
   schedules crosses as a call under the conversation's title; `ScheduleCall` drops a title the

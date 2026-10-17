@@ -9,4 +9,5 @@ export * from "./reach";
 export * from "./references";
 export * from "./registry";
 export * from "./runtime";
+export * from "./search";
 export * from "./signing";

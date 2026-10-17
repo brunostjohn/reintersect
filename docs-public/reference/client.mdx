@@ -34,11 +34,13 @@ allow, and its block methods accept only blocks your app includes.
 | `replies.create({ conversationId \| replyTo \| circleId, content })` | `replies:write` | Posts a message as your app. `content` is JSX or a document. Answers with `circleId` and a `conversationId` that is `null` for a chat message not filed in a conversation. |
 | `streams.sendEvent({ circleId, content \| markdown, threadKey?, title?, persona?, idempotencyKey? })` | `replies:write` | Posts an event to your app's stream in a circle. See [Writing to circles](/writing-to-circles#app-stream-events). |
 | `invocations.respond({ interactionToken, answer })` | none | Answers a deferred [command](/commands#deferring) or [message action](/message-actions#timing). |
+| `searchObjects.upsert({ kind, externalId, title, url, subtitle?, body?, updatedAt, visibility })` | `search:write` | Adds or updates one of your objects in Reintersect search and the agent's search. Answers the stored object with `applied`. See [Search and memories](/search-and-memories#search-objects). |
+| `searchObjects.remove({ kind, externalId })` | `search:write` | Removes an object from search. |
+| `memories.create({ text, circleId?, about?, source? })` | `memories:write` | Saves a fact to workspace or circle memory, credited to your app. See [Search and memories](/search-and-memories#memories). |
 
 Calling a method whose scope the piece didn't declare is a type error that names the scope. Passing
 a block the app doesn't include is a type error that names the block. `circleId` targets work only in circles that
-use chat; see [Writing to circles](/writing-to-circles#replies-and-blocks). Search objects and memories have no client
-methods yet; call [their endpoints](/search-and-memories) with `fetch`.
+use chat; see [Writing to circles](/writing-to-circles#replies-and-blocks).
 
 ## Promise results
 

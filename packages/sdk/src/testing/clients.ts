@@ -9,6 +9,7 @@ import { getBlock, queryBlocks, updateBlocksWhere } from "./blockQueries";
 import { asRecord, blockRecord, recordWithState, type StateRecord } from "./blockRecords";
 import { encodeState, mergeState } from "./codec";
 import { fakeInvocationOperations } from "./invocationClients";
+import { fakeKnowledgeOperations } from "./knowledgeClients";
 import { nextId, recordPush } from "./state";
 
 interface StatePatch {
@@ -193,6 +194,7 @@ const fakeOperations = (session: Session) =>
         ),
     },
     ...fakeInvocationOperations(session),
+    ...fakeKnowledgeOperations(session),
   }) satisfies Coverage;
 
 const promised =

@@ -3,12 +3,14 @@ import type {
   AppReplyInput,
   InvocationRespondPayload,
   InvocationUpdatePayload,
+  MemoryInput,
   NotificationInput,
   ReferencePushInput,
   ReferenceTarget,
+  SearchObjectInput,
 } from "./inputTypes";
 import type { AppClientContext, RuntimeAppClient } from "./types";
-import { Effect } from "effect";
+import { Effect, Struct } from "effect";
 import { wireAnswer } from "#app/answers";
 import { sendAppStreamEvent } from "#streamEvents";
 import { prepareUploadFreeDocument } from "./documents";
@@ -121,4 +123,59 @@ export const makeOperations = (context: AppClientContext) =>
       }),
     },
     streams: { sendEvent: sendAppStreamEvent(context) },
+    searchObjects: {
+      upsert: Effect.fn("ReintersectAppClient.searchObjects.upsert")((input: SearchObjectInput) =>
+        appRequest(context, {
+          group: "searchObjects",
+          operation: "searchObjects.upsert",
+          send: (client) =>
+            client.upsert({
+              payload: {
+                ...Struct.pick(
+                  input,
+                  "kind",
+                  "externalId",
+                  "title",
+                  "url",
+                  "subtitle",
+                  "body",
+                  "updatedAt",
+                ),
+                visibility:
+                  input.visibility === "workspace"
+                    ? input.visibility
+                    : Struct.pick(input.visibility, "circleIds"),
+              },
+            }),
+        }),
+      ),
+      remove: Effect.fn("ReintersectAppClient.searchObjects.remove")((target: ReferenceTarget) =>
+        appRequest(context, {
+          group: "searchObjects",
+          operation: "searchObjects.remove",
+          send: (client) =>
+            client.remove({ path: { kind: target.kind, externalId: target.externalId } }),
+        }),
+      ),
+    },
+    memories: {
+      create: Effect.fn("ReintersectAppClient.memories.create")((input: MemoryInput) =>
+        appRequest(context, {
+          group: "memories",
+          operation: "memories.create",
+          send: (client) =>
+            client.create({
+              payload: {
+                ...Struct.pick(input, "text", "circleId"),
+                ...(input.about === undefined
+                  ? {}
+                  : { about: Struct.pick(input.about, "memberId") }),
+                ...(input.source === undefined
+                  ? {}
+                  : { source: Struct.pick(input.source, "url", "title") }),
+              },
+            }),
+        }),
+      ),
+    },
   }) satisfies Operations;

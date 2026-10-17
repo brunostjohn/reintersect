@@ -67,8 +67,10 @@ them. Everything is behind the `integrations` PostHog flag.
   anything else 500. RPC boundaries classify with `Schema.is` over imported error classes
   (`messageActionFailureReason`, `dispatchFailureReason`) and log through `logRpcFailure`.
 - **Shared rules.** Live installs are `LIVE_APP_INSTALL_STATUSES` / `isLiveAppInstall` /
-  `isUsableAppInstall`, admins are `isAdminRole`, event subscriptions are `manifestSubscribesTo`, and
-  `/v0` rate limits go through `consumeTokenBudget` (`#public/rateLimit`). Do not respell them.
+  `isUsableAppInstall`, admins are `isAdminRole`, event subscriptions are `manifestSubscribesTo`,
+  `/v0` rate limits go through `consumeTokenBudget` (`#public/rateLimit`), and `appObjects` search
+  visibility is `appObjectsAccessFilter` (the Cmd+K tenant rule and agent search both use it). Do
+  not respell them.
 - **Analytics.** Capture at the committed boundary on the server (`app_*`, `integration_*`, `mcp_*`,
   `agent_tool_*`); the event list is in `docs/architecture/apps-platform.mdx`.
 - **Scaffold releases.** Raise `version` in `packages/create-reintersect/package.json` in any pull

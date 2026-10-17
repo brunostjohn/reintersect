@@ -184,6 +184,19 @@ circle's App streams log (`replies:write`). It shares the URL client's document 
 forwards `idempotencyKey` without retrying. The operation lives in `src/streamEvents.ts` so the
 stream exemption of the SDK audit covers it.
 
+### Search objects and memories
+
+The app client's `searchObjects.upsert(input)` (`PUT /v0/search/objects`, answers the stored object
+with `applied`), `searchObjects.remove({ kind, externalId })` (`DELETE
+/v0/search/objects/:kind/:externalId`) and `memories.create(input)` (`POST /v0/memories`, `202`)
+call the `searchObjects` and `memories` groups of `@reintersect/api/apps` (`knowledgeApi.ts`). They
+are gated by `search:write` and `memories:write`, `kind` is typed to the app's reference kinds, and
+`updatedAt` is a `Date` the contract encodes as ISO 8601. `operations.ts` copies only the contract's
+fields into the payload with `Struct.pick`, so an input object with extra properties never trips the
+strict request schema. Each is a write, so it runs once. The testing kit records them as
+`searchObjects.upsert`, `searchObjects.remove` and `memories.create` pushes
+(`testing/knowledgeClients.ts`).
+
 ## Pagination and errors
 
 List operations accept `{ cursor, limit }` and return `{ items, nextCursor }`. A cursor is the final
@@ -258,7 +271,7 @@ remain compatible with older SDK clients. Request inputs remain strict.
 | --- | --- |
 | `src/app/` | Pieces (`block.ts`, `action.ts`, `reference.ts`, `pieces.ts`, `command.ts`, `route.ts`), composition (`app.ts`, `appChecks.ts` type-level readiness), the manifest (`manifest.ts`), and serving: `fetch.ts` (the `app.fetch` handler, config provider from `env`, `waitUntil`), `serve.ts` (delivery path `/reintersect`, routes, `/mcp`), `router.ts` and `interactive.ts`/`lifecycle.ts`/`references.ts`/`messageActions.ts` (delivery handlers; `messageActions.ts` runs `messageAction.run` and `command.run`), `answers.ts` and `invocations.ts` (invocation answers and deferral), `webhookSignature.ts` (Standard Webhooks with WebCrypto, ±5 min, replay refusal for interactive deliveries and a 10 minute lifecycle dedupe per instance), `installSession.ts` (install tokens: delivery token, client-credential minting cached 55 min, or hosted `reintersect-install-request`), `node.ts` (`toNodeHandler`), `mcpServe.ts`. |
 | `src/components/` | The catalog: each component compiles to a `ui*` block-UI node through `catalogElement`; `compiler.ts` implements the JSX runtime's `CatalogCompiler`, turning bound actions into `a0…` refs and an action table; `contentRules.ts` runtime nesting guards; `lucideIcons.generated.ts` and `blockNames.generated.ts` are generated. |
-| `src/client/` | The app client shared by both families: typed by the app (`clientTypes.ts`, scope gating with `RequiresScope`), authorization (`auth.ts`, interaction token for the delivery's own block), read-only retries (`retry.ts`), `renderPayload` (`documents.ts`), reply and block targets (`targets.ts`: `conversationId`, `replyTo` or `circleId`), `invocations.respond` and `streams.sendEvent`. |
+| `src/client/` | The app client shared by both families: typed by the app (`clientTypes.ts`, scope gating with `RequiresScope`), authorization (`auth.ts`, interaction token for the delivery's own block), read-only retries (`retry.ts`), `renderPayload` (`documents.ts`), reply and block targets (`targets.ts`: `conversationId`, `replyTo` or `circleId`), `invocations.respond`, `streams.sendEvent`, `searchObjects` and `memories`. |
 | `src/effect/` | Effect variants of every piece (generator handlers, Effect Schema with `JSONSchema.make`, `secret()` as `Redacted`), `provide`, and `ReintersectApp.layer` for `HttpLayerRouter`. |
 | `src/mcp/` | ES256 call token verification with a JWKS keyring (`jwks.ts`, `token.ts`, `verify.ts`). |
 | `src/recipes/` | Recipe factories in two families plus shared `*Parts` views; `__examples__` feed the docs. |

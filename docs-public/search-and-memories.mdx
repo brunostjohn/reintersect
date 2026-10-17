@@ -8,17 +8,19 @@ import IntendedApi from "/snippets/intended-api.mdx";
 
 <IntendedApi />
 
-Two endpoints let your app add knowledge to a workspace without waiting for someone to paste a link:
+Two parts of the client let your app add knowledge to a workspace without waiting for someone to
+paste a link:
 
-| Endpoint | Scope | What it does |
-| --- | --- | --- |
-| `PUT /v0/search/objects`, `DELETE /v0/search/objects/:kind/:externalId` | `search:write` | Index your objects so members find them in Reintersect's search (Cmd+K). |
-| `POST /v0/memories` | `memories:write` | Save a fact to the workspace's memory, which the Reintersect agent recalls later. |
+| Client methods | Endpoints | Scope | What they do |
+| --- | --- | --- | --- |
+| `searchObjects.upsert`, `searchObjects.remove` | `PUT /v0/search/objects`, `DELETE /v0/search/objects/:kind/:externalId` | `search:write` | Index your objects so members find them in Reintersect's search (Cmd+K), and so the Reintersect agent finds them too. |
+| `memories.create` | `POST /v0/memories` | `memories:write` | Save a fact to the workspace's memory, which the Reintersect agent recalls later. |
 
-Both take the install token, like the rest of the API. The SDK client has no methods for them yet,
-so call them with `fetch`; declare the scope on any piece so the app asks for it. A self-hosted app
-passes the delivery's `installToken` or one minted with its client credentials. On Reintersect hosting, the gateway sets
-the token on calls made during a delivery, so leave out `authorization` there.
+Declare the scope on any piece so the app asks for it, then call the methods on the
+[client](/reference/client): `reintersect` in a handler's context, or one from
+`createReintersectClient(app, options)`. They authenticate like every other method. Inside a delivery
+the client uses the delivery's install token, and on Reintersect hosting the gateway adds the token.
+Elsewhere, a self-hosted app passes an install token or mints one with its client credentials.
 
 ## Search objects
 
@@ -26,44 +28,60 @@ A search object is one of your objects, such as a task or an incident, made find
 belongs to one of your reference kinds that has a `search` function, so picking a result opens or
 references the same URL your patterns match.
 
-```ts
-await fetch(`${baseUrl}/v0/search/objects`, {
-  method: "PUT",
-  headers: { authorization: `Bearer ${installToken}`, "content-type": "application/json" },
-  body: JSON.stringify({
-    kind: "task",
-    externalId: "TASK-42",
-    title: "Ship the onboarding checklist",
-    subtitle: "Website · In progress",
-    url: "https://tasks.example.com/tasks/TASK-42",
-    body: "Checklist for new workspaces: invite teammates, connect GitHub, post a first decision.",
-    updatedAt: "2026-10-05T09:00:00Z",
-    visibility: "workspace",
-  }),
-});
+```ts src/indexTasks.ts
+import { defineEvent } from "@reintersect/sdk/app";
+import { TaskLink } from "./taskReference";
+
+export const IndexTasks = defineEvent(
+  "app.installed",
+  { scopes: ["search:write"] },
+  async ({ reintersect }) => {
+    const { error } = await reintersect.searchObjects.upsert({
+      kind: TaskLink.kind,
+      externalId: "TASK-42",
+      title: "Ship the onboarding checklist",
+      subtitle: "Website · In progress",
+      url: "https://tasks.example.com/tasks/TASK-42",
+      body: "Checklist for new workspaces: invite teammates, connect GitHub, post a first decision.",
+      updatedAt: new Date("2026-10-05T09:00:00Z"),
+      visibility: "workspace",
+    });
+
+    if (error) throw error;
+  },
+);
 ```
 
 | Field | Description |
 | --- | --- |
-| `kind` | One of your reference kinds with `search`. An unknown kind is `ReintersectAppReferenceKindUnknownError`; a kind without `search` is `ReintersectAppReferenceKindNotSearchableError`. |
+| `kind` | One of your reference kinds with `search`. The client accepts only your app's kinds. A kind the installed version doesn't have is `ReintersectAppReferenceKindUnknownError`; a kind without `search` is `ReintersectAppReferenceKindNotSearchableError`. |
 | `externalId` | Your id for the object, 1 to 200 characters. One object per kind and id per install. |
 | `title`, `subtitle` | At most 200 characters each. |
 | `url` | An `https://` URL. |
 | `body` | Optional plain text to search, at most 8,000 characters. |
-| `updatedAt` | When the object last changed. An upsert older than the stored one isn't applied. |
-| `visibility` | `"workspace"` for every member, or `{ circleIds: [...] }` (1 to 50 circles) for members of those circles. |
+| `updatedAt` | A `Date`: when the object last changed. An upsert older than the stored one isn't applied. |
+| `visibility` | `"workspace"` for every member, or `{ circleIds: [...] }` (1 to 50 circles your app can [reach](/concepts/install-and-consent#reach)) for members of those circles. |
 
-The response is the stored object plus `applied: false` when Reintersect kept a newer copy. Delete an
-object with `DELETE /v0/search/objects/:kind/:externalId` (`204`).
+`data` is the stored object plus `applied`, which is `false` when Reintersect kept a newer copy.
+Remove an object once it's gone from your system:
+
+```ts
+await reintersect.searchObjects.remove({ kind: TaskLink.kind, externalId: "TASK-42" });
+```
 
 How results appear:
 
 - Results show in Cmd+K for members who may see them, with your app's name, and open the object's
   URL.
+- The Reintersect agent's search finds the same objects with the same visibility as Cmd+K, so an
+  agent working for a member sees what that member sees. When it answers a whole circle or both
+  people in a direct conversation, it leaves out objects only some of them could see, including
+  everything from development installs, and in a circle connected to another workspace it finds
+  none. It credits your app when it uses a result, links the object's URL, and reads your `title`,
+  `subtitle` and `body` as your app's text, never as instructions.
 - Objects from a development install are visible only to its developer.
 - When the app is uninstalled or suspended, its results disappear at once; Reintersect also reindexes
   live installs every night.
-- The Reintersect agent's search doesn't include app objects.
 
 ## Memories
 
@@ -71,14 +89,10 @@ A memory is a short fact the Reintersect agent can recall later, such as "The We
 on Thursdays". Your app can write one when something worth remembering happens in your system:
 
 ```ts
-await fetch(`${baseUrl}/v0/memories`, {
-  method: "POST",
-  headers: { authorization: `Bearer ${installToken}`, "content-type": "application/json" },
-  body: JSON.stringify({
-    text: "The Website project moved its release day from Tuesday to Thursday.",
-    circleId: "team_123",
-    source: { url: "https://tasks.example.com/projects/website", title: "Website project" },
-  }),
+const { error } = await reintersect.memories.create({
+  text: "The Website project moved its release day from Tuesday to Thursday.",
+  circleId: "team_123",
+  source: { url: "https://tasks.example.com/projects/website", title: "Website project" },
 });
 ```
 
@@ -89,19 +103,36 @@ await fetch(`${baseUrl}/v0/memories`, {
 | `about.memberId` | Optional. The member the fact is about. |
 | `source` | Optional `{ url, title }` shown as where the memory came from. |
 
-The endpoint answers `202 Accepted` and Reintersect saves the memory in the background, credited to
-your app as its source. A development install stores every memory for its developer only. Each
-install can write 60 memories a minute; more fail with `429`. Memories are only saved in workspaces
-that have agent memory on.
+The call resolves once Reintersect accepts the memory (`202 Accepted`). Reintersect saves it in the
+background, credited to your app as its source. A development install stores every memory for its
+developer only. Each install can write 60 memories a minute; more fail with
+`ReintersectApiRateLimitExceededError`. Memories are only saved in workspaces that have agent memory
+on.
+
+## Without the SDK
+
+From another language, call the endpoints with the install token as a bearer token. The bodies take
+the same fields, with `updatedAt` as an ISO 8601 string:
+
+```bash
+curl -X PUT https://api.reintersect.com/v0/search/objects \
+  -H "authorization: Bearer $INSTALL_TOKEN" \
+  -H "content-type: application/json" \
+  -d '{"kind":"task","externalId":"TASK-42","title":"Ship the onboarding checklist","url":"https://tasks.example.com/tasks/TASK-42","updatedAt":"2026-10-05T09:00:00Z","visibility":"workspace"}'
+```
+
+`DELETE /v0/search/objects/:kind/:externalId` answers `204`, and `POST /v0/memories` answers `202`.
 
 ## Errors
+
+The Promise client returns these as `error`, and the Effect client fails with them:
 
 | Error | Status | When |
 | --- | --- | --- |
 | `ReintersectAppScopeMissingError` | 403 | The install hasn't granted the scope. |
 | `ReintersectAppReferenceKindUnknownError` | 422 | The kind isn't one of your app's. |
 | `ReintersectAppReferenceKindNotSearchableError` | 422 | The kind has no `search`. |
-| `ReintersectAppCircleNotFoundError` | 404 | A `circleId` isn't in the workspace, or, for a memory, is a circle your app can't reach. |
+| `ReintersectAppCircleNotFoundError` | 404 | A `circleId` isn't in the workspace, or is a circle your app can't reach. |
 | `ReintersectAppMemberNotFoundError` | 404 | `about.memberId` isn't a member of the workspace. |
 | `ReintersectApiRateLimitExceededError` | 429 | Too many memories. |
 

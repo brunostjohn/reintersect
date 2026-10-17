@@ -15,6 +15,7 @@ export {
   ReintersectAppInvocationUpdateRateLimitedError,
   ReintersectAppInvocationVisibilityMismatchError,
   ReintersectAppMemberNotFoundError,
+  ReintersectAppReferenceKindNotSearchableError,
   ReintersectAppReferenceKindUnknownError,
   ReintersectAppResponseInvalidError,
   ReintersectAppScopeMissingError,

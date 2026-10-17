@@ -12,6 +12,27 @@ Settings shows it as set in code. `reintersect dev` never uploads it, and `manif
 out. The app-level `icon` was an asset id before and is now a file path; block and message action
 icons are still Lucide names.
 
+### Search objects and memories
+
+The app client calls the search object and memory endpoints, so you no longer reach for `fetch`.
+Both clients have them: `createReintersectClient(app, options)`, the `reintersect` in handler
+contexts and `ReintersectAppClient.make` in `@reintersect/sdk/effect`.
+
+#### Added
+
+- `searchObjects.upsert({ kind, externalId, title, url, subtitle?, body?, updatedAt, visibility })`
+  (`PUT /v0/search/objects`), which answers the stored object with `applied`. `updatedAt` is a
+  `Date`, and `kind` is one of your app's reference kinds. Needs `search:write`.
+- `searchObjects.remove({ kind, externalId })` (`DELETE /v0/search/objects/:kind/:externalId`).
+  Needs `search:write`.
+- `memories.create({ text, circleId?, about?, source? })` (`POST /v0/memories`), which resolves once
+  Reintersect has queued the memory. Needs `memories:write`.
+- The types `SearchObjectInput`, `SearchObject`, `SearchObjectVisibility` and `MemoryInput`, the error
+  unions `ReintersectSearchObjectsUpsertError`, `ReintersectSearchObjectsRemoveError` and
+  `ReintersectMemoriesCreateError`, and `ReintersectAppReferenceKindNotSearchableError`.
+- The testing kit records `searchObjects.upsert`, `searchObjects.remove` and `memories.create`
+  pushes.
+
 ### Block UI v2
 
 Blocks now describe what things are, and Reintersect decides how they look. You pass structure,

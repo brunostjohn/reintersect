@@ -163,7 +163,8 @@ endpoint docs live in `docs-public/api-reference/`.
 | `devApps`, `logs`, `check`, `cli` | `toolingApi.ts` | `PUT /v0/apps/dev`, `GET /v0/apps/:appId/logs`, `POST /v0/apps/check/trees`, the CLI device flow and session | developer, or none for the device flow |
 
 The SDK app client (`packages/sdk/src/client`) exposes these as `blocks`, `references`,
-`notifications`, `replies`, `invocations.respond` and `streams.sendEvent`; replies and block inserts
+`notifications`, `replies`, `invocations.respond`, `streams.sendEvent`, `searchObjects.upsert`,
+`searchObjects.remove` and `memories.create`; replies and block inserts
 take `{ circleId }` as a third target beside `{ conversationId }` and `{ replyTo }`, and the SDK
 answers deliveries with `ReintersectAppInvocationAnswerSchema` or a `202` carrying
 `ReintersectAppInvocationDeferralSchema` (`{ visibility: "public" | "private" }`).

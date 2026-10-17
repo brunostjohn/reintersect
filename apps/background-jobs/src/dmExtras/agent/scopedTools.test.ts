@@ -46,6 +46,7 @@ describe("the shared tools as a direct conversation gets them", () => {
   it("search direct messages by kind, alone or with every other kind", () => {
     const decode = Schema.decodeUnknownEither(DirectSearchReintersect.parametersSchema);
     const kinds = [
+      "appObject",
       "call",
       "circle",
       "conversation",

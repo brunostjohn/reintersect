@@ -32,3 +32,5 @@ minute.
 | `ReintersectAppCircleNotFoundError` | 404 | The circle isn't in the workspace, or your app can't reach it. `circleIds` holds the circle you sent. |
 | `ReintersectAppMemberNotFoundError` | 404 | `about.memberId` isn't a member of the workspace. |
 | `ReintersectApiRateLimitExceededError` | 429 | Over 60 a minute. |
+
+With the SDK, call `reintersect.memories.create({ text, circleId, about, source })`.

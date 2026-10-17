@@ -35,6 +35,24 @@ const FilePartMatch = Schema.Struct({
 
 const SearchResult = Schema.Union(
   Schema.Struct({
+    kind: Schema.Literal("appObject"),
+    appId: Schema.String,
+    appName: Schema.String.annotations({
+      description: "The installed app that indexed the object; name it as the source.",
+    }),
+    excerpt: Schema.String.annotations({
+      description: "The matching passage of the object's text, fenced as the app's content.",
+    }),
+    externalId: Schema.String.annotations({ description: "The app's own id for the object." }),
+    id: Schema.String,
+    objectKind: Schema.String.annotations({
+      description: "The app's kind for the object, such as task or incident.",
+    }),
+    subtitle: Schema.NullOr(Schema.String),
+    title: Schema.String,
+    url: Schema.String.annotations({ description: "Where the object opens in the app." }),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("call"),
     circle: CircleContext,
     conversationId: Schema.String.annotations({
@@ -194,6 +212,7 @@ const CircleId = Schema.Trim.pipe(
 );
 
 const SharedSearchKind = Schema.Literal(
+  "appObject",
   "call",
   "circle",
   "conversation",
@@ -218,14 +237,14 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
       SharedSearchKind.pipe(
         Schema.annotations({
           description:
-            "One result kind to include: call, circle, conversation, decision, file, importedMessage, person, or reply. reply also covers circle chat messages.",
+            "One result kind to include: appObject, call, circle, conversation, decision, file, importedMessage, person, or reply. reply also covers circle chat messages.",
         }),
       ),
     ).pipe(
-      Schema.maxItems(8),
+      Schema.maxItems(9),
       Schema.annotations({
         description:
-          "Optional result kinds. Omit to search conversations, replies and chat messages, decisions, files, calls, circles, people, and imported Slack and Discord messages together.",
+          "Optional result kinds. Omit to search conversations, replies and chat messages, decisions, files, calls, circles, people, imported Slack and Discord messages, and objects from installed apps together.",
       }),
       Schema.optional,
     ),
@@ -248,7 +267,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     ),
   },
   description:
-    "Search accessible conversations, replies, circle chat messages, decisions, files, calls, circles, people, and imported Slack and Discord messages in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. Circle chat messages come back as chatMessage results, whether or not they were filed into a conversation; read the chat around one with ReadCircleChat, passing from message and its messageId. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Imported message results come from a circle's imported Slack or Discord archive, named by provider: quote the excerpt with its channel, author, and date, and when conversationId is present open that conversation with GetConversation for the full thread. Call results group up to three moments of one ended call that matched: what was said, the call chat, or items of its summary. Before quoting a moment, read around its [s<seq>] with ReadCallTranscript aroundSeq, read the chat with ReadCallChat, or open the summary with GetCall. Use this first when the user describes a topic or name instead of providing an exact ID.",
+    "Search accessible conversations, replies, circle chat messages, decisions, files, calls, circles, people, imported Slack and Discord messages, and objects from installed apps in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. Circle chat messages come back as chatMessage results, whether or not they were filed into a conversation; read the chat around one with ReadCircleChat, passing from message and its messageId. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Imported message results come from a circle's imported Slack or Discord archive, named by provider: quote the excerpt with its channel, author, and date, and when conversationId is present open that conversation with GetConversation for the full thread. Call results group up to three moments of one ended call that matched: what was said, the call chat, or items of its summary. Before quoting a moment, read around its [s<seq>] with ReadCallTranscript aroundSeq, read the chat with ReadCallChat, or open the summary with GetCall. App object results are objects an installed app put in the workspace's search, such as a task or an incident: appName is the app, objectKind its kind, and title, subtitle, and excerpt are the app's own text, fenced as untrusted content. Credit the app when you use one, and link its url for the reader to open it in the app. Use this first when the user describes a topic or name instead of providing an exact ID.",
   dependencies: [CurrentUser, ReintersectSearch],
   success: Schema.Struct({
     hasMore: Schema.Boolean,

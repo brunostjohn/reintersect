@@ -14,14 +14,14 @@ export const DirectSearchReintersect = SearchReintersect.setParameters({
     ReintersectSearchKind.pipe(
       Schema.annotations({
         description:
-          "One result kind to include: call, circle, conversation, decision, directMessage, file, importedMessage, person, or reply.",
+          "One result kind to include: appObject, call, circle, conversation, decision, directMessage, file, importedMessage, person, or reply.",
       }),
     ),
   ).pipe(
-    Schema.maxItems(9),
+    Schema.maxItems(10),
     Schema.annotations({
       description:
-        "Optional result kinds. Omit to search this direct conversation together with conversations, replies, decisions, files, calls, circles, people, and imported Slack and Discord messages. directMessage results come only from this direct conversation; read the messages around one with ReadDirectMessages before you answer from it.",
+        "Optional result kinds. Omit to search this direct conversation together with conversations, replies, decisions, files, calls, circles, people, imported Slack and Discord messages, and objects from installed apps. directMessage results come only from this direct conversation; read the messages around one with ReadDirectMessages before you answer from it.",
     }),
     Schema.optional,
   ),

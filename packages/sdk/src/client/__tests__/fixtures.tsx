@@ -64,6 +64,16 @@ export const pushApp = createReintersectApp({ name: "Pusher" })
   .addReference(Ticket)
   .addEvent(Pusher);
 
+const Indexer = defineEvent(
+  "app.installed",
+  { scopes: ["search:write", "memories:write"] },
+  async () => undefined,
+);
+
+export const knowledgeApp = createReintersectApp({ name: "Indexer" })
+  .addReference(Ticket)
+  .addEvent(Indexer);
+
 export const readerApp = createReintersectApp({ name: "Reader" }).addBlock(Launch);
 
 export const selfHostedApp = createReintersectApp({

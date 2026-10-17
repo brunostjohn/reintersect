@@ -5,7 +5,13 @@ import type { AnyBlockDef, BlockPatch, BlockReplacement } from "#app/blockBase";
 import type { Scope } from "#app/catalogTypes";
 import type { InstallTokenFailure } from "#app/handlerClient";
 import type { ReintersectFetch } from "#types";
-import type { AppClient, AppReferenceClient, ClientCall, ClientFlavour } from "./clientTypes";
+import type {
+  AppClient,
+  AppReferenceClient,
+  AppSearchObjectClient,
+  ClientCall,
+  ClientFlavour,
+} from "./clientTypes";
 import type {
   ReintersectBlocksGetError,
   ReintersectBlocksInsertError,
@@ -121,4 +127,6 @@ export interface RuntimeAppClient<F extends ClientFlavour> {
     ) => ClientCall<F, InvocationUpdated, ReintersectInvocationUpdateError>;
   };
   readonly streams: GrantedClient<F>["streams"];
+  readonly searchObjects: AppSearchObjectClient<Scope, string, F>;
+  readonly memories: GrantedClient<F>["memories"];
 }

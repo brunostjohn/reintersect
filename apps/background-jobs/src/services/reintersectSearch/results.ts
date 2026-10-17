@@ -1,4 +1,5 @@
 import type {
+  ReintersectSearchAppInstall,
   ReintersectSearchCircle,
   ReintersectSearchResult,
   ReintersectSearchSubject,
@@ -13,6 +14,7 @@ import { CallSummaryDocumentKindSchema } from "@reintersect/effect/types";
 import { actorIdentity, appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { appObjectResultsById } from "#services/reintersectSearch/appObjectResults";
 import {
   callIdOfHit,
   collapseCallHits,
@@ -26,6 +28,7 @@ import { makeImportedMessageResultHydrator } from "#services/reintersectSearch/i
 import { makeMessageResultHydrator } from "#services/reintersectSearch/messageResults";
 
 const FormattedHit = Schema.Struct({
+  body: Schema.optional(Schema.String),
   caption: Schema.optional(Schema.String),
   contentWithoutMarkdown: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
@@ -50,7 +53,9 @@ const IndexedSearchHit = Schema.Struct({
   decidedAt: Schema.optional(Schema.Number),
   description: Schema.optional(Schema.NullOr(Schema.String)),
   emoji: Schema.optional(Schema.String),
+  externalId: Schema.optional(Schema.String),
   fileUploadId: Schema.optional(Schema.String),
+  installId: Schema.optional(Schema.String),
   kind: Schema.optional(Schema.String),
   label: Schema.optional(Schema.String),
   messageId: Schema.optional(Schema.NullOr(Schema.String)),
@@ -60,7 +65,7 @@ const IndexedSearchHit = Schema.Struct({
   slug: Schema.optional(Schema.String),
   speakerName: Schema.optional(Schema.NullOr(Schema.String)),
   startMs: Schema.optional(Schema.Number),
-  subtitle: Schema.optional(Schema.String),
+  subtitle: Schema.optional(Schema.NullOr(Schema.String)),
   summary: Schema.optional(Schema.String),
   summaryKind: Schema.optional(Schema.NullOr(CallSummaryDocumentKindSchema)),
   summaryWithoutMarkdown: Schema.optional(Schema.String),
@@ -69,6 +74,7 @@ const IndexedSearchHit = Schema.Struct({
   threadText: Schema.optional(Schema.String),
   title: Schema.optional(Schema.String),
   titleWithoutMarkdown: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
   _federation: Schema.Struct({
     indexUid: Schema.String,
     queriesPosition: Schema.Number,
@@ -87,6 +93,10 @@ export interface HydrateSearchResultsOptions {
   readonly subject: ReintersectSearchSubject;
 }
 
+export interface HydrateAllSearchResultsOptions extends HydrateSearchResultsOptions {
+  readonly appInstalls: ReadonlyArray<ReintersectSearchAppInstall>;
+}
+
 const idsForIndex = (hits: ReadonlyArray<IndexedSearchHit>, indexUid: string) =>
   pipe(
     hits,
@@ -102,10 +112,11 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
   const hydrateMessages = makeMessageResultHydrator(db);
 
   return Effect.fn("ai.reintersectSearch.hydrate")(function* ({
+    appInstalls,
     circles,
     hits,
     subject,
-  }: HydrateSearchResultsOptions) {
+  }: HydrateAllSearchResultsOptions) {
     const [
       conversations,
       decisions,
@@ -162,6 +173,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
       hydrateDirectMessages({ hits, subject }),
     ]);
 
+    const appObjectsById = appObjectResultsById({ appInstalls, hits });
     const circlesById = byId(circles);
     const conversationsById = byId(conversations);
     const decisionsById = byId(decisions);
@@ -266,6 +278,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
             ),
             Match.when("importedMessages", () => HashMap.get(importedMessagesById, hit.id)),
             Match.when("directMessages", () => HashMap.get(directMessagesById, hit.id)),
+            Match.when("appObjects", () => HashMap.get(appObjectsById, hit.id)),
             Match.when("calls", () =>
               Option.flatMap(callIdOfHit(hit), (id) => HashMap.get(callsById, id)),
             ),

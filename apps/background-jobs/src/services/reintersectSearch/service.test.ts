@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { MeilisearchService } from "@reintersect/effect/services";
+import { appObjectsAccessFilter, MeilisearchService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { Audience, ToolAudience } from "#ai/tools/audience";
+import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
 import { memberActorRow } from "#testFixtures/actors";
 
@@ -23,13 +24,17 @@ const circle = {
 
 interface LayerOptions {
   readonly activeCaller?: boolean;
+  readonly appInstalls?: ReturnType<typeof vi.fn>;
   readonly conversations?: ReadonlyArray<unknown>;
   readonly federatedSearch: ReturnType<typeof vi.fn>;
   readonly replies?: ReadonlyArray<unknown>;
 }
 
+const noAppInstalls = () => vi.fn((_args: unknown) => Effect.succeed([]));
+
 const makeLayer = ({
   activeCaller = true,
+  appInstalls = noAppInstalls(),
   conversations = [],
   federatedSearch,
   replies = [],
@@ -39,6 +44,7 @@ const makeLayer = ({
       Layer.mergeAll(
         Layer.succeed(MeilisearchService, { federatedSearch } as never),
         Layer.succeed(PrismaService, {
+          appInstall: { findMany: appInstalls },
           team: { findMany: () => Effect.succeed([circle]) },
           teamMessageBoardPost: { findMany: () => Effect.succeed(conversations) },
           teamMessageBoardPostComment: { findMany: () => Effect.succeed(replies) },
@@ -51,6 +57,22 @@ const makeLayer = ({
       ),
     ),
   );
+
+interface FederatedRequest {
+  readonly queries: ReadonlyArray<{ readonly filter?: string; readonly indexUid: string }>;
+}
+
+const appObjectsFilter = (federatedSearch: ReturnType<typeof vi.fn>) =>
+  (federatedSearch.mock.lastCall?.[0] as FederatedRequest | undefined)?.queries.find(
+    ({ indexUid }) => indexUid === "appObjects",
+  )?.filter;
+
+const circleAudience = Audience.Circle({
+  circleId: "circle-1",
+  allowedCircleIds: ["circle-1"],
+  sourcePostId: "post-1",
+  sourceReplyId: Option.none(),
+});
 
 describe("ReintersectSearch", () => {
   it.effect("does not search after the caller is removed from the workspace", () => {
@@ -294,6 +316,115 @@ describe("ReintersectSearch", () => {
         }),
       ]);
     }).pipe(Effect.provide(makeLayer({ federatedSearch, replies })));
+  });
+
+  it.effect("finds app objects under the palette's rule and labels them with their app", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) =>
+      Effect.succeed({
+        hits: [
+          {
+            id: "object-1",
+            installId: "install-tasks",
+            kind: "task",
+            externalId: "TASK-42",
+            title: "Ship the onboarding checklist",
+            subtitle: null,
+            url: "https://tasks.example.com/tasks/TASK-42",
+            _formatted: { body: "Invite teammates" },
+            _federation: { indexUid: "appObjects", queriesPosition: 0, weightedRankingScore: 0.9 },
+          },
+          {
+            id: "object-gone",
+            installId: "install-uninstalled",
+            kind: "task",
+            externalId: "TASK-7",
+            title: "Old task",
+            url: "https://tasks.example.com/tasks/TASK-7",
+            _federation: { indexUid: "appObjects", queriesPosition: 0, weightedRankingScore: 0.8 },
+          },
+        ],
+      }),
+    );
+    const appInstalls = vi.fn((_args: unknown) =>
+      Effect.succeed([{ id: "install-tasks", appId: "app-tasks", app: { name: "Tasks" } }]),
+    );
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search.search({ input: { query: "onboarding" }, subject: SUBJECT });
+
+      expect(appObjectsFilter(federatedSearch)).toBe(
+        `${appObjectsAccessFilter({ circleIds: ["circle-1"], devMemberId: SUBJECT.memberId, orgId: SUBJECT.orgId })} AND installId IN ["install-tasks"]`,
+      );
+      expect(page.results).toStrictEqual([
+        expect.objectContaining({
+          kind: "appObject",
+          appName: "Tasks",
+          externalId: "TASK-42",
+          id: "object-1",
+          objectKind: "task",
+          subtitle: null,
+          url: "https://tasks.example.com/tasks/TASK-42",
+        }),
+      ]);
+    }).pipe(Effect.provide(makeLayer({ appInstalls, federatedSearch })));
+  });
+
+  it.effect("does not query app objects when no install is live", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) => Effect.succeed({ hits: [] }));
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      yield* search.search({ input: { query: "onboarding" }, subject: SUBJECT });
+      const only = yield* search.search({
+        input: { kinds: ["appObject"], query: "onboarding" },
+        subject: SUBJECT,
+      });
+
+      expect(appObjectsFilter(federatedSearch)).toBeUndefined();
+      expect(only).toEqual({ hasMore: false, results: [] });
+      expect(federatedSearch).toHaveBeenCalledOnce();
+    }).pipe(Effect.provide(makeLayer({ federatedSearch })));
+  });
+
+  it.effect("searches only workspace installs for a circle and none in a connected circle", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) => Effect.succeed({ hits: [] }));
+    const appInstalls = vi.fn((_args: unknown) =>
+      Effect.succeed([{ id: "install-tasks", appId: "app-tasks", app: { name: "Tasks" } }]),
+    );
+    const inCircle =
+      (connectedCircle: boolean) =>
+      <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provideService(ToolAudience, circleAudience),
+          Effect.provideService(AgentConversationContext, { memory: { connectedCircle } } as never),
+        );
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      yield* search
+        .search({ input: { query: "onboarding" }, subject: SUBJECT })
+        .pipe(inCircle(false));
+
+      expect(appObjectsFilter(federatedSearch)).toBe(
+        'orgId = "org-1" AND installKind = "workspace" AND (visibility = "workspace" OR circleIds IN ["circle-1"]) AND installId IN ["install-tasks"]',
+      );
+      expect(appInstalls).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ OR: [{ kind: "Workspace" }] }),
+        }),
+      );
+
+      yield* search
+        .search({ input: { query: "onboarding" }, subject: SUBJECT })
+        .pipe(inCircle(true));
+
+      expect(appInstalls).toHaveBeenCalledOnce();
+      expect(appObjectsFilter(federatedSearch)).toBeUndefined();
+    }).pipe(Effect.provide(makeLayer({ appInstalls, federatedSearch })));
   });
 
   it.effect("rejects malformed federated hits before hydration", () => {

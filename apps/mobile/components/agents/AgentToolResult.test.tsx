@@ -9,6 +9,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 jest.mock("@reintersect/ui-react-native", () => ({ Text: require("react-native").Text }));
 jest.mock("@/components/agents/AgentMarkdown", () => ({ AgentMarkdown: () => null }));
+jest.mock("@/components/agents/AgentAppObjectMark", () => ({ AgentAppObjectMark: () => null }));
 jest.mock("@/components/agents/connectors/AgentSearchConnector", () => ({
   SearchConnectorDetail: () => null,
 }));

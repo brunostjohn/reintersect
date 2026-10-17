@@ -16,9 +16,12 @@ import type {
   ReintersectBlocksUpdateWhereError,
   ReintersectInvocationRespondError,
   ReintersectInvocationUpdateError,
+  ReintersectMemoriesCreateError,
   ReintersectNotificationsSendError,
   ReintersectReferencesPushError,
   ReintersectReferencesRevalidateError,
+  ReintersectSearchObjectsRemoveError,
+  ReintersectSearchObjectsUpsertError,
 } from "./errorTypes";
 import type {
   AppBlock,
@@ -33,10 +36,13 @@ import type {
   InvocationRespondInput,
   InvocationUpdated,
   InvocationUpdateInput,
+  MemoryInput,
   NotificationInput,
   ReferencePushInput,
   ReferencePushResult,
   ReferenceTarget,
+  SearchObject,
+  SearchObjectInput,
 } from "./inputTypes";
 
 export type ClientFlavour = "promise" | "effect";
@@ -133,6 +139,25 @@ export interface AppReferenceClient<
   >;
 }
 
+export interface AppSearchObjectClient<
+  Granted extends Scope,
+  Kinds extends string,
+  F extends ClientFlavour,
+> {
+  readonly upsert: Gated<
+    "search:write",
+    Granted,
+    (
+      input: SearchObjectInput<Kinds>,
+    ) => ClientCall<F, SearchObject, ReintersectSearchObjectsUpsertError>
+  >;
+  readonly remove: Gated<
+    "search:write",
+    Granted,
+    (target: ReferenceTarget<Kinds>) => ClientCall<F, void, ReintersectSearchObjectsRemoveError>
+  >;
+}
+
 export interface AppClient<
   Granted extends Scope,
   Blocks extends AnyBlockDef,
@@ -168,6 +193,14 @@ export interface AppClient<
       "replies:write",
       Granted,
       (input: AppStreamEventInput) => ClientCall<F, AppStreamEvent, ReintersectAppStreamSendError>
+    >;
+  };
+  readonly searchObjects: AppSearchObjectClient<Granted, Kinds, F>;
+  readonly memories: {
+    readonly create: Gated<
+      "memories:write",
+      Granted,
+      (input: MemoryInput) => ClientCall<F, void, ReintersectMemoriesCreateError>
     >;
   };
 }

@@ -1,3 +1,4 @@
+import type { SearchObjectVisibility } from "#client/inputTypes";
 import type { AppStreamPersona } from "#streamEvents";
 import type { ReintersectReplyContent } from "#types";
 import type { InvocationOutcomeAnswer } from "./invocationTypes";
@@ -89,6 +90,30 @@ export interface StreamEventPush {
   readonly persona: AppStreamPersona | undefined;
 }
 
+export interface SearchObjectUpsertPush {
+  readonly operation: "searchObjects.upsert";
+  readonly reference: ReferenceKey;
+  readonly title: string;
+  readonly url: string;
+  readonly subtitle: string | undefined;
+  readonly body: string | undefined;
+  readonly updatedAt: Date;
+  readonly visibility: SearchObjectVisibility;
+}
+
+export interface SearchObjectRemovePush {
+  readonly operation: "searchObjects.remove";
+  readonly reference: ReferenceKey;
+}
+
+export interface MemoryPush {
+  readonly operation: "memories.create";
+  readonly text: string;
+  readonly circleId: string | undefined;
+  readonly aboutMemberId: string | undefined;
+  readonly source: { readonly url: string; readonly title: string } | undefined;
+}
+
 export type TestPush =
   | BlocksInsertPush
   | BlocksStatePush
@@ -100,7 +125,10 @@ export type TestPush =
   | ReplyPush
   | InvocationRespondPush
   | InvocationUpdatePush
-  | StreamEventPush;
+  | StreamEventPush
+  | SearchObjectUpsertPush
+  | SearchObjectRemovePush
+  | MemoryPush;
 
 export type PushOperation = TestPush["operation"];
 

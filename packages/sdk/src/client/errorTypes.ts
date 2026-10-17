@@ -24,6 +24,7 @@ type AppEndpointError<Method> = Method extends (
 
 type Blocks = GeneratedAppClient["blocks"];
 type References = GeneratedAppClient["references"];
+type SearchObjects = GeneratedAppClient["searchObjects"];
 
 export type ReintersectBlocksInsertError = AppEndpointError<Blocks["insert"]>;
 export type ReintersectBlocksGetError = AppEndpointError<Blocks["get"]>;
@@ -36,6 +37,11 @@ export type ReintersectReferencesPushError = AppEndpointError<References["push"]
 export type ReintersectReferencesRevalidateError = AppEndpointError<References["revalidate"]>;
 export type ReintersectNotificationsSendError = AppEndpointError<
   GeneratedAppClient["notifications"]["send"]
+>;
+export type ReintersectSearchObjectsUpsertError = AppEndpointError<SearchObjects["upsert"]>;
+export type ReintersectSearchObjectsRemoveError = AppEndpointError<SearchObjects["remove"]>;
+export type ReintersectMemoriesCreateError = AppEndpointError<
+  GeneratedAppClient["memories"]["create"]
 >;
 export type ReintersectAppReplyCreateError =
   | AppEndpointError<GeneratedAppClient["replies"]["create"]>

@@ -1,10 +1,11 @@
 import type { ReintersectSearchKind } from "#services/reintersectSearch/types";
-import { callsAccessFilter } from "@reintersect/effect/services";
+import { appObjectsAccessFilter, callsAccessFilter } from "@reintersect/effect/services";
 import {
   EMBEDDER_NAME_BY_INDEX,
   IMPORTED_MESSAGES_SEMANTIC_RATIO,
 } from "@reintersect/effect/types";
 import { Array, Option, pipe } from "effect";
+import { appInstallObjectsFilter } from "#jobs/meilisearch/appObjectDocuments";
 
 const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
 const SEARCH_SEMANTIC_RATIO = 0.5;
@@ -12,6 +13,7 @@ const PART_EXCERPT_WORDS = 60;
 const CALL_MOMENT_EXCERPT_WORDS = 40;
 
 interface BuildSearchQueriesOptions {
+  readonly appInstallIds?: ReadonlyArray<string>;
   readonly circleIds: ReadonlyArray<string>;
   readonly directMessagesBetween?: readonly [string, string];
   readonly keywordOnly: boolean;
@@ -122,6 +124,37 @@ const callSearchQuery = ({ circleIds, keywordOnly, orgId, query }: BuildSearchQu
   ...hybrid(EMBEDDER_NAME_BY_INDEX.calls, keywordOnly),
 });
 
+interface AppObjectSearchQueryOptions
+  extends Pick<
+    BuildSearchQueriesOptions,
+    "circleIds" | "keywordOnly" | "memberFiles" | "memberId" | "orgId" | "query"
+  > {
+  readonly installIds: Array.NonEmptyReadonlyArray<string>;
+}
+
+const appObjectSearchQuery = ({
+  circleIds,
+  installIds,
+  keywordOnly,
+  memberFiles = true,
+  memberId,
+  orgId,
+  query,
+}: AppObjectSearchQueryOptions) => ({
+  indexUid: "appObjects",
+  q: query,
+  filter: `${appObjectsAccessFilter({
+    circleIds,
+    devMemberId: memberFiles ? memberId : undefined,
+    orgId,
+  })} AND ${appInstallObjectsFilter(installIds)}`,
+  rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+  attributesToCrop: ["body"],
+  cropLength: 80,
+  attributesToRetrieve: ["externalId", "id", "installId", "kind", "subtitle", "title", "url"],
+  ...hybrid(EMBEDDER_NAME_BY_INDEX.appObjects, keywordOnly),
+});
+
 interface DirectMessageSearchQueryOptions
   extends Pick<BuildSearchQueriesOptions, "keywordOnly" | "orgId" | "query"> {
   readonly between: readonly [string, string];
@@ -155,7 +188,11 @@ const indexSearchQueries = ({
   pipe(
     kinds,
     Array.filter(
-      (kind) => kind !== "importedMessage" && kind !== "call" && kind !== "directMessage",
+      (kind) =>
+        kind !== "importedMessage" &&
+        kind !== "call" &&
+        kind !== "directMessage" &&
+        kind !== "appObject",
     ),
     Array.filterMap((kind) => {
       if (kind === "person") {
@@ -276,6 +313,11 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
   const directMessages = Option.filter(Option.fromNullable(options.directMessagesBetween), () =>
     Array.contains(options.kinds, "directMessage"),
   );
+  const appInstallIds = pipe(
+    Option.fromNullable(options.appInstallIds),
+    Option.filter(Array.isNonEmptyReadonlyArray),
+    Option.filter(() => Array.contains(options.kinds, "appObject")),
+  );
 
   return [
     ...indexSearchQueries(options),
@@ -284,6 +326,9 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
     ...(searchesCalls ? [callSearchQuery(options)] : []),
     ...Option.toArray(
       Option.map(directMessages, (between) => directMessageSearchQuery({ ...options, between })),
+    ),
+    ...Option.toArray(
+      Option.map(appInstallIds, (installIds) => appObjectSearchQuery({ ...options, installIds })),
     ),
   ];
 };

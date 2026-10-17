@@ -59,7 +59,7 @@ it("branches through a reply, shows the check, then opens the new chat", async (
   expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ kind: "success" }));
   expect(mockPreload).toHaveBeenCalledWith({ id: newConversationId }, { ttl: "5m" });
   expect(mockCleanup).toHaveBeenCalledTimes(2);
-  expect(result.current.isPending).toBe(false);
+  await waitFor(() => expect(result.current.isPending).toBe(false));
 });
 
 it("copies the whole chat with pending feedback and no reply boundary", async () => {
@@ -83,5 +83,5 @@ it("stays put and reports a failed branch", async () => {
     expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ kind: "error" })),
   );
   expect(mockPush).not.toHaveBeenCalled();
-  expect(result.current.isPending).toBe(false);
+  await waitFor(() => expect(result.current.isPending).toBe(false));
 });

@@ -7,6 +7,7 @@ import { dev } from "@reintersect/effect";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { Audience, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
+import { makeSearchAppInstallsLoader } from "#services/reintersectSearch/appObjectResults";
 import { buildSearchQueries } from "#services/reintersectSearch/queries";
 import {
   decodeIndexedSearchHits,
@@ -24,6 +25,7 @@ const DEFAULT_SEARCH_KINDS: ReadonlyArray<ReintersectSearchKind> = [
   "importedMessage",
   "call",
   "directMessage",
+  "appObject",
 ];
 const DEFAULT_SEARCH_LIMIT = 20;
 
@@ -49,6 +51,7 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
       const meilisearch = yield* MeilisearchService;
 
       const hydrateSearchResults = makeSearchResultHydrator(db);
+      const loadAppInstalls = makeSearchAppInstallsLoader(db);
 
       return {
         search: Effect.fn("ai.reintersectSearch.search")(function* ({
@@ -113,7 +116,12 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
             Option.getOrElse(() => DEFAULT_SEARCH_KINDS),
             Array.dedupe,
           );
+          const appInstalls = yield* Effect.if(Array.contains(kinds, "appObject"), {
+            onTrue: () => loadAppInstalls(subject),
+            onFalse: () => Effect.succeed([]),
+          });
           const queries = buildSearchQueries({
+            appInstallIds: Array.map(appInstalls, ({ installId }) => installId),
             circleIds,
             directMessagesBetween: Audience.$match(audience, {
               Caller: () => undefined,
@@ -138,6 +146,7 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
           const hits = yield* decodeIndexedSearchHits(response.hits);
           const hasMore = hits.length > pageSize;
           const results = yield* hydrateSearchResults({
+            appInstalls,
             circles,
             hits: hits.slice(0, pageSize),
             subject,

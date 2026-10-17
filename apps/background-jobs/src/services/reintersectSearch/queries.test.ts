@@ -1,3 +1,4 @@
+import { appObjectsAccessFilter } from "@reintersect/effect/services";
 import { describe, expect, it } from "vitest";
 import { buildSearchQueries } from "#services/reintersectSearch/queries";
 
@@ -295,5 +296,80 @@ describe("buildSearchQueries", () => {
     });
 
     expect(queries.map(({ indexUid }) => indexUid)).toEqual(["members"]);
+  });
+
+  it("searches app objects under the palette's tenant rule, limited to the live installs given", () => {
+    const queries = buildSearchQueries({
+      appInstallIds: ["install-1", "install-2"],
+      circleIds: ["circle-1"],
+      keywordOnly: false,
+      kinds: ["appObject"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "onboarding checklist",
+    });
+
+    expect(queries).toEqual([
+      expect.objectContaining({
+        indexUid: "appObjects",
+        filter: `${appObjectsAccessFilter({ circleIds: ["circle-1"], devMemberId: "member-1", orgId: "org-1" })} AND installId IN ["install-1", "install-2"]`,
+        attributesToCrop: ["body"],
+        hybrid: { embedder: "appObjects-text", semanticRatio: 0.5 },
+      }),
+    ]);
+    expect(queries[0]?.filter).toBe(
+      'orgId = "org-1" AND (installKind = "workspace" OR devMemberId = "member-1") AND (visibility = "workspace" OR circleIds IN ["circle-1"]) AND installId IN ["install-1", "install-2"]',
+    );
+    expect(queries[0]?.attributesToRetrieve).not.toContain("body");
+  });
+
+  it("keeps workspace-visible app objects searchable when no circle is readable", () => {
+    const queries = buildSearchQueries({
+      appInstallIds: ["install-1"],
+      circleIds: [],
+      keywordOnly: true,
+      kinds: ["appObject", "decision"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "incident",
+    });
+
+    expect(queries.map(({ indexUid }) => indexUid)).toEqual(["appObjects"]);
+    expect(queries[0]?.filter).toContain('visibility = "workspace" OR circleIds IN []');
+  });
+
+  it("leaves the member's dev installs out of the filter when member-only content is off", () => {
+    const queries = buildSearchQueries({
+      appInstallIds: ["install-1"],
+      circleIds: ["circle-1"],
+      keywordOnly: true,
+      kinds: ["appObject"],
+      memberFiles: false,
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "incident",
+    });
+
+    expect(queries[0]?.filter).toBe(
+      'orgId = "org-1" AND installKind = "workspace" AND (visibility = "workspace" OR circleIds IN ["circle-1"]) AND installId IN ["install-1"]',
+    );
+  });
+
+  it("skips app objects without a live install, or when the kind was not asked for", () => {
+    const base = {
+      circleIds: ["circle-1"],
+      keywordOnly: true,
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "incident",
+    };
+
+    expect(buildSearchQueries({ ...base, appInstallIds: [], kinds: ["appObject"] })).toEqual([]);
+    expect(buildSearchQueries({ ...base, kinds: ["appObject"] })).toEqual([]);
+    expect(
+      buildSearchQueries({ ...base, appInstallIds: ["install-1"], kinds: ["decision"] }).map(
+        ({ indexUid }) => indexUid,
+      ),
+    ).toEqual(["decisions"]);
   });
 });

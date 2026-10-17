@@ -71,6 +71,7 @@ describe("hydrateSearchResults", () => {
     );
 
     return makeHydrator(postFindMany)({
+      appInstalls: [],
       circles: [circle],
       hits: [hit, staleHit, secondHit],
       subject: SUBJECT,
@@ -114,9 +115,12 @@ describe("hydrateSearchResults", () => {
   it.effect("drops a stale or inaccessible index hit that Postgres does not authorize", () => {
     const postFindMany = vi.fn(() => Effect.succeed([]));
 
-    return makeHydrator(postFindMany)({ circles: [circle], hits: [hit], subject: SUBJECT }).pipe(
-      Effect.tap((results) => Effect.sync(() => expect(results).toEqual([]))),
-    );
+    return makeHydrator(postFindMany)({
+      appInstalls: [],
+      circles: [circle],
+      hits: [hit],
+      subject: SUBJECT,
+    }).pipe(Effect.tap((results) => Effect.sync(() => expect(results).toEqual([]))));
   });
 });
 
@@ -141,7 +145,7 @@ describe("hydrateSearchResults in a connected circle", () => {
       teamMessageBoardPostDecision: { findMany: () => Effect.succeed([]) },
       member: { findMany: () => Effect.succeed([]) },
       teamMessageBoardPostComment: { findMany: replyFindMany },
-    } as never)({ circles: [circle], hits: [replyHit], subject: SUBJECT }).pipe(
+    } as never)({ appInstalls: [], circles: [circle], hits: [replyHit], subject: SUBJECT }).pipe(
       Effect.provideService(ToolAudience, audience),
       Effect.provideService(AgentConversationContext, {
         memory: { connectedCircle: true },

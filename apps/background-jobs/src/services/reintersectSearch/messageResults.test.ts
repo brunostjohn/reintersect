@@ -99,7 +99,7 @@ const search = Effect.fn("test.searchChat")(function* ({
     fileHit("discount-table"),
   ]);
 
-  return yield* makeSearchResultHydrator(db)({ circles, hits, subject });
+  return yield* makeSearchResultHydrator(db)({ appInstalls: [], circles, hits, subject });
 });
 
 describe("SearchReintersect over circle chat", () => {

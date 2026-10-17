@@ -1165,7 +1165,16 @@ jobs:
           mkdir reintersect-smoke
           cd reintersect-smoke
           npm init --yes > /dev/null
-          npm install "$RUNNER_TEMP/reintersect/reintersect-$SDK_VERSION.tgz" --no-audit --no-fund
+          installed=false
+          for attempt in $(seq 1 18); do
+            if npm install "$RUNNER_TEMP/reintersect/reintersect-$SDK_VERSION.tgz" --no-audit --no-fund --prefer-online; then
+              installed=true
+              break
+            fi
+            echo "::notice::@reintersect/sdk@$SDK_VERSION isn't installable from npm yet (attempt $attempt); retrying in 10s."
+            sleep 10
+          done
+          test "$installed" = true
           test "$(./node_modules/.bin/reintersect --version)" = "$SDK_VERSION"
       - name: Publish staging reintersect 🚀
         if: steps.registry.outputs.should_publish == 'true' && github.ref_name == 'dev'

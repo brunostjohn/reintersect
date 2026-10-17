@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { webSearchCallSources } from "@reintersect/background-jobs/ai";
 import { m } from "@reintersect/copy/messages";
+import { untrustedContentText } from "@reintersect/database/agentTranscript";
 import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema/connectorTools";
 import { Text } from "@reintersect/ui-react-native";
 import { Array as Arr, Option, Schema } from "effect";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, View } from "react-native";
+import { AgentAppObjectMark } from "@/components/agents/AgentAppObjectMark";
 import { AgentDiff } from "@/components/agents/AgentDiff";
 import { safeAgentLink, useOpenAgentLink } from "@/components/agents/AgentLink";
 import { AgentMarkdown } from "@/components/agents/AgentMarkdown";
@@ -27,6 +29,7 @@ import {
   Progress,
   PullRequest,
   Reason,
+  SearchResult,
   SearchResults,
   Summary,
   Todos,
@@ -66,7 +69,7 @@ export const useAgentToolDetail = (part: AgentActivityPart): ReactNode => {
       pathname: "/video/[id]",
       params: { id, ...(timeMs !== undefined ? { timeMs: String(timeMs) } : {}) },
     });
-  const link = (url: string, label: string, subtitle?: string) => {
+  const link = (url: string, label: string, subtitle?: string, mark?: ReactNode) => {
     const safe = safeAgentLink(url);
     return (
       <Pressable
@@ -75,9 +78,18 @@ export const useAgentToolDetail = (part: AgentActivityPart): ReactNode => {
         onPress={safe ? () => openLink(safe) : undefined}
         className={DETAIL_ROW}
       >
-        <Text numberOfLines={2} className="font-medium text-foreground text-subhead">
-          {label}
-        </Text>
+        {mark ? (
+          <View className="flex-row items-center gap-2">
+            {mark}
+            <Text numberOfLines={2} className="flex-1 font-medium text-foreground text-subhead">
+              {label}
+            </Text>
+          </View>
+        ) : (
+          <Text numberOfLines={2} className="font-medium text-foreground text-subhead">
+            {label}
+          </Text>
+        )}
         {subtitle ? (
           <Text numberOfLines={2} className="text-footnote text-muted-foreground">
             {subtitle}
@@ -234,15 +246,25 @@ export const useAgentToolDetail = (part: AgentActivityPart): ReactNode => {
       }
       case "SearchReintersect": {
         const search = decoded(SearchResults, part.output);
+        const results = Arr.filterMap(search?.results ?? [], (result) =>
+          Schema.decodeUnknownOption(SearchResult)(result),
+        );
         return search
-          ? search.results.map((result, index) => (
+          ? results.map((result, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: search results can repeat the same source URL
               <View key={`${result.kind}-${result.url}-${index}`}>
-                {link(
-                  result.url,
-                  result.title ?? result.name ?? result.fileName ?? result.url,
-                  result.excerpt,
-                )}
+                {result.kind === "appObject"
+                  ? link(
+                      result.url,
+                      untrustedContentText(result.title),
+                      untrustedContentText(result.subtitle ?? result.excerpt) || undefined,
+                      <AgentAppObjectMark appId={result.appId} appName={result.appName} />,
+                    )
+                  : link(
+                      result.url,
+                      result.title ?? result.name ?? result.fileName ?? result.url,
+                      result.excerpt,
+                    )}
               </View>
             ))
           : null;

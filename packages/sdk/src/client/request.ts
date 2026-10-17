@@ -18,7 +18,15 @@ const PRODUCT_HEADER = "x-reintersect-product";
 
 const UNAUTHORIZED = 401;
 
-type AppGroup = "blocks" | "references" | "notifications" | "replies" | "invocations" | "streams";
+type AppGroup =
+  | "blocks"
+  | "references"
+  | "notifications"
+  | "replies"
+  | "invocations"
+  | "streams"
+  | "searchObjects"
+  | "memories";
 
 interface GroupClientOptions {
   readonly baseUrl: string;

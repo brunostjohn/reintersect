@@ -374,6 +374,8 @@ test("the reintersect CLI publishes the pinned SDK version after a smoke run", a
     "Publish production reintersect",
   ]);
   assert.match(publication, /reintersect --version\)" = "\$SDK_VERSION"/u);
+  assert.match(publication, /for attempt in \$\(seq 1 18\)/u);
+  assert.match(publication, /--prefer-online/u);
   assert.match(publication, /--tag staging/u);
 });
 

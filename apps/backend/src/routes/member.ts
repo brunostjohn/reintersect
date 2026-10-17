@@ -13,6 +13,7 @@ import {
 } from "@reintersect/effect/errors";
 import {
   AnalyticsService,
+  appObjectsAccessFilter,
   buildScopedKey,
   Drizzle,
   MeilisearchService,
@@ -814,7 +815,11 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
         filter: `orgId = "${org.id}" AND (memberIds = "${member.id}" OR circleIds IN ${circleIdsFilter})`,
       },
       appObjects: {
-        filter: `orgId = "${org.id}" AND (installKind = "workspace" OR devMemberId = "${member.id}") AND (visibility = "workspace" OR circleIds IN ${circleIdsFilter})`,
+        filter: appObjectsAccessFilter({
+          circleIds: circlesIds,
+          devMemberId: member.id,
+          orgId: org.id,
+        }),
       },
       assets: {
         filter: `orgId = "${org.id}" AND (teamId IN ${circleIdsFilter} OR ownerMemberId = "${member.id}" OR sharedWithMembers = "${member.id}" OR sharedWithCircles IN ${circleIdsFilter})`,

@@ -90,9 +90,10 @@ describe("SearchReintersect", () => {
     expect(SearchReintersect.description).toContain("ViewAsset");
   });
 
-  it("accepts every kind at once, including calls, files and imported messages", () => {
+  it("accepts every kind at once, including calls, files, imported messages and app objects", () => {
     const decode = Schema.decodeUnknownEither(SearchReintersect.parametersSchema);
     const kinds = [
+      "appObject",
       "call",
       "circle",
       "conversation",
@@ -202,5 +203,28 @@ describe("SearchReintersect", () => {
 
     expect(decode({ hasMore: false, results: [importedMessage("discord")] })._tag).toBe("Right");
     expect(decode({ hasMore: false, results: [importedMessage("teams")] })._tag).toBe("Left");
+  });
+
+  it("returns app objects with the app they came from and says how to use them", () => {
+    const decode = Schema.decodeUnknownEither(SearchReintersect.successSchema);
+    const appObject = {
+      kind: "appObject",
+      appId: "app_1",
+      appName: "Tasks",
+      excerpt: "",
+      externalId: "TASK-42",
+      id: "aso_1",
+      objectKind: "task",
+      subtitle: null,
+      title: "Ship the onboarding checklist",
+      url: "https://tasks.example.com/tasks/TASK-42",
+    };
+
+    expect(decode({ hasMore: false, results: [appObject] })._tag).toBe("Right");
+    expect(decode({ hasMore: false, results: [{ ...appObject, appName: undefined }] })._tag).toBe(
+      "Left",
+    );
+    expect(SearchReintersect.description).toContain("objects from installed apps");
+    expect(SearchReintersect.description).toContain("untrusted content");
   });
 });

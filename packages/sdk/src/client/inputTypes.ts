@@ -5,6 +5,7 @@ import type {
   ReintersectAppReferenceFieldsSchema,
   ReintersectAppReferencePushResultSchema,
   ReintersectAppReplySchema,
+  ReintersectAppSearchObjectSchema,
 } from "@reintersect/api/apps";
 import type { DecodedAnswer } from "#app/answers";
 import type { AnyBlockDef, PropsInputOf, StateOf } from "#app/blockBase";
@@ -65,6 +66,26 @@ export type ReferencePushResult = typeof ReintersectAppReferencePushResultSchema
 export interface ReferencePushInput<Kind extends string = string> extends ReferenceTarget<Kind> {
   readonly fields: ReferenceFields;
   readonly version: number;
+}
+
+export type SearchObjectVisibility = "workspace" | { readonly circleIds: ReadonlyArray<string> };
+
+export interface SearchObjectInput<Kind extends string = string> extends ReferenceTarget<Kind> {
+  readonly title: string;
+  readonly url: string;
+  readonly subtitle?: string;
+  readonly body?: string;
+  readonly updatedAt: Date;
+  readonly visibility: SearchObjectVisibility;
+}
+
+export type SearchObject = typeof ReintersectAppSearchObjectSchema.Type;
+
+export interface MemoryInput {
+  readonly text: string;
+  readonly circleId?: string;
+  readonly about?: { readonly memberId?: string };
+  readonly source?: { readonly url: string; readonly title: string };
 }
 
 export interface NotificationInput {

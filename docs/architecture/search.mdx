@@ -44,7 +44,7 @@ worktree separate development and E2E instances and ports.
 | `importedMessages` | One document per imported Slack or Discord archive message (`ChatArchiveMessage`), keyed by the archive row id: `provider`, channel, author, one-line text, and for a thread parent a `threadText` of the parent and its replies, scoped by `teamId`. Its `importedMessages-text` embedder runs `voyage-4-large` over the channel, author, and thread or message text. Rows in the palette's Everything results and `importedMessage` results of the `SearchReintersect` agent tool. |
 | `calls` | Everything said on an ended call, one document per moment: the call itself, each summary item, each window of a spoken turn, and each call chat message, readable only by the call's circle and written only behind the `calls` feature flag. Its `calls-text` embedder runs `voyage-4-large`. Backs the palette's Calls category and call rows in Everything, the agent's call search, live past-call echoes, and call citations in the search answer. |
 | `directMessages` | One document per 1:1 direct message of kind `message` (call, system, move link and Reintersect rows are never indexed), keyed by the `MemberChatMessage` id: the author's name, the plain text, `authorMemberId`, `recipientMemberId`, and a hidden `participantMemberIds` readership array. Only the two people in the conversation can read it; nobody else can, admins included. Its `directMessages-text` embedder runs `voyage-4-large` over the author and text. Synced by `sync-direct-message-to-meilisearch` from the DM create, edit and delete mutators and rebuilt nightly by `reindex-direct-messages-in-meilisearch`. |
-| `appObjects` | Objects apps add through `PUT /v0/search/objects`: title, subtitle and body, with the install's `installKind`, `devMemberId`, `visibility` and `circleIds` for the tenant rule. Its `appObjects-text` embedder runs `voyage-4-large`. Backs the command palette only: agent search, the search page and mentions never query it. See [App objects](#app-objects). |
+| `appObjects` | Objects apps add through `PUT /v0/search/objects`: title, subtitle and body, with the install's `installKind`, `devMemberId`, `visibility` and `circleIds` for the tenant rule. Its `appObjects-text` embedder runs `voyage-4-large`. Backs the command palette and the `appObject` kind of the `SearchReintersect` agent tool; the search page and mentions never query it. See [App objects](#app-objects). |
 | `connectorTools` | Server-only catalog of the tools agents can call through `SearchConnectorTools`: one document per Composio tool of every toolkit our Composio project offers (auth configs, custom toolkits and no-auth `composio_search`), keyed `composio-<slug>` with the pinned `version`, and one per MCP connector tool, keyed `mcp-<connectorId>-<mcp_ agent tool key>`. Connection state and health are never indexed: search reads them live and filters by `toolkit`, `noAuth`, `deprecated` and MCP document `id`. Its `connectorTools-text` embedder runs `voyage-4-large` over the toolkit, tool name, description and argument descriptions. Synced by `sync-connector-tool-catalog` (nightly and at worker boot when empty) and by the MCP snapshot jobs; no tenant token rule. Code: `packages/effect/src/services/connectedTools/`. |
 
 Run `pnpm stack exec -- pnpm --filter @reintersect/backend meili:setup` for local development so
@@ -405,10 +405,23 @@ An app object lives in `AppSearchObject` (one row per install, kind and external
 only while its install is `Active` or `AwaitingReconsent` and its app is not archived
 (`LIVE_APP_OBJECT_WHERE` in `appObjectDocuments.ts`). The tenant rule is
 `orgId = "<org>" AND (installKind = "workspace" OR devMemberId = "<member>") AND (visibility = "workspace" OR circleIds IN [<member's circles>])`,
-so a development install's objects reach only its developer. The palette adds
-`installId IN [...]` for the installs the member can see and leaves the index out when there are
-none, and a hit renders with the app's logo and opens the object's url. A local stack created before
-the index existed answers 404 on it until `meili:setup` runs again.
+built by `appObjectsAccessFilter` (`packages/effect/src/services/apps/search`), so a development
+install's objects reach only its developer. The palette adds `installId IN [...]` for the installs
+the member can see and leaves the index out when there are none, and a hit renders with the app's
+logo and opens the object's url. A local stack created before the index existed answers 404 on it
+until `meili:setup` runs again.
+
+`SearchReintersect` searches the index as the `appObject` kind, on by default. It builds the same
+filter with `appObjectsAccessFilter` over the circles the turn may read, and adds
+`installId IN [...]` for the live installs `makeSearchAppInstallsLoader`
+(`reintersectSearch/appObjectResults.ts`) loads at query time: the workspace's `Active` and
+`AwaitingReconsent` installs of unarchived apps, plus the caller's own development installs. The
+audience narrows it the way it narrows files: a circle or direct-conversation answer leaves out
+development installs and the `devMemberId` arm, and an answer in a connected circle searches no app
+objects, since apps never reach those circles. A hit from an install missing from that list is
+dropped. Results carry `appId`, `appName`, `objectKind`, `externalId`, `url`, and the title,
+subtitle, and cropped body excerpt fenced with `untrustedContent` under the app's name. The mobile
+transcript renders them with the app's mark.
 
 ### Asset parts
 
