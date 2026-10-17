@@ -824,7 +824,8 @@ that touch `sandbox/**` (build and verify only, never a push); and on `workflow_
 `stage` choice and a `force` toggle. Pushes carry no `paths` filter because GitHub evaluates it
 against only the first 300 files of a push diff: a large deploy to `main` on 2026-10-17 changed
 4,883 files, the `sandbox/` changes sat past that window, and production kept the old image under
-a worker that expected the new one until a manual release.
+a worker that expected the new one. Every Codex turn then hung for about a minute and failed
+("codex bridge closed before the turn finished.") until a manual `stage: production` release.
 
 | Job | Work |
 | --- | --- |
