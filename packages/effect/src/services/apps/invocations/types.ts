@@ -25,6 +25,7 @@ export type AppInvocationRejection = typeof AppInvocationRejectionReason.Type;
 
 export interface AppMessageActionDeclaration {
   readonly id: string;
+  readonly label: string;
   readonly context: AppMessageActionContextLevel;
 }
 

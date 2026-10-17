@@ -1,7 +1,9 @@
 import type { PartByType } from "$lib/components/agents/parts/types";
 import type { CodingLabelSegment } from "./codingLabels";
 import { m } from "@reintersect/copy/messages";
-import { Array, Predicate } from "effect";
+import { midSentence } from "@reintersect/database/agentTranscript";
+import { Array, Option, Predicate, pipe } from "effect";
+import { toolSearchViewOf } from "./searchConnectorTools";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
 export type PartActivityIcon =
@@ -239,23 +241,28 @@ const getToolSearchTerminalActivity = (state: string): PartActivity | undefined 
   }
 };
 
-type SearchQueries = NonNullable<PartByType<"tool-SearchConnectorTools">["input"]>["queries"];
+type SearchToolsPart = PartByType<"tool-SearchConnectorTools">;
 
-const getSearchSubject = (queries: SearchQueries) => {
+type SearchQueries = NonNullable<SearchToolsPart["input"]>["queries"];
+
+const getSearchSubject = (queries: SearchQueries, output: unknown) => {
   if (queries === undefined || queries.length === 0) return m.agents_activity_tool_search_tools();
   if (queries.length > 1)
     return m.agents_activity_tool_search_counted_tools({ count: queries.length });
 
-  const useCase = queries[0]?.use_case;
+  const useCase = queries[0]?.use_case?.trim();
+  const toolkits = pipe(
+    toolSearchViewOf(output),
+    Option.flatMap(({ queries: found }) => Array.head(found)),
+    Option.match({ onNone: (): ReadonlyArray<string> => [], onSome: (found) => found.toolkits }),
+  );
 
   return useCase
-    ? m.agents_activity_tool_search_tool_that_can({ useCase })
+    ? m.agents_activity_tool_search_tool_that_can({ useCase: midSentence(useCase, toolkits) })
     : m.agents_activity_tool_search_a_tool();
 };
 
-export const getSearchToolsActivity = (
-  part: PartByType<"tool-SearchConnectorTools">,
-): PartActivity => {
+export const getSearchToolsActivity = (part: SearchToolsPart): PartActivity => {
   const terminalActivity = getToolSearchTerminalActivity(part.state);
 
   if (terminalActivity) return terminalActivity;
@@ -263,6 +270,7 @@ export const getSearchToolsActivity = (
   const icon = { type: "search" } as const;
   const subject = getSearchSubject(
     part.state === "input-streaming" ? undefined : part.input?.queries,
+    part.state === "output-available" ? part.output : undefined,
   );
 
   if (part.state !== "output-available") {

@@ -18,6 +18,7 @@ export const AppNotInstallableReason = Schema.Literal(
   "unpublished",
   "suspended",
   "dev-unavailable",
+  "link-only",
 );
 
 export class AppNotInstallableError extends Schema.TaggedError<AppNotInstallableError>()(

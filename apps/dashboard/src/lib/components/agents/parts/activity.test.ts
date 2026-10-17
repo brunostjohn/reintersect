@@ -36,13 +36,22 @@ const workbenchPart = (state: string, thought: string | undefined = "Inspect the
     input: thought === undefined ? {} : { thought },
   }) as unknown as Parameters<typeof getWorkbenchActivity>[0];
 
-const searchPart = (state: string, queries?: { use_case: string }[]) =>
+const searchPart = (state: string, queries?: { use_case: string }[], output?: unknown) =>
   ({
     type: "tool-SearchConnectorTools",
     state,
     toolCallId: "search-1",
     input: queries ? { queries } : undefined,
+    ...(output === undefined ? {} : { output }),
   }) as unknown as Parameters<typeof getSearchToolsActivity>[0];
+
+const searchOutput = (useCase: string, toolkits: string[]) => ({
+  successful: true,
+  data: {
+    results: [{ index: 0, use_case: useCase, toolkits }],
+    connect_suggestions: [],
+  },
+});
 
 const multiExecutePart = (state: string, tools: { tool_slug: string }[]) =>
   ({
@@ -279,6 +288,39 @@ describe("getSearchToolsActivity", () => {
     expect(
       getSearchToolsActivity(searchPart("input-available", [{ use_case: "find issues." }])).label,
     ).toBe("Searching for a tool that can find issues…");
+  });
+
+  it("lowers the capital the model wrote at the start of its use case", () => {
+    const queries = [{ use_case: "List my assigned Linear issues with status, limit 3" }];
+
+    expect(getSearchToolsActivity(searchPart("input-available", queries)).label).toBe(
+      "Searching for a tool that can list my assigned Linear issues with status, limit 3…",
+    );
+    expect(getSearchToolsActivity(searchPart("output-available", queries)).label).toBe(
+      "Searched for a tool that can list my assigned Linear issues with status, limit 3.",
+    );
+  });
+
+  it("keeps a first word that is a name or an acronym", () => {
+    expect(
+      getSearchToolsActivity(
+        searchPart("output-available", [{ use_case: "GitHub pull requests waiting on me" }]),
+      ).label,
+    ).toBe("Searched for a tool that can GitHub pull requests waiting on me.");
+    expect(
+      getSearchToolsActivity(searchPart("output-available", [{ use_case: "PR reviews for me" }]))
+        .label,
+    ).toBe("Searched for a tool that can PR reviews for me.");
+  });
+
+  it("keeps a first word that names an app the search found", () => {
+    const useCase = "Linear issues assigned to me";
+
+    expect(
+      getSearchToolsActivity(
+        searchPart("output-available", [{ use_case: useCase }], searchOutput(useCase, ["linear"])),
+      ).label,
+    ).toBe("Searched for a tool that can Linear issues assigned to me.");
   });
 });
 

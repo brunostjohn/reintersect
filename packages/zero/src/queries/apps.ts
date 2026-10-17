@@ -9,9 +9,7 @@ export const APP_VERSIONS_LIMIT = 20;
 const administeredWorkspace =
   (ctx: WithMemberId & WithOrgId) =>
   <T extends Query<"organization", LiveSchema>>(organization: T) =>
-    organization
-      .where("id", "=", ctx.orgId)
-      .whereExists("members", isAdminOrOwner(ctx), { scalar: true });
+    organization.where("id", "=", ctx.orgId).whereExists("members", isAdminOrOwner(ctx));
 
 export const appQueries = {
   mine: defineQuery(Schema.Struct({}), ({ ctx }) =>
@@ -28,7 +26,7 @@ export const appQueries = {
       .where(({ cmp, exists, or }) =>
         or(
           cmp("ownerMemberId", "=", ctx.memberId),
-          exists("organization", administeredWorkspace(ctx), { scalar: true }),
+          exists("organization", administeredWorkspace(ctx)),
         ),
       )
       .related("versions", (version) => version.orderBy("number", "desc").limit(APP_VERSIONS_LIMIT))

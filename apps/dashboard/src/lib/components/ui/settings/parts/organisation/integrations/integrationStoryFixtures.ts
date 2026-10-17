@@ -182,6 +182,7 @@ export const STORY_APP_INSTALL = {
   status: "Active",
   deliveryFailingSince: null,
   deliveryDisabledAt: null,
+  devSessionConnectedAt: null,
   revokedAt: null,
   createdAt: STORY_INSTALLED_AT,
   updatedAt: STORY_INSTALLED_AT,

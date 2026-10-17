@@ -635,7 +635,7 @@ describe("RunAppCommand", () => {
   );
 
   it.effect(
-    "records an unreachable app and an app's own error as failed invocations",
+    "records an offline dev server and an app's own error as failed invocations",
     () =>
       Effect.gen(function* () {
         const fake = yield* FakeInvocationApp;
@@ -665,7 +665,7 @@ describe("RunAppCommand", () => {
 
         expect(yield* loadInvocation(offline.invocationId)).toMatchObject({
           status: "Failed",
-          failureReason: "unreachable",
+          failureReason: "dev_offline",
           failureMessage: null,
         });
         expect(yield* loadInvocation(refused.invocationId)).toMatchObject({

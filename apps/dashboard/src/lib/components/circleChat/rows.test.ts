@@ -44,7 +44,14 @@ const card = (overrides: Partial<CardOptions> = {}): CardDetailSource =>
 it("skips quotes in the composer reply preview without changing the message text", () => {
   const row = messageRow(
     {
-      ...messageSource({ id: "quoted", person: KAI, text: "", createdAt: AT }),
+      ...messageSource({
+        id: "quoted",
+        person: KAI,
+        text: "",
+        createdAt: AT,
+        postId: null,
+        filing: "machine",
+      }),
       content: {
         type: "doc",
         content: [

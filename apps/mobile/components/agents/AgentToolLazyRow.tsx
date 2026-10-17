@@ -85,7 +85,12 @@ const LazyToolRow = ({ preview, ...options }: AgentToolLazyRowProps) => {
   return coding === undefined ? (
     <AgentActivityRow
       icon={activityIcon(name, preview.state)}
-      title={activityTitle({ name, input: preview.input, state: preview.state })}
+      title={activityTitle({
+        name,
+        input: preview.input,
+        output: preview.output,
+        state: preview.state,
+      })}
       failed={preview.state === "output-error"}
     >
       {detail}

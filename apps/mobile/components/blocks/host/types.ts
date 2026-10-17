@@ -5,7 +5,7 @@ import type {
   IntegrationBlockViewerValuesResult,
 } from "@reintersect/zero";
 
-export type OriginBlockSource = Omit<NonNullable<IntegrationBlockResult>, "app">;
+export type OriginBlockSource = NonNullable<IntegrationBlockResult>;
 
 export type ViewerValueRows = ReadonlyArray<IntegrationBlockViewerValuesResult[number]>;
 

@@ -22,6 +22,13 @@ interface AppRow {
   readonly name: string;
   readonly iconAssetId?: string | null;
   readonly archivedAt?: number | null;
+  readonly hosting?: string;
+}
+
+interface InstallVersionRow {
+  readonly manifest: unknown;
+  readonly status?: string;
+  readonly bundleSha?: string | null;
 }
 
 interface InstallRow {
@@ -29,8 +36,9 @@ interface InstallRow {
   readonly kind: string;
   readonly status: string;
   readonly versionId: string;
+  readonly devSessionConnectedAt?: number | null;
   readonly app?: AppRow | null;
-  readonly version?: { readonly manifest: unknown } | null;
+  readonly version?: InstallVersionRow | null;
 }
 
 interface ConnectorRow {
@@ -48,19 +56,28 @@ const appIdentityOf = (app: AppRow): IntegrationAppIdentity => ({
   iconUrl: wrapApollo(app.iconAssetId),
 });
 
-const installedApp = (row: InstallRow) =>
-  Option.flatMap(Option.fromNullable(row.app), (app) =>
+const routesToDevServer = (row: InstallRow, app: AppRow) =>
+  row.kind === "DevMember" &&
+  (app.hosting !== "Hosted" ||
+    (row.version?.status === "Preview" && row.version.bundleSha == null));
+
+const installedApp = (row: InstallRow) => {
+  const dev = row.kind === "DevMember";
+
+  return Option.flatMap(Option.fromNullable(row.app), (app) =>
     Option.liftPredicate(
       {
         ...appIdentityOf(app),
         installId: row.id,
-        dev: row.kind === "DevMember",
+        dev,
+        invocable: !routesToDevServer(row, app) || row.devSessionConnectedAt != null,
         versionId: row.versionId,
         manifest: integrationManifestOf(row.version?.manifest),
       } satisfies InstalledIntegrationApp,
       () => app.archivedAt == null && Array.contains(USABLE_INSTALL_STATUSES, row.status),
     ),
   );
+};
 
 const commandAppOf = ({
   appId,
@@ -100,8 +117,12 @@ export class IntegrationInstalledApps {
     return this.#source().connectors;
   }
 
+  get invocableApps() {
+    return Array.filter(this.apps, ({ invocable }) => invocable !== false);
+  }
+
   get commandApps() {
-    return Array.filterMap(this.apps, commandAppOf);
+    return Array.filterMap(this.invocableApps, commandAppOf);
   }
 
   byAppId = (appId: string | undefined) => Array.findFirst(this.apps, (app) => app.appId === appId);

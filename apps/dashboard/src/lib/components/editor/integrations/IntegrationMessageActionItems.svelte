@@ -41,9 +41,12 @@
     writable && (teamSlug === undefined || circle.current?.external === false),
   );
   const actions = $derived(
-    reachable && runAction ? integrationMessageActionsOf(apps?.apps ?? []) : [],
+    reachable && runAction ? integrationMessageActionsOf(apps?.invocableApps ?? []) : [],
   );
   const byApp = $derived(Object.values(Array.groupBy(actions, ({ installId }) => installId)));
+
+  const appLabelOf = ({ appName, dev }: IntegrationMessageActionItem) =>
+    dev ? m.integration_blocks_slash_dev_detail({ app: appName }) : appName;
 
   const openReply = (replyId: string) => {
     if (postId === undefined || teamSlug === undefined) return;
@@ -79,7 +82,7 @@
   };
 </script>
 
-{#snippet item(action: IntegrationMessageActionItem)}
+{#snippet item(action: IntegrationMessageActionItem, grouped: boolean)}
   <DropdownContextMenu.Item
     closeOnSelect
     textValue={action.label}
@@ -92,7 +95,12 @@
         class="mr-2"
       />
       <span class="min-w-0 truncate">{action.label}</span>
-      <span class="sr-only">{action.appName}</span>
+      {#if action.dev && !grouped}
+        <span class="ml-auto shrink-0 pl-3 text-xs text-muted-foreground" aria-hidden="true">
+          {appLabelOf(action)}
+        </span>
+      {/if}
+      <span class="sr-only">{appLabelOf(action)}</span>
     </span>
   </DropdownContextMenu.Item>
 {/snippet}
@@ -106,13 +114,14 @@
     </DropdownContextMenu.SubTrigger>
     <DropdownContextMenu.SubContent>
       {#each byApp as group, index (group[0].installId)}
+        {@const heading = appLabelOf(group[0])}
         {#if index > 0}
           <DropdownContextMenu.Separator />
         {/if}
         <DropdownContextMenu.Group>
-          <DropdownContextMenu.GroupHeading>{group[0].appName}</DropdownContextMenu.GroupHeading>
+          <DropdownContextMenu.GroupHeading>{heading}</DropdownContextMenu.GroupHeading>
           {#each group as action (action.key)}
-            {@render item(action)}
+            {@render item(action, true)}
           {/each}
         </DropdownContextMenu.Group>
       {/each}
@@ -121,6 +130,6 @@
 {:else if actions.length > 0}
   <DropdownContextMenu.Separator />
   {#each actions as action (action.key)}
-    {@render item(action)}
+    {@render item(action, false)}
   {/each}
 {/if}

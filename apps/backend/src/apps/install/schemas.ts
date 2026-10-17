@@ -14,6 +14,7 @@ const ClientIdSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(
 const RedirectUriSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(2048));
 const StateSchema = Schema.String.pipe(Schema.maxLength(1024));
 const InstallIdSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64));
+const AppIdSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64));
 
 const linkFields = {
   clientId: ClientIdSchema,
@@ -35,6 +36,17 @@ export const DenyAppInstallPayload = Schema.Struct({
   clientId: ClientIdSchema,
   redirectUri: RedirectUriSchema,
   state: Schema.optional(StateSchema),
+});
+
+export const AppDirectInstallRequestPayload = Schema.Struct({
+  appId: AppIdSchema,
+  kind: AppInstallKindSchema,
+});
+
+export const ApproveAppDirectInstallPayload = Schema.Struct({
+  appId: AppIdSchema,
+  kind: AppInstallKindSchema,
+  config: ReintersectAppJsonObjectSchema,
 });
 
 export const AppInstallIdPayload = Schema.Struct({ installId: InstallIdSchema });
@@ -105,7 +117,7 @@ export const AppExistingInstallSchema = Schema.Struct({
   versionNumber: Schema.Int,
 });
 
-export const AppInstallRequestSchema = Schema.Struct({
+export const AppDirectInstallRequestSchema = Schema.Struct({
   kind: AppInstallKindSchema,
   app: AppConsentAppSchema,
   version: AppConsentVersionSchema,
@@ -115,6 +127,10 @@ export const AppInstallRequestSchema = Schema.Struct({
   existing: Schema.NullOr(AppExistingInstallSchema),
   canApprove: Schema.Boolean,
   devInstallAvailable: Schema.Boolean,
+});
+
+export const AppInstallRequestSchema = Schema.Struct({
+  ...AppDirectInstallRequestSchema.fields,
   redirectOrigin: Schema.String,
 });
 

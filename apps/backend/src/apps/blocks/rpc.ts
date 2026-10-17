@@ -64,7 +64,7 @@ export const IntegrationBlockDispatchOutcomeSchema = Schema.Union(
   }),
   Schema.Struct({
     status: Schema.Literal("failed"),
-    reason: Schema.Literal("stale", "closed", "forbidden", "unavailable", "failed"),
+    reason: Schema.Literal("stale", "closed", "forbidden", "unavailable", "uninstalled", "failed"),
   }),
 );
 

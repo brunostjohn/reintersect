@@ -57,6 +57,16 @@ export interface ApplyInstallConsentOptions {
   readonly config: Option.Option<ReintersectAppJsonObject>;
 }
 
+export interface InstallApproval extends ApplyInstallConsentOptions {
+  readonly app: LinkedApp;
+}
+
+export interface ConsentedInstall {
+  readonly installId: string;
+  readonly previouslyUninstalled: boolean;
+  readonly replaced: Option.Option<LiveAppInstall>;
+}
+
 export interface IssueAuthorizationCodeOptions {
   readonly appId: string;
   readonly organizationId: string;

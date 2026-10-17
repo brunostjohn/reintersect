@@ -4,6 +4,7 @@ import {
   dispatchFailureReason,
   dispatchIntegrationBlockAction,
   insertIntegrationBlock,
+  memberDispatchFailureReason,
   refreshIntegrationBlock,
   searchIntegrationBlockOptions,
   toBlockJson,
@@ -111,7 +112,7 @@ export const IntegrationBlocksRPCLive = IntegrationBlocksRPC.toLayer({
             "dispatch",
             blockId,
           )(error).pipe(
-            Effect.as({ status: "failed" as const, reason: dispatchFailureReason(error) }),
+            Effect.as({ status: "failed" as const, reason: memberDispatchFailureReason(error) }),
           ),
         ),
       );

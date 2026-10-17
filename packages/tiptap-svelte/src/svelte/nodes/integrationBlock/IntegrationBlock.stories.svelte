@@ -1,4 +1,6 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
+  import { dispatchFailureText } from "@reintersect/tiptap/isomorphic/blockUiView";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, within } from "storybook/test";
   import IntegrationBlockStoryHarness from "#svelte/nodes/integrationBlock/stories/IntegrationBlockStoryHarness.svelte";
@@ -22,6 +24,28 @@
 
     await userEvent.click(canvas.getByRole("button", { name: "Reopen" }));
     await expect(canvas.queryByText("Closed")).toBeNull();
+  };
+
+  const staysAttributedAndStatic = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+    const notice = canvas.getByText(
+      m.integration_blocks_frame_app_uninstalled({ app: STORY_APP.name }),
+    );
+
+    await expect(
+      canvas.getByText(m.integration_blocks_frame_attribution({ app: STORY_APP.name })),
+    ).toBeVisible();
+    await expect(notice).toBeVisible();
+    await expect(notice.closest("[data-type='uiBlock'] > footer")).not.toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Roll back" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Reopen" })).toBeNull();
+  };
+
+  const rollBackAfterUninstall = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Roll back" }));
+    await expect(await canvas.findByText(dispatchFailureText("uninstalled"))).toBeVisible();
   };
 </script>
 
@@ -66,6 +90,30 @@
     await expect(canvas.getByText("via Acme Deploys · Rocicorp")).toBeVisible();
     await expect(canvas.queryByText("Roll back")).toBeNull();
   }}
+/>
+<Story
+  name="Uninstalled app in a chat"
+  args={{ surface: "thread", inactive: "uninstalled" }}
+  play={staysAttributedAndStatic}
+/>
+<Story
+  name="Uninstalled app after the block closed"
+  args={{
+    surface: "thread",
+    tree: SHIPPED_TREE,
+    final: true,
+    reopenable: true,
+    canReopen: true,
+    inactive: "uninstalled",
+  }}
+  play={staysAttributedAndStatic}
+/>
+<Story name="Retired app" args={{ surface: "thread", inactive: "retired" }} />
+<Story name="Retired app, narrow" args={{ inactive: "retired", width: "narrow" }} />
+<Story
+  name="Action after the app was uninstalled"
+  args={{ surface: "thread", dispatchFailure: "uninstalled" }}
+  play={rollBackAfterUninstall}
 />
 <Story
   name="Closed snapshot from another workspace"

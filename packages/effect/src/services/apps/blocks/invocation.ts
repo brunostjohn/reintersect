@@ -127,6 +127,19 @@ const isUnavailable = Schema.is(
   ),
 );
 
+const isUninstalled = (failure: unknown) =>
+  Match.value(failure).pipe(
+    Match.when(
+      Schema.is(IntegrationBlockUnavailableError),
+      ({ reason }) => reason === "installInactive",
+    ),
+    Match.when(
+      Schema.is(AppDeliveryInstallUnavailableError),
+      ({ reason }) => reason !== "NotFound",
+    ),
+    Match.orElse(() => false),
+  );
+
 export const dispatchFailureReason = (failure: unknown) =>
   Match.value(failure).pipe(
     Match.when(isForbidden, () => "forbidden" as const),
@@ -136,4 +149,10 @@ export const dispatchFailureReason = (failure: unknown) =>
     Match.orElse(() => "failed" as const),
   );
 
-export type IntegrationBlockDispatchFailureReason = ReturnType<typeof dispatchFailureReason>;
+export const memberDispatchFailureReason = (failure: unknown) =>
+  Match.value(failure).pipe(
+    Match.when(isUninstalled, () => "uninstalled" as const),
+    Match.orElse(dispatchFailureReason),
+  );
+
+export type IntegrationBlockDispatchFailureReason = ReturnType<typeof memberDispatchFailureReason>;

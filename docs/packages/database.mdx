@@ -740,6 +740,11 @@ filling missing fields with defaults (`source` defaults to `composio`). `GetConn
 `SearchConnectorToolsPreview` (`previewSearch.ts`) is the item preview. The dashboard and mobile search cards decode
 each entry on its own with `Schema.pick` of these schemas, so one unreadable entry drops only
 itself, and they send a suggestion to the catalog or to an MCP connector by its `source`.
+Both search lines put a lone use case inside "a tool that can {useCase}" through
+`midSentence(text, properNouns)` (`midSentence.ts`). It lowers the capital a model writes at the
+start of its phrase, and keeps it when the first word has another capital (GitHub, PR), is the
+pronoun I, or matches one of the given names, which the search lines fill with the toolkits the
+search found.
 
 Previews and error messages are capped at `TOOL_OUTPUT_PREVIEW_MAX_LENGTH` (2,048 characters, with
 `…`). The reduced output keeps the multi-execute shape, so the existing renderers, the item preview

@@ -273,6 +273,26 @@ describe("DispatchIntegrationBlockAction", () => {
   );
 
   it.effect(
+    "tells the member the app was uninstalled without calling it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const fake = yield* FakeApp;
+
+        const { blockId, installId } = yield* placedBlock;
+
+        yield* db.appInstall.update({ where: { id: installId }, data: { status: "Revoked" } });
+
+        expect(yield* dispatchAs(MEMBER, { blockId, revision: 0, ref: "a0" })).toEqual({
+          status: "failed",
+          reason: "uninstalled",
+        });
+        expect((yield* Ref.get(fake.calls)).map(({ type }) => type)).not.toContain("block.action");
+      }).pipe(Effect.provide(BlocksTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "captures a terminal delivery failure once with its reason",
     () =>
       Effect.gen(function* () {

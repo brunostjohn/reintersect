@@ -49,6 +49,7 @@ const harness = Effect.fn(function* (options: HarnessOptions = {}) {
   const superseded = yield* Deferred.make<void>();
   const owned = yield* Ref.make(true);
   const queried = yield* Deferred.make<unknown>();
+  const liveness = yield* Queue.unbounded<unknown>();
 
   const runRaw: Socket.Socket["runRaw"] = (handler) =>
     Stream.fromQueue(incoming).pipe(
@@ -74,6 +75,7 @@ const harness = Effect.fn(function* (options: HarnessOptions = {}) {
           Deferred.succeed(queried, args).pipe(
             Effect.zipRight(options.lookup ?? Effect.succeed(INSTALL)),
           ),
+        updateMany: (args: unknown) => Queue.offer(liveness, args).pipe(Effect.as({ count: 1 })),
       },
     } as unknown as PrismaService),
     Layer.succeed(
@@ -103,7 +105,18 @@ const harness = Effect.fn(function* (options: HarnessOptions = {}) {
     developer: { memberId: "member_1", workspaceId: "org_1" },
   }).pipe(Effect.provide(layer), Effect.fork);
 
-  return { incoming, outgoing, attached, released, resolved, superseded, owned, queried, fiber };
+  return {
+    incoming,
+    outgoing,
+    attached,
+    released,
+    resolved,
+    superseded,
+    owned,
+    queried,
+    liveness,
+    fiber,
+  };
 });
 
 type Harness = Effect.Effect.Success<ReturnType<typeof harness>>;
@@ -281,6 +294,33 @@ describe("dev relay session", () => {
       yield* Fiber.join(evicted.fiber);
 
       expect(yield* Deferred.isDone(evicted.released)).toBe(true);
+    }),
+  );
+
+  it.effect("marks the dev install live while attached and clears only its own stamp", () =>
+    Effect.gen(function* () {
+      const h = yield* harness();
+
+      yield* connect(h);
+
+      const marked = yield* Queue.take(h.liveness);
+
+      yield* Deferred.succeed(h.superseded, undefined);
+      yield* Fiber.join(h.fiber);
+
+      const cleared = yield* Queue.take(h.liveness);
+
+      expect(marked).toEqual({
+        where: {
+          id: INSTALL.id,
+          OR: [{ devSessionConnectedAt: null }, { devSessionConnectedAt: { not: new Date(0) } }],
+        },
+        data: { devSessionConnectedAt: new Date(0) },
+      });
+      expect(cleared).toEqual({
+        where: { id: INSTALL.id, devSessionConnectedAt: new Date(0) },
+        data: { devSessionConnectedAt: null },
+      });
     }),
   );
 });

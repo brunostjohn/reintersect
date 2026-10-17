@@ -31,16 +31,35 @@ const LINEAR: InstalledIntegrationApp = {
 };
 
 describe("invocationLabel", () => {
+  const action = { kind: "MessageAction", label: null } as const;
+
   it("names a command by its slash form and an action by its manifest label", () => {
-    expect(invocationLabel({ kind: "Command", name: "deploy", app: Option.none() })).toBe(
-      "/deploy",
-    );
     expect(
-      invocationLabel({ kind: "MessageAction", name: "create-issue", app: Option.some(LINEAR) }),
-    ).toBe("Create issue");
-    expect(invocationLabel({ kind: "MessageAction", name: "gone", app: Option.some(LINEAR) })).toBe(
-      "gone",
+      invocationLabel({ kind: "Command", name: "deploy", label: null, app: Option.none() }),
+    ).toBe("/deploy");
+    expect(invocationLabel({ ...action, name: "create-issue", app: Option.some(LINEAR) })).toBe(
+      "Create issue",
     );
+    expect(invocationLabel({ ...action, name: "gone", app: Option.some(LINEAR) })).toBe("gone");
+  });
+
+  it("keeps the label it ran under after the app is uninstalled", () => {
+    expect(
+      invocationLabel({
+        kind: "MessageAction",
+        name: "file-as-task",
+        label: "File as a task",
+        app: Option.none(),
+      }),
+    ).toBe("File as a task");
+    expect(
+      invocationLabel({
+        kind: "MessageAction",
+        name: "create-issue",
+        label: "Open an issue",
+        app: Option.some(LINEAR),
+      }),
+    ).toBe("Open an issue");
   });
 });
 
@@ -83,6 +102,12 @@ describe("failureDetail", () => {
       "Linear didn't answer in time.",
     );
     expect(failureDetail({ failureMessage: null, failureReason: "app" }, "Linear")).toBeUndefined();
+  });
+
+  it("asks the developer to start the dev server when it's offline", () => {
+    expect(
+      failureDetail({ failureMessage: null, failureReason: "dev_offline" }, "Smoke Poll"),
+    ).toBe("Smoke Poll's dev server isn't running. Start it with reintersect dev and try again.");
   });
 });
 

@@ -23,6 +23,8 @@ export interface IntegrationBlockView {
   readonly final: boolean;
 }
 
+export type IntegrationBlockInactiveReason = "uninstalled" | "retired";
+
 export interface IntegrationBlockAudienceSlot {
   readonly slot: string;
   readonly tree: unknown;
@@ -40,6 +42,7 @@ export interface BlockUiFrameHost {
   readonly bare?: boolean;
   readonly fromDevInstall?: boolean;
   readonly headingBase?: 2 | 3 | 4;
+  readonly inactive?: IntegrationBlockInactiveReason;
 }
 
 export interface BlockUiAssetAdapter {
@@ -54,6 +57,7 @@ export interface IntegrationBlockRow extends IntegrationBlockView {
   readonly audienceSlots: ReadonlyArray<IntegrationBlockAudienceSlot>;
   readonly staleAfter: number | null;
   readonly readOnly?: boolean;
+  readonly inactive?: IntegrationBlockInactiveReason;
   readonly attribution?: BlockUiAttribution;
   readonly developerMemberId?: string;
 }
@@ -91,7 +95,13 @@ export interface DispatchNotice {
   readonly text: string;
 }
 
-export type DispatchFailureReason = "stale" | "closed" | "forbidden" | "unavailable" | "failed";
+export type DispatchFailureReason =
+  | "stale"
+  | "closed"
+  | "forbidden"
+  | "unavailable"
+  | "uninstalled"
+  | "failed";
 
 export interface DispatchCompleted {
   readonly status: "completed";

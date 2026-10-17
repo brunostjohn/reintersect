@@ -55,6 +55,7 @@
     invocationLabel({
       kind: invocation.kind,
       name: invocation.name,
+      label: invocation.label,
       app: installed?.byInstallId(invocation.installId) ?? Option.none(),
     }),
   );

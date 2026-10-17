@@ -17,6 +17,9 @@ export const provideBlockUiFrame = (read: () => BlockUiFrameHost) => {
     get headingBase() {
       return read().headingBase;
     },
+    get inactive() {
+      return read().inactive;
+    },
   };
 
   setContext(BLOCK_UI_FRAME_KEY, host);
@@ -39,6 +42,9 @@ export const useBlockUiFrame = () => {
     },
     get headingBase() {
       return host?.headingBase;
+    },
+    get inactive() {
+      return host?.inactive;
     },
   };
 };

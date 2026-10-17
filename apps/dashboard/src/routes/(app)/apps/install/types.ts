@@ -1,4 +1,5 @@
 import type {
+  AppDirectInstallRequestSchema,
   AppInstallConfigIssueSchema,
   AppInstallKindSchema,
   AppInstallLinkInvalidReason,
@@ -8,6 +9,8 @@ import type {
 } from "@reintersect/backend/client";
 
 export type AppInstallRequest = typeof AppInstallRequestSchema.Type;
+
+export type AppInstallConsentRequest = typeof AppDirectInstallRequestSchema.Type;
 
 export type AppReconsentRequest = typeof AppReconsentRequestSchema.Type;
 
@@ -37,6 +40,7 @@ export type InstallTarget =
   | { readonly _tag: "install"; readonly link: InstallLink }
   | { readonly _tag: "reconsent"; readonly installId: string }
   | { readonly _tag: "publish"; readonly requestId: string }
+  | { readonly _tag: "direct"; readonly appId: string }
   | { readonly _tag: "invalid" };
 
 export interface ConsentWorkspace {
@@ -58,6 +62,14 @@ export type InstallView =
   | { readonly _tag: "unavailable" }
   | { readonly _tag: "leaving"; readonly origin: string }
   | { readonly _tag: "ready"; readonly request: AppInstallRequest };
+
+export type DirectInstallView =
+  | { readonly _tag: "loading" }
+  | { readonly _tag: "failed" }
+  | { readonly _tag: "notFound" }
+  | { readonly _tag: "notInstallable"; readonly reason: NotInstallableReason }
+  | { readonly _tag: "unavailable" }
+  | { readonly _tag: "ready"; readonly request: AppInstallConsentRequest };
 
 export type ReconsentView =
   | { readonly _tag: "loading" }

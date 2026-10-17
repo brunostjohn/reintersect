@@ -145,4 +145,11 @@ describe("dispatchFailureText", () => {
       expect(RECOVERY_VERBS).toContain(sentences[1]?.split(" ")[0]);
     },
   );
+
+  it("says an uninstalled app's block can't change, without asking for a retry", () => {
+    const text = dispatchFailureText("uninstalled");
+
+    expect(text).toBe("This app doesn't run here anymore, so this block can't change.");
+    expect(text).not.toContain("Try");
+  });
 });

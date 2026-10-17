@@ -143,6 +143,26 @@ it("lists the use cases and the apps found for each", () => {
   expect(view.getByText("No connected app fits this yet.")).toBeTruthy();
 });
 
+it("reads a lone use case mid-sentence and keeps an app name the search found", () => {
+  const lowered = renderSearch({
+    ...searchPart(NEW_OUTPUT),
+    input: { queries: [{ use_case: "List my open issues" }] },
+  });
+
+  expect(lowered.getByLabelText("Searched for a tool that can list my open issues")).toBeTruthy();
+
+  lowered.unmount();
+
+  const named = renderSearch({
+    ...searchPart(NEW_OUTPUT),
+    input: { queries: [{ use_case: "Linear issues assigned to me" }] },
+  });
+
+  expect(
+    named.getByLabelText("Searched for a tool that can Linear issues assigned to me"),
+  ).toBeTruthy();
+});
+
 it("offers connect and reconnect for suggestions and unhealthy connections", async () => {
   const view = renderSearch(searchPart(NEW_OUTPUT));
 

@@ -5,6 +5,7 @@
   "integration_blocks_interactive_dispatch_closed": "This block closed before that went through. Look for a newer one from the app.",
   "integration_blocks_interactive_dispatch_forbidden": "You can't do that here. Ask whoever added this block for access.",
   "integration_blocks_interactive_dispatch_unavailable": "The app isn't responding. Try again in a moment.",
+  "integration_blocks_interactive_dispatch_uninstalled": "This app doesn't run here anymore, so this block can't change.",
   "integration_blocks_interactive_dispatch_failed": "That didn't go through. Try again.",
   "integration_blocks_interactive_open_url": "Open {host}",
   "integration_blocks_interactive_choice_count": "{count, plural, one {{count} response} other {{count} responses}}",

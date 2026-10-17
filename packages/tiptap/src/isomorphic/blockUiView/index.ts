@@ -1,4 +1,11 @@
 export type * from "./types.ts";
+export {
+  type InactiveNoteOptions,
+  type IntegrationBlockAppSource,
+  inactiveNoteText,
+  integrationBlockAppFields,
+  integrationBlockInactiveReason,
+} from "./appState.ts";
 export { decodeAttrs, lenientAttrs } from "./attrs.ts";
 export { AudienceSlots } from "./audienceSlots.ts";
 export { AVATAR_STACK_VISIBLE_MAX, avatarStackView } from "./avatarStack.ts";

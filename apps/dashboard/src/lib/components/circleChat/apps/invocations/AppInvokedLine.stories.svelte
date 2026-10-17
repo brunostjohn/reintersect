@@ -9,6 +9,7 @@
     sharedThinking,
     thinkingCommand,
     thinkingWithoutOptions,
+    uninstalledAction,
   } from "./appRowStoryFixtures";
 
   const { Story } = defineMeta({
@@ -24,6 +25,8 @@
   const DEPLOYED = "api 4211 is live in production. The rollout finished in 3 minutes.";
 
   const FILED = "Filed ACME-212: Checkout fails for EU cards.";
+
+  const FILED_TASK = "Filed it as a task for Friday.";
 
   interface PlayContext {
     readonly canvasElement: HTMLElement;
@@ -50,6 +53,13 @@
     ).not.toBeNull();
     await expect(lineOf(canvasElement)?.textContent).toContain(
       m.app_invocations_used_command({ command: "Create issue" }),
+    );
+  };
+
+  const keepsTheLabel = async ({ canvasElement }: PlayContext) => {
+    await waitFor(() => expect(lineOf(canvasElement)).not.toBeNull(), SETTLE);
+    await expect(lineOf(canvasElement)?.textContent).toContain(
+      m.app_invocations_used_command({ command: "File as a task" }),
     );
   };
 </script>
@@ -90,6 +100,19 @@
   name="Message action, light"
   exportName="MessageActionLight"
   args={{ invocation: actionThinking, answer: FILED, theme: "light" }}
+/>
+
+<Story
+  name="Message action after the app was uninstalled, dark"
+  exportName="MessageActionAfterUninstallDark"
+  args={{ invocation: uninstalledAction, answer: FILED_TASK, theme: "dark" }}
+  play={keepsTheLabel}
+/>
+
+<Story
+  name="Message action after the app was uninstalled, light"
+  exportName="MessageActionAfterUninstallLight"
+  args={{ invocation: uninstalledAction, answer: FILED_TASK, theme: "light" }}
 />
 
 <Story

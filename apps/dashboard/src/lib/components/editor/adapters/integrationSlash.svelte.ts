@@ -80,7 +80,7 @@ class IntegrationSlashCatalog {
 
   constructor(installed: IntegrationInstalledApps) {
     this.#entries = $derived(
-      Array.filterMap(installed.apps, (app) =>
+      Array.filterMap(installed.invocableApps, (app) =>
         Option.map(app.manifest, (manifest) => slashEntryOf(app, manifest)),
       ),
     );

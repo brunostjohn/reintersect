@@ -99,6 +99,7 @@ export const withIntegrationBlockViewer =
   ) =>
     q
       .related("install")
+      .related("app")
       .related("audienceSlots", (slot) =>
         audienceSlotsVisible(ctx, PARENT_DRIVEN)(slot).orderBy("slot", "asc"),
       )

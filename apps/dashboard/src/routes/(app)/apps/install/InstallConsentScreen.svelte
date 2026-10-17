@@ -73,6 +73,12 @@
       {workspace}
       {pending}
       {serverIssues}
+      returnNote={m.apps_install_return_note({ origin: view.request.redirectOrigin })}
+      backLabel={m.apps_install_go_back({ origin: view.request.redirectOrigin })}
+      askAdminBody={m.apps_install_ask_admin_body({
+        app: view.request.app.name,
+        workspace: workspace.name,
+      })}
       {picker}
       {onkindchange}
       {onapprove}

@@ -182,6 +182,7 @@ export const STORY_APP = {
       status: "Active",
       deliveryFailingSince: null,
       deliveryDisabledAt: null,
+      devSessionConnectedAt: null,
       revokedAt: null,
       createdAt: NOW - 8 * DAY_MS,
       updatedAt: NOW - DAY_MS,
@@ -200,6 +201,7 @@ export const STORY_APP = {
       status: "Active",
       deliveryFailingSince: NOW - 4 * DAY_MS,
       deliveryDisabledAt: NOW - DAY_MS,
+      devSessionConnectedAt: null,
       revokedAt: null,
       createdAt: NOW - 3 * DAY_MS,
       updatedAt: NOW - DAY_MS,
@@ -224,6 +226,13 @@ export const STORY_SELF_HOSTED_APP = {
 };
 
 export const STORY_ARCHIVED_APP = { ...STORY_APP, archivedAt: NOW - HOUR_MS };
+
+export const STORY_UNINSTALLED_APP = { ...STORY_APP, installs: [] };
+
+export const STORY_DEV_INSTALL_ONLY_APP = {
+  ...STORY_APP,
+  installs: STORY_APP.installs.filter(({ kind }) => kind === "DevMember"),
+};
 
 export const STORY_UNREADABLE_APP = {
   ...STORY_APP,

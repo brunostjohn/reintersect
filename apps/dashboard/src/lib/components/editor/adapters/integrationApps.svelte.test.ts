@@ -130,6 +130,69 @@ describe("zeroIntegrationInstalledApps", () => {
     ).toEqual([{ installId: "install-dev", commands: [deploy] }]);
   });
 
+  it("keeps an offline dev install out of the offered lists but still resolves it", () => {
+    const installed = zeroIntegrationInstalledApps();
+
+    expect(installed.invocableApps.map(({ installId }) => installId)).toEqual([
+      "install-active",
+      "install-review",
+      "install-broken",
+    ]);
+    expect(Option.isSome(installed.byInstallId("install-dev"))).toBe(true);
+  });
+
+  it("offers a dev install's commands while its dev session is live", () => {
+    const deploy = { name: "deploy", description: "Deploy a service", options: [] };
+
+    zero.rows = {
+      ...zero.rows,
+      mine: [
+        install("install-dev", {
+          kind: "DevMember",
+          devSessionConnectedAt: 1,
+          version: { manifest: { ...MANIFEST, commands: [deploy] } },
+        }),
+      ],
+    };
+
+    const installed = zeroIntegrationInstalledApps();
+
+    expect(installed.invocableApps.map(({ installId }) => installId)).toEqual([
+      "install-dev",
+      "install-active",
+      "install-review",
+      "install-broken",
+    ]);
+    expect(installed.commandApps.map(({ installId }) => installId)).toEqual(["install-dev"]);
+  });
+
+  it("offers a dev install whose hosted preview has a bundle without a dev session", () => {
+    zero.rows = {
+      ...zero.rows,
+      mine: [
+        install("install-hosted-preview", {
+          kind: "DevMember",
+          app: { ...APP, hosting: "Hosted" },
+          version: { manifest: MANIFEST, status: "Preview", bundleSha: "sha-bundle" },
+        }),
+        install("install-hosted-unbundled", {
+          kind: "DevMember",
+          app: { ...APP, id: "app-unbundled", hosting: "Hosted" },
+          version: { manifest: MANIFEST, status: "Preview", bundleSha: null },
+        }),
+      ],
+    };
+
+    const installed = zeroIntegrationInstalledApps();
+
+    expect(installed.invocableApps.map(({ installId }) => installId)).toEqual([
+      "install-hosted-preview",
+      "install-active",
+      "install-review",
+      "install-broken",
+    ]);
+  });
+
   it("knows no apps while the integrations flag is off", () => {
     zero.enabled = false;
 

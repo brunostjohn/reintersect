@@ -39,6 +39,7 @@ export interface AppInvocationRow {
   readonly id: string;
   readonly kind: AppInvocationKind;
   readonly name: string;
+  readonly label?: string | null;
   readonly appId?: string;
   readonly installId: string;
   readonly invokerMemberId?: string;
@@ -68,6 +69,7 @@ export interface AppInvokedBy {
   readonly invocationId: string;
   readonly kind: AppInvocationKind;
   readonly name: string;
+  readonly label?: string | null;
   readonly installId: string;
   readonly optionsSummary: string | null;
   readonly invoker: ChatAuthor;

@@ -55,6 +55,11 @@ export type AppGithubTrustScopes = Effect.Effect.Success<
 
 export type AppDeliveryFilter = "all" | "failed" | "dead";
 
+export type WorkspaceInstallAction =
+  | { readonly _tag: "hidden" }
+  | { readonly _tag: "available"; readonly href: string }
+  | { readonly _tag: "blocked"; readonly reason: string };
+
 export interface AppMember {
   readonly id: string;
   readonly name: string;

@@ -29,6 +29,7 @@ import {
   Schema,
 } from "effect";
 import { loadAppDevRelayInstall } from "./install";
+import { holdAppDevSessionLiveness } from "./liveness";
 import { AppDevRelayClosed } from "./types";
 
 const INBOUND_BACKLOG_FRAMES = 64;
@@ -103,6 +104,7 @@ export const runAppDevRelaySession = Effect.fn("apps.devRelay.session")(function
       }),
     );
 
+    const liveness = yield* holdAppDevSessionLiveness(install.id);
     yield* send({ kind: "ready" });
     yield* Effect.annotateCurrentSpan({
       "app.id": install.appId,
@@ -131,7 +133,7 @@ export const runAppDevRelaySession = Effect.fn("apps.devRelay.session")(function
     const heartbeat = send({ kind: "ping" }).pipe(
       Effect.zipRight(connection.refresh),
       Effect.flatMap((owned) =>
-        Effect.if(owned, { onTrue: () => Effect.void, onFalse: () => close("superseded") }),
+        Effect.if(owned, { onTrue: () => liveness.reassert, onFalse: () => close("superseded") }),
       ),
       Effect.schedule(Schedule.spaced(APP_DEV_RELAY_HEARTBEAT_INTERVAL)),
     );

@@ -2,6 +2,7 @@ import type {
   BlockUiAttribution,
   DispatchNotice,
   DispatchOutcome,
+  IntegrationBlockInactiveReason,
   IntegrationBlockInputValue,
   IntegrationBlockInputValues,
   IntegrationBlockMode,
@@ -53,6 +54,7 @@ export interface BlockFrameHost {
   readonly bare: boolean;
   readonly fromDevInstall: boolean;
   readonly headingBase?: 2 | 3 | 4;
+  readonly inactive?: IntegrationBlockInactiveReason;
 }
 
 export interface BlockSections {

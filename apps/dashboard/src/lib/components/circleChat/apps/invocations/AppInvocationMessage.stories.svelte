@@ -7,6 +7,7 @@
     actionThinking,
     actionUnreachable,
     deferredCommand,
+    devServerOffline,
     failedRunAgain,
     failedTimeout,
     noticeOnly,
@@ -130,6 +131,12 @@
   name="Timed out, dark"
   exportName="TimedOutDark"
   args={{ invocations: [failedTimeout], theme: "dark" }}
+/>
+
+<Story
+  name="Dev server offline, dark"
+  exportName="DevServerOfflineDark"
+  args={{ invocations: [devServerOffline], theme: "dark" }}
 />
 
 <Story

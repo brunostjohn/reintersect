@@ -10,7 +10,10 @@ import type {
 } from "@reintersect/zero";
 import type { OriginBlockSource, TallyRows, ViewerValueRows } from "./types";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
-import { integrationBlockMirrorRow } from "@reintersect/tiptap/isomorphic/blockUiView";
+import {
+  integrationBlockAppFields,
+  integrationBlockMirrorRow,
+} from "@reintersect/tiptap/isomorphic/blockUiView";
 import { Array, Option, pipe, Schema } from "effect";
 import { wrapApollo } from "@/lib/apolloCdn";
 
@@ -71,6 +74,7 @@ export const originBlockRow = (
   staleAfter: row.staleAfter ?? null,
   developerMemberId:
     row.install?.kind === "DevMember" ? (row.install.memberId ?? undefined) : undefined,
+  ...integrationBlockAppFields(row, wrapApollo(row.app?.iconAssetId)),
 });
 
 export const mirrorBlockRow = (mirror: NonNullable<IntegrationBlockMirrorResult>) =>

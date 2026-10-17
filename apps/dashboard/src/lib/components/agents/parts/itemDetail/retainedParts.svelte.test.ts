@@ -53,6 +53,31 @@ describe("retainedParts", () => {
     dispose();
   });
 
+  it("retains a tool call only once it has settled", () => {
+    const call = (state: string, preliminary?: boolean) =>
+      ({
+        type: "tool-ExecuteConnectorTools",
+        toolCallId: `call-${state}`,
+        state,
+        input: { tools: [] },
+        ...(preliminary === undefined ? {} : { preliminary }),
+      }) as unknown as TranscriptPart;
+    const settled = [call("output-available"), call("output-error"), call("output-denied")];
+
+    retainPart("settling:called", call("input-available"));
+    retainPart("settling:streaming", call("output-available", true));
+    retainPart("settling:thinking", { type: "reasoning", text: "Half a", state: "streaming" });
+
+    for (const [index, part] of settled.entries()) retainPart(`settling:settled-${index}`, part);
+
+    expect(retainedPart("settling:called")).toBeUndefined();
+    expect(retainedPart("settling:streaming")).toBeUndefined();
+    expect(retainedPart("settling:thinking")).toBeUndefined();
+    expect(settled.map((_part, index) => retainedPart(`settling:settled-${index}`))).toEqual(
+      settled,
+    );
+  });
+
   it("does not subscribe a retaining effect to the cache", () => {
     const run = vi.fn();
     const dispose = $effect.root(() => {

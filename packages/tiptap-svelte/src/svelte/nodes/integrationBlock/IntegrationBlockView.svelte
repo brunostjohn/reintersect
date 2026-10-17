@@ -37,6 +37,7 @@
     settledQuery<IntegrationBlockRow | null>();
 
   const row = $derived(block.current ?? undefined);
+  const attribution = $derived(row?.attribution ?? app.current);
   const mode = $derived(
     hostModeOf({ mutationsEnabled: mutations.enabled, editing, readOnly: row?.readOnly === true }),
   );
@@ -60,10 +61,7 @@
     block: () => row,
     store: new IntegrationBlockStore(untrack(() => attrs.blockId)),
   });
-  provideBlockUiFrame(() => ({
-    attribution: row?.attribution ?? app.current,
-    fromDevInstall,
-  }));
+  provideBlockUiFrame(() => ({ attribution, fromDevInstall, inactive: row?.inactive }));
   provideAudienceSlots(() => row?.audienceSlots ?? []);
 
   $effect(() => {

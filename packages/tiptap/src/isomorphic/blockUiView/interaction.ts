@@ -38,6 +38,7 @@ const FAILURE_TEXT: { readonly [Reason in DispatchFailureReason]: () => string }
   closed: m.integration_blocks_interactive_dispatch_closed,
   forbidden: m.integration_blocks_interactive_dispatch_forbidden,
   unavailable: m.integration_blocks_interactive_dispatch_unavailable,
+  uninstalled: m.integration_blocks_interactive_dispatch_uninstalled,
   failed: m.integration_blocks_interactive_dispatch_failed,
 };
 

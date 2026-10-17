@@ -14,4 +14,5 @@ export const NOT_INSTALLABLE_LINES = {
   unpublished: m.apps_install_not_installable_unpublished,
   suspended: m.apps_install_not_installable_suspended,
   "dev-unavailable": m.apps_install_not_installable_dev_unavailable,
+  "link-only": m.apps_install_not_installable_link_only,
 } satisfies Record<NotInstallableReason, () => string>;

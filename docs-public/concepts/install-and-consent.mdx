@@ -58,6 +58,14 @@ admins see "Ask an admin to install" instead of the approve button. The app's de
 
 Installing again replaces the install's settings and moves it to the latest version.
 
+## Install in your own workspace
+
+You don't need a redirect URI to install your app in the workspace that owns it. Once a version is
+published, an owner or admin can open **Settings → Developer → Apps → your app → Installs** and choose
+**Install in this workspace**. They see the same consent screen and settings form, and land back on
+the Installs page when they approve. No `code` is issued, so a self-hosted app reads the install id
+from each delivery's `install.id`, starting with `app.installed` if it subscribes to that event.
+
 ## The consent screen
 
 Admins see, in plain language:

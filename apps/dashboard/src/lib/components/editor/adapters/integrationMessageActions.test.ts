@@ -32,6 +32,7 @@ describe("integrationMessageActionsOf", () => {
         appId: "app-1",
         installId: "install-1",
         appName: "Acme",
+        dev: false,
         iconUrl: undefined,
         actionId: "file-ticket",
         label: "File a ticket",
@@ -42,11 +43,32 @@ describe("integrationMessageActionsOf", () => {
         appId: "app-1",
         installId: "install-1",
         appName: "Acme",
+        dev: false,
         iconUrl: undefined,
         actionId: "summarize",
         label: "Summarize",
         icon: undefined,
       },
+    ]);
+  });
+
+  it("marks the actions of a developer's dev install", () => {
+    const manifest = Option.some({
+      blocks: [],
+      references: [],
+      messageActions: [{ id: "file-ticket", label: "File a ticket" }],
+      commands: [],
+      events: [],
+    });
+
+    expect(
+      integrationMessageActionsOf([
+        { ...INSTALLED, installId: "install-dev", dev: true, manifest },
+        { ...INSTALLED, manifest },
+      ]).map(({ key, dev }) => ({ key, dev })),
+    ).toEqual([
+      { key: "install-dev:file-ticket", dev: true },
+      { key: "install-1:file-ticket", dev: false },
     ]);
   });
 

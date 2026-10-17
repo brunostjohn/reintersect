@@ -6,6 +6,7 @@ export interface IntegrationMessageActionItem {
   readonly appId: string;
   readonly installId: string;
   readonly appName: string;
+  readonly dev: boolean;
   readonly iconUrl?: string;
   readonly actionId: string;
   readonly label: string;
@@ -22,6 +23,7 @@ export const integrationMessageActionsOf = (apps: ReadonlyArray<InstalledIntegra
           appId: app.appId,
           installId: app.installId,
           appName: app.name,
+          dev: app.dev,
           iconUrl: app.iconUrl,
           actionId: action.id,
           label: action.label,

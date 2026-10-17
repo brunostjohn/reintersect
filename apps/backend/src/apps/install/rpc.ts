@@ -1,6 +1,6 @@
 import { Rpc, RpcGroup } from "@effect/rpc";
 import { Schema } from "effect";
-import { AppsDisabledError } from "#apps/registry/errors";
+import { AppNotFoundError, AppsDisabledError } from "#apps/registry/errors";
 import { DbError } from "#errors/index";
 import { OrgRpcMiddleware } from "#middleware/org/definition";
 import {
@@ -13,6 +13,8 @@ import {
   AppReconsentNotRequiredError,
 } from "./errors";
 import {
+  AppDirectInstallRequestPayload,
+  AppDirectInstallRequestSchema,
   AppInstallApprovalSchema,
   AppInstallDenialSchema,
   AppInstallIdPayload,
@@ -20,6 +22,7 @@ import {
   AppInstallRequestSchema,
   AppInstallSummarySchema,
   AppReconsentRequestSchema,
+  ApproveAppDirectInstallPayload,
   ApproveAppInstallPayload,
   ApproveAppReconsentPayload,
   DenyAppInstallPayload,
@@ -36,6 +39,8 @@ const LINK_ERRORS = [
   AppInstallLinkInvalidError,
   AppNotInstallableError,
 ] as const;
+
+const DIRECT_ERRORS = [...CONSENT_ERRORS, AppNotFoundError, AppNotInstallableError] as const;
 
 const RECONSENT_ERRORS = [
   ...CONSENT_ERRORS,
@@ -54,6 +59,20 @@ export class AppInstallsRPC extends RpcGroup.make(
     payload: ApproveAppInstallPayload,
     success: AppInstallApprovalSchema,
     error: Schema.Union(...LINK_ERRORS, AppInstallNotPermittedError, AppInstallConfigInvalidError),
+  }),
+  Rpc.make("GetAppDirectInstallRequest", {
+    payload: AppDirectInstallRequestPayload,
+    success: AppDirectInstallRequestSchema,
+    error: Schema.Union(...DIRECT_ERRORS),
+  }),
+  Rpc.make("ApproveAppDirectInstall", {
+    payload: ApproveAppDirectInstallPayload,
+    success: AppInstallSummarySchema,
+    error: Schema.Union(
+      ...DIRECT_ERRORS,
+      AppInstallNotPermittedError,
+      AppInstallConfigInvalidError,
+    ),
   }),
   Rpc.make("DenyAppInstall", {
     payload: DenyAppInstallPayload,

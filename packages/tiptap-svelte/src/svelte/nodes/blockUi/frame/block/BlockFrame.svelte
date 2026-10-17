@@ -12,6 +12,7 @@
     BLOCK_UI_INLINE_MARKS_CLASS,
     BLOCK_UI_TYPE,
   } from "#svelte/nodes/blockUi/primitives/visual.ts";
+  import IntegrationBlockInactive from "#svelte/nodes/integrationBlock/IntegrationBlockInactive.svelte";
   import BlockAttribution from "./BlockAttribution.svelte";
 
   interface Props {
@@ -70,6 +71,9 @@
       {@render footer?.()}
       {#if !frame.bare}
         <BlockAttribution />
+        {#if frame.inactive}
+          <IntegrationBlockInactive reason={frame.inactive} app={frame.attribution?.name} />
+        {/if}
       {/if}
     </footer>
   {/if}

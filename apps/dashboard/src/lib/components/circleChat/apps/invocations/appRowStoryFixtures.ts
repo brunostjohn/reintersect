@@ -37,6 +37,8 @@ const DEPLOYS = { id: "app_deploys", name: "Acme Deploys", iconAssetId: null };
 
 const TRACKER = { id: "app_tracker", name: "Acme Tracker", iconAssetId: null };
 
+const SMOKE_POLL = { id: "app_smoke_poll", name: "Smoke Poll", iconAssetId: null };
+
 const MINUTE_MS = 60_000;
 
 const ANSWER_EXPIRES_AT = APP_ROW_STORY_NOW + 60 * MINUTE_MS;
@@ -127,6 +129,16 @@ export const actionThinking: AppInvocationRow = {
   app: TRACKER,
 };
 
+export const uninstalledAction: AppInvocationRow = {
+  ...actionThinking,
+  id: "row-action-uninstalled",
+  name: "file-as-task",
+  label: "File as a task",
+  appId: SMOKE_POLL.id,
+  installId: "install_smoke_poll",
+  app: SMOKE_POLL,
+};
+
 export const failedRunAgain: AppInvocationRow = {
   ...thinkingCommand,
   id: "row-failed",
@@ -140,6 +152,13 @@ export const failedTimeout: AppInvocationRow = {
   ...failedRunAgain,
   id: "row-timeout",
   failureReason: "timeout",
+  failureMessage: null,
+};
+
+export const devServerOffline: AppInvocationRow = {
+  ...failedRunAgain,
+  id: "row-dev-offline",
+  failureReason: "dev_offline",
   failureMessage: null,
 };
 

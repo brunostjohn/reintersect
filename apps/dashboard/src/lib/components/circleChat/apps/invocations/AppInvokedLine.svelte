@@ -24,6 +24,7 @@
     invocationLabel({
       kind: invokedBy.kind,
       name: invokedBy.name,
+      label: invokedBy.label,
       app: installed?.byInstallId(invokedBy.installId) ?? Option.none(),
     }),
   );

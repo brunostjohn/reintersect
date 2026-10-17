@@ -6,6 +6,7 @@ import {
   BRUNO_CTX,
   createAllDbsLayer,
   FABIA_CTX,
+  queryJoins,
   runZQL,
   seedApp,
   seedAppInstall,
@@ -73,4 +74,13 @@ describe("apps.byId", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+
+  it("gates workspace admins with a plain exists beside the owner check", () => {
+    const joins = queryJoins(appQueries.byId.fn({ args: { appId: "app_1" }, ctx: FABIA_CTX }));
+
+    expect(joins.map(({ path, scalar }) => [path, scalar === true])).toEqual([
+      ["app>organization", false],
+      ["app>organization>members", false],
+    ]);
+  });
 });

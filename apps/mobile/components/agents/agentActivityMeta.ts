@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react-native";
 import { m } from "@reintersect/copy/messages";
+import { midSentence } from "@reintersect/database/agentTranscript";
 import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema/connectorTools";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import {
   Ban,
   CircleCheck,
@@ -22,6 +23,7 @@ import {
   Upload,
 } from "lucide-react-native";
 import { decoded } from "@/components/agents/AgentToolOutputSchemas";
+import { toolSearchViewOf } from "@/lib/agents/connectorSearch";
 
 const SEARCH_CONNECTOR_TOOLS = CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS;
 
@@ -37,22 +39,32 @@ const SearchToolsInput = Schema.Struct({
   ),
 });
 
-const searchSubject = (input: unknown) => {
+interface SearchToolsTitleOptions {
+  input: unknown;
+  output?: unknown;
+  state: string;
+}
+
+const searchSubject = ({ input, output }: SearchToolsTitleOptions) => {
   const queries = decoded(SearchToolsInput, input)?.queries ?? [];
   if (queries.length === 0) return m.agents_activity_tool_search_tools();
   if (queries.length > 1)
     return m.agents_activity_tool_search_counted_tools({ count: queries.length });
   const useCase = queries[0]?.use_case?.trim();
+  const toolkits = Option.match(toolSearchViewOf(output), {
+    onNone: (): readonly string[] => [],
+    onSome: ({ queries: found }) => found[0]?.toolkits ?? [],
+  });
   return useCase
-    ? m.agents_activity_tool_search_tool_that_can({ useCase })
+    ? m.agents_activity_tool_search_tool_that_can({ useCase: midSentence(useCase, toolkits) })
     : m.agents_activity_tool_search_a_tool();
 };
 
-export const searchToolsTitle = (input: unknown, state: string) => {
-  if (state === "output-error") return m.agents_activity_tool_search_failed();
-  if (state === "output-denied") return m.agents_activity_tool_search_declined();
-  const subject = searchSubject(input);
-  return state === "output-available"
+export const searchToolsTitle = (options: SearchToolsTitleOptions) => {
+  if (options.state === "output-error") return m.agents_activity_tool_search_failed();
+  if (options.state === "output-denied") return m.agents_activity_tool_search_declined();
+  const subject = searchSubject(options);
+  return options.state === "output-available"
     ? m.agents_activity_tool_search_searched({ subject })
     : m.agents_activity_tool_search_searching({ subject });
 };
@@ -154,14 +166,12 @@ const connectedAppsTitle = (state: string) => {
     : m.agents_activity_apps_using_connected_apps();
 };
 
-interface ActivityTitleOptions {
+interface ActivityTitleOptions extends SearchToolsTitleOptions {
   name: string;
-  input: unknown;
-  state: string;
 }
 
-const ownTitle = ({ name, input, state }: ActivityTitleOptions) => {
-  if (isConnectorSearchTool(name)) return searchToolsTitle(input, state);
+const ownTitle = ({ name, input, output, state }: ActivityTitleOptions) => {
+  if (isConnectorSearchTool(name)) return searchToolsTitle({ input, output, state });
   if (isConnectorExecuteTool(name)) return connectedAppsTitle(state);
   if (name === "multiChoice" && state === "output-error")
     return m.agents_activity_questions_failed();

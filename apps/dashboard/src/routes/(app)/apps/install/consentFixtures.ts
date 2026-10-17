@@ -1,6 +1,7 @@
 // i18n-ignore-file: story and test fixture data standing in for app manifests and workspaces
 import type { AppConsentAccess } from "$lib/components/apps/types";
 import type {
+  AppInstallConsentRequest,
   AppInstallRequest,
   AppReconsentRequest,
   ConfigIssue,
@@ -178,6 +179,23 @@ export const LAUNCHPAD_REQUEST: AppInstallRequest = {
   canApprove: true,
   devInstallAvailable: false,
   redirectOrigin: "https://launchpad.dev",
+};
+
+export const LAUNCHPAD_DIRECT_REQUEST: AppInstallConsentRequest = {
+  kind: "workspace",
+  app: {
+    ...LAUNCHPAD_REQUEST.app,
+    distribution: "private",
+    publisherName: ACME.name,
+    sameWorkspace: true,
+  },
+  version: LAUNCHPAD_REQUEST.version,
+  access: LAUNCHPAD_ACCESS,
+  installConfig: LAUNCHPAD_CONFIG,
+  configuredKeys: [],
+  existing: null,
+  canApprove: true,
+  devInstallAvailable: true,
 };
 
 export const CONFIG_ISSUES: ReadonlyArray<ConfigIssue> = [

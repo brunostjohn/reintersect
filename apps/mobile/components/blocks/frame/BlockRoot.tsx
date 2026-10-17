@@ -24,6 +24,7 @@ import { FlowChildren, useFlowChildren } from "@/components/blocks/core/FlowChil
 import { ActionScopeContext, BlockUiPrimaryContext } from "@/components/blocks/core/primary";
 import { BLOCK_UI_SPACE_CLASS, BLOCK_UI_TYPE } from "@/components/blocks/core/type";
 import { BlockWidthContext, useMeasuredWidth } from "@/components/blocks/core/width";
+import { BlockInactiveLine } from "@/components/blocks/host/BlockInactiveLine";
 import { InkContext } from "@/components/blocks/text/ink";
 import { BlockAttribution } from "./BlockAttribution";
 
@@ -47,10 +48,15 @@ const BlockFooter = ({ footer }: { footer: ReactNode }) => {
         <InkContext value="muted">
           {footer}
           {frame.bare ? null : (
-            <BlockAttribution
-              attribution={frame.attribution}
-              fromDevInstall={frame.fromDevInstall}
-            />
+            <>
+              <BlockAttribution
+                attribution={frame.attribution}
+                fromDevInstall={frame.fromDevInstall}
+              />
+              {frame.inactive === undefined ? null : (
+                <BlockInactiveLine reason={frame.inactive} app={frame.attribution?.name} />
+              )}
+            </>
           )}
         </InkContext>
       </TextClassContext>

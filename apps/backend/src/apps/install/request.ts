@@ -1,5 +1,6 @@
 import type { AppInstallStatus } from "@reintersect/database/generatedClient";
 import type { AppInstallRequestPayload } from "./schemas";
+import type { AppInstallKindWire, ConsentContext, LinkedApp } from "./types";
 import { isLiveAppInstall } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
 import { assertInstallable, canApproveInstall, requireConsentContext } from "./access";
@@ -16,6 +17,12 @@ interface ExistingInstall {
   readonly version: { readonly number: number };
 }
 
+interface InstallRequestViewOptions {
+  readonly app: LinkedApp;
+  readonly kind: AppInstallKindWire;
+  readonly consent: ConsentContext;
+}
+
 const existingInstallView = (appId: string, install: ExistingInstall) =>
   isLiveAppInstall(install.status)
     ? Effect.succeed({
@@ -25,14 +32,11 @@ const existingInstallView = (appId: string, install: ExistingInstall) =>
       })
     : Effect.fail(new AppNotInstallableError({ appId, reason: "suspended" }));
 
-export const getAppInstallRequest = Effect.fn("apps.install.request")(function* (
-  payload: typeof AppInstallRequestPayload.Type,
-) {
-  const consent = yield* requireConsentContext;
-
-  const { kind } = payload;
-  const app = yield* validateInstallLink(payload);
-
+export const installRequestView = Effect.fn("apps.install.requestView")(function* ({
+  app,
+  kind,
+  consent,
+}: InstallRequestViewOptions) {
   yield* assertInstallable({ app, kind, consent });
 
   const version = yield* loadInstallVersion({
@@ -63,6 +67,16 @@ export const getAppInstallRequest = Effect.fn("apps.install.request")(function* 
     existing,
     canApprove: canApproveInstall({ app, kind, consent }),
     devInstallAvailable: canApproveInstall({ app, kind: "dev", consent }),
-    redirectOrigin: new URL(payload.redirectUri).origin,
   };
+});
+
+export const getAppInstallRequest = Effect.fn("apps.install.request")(function* (
+  payload: typeof AppInstallRequestPayload.Type,
+) {
+  const consent = yield* requireConsentContext;
+
+  const app = yield* validateInstallLink(payload);
+  const view = yield* installRequestView({ app, kind: payload.kind, consent });
+
+  return { ...view, redirectOrigin: new URL(payload.redirectUri).origin };
 });

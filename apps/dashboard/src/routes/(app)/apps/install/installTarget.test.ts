@@ -1,6 +1,10 @@
 import { Option, Record } from "effect";
 import { describe, expect, it } from "vitest";
-import { PUBLISH_PARAM, reconsentSearchOf } from "$lib/components/apps/reconsentLink";
+import {
+  directInstallSearchOf,
+  PUBLISH_PARAM,
+  reconsentSearchOf,
+} from "$lib/components/apps/reconsentLink";
 import { installTargetOf, originOf } from "./installTarget";
 
 const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
@@ -29,6 +33,20 @@ describe("installTargetOf", () => {
     expect(installTargetOf(new URLSearchParams({ [PUBLISH_PARAM]: "" }))).toEqual({
       _tag: "invalid",
     });
+  });
+
+  it("opens a direct install for an app id", () => {
+    expect(installTargetOf(new URLSearchParams(directInstallSearchOf("app_1")))).toEqual({
+      _tag: "direct",
+      appId: "app_1",
+    });
+    expect(installTargetOf(new URLSearchParams(directInstallSearchOf("")))).toEqual({
+      _tag: "invalid",
+    });
+  });
+
+  it("prefers a complete install link over a direct app id", () => {
+    expect(installTargetOf(linkParams({ app: "app_1" }))._tag).toBe("install");
   });
 
   it("maps the install link params to the consent payload", () => {

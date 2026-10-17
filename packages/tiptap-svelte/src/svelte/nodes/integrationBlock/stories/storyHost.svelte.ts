@@ -1,5 +1,8 @@
+import type { IntegrationBlockInactiveReason } from "@reintersect/tiptap/isomorphic/blockUiView";
 import type { ReactiveQuery, ReactiveQueryStatus } from "#svelte/adapters/reactiveQuery.ts";
 import type {
+  DispatchFailureReason,
+  DispatchOutcome,
   IntegrationBlockAudienceSlot,
   IntegrationBlockRow,
 } from "#svelte/nodes/blockUi/context/index.ts";
@@ -30,6 +33,7 @@ export interface StoryBlockRow {
   readonly staleAfter: number | null;
   readonly mirror?: BlockUiAttribution;
   readonly developerMemberId?: string;
+  readonly inactive?: IntegrationBlockInactiveReason;
 }
 
 export interface StoryIntegrationHostOptions {
@@ -38,6 +42,7 @@ export interface StoryIntegrationHostOptions {
   readonly readOnly: boolean;
   readonly adapters: boolean;
   readonly app: BlockUiAttribution;
+  readonly dispatchFailure?: DispatchFailureReason;
   readonly onReopen?: (blockId: string) => void;
   readonly onRefresh?: (blockId: string) => void;
 }
@@ -48,6 +53,9 @@ const STATUS: { readonly [State in StoryRowState]: ReactiveQueryStatus } = {
   error: "error",
   missing: "notFound",
 };
+
+const failedDispatch = (reason: DispatchFailureReason) => () =>
+  Promise.resolve<DispatchOutcome>({ status: "failed", reason });
 
 class StoryBlockQuery implements ReactiveQuery<IntegrationBlockRow | null> {
   readonly #options: StoryIntegrationHostOptions;
@@ -75,6 +83,9 @@ class StoryBlockQuery implements ReactiveQuery<IntegrationBlockRow | null> {
       staleAfter: row.staleAfter,
       developerMemberId: row.developerMemberId,
       ...(row.mirror === undefined ? {} : { readOnly: true, attribution: row.mirror }),
+      ...(row.inactive === undefined
+        ? {}
+        : { readOnly: true, inactive: row.inactive, attribution: this.#options.app }),
     };
   }
 
@@ -114,13 +125,18 @@ export const provideStoryIntegrationHost = (options: StoryIntegrationHostOptions
   provideContentHydration();
   provideContentMutations(() => !options.readOnly);
   setBlockUiAssetAdapter(STORY_ASSETS);
-  setIntegrationAppAdapter({ useApp: () => settledQuery(options.app) });
+  setIntegrationAppAdapter({
+    useApp: () => settledQuery(options.row.inactive === undefined ? options.app : undefined),
+  });
 
   if (!options.adapters) return;
 
   setIntegrationBlockDataAdapter({ ...backend.data, useBlock: () => block });
   setIntegrationBlockActionsAdapter({
     ...backend.actions,
+    ...(options.dispatchFailure === undefined
+      ? {}
+      : { dispatch: failedDispatch(options.dispatchFailure) }),
     reopen: (blockId) => {
       block.reopen();
       options.onReopen?.(blockId);

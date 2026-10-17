@@ -79,6 +79,36 @@ describe("originBlockRow", () => {
         .developerMemberId,
     ).toBeUndefined();
   });
+
+  it("keeps the app's name and freezes the block once the app is uninstalled or retired", () => {
+    const app = { name: "Smoke Poll", iconAssetId: "icons/smoke.png", archivedAt: null };
+
+    expect(
+      originBlockRow(
+        origin({ install: { kind: "Workspace", memberId: null, status: "Revoked" }, app }),
+        viewer,
+      ),
+    ).toMatchObject({
+      attribution: { name: "Smoke Poll", iconUrl: "https://cdn.test/icons/smoke.png" },
+      readOnly: true,
+      inactive: "uninstalled",
+    });
+    expect(
+      originBlockRow(
+        origin({
+          install: { kind: "Workspace", memberId: null, status: "Active" },
+          app: { ...app, archivedAt: 1_700_000_000_000 },
+        }),
+        viewer,
+      ).inactive,
+    ).toBe("retired");
+    expect(
+      originBlockRow(
+        origin({ install: { kind: "Workspace", memberId: null, status: "Active" }, app }),
+        viewer,
+      ),
+    ).not.toHaveProperty("readOnly");
+  });
 });
 
 describe("mirrorBlockRow", () => {

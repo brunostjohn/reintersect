@@ -134,8 +134,8 @@ const itemRow = (partIndex: number, title: string) => ({
   preview: todoPart(partIndex, title),
 });
 
-const liveItem = (partIndex: number, title: string): LiveItem => {
-  const part = todoPart(partIndex, title, false);
+const liveItem = (partIndex: number, title: string, settled = false): LiveItem => {
+  const part = todoPart(partIndex, title, settled);
 
   return {
     key: `${MESSAGE_ID}:${partIndex}`,
@@ -463,7 +463,7 @@ describe("ChainSegmentRow items", () => {
 
   it("keeps the same item elements when live items hand over to Zero", async () => {
     const zero = createZero();
-    const live = [liveItem(0, "Reading"), liveItem(1, "Editing")];
+    const live = [liveItem(0, "Read", true), liveItem(1, "Editing")];
     const props = {
       conversationId: "chain-handover",
       core,
@@ -484,7 +484,7 @@ describe("ChainSegmentRow items", () => {
     expect(steps()).toHaveLength(2);
     expect(steps().every((step, index) => step === before[index])).toBe(true);
     expect(retainedPart(`${MESSAGE_ID}:0`)).toBe(live[0]?.part);
-    expect(retainedPart(`${MESSAGE_ID}:1`)).toBe(live[1]?.part);
+    expect(retainedPart(`${MESSAGE_ID}:1`)).not.toBe(live[1]?.part);
 
     zero.chainItems.current = [itemRow(0, "Read"), itemRow(1, "Edited")];
     zero.chainItems.details = COMPLETE;

@@ -63,3 +63,46 @@
     await waitFor(() => expect(body.getByText("Acme CRM")).toBeTruthy());
   }}
 />
+
+<Story
+  name="Published and dev copy"
+  args={{ outcome: "replied", devCopy: "live" }}
+  play={async () => {
+    const body = within(document.body);
+    const summaries = await body.findAllByRole("menuitem", {
+      name: /Summarize for the release notes/,
+    });
+
+    await expect(summaries).toHaveLength(2);
+    await expect(summaries[0]?.textContent).toContain("Acme Deploys · dev");
+    await expect(summaries[1]?.textContent).not.toContain("· dev");
+  }}
+/>
+
+<Story
+  name="Dev copy in the apps menu"
+  args={{ outcome: "replied", many: true, devCopy: "live" }}
+  play={async () => {
+    const body = within(document.body);
+
+    await userEvent.click(await body.findByRole("menuitem", { name: /Apps/ }));
+
+    const labels = await body.findAllByText("Acme Deploys · dev");
+
+    await expect(labels.some((label) => !label.classList.contains("sr-only"))).toBe(true);
+  }}
+/>
+
+<Story
+  name="Offline dev copy"
+  args={{ outcome: "replied", devCopy: "offline" }}
+  play={async () => {
+    const body = within(document.body);
+    const summaries = await body.findAllByRole("menuitem", {
+      name: /Summarize for the release notes/,
+    });
+
+    await expect(summaries).toHaveLength(1);
+    await expect(body.queryByText(/· dev/)).toBeNull();
+  }}
+/>

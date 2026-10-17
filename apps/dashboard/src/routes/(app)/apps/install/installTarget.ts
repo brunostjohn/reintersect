@@ -1,13 +1,20 @@
 import type { InstallTarget } from "./types";
 import {
+  AppDirectInstallRequestPayload,
   AppInstallIdPayload,
   AppPublishRequestPayload,
   ApproveAppInstallPayload,
 } from "@reintersect/backend/client";
 import { Option, pipe, Schema } from "effect";
-import { PUBLISH_PARAM, RECONSENT_PARAM } from "$lib/components/apps/reconsentLink";
+import {
+  DIRECT_INSTALL_PARAM,
+  PUBLISH_PARAM,
+  RECONSENT_PARAM,
+} from "$lib/components/apps/reconsentLink";
 
 const InstallLinkSchema = ApproveAppInstallPayload.pipe(Schema.omit("kind", "config"));
+
+const DirectInstallSchema = AppDirectInstallRequestPayload.pipe(Schema.pick("appId"));
 
 const paramOf = (params: URLSearchParams, name: string) => params.get(name) ?? undefined;
 
@@ -28,6 +35,9 @@ const publishOf = (params: URLSearchParams) =>
     requestId: paramOf(params, PUBLISH_PARAM),
   });
 
+const directOf = (params: URLSearchParams) =>
+  Schema.decodeUnknownOption(DirectInstallSchema)({ appId: paramOf(params, DIRECT_INSTALL_PARAM) });
+
 export const installTargetOf = (params: URLSearchParams) =>
   pipe(
     installLinkOf(params),
@@ -46,6 +56,9 @@ export const installTargetOf = (params: URLSearchParams) =>
         publishOf(params),
         ({ requestId }): InstallTarget => ({ _tag: "publish", requestId }),
       ),
+    ),
+    Option.orElse(() =>
+      Option.map(directOf(params), ({ appId }): InstallTarget => ({ _tag: "direct", appId })),
     ),
     Option.getOrElse((): InstallTarget => ({ _tag: "invalid" })),
   );

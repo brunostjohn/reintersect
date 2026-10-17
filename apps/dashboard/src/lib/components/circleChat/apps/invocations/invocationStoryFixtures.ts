@@ -99,6 +99,20 @@ export const failedAction: AppInvocationRow = {
   failureReason: "unreachable",
 };
 
+export const failedActionAfterUninstall: AppInvocationRow = {
+  ...failedAction,
+  id: "invocation-action-uninstalled",
+  name: "file-as-task",
+  label: "File as a task",
+};
+
+export const failedDevOffline: AppInvocationRow = {
+  ...failedWithMessage,
+  id: "invocation-dev-offline",
+  failureReason: "dev_offline",
+  failureMessage: null,
+};
+
 const answeredNotice = (tone: AppInvocationNotice["tone"], text: string): AppInvocationRow => ({
   ...runningCommand,
   id: `invocation-notice-${tone}`,

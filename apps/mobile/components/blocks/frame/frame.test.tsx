@@ -254,6 +254,23 @@ describe("uiBlock frame", () => {
     expect(screen.getByText("Dev")).toBeTruthy();
   });
 
+  it("shows the inactive app notice in the framed footer beside the attribution", () => {
+    const screen = renderFramed({
+      tree: root(uiText("Shipped")),
+      frame: {
+        attribution: { name: "Deployer" },
+        bare: false,
+        fromDevInstall: false,
+        inactive: "uninstalled",
+      },
+    });
+
+    expect(screen.getByText("via Deployer")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("integrationBlockInactive")).getByText("Deployer was uninstalled"),
+    ).toBeTruthy();
+  });
+
   it("drops the attribution from a bare block but keeps the app footer", () => {
     const screen = renderFramed({
       tree: root(uiText("Shipped"), { type: "uiFooter", content: [uiText("Synced")] }),

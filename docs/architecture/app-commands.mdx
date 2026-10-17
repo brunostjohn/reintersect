@@ -89,7 +89,7 @@ that body strictly, so an empty or unknown `202` body fails the run as an invali
 
 | Outcome | Result |
 | --- | --- |
-| Delivery failed | `Failed` with `failureReason` `timeout`, `unreachable` or `app_error` (a non-2xx status) |
+| Delivery failed | `Failed` with `failureReason` `timeout`, `unreachable`, `dev_offline` (a dev install with no `reintersect dev` session) or `app_error` (a non-2xx status) |
 | `202` | `Deferred` with the deferral's `visibility` (`Public` or `Private`); `expiresAt` is the respond deadline so the card can retire it |
 | Only a `danger` or `warning` notice | `Failed` with `app_error` and the notice text as `failureMessage` |
 | Public answer | Claimed (`Answered`), then placed; `resultCommentId` or `resultMessageId` set. A notice-only public answer posts nothing |
@@ -264,8 +264,8 @@ reference contexts. `/v0/replies` answers `ReintersectAppReplySchema` with `circ
   (an active member, scalar through `partner`). The caller's own runs are excluded; `open` already
   has them. Expired deferrals are filtered with `isLiveAppInvocation` the same way.
 - Chat rows and DM rows relate `appInvocationResult` (the invocation with `installId`, `kind`, `name`,
-  `optionsSummary`, the target, the invoker and the app) for the invocation line above the answer
-  (see Dashboard).
+  `label`, `optionsSummary`, the target, the invoker and the app) for the invocation line above the
+  answer (see Dashboard).
 - `mutators.appInvocation.dismiss({ invocationId })`: the invoker sets `dismissedAt`.
 
 ## Dashboard
@@ -277,7 +277,10 @@ the app, the Discord model: app avatar, app name, the App badge, the time and a 
 `AppInvokedLine` sits above the app's row, built on the inline reply line's frame
 (`chat/ReplyLineFrame.svelte`, same geometry and curved connector onto the app's avatar): the invoker's
 small avatar, "You" or their first name, "used /deploy", then the options summary in mono. A message
-action reads "Sam used Create issue" and jumps to its target (`revealMessage`). `invokedBy` builds it
+action reads "Sam used Create issue" and jumps to its target (`revealMessage`). The label comes from
+`AppInvocation.label`, the action's manifest label stored when the run starts, so the line survives an
+uninstall; the installed manifest and then the action id are fallbacks for older rows. Commands need
+no snapshot, since `/name` is the stored `name`. `invokedBy` builds it
 from `appInvocationResult` on answer rows (`CircleChatRow`, `PaneMessageRow`), which then render the
 invocation line instead of a reply line, and from the open invocation on thinking rows. The estimates
 price it like a reply line (`CHAT_ROW_PX.replyLine`, `PANE_ROW_PX.replyLine`).

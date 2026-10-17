@@ -80,6 +80,7 @@ export const contextRow = ({ install, app, version }: ContextRowOverrides = {}) 
   status: "Active" as AppDeliveryContext["install"]["status"],
   scopes: ["blocks:write"],
   deliveryDisabledAt: null,
+  devSessionConnectedAt: null,
   ...install,
   app: {
     id: APP_ID,

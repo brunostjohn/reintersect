@@ -31,6 +31,16 @@ describe("invokedBy", () => {
     ).toMatchObject({ kind: "MessageAction", targetMessageId: "message-1" });
   });
 
+  it("carries the label the action ran under", () => {
+    expect(
+      invokedBy(
+        { ...SOURCE, kind: "MessageAction", name: "file-as-task", label: "File as a task" },
+        "member-bruno",
+      ).label,
+    ).toBe("File as a task");
+    expect(invokedBy(SOURCE, "member-bruno").label).toBeNull();
+  });
+
   it("marks the viewer's own run so the line reads You", () => {
     expect(invokedBy(SOURCE, SAM.id).invoker.isViewer).toBe(true);
     expect(invokedByOf(null, SAM.id)).toBeNull();

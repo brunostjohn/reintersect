@@ -4,10 +4,14 @@
   import { STORY_DEPLOYS_CONNECTOR } from "./connectorItemFixtures";
   import SearchConnectorToolsStoryHost from "./SearchConnectorToolsStoryHost.svelte";
   import {
+    STORY_APP_NAME_OUTPUT,
+    STORY_APP_NAME_QUERIES,
     STORY_SEARCH_NOTHING_OUTPUT,
     STORY_SEARCH_OLD_OUTPUT,
     STORY_SEARCH_OUTPUT,
     STORY_SEARCH_WORKSPACE_OUTPUT,
+    STORY_SENTENCE_START_OUTPUT,
+    STORY_SENTENCE_START_QUERIES,
     storySearchPart,
   } from "./searchConnectorToolsFixtures";
 
@@ -34,6 +38,18 @@
     output: STORY_SEARCH_WORKSPACE_OUTPUT,
   });
 
+  const SENTENCE_START = storySearchPart({
+    toolCallId: "search-sentence-start",
+    queries: STORY_SENTENCE_START_QUERIES,
+    output: STORY_SENTENCE_START_OUTPUT,
+  });
+
+  const APP_NAME = storySearchPart({
+    toolCallId: "search-app-name",
+    queries: STORY_APP_NAME_QUERIES,
+    output: STORY_APP_NAME_OUTPUT,
+  });
+
   const CALENDAR_CONNECTED = [{ toolkitSlug: "googlecalendar", status: "ACTIVE" as const }];
 </script>
 
@@ -55,6 +71,24 @@
 <Story name="Search failed">
   <HarnessStoryFrame title="Search failed" note="The search itself failed. Nothing opens.">
     <SearchConnectorToolsStoryHost part={FAILED} />
+  </HarnessStoryFrame>
+</Story>
+
+<Story name="One use case, sentence start">
+  <HarnessStoryFrame
+    title="One use case, sentence start"
+    note="The model wrote its use case as a sentence of its own, starting with a capital. The line lowers that first letter so the use case reads as part of the sentence."
+  >
+    <SearchConnectorToolsStoryHost part={SENTENCE_START} />
+  </HarnessStoryFrame>
+</Story>
+
+<Story name="One use case, app name">
+  <HarnessStoryFrame
+    title="One use case, app name"
+    note="The use case starts with Linear, an app the search found, so its capital stays. Acronyms and names like GitHub keep theirs too."
+  >
+    <SearchConnectorToolsStoryHost part={APP_NAME} />
   </HarnessStoryFrame>
 </Story>
 

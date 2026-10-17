@@ -55,6 +55,26 @@ describe("integrationBlockRowOf", () => {
   it("keeps the tree object, so the renderer can reuse what it built for it", () => {
     expect(integrationBlockRowOf(BLOCK, false).tree).toBe(BLOCK.tree);
   });
+
+  it("keeps the app's name on the block and freezes it once the app is uninstalled", () => {
+    const uninstalled = {
+      ...BLOCK,
+      install: { kind: "Workspace", memberId: null, status: "Revoked" },
+      app: { name: "Smoke Poll", iconAssetId: "https://cdn.test/smoke.png", archivedAt: null },
+    };
+
+    expect(integrationBlockRowOf(uninstalled, true)).toMatchObject({
+      attribution: { name: "Smoke Poll", iconUrl: "https://cdn.test/smoke.png" },
+      readOnly: true,
+      inactive: "uninstalled",
+    });
+    expect(
+      integrationBlockRowOf(
+        { ...uninstalled, install: { kind: "Workspace", memberId: null, status: "Active" } },
+        true,
+      ),
+    ).not.toHaveProperty("inactive");
+  });
 });
 
 describe("viewer values and tallies", () => {
@@ -83,6 +103,15 @@ describe("versions", () => {
     expect(sameBlockVersion(BLOCK, { ...BLOCK, audienceSlots: [{ ...SLOT, updatedAt: 11 }] })).toBe(
       false,
     );
+  });
+
+  it("treats an uninstall as a new version, so the fresher copy wins", () => {
+    expect(
+      sameBlockVersion(BLOCK, {
+        ...BLOCK,
+        install: { kind: "DevMember", memberId: "member-dev", status: "Revoked" },
+      }),
+    ).toBe(false);
   });
 
   it("notices a new vote", () => {

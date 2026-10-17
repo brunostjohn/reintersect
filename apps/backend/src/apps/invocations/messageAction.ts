@@ -89,6 +89,7 @@ export const runAppMessageAction = Effect.fn("appInvocations.runMessageAction")(
         appId: install.appId,
         installId: install.installId,
         organizationId: actor.orgId,
+        label: action.label,
         context: CONTEXT_COLUMNS[action.context],
       },
       tokenHash,

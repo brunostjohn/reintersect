@@ -15,6 +15,7 @@
   "app_invocations_failed_title": "{app} couldn't run {command}",
   "app_invocations_failed_timeout": "{app} didn't answer in time.",
   "app_invocations_failed_unreachable": "{app} can't reach this conversation right now.",
+  "app_invocations_failed_dev_offline": "{app}'s dev server isn't running. Start it with reintersect dev and try again.",
   "app_invocations_run_again": "Run again",
   "app_invocations_notice_card_label": "Note from {app}",
   "app_invocations_notice_announcement": "{app}: {text}"

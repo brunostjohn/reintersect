@@ -7,6 +7,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import ConsentNotice from "./ConsentNotice.svelte";
+  import DirectInstallRoute from "./DirectInstallRoute.svelte";
   import InstallRoute from "./InstallRoute.svelte";
   import PublishRoute from "./PublishRoute.svelte";
   import ReconsentRoute from "./ReconsentRoute.svelte";
@@ -39,6 +40,10 @@
   {:else if data.target._tag === "publish"}
     {#key data.target.requestId}
       <PublishRoute requestId={data.target.requestId} />
+    {/key}
+  {:else if data.target._tag === "direct"}
+    {#key data.target.appId}
+      <DirectInstallRoute appId={data.target.appId} />
     {/key}
   {:else}
     <ConsentNotice

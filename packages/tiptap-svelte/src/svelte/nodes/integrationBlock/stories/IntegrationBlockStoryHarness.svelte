@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { IntegrationBlockAttrs } from "@reintersect/tiptap/isomorphic";
-  import type { IntegrationBlockAudienceSlot } from "#svelte/nodes/blockUi/context/index.ts";
+  import type { IntegrationBlockInactiveReason } from "@reintersect/tiptap/isomorphic/blockUiView";
+  import type {
+    DispatchFailureReason,
+    IntegrationBlockAudienceSlot,
+  } from "#svelte/nodes/blockUi/context/index.ts";
   import type { BlockUiAttribution } from "#svelte/nodes/blockUi/frame/types.ts";
   import type { StoryRowState } from "./storyHost.svelte.ts";
   import * as Tooltip from "@reintersect/ui/components/Tooltip";
@@ -24,6 +28,8 @@
     app?: BlockUiAttribution;
     mirror?: BlockUiAttribution;
     developer?: string;
+    inactive?: IntegrationBlockInactiveReason;
+    dispatchFailure?: DispatchFailureReason;
     width?: "narrow" | "thread";
     surface?: "page" | "thread";
     onReopen?: (blockId: string) => void;
@@ -44,6 +50,8 @@
     app = STORY_APP,
     mirror,
     developer,
+    inactive,
+    dispatchFailure,
     width = "thread",
     surface = "page",
     onReopen,
@@ -63,11 +71,13 @@
         staleAfter,
         mirror,
         developerMemberId: developer,
+        inactive,
       },
       state: row,
       readOnly: host === "static",
       adapters,
       app,
+      dispatchFailure,
       onReopen,
       onRefresh,
     })),

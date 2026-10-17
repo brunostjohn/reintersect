@@ -10,6 +10,7 @@ const InvocationManifestSchema = Schema.Struct({
   messageActions: Schema.Array(
     Schema.Struct({
       id: Schema.String,
+      label: Schema.String,
       context: Schema.optional(ReintersectAppMessageActionContextSchema),
     }),
   ),
@@ -31,5 +32,7 @@ export const declaredAppMessageAction = (manifest: unknown, id: string) =>
     Option.flatMap(({ messageActions }) =>
       Array.findFirst(messageActions, (action) => action.id === id),
     ),
-    Option.map(({ context = "message" }): AppMessageActionDeclaration => ({ id, context })),
+    Option.map(
+      ({ label, context = "message" }): AppMessageActionDeclaration => ({ id, label, context }),
+    ),
   );

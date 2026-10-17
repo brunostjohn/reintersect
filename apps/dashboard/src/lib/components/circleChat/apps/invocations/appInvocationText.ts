@@ -11,18 +11,24 @@ export const commandLabel = (name: string) => `/${name}`;
 interface InvocationLabelOptions {
   readonly kind: AppInvocationKind;
   readonly name: string;
+  readonly label: string | null | undefined;
   readonly app: Option.Option<InstalledIntegrationApp>;
 }
 
-export const invocationLabel = ({ kind, name, app }: InvocationLabelOptions) =>
+export const invocationLabel = ({ kind, name, label, app }: InvocationLabelOptions) =>
   kind === "Command"
     ? commandLabel(name)
-    : app.pipe(
-        Option.flatMap(({ manifest }) => manifest),
-        Option.flatMap(({ messageActions }) =>
-          Array.findFirst(messageActions, ({ id }) => id === name),
+    : Option.fromNullable(label).pipe(
+        Option.orElse(() =>
+          app.pipe(
+            Option.flatMap(({ manifest }) => manifest),
+            Option.flatMap(({ messageActions }) =>
+              Array.findFirst(messageActions, ({ id }) => id === name),
+            ),
+            Option.map((action) => action.label),
+          ),
         ),
-        Option.match({ onNone: () => name, onSome: ({ label }) => label }),
+        Option.getOrElse(() => name),
       );
 
 interface LineTextOptions {
@@ -51,6 +57,7 @@ export const failureDetail = (
   Match.value(failureReason).pipe(
     Match.when("timeout", () => m.app_invocations_failed_timeout({ app })),
     Match.when("unreachable", () => m.app_invocations_failed_unreachable({ app })),
+    Match.when("dev_offline", () => m.app_invocations_failed_dev_offline({ app })),
     Match.orElse(() => undefined),
   );
 

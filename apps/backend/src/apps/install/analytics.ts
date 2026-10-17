@@ -1,4 +1,4 @@
-import type { AppInstallKindWire, InstallTargetVersion, LiveAppInstall } from "./types";
+import type { AppInstallKindWire, ConsentedInstall, InstallTargetVersion } from "./types";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Option } from "effect";
@@ -104,11 +104,7 @@ interface CaptureInstallConsentOptions {
   readonly kind: AppInstallKindWire;
   readonly version: InstallTargetVersion;
   readonly sameWorkspace: boolean;
-  readonly consented: {
-    readonly installId: string;
-    readonly previouslyUninstalled: boolean;
-    readonly replaced: Option.Option<LiveAppInstall>;
-  };
+  readonly consented: ConsentedInstall;
 }
 
 export const captureInstallConsent = ({

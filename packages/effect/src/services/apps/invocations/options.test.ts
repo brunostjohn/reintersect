@@ -106,17 +106,20 @@ describe("resolveCommandOptions", () => {
 describe("declared invocations", () => {
   const manifest = {
     commands: [DEPLOY],
-    messageActions: [{ id: "summarize" }, { id: "triage", context: "thread" }],
+    messageActions: [
+      { id: "summarize", label: "Summarize" },
+      { id: "triage", label: "Triage", context: "thread" },
+    ],
   };
 
   it("finds a declared command and defaults message action context to the message", () => {
     expect(declaredAppCommand(manifest, "deploy")).toMatchObject({ value: { name: "deploy" } });
     expect(declaredAppCommand({ messageActions: [] }, "deploy")._tag).toBe("None");
     expect(declaredAppMessageAction(manifest, "summarize")).toMatchObject({
-      value: { id: "summarize", context: "message" },
+      value: { id: "summarize", label: "Summarize", context: "message" },
     });
     expect(declaredAppMessageAction(manifest, "triage")).toMatchObject({
-      value: { id: "triage", context: "thread" },
+      value: { id: "triage", label: "Triage", context: "thread" },
     });
   });
 });

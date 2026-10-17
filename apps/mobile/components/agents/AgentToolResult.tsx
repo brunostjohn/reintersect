@@ -26,7 +26,7 @@ const ToolResultRow = ({ part }: AgentToolResultProps) => {
   return coding === undefined ? (
     <AgentActivityRow
       icon={activityIcon(name, part.state)}
-      title={activityTitle({ name, input: part.input, state: part.state })}
+      title={activityTitle({ name, input: part.input, output: part.output, state: part.state })}
       failed={part.state === "output-error"}
     >
       {detail}

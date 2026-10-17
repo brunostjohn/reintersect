@@ -19,11 +19,14 @@
 
   type StoryCircle = "workspace" | "connect" | "loading";
 
+  type StoryDevCopy = "none" | "live" | "offline";
+
   interface Props {
     outcome?: StoryOutcome;
     empty?: boolean;
     many?: boolean;
     circle?: StoryCircle;
+    devCopy?: StoryDevCopy;
   }
 
   const {
@@ -31,6 +34,7 @@
     empty = false,
     many = false,
     circle = "workspace",
+    devCopy = "none",
   }: Props = $props();
 
   const app = (
@@ -85,7 +89,15 @@
   const installedApps = untrack(() => {
     if (empty) return [];
 
-    return many ? [TRACKER, DEPLOYS, CRM] : [TRACKER, DEPLOYS];
+    const published = many ? [TRACKER, DEPLOYS, CRM] : [TRACKER, DEPLOYS];
+    const deploysDev = {
+      ...DEPLOYS,
+      installId: "install_deploys_dev",
+      dev: true,
+      invocable: devCopy === "live",
+    };
+
+    return devCopy === "none" ? published : [deploysDev, ...published];
   });
 
   setStoryZero(() => circleView);

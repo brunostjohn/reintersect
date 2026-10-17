@@ -6,25 +6,63 @@ const FIND_CHECKLIST = "find the launch checklist page";
 
 const BOOK_ROOM = "book a meeting room for Friday";
 
+const LIST_ASSIGNED =
+  "List my assigned Linear issues ordered by creation date newest first with status, limit 3";
+
+const LINEAR_ASSIGNED = "Linear issues assigned to me";
+
 const QUERIES = [{ use_case: SEND_NOTES }, { use_case: FIND_CHECKLIST }, { use_case: BOOK_ROOM }];
+
+interface StorySearchQuery {
+  readonly use_case: string;
+}
 
 interface StorySearchPartOptions {
   readonly toolCallId: string;
   readonly output?: unknown;
   readonly state?: string;
+  readonly queries?: ReadonlyArray<StorySearchQuery>;
 }
 
 export const storySearchPart = ({
   toolCallId,
   output,
   state = "output-available",
+  queries = QUERIES,
 }: StorySearchPartOptions) => ({
   type: "tool-SearchConnectorTools",
   toolCallId,
   state,
-  input: { queries: QUERIES },
+  input: { queries },
   ...(output === undefined ? {} : { output }),
 });
+
+const linearSearchOutput = (useCase: string) => ({
+  successful: true,
+  error: null,
+  data: {
+    results: [
+      {
+        index: 0,
+        use_case: useCase,
+        primary_tool_slugs: ["LINEAR_LIST_LINEAR_ISSUES"],
+        related_tool_slugs: ["LINEAR_RUN_QUERY_OR_MUTATION"],
+        toolkits: ["linear"],
+      },
+    ],
+    tool_schemas: {},
+    toolkit_connection_statuses: [],
+    connect_suggestions: [],
+  },
+});
+
+export const STORY_SENTENCE_START_QUERIES = [{ use_case: LIST_ASSIGNED }];
+
+export const STORY_SENTENCE_START_OUTPUT = linearSearchOutput(LIST_ASSIGNED);
+
+export const STORY_APP_NAME_QUERIES = [{ use_case: LINEAR_ASSIGNED }];
+
+export const STORY_APP_NAME_OUTPUT = linearSearchOutput(LINEAR_ASSIGNED);
 
 export const STORY_SEARCH_OUTPUT = {
   successful: true,

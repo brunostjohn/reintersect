@@ -13,6 +13,7 @@ import {
   AppDeliveryResponseInvalidError,
   AppDeliveryStatusError,
   AppDeliveryTimeoutError,
+  AppDevServerOfflineError,
   AppInteractiveDeliveryError,
   AppInvocationRejectedError,
   appDeliveryFailureCode,
@@ -28,6 +29,7 @@ export const INVOCATION_FAILURE_REASONS = [
   "unreachable",
   "app_error",
   "invalid_answer",
+  "dev_offline",
 ] as const;
 
 export type InvocationFailureReason = (typeof INVOCATION_FAILURE_REASONS)[number];
@@ -76,6 +78,7 @@ export const storedFailureReason = (failure: unknown): InvocationFailureReason =
       (candidate: unknown) => isInvalidReply(candidate) || isInvalidBlock(candidate),
       () => "invalid_answer" as const,
     ),
+    Match.when(Schema.is(AppDevServerOfflineError), () => "dev_offline" as const),
     Match.orElse(() => "unreachable" as const),
   );
 

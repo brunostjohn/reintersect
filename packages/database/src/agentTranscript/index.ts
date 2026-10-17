@@ -137,6 +137,7 @@ export {
   MAIN_AGENT_MESSAGE_AUTHOR,
   mainAgentMessagePart,
 } from "#agentTranscript/mainAgentMessage";
+export { midSentence } from "#agentTranscript/midSentence";
 export {
   APP_BUILDER_TOOL_PART_TYPES,
   type AppBuilderToolPartType,

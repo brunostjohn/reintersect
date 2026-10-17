@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type {
+    AppInstallConsentRequest,
     AppInstallKind,
-    AppInstallRequest,
     ConfigIssue,
     ConfigObject,
     ConsentPending,
@@ -22,10 +22,13 @@
   import { INSTALL_CONFIG_ID_PREFIX, installConfigFormOf } from "./installConfig";
 
   interface Props {
-    request: AppInstallRequest;
+    request: AppInstallConsentRequest;
     workspace: ConsentWorkspace;
     pending: ConsentPending | undefined;
     serverIssues: ReadonlyArray<ConfigIssue>;
+    returnNote?: string;
+    backLabel: string;
+    askAdminBody: string;
     picker?: Snippet;
     onkindchange: (kind: AppInstallKind) => void;
     onapprove: (config: ConfigObject) => void;
@@ -37,6 +40,9 @@
     workspace,
     pending,
     serverIssues,
+    returnNote,
+    backLabel,
+    askAdminBody,
     picker,
     onkindchange,
     onapprove,
@@ -145,7 +151,7 @@
     {/if}
 
     <ConsentFooter
-      note={m.apps_install_return_note({ origin: request.redirectOrigin })}
+      note={returnNote}
       {approveLabel}
       approvingLabel={m.apps_install_approving()}
       declineLabel={m.common_actions_cancel()}
@@ -166,14 +172,12 @@
               : m.apps_install_ask_admin_title({ app: appName })}
           </p>
           {#if request.kind === "workspace"}
-            <p class="text-pretty text-[13px] text-muted-foreground">
-              {m.apps_install_ask_admin_body({ app: appName, workspace: workspace.name })}
-            </p>
+            <p class="text-pretty text-[13px] text-muted-foreground">{askAdminBody}</p>
           {/if}
         </div>
       </div>
       <Button type="button" variant="outline" disabled={pending !== undefined} onclick={ondecline}>
-        {m.apps_install_go_back({ origin: request.redirectOrigin })}
+        {backLabel}
       </Button>
     </div>
   {/if}

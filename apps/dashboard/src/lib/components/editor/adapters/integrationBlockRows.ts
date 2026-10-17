@@ -6,6 +6,10 @@ import type {
 } from "@reintersect/tiptap-svelte/integrationBlocks";
 import type { IntegrationBlockMirrorResult } from "@reintersect/zero";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
+import {
+  integrationBlockAppFields,
+  integrationBlockInactiveReason,
+} from "@reintersect/tiptap/isomorphic/blockUiView";
 import { Array, Option, Schema } from "effect";
 import { wrapApollo } from "$lib/utils";
 
@@ -25,6 +29,13 @@ export interface AudienceSlotSource {
 export interface BlockInstallSource {
   readonly kind: string;
   readonly memberId: string | null;
+  readonly status?: string;
+}
+
+export interface BlockAppSource {
+  readonly name: string;
+  readonly iconAssetId?: string | null;
+  readonly archivedAt?: number | null;
 }
 
 export interface BlockRowSource {
@@ -39,6 +50,7 @@ export interface BlockRowSource {
   readonly staleAfter: number | null;
   readonly updatedAt: number;
   readonly install?: BlockInstallSource | undefined;
+  readonly app?: BlockAppSource | undefined;
   readonly audienceSlots: ReadonlyArray<AudienceSlotSource>;
 }
 
@@ -112,6 +124,7 @@ export const integrationBlockRowOf = (
   staleAfter: row.staleAfter ?? null,
   developerMemberId:
     row.install?.kind === "DevMember" ? (row.install.memberId ?? undefined) : undefined,
+  ...integrationBlockAppFields(row, wrapApollo(row.app?.iconAssetId)),
 });
 
 export const viewerValuesOf = (
@@ -156,6 +169,7 @@ export const sameBlockVersion = (left: BlockRowSource, right: BlockRowSource) =>
   left.revision === right.revision &&
   left.updatedAt === right.updatedAt &&
   left.final === right.final &&
+  integrationBlockInactiveReason(left) === integrationBlockInactiveReason(right) &&
   versionOf(left.audienceSlots, slotVersion) === versionOf(right.audienceSlots, slotVersion);
 
 export const sameViewerValues = (

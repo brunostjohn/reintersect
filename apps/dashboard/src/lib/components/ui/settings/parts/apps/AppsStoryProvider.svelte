@@ -31,6 +31,7 @@
     envVars?: StoryRows<ReadonlyArray<AppEnvVar>>;
     deliveries?: StoryRows<AppDeliveriesPage>;
     logs?: StoryRows<ReadonlyArray<AppRuntimeLogEntry>>;
+    memberRole?: "owner" | "admin" | "member";
   }
 
   const {
@@ -41,6 +42,7 @@
     envVars = "loading",
     deliveries = "loading",
     logs = "loading",
+    memberRole = "owner",
   }: Props = $props();
 
   const NEVER = () => new Promise<never>(() => undefined);
@@ -93,6 +95,9 @@
   setStoryZero((queryName) => {
     if (queryName === "apps.mine") return rowsView(apps, []);
     if (queryName === "orgs.orgMembers") return rowsView(STORY_MEMBERS, []);
+    if (queryName === "people.meMember") {
+      return rowsView({ id: STORY_MEMBERS[0].id, role: memberRole }, undefined);
+    }
 
     return appView();
   });

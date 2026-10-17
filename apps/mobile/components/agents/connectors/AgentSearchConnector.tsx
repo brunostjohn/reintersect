@@ -29,7 +29,7 @@ const SearchConnectorRow = ({ part, view }: SearchConnectorRowProps) => {
     <AgentActivityRow
       testID="searchConnectorRow"
       icon={activityIcon(toolPartName(part), part.state)}
-      title={searchToolsTitle(part.input, part.state)}
+      title={searchToolsTitle({ input: part.input, output: part.output, state: part.state })}
       aside={
         connections.known && connections.targets.length > 0 ? (
           <SearchConnectorTargets targets={connections.targets} connections={connections} />

@@ -61,6 +61,22 @@ replica can deliver: a replica without the socket publishes the frame on the own
 channel. A newer connection for the same install supersedes the older one. The relay forwards the
 exact signed request, so the local SDK verifies signatures as production would.
 
+### Session liveness
+
+Once a session attaches, the backend stamps `AppInstall.devSessionConnectedAt` with the attach time
+(`apps/backend/src/apps/devRelay/liveness.ts`). When the session's scope closes it clears the stamp
+only if it still holds that session's value, so a superseded session never clears its successor's.
+A failed stamp or clear is logged and never ends the session. Each heartbeat that still owns the relay claim (every 15 s) re-asserts the session's stamp, writing only when the column differs, so a failed or overwritten stamp heals within one heartbeat. The dashboard reads the column through
+Zero: a `DevMember` install that would route to the relay (self-hosted, or hosted with a preview
+that has no bundle, the same rule as `appDeliveryTransport.route`) and has no stamp keeps rendering
+its blocks and attribution, but its commands, message actions, slash block inserts and slash search
+stay hidden until `reintersect dev` connects again (`IntegrationInstalledApps.invocableApps`). A
+hosted preview with a bundle runs on the app runtime, so it stays offered without a session; that's
+the agent app builder's path, since sandboxes never run `reintersect dev`. Live dev entries carry an `{app} · dev`
+label. A delivery to a dev install with no relay still fails with `AppDevServerOfflineError`, which
+an invocation stores as `dev_offline`. A backend replica that dies without closing its scopes
+leaves the stamp in place until that install's next session ends.
+
 ## App-side guarantees
 
 The SDK verifies every delivery, refuses an interactive delivery whose `webhook-id` it has already

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ConnectCircleReadOnlyError } from "#errors/connect";
 import {
+  AppDeliveryInstallUnavailableError,
   AppDeliveryTimeoutError,
   AppDevServerOfflineError,
   AppInstallConfigUnreadableError,
@@ -9,9 +10,10 @@ import {
   IntegrationBlockFinalError,
   IntegrationBlockForbiddenError,
   IntegrationBlockStaleError,
+  IntegrationBlockUnavailableError,
   IntegrationBlockVersionConflictError,
 } from "./errors";
-import { dispatchFailureReason } from "./invocation";
+import { dispatchFailureReason, memberDispatchFailureReason } from "./invocation";
 
 describe("dispatchFailureReason", () => {
   it.each([
@@ -36,5 +38,38 @@ describe("dispatchFailureReason", () => {
 
   it("classifies leaf errors, not tag strings", () => {
     expect(dispatchFailureReason({ _tag: "IntegrationBlockForbiddenError" })).toBe("failed");
+  });
+});
+
+describe("memberDispatchFailureReason", () => {
+  it.each([
+    [
+      new IntegrationBlockUnavailableError({ blockId: "b1", reason: "installInactive" }),
+      "uninstalled",
+    ],
+    [
+      new AppDeliveryInstallUnavailableError({ installId: "i1", reason: "Inactive" }),
+      "uninstalled",
+    ],
+    [
+      new AppDeliveryInstallUnavailableError({ installId: "i1", reason: "AppArchived" }),
+      "uninstalled",
+    ],
+    [
+      new AppDeliveryInstallUnavailableError({ installId: "i1", reason: "NotFound" }),
+      "unavailable",
+    ],
+    [new IntegrationBlockUnavailableError({ blockId: "b1", reason: "pending" }), "unavailable"],
+    [new IntegrationBlockFinalError({ blockId: "b1" }), "closed"],
+  ] as const)("tells the member %o is %s", (failure, reason) => {
+    expect(memberDispatchFailureReason(failure)).toBe(reason);
+  });
+
+  it("keeps agents on the shared reasons", () => {
+    expect(
+      dispatchFailureReason(
+        new IntegrationBlockUnavailableError({ blockId: "b1", reason: "installInactive" }),
+      ),
+    ).toBe("unavailable");
   });
 });

@@ -15,6 +15,7 @@ import { IntegrationBlockStore } from "@/components/blocks/core/store";
 import { useBlockOpenLink } from "@/components/blocks/core/useBlockOpenLink";
 import { useInstalledApps } from "@/components/blocks/core/useInstalledApps";
 import { BlockAttribution } from "@/components/blocks/frame/BlockAttribution";
+import { BlockInactiveLine } from "./BlockInactiveLine";
 import { BlockLockLine } from "./BlockLockLine";
 import { rememberBlockHeight, rememberedBlockHeight } from "./blockHeights";
 import { useBlockRowHost } from "./rowHost";
@@ -59,6 +60,7 @@ const LiveIntegrationBlock = ({ attrs, interactive }: IntegrationBlockViewProps)
       bare: false,
       fromDevInstall:
         row?.developerMemberId !== undefined && row.developerMemberId !== viewer?.memberId,
+      inactive: row?.inactive,
     }),
     [row, attributionOf, attrs.appId, viewer?.memberId],
   );
@@ -82,8 +84,13 @@ const LiveIntegrationBlock = ({ attrs, interactive }: IntegrationBlockViewProps)
     row?.final && row.reopenable && row.canReopen && mode.kind === "interactive"
       ? () => actions.reopen(row.id)
       : undefined;
-  const attribution = (
-    <BlockAttribution attribution={frame.attribution} fromDevInstall={frame.fromDevInstall} />
+  const footer = (
+    <>
+      <BlockAttribution attribution={frame.attribution} fromDevInstall={frame.fromDevInstall} />
+      {frame.inactive === undefined ? null : (
+        <BlockInactiveLine reason={frame.inactive} app={frame.attribution?.name} />
+      )}
+    </>
   );
   const rememberHeight = ({ nativeEvent }: LayoutChangeEvent) =>
     rememberBlockHeight(heightKey, nativeEvent.layout.height);
@@ -106,7 +113,7 @@ const LiveIntegrationBlock = ({ attrs, interactive }: IntegrationBlockViewProps)
                 title={attrs.title}
                 summary={row.summary || attrs.summary}
                 notice={m.integration_blocks_load_failed()}
-                footer={attribution}
+                footer={footer}
               />
             }
           />
@@ -122,7 +129,7 @@ const LiveIntegrationBlock = ({ attrs, interactive }: IntegrationBlockViewProps)
             title={attrs.title}
             summary={attrs.summary}
             notice={failed ? m.integration_blocks_load_failed() : undefined}
-            footer={attribution}
+            footer={footer}
           />
         </View>
       )}

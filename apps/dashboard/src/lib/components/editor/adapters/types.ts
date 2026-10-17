@@ -12,6 +12,7 @@ export interface IntegrationAppIdentity {
 export interface InstalledIntegrationApp extends IntegrationAppIdentity {
   readonly installId: string;
   readonly dev: boolean;
+  readonly invocable?: boolean;
   readonly versionId: string;
   readonly manifest: Option.Option<IntegrationManifest>;
 }

@@ -9,6 +9,7 @@ export interface InvokedBySource {
   readonly id: string;
   readonly kind: AppInvocationKind;
   readonly name: string;
+  readonly label?: string | null;
   readonly installId: string;
   readonly optionsSummary?: string | null;
   readonly invokerMemberId: string;
@@ -21,6 +22,7 @@ export const invokedBy = (source: InvokedBySource, viewerId: string): AppInvoked
   invocationId: source.id,
   kind: source.kind,
   name: source.name,
+  label: source.label ?? null,
   installId: source.installId,
   optionsSummary: source.optionsSummary ?? null,
   invoker: memberAuthor(source.invoker, { memberId: source.invokerMemberId, viewerId }),

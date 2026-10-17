@@ -66,7 +66,12 @@ block host CHECKs and the partial unique index of one live workspace install per
    widen; the rest wait in `AwaitingReconsent`. See [Hosted runtime](/architecture/app-hosted-runtime).
 4. **Install.** An admin opens the install link (`/apps/install?client_id=…`), sees the access, picks
    the workspace and fills the install config. A `Link` app can be installed in any workspace; a
-   `Private` app only in its own.
+   `Private` app only in its own. An admin can also install an app straight from Settings → Developer
+   → Apps → Installs (`/apps/install?app=<appId>`, `GetAppDirectInstallRequest` and
+   `ApproveAppDirectInstall`): the same consent screen, checks and `app_installed` capture, with no
+   redirect URI, authorization code or PKCE. A self-hosted app installed this way never receives a
+   code; it learns the install id from each delivery's `install.id`, starting with `app.installed`
+   when it subscribes.
 5. **Run.** Members insert blocks, paste links, run slash commands and message actions in circle chat,
    DMs and boards, and mention the app; agents use its tools. Commands and message actions are
    [invocations](/architecture/app-commands): answered publicly as the app's message, privately to the
@@ -75,7 +80,11 @@ block host CHECKs and the partial unique index of one live workspace install per
    `circleId`. Every call is a signed delivery. What the app may touch is bounded by its scopes and the
    [reach rule](/architecture/app-reach).
 6. **Uninstall or archive.** Uninstall revokes the install, clears its invitations and search
-   objects, and sends `app.uninstalled`. Archiving an app also kills its hosted scripts.
+   objects, and sends `app.uninstalled`. Archiving an app also kills its hosted scripts. Placed
+   blocks stay: hosted block reads relate `app`, so they keep the app's name and icon, and a block
+   whose install is `Revoked` (uninstalled) or `Suspended`, or whose app is archived (retired), renders
+   static with a note under it (`integrationBlockAppFields`). A member action that races the uninstall
+   answers `uninstalled`; agent tools keep `unavailable`.
 
 ## Deploys
 

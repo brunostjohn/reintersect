@@ -14,7 +14,7 @@ const POST_ID = "post-1";
 
 const PAGE = { dir: "backward", limit: 50, start: null } as const;
 
-const BLOCK_PARTS = ["", ".install", ".audienceSlots", ".viewerValues", ".tallies"];
+const BLOCK_PARTS = ["", ".install", ".app", ".audienceSlots", ".viewerValues", ".tallies"];
 
 const blockRelations = (host: string) =>
   BLOCK_PARTS.map((part) => `${host}.integrationBlocks${part}`);
