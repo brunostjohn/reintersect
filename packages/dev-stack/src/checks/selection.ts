@@ -2,8 +2,8 @@ import { join, relative } from "node:path";
 import { FileSystem } from "@effect/platform";
 import { Array, Effect, Schema } from "effect";
 import {
+  affectedSourceReadingTest,
   isDocumentation,
-  isSourceReadingTest,
   needsFullTests,
   ownerOf,
   supportsRelated,
@@ -120,7 +120,10 @@ export const selectChecks = Effect.fn("checks.select")(function* (options: Selec
         !file.includes("/e2e/") &&
         !deleted.includes(file),
     ),
-    (file) => fs.readFileString(join(cwd, file)).pipe(Effect.map(isSourceReadingTest)),
+    (file) =>
+      fs
+        .readFileString(join(cwd, file))
+        .pipe(Effect.map((source) => affectedSourceReadingTest({ file, source, changed }))),
   );
   const readerOwners = readers.flatMap((file) => {
     const owner = ownerOf(file, projects);

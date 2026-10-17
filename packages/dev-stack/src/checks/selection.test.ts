@@ -256,3 +256,104 @@ it.scopedLive(
     }).pipe(Effect.provide(BunContext.layer)),
   30_000,
 );
+
+it.scopedLive(
+  "scopes declared readers while preserving deleted cross-workspace inputs and unknown readers",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+
+      const cwd = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const write = (file: string, source: string) =>
+        fs
+          .makeDirectory(join(cwd, file, ".."), { recursive: true })
+          .pipe(Effect.andThen(fs.writeFileString(join(cwd, file), source)));
+      const git = (args: readonly string[]) => readCommand({ command: "git", args, cwd });
+      const reader = "packages/zero/src/__test__/notificationCompatibilityMigration.test.ts";
+      const readerSource = yield* fs.readFileString(
+        join(fileURLToPath(new URL("../../../..", import.meta.url)), reader),
+      );
+      const migration = "packages/database/prisma/migrations/example/migration.sql";
+      const plain = "packages/unrelated/src/value.ts";
+      yield* write("pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n");
+      yield* write("package.json", JSON.stringify({ name: "fixture", private: true }));
+      yield* Effect.forEach(["database", "zero", "unrelated"], (name) =>
+        write(
+          `packages/${name}/package.json`,
+          JSON.stringify({
+            name: `@fixture/${name}`,
+            scripts: { test: "vitest run", "test:changed": "vitest related --run" },
+          }),
+        ),
+      );
+      yield* write(reader, readerSource);
+      yield* write(migration, "SELECT 1;");
+      yield* write(plain, "export const value = 1;");
+      yield* git(["init", "--quiet"]);
+      yield* git(["add", "."]);
+      yield* git([
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "-m",
+        "fixture",
+      ]);
+      const base = yield* git(["rev-parse", "HEAD"]);
+      const select = () => selectChecks({ cwd, base, tests: true, full: false });
+
+      yield* write(plain, "export const value = 2;");
+      const unrelated = yield* select();
+      expect(unrelated.projects.map(({ name }) => name)).toEqual(["@fixture/unrelated"]);
+      expect(unrelated.related).toEqual([join(cwd, plain)]);
+
+      yield* write(migration, "SELECT 2;");
+      const changedInput = yield* select();
+      expect(changedInput.projects.map(({ name }) => name).sort()).toEqual([
+        "@fixture/database",
+        "@fixture/unrelated",
+        "@fixture/zero",
+      ]);
+      expect(changedInput.related).toContain(join(cwd, reader));
+      expect(changedInput.full).toEqual(["@fixture/database"]);
+
+      yield* fs.remove(join(cwd, migration));
+      const deletedInput = yield* select();
+      expect(deletedInput.related).toContain(join(cwd, reader));
+      expect(deletedInput.related).not.toContain(join(cwd, migration));
+      expect(deletedInput.full).toEqual(["@fixture/database"]);
+
+      yield* write(migration, "SELECT 1;");
+      yield* write(reader, 'import { readFileSync } from "node:fs"; readFileSync(path);');
+      expect((yield* select()).related).toContain(join(cwd, reader));
+      yield* write(reader, readerSource);
+
+      const unknown = "packages/zero/src/new-reader.test.ts";
+      yield* write(unknown, 'import { readFileSync } from "node:fs"; readFileSync(path);');
+      yield* git(["add", unknown]);
+      yield* git([
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "-m",
+        "unknown reader",
+      ]);
+      const unknownSelection = yield* selectChecks({ cwd, base: "HEAD", tests: true, full: false });
+      expect(unknownSelection.projects.map(({ name }) => name).sort()).toEqual([
+        "@fixture/unrelated",
+        "@fixture/zero",
+      ]);
+      expect(unknownSelection.related).toContain(join(cwd, unknown));
+      expect(unknownSelection.related).not.toContain(join(cwd, reader));
+    }).pipe(Effect.provide(BunContext.layer)),
+  30_000,
+);

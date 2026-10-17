@@ -317,6 +317,13 @@ Serial package runs stream Turbo output while cache probes preserve their JSON d
 Affected tests and local affected typechecks run one package at a time; CI typecheck scheduling
 remains owned by its workflow. This is per invocation, not a shared queue across worktrees.
 
+Source-reading tests declare their non-imported inputs in `src/checks/sourceInputs.ts` as
+repository-relative files or directory prefixes ending in `/`. An empty list records a reviewed
+test that reads only temporary or mocked files. Each declaration includes the SHA-256 of the
+reviewed test source: changing the test restores conservative selection until its inputs and hash
+are reviewed together. Unknown source readers also retain conservative selection. Matching inputs,
+including deleted files, select the contract test; editing the test itself always selects it.
+
 Deleted or renamed files inside a known workspace run full checks for that workspace and its
 transitive consumers. Deleted paths remain in the change summary but are excluded from source
 reads and related-test arguments. A removed workspace or another input with no current owner still
