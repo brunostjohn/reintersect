@@ -480,8 +480,21 @@ precedence and hides the Vandelay banner.
 
 Biome enforces formatting, linting, and import order. `pnpm lint` and `pnpm format` both write
 fixes. Cross-file analysis (the `project` domain and `noImportCycles`) runs only in CI via
-`pnpm lint:ci` (`biome.ci.jsonc`); the editor and `pnpm lint:check` stay on cheap per-file rules.
+`pnpm lint:ci` (`biome.ci.jsonc`); the editor stays on cheap per-file rules.
 Prune the local turbo cache occasionally with `pnpm cache:prune`. Biome info diagnostics are non-blocking unless explicitly requested.
+
+`pnpm lint:imports` suggests existing public package entrypoints with smaller static re-export
+graphs. It also runs after Biome in `pnpm lint:check` and `pnpm lint:ci`. Suggestions are informational:
+they never change files or make the check fail. Review barrel initialization and other side effects
+before changing an import; a smaller re-export graph does not prove a smaller runtime dependency graph.
+
+The check derives symbol origins from package exports and static reexports rather than a maintained
+list of import replacements. It covers named imports in authored JavaScript, TypeScript,
+and Svelte script blocks under `apps/` and `packages/`, including new non-ignored files. The default
+report shows the first 20 symbol suggestions and the total; pass file paths to see all their hints.
+It conservatively skips namespace/default imports, wildcard public exports, type-only reexports,
+divergent conditional exports, generated output, export cycles, and ambiguous symbols. It does not run a typechecker
+or follow ordinary runtime imports. Its fixture tests run in `pnpm test:contracts`.
 
 ## Git
 

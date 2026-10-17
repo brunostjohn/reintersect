@@ -77,10 +77,11 @@
     "format:check": "biome format .",
     "knip": "KNIP_RUNNING=1 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres knip",
     "lint": "biome check --write --skip-parse-errors .",
-    "lint:check": "biome lint --skip-parse-errors .",
+    "lint:check": "biome lint --skip-parse-errors . && node scripts/check-leaf-imports.mjs",
+    "lint:imports": "node scripts/check-leaf-imports.mjs",
     "lint:whitespace": "node scripts/check-whitespace.mjs",
     "lint:copy": "pnpm --filter @reintersect/copy run copy:audit",
-    "lint:ci": "biome check --skip-parse-errors --config-path=./biome.ci.jsonc .",
+    "lint:ci": "biome check --skip-parse-errors --config-path=./biome.ci.jsonc . && node scripts/check-leaf-imports.mjs",
     "lint:staged": "biome check --staged --write --diagnostic-level=error",
     "prepare": "husky || true",
     "portless:aliases": "PORTLESS_PORT=1355 PORTLESS_TLD=localhost PORTLESS_LAN=0 PORTLESS_SYNC_HOSTS=0 portless alias dashboard.reintersect 5173 && PORTLESS_PORT=1355 PORTLESS_TLD=localhost PORTLESS_LAN=0 PORTLESS_SYNC_HOSTS=0 portless alias api.reintersect 3000 && PORTLESS_PORT=1355 PORTLESS_TLD=localhost PORTLESS_LAN=0 PORTLESS_SYNC_HOSTS=0 portless alias zero.reintersect 4848 && PORTLESS_PORT=1355 PORTLESS_TLD=localhost PORTLESS_LAN=0 PORTLESS_SYNC_HOSTS=0 portless alias search.reintersect 7700",
@@ -116,7 +117,7 @@
     "checkly:login": "checkly login",
     "checkly:deploy": "checkly deploy",
     "checkly:test": "checkly test",
-    "test:contracts": "pnpm test:analytics-contracts && node --test scripts/tsgo-defaults.test.mjs scripts/svelte-compiler.test.mjs scripts/run-build.test.mjs scripts/mobile-ci-workflow.test.mjs scripts/e2e-projects.test.mjs scripts/filtered-installs.test.mjs scripts/e2e-ci-combined.test.mjs scripts/vitest-related.test.mjs scripts/report-merge-workflow.test.mjs .github/scripts/cancel-on-cheap-failure.test.mjs"
+    "test:contracts": "pnpm test:analytics-contracts && node --test scripts/leaf-imports.test.mjs scripts/tsgo-defaults.test.mjs scripts/svelte-compiler.test.mjs scripts/run-build.test.mjs scripts/mobile-ci-workflow.test.mjs scripts/e2e-projects.test.mjs scripts/filtered-installs.test.mjs scripts/e2e-ci-combined.test.mjs scripts/vitest-related.test.mjs scripts/report-merge-workflow.test.mjs .github/scripts/cancel-on-cheap-failure.test.mjs"
   },
   "config": {
     "commitizen": {
