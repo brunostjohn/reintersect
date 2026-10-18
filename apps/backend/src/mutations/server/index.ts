@@ -12,6 +12,7 @@ import {
   appConversationServerMutators,
   postPromotionServerMutators,
 } from "#mutations/server/appConversation";
+import { appInvocationServerMutators } from "#mutations/server/appInvocation";
 import { appStreamServerMutators } from "#mutations/server/appStream";
 import { callServerMutators } from "#mutations/server/calls";
 import { callDmServerMutators } from "#mutations/server/calls.dm";
@@ -60,6 +61,7 @@ const __serverOverrides = {
   home: homeServerMutators,
   calls: { ...callServerMutators, ...callDmServerMutators },
   appConversation: appConversationServerMutators,
+  appInvocation: appInvocationServerMutators,
   appStream: appStreamServerMutators,
   circleChat: circleChatServerMutators,
   circleMembership: circleMembershipServerMutators,

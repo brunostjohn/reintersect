@@ -16,6 +16,7 @@ import {
   declaredAppMessageAction,
   resolveCommandOptions,
 } from "@reintersect/effect/services";
+import { appCommandOptionsSummary } from "@reintersect/zero/mutations";
 import { Clock, Effect, Either, Match, Option } from "effect";
 
 const CONTEXT_COLUMNS = {
@@ -85,13 +86,13 @@ const prepareCommand = Effect.fn("ai.appBuilder.prepareCommand")(function* (
     organizationId: user.orgId,
     invokerMemberId: user.memberId,
   }).pipe(
-    Effect.map((resolved) =>
+    Effect.map((values) =>
       prepared({
         columns: {
           kind: "Command",
           name: run.command,
-          options: resolved.values,
-          optionsSummary: resolved.summary,
+          options: values,
+          optionsSummary: appCommandOptionsSummary(declaration.value, values),
         },
         deliver: ({ invocationId, interactionToken }: TryDelivery) =>
           deliveries.commandRun({
@@ -99,7 +100,7 @@ const prepareCommand = Effect.fn("ai.appBuilder.prepareCommand")(function* (
             actorMemberId: user.memberId,
             data: {
               command: run.command,
-              options: resolved.values,
+              options: values,
               surface: { kind: "dm", partnerMemberId: user.memberId },
               invocationId,
               interactionToken,

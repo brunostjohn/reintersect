@@ -1,11 +1,18 @@
 import type { AppInteractiveDeliveryError } from "@reintersect/effect/services";
+import type { RunAppCommandArgsSchema } from "@reintersect/zero/mutations";
 import { Headers } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
-import { ALL_HANDS_TEAM_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  ALL_HANDS_TEAM_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { createUlid } from "@reintersect/database/ulid";
 import { AppInteractiveDeliveries, RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Layer, Ref, Schema, TestClock } from "effect";
+import { runInServerTransaction } from "#__test__/serverTransaction";
 import {
   BlocksTestLayer,
   blocksManifest,
@@ -14,6 +21,7 @@ import {
 } from "#apps/blocks/testFixtures";
 import { actingAs, type MEMBER } from "#apps/registry/testFixtures";
 import { CircleChatStructuringScheduler } from "#circleChat/scheduling";
+import { appInvocationServerMutators } from "#mutations/server/appInvocation";
 import { AppInvocationsRPCLive } from "./handlers";
 import { AppInvocationsRPC } from "./rpc";
 
@@ -254,10 +262,6 @@ export const writingTransaction = Effect.fn("test.writingTransaction")(function*
   return row.xid;
 });
 
-const runCommandHandler = AppInvocationsRPC.accessHandler("RunAppCommand").pipe(
-  Effect.provide(AppInvocationsRPCLive),
-);
-
 const runActionHandler = AppInvocationsRPC.accessHandler("RunAppMessageAction").pipe(
   Effect.provide(AppInvocationsRPCLive),
 );
@@ -266,13 +270,20 @@ const shareHandler = AppInvocationsRPC.accessHandler("ShareAppInvocation").pipe(
   Effect.provide(AppInvocationsRPCLive),
 );
 
-type CommandPayload = Parameters<Effect.Effect.Success<typeof runCommandHandler>>[0];
+type CommandPayload = Omit<typeof RunAppCommandArgsSchema.Type, "id">;
 type ActionPayload = Parameters<Effect.Effect.Success<typeof runActionHandler>>[0];
 
 export const runCommandAs = (member: typeof MEMBER, payload: CommandPayload) =>
-  Effect.flatMap(runCommandHandler.pipe(Effect.provide(actingAs(member))), (run) =>
-    run(payload, Headers.empty),
-  );
+  Effect.suspend(() => {
+    const invocationId = createId();
+
+    return runInServerTransaction(
+      appInvocationServerMutators.runCommand.effect({
+        args: { id: invocationId, ...payload },
+        ctx: { memberId: member.memberId, userId: member.userId, orgId: REINTERSECT_ORG_ID },
+      }),
+    ).pipe(Effect.as({ invocationId }));
+  });
 
 export const runActionAs = (member: typeof MEMBER, payload: ActionPayload) =>
   Effect.flatMap(runActionHandler.pipe(Effect.provide(actingAs(member))), (run) =>

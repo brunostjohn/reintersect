@@ -128,8 +128,13 @@ describe("AppCommandForm", () => {
 });
 
 const rejected = (fields: { readonly reason: string; readonly option?: string }) => ({
-  _tag: "AppInvocationRejectedError",
-  ...fields,
+  type: "app",
+  message: "The app can't run this command",
+  details: {
+    _tag: "AppCommandRejectedException",
+    message: "The app can't run this command",
+    ...fields,
+  },
 });
 
 describe("commandRejection", () => {
@@ -147,7 +152,7 @@ describe("commandRejection", () => {
     expect(rejection(rejected({ reason: "unavailable" })).message).toBe(
       "Acme can't run commands here.",
     );
-    expect(rejection({ reason: "missing", option: "env" })).toEqual({
+    expect(rejection({ type: "app", details: { reason: "missing", option: "env" } })).toEqual({
       message: "Couldn't run /deploy. Try again.",
     });
     expect(rejection(new Error("offline")).message).toBe("Couldn't run /deploy. Try again.");

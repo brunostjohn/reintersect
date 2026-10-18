@@ -75,8 +75,10 @@ import {
   appConversationClientMutators,
 } from "#mutations/appConversation";
 import {
+  appCommandOptionsSummary,
   appInvocationClientMutators,
   DismissAppInvocationArgsSchema,
+  RunAppCommandArgsSchema,
 } from "#mutations/appInvocation";
 import {
   APP_STREAM_MARK_SEEN_MAX_STREAMS,
@@ -396,6 +398,7 @@ export {
   aiReactionClientMutators,
   aiShareClientMutators,
   aiTranscriptUpgradeClientMutators,
+  appCommandOptionsSummary,
   appConversationClientMutators,
   appInvocationClientMutators,
   applyWorkspaceAutoShare,
@@ -550,6 +553,7 @@ export {
   ResumeWhenAvailableArgsSchema,
   RotatePublicLinkArgsSchema,
   RsvpCallArgsSchema,
+  RunAppCommandArgsSchema,
   requireWorkspaceAdmin,
   resolveAppendPosition,
   resolveBetweenPosition,

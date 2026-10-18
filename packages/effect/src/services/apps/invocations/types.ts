@@ -29,11 +29,6 @@ export interface AppMessageActionDeclaration {
   readonly context: AppMessageActionContextLevel;
 }
 
-export interface ResolvedCommandOptions {
-  readonly values: AppCommandOptionValues;
-  readonly summary: string | null;
-}
-
 export interface ResolveCommandOptionsOptions {
   readonly command: AppCommandDeclaration;
   readonly submitted: AppCommandOptionValues;

@@ -28,6 +28,9 @@ const surfaceKey = (surface: AppCommandSurface) =>
     ? `circle:${surface.circleId}:${surface.conversationId ?? ""}`
     : `dm:${surface.partnerMemberId}`;
 
+export const sameCommandSurface = (left: AppCommandSurface, right: AppCommandSurface) =>
+  surfaceKey(left) === surfaceKey(right);
+
 const invocationKeys = ({ teamId, postId, partnerMemberId }: AppInvocationRow) =>
   Array.dedupe(
     Array.getSomes([

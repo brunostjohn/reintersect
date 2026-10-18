@@ -7,6 +7,8 @@ export default defineConfig({
     "src/schemas/index.ts",
     "src/server.ts",
     "src/apps/index.ts",
+    "src/apps/interactive.ts",
+    "src/apps/manifest.ts",
     "src/apps/primitives.ts",
     "src/apps/runtime/index.ts",
   ],

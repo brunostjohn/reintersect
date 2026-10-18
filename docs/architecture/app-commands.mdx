@@ -15,8 +15,8 @@ prod", "Bruno used Create issue"). Everything is behind the `integrations` flag.
 | --- | --- |
 | Contract | `packages/api/src/apps/manifest.ts` (`commands`, `messageActions[].context`), `interactive.ts` (`command.run`, `messageAction.run`), `interactiveResults.ts` (`ReintersectAppInvocationAnswerSchema`), `invocations.ts` (`POST /v0/invocations/respond`, `POST /v0/invocations/update`, the update limits), `push.ts` (`circleId` targets, `ReintersectAppReplySchema`) |
 | Domain service | `packages/effect/src/services/apps/invocations/**`: declared commands and actions, option resolution, tokens, state transitions (`store.ts`), the update window (`updates.ts`), mirror resyncs (`mirror.ts`), stream state and its end event (`stream.ts`); `delivery/interactive.ts` (`commandRun`, `messageActionRun`) |
-| Backend | `apps/backend/src/apps/invocations/**` (`AppInvocationsRPC` at `/rpc/app-invocations`, context builder, answer placement, share, `update*.ts` for streamed updates, `answerStream.ts`), `apps/background-jobs/src/jobs/{resyncAppAnswerMirror,closeAppAnswerStream}.ts`, `src/public/apps/invocationRespond.ts`, `invocationUpdate.ts`, `chatMessageWriter.ts`, `dmMessageWriter.ts`, `replyTarget.ts` |
-| Zero | `queries.appInvocations.open`, `queries.appInvocations.publicPending`, the `appInvocationResult` relation on chat and DM rows, `mutators.appInvocation.dismiss` |
+| Backend | `apps/backend/src/apps/invocations/**` (`command.ts` behind the `appInvocation.runCommand` override in `src/mutations/server/appInvocation.ts`, `AppInvocationsRPC` at `/rpc/app-invocations`, context builder, answer placement, share, `update*.ts` for streamed updates, `answerStream.ts`), `apps/background-jobs/src/jobs/{resyncAppAnswerMirror,closeAppAnswerStream}.ts`, `src/public/apps/invocationRespond.ts`, `invocationUpdate.ts`, `chatMessageWriter.ts`, `dmMessageWriter.ts`, `replyTarget.ts` |
+| Zero | `queries.appInvocations.open`, `queries.appInvocations.publicPending`, the `appInvocationResult` relation on chat and DM rows, `mutators.appInvocation.runCommand`, `mutators.appInvocation.dismiss` |
 | Data | `AppInvocation`, `AppInvocationToken` (server-only), `IntegrationBlock.invocationId` in `packages/database/prisma/apps.prisma` |
 
 ## Manifest
@@ -47,11 +47,21 @@ not part of the access digest.
 
 ## Running
 
-`AppInvocationsRPC` (`OrgRpcMiddleware`, `requireAppsAccess`):
+A slash command is the Zero mutator `appInvocation.runCommand { id, installId, command, options, surface }`.
+The dashboard creates `id`, fires the mutation and closes the command form on the optimistic write,
+so the runner's thinking row appears at once. The shared mutator inserts the `Running` row from the
+synced install and its manifest. The server override (`acceptAppCommand`) checks the install (live,
+the member's dev install or a workspace install), the declared command and the surface, then
+resolves the options, and fails with `AppCommandRejectedException` (`missing`, `invalid` or
+`unavailable`, with the option name when one is at fault), so Zero rolls the optimistic row back and
+the composer rebuilds the form from the mutation's args with the reason inline. Accepted, it replays
+the shared mutator with the resolved values and defers `dispatchAppCommand` past the commit: the
+`circle.invited` row for circle surfaces, the token, the delivery and the settlement.
+
+`AppInvocationsRPC` (`OrgRpcMiddleware`, `requireAppsAccess`) runs everything else:
 
 | RPC | Does |
 | --- | --- |
-| `RunAppCommand { installId, command, options, surface }` | Checks the install (live, the member's dev install or a workspace install), the declared command, the surface, then resolves the options. Fails with `AppInvocationRejectedError` (`missing`, `invalid` or `unavailable`, with the option name when one is at fault) before anything is stored. Records a `circle.invited` row for circle surfaces, then delivers. Returns `{ invocationId }`. |
 | `RunAppMessageAction { installId, actionId, target }` | `target` is `{ kind: "comment" \| "post" \| "message", id }`. Loads the message the member can read, records a `circle.invited` row for circle targets, builds the declared context and delivers. Returns `{ invocationId, outcome? }`; `outcome` is the board's toast payload when the app answered synchronously. |
 | `ShareAppInvocation { invocationId }` | The invoker turns a private answer (not dismissed, not expired) into a public one. |
 
@@ -68,13 +78,15 @@ Option values are resolved on the server (`resolveCommandOptions`): strings are 
 characters), integers and finite numbers are checked, a choice must be one of the declared values,
 members and circles are looked up again (a circle must be public or one the runner is in) and their
 names come from the database, and app objects pass through as `{ kind, id, title }` with a URL-length
-id. Unknown option names are `invalid`. `optionsSummary` joins the values in declared order with
-" · " ("api · prod").
+id. Unknown option names are `invalid`. `optionsSummary` (`appCommandOptionsSummary` in
+`@reintersect/zero/mutations`, shared by the mutator and app builder tries) joins the values in
+declared order with " · " ("api · prod"), using names, titles and choice labels.
 
 ## Delivery and answers
 
-The invocation row is created `Running` together with an `AppInvocationToken` holding the SHA-256 of
-a random `reiinv_` token and `respondBy` (15 minutes). `command.run` and `messageAction.run` carry
+The invocation row is created `Running` with an `AppInvocationToken` holding the SHA-256 of a random
+`reiinv_` token and `respondBy` (15 minutes); a command issues its token after the mutation commits,
+just before delivery. `command.run` and `messageAction.run` carry
 `surface`, `invocationId` and `interactionToken` and wait up to 30 seconds
 (`APP_INVOCATION_ANSWER_DEADLINE`). Both answer with an `InvocationAnswer`
 (`{ visibility: "public" | "private", content?, block?, notice?, streaming? }`) or `202` with a
@@ -103,10 +115,11 @@ window, see Streaming answers) and clears `visibility`; failing deletes the toke
 
 A public deferral that ends in a private answer is stored `Private`; nothing coerces it.
 
-`runAppCommand` and `runAppMessageAction` create the run, deliver and settle in a daemon fiber that the
-RPC joins, and log its failures as warnings with ids and failure tags only. A caller that goes away (a
-closed tab, a proxy timeout) interrupts only the join, so the run still settles: the app's answer is
-placed, or the 30-second deadline fails it as `timeout`. A reply that finds the run already settled
+`dispatchAppCommand` runs as a deferred effect of the committed mutation, so nothing waits on it and
+its failures are logged and reported after commit. `runAppMessageAction` creates the run, delivers and
+settles in a daemon fiber that the RPC joins, and logs its failures as warnings with ids and failure
+tags only. Either way a caller that goes away (a closed tab, a proxy timeout) does not stop the run:
+the app's answer is placed, or the 30-second deadline fails it as `timeout`. A reply that finds the run already settled
 through `respond` (its claim loses, or `failAppInvocation` returns `false` because nothing was open)
 settles as `Superseded`, which captures no analytics and gives a message action no outcome. The
 `expire-stuck-app-invocations` job fails stale runs as `timeout` every minute: a `Running` run older

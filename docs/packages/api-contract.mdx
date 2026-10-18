@@ -19,6 +19,8 @@ the SDK instead of depending on this package directly.
 | `@reintersect/api/errors` | Direct semantic errors and runtime category unions. |
 | `@reintersect/api/server` | Bearer security, middleware tags, and the narrow authenticated principal. |
 | `@reintersect/api/apps` | The app platform contract: `ReintersectAppApi`, manifests, delivery envelopes, patterns, principals and every app error. Bundled into the SDK, the CLI and the deploy Action. |
+| `@reintersect/api/apps/interactive` | Interactive delivery schemas only (invocation surfaces, command option values), for clients that must not load the full apps contract, such as the shared Zero mutators. |
+| `@reintersect/api/apps/manifest` | Manifest schemas only (commands, command names), for the same clients. |
 | `@reintersect/api/apps/runtime` | Internal wire contract between the hosted runtime Worker (`apps/app-runtime`) and the backend. Never used by customers. |
 
 ## Contract rules

@@ -1,48 +1,34 @@
+import type { AppCommandRerun } from "$lib/components/circleChat/apps/invocations/commandRerun";
 import type { AppCommandSurface } from "$lib/components/circleChat/apps/invocations/types";
 import type { AppCommandForm } from "./appCommandForm.svelte";
-import { createMutation } from "@tanstack/svelte-query";
-import { Effect } from "effect";
-import { commandLabel } from "$lib/components/circleChat/apps/invocations/appInvocationText";
-import { AppInvocationsRPCClient, eq } from "$lib/effect";
-import { commandRejection } from "./appCommandForm.svelte";
+import { createId } from "@paralleldrive/cuid2";
+import { mutators } from "@reintersect/zero";
+import { useZeroMutation } from "$lib/components/zero";
 
 interface AppCommandRunRequest {
   readonly form: AppCommandForm;
   readonly surface: AppCommandSurface;
 }
 
-const runAppCommand = Effect.fnUntraced(function* ({ form, surface }: AppCommandRunRequest) {
-  const client = yield* AppInvocationsRPCClient;
+export interface RejectedAppCommand extends AppCommandRerun {
+  readonly surface: AppCommandSurface;
+}
 
-  return yield* client.RunAppCommand({
-    installId: form.pick.app.installId,
-    command: form.pick.command.name,
-    options: form.values,
-    surface,
-  });
-});
+export const useAppCommandRun = (
+  onRejected: (rejected: RejectedAppCommand, error: unknown) => void,
+) => {
+  const run = useZeroMutation(() => ({
+    mutator: mutators.appInvocation.runCommand,
+    onError: ({ error }, { installId, command, options, surface }) =>
+      onRejected({ installId, command, options, surface }, error),
+  }));
 
-export const useAppCommandRun = (onRan: (form: AppCommandForm) => void) => {
-  const run = createMutation(() =>
-    eq.mutationOptions({
-      mutationKey: ["app-command", "run"],
-      mutationFn: runAppCommand,
-      onSuccess: (_invocation, { form }) => onRan(form),
-      onError: (error, { form }) =>
-        form.reject(
-          commandRejection({
-            error,
-            app: form.pick.app.name,
-            command: commandLabel(form.pick.command.name),
-          }),
-        ),
-    }),
-  );
-
-  return {
-    get pending() {
-      return run.isPending;
-    },
-    run: (request: AppCommandRunRequest) => run.mutate(request),
-  };
+  return ({ form, surface }: AppCommandRunRequest) =>
+    void run.mutate({
+      id: createId(),
+      installId: form.pick.app.installId,
+      command: form.pick.command.name,
+      options: form.values,
+      surface,
+    });
 };

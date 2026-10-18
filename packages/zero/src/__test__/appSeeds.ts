@@ -8,12 +8,14 @@ interface SeedAppOptions {
   readonly ownerMemberId?: string;
   readonly organizationId?: string;
   readonly archivedAt?: Date;
+  readonly manifest?: Record<string, unknown>;
 }
 
 export const seedApp = Effect.fn("test.seedApp")(function* ({
   ownerMemberId = BRUNO_MEMBER_ID,
   organizationId = REINTERSECT_ORG_ID,
   archivedAt,
+  manifest = { schemaVersion: 1 },
 }: SeedAppOptions = {}) {
   const db = yield* PrismaService;
   const appId = createId();
@@ -35,7 +37,7 @@ export const seedApp = Effect.fn("test.seedApp")(function* ({
       id: versionId,
       appId,
       number: 1,
-      manifest: { schemaVersion: 1 },
+      manifest,
       manifestHash: `hash-${versionId}`,
       accessDigest: `digest-${versionId}`,
       status: "Published",

@@ -4,12 +4,10 @@ import type {
   ResolveCommandOptionsOptions,
 } from "./types";
 import { type PrismaConnectionError, PrismaService } from "@reintersect/database";
-import { Array, Effect, Match, Option, pipe, Record, Schema } from "effect";
+import { Array, Effect, Match, Option, Record, Schema } from "effect";
 import { AppInvocationRejectedError } from "./errors";
 
 const STRING_OPTION_MAX_LENGTH = 1000;
-
-const SUMMARY_SEPARATOR = " · ";
 
 const StringOptionSchema = Schema.Trim.pipe(
   Schema.minLength(1),
@@ -31,12 +29,6 @@ const AppObjectOptionSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
 });
-
-interface ResolvedOption {
-  readonly name: string;
-  readonly value: AppCommandOptionValue;
-  readonly summary: string;
-}
 
 interface ResolveOptionOptions extends Omit<ResolveCommandOptionsOptions, "command" | "submitted"> {
   readonly declaration: AppCommandOptionDeclaration;
@@ -127,25 +119,6 @@ const resolveOption = (options: ResolveOptionOptions) =>
     Match.exhaustive,
   );
 
-interface SummaryTextOptions {
-  readonly declaration: AppCommandOptionDeclaration;
-  readonly value: AppCommandOptionValue;
-}
-
-const choiceLabel = ({ declaration, value }: SummaryTextOptions) =>
-  pipe(
-    Array.findFirst(declaration.choices ?? [], (choice) => choice.value === value),
-    Option.match({ onNone: () => String(value), onSome: ({ label }) => label }),
-  );
-
-const summaryText = (options: SummaryTextOptions) =>
-  Match.value(options.value).pipe(
-    Match.when({ kind: "member" }, ({ name }) => name),
-    Match.when({ kind: "circle" }, ({ name }) => name),
-    Match.when({ kind: "appObject" }, ({ title }) => title),
-    Match.orElse(() => choiceLabel(options)),
-  );
-
 export const resolveCommandOptions = Effect.fn("appInvocations.resolveCommandOptions")(function* ({
   command,
   submitted,
@@ -165,27 +138,13 @@ export const resolveCommandOptions = Effect.fn("appInvocations.resolveCommandOpt
           ? Effect.fail(
               new AppInvocationRejectedError({ reason: "missing", option: declaration.name }),
             )
-          : Effect.succeed(Option.none<ResolvedOption>()),
+          : Effect.succeed(Option.none<readonly [string, AppCommandOptionValue]>()),
       onSome: (value) =>
         resolveOption({ declaration, value, organizationId, invokerMemberId }).pipe(
-          Effect.map((resolvedValue) =>
-            Option.some({
-              name: declaration.name,
-              value: resolvedValue,
-              summary: summaryText({ declaration, value: resolvedValue }),
-            }),
-          ),
+          Effect.map((resolvedValue) => Option.some([declaration.name, resolvedValue] as const)),
         ),
     }),
   );
-  const values = Array.getSomes(resolved);
 
-  return {
-    values: Record.fromEntries(Array.map(values, ({ name, value }) => [name, value] as const)),
-    summary: pipe(
-      values,
-      Array.map(({ summary }) => summary),
-      Array.match({ onEmpty: () => null, onNonEmpty: Array.join(SUMMARY_SEPARATOR) }),
-    ),
-  };
+  return Record.fromEntries(Array.getSomes(resolved));
 });

@@ -38,6 +38,22 @@ export const createAppInvocation = Effect.fn("appInvocations.create")(function* 
   });
 });
 
+export interface IssueAppInvocationTokenOptions {
+  readonly invocationId: string;
+  readonly tokenHash: string;
+}
+
+export const issueAppInvocationToken = Effect.fn("appInvocations.issueToken")(function* ({
+  invocationId,
+  tokenHash,
+}: IssueAppInvocationTokenOptions) {
+  const db = yield* PrismaService;
+
+  const respondBy = yield* later(APP_INVOCATION_RESPOND_WINDOW);
+
+  yield* db.appInvocationToken.create({ data: { invocationId, tokenHash, respondBy } });
+});
+
 export interface DeferAppInvocationOptions {
   readonly invocationId: string;
   readonly visibility: AppInvocationVisibility;

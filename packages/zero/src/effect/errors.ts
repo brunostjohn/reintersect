@@ -3,6 +3,7 @@ import {
   CircleChatUnavailableError,
   CircleKindLockedByConnectionError,
 } from "@reintersect/effect/errors";
+import { AppInvocationRejectionReason } from "@reintersect/effect/services/appInvocationErrors";
 import { Cause, type Exit, Schema } from "effect";
 
 export class InvalidArgumentException extends Schema.TaggedError<InvalidArgumentException>()(
@@ -57,6 +58,15 @@ export class InternalServerError extends Schema.TaggedError<InternalServerError>
   },
 ) {}
 
+export class AppCommandRejectedException extends Schema.TaggedError<AppCommandRejectedException>()(
+  "AppCommandRejectedException",
+  {
+    message: Schema.String,
+    reason: AppInvocationRejectionReason,
+    option: Schema.optional(Schema.String),
+  },
+) {}
+
 export const MutationRejection = Schema.Union(
   InvalidArgumentException,
   AlreadyExistsException,
@@ -66,6 +76,7 @@ export const MutationRejection = Schema.Union(
   GenerationInProgressException,
   CircleChatUnavailableError,
   CircleKindLockedByConnectionError,
+  AppCommandRejectedException,
 );
 
 export const mutationError = (exit: Exit.Failure<unknown, unknown>) => {

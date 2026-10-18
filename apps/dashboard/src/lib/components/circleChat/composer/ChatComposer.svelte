@@ -20,11 +20,13 @@
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { watch } from "runed";
   import { tick, untrack } from "svelte";
+  import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
   import { commandLabel } from "$lib/components/circleChat/apps/invocations/appInvocationText";
   import {
     commandSurfaceOf,
     registerCommandComposer,
+    sameCommandSurface,
   } from "$lib/components/circleChat/apps/invocations/commandRerun";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import { shouldAutofocusComposer } from "$lib/composerAutofocus";
@@ -37,7 +39,7 @@
   } from "$lib/mentions/reintersectMention.svelte";
   import { useSendKeyPreferences } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";
-  import { AppCommandForm } from "./appCommandForm.svelte";
+  import { AppCommandForm, commandRejection } from "./appCommandForm.svelte";
   import { provideAppCommandHost } from "./appCommandHost.svelte";
   import { useAppCommandRun } from "./appCommandRun.svelte";
   import ChatAttachmentRail from "./ChatAttachmentRail.svelte";
@@ -155,21 +157,42 @@
     controller: tiptap,
   });
 
-  const commandRun = useAppCommandRun((form) => {
-    if (commandForm !== form) return;
+  const runAppCommand = useAppCommandRun((rejected, error) => {
+    const target = surface.integrationTarget;
+    const pick = commands.pickFor(rejected);
+    const command = commandLabel(rejected.command);
 
-    commandForm = null;
-    void tick().then(focusEditor);
+    if (pick === undefined) {
+      toast.error(m.app_commands_run_failed({ command }));
+      return;
+    }
+
+    const rejection = commandRejection({ error, app: pick.app.name, command });
+    const reopens =
+      commandForm === null &&
+      target !== undefined &&
+      sameCommandSurface(commandSurfaceOf(target), rejected.surface);
+
+    if (!reopens) {
+      toast.error(rejection.message);
+      return;
+    }
+
+    const form = new AppCommandForm(pick, rejected.options);
+
+    form.reject(rejection);
+    openCommand(form);
   });
 
   const runCommand = () => {
     const form = commandForm;
     const target = surface.integrationTarget;
 
-    if (form === null || target === undefined) return;
-    if (form.problem !== undefined || commandRun.pending) return;
+    if (form === null || target === undefined || form.problem !== undefined) return;
 
-    commandRun.run({ form, surface: commandSurfaceOf(target) });
+    runAppCommand({ form, surface: commandSurfaceOf(target) });
+    commandForm = null;
+    void tick().then(focusEditor);
   };
 
   const cancelCommand = async () => {
@@ -330,7 +353,6 @@
         ? {
             label: commandLabel(commandForm.pick.command.name),
             problem: commandForm.problem?.message,
-            pending: commandRun.pending,
             onRun: runCommand,
           }
         : undefined}

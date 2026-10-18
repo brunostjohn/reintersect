@@ -2477,8 +2477,9 @@ well, because they call the app.
 
 ### App invocations
 
-Slash commands and message actions run through the backend `AppInvocationsRPC`, which records an
-`AppInvocation` row. `AppInvocationToken` is server-only and never syncs.
+Slash commands run through the `appInvocation.runCommand` mutator; message actions and sharing run
+through the backend `AppInvocationsRPC`. Each records an `AppInvocation` row.
+`AppInvocationToken` is server-only and never syncs.
 
 - `appInvocations.open({ teamId })` or `appInvocations.open({ partnerMemberId })` (exactly one
   surface) returns the caller's invocations on that circle or direct message that are `Running` or
@@ -2504,5 +2505,17 @@ Slash commands and message actions run through the backend `AppInvocationsRPC`, 
   message rows (`withDirectMessageBody`) relate `appInvocationResult` with its `invoker` (and user)
   and `app`, so a public answer can say "Bruno used /deploy · api · prod" from `kind`, `name` and
   `optionsSummary`.
+- `appInvocation.runCommand({ id, installId, command, options, surface })` inserts the caller's
+  `Running` command invocation with the caller-created `id`, the install's `appId`, the surface's
+  `teamId`, `postId` or `partnerMemberId`, and an `optionsSummary` built from the declared options
+  in order (`appCommandOptionsSummary`: member and circle names, app object titles, choice labels).
+  It fails with `AppCommandRejectedException` (`reason: "unavailable"`) when the install isn't in
+  the caller's workspace or doesn't declare the command. The server override validates the install,
+  the surface and the options first (rejecting with `AppCommandRejectedException` and the
+  `reason` and `option` the dashboard names), replays the shared mutator with the resolved option
+  values, and defers the circle invitation, the interaction token, the `command.run` delivery, the
+  settlement and the `app_command_run` or `app_command_failed` capture until after commit. The
+  composer closes on the optimistic write; a rejection rebuilds the command form from the
+  mutation's args with the reason shown inline.
 - `appInvocation.dismiss({ invocationId })` sets `dismissedAt` for the invoker only; anyone else
   gets a not-found failure. The shared mutator runs unchanged on the server.

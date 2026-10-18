@@ -7562,6 +7562,9 @@ importers:
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
+      '@reintersect/api':
+        specifier: workspace:*
+        version: link:../api
       '@reintersect/chat-structuring':
         specifier: workspace:*
         version: link:../chat-structuring

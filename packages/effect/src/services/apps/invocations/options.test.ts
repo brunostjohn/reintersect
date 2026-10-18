@@ -54,7 +54,7 @@ const rejected = (reason: "missing" | "invalid", option: string) =>
   Exit.fail(new AppInvocationRejectedError({ reason, option }));
 
 describe("resolveCommandOptions", () => {
-  it.effect("resolves typed values in declared order and summarises them", () =>
+  it.effect("resolves typed values in declared order with the stored names", () =>
     Effect.gen(function* () {
       const resolved = yield* resolve({
         env: "prod",
@@ -65,13 +65,10 @@ describe("resolveCommandOptions", () => {
 
       expect(resolved).toStrictEqual(
         Exit.succeed({
-          values: {
-            service: "api",
-            env: "prod",
-            reviewer: { kind: "member", memberId: "member_1", name: "Fabia" },
-            notify: { kind: "circle", circleId: "circle_1", name: "Ops" },
-          },
-          summary: "api · Production · Fabia · Ops",
+          service: "api",
+          env: "prod",
+          reviewer: { kind: "member", memberId: "member_1", name: "Fabia" },
+          notify: { kind: "circle", circleId: "circle_1", name: "Ops" },
         }),
       );
     }),

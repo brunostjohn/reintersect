@@ -5,7 +5,7 @@
     "#blockDisplayNames": "@reintersect/tiptap/isomorphic/blockUi/displayNames",
     "#*": "./src/*.ts"
   },
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "The official Reintersect SDK for TypeScript applications.",
   "license": "ISC",
   "private": false,

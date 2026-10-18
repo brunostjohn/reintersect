@@ -21,7 +21,6 @@
   interface CommandRun {
     label: string;
     problem: string | undefined;
-    pending: boolean;
     onRun: () => void;
   }
 
@@ -50,7 +49,7 @@
   const keepEditorFocus = (event: Event) => event.preventDefault();
 
   const run = (current: CommandRun) => {
-    if (current.problem === undefined && !current.pending) current.onRun();
+    if (current.problem === undefined) current.onRun();
   };
 </script>
 
@@ -67,7 +66,7 @@
         <button
           {...mergeProps(props, { onclick: () => run(current) })}
           type="button"
-          aria-disabled={current.problem !== undefined || current.pending}
+          aria-disabled={current.problem !== undefined}
           class="ml-auto inline-flex h-8 shrink-0 items-center rounded-full bg-brand-600 px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:bg-brand-600/60 aria-disabled:text-white/80"
           data-command-run=""
         >

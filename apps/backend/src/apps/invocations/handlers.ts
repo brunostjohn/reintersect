@@ -2,7 +2,6 @@ import type { OrgAndMember } from "#middleware/org/definition";
 import { AppInvocationRejectedError } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
 import { requireAppsAccess } from "#apps/registry/access";
-import { runAppCommand } from "./command";
 import { runAppMessageAction } from "./messageAction";
 import { AppInvocationsRPC } from "./rpc";
 import { shareAppInvocation } from "./share";
@@ -25,18 +24,6 @@ const toRejection = (operation: string) => (failure: { readonly _tag: string }) 
       );
 
 export const AppInvocationsRPCLive = AppInvocationsRPC.toLayer({
-  RunAppCommand: ({ installId, command, options, surface }) =>
-    Effect.gen(function* () {
-      const current = yield* requireAppsAccess;
-
-      return yield* runAppCommand({
-        actor: actorOf(current),
-        installId,
-        command,
-        options,
-        surface,
-      }).pipe(Effect.catchAll(toRejection("runCommand")));
-    }),
   RunAppMessageAction: ({ installId, actionId, target }) =>
     Effect.gen(function* () {
       const current = yield* requireAppsAccess;

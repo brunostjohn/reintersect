@@ -1,27 +1,11 @@
 import { Rpc, RpcGroup } from "@effect/rpc";
-import {
-  ReintersectAppCommandNameSchema,
-  ReintersectAppCommandOptionValueSchema,
-  ReintersectAppInvocationSurfaceSchema,
-  ReintersectAppKeySchema,
-  ReintersectAppToneSchema,
-} from "@reintersect/api/apps";
+import { ReintersectAppKeySchema, ReintersectAppToneSchema } from "@reintersect/api/apps";
 import { AppInvocationRejectedError } from "@reintersect/effect/services/appInvocationErrors";
 import { Schema } from "effect";
 import { AppsDisabledError } from "#apps/registry/errors";
 import { OrgRpcMiddleware } from "#middleware/org/definition";
 
 const Identifier = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128));
-
-export const RunAppCommandPayload = Schema.Struct({
-  installId: Identifier,
-  command: ReintersectAppCommandNameSchema,
-  options: Schema.Record({
-    key: ReintersectAppKeySchema,
-    value: ReintersectAppCommandOptionValueSchema,
-  }),
-  surface: ReintersectAppInvocationSurfaceSchema,
-});
 
 export const AppMessageActionTargetSchema = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("comment"), id: Identifier }),
@@ -58,11 +42,6 @@ export const AppMessageActionOutcomeSchema = Schema.Union(
 const AppInvocationRpcError = Schema.Union(AppsDisabledError, AppInvocationRejectedError);
 
 export class AppInvocationsRPC extends RpcGroup.make(
-  Rpc.make("RunAppCommand", {
-    payload: RunAppCommandPayload,
-    success: Schema.Struct({ invocationId: Schema.String }),
-    error: AppInvocationRpcError,
-  }),
   Rpc.make("RunAppMessageAction", {
     payload: RunAppMessageActionPayload,
     success: Schema.Struct({

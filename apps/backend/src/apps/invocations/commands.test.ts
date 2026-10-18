@@ -13,22 +13,13 @@ import {
   AppInvocationNotFoundError,
   AppInvocationRejectedError,
 } from "@reintersect/effect/services";
-import {
-  ConfigProvider,
-  Deferred,
-  Duration,
-  Effect,
-  Exit,
-  Fiber,
-  Ref,
-  Schema,
-  TestClock,
-} from "effect";
+import { AppCommandRejectedException } from "@reintersect/zero/effect/errors";
+import { ConfigProvider, Duration, Effect, Exit, Ref, Schema, TestClock } from "effect";
 import { MEMBER, OWNER } from "#apps/registry/testFixtures";
 import { createAppReply } from "#public/apps/appReplies";
 import { respondToAppInvocation } from "#public/apps/invocationRespond";
 import { applyInvocationAnswer } from "./answer";
-import { capturedEvent, capturedEventsSettled } from "./capturedEvents";
+import { capturedEvent } from "./capturedEvents";
 import { loadInstallOfInvocation } from "./install";
 import {
   DEFERRED,
@@ -67,12 +58,8 @@ const lastToken = Effect.flatMap(FakeInvocationApp, ({ calls }) => Ref.get(calls
   Effect.map(({ interactionToken }) => interactionToken),
 );
 
-const InvocationIdSchema = Schema.Struct({ invocationId: Schema.String });
-
-const lastInvocationId = Effect.flatMap(FakeInvocationApp, ({ calls }) => Ref.get(calls)).pipe(
-  Effect.map((calls) => Schema.decodeUnknownSync(InvocationIdSchema)(calls.at(-1)?.data)),
-  Effect.map(({ invocationId }) => invocationId),
-);
+const commandRejected = (reason: "missing" | "unavailable", option?: string) =>
+  new AppCommandRejectedException({ message: "The app can't run this command", reason, option });
 
 const principalFor = (installId: string, appId: string) => ({
   kind: "install" as const,
@@ -90,7 +77,7 @@ const loadInvocation = (invocationId: string) =>
     }),
   );
 
-describe("RunAppCommand", () => {
+describe("appInvocation.runCommand", () => {
   it.effect(
     "validates typed options, delivers command.run and posts a public answer as a chat message",
     () =>
@@ -170,7 +157,7 @@ describe("RunAppCommand", () => {
   );
 
   it.effect(
-    "rejects a missing option before calling the app, then invites the app to the private circle it runs in",
+    "rejects a missing option before storing or calling anything, then invites the app to the private circle it runs in",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -188,13 +175,13 @@ describe("RunAppCommand", () => {
         }).pipe(Effect.exit);
         const invitedBeforeRun = yield* invitations;
         const callsBeforeRun = yield* Ref.get(fake.calls);
+        const runsBeforeRun = yield* db.appInvocation.count({ where: { installId } });
         const ran = yield* runCommandAs(MEMBER, { ...command, options: DEPLOY_OPTIONS });
 
-        expect(missing).toStrictEqual(
-          Exit.fail(new AppInvocationRejectedError({ reason: "missing", option: "env" })),
-        );
+        expect(missing).toStrictEqual(Exit.fail(commandRejected("missing", "env")));
         expect(invitedBeforeRun).toBe(0);
         expect(callsBeforeRun).toEqual([]);
+        expect(runsBeforeRun).toBe(0);
         expect(yield* invitations).toBe(1);
         expect(yield* loadInvocation(ran.invocationId)).toMatchObject({
           status: "Answered",
@@ -588,48 +575,34 @@ describe("RunAppCommand", () => {
   );
 
   it.effect(
-    "settles a run after its caller went away, failing it as timed out when the app never answers",
+    "fails a run as timed out when the app never answers",
     () =>
       Effect.gen(function* () {
         const fake = yield* FakeInvocationApp;
 
         const { installId } = yield* seedInvocationApp();
-        const delivered = yield* Deferred.make<void>();
-        const deadline = yield* Deferred.make<void>();
 
         yield* inviteApp(installId);
         yield* Ref.set(
           fake.reply,
-          Deferred.succeed(delivered, undefined).pipe(
-            Effect.zipRight(Deferred.await(deadline)),
-            Effect.zipRight(
-              Effect.fail(new AppDeliveryTimeoutError({ deliveryClass: "interactive" })),
-            ),
-          ),
+          Effect.fail(new AppDeliveryTimeoutError({ deliveryClass: "interactive" })),
         );
 
-        const caller = yield* Effect.fork(
-          runCommandAs(MEMBER, {
-            installId,
-            command: DEPLOY_COMMAND.name,
-            options: DEPLOY_OPTIONS,
-            surface: CIRCLE_SURFACE,
-          }),
-        );
-
-        yield* Deferred.await(delivered);
-        yield* Fiber.interrupt(caller);
-        yield* Deferred.succeed(deadline, undefined);
-
-        const failures = yield* capturedEventsSettled("app_command_failed");
-        const invocationId = yield* lastInvocationId;
+        const { invocationId } = yield* runCommandAs(MEMBER, {
+          installId,
+          command: DEPLOY_COMMAND.name,
+          options: DEPLOY_OPTIONS,
+          surface: CIRCLE_SURFACE,
+        });
 
         expect(yield* loadInvocation(invocationId)).toMatchObject({
           status: "Failed",
           failureReason: "timeout",
           token: null,
         });
-        expect(failures).toMatchObject([{ properties: { command: "deploy", reason: "timeout" } }]);
+        expect(yield* capturedEvent("app_command_failed")).toMatchObject([
+          { properties: { command: "deploy", reason: "timeout" } },
+        ]);
       }).pipe(Effect.provide(InvocationsTestLayer)),
     { timeout: 60_000 },
   );
@@ -891,9 +864,7 @@ describe("app writes into chat circles", () => {
 
         expect(circleOnly._tag).toBe("ReintersectAppCircleNotFoundError");
         expect(row).toEqual({ teamId: null, postId, streamEntry: null });
-        expect(command).toStrictEqual(
-          Exit.fail(new AppInvocationRejectedError({ reason: "unavailable" })),
-        );
+        expect(command).toStrictEqual(Exit.fail(commandRejected("unavailable")));
       }).pipe(Effect.provide(InvocationsTestLayer)),
     { timeout: 60_000 },
   );

@@ -4,6 +4,7 @@ import type {
   IntegrationCommandValue,
 } from "@reintersect/tiptap-svelte";
 import { m } from "@reintersect/copy/messages";
+import { AppCommandRejectedException } from "@reintersect/zero/effect/errors";
 import { Array, Match, Option, Predicate, Record, Schema } from "effect";
 
 export interface CommandSlotValue {
@@ -70,9 +71,9 @@ const problemMessage = (option: IntegrationCommandOption) =>
   );
 
 const isRejection = Schema.is(
-  Schema.TaggedStruct("AppInvocationRejectedError", {
-    reason: Schema.Literal("missing", "invalid", "unavailable"),
-    option: Schema.optional(Schema.String),
+  Schema.Struct({
+    type: Schema.Literal("app"),
+    details: Schema.encodedSchema(AppCommandRejectedException),
   }),
 );
 
@@ -89,7 +90,7 @@ export const commandRejection = ({
 }: CommandRejectionOptions): CommandRejection => {
   if (!isRejection(error)) return { message: m.app_commands_run_failed({ command }) };
 
-  const { reason, option } = error;
+  const { reason, option } = error.details;
   const message = Match.value(reason).pipe(
     Match.when("unavailable", () => m.app_commands_rejected_unavailable({ app })),
     Match.when("missing", () =>

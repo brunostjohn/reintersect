@@ -82,7 +82,6 @@
           command={{
             label: commandLabel(form.pick.command.name),
             problem: form.problem?.message,
-            pending: false,
             onRun: () => {
               ran += 1;
             },

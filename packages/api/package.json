@@ -34,6 +34,14 @@
       "types": "./src/apps/index.ts",
       "default": "./src/apps/index.ts"
     },
+    "./apps/interactive": {
+      "types": "./src/apps/interactive.ts",
+      "default": "./src/apps/interactive.ts"
+    },
+    "./apps/manifest": {
+      "types": "./src/apps/manifest.ts",
+      "default": "./src/apps/manifest.ts"
+    },
     "./apps/primitives": {
       "types": "./src/apps/primitives.ts",
       "default": "./src/apps/primitives.ts"
