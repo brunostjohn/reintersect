@@ -198,6 +198,19 @@ model. A sentence that cites no known handle is dropped; a failed or empty answe
 template sentences (`home/briefTemplates.ts`). The brief is cached per away window and never asked
 for twice.
 
+**What a conversation reached.** Before writing, `home/briefContext.ts` rechecks active circle
+membership for conversation events and loads the current Decision title and summary, card phase,
+where-it-stands line, and Agreed statement. Snapshots updated after the away window are omitted.
+It also supplies up to four recent messages and four cited evidence messages per conversation,
+deduplicated and ordered oldest first. Internal messages, messages created or edited after the
+window, merged conversations, and inaccessible circles are excluded. Text is capped at 600
+characters per field or message and 1,800 characters for a Decision summary. The model receives
+this evidence under its event handle, without structural source IDs. It reports the supported
+outcome rather than just the status change, treats all event content as data, and distinguishes
+a recorded Decision from completed execution. Partial snippets do not establish that no later
+follow-up happened. Uncertainty applies to an unsupported claim, not automatically to every
+Decision whose execution is unconfirmed. Existing cached briefs are not rewritten.
+
 **What an agent run did.** An `agentRun` event carries `outcomeLine`, the run's stored outcome in
 one capped line (240 characters), or null. `home/briefOutcome.ts` picks it the way the Agents list
 picks its outcome line: the pull request line, else the newest conversation summary; a failed run

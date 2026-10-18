@@ -1,5 +1,6 @@
 import type { HomeBriefEvent } from "@reintersect/effect/schema";
 import type { HomeBriefModelOutput } from "#home/briefPrompt";
+import type { HomeBriefConversationContext } from "#home/types";
 import { describe, expect, it } from "@effect/vitest";
 import { m } from "@reintersect/copy/messages";
 import {
@@ -16,6 +17,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option, Ref } from "effect";
+import { seedChatCircle, seedChatConversation } from "#ai/tools/circleChat/testFixtures";
 import { HomeBriefModel, HomeBriefModelError } from "#home/briefModel";
 import { HOME_BRIEF_PROMPT_VERSION, homeBriefPrompt } from "#home/briefPrompt";
 import { citedSentences, generateHomeBrief } from "#home/generateBrief";
@@ -178,15 +180,16 @@ const modelLayer = (
   calls: Ref.Ref<number>,
   answer: (
     events: ReadonlyArray<HomeBriefEvent>,
+    context: ReadonlyArray<HomeBriefConversationContext>,
   ) => Effect.Effect<HomeBriefModelOutput, HomeBriefModelError>,
 ) =>
   Layer.succeed(
     HomeBriefModel,
     new HomeBriefModel({
       model: "stub/model",
-      write: ({ memberId, events }) =>
+      write: ({ memberId, events, context }) =>
         Ref.update(calls, (count) => count + 1).pipe(
-          Effect.zipRight(answer(events)),
+          Effect.zipRight(answer(events, context)),
           Effect.map((output) => ({ output, costUsd: Option.some(0.0004) })),
           Effect.mapError(() => new HomeBriefModelError({ memberId })),
         ),
@@ -299,6 +302,97 @@ describe("citedSentences", () => {
 });
 
 describe("generateHomeBrief", () => {
+  it.effect(
+    "passes conversation outcome evidence to the writer and persists its grounded sentence",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const calls = yield* Ref.make(0);
+
+        yield* seedWindow;
+        const teamId = yield* seedChatCircle({ slug: "brief-outcome" });
+        const postId = `${teamId}-post`;
+        yield* seedChatConversation({ teamId, id: postId, title: "Design outreach", minute: 0 });
+        yield* db.conversationCard.update({
+          where: { id: postId },
+          data: {
+            phase: "agreed",
+            whereStands: "Outreach is proposed, not arranged.",
+            updatedAt: RAN_AT,
+          },
+        });
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId,
+            teamId,
+            authorId: BRUNO_MEMBER_ID,
+            content: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "We should speak to the designer." }],
+                },
+              ],
+            },
+            createdAt: RAN_AT,
+          },
+        });
+        yield* db.conversationStatusChange.create({
+          data: {
+            teamId,
+            postId,
+            toPhase: "agreed",
+            source: "machine",
+            evidenceAt: RAN_AT,
+            createdAt: RAN_AT,
+          },
+        });
+        yield* generate.pipe(
+          Effect.provide(
+            Layer.merge(
+              FlagOn,
+              modelLayer(calls, (events, context) => {
+                expect(context).toMatchObject([
+                  {
+                    postId,
+                    state: { phase: "agreed", whereStands: "Outreach is proposed, not arranged." },
+                    messages: [{ text: "We should speak to the designer." }],
+                  },
+                ]);
+                const prompt = homeBriefPrompt(events, context);
+                expect(prompt).toContain("Outreach is proposed, not arranged.");
+                expect(prompt).not.toContain(postId);
+
+                return Effect.succeed({
+                  sentences: [
+                    {
+                      section: "agreed",
+                      text: "Outreach to the designer is proposed, not arranged.",
+                      eventIds: ["e2"],
+                      sure: true,
+                    },
+                  ],
+                });
+              }),
+            ),
+          ),
+        );
+
+        const brief = yield* loadBrief;
+
+        expect(brief.sentences).toMatchObject([
+          {
+            text: "Outreach to the designer is proposed, not arranged.",
+            sure: true,
+            citations: [{ id: postId }],
+          },
+        ]);
+        expect(brief.fallback).toBe(false);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
   it.effect(
     "writes the model's cited sentences and records cost",
     () =>

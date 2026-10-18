@@ -1,5 +1,6 @@
 import type { OpenRouterClient } from "@effect/ai-openrouter";
 import type { HomeBriefEvent } from "@reintersect/effect/schema";
+import type { HomeBriefConversationContext } from "./types";
 import { type AiObservability, withAiTrace } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { generateObject } from "#ai";
@@ -28,6 +29,7 @@ export interface HomeBriefModelRequest {
   readonly organizationId: string;
   readonly briefId: string;
   readonly events: ReadonlyArray<HomeBriefEvent>;
+  readonly context: ReadonlyArray<HomeBriefConversationContext>;
 }
 
 export class HomeBriefModel extends Effect.Service<HomeBriefModel>()(
@@ -38,10 +40,10 @@ export class HomeBriefModel extends Effect.Service<HomeBriefModel>()(
 
       return {
         model: HOME_BRIEF_MODEL,
-        write: ({ memberId, organizationId, briefId, events }: HomeBriefModelRequest) =>
+        write: ({ memberId, organizationId, briefId, events, context }: HomeBriefModelRequest) =>
           generateObject({
             model: HOME_BRIEF_MODEL,
-            prompt: homeBriefPrompt(events),
+            prompt: homeBriefPrompt(events, context),
             schema: HomeBriefModelOutputSchema,
             reasoningEffort: "low",
             observability: {

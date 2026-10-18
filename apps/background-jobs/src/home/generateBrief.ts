@@ -8,6 +8,7 @@ import {
 } from "@reintersect/effect/schema";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, HashMap, Option, pipe } from "effect";
+import { loadHomeBriefContext } from "#home/briefContext";
 import { loadHomeBriefEvents } from "#home/briefEvents";
 import { HomeBriefModel } from "#home/briefModel";
 import { HOME_BRIEF_PROMPT_VERSION, homeBriefEventHandles } from "#home/briefPrompt";
@@ -151,6 +152,11 @@ export const generateHomeBrief = Effect.fn("home.brief.generate")(function* (
     startedAt: windowStartedAt,
     endedAt: windowEndedAt,
   });
+  const context = yield* loadHomeBriefContext({
+    memberId: options.memberId,
+    events,
+    endedAt: windowEndedAt,
+  });
   const written = Array.isEmptyReadonlyArray(events)
     ? EMPTY_BRIEF
     : yield* writer
@@ -159,6 +165,7 @@ export const generateHomeBrief = Effect.fn("home.brief.generate")(function* (
           organizationId: member.organizationId,
           briefId: id,
           events,
+          context,
         })
         .pipe(
           Effect.map(({ output, costUsd }): WrittenBrief => {
@@ -180,6 +187,8 @@ export const generateHomeBrief = Effect.fn("home.brief.generate")(function* (
   yield* Effect.annotateCurrentSpan({
     "home_brief.event_count": events.length,
     "home_brief.sentence_count": written.sentences.length,
+    "home_brief.context_count": context.length,
+    "home_brief.unsure_count": Array.filter(written.sentences, ({ sure }) => !sure).length,
     "home_brief.fallback": written.fallback,
   });
 });
