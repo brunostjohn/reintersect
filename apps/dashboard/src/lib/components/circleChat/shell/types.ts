@@ -34,4 +34,8 @@ export interface CircleTopbarMember {
   readonly id: string;
   readonly memberId: string;
   readonly user: ReactionActorUser | null;
+  readonly external?: {
+    readonly displayName: string | null;
+    readonly avatarUrl: string | null;
+  };
 }

@@ -885,6 +885,15 @@ const reiRoster = (ctx: typeof BRUNO_CTX, overrides: Partial<RosterArgs> = {}) =
     }),
   );
 
+const reintersectCursorAfter = (
+  rows: ReadonlyArray<{ readonly id: string; readonly displayName: string | null }>,
+) =>
+  pipe(
+    Array.last(rows),
+    Option.map(({ id, displayName }) => ({ id, displayName })),
+    Option.getOrNull,
+  );
+
 describe("connect.reintersectRoster", () => {
   it.effect("returns only projected actors for active members of the connected circle", () =>
     Effect.gen(function* () {
@@ -1006,4 +1015,229 @@ describe("connect.roster plan", () => {
       expect(at("connectChannelMember>peer>connection>peers>team")?.scalar).toBe(true);
     }
   });
+});
+
+describe("connected Reintersect participant lists", () => {
+  it.effect("removes public-circle leavers from every participant query", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox } = yield* seedConnections();
+      yield* db.teamMember.updateMany({
+        where: { teamId: SANDBOX_TEAM_ID, memberId: sandbox.memberId },
+        data: { joinedAt: null },
+      });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+      expect(
+        yield* runZQL(
+          connectQueries.reintersectParticipants.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, limit: 50 },
+            ctx: BRUNO_CTX,
+          }),
+        ),
+      ).toEqual([]);
+      expect(
+        yield* runZQL(
+          connectQueries.reintersectRosterPage.fn({
+            args: {
+              teamId: ALL_HANDS_TEAM_ID,
+              peerId: SANDBOX_PEER_ID,
+              limit: 50,
+              dir: "forward",
+              start: null,
+            },
+            ctx: BRUNO_CTX,
+          }),
+        ),
+      ).toEqual([]);
+      expect(
+        yield* runZQL(
+          connectQueries.reintersectRosterMember.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, peerId: SANDBOX_PEER_ID, id: sandbox.memberId },
+            ctx: BRUNO_CTX,
+          }),
+        ),
+      ).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("preserves a nullable actor display name in the page cursor", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox } = yield* seedConnections();
+      yield* db.actor.update({ where: { id: sandbox.memberId }, data: { displayName: null } });
+
+      const filter = {
+        teamId: ALL_HANDS_TEAM_ID,
+        peerId: SANDBOX_PEER_ID,
+        dir: "forward" as const,
+        limit: 1,
+      };
+      const first = yield* runZQL(
+        connectQueries.reintersectRosterPage.fn({
+          args: { ...filter, start: null },
+          ctx: BRUNO_CTX,
+        }),
+      );
+      const second = yield* runZQL(
+        connectQueries.reintersectRosterPage.fn({
+          args: { ...filter, start: reintersectCursorAfter(first) },
+          ctx: BRUNO_CTX,
+        }),
+      );
+
+      expect(first).toHaveLength(1);
+      expect(first[0]?.displayName).toBeNull();
+      expect(second).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("pages projected actors with stable name ties and filters single rows", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConnections();
+      yield* Effect.forEach(["rei-roster-a", "rei-roster-b"], (id) =>
+        db.member.create({
+          data: {
+            id,
+            organization: { connect: { id: SANDBOX_ORG_ID } },
+            role: "member",
+            user: {
+              create: { id, name: "Ada Lovelace", email: `${id}@example.com`, emailVerified: true },
+            },
+            teamMember: { create: { teamId: SANDBOX_TEAM_ID, role: "member" } },
+            actor: { create: { id, kind: "member" } },
+          },
+        }),
+      );
+
+      const filter = { teamId: ALL_HANDS_TEAM_ID, peerId: SANDBOX_PEER_ID };
+      const first = yield* runZQL(
+        connectQueries.reintersectRosterPage.fn({
+          args: { ...filter, dir: "forward", limit: 1, start: null, search: "ada" },
+          ctx: BRUNO_CTX,
+        }),
+      );
+      const second = yield* runZQL(
+        connectQueries.reintersectRosterPage.fn({
+          args: {
+            ...filter,
+            dir: "forward",
+            limit: 1,
+            start: reintersectCursorAfter(first),
+            search: "ada",
+          },
+          ctx: BRUNO_CTX,
+        }),
+      );
+      const previous = yield* runZQL(
+        connectQueries.reintersectRosterPage.fn({
+          args: { ...filter, dir: "backward", limit: 1, start: reintersectCursorAfter(second) },
+          ctx: BRUNO_CTX,
+        }),
+      );
+
+      expect(first.map(({ id }) => id)).toEqual(["rei-roster-a"]);
+      expect(second.map(({ id }) => id)).toEqual(["rei-roster-b"]);
+      expect(previous).toEqual(first);
+      expect(first[0]).not.toHaveProperty("member");
+      expect(first[0]).not.toHaveProperty("user");
+      expect(
+        yield* runZQL(
+          connectQueries.reintersectRosterMember.fn({
+            args: { ...filter, id: "rei-roster-a" },
+            ctx: BRUNO_CTX,
+          }),
+        ),
+      ).toEqual(first[0]);
+      expect(
+        yield* runZQL(
+          connectQueries.reintersectRosterMember.fn({
+            args: { ...filter, id: "rei-roster-a", search: "missing" },
+            ctx: BRUNO_CTX,
+          }),
+        ),
+      ).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("counts distinct actors across connected circles and hides revoked access", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox, connectionId } = yield* seedConnections();
+      yield* db.team.create({
+        data: {
+          id: "second-connected-circle",
+          name: "Second connected circle",
+          slug: "second-connected-circle",
+          emoji: "🤝",
+          orgId: SANDBOX_ORG_ID,
+          teamMembers: { create: { memberId: sandbox.memberId, role: "member" } },
+          connectPeer: {
+            create: {
+              id: "second-connected-peer",
+              connectionId,
+              kind: "reintersect",
+              role: "peer",
+              status: "active",
+              organizationId: SANDBOX_ORG_ID,
+              displayName: "Second peer",
+            },
+          },
+        },
+      });
+      const query = (ctx: typeof BRUNO_CTX) =>
+        runZQL(
+          connectQueries.reintersectParticipants.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, limit: 50 },
+            ctx,
+          }),
+        );
+
+      expect((yield* query(BRUNO_CTX)).map(({ id }) => id)).toEqual([sandbox.memberId]);
+      expect(yield* query(sandbox)).toEqual([]);
+
+      yield* db.teamMember.updateMany({
+        where: { teamId: SANDBOX_TEAM_ID, memberId: sandbox.memberId },
+        data: { joinedAt: null },
+      });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+      expect(yield* query(BRUNO_CTX)).toHaveLength(1);
+
+      yield* db.teamConnection.update({ where: { id: connectionId }, data: { status: "paused" } });
+
+      expect(yield* query(BRUNO_CTX)).toHaveLength(1);
+
+      yield* db.teamConnection.update({ where: { id: connectionId }, data: { status: "revoked" } });
+
+      expect(yield* query(BRUNO_CTX)).toEqual([]);
+      expect(
+        yield* runZQL(
+          connectQueries.reintersectRosterPage.fn({
+            args: {
+              teamId: ALL_HANDS_TEAM_ID,
+              peerId: SANDBOX_PEER_ID,
+              limit: 10,
+              dir: "forward",
+              start: null,
+            },
+            ctx: BRUNO_CTX,
+          }),
+        ),
+      ).toEqual([]);
+      expect(
+        yield* runZQL(
+          connectQueries.reintersectRosterMember.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, peerId: SANDBOX_PEER_ID, id: sandbox.memberId },
+            ctx: BRUNO_CTX,
+          }),
+        ),
+      ).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
 });

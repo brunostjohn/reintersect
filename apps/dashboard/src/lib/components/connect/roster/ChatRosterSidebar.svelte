@@ -6,6 +6,7 @@
   import { queries } from "@reintersect/zero";
   import { resolve } from "$app/paths";
   import { useZeroQuery } from "$lib/components/zero";
+  import ReintersectRosterSidebar from "./ReintersectRosterSidebar.svelte";
   import { ROSTER_COPY } from "./rosterPeers.ts";
   import { useChatRosterPeers } from "./useChatRosterPeers.svelte";
 
@@ -68,3 +69,5 @@
     </ul>
   </div>
 {/if}
+
+<ReintersectRosterSidebar {teamId} {slug} />

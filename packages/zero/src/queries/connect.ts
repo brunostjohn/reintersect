@@ -43,6 +43,17 @@ const RosterPageArgs = Schema.extend(
 
 const RosterMemberArgs = Schema.extend(RosterFilterArgs, Schema.Struct({ id: Schema.String }));
 
+const ReintersectRosterPageArgs = Schema.extend(
+  RosterFilterArgs,
+  Schema.Struct({
+    limit: RosterLimit,
+    dir: PaginationDir,
+    start: Schema.NullOr(
+      Schema.Struct({ id: Schema.String, displayName: Schema.NullOr(Schema.String) }),
+    ),
+  }),
+);
+
 const rosterMembers = (ctx: SessionCtx, { teamId, peerId, search }: RosterFilter) => {
   const members = builder.connectChannelMember
     .where("peerId", "=", peerId)
@@ -70,6 +81,48 @@ const rosterMembers = (ctx: SessionCtx, { teamId, peerId, search }: RosterFilter
   return search === undefined
     ? members
     : members.where("displayName", "ILIKE", ilikeContains(search));
+};
+
+interface ReintersectRosterFilter {
+  readonly teamId: string;
+  readonly peerId?: string;
+  readonly search?: string;
+}
+
+const reintersectRosterMembers = (
+  ctx: SessionCtx,
+  { teamId, peerId, search }: ReintersectRosterFilter,
+) => {
+  const actors = builder.actor.where("kind", "=", "member").whereExists("member", (member) =>
+    member.where("deactivated", "=", false).whereExists("teamMember", (membership) =>
+      membership
+        .where("disabled", "=", false)
+        .where("joinedAt", "IS NOT", null)
+        .whereExists("team", (team) =>
+          team.whereExists("connectPeer", (peer) => {
+            const connected = peer
+              .where("kind", "=", "reintersect")
+              .where("teamId", "!=", teamId)
+              .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+              .whereExists("connection", (connection) =>
+                connection
+                  .where("status", "IN", ["active", "paused"])
+                  .whereExists("peers", (own) =>
+                    peerForTeam(teamId)(own)
+                      .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+                      .whereExists("team", hasActiveTeamMemberBySession(ctx)),
+                  ),
+              );
+
+            return peerId === undefined ? connected : connected.where("id", "=", peerId);
+          }),
+        ),
+    ),
+  );
+
+  return search === undefined
+    ? actors
+    : actors.where("displayName", "ILIKE", ilikeContains(search));
 };
 
 export const connectQueries = {
@@ -109,41 +162,29 @@ export const connectQueries = {
           .one(),
       ),
   ),
-  reintersectRoster: defineQuery(
-    Schema.Struct({
-      teamId: Schema.String,
-      peerId: Schema.String,
-      search: Schema.optional(SearchTermSchema),
-      limit: Schema.Int.pipe(Schema.between(1, CONNECT_ROSTER_LIMIT_MAX)),
-    }),
-    ({ args: { teamId, peerId, search, limit }, ctx }) => {
-      const actors = builder.actor.where("kind", "=", "member").whereExists("member", (member) =>
-        member.where("deactivated", "=", false).whereExists("teamMember", (membership) =>
-          membership.where("disabled", "=", false).whereExists("team", (team) =>
-            team.whereExists("connectPeer", (peer) =>
-              peer
-                .where("id", "=", peerId)
-                .where("kind", "=", "reintersect")
-                .where("teamId", "!=", teamId)
-                .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
-                .whereExists("connection", (connection) =>
-                  connection
-                    .where("status", "IN", ["active", "paused"])
-                    .whereExists("peers", (own) =>
-                      peerForTeam(teamId)(own)
-                        .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
-                        .whereExists("team", hasActiveTeamMemberBySession(ctx)),
-                    ),
-                ),
-            ),
-          ),
-        ),
-      );
-      const matching =
-        search === undefined ? actors : actors.where("displayName", "ILIKE", ilikeContains(search));
+  reintersectRoster: defineQuery(RosterArgs, ({ args: { limit, ...filter }, ctx }) =>
+    reintersectRosterMembers(ctx, filter).orderBy("displayName", "asc").limit(limit),
+  ),
+  reintersectParticipants: defineQuery(
+    Schema.Struct({ teamId: Schema.String, limit: RosterLimit }),
+    ({ args: { limit, ...filter }, ctx }) =>
+      reintersectRosterMembers(ctx, filter).orderBy("displayName", "asc").limit(limit),
+  ),
+  reintersectRosterPage: defineQuery(
+    ReintersectRosterPageArgs,
+    ({ args: { limit, dir, start, ...filter }, ctx }) => {
+      const page = paginate(reintersectRosterMembers(ctx, filter), {
+        limit,
+        dir,
+        start: null,
+        orderBy: ROSTER_ORDER,
+      });
 
-      return matching.orderBy("displayName", "asc").limit(limit);
+      return start === null ? page : page.start(start, { inclusive: false });
     },
+  ),
+  reintersectRosterMember: defineQuery(RosterMemberArgs, ({ args: { id, ...filter }, ctx }) =>
+    reintersectRosterMembers(ctx, filter).where("id", "=", id).one(),
   ),
   roster: defineQuery(RosterArgs, ({ args: { limit, ...filter }, ctx }) =>
     rosterMembers(ctx, filter).orderBy("displayName", "asc").limit(limit),
@@ -157,3 +198,7 @@ export const connectQueries = {
 };
 
 export type ConnectRosterPageRow = QueryResultType<typeof connectQueries.rosterPage>[number];
+
+export type ReintersectRosterPageRow = QueryResultType<
+  typeof connectQueries.reintersectRosterPage
+>[number];

@@ -151,6 +151,7 @@ export {
   CONNECT_ROSTER_LIMIT_MAX,
   CONNECT_ROSTER_PAGE_SIZE,
   type ConnectRosterPageRow,
+  type ReintersectRosterPageRow,
 } from "#queries/connect";
 
 type QueryDefinitionTree = {

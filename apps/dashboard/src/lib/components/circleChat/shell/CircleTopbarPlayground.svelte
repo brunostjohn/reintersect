@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import type { ShellStoryState } from "./shellStoryFixtures";
-  import type { CircleChatView, CircleTopbarPlacement } from "./types";
+  import type { CircleChatView, CircleTopbarMember, CircleTopbarPlacement } from "./types";
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import { untrack } from "svelte";
   import { STORY_ABOUT_BOOKMARKS } from "$lib/components/circleAbout/circleAboutStoryFixtures";
@@ -27,6 +27,7 @@
     aboutOpen?: boolean;
     bookmarks?: boolean;
     crowd?: boolean;
+    externalMembers?: boolean;
   }
 
   const {
@@ -41,6 +42,7 @@
     aboutOpen: initialAboutOpen = false,
     bookmarks = true,
     crowd = false,
+    externalMembers = false,
   }: Props = $props();
 
   const team = storyTeam({ slug: STORY_CIRCLE_SLUG, name: "Product", emoji: "🌱" });
@@ -57,8 +59,24 @@
   const memberCount = $derived.by(() => {
     if (crowd) return CROWD_COUNT;
 
-    return { count: populated ? STORY_TOPBAR_MEMBERS.length + 1 : 1, capped: false };
+    return {
+      count: (populated ? STORY_TOPBAR_MEMBERS.length + 1 : 1) + (externalMembers ? 2 : 0),
+      capped: false,
+    };
   });
+  const members: ReadonlyArray<CircleTopbarMember> = $derived([
+    ...(externalMembers
+      ? [
+          {
+            id: "external-avery",
+            memberId: "external-avery",
+            user: null,
+            external: { displayName: "Avery Chen", avatarUrl: null },
+          },
+        ]
+      : []),
+    ...(populated ? STORY_TOPBAR_MEMBERS : []),
+  ]);
 
   let aboutOpen = $state(untrack(() => initialAboutOpen));
 </script>
@@ -76,7 +94,7 @@
     isOwner={false}
     member={storyMember(team.slug)}
     summary={populated ? { thingsThisWeek, waitingOnYou } : {}}
-    members={populated ? STORY_TOPBAR_MEMBERS : []}
+    {members}
     {memberCount}
     bookmarks={populated && bookmarks ? STORY_ABOUT_BOOKMARKS : []}
     {aboutOpen}

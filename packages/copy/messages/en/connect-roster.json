@@ -1,6 +1,12 @@
 {
   "connect_roster_title_discord": "On Discord · {name}",
   "connect_roster_title_slack": "On Slack · {name}",
+  "connect_roster_title_reintersect": "On Reintersect · {name}",
+  "connect_roster_search_label_reintersect": "Filter people in {name}",
+  "connect_roster_list_label_reintersect": "People in {name} on Reintersect",
+  "connect_roster_count_capped": "{count}+ people",
+  "connect_roster_reintersect_show_all": "See all people",
+  "connect_roster_unnamed_person": "Unnamed person",
   "connect_roster_count": "{count, plural, one {{count} person} other {{count} people}}",
   "connect_roster_search_placeholder": "Filter names…",
   "connect_roster_search_label_discord": "Filter people on Discord",

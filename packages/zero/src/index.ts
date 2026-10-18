@@ -121,6 +121,7 @@ export type {
   MyUnreadMentionsResult,
   RecentParticipantsResult,
   ReferenceContextRow,
+  ReintersectRosterPageRow,
   WaitingOnMeResult,
   WorkspaceAppInstallsResult,
   WorkspaceInvitationPageRow,

@@ -14,6 +14,7 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, cn, Drawer, Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import ReintersectRosterSidebar from "$lib/components/connect/roster/ReintersectRosterSidebar.svelte";
   import { isJoinedMember } from "$lib/components/teams/joinedMember";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCircle, useCircleMemberCount, useCirclePermissions } from "$lib/hooks";
@@ -134,6 +135,8 @@
           count={memberCount.current}
           canAddMembers={canManage && circle.visibility === "private"}
         />
+
+        <ReintersectRosterSidebar teamId={circle.id} {slug} />
 
         {#if connection?.counterpart}
           <AboutConnection {connection} />

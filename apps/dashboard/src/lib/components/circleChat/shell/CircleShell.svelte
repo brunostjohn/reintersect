@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import type { CircleChatView, CircleTopbarPlacement } from "./types";
   import { IsTabletOrBelow } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
@@ -15,9 +16,12 @@
   } from "$lib/components/circleChat/pane";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
+  import { useConnectedCircleParticipants } from "$lib/components/connect/roster/connectedCircleParticipants.svelte";
   import { provideCirclePublicLinks } from "$lib/components/publicLinks/circlePublicLinks.svelte";
   import PublicLinkHost from "$lib/components/publicLinks/PublicLinkHost.svelte";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
+  import { isJoinedMember } from "$lib/components/teams/joinedMember";
+  import { useZeroQuery } from "$lib/components/zero";
   import { useCircle, useCircleMemberCount, useCirclePermissions } from "$lib/hooks";
   import { CirclePaneMemory } from "$lib/preferences/circlePaneMemory.svelte";
   import { useCirclePanePrefetch } from "$lib/prefetches/useCirclePanePrefetch.svelte";
@@ -27,6 +31,7 @@
   import CircleShellBanners from "./CircleShellBanners.svelte";
   import CircleTopbar from "./CircleTopbar.svelte";
   import { useChatCallStart } from "./chatCallStart.svelte";
+  import { circleTopbarParticipants } from "./circleTopbarParticipants";
   import { useCircleNeedsMe } from "./needsMe.svelte";
   import { useCircleThisWeek } from "./thisWeek.svelte";
 
@@ -48,6 +53,7 @@
   const circle = $derived(circleState.circle);
   const teamId = $derived(circle?.id);
   const circleConnection = useCircleConnection(() => teamId);
+  const connectedParticipants = useConnectedCircleParticipants(() => teamId);
   const needsMe = useCircleNeedsMe(() => teamId);
   const thisWeek = useCircleThisWeek(() => teamId);
   const paneMemory = new CirclePaneMemory(() => teamId);
@@ -99,13 +105,45 @@
       ? { pending: callStart.pending, start: () => void callStart.start() }
       : undefined,
   );
-  const members = $derived(
+  const externalMembers = $derived(
+    connectedParticipants.rows.map((actor) => ({
+      id: actor.id,
+      memberId: actor.id,
+      user: null,
+      external: { displayName: actor.displayName, avatarUrl: actor.avatarUrl },
+    })),
+  );
+  const localMembers = $derived(
     (circleState.thisCircle?.teamMembers ?? []).map(({ id, memberId, member }) => ({
       id,
       memberId,
       user: member?.user ?? null,
     })),
   );
+  const selfQuery = useZeroQuery(() =>
+    externalMembers.length > 0 && localMembers.length === 0 && isJoinedMember(permissions.member)
+      ? queries.people.meMember()
+      : undefined,
+  );
+  const self = $derived.by(() => {
+    const membership = permissions.member;
+    const member = selfQuery.stale ? undefined : selfQuery.current;
+
+    if (!(isJoinedMember(membership) && membership && member)) return;
+
+    return { id: membership.id, memberId: member.id, user: member.user ?? null };
+  });
+  const members = $derived(
+    circleTopbarParticipants({ local: localMembers, self, external: externalMembers }),
+  );
+  const participantCount = $derived.by(() => {
+    const local = memberCount.current;
+    const connected = connectedParticipants.count;
+
+    if (!(local && connected)) return;
+
+    return { count: local.count + connected.count, capped: local.capped || connected.capped };
+  });
 
   $effect(() => {
     if (!isTabletOrBelow.current) return;
@@ -150,7 +188,7 @@
     member={permissions.member}
     summary={{ thingsThisWeek: thisWeek.count, waitingOnYou: needsMe.label }}
     {members}
-    memberCount={memberCount.current}
+    memberCount={participantCount}
     bookmarks={circleState.thisCircle?.bookmarks ?? []}
     aboutOpen={paneNav.aboutOpen}
     call={topbarCall}

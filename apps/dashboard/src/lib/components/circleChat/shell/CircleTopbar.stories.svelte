@@ -3,7 +3,7 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, within } from "storybook/test";
   import CircleTopbarPlayground from "./CircleTopbarPlayground.svelte";
-  import { storyPage, topbarActionOrder } from "./shellStoryFixtures";
+  import { STORY_TOPBAR_MEMBERS, storyPage, topbarActionOrder } from "./shellStoryFixtures";
 
   const { Story } = defineMeta({
     title: "Dashboard/Circle chat/Topbar",
@@ -52,6 +52,17 @@
     await userEvent.click(button);
     await expect(button).toHaveAttribute("aria-expanded", "false");
   };
+
+  const showsExternalMembers = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getByText("AC")).toBeVisible();
+    await expect(
+      canvas.getByRole("link", {
+        name: m.circle_chat_shell_topbar_members({ count: STORY_TOPBAR_MEMBERS.length + 3 }),
+      }),
+    ).toBeVisible();
+  };
 </script>
 
 <Story name="Populated, dark" args={{ theme: "dark" }} play={actionsInOrder(PAGE_ACTIONS)} />
@@ -65,6 +76,12 @@
 <Story name="No bookmarks yet, dark" args={{ theme: "dark", bookmarks: false }} />
 
 <Story name="Populated, light" args={{ theme: "light" }} />
+
+<Story
+  name="Connected workspace participants"
+  args={{ theme: "dark", externalMembers: true }}
+  play={showsExternalMembers}
+/>
 
 <Story
   name="Board view, dark"

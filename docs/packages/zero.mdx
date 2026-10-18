@@ -51,6 +51,22 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 
 The `./test` and `./mutations` entrypoints re-export those two types so they activate the augmentation on their own. A consumer that reaches only one of those subpaths would otherwise compile `src/effect/client.ts` against an unaugmented `DefaultSchema` and fail with TS2344 on `TSchema extends Schema = DefaultSchema`, followed by an `unknown` mutator `ctx` in every mutation module. `apps/landing` reaches `./mutations` transitively through `@reintersect/background-jobs`.
 
+### Connected circle participants
+
+`queries.connect.reintersectRoster`, `reintersectRosterPage`, and `reintersectRosterMember` read
+active participants of one connected Reintersect circle. The page query orders by `displayName`
+and `id`; its cursor contains both fields. `ReintersectRosterPageRow` is exported from
+`@reintersect/zero` for virtualized roster consumers.
+The query applies its cursor directly after building the ordered page, preserving a nullable actor
+display name that the general pagination helper would otherwise omit.
+
+`queries.connect.reintersectParticipants({ teamId, limit })` returns distinct participants across
+all live Reintersect peers for a circle's top-bar count and avatars. All four queries return only
+projected actor fields, not related member or user records. They require an active caller in the
+local circle and receiving peers on an active or paused connection; deactivated, unjoined, or removed
+remote members and ended connections disappear from the results. Consumers treat bounded counts as lower
+bounds when the query reaches its limit.
+
 ## Source layout
 
 | Path | Contents |

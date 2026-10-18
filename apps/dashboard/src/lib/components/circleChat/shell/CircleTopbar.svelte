@@ -15,6 +15,7 @@
   } from "./types";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import Info from "@lucide/svelte/icons/info";
+  import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
   import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton } from "@reintersect/ui";
   import {
@@ -269,12 +270,22 @@
               size="sm"
             >
               {#snippet face(person)}
-                <RowAvatar
-                  memberId={person.memberId}
-                  user={person.user}
-                  sizes="20px"
-                  class="size-full"
-                />
+                {#if person.external}
+                  <ExternalPersonAvatar
+                    id={person.id}
+                    name={person.external.displayName ?? m.connect_roster_unnamed_person()}
+                    imageUrl={person.external.avatarUrl}
+                    sizes="20px"
+                    class="size-full"
+                  />
+                {:else}
+                  <RowAvatar
+                    memberId={person.memberId}
+                    user={person.user}
+                    sizes="20px"
+                    class="size-full"
+                  />
+                {/if}
               {/snippet}
             </FaceStack>
             <span aria-hidden="true">{memberCountText}</span>
