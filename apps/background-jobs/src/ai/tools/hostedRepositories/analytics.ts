@@ -1,3 +1,4 @@
+import type { HostedRepositoryProviderName } from "@reintersect/database/agentTranscript";
 import type {
   BackendAnalyticsEventProperties,
   GithubRepositoryUnavailableReason,
@@ -44,17 +45,24 @@ const repositoryProperties = (repository: HostedRepositoryRecord) => ({
 interface CaptureCreatedOptions {
   readonly repository: HostedRepositoryRecord;
   readonly linkedApp: boolean;
+  readonly requestedProvider: Option.Option<HostedRepositoryProviderName>;
   readonly githubUnavailableReason: Option.Option<GithubRepositoryUnavailableReason>;
 }
 
 export const captureRepositoryCreated = Effect.fn("ai.hostedRepositories.captureCreated")(
-  function* ({ repository, linkedApp, githubUnavailableReason }: CaptureCreatedOptions) {
+  function* ({
+    repository,
+    linkedApp,
+    requestedProvider,
+    githubUnavailableReason,
+  }: CaptureCreatedOptions) {
     const { session, agentKind } = yield* hostedAnalytics;
 
     yield* session.capture("hosted_repository_created", {
       ...repositoryProperties(repository),
       agent_kind: agentKind,
       linked_app: linkedApp,
+      requested_provider: Option.getOrElse(requestedProvider, () => "default" as const),
       ...Option.match(githubUnavailableReason, {
         onNone: () => ({}),
         onSome: (reason) => ({ github_unavailable_reason: FALLBACK_REASONS[reason] }),

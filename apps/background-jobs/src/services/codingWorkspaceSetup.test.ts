@@ -352,8 +352,8 @@ setup = ["echo /reintersect/sandbox super-secret"]`,
       yield* effect;
       const commands = fixture.commands.map(({ command }) => command);
 
-      expect(commands.join("\n")).toContain("'node@20.0.0'");
-      expect(commands.join("\n")).not.toContain("'node@21.0.0'");
+      expect(commands.join("\n")).toContain(`"node-$node_os-$node_arch"'@20.0.0'`);
+      expect(commands.join("\n")).not.toContain("'@21.0.0'");
     }),
   );
 

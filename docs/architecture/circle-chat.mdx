@@ -2564,8 +2564,14 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
     generation in that chat resolves the turn row and reads under the pair audience
     (`resolveDirectRun`, `dmExtras/agent/runScope.ts`); it refuses to run when the row is missing or
     the writer is not one of the two, and never falls back to reading as one person. A DM run offers
-    only the tools that honour the audience (`DIRECT_RUN_TOOL_NAMES`), with no coding tools, no
-    memory writes and no recent-activity reads, and is a Reintersect run only (`DM_RUN_AGENTS`). The
+    the read tools that honour the audience (`DIRECT_RUN_TOOL_NAMES`) and, when coding is on for the
+    asker, the same coding, app builder and hosted repository tools as any agent chat
+    (`agentChatTools`' `codingToolNames`). Coding tools run under the pair audience too, so
+    `DownloadAsset` copies only files both people can see, and personal environment variables stay
+    out because the chat is shared. There are no memory writes and no recent-activity reads, and it
+    is a Reintersect run only (`DM_RUN_AGENTS`): a request for Claude Code or Codex starts a
+    Reintersect run that does the work itself. The run's prompt section (`directRunPrompt`) says
+    which of these apply. The
     reply carries the run block; the card is the circle's run card, with Run again and Insert into
     reply left out because a DM has no post or reply composer. The run chat's top bar links back to
     the asking message (`Started from a direct message with {name}`, `people.messageWithPeople`).

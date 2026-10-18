@@ -16,6 +16,7 @@ export const ReintersectAppRuntimeCallbackEndpointSchema = Schema.Literal(
   "logs",
   "inbound-target",
   "preview-env",
+  "version-env",
 );
 export type ReintersectAppRuntimeCallbackEndpoint =
   typeof ReintersectAppRuntimeCallbackEndpointSchema.Type;
@@ -45,5 +46,12 @@ export const ReintersectAppPreviewEnvRequestSchema = Schema.Struct({
 });
 export type ReintersectAppPreviewEnvRequest = typeof ReintersectAppPreviewEnvRequestSchema.Type;
 
-export const ReintersectAppPreviewEnvSchema = Schema.Struct({ env: StringRecordSchema });
-export type ReintersectAppPreviewEnv = typeof ReintersectAppPreviewEnvSchema.Type;
+export const ReintersectAppVersionEnvRequestSchema = Schema.Struct({
+  appId: ReintersectAppRuntimeIdSchema,
+  versionId: ReintersectAppRuntimeIdSchema,
+  installId: Schema.NullOr(ReintersectAppRuntimeIdSchema),
+});
+export type ReintersectAppVersionEnvRequest = typeof ReintersectAppVersionEnvRequestSchema.Type;
+
+export const ReintersectAppRuntimeEnvSchema = Schema.Struct({ env: StringRecordSchema });
+export type ReintersectAppRuntimeEnv = typeof ReintersectAppRuntimeEnvSchema.Type;

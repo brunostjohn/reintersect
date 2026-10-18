@@ -35,7 +35,7 @@ dispatcher verifies both, strips them, sets `reintersect-ingress`, and forwards 
 50 ms CPU (200 ms under `/mcp`) and 50 subrequests (`src/forward.ts`). Inbound requests resolve their
 target through the backend's `inbound-target` callback (`src/inbound.ts`).
 
-## Egress (`src/egress.ts`, `src/network.ts`)
+## Egress (`src/egress.ts`, `src/sockets.ts`, `src/network.ts`)
 
 Every outbound request from app code passes `egressDenial`: `https` only, default port, no URL
 credentials, no private, loopback, link-local or metadata hosts (IPv4 and IPv6 ranges, `localhost`,
@@ -45,6 +45,17 @@ Fetches use `redirect: "manual"`. On calls to the API host the gateway asks the 
 `reintersect-install-request` hint, caches them for at most 60 seconds per version, and strips the
 hint header. Dynamic Workers get `globalOutbound: ctx.exports.Egress`; published scripts get the
 gateway as the namespace outbound, which also disables `connect()` (confirmed by the M8 spike).
+
+`connect()` from a Dynamic Worker reaches `Egress.connect` with the requested `host:port` as the
+socket's `localAddress`. `socketEgress` allows only a manifest socket destination
+(`tcp://`, `tls://` or `postgres://` with a host and port), never a private or reserved host, and
+`egressSocket` dials it through the `Sockets` service (`cloudflare:sockets`, aliased to
+`test/cloudflareSockets.ts` under Vitest): plain for `tcp`, TLS for `tls`, and for `postgres` an
+`SSLRequest` then `startTls()`, answering the app's own `SSLRequest` with `N`. It then pipes both
+ways. Because the namespace outbound disables `connect()`, a published version with socket
+destinations is dispatched as a Dynamic Worker from its bundle (`invokeBundle` in `src/loader.ts`,
+env from the `version-env` callback) when its signed target, or the `inbound-target` answer, carries
+`bundle`. See [Hosted runtime: Sockets](/architecture/app-hosted-runtime#sockets).
 
 ## Tail (`src/tail.ts`)
 

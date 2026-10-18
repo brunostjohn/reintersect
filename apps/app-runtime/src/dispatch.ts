@@ -2,10 +2,11 @@ import type { ReintersectAppDispatchTarget } from "@reintersect/api/apps/runtime
 import type { EgressParams } from "#target";
 import type { DispatchRoute, InvocationLimits } from "#types";
 import { ReintersectAppDispatchTargetHeaderSchema } from "@reintersect/api/apps/runtime";
-import { Effect, Either, Match, Predicate, Schema } from "effect";
+import { Effect, Either, Match, Option, Predicate, Schema } from "effect";
+import { BackendCallbacks } from "#callbacks";
 import { AppNotFound, AppUnavailable, DispatchTargetInvalid } from "#errors";
 import { forwardedRequest, invocationLimits } from "#forward";
-import { invokePreviewBundle } from "#loader";
+import { invokeBundle } from "#loader";
 import { RuntimeEnv } from "#platform";
 import { importHmacKey, verifyDispatch } from "#signature";
 
@@ -76,10 +77,35 @@ export const handleDispatch = Effect.fn("appRuntime.dispatch")(function* (
 
   return yield* Match.value(target).pipe(
     Match.discriminatorsExhaustive("kind")({
-      published: ({ script }) =>
-        invokeScript({ namespace: env.APPS, script, limits, outbound, request: forwarded }),
-      previewBundle: (bundle) =>
-        invokePreviewBundle({ target: bundle, limits, outbound, request: forwarded }),
+      published: ({ script, bundle }) =>
+        Option.match(Option.fromNullable(bundle), {
+          onNone: () =>
+            invokeScript({ namespace: env.APPS, script, limits, outbound, request: forwarded }),
+          onSome: (loaded) =>
+            invokeBundle({
+              target: { ...outbound, bundle: loaded },
+              env: Effect.flatMap(BackendCallbacks, (callbacks) =>
+                callbacks.versionEnv({
+                  appId: target.appId,
+                  versionId: target.versionId,
+                  installId: target.installId,
+                }),
+              ),
+              limits,
+              outbound,
+              request: forwarded,
+            }),
+        }),
+      previewBundle: ({ previewId, bundleSha, compatibilityDate, envDigest }) =>
+        invokeBundle({
+          target: { ...outbound, bundle: { bundleSha, compatibilityDate, envDigest } },
+          env: Effect.flatMap(BackendCallbacks, (callbacks) =>
+            callbacks.previewEnv({ previewId, appId: target.appId, installId: target.installId }),
+          ),
+          limits,
+          outbound,
+          request: forwarded,
+        }),
     }),
   );
 });

@@ -1215,13 +1215,13 @@ their payload, and `runGeneration` refuses a payload that disagrees with the row
 
 | Path under `src/ai/harness` | Role |
 | --- | --- |
-| `runHarnessAgent.ts` | Entry from `runGeneration`: prepares the reply, starts the coding turn, builds and freezes the tools, loads or builds the instructions, and builds the prompt. |
+| `runHarnessAgent.ts` | Entry from `runGeneration`: prepares the reply, starts the coding turn, builds the turn's current tools and records their specs, loads or builds the instructions, and builds the prompt. |
 | `harnessTurnOpener.ts`, `harnessTurn.ts` | `openSelectedHarnessTurn` picks the fixture harness or the real one; `openHarnessTurn` is the scoped turn resource (flag, lease, bridge port, session row, restore, credentials, environment, sandbox session, adapter, `createSession`). |
 | `harnessTurnRelease.ts` | `releaseHarnessTurn` (settle, detach, save resume state, clear transformations, schedule the backup) and `abortUnfinishedHarnessTurn`. |
 | `harnessPrompt.ts`, `harnessContext.ts`, `harnessTurnInput.ts` | The cursor prompt, the digest-gated context block, and the lead line for answers and continues. |
 | `harnessStream.ts`, `harnessInlineMedia.ts`, `harnessRedaction.ts`, `harnessQuestionStream.ts`, `harnessSideChannels.ts` | The part pipeline: inline media omission, redaction, compaction settling, side channels (activity, compaction, and todos from Claude's `TodoWrite` or Codex's `update_plan`), question presentation, and error classification. |
 | `harnessTurnStream.ts`, `harnessReplyStream.ts` | `streamHarnessTurn` wires the harness stream into the shared reply and owns the turn's finalizers; `streamHarnessReply` owns the reply's transcript writer, the resumable stream, and the final persist. |
-| `harnessInstructions.ts`, `harnessTools.ts`, `harnessToolSpecs.ts`, `harnessImages.ts` | Frozen instructions from the PostHog prompts, the tool subset, frozen tool specs, and images written into the sandbox for the CLI to open. |
+| `harnessInstructions.ts`, `harnessTools.ts`, `harnessToolSpecs.ts`, `harnessImages.ts` | Frozen instructions from the PostHog prompts, the tool subset, the recorded tool specs, and images written into the sandbox for the CLI to open. |
 | `harnessCredentials.ts`, `harnessResumeState.ts`, `harnessPaths.ts` | Credential resolution and rotation, resume state trimming and secret extraction, and the config and backup paths. |
 | `harnessSteer.ts`, `harnessQuestions.ts`, `harnessCompaction.ts`, `harnessExecute.ts` | Steering, question mapping and the answer prompt, the `/compact` job branch, and the execute declaration follow-up. |
 | `harnessTurnFailure.ts`, `harnessTurnCap.ts`, `mismatchedAgentTurn.ts` | Error cards for typed failures, the four-hour cap, and the refusal of a mismatched payload. |
@@ -2596,7 +2596,12 @@ effort; invalid configuration or failed required setup blocks repository opening
 
 Setup runs through a dependency DAG with up to four active operations, including at most two
 Docker image pulls. Node precedes npm; Bun, pnpm, and Yarn then provision concurrently into
-separate repository-local installation prefixes. uv precedes Python independently. System
+separate repository-local installation prefixes. A pinned Node installs from the platform package
+`node-<os>-<arch>@<version>`, with the os (`linux` or `darwin`) and arch (`x64` or `arm64`) read
+from `uname` when the command runs; any other platform fails with a message instead of guessing.
+The `node` package itself would not install: its preinstall runs a nested npm install with
+`--allow-scripts`, which the sandbox's npm 11 rejects with `EALLOWSCRIPTS`. Every tool skips its
+install when that exact version is already on `PATH`. uv precedes Python independently. System
 packages and Docker preparation overlap tool provisioning; sandbox-wide locks serialize APT
 operations and Docker daemon startup across repositories. Image pulls start when Docker is ready.
 

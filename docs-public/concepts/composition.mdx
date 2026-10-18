@@ -60,7 +60,7 @@ export const app = createReintersectApp({
 | `icon` | `string` | Path to the app's icon image, relative to the project folder, such as `"./icon.png"`. See [App icon](#app-icon). |
 | `hosting` | `"reintersect" \| "self"` | Defaults to `"reintersect"`. See [Hosting](/hosting/reintersect-hosted). |
 | `endpoint` | `string` | Required with `hosting: "self"`: the HTTPS URL Reintersect delivers to, such as `https://example.com/api/reintersect`. |
-| `egress` | `string[]` | Hosted apps: hosts your code may call, such as `api.vercel.com` or `*.example.com`. Everything else is blocked. At most 50. |
+| `egress` | `string[]` | Hosted apps: hosts your code may call, such as `api.vercel.com` or `*.example.com`, and socket destinations it may open, such as `postgres://db.example.com:5432` (see [Databases and other TCP services](/hosting/reintersect-hosted#databases-and-other-tcp-services)). Everything else is blocked. At most 50. |
 | `domains` | `string[]` | Domains your [reference patterns](/references/patterns) claim. At most 20. |
 | `env` | `Record<string, Schema \| secret()>` | Environment variables and secrets. See [Environment and config](/concepts/env-and-config). |
 | `installConfig` | Schema | Settings an admin fills in when installing. |

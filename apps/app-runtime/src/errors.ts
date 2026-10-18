@@ -15,6 +15,7 @@ const DispatchRejection = Schema.Literal(
 );
 
 export const EgressDenial = Schema.Literal(
+  "Address",
   "Protocol",
   "Port",
   "Userinfo",

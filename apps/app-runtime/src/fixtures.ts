@@ -6,7 +6,7 @@ import { vi } from "vitest";
 import { BackendCallbacks } from "#callbacks";
 import { EgressCredentials } from "#egress";
 import { InboundTargets } from "#inbound";
-import { PreviewLoads } from "#loader";
+import { BundleLoads } from "#loader";
 import { BackendEnv, ExecutionCtx, RuntimeEnv } from "#platform";
 import { importHmacKey, signedHeaders } from "#signature";
 
@@ -206,7 +206,7 @@ export const runtimeLayer = (
   env: CloudflareBindings,
   backend: Layer.Layer<HttpClient.HttpClient>,
 ) =>
-  Layer.mergeAll(InboundTargets.Default, EgressCredentials.Default, PreviewLoads.Default).pipe(
+  Layer.mergeAll(InboundTargets.Default, EgressCredentials.Default, BundleLoads.Default).pipe(
     Layer.provideMerge(BackendCallbacks.Default),
     Layer.provideMerge(
       Layer.mergeAll(

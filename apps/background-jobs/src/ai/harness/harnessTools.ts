@@ -24,7 +24,7 @@ import {
 } from "@reintersect/effect/services";
 import { Array, Effect, HashSet, Option, Record, Scope } from "effect";
 import { clientTools } from "#ai/clientTools/index";
-import { CONNECTED_TOOL_NAMES, legacyMcpTools, makeConnectedTools } from "#ai/connectedTools/index";
+import { CONNECTED_TOOL_NAMES, makeConnectedTools } from "#ai/connectedTools/index";
 import { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
 import { renderAssetPageModelOutput } from "#ai/renderAssetPageModelOutput";
 import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
@@ -168,7 +168,6 @@ export interface BuildHarnessToolsetOptions {
   >;
   readonly memory: AgentMemoryToolContextValue;
   readonly coding: CodingConversationContextValue;
-  readonly frozenToolNames: ReadonlyArray<string>;
   readonly hostedRepositories: boolean;
 }
 
@@ -180,7 +179,6 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
   turnContext,
   memory,
   coding,
-  frozenToolNames,
   hostedRepositories,
 }: BuildHarnessToolsetOptions) {
   const runtime = yield* Effect.runtime<HarnessToolServices>();
@@ -342,11 +340,6 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     },
     (_candidate, name) => HashSet.has(allowed, name),
   );
-  const legacyTools = legacyMcpTools({
-    turn: connectedTurn,
-    runtime,
-    names: Array.filter(frozenToolNames, (name) => !HashSet.has(allowed, name)),
-  });
 
-  return yield* spanHarnessHostTools({ ...tools, ...legacyTools });
+  return yield* spanHarnessHostTools(tools);
 });

@@ -93,6 +93,43 @@ publish a new version.
   fixed address.
 </Note>
 
+## Databases and other TCP services
+
+To reach a database or any other service over TCP, add a socket destination to `egress`:
+a protocol, a host and a port. Then open it with `connect()` from `cloudflare:sockets`, or with a
+driver that uses it.
+
+```ts
+export const app = createReintersectApp({
+  name: "Workspace health",
+  slug: "workspace-health",
+  egress: ["postgres://db.example.com:5432", "tls://*.redis.example.com:6380"],
+});
+```
+
+| Protocol | What Reintersect does |
+| --- | --- |
+| `postgres://` | Connects to the Postgres server, upgrades the connection to TLS and checks the server's certificate. The server must support TLS. |
+| `tls://` | Opens a TLS connection to the host and checks its certificate. |
+| `tcp://` | Opens a plain TCP connection. Use it only for protocols that encrypt on their own. |
+
+Reintersect's gateway handles TLS for you, so **connect without TLS from your code**: leave out
+`secureTransport`, and set `ssl: false` (or `sslmode=disable`) in your database driver. The
+connection between your app and the gateway never leaves Cloudflare; the connection from the gateway
+to your server is encrypted for `postgres://` and `tls://`. A Postgres client that asks for TLS
+itself is told the server doesn't offer it, so `sslmode=require` fails while `disable` and
+`prefer` work.
+
+Socket destinations follow the same rules as hosts: `*.` covers every subdomain, private and
+metadata addresses and Reintersect's own domains are refused, and the port must match exactly.
+Connections to anything else are closed. The consent screen lists socket destinations with the
+other outbound hosts, and adding one counts as wider access.
+
+<Note>
+  `reintersect dev` doesn't open sockets yet: `connect()` fails locally. Deploy a preview with
+  `reintersect deploy --preview` to try socket destinations.
+</Note>
+
 ## Credentials
 
 The egress gateway sets the token on every call a hosted app makes to the Reintersect API. Inside a

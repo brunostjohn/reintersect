@@ -3351,25 +3351,24 @@ resume state, the digest and the backup, and keeps `deliveredThrough`, `instruct
 `toolSpecs`; the dashboard then continues the reply like Try again ([Recovery](#recovery)). The new
 session starts without the lost one's memory; only input after the cursor reaches it.
 
-### Frozen instructions and the tool subset
+### Frozen instructions and the current tool set
 
-The first turn freezes two things on the session row. `instructions` is the compiled PostHog prompt
+The first turn freezes `instructions` on the session row: the compiled PostHog prompt
 `reintersect-harness` (chat) or `reintersect-harness-execute` (execute), or its dev mirror
 (`DEV_HARNESS_PROMPT`, `DEV_HARNESS_EXECUTE_PROMPT`) in development, followed by the external
-references and custom emoji sections. `toolSpecs` is each tool's name, description, and canonical
-JSON input schema, sorted by name (`harnessToolSpecs.ts`). Every later turn sends the stored copies:
-a frozen tool that still exists runs its current handler behind the frozen description and schema
-(input is validated by the current one), a removed tool answers "This tool is no longer available
-in this conversation.", and a tool added later never reaches an existing conversation. Freezing
-keeps a deploy from changing a live session under the CLI; Codex in particular fingerprints its turn
-configuration in the resume state and starts a new thread when it changes.
+references and custom emoji sections, and the app builder section when the builder was on. Every
+later turn sends the stored instructions.
 
-Known limitation: the frozen set includes the integration tools (`integration_insert_*`,
-`integration_action_*`, `mcp_*`) and the app builder tools, so an app installed, a dev install
-created, or an MCP server connected after a conversation's first turn reaches only new Claude Code
-and Codex conversations. Re-freezing when the integration key set changes is deferred: it would
-rewrite the stored specs mid-conversation, and Codex would start a new thread each time. Reintersect
-chat (`runAgent`) has no frozen set and picks up integration tools on every turn.
+Tools are not frozen. Every turn hands the CLI the turn's current tool set, with today's
+descriptions and schemas: an app installed, a dev install created, an MCP server connected, the app
+builder or hosted repositories switched on, or a tool added by a deploy reaches existing Claude Code
+and Codex conversations on their next turn, as it does in Reintersect chat (`runAgent`).
+`recordHarnessToolset` (`harnessToolSpecs.ts`) computes each tool's name, description and canonical
+JSON input schema, sorted by name, stores them as `toolSpecs` when the session row is created, and
+rewrites `toolSpecs` on a later turn only when they differ, so the row always says what the CLI was
+last given. Codex fingerprints its instructions and tools in the resume state and starts a new
+thread when they change; that is accepted: a conversation whose tools changed loses Codex's
+in-thread history, and only the input after the cursor and the context block reach the new thread.
 
 The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToolset`
 (`harnessTools.ts`) offers only what they cannot do:

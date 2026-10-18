@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,33 @@ import {
 const executable = (directory: string, name: string, content: string) => {
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, name), `#!/bin/sh\n${content}\n`, { mode: 0o755 });
+};
+
+interface FakePlatform {
+  readonly system: string;
+  readonly machine: string;
+}
+
+const provisionNodeOn = ({ system, machine }: FakePlatform) => {
+  const root = mkdtempSync(join(tmpdir(), "coding-provision-node-"));
+  const bootstrap = join(root, "bootstrap");
+
+  try {
+    executable(bootstrap, "npm", 'printf "%s\\n" "$@"');
+    executable(bootstrap, "uname", `case "$1" in -m) echo ${machine} ;; *) echo ${system} ;; esac`);
+    const command = provisionToolCommand({ root, tool: "node", version: "1234.5.6" });
+    const result = spawnSync(
+      "sh",
+      ["-ec", `export PATH=${shellQuote(bootstrap)}:$PATH; ${command}`],
+      {
+        encoding: "utf8",
+      },
+    );
+
+    return { prefix: join(root, "node"), ...result };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 };
 
 describe("coding workspace provisioning commands", () => {
@@ -72,6 +99,29 @@ describe("coding workspace provisioning commands", () => {
     const command = provisionToolCommand({ root: "/toolchain", tool: "yarn", version });
 
     expect(command).toContain(`--prefix ${shellQuote("/toolchain/yarn")} ${shellQuote(installed)}`);
+  });
+
+  it.each([
+    ["Linux", "x86_64", "node-linux-x64@1234.5.6"],
+    ["Linux", "amd64", "node-linux-x64@1234.5.6"],
+    ["Linux", "aarch64", "node-linux-arm64@1234.5.6"],
+    ["Darwin", "arm64", "node-darwin-arm64@1234.5.6"],
+  ])("installs node on %s %s from the platform package %s", (system, machine, installed) => {
+    const { prefix, status, stdout } = provisionNodeOn({ system, machine });
+
+    expect(status).toBe(0);
+    expect(stdout).toBe(["install", "--global", "--prefix", prefix, installed, ""].join("\n"));
+  });
+
+  it.each([
+    ["Linux", "riscv64"],
+    ["FreeBSD", "x86_64"],
+  ])("refuses to guess a node package on %s %s", (system, machine) => {
+    const { status, stdout, stderr } = provisionNodeOn({ system, machine });
+
+    expect(status).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain(`Can't install node on ${system} ${machine}`);
   });
 
   it("prioritizes isolated tools and preserves existing installations and custom binaries", () => {

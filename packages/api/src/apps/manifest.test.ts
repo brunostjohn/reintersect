@@ -191,6 +191,24 @@ describe("app manifest rules", () => {
       reason: "public-suffix-host",
       path: ["egressHosts", 0],
     });
+    expect(
+      failure({ ...manifest, egressHosts: ["api.vercel.com", "tls://*.vercel.app:443"] }),
+    ).toEqual({
+      tag: "ReintersectAppManifestInvalidError",
+      reason: "public-suffix-host",
+      path: ["egressHosts", 1],
+    });
+  });
+
+  it("accepts socket destinations among the outbound hosts", () => {
+    const egressHosts = [
+      "api.vercel.com",
+      "postgres://db.example.com:5432",
+      "tcp://*.cache.example.com:6379",
+    ];
+
+    expect(Either.isRight(validate({ ...manifest, egressHosts }))).toBe(true);
+    expect(() => decode({ ...manifest, egressHosts: ["db.example.com:5432"] })).toThrow();
   });
 
   it("rejects JSON Schemas that refer to themselves or expand past the budget", () => {

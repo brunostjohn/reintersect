@@ -95,7 +95,8 @@ Runs your app locally with live deliveries from Reintersect:
 5. Prints the playground link and a live list of deliveries with their status and duration.
 
 Hosted apps under `reintersect dev` follow the hosted egress rules: outbound requests must be
-`https` and match `egress`, or they fail with `egress_denied`. Once the first delivery arrives, calls
+`https` and match `egress`, or they fail with `egress_denied`. Socket destinations in `egress` don't
+work locally yet; `connect()` fails, so try them on a preview. Once the first delivery arrives, calls
 your app makes to the Reintersect API carry that delivery's install token, the same way the hosted
 gateway adds it. Local environment values come from `.dev.vars`. The CLI keeps the development app's
 signing secret in `.reintersect/dev/session.json` (readable only by you). If the connection drops, the CLI reconnects;

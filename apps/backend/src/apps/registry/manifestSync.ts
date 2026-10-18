@@ -11,6 +11,7 @@ import {
   ReintersectAppDeployTargetForbiddenError,
   ReintersectAppManifestInvalidError,
   ReintersectAppNotFoundError,
+  reintersectAppEgressHostOf,
   validateReintersectAppManifest,
 } from "@reintersect/api/apps";
 import { ReintersectApiServiceUnavailableError } from "@reintersect/api/errors";
@@ -96,7 +97,7 @@ const egressHostFinding = (host: string, index: number) =>
       "egressHosts",
       index,
     ]),
-    () => isReservedAppDomain(host.replace(/^\*\./u, "")),
+    () => isReservedAppDomain(reintersectAppEgressHostOf(host).replace(/^\*\./u, "")),
   );
 
 const manifestFinding = ({ app, manifest, target, bundled }: CheckAppManifestOptions) =>

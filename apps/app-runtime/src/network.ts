@@ -1,5 +1,7 @@
+import type { ReintersectAppSocketProtocol } from "@reintersect/api/apps/runtime";
 import type { EgressDenial } from "#errors";
-import { Option } from "effect";
+import { reintersectAppSocketEgresses } from "@reintersect/api/apps/runtime";
+import { Either, Option } from "effect";
 
 interface IpRange {
   readonly base: bigint;
@@ -11,6 +13,17 @@ interface EgressCheckOptions {
   readonly url: URL;
   readonly egressHosts: ReadonlyArray<string>;
   readonly apiHost: string;
+}
+
+interface SocketCheckOptions {
+  readonly address: string;
+  readonly egressHosts: ReadonlyArray<string>;
+}
+
+export interface SocketTarget {
+  readonly hostname: string;
+  readonly port: number;
+  readonly protocol: ReintersectAppSocketProtocol;
 }
 
 const PRIVATE_SUFFIXES = [".localhost", ".local", ".internal"];
@@ -128,4 +141,33 @@ export const egressDenial = ({ url, egressHosts, apiHost }: EgressCheckOptions) 
   return egressHosts.some(matchesEgressHost(host)) && !isReservedHost(host)
     ? Option.none<EgressDenial>()
     : Option.some<EgressDenial>("HostNotAllowed");
+};
+
+const SOCKET_ADDRESS = /^(\[[0-9a-f:.]+\]|[^[\]:/@\s]+):([0-9]{1,5})$/i;
+
+const SOCKET_PORT_MAX = 65_535;
+
+export const socketEgress = ({ address, egressHosts }: SocketCheckOptions) => {
+  const parsed = SOCKET_ADDRESS.exec(address);
+
+  if (parsed === null) return Either.left<EgressDenial>("Address");
+
+  const host = normalizedHost(parsed[1] ?? "");
+  const port = Number(parsed[2]);
+
+  if (port < 1 || port > SOCKET_PORT_MAX) return Either.left<EgressDenial>("Port");
+  if (isPrivateHost(host)) return Either.left<EgressDenial>("PrivateNetwork");
+  if (isReservedHost(host)) return Either.left<EgressDenial>("HostNotAllowed");
+
+  const allowed = reintersectAppSocketEgresses(egressHosts).find(
+    (socket) => socket.port === port && matchesEgressHost(host)(socket.host),
+  );
+
+  return Either.fromOption(
+    Option.map(
+      Option.fromNullable(allowed),
+      ({ protocol }): SocketTarget => ({ hostname: host, port, protocol }),
+    ),
+    (): EgressDenial => "HostNotAllowed",
+  );
 };

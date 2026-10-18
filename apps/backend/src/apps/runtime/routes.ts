@@ -5,6 +5,7 @@ import {
   ReintersectAppInboundLookupSchema,
   ReintersectAppPreviewEnvRequestSchema,
   ReintersectAppRuntimeLogsRequestSchema,
+  ReintersectAppVersionEnvRequestSchema,
 } from "@reintersect/api/apps/runtime";
 import { AppDispatchSigner, AppRuntimeLogs, AppTokenIssuer } from "@reintersect/effect/services";
 import { Context, Effect, Layer, Option } from "effect";
@@ -17,6 +18,7 @@ import {
 import { issueEgressCredentials } from "./egressCredentials";
 import { resolveInboundTarget } from "./inboundTarget";
 import { loadPreviewEnv } from "./previewEnv";
+import { loadVersionEnv } from "./versionEnv";
 
 const found = <A>(result: Option.Option<A>) =>
   Option.match(result, {
@@ -72,6 +74,7 @@ export const AppRuntimeCallbackRoutes = HttpLayerRouter.addAll(
             Effect.catchTags({
               AppRuntimeCallbackRejectedError: rejectedCallback,
               PrismaConnectionError: unavailable,
+              AppRuntimeEnvUnavailableError: unavailable,
             }),
             Effect.provide(services),
           ),
@@ -82,6 +85,21 @@ export const AppRuntimeCallbackRoutes = HttpLayerRouter.addAll(
         (request) =>
           readAppRuntimeCallback(request, ReintersectAppPreviewEnvRequestSchema).pipe(
             Effect.flatMap(loadPreviewEnv),
+            Effect.flatMap(found),
+            Effect.catchTags({
+              AppRuntimeCallbackRejectedError: rejectedCallback,
+              PrismaConnectionError: unavailable,
+              AppRuntimeEnvUnavailableError: unavailable,
+            }),
+            Effect.provide(services),
+          ),
+      ),
+      HttpLayerRouter.route(
+        "POST",
+        `${REINTERSECT_APP_RUNTIME_CALLBACK_PREFIX}/version-env`,
+        (request) =>
+          readAppRuntimeCallback(request, ReintersectAppVersionEnvRequestSchema).pipe(
+            Effect.flatMap(loadVersionEnv),
             Effect.flatMap(found),
             Effect.catchTags({
               AppRuntimeCallbackRejectedError: rejectedCallback,

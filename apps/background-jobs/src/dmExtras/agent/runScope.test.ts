@@ -144,15 +144,26 @@ describe("directRunPrompt", () => {
     expect(directRunPrompt(Option.none(), PROMPT)).toBe(PROMPT);
   });
 
-  it("switches coding off and says what the run can reach when it did", () => {
-    const direct = directRunPrompt(
-      Option.some({ audience: { allowedCircleIds: [] } } as never),
-      PROMPT,
-    );
+  const DIRECT = Option.some({ audience: { allowedCircleIds: [] } } as never);
 
-    expect(direct.codingEnabled).toBe(false);
+  it("keeps coding on and says what the run can reach and do when it did", () => {
+    const direct = directRunPrompt(DIRECT, PROMPT);
+
+    expect(direct.codingEnabled).toBe(true);
     expect(direct.promptRef).toBe("ref");
     expect(direct.compiledPrompt).toContain("You are Reintersect.\n\n## This run");
+    expect(direct.compiledPrompt).toContain(
+      "You can open repositories, run code, build previews and open pull requests here.",
+    );
+    expect(direct.compiledPrompt).toContain("personal environment variables are unavailable");
+    expect(direct.compiledPrompt).toContain("You cannot change what is remembered in this run");
+    expect(direct.compiledPrompt).not.toContain("You cannot open a repository");
+  });
+
+  it("says the run cannot code when coding is off for the member", () => {
+    const direct = directRunPrompt(DIRECT, { ...PROMPT, codingEnabled: false });
+
+    expect(direct.codingEnabled).toBe(false);
     expect(direct.compiledPrompt).toContain(
       "You cannot open a repository, run code or change what is remembered in this run.",
     );

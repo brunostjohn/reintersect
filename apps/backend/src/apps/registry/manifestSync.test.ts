@@ -149,6 +149,7 @@ describe("syncAppManifest", () => {
           testManifest({ egressHosts: ["api.vercel.com", "*.reintersect.com"] }),
           testManifest({ egressHosts: ["dev.api-internal.corp.reintersect.com"] }),
           testManifest({ egressHosts: ["acme.reintersect.app"] }),
+          testManifest({ egressHosts: ["postgres://db.reintersect.com:5432"] }),
           testManifest({ blocks: [block] }),
         ],
         (manifest) => sync(manifest).pipe(Effect.map(failureOf)),
@@ -157,6 +158,7 @@ describe("syncAppManifest", () => {
 
       expect(refusals).toMatchObject([
         { reason: "reserved-domain", path: ["egressHosts", 1] },
+        { reason: "reserved-domain", path: ["egressHosts", 0] },
         { reason: "reserved-domain", path: ["egressHosts", 0] },
         { reason: "reserved-domain", path: ["egressHosts", 0] },
         { reason: "schema-too-complex", path: ["blocks", 0, "props"] },

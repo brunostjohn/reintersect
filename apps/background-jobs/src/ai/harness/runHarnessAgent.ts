@@ -17,7 +17,7 @@ import { HarnessSessions } from "#services/harnessSessions";
 import { buildHarnessContextBlock } from "./harnessContext";
 import { buildHarnessInstructions } from "./harnessInstructions";
 import { buildHarnessPrompt } from "./harnessPrompt";
-import { freezeHarnessToolset } from "./harnessToolSpecs";
+import { recordHarnessToolset } from "./harnessToolSpecs";
 import { buildHarnessToolset } from "./harnessTools";
 import { harnessTurnLead } from "./harnessTurnInput";
 import { openSelectedHarnessTurn } from "./harnessTurnOpener";
@@ -148,10 +148,6 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     turnContext,
     memory,
     coding,
-    frozenToolNames: Option.match(stored, {
-      onNone: () => [],
-      onSome: ({ toolSpecs }) => Array.map(toolSpecs, ({ name }) => name),
-    }),
     hostedRepositories: appBuilder.enabled,
   });
   const withIntegrationTools = yield* loadAttendedIntegrationTools({
@@ -159,9 +155,11 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     user,
     agentKind: kind,
   });
-  const frozen = yield* freezeHarnessToolset({
-    frozen: Option.map(stored, ({ toolSpecs }) => toolSpecs),
-    current: withIntegrationTools({ ...appBuilder.tools, ...current }),
+  const tools = withIntegrationTools({ ...appBuilder.tools, ...current });
+  const toolSpecs = yield* recordHarnessToolset({
+    conversationId: chatId,
+    stored: Option.map(stored, (row) => row.toolSpecs),
+    tools,
   });
   const instructions = yield* Option.match(stored, {
     onNone: () =>
@@ -238,9 +236,9 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
       kind,
       modelId,
       reasoningEffort: options.reasoningEffortToUse,
-      tools: frozen.tools,
+      tools,
       instructionsForNewSession: instructions,
-      toolSpecsForNewSession: frozen.specs,
+      toolSpecsForNewSession: toolSpecs,
       streamId: options.streamId,
       attributionMemberId: commitInitiator,
     }).pipe(

@@ -9,6 +9,7 @@ export * from "./deployErrors";
 export * from "./deployErrorUnions";
 export * from "./devApps";
 export * from "./devRelay";
+export * from "./egress";
 export * from "./env";
 export * from "./errors";
 export * from "./errorUnions";

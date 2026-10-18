@@ -6,7 +6,9 @@ import {
   fakeBackend,
   fakeBucket,
   fakeLoader,
+  fakeNamespace,
   NOW_SECONDS,
+  PUBLISHED_TARGET,
   runtimeEnv,
   runtimeLayer,
   targetHeader,
@@ -219,5 +221,65 @@ describe("preview bundles", () => {
       expect(load?.id).toMatch(new RegExp(`^app1:${bundleSha}:[0-9a-f]{64}:1$`));
       expect(load?.code.env).toEqual({ REINTERSECT_HOSTED: "1" });
     }),
+  );
+});
+
+describe("published versions that open sockets", () => {
+  it.effect(
+    "run from their R2 bundle in a Dynamic Worker with production env, not the namespace",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_SECONDS * 1000);
+
+        const bundleSha = yield* sha256Hex(BUNDLE);
+        const egressHosts = ["api.linear.app", "postgres://db.example.com:5432"];
+        const target = {
+          ...PUBLISHED_TARGET,
+          egressHosts,
+          bundle: { bundleSha, compatibilityDate: "2026-09-01", envDigest: "env_digest_2" },
+        };
+        const apps = fakeNamespace({ app_app1_v3: () => new Response("namespace") });
+        const loader = fakeLoader((_incoming, code) => Response.json({ env: code.env }));
+        const backend = fakeBackend(() =>
+          Response.json({ env: { DATABASE_URL: "postgres://db.example.com:5432/app" } }),
+        );
+        const request = yield* dispatchRequest({
+          url: `${DISPATCH_ORIGIN}/i/install_1/reintersect`,
+          target: targetHeader(target),
+        });
+
+        const response = yield* handleRequest(request).pipe(
+          Effect.provide(
+            runtimeLayer(
+              runtimeEnv({
+                apps: apps.namespace,
+                loader: loader.loader,
+                bundles: fakeBucket({ [`${bundleSha}.mjs`]: BUNDLE }),
+              }),
+              backend.layer,
+            ),
+          ),
+        );
+
+        expect(response.status).toBe(200);
+        expect(yield* Effect.promise(() => response.json())).toEqual({
+          env: { DATABASE_URL: "postgres://db.example.com:5432/app" },
+        });
+        expect(apps.invocations).toHaveLength(0);
+        expect(backend.calls.map(({ endpoint, body }) => ({ endpoint, body }))).toEqual([
+          {
+            endpoint: "version-env",
+            body: { appId: "app1", versionId: "version_3", installId: "install_1" },
+          },
+        ]);
+
+        const [load] = loader.loads;
+
+        expect(load?.id).toMatch(new RegExp(`^app1:${bundleSha}:[0-9a-f]{64}$`));
+        expect(load?.code.globalOutbound).toEqual({
+          binding: "Egress",
+          props: { installId: "install_1", appId: "app1", versionId: "version_3", egressHosts },
+        });
+      }),
   );
 });

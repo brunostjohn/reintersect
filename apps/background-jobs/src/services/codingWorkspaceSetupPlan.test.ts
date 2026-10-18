@@ -12,6 +12,7 @@ const commandLabel = (operation: string, command: string) => {
     if (command.includes("uv python install")) return "provision:python";
     if (command.includes("https://astral.sh/uv/")) return "provision:uv";
     if (command.includes("@yarnpkg/cli-dist@")) return "provision:yarn";
+    if (command.includes('"node-$node_os-$node_arch"')) return "provision:node";
     return `provision:${/\b(node|npm|bun|pnpm|yarn)@/.exec(command)?.[1]}`;
   }
   if (operation === "validate tools")

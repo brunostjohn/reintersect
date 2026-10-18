@@ -1,6 +1,7 @@
 import { Duration, Schema } from "effect";
 import { ReintersectNonBlankStringSchema } from "#schemas/primitives";
 import { reintersectApiStrictAnnotations } from "#schemas/strict";
+import { ReintersectAppEgressHostSchema } from "./egress";
 import {
   REINTERSECT_APP_EVENT_TYPES,
   REINTERSECT_APP_SCOPES,
@@ -9,7 +10,6 @@ import {
   ReintersectAppBlockTypeSchema,
   ReintersectAppDescriptionSchema,
   ReintersectAppDomainSchema,
-  ReintersectAppEgressHostSchema,
   ReintersectAppEnvKeySchema,
   ReintersectAppEventTypeSchema,
   ReintersectAppHttpsUrlSchema,

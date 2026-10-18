@@ -5,15 +5,16 @@ import { Effect, Layer, ManagedRuntime, Option } from "effect";
 import { BackendCallbacks } from "#callbacks";
 import { EgressCredentials, egressResponse } from "#egress";
 import { InboundTargets } from "#inbound";
-import { PreviewLoads } from "#loader";
-import { BackendEnv, ExecutionCtx, NativeTransport, RuntimeEnv } from "#platform";
+import { BundleLoads } from "#loader";
+import { BackendEnv, ExecutionCtx, NativeSockets, NativeTransport, RuntimeEnv } from "#platform";
 import { handleRequest } from "#routes";
+import { egressSocket } from "#sockets";
 import { deliverTail } from "#tail";
 
 const runtime = ManagedRuntime.make(
-  Layer.mergeAll(EgressCredentials.Default, InboundTargets.Default, PreviewLoads.Default).pipe(
+  Layer.mergeAll(EgressCredentials.Default, InboundTargets.Default, BundleLoads.Default).pipe(
     Layer.provideMerge(BackendCallbacks.Default),
-    Layer.provideMerge(NativeTransport),
+    Layer.provideMerge(Layer.mergeAll(NativeTransport, NativeSockets)),
   ),
 );
 
@@ -23,6 +24,10 @@ export class Egress extends WorkerEntrypoint<CloudflareBindings, EgressParams> {
       Effect.provideService(BackendEnv, this.env),
       runtime.runPromise,
     );
+  }
+
+  connect(socket: Socket) {
+    return egressSocket(socket, this.ctx.props).pipe(runtime.runPromise);
   }
 }
 

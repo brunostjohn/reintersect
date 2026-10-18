@@ -121,7 +121,7 @@ const inlineLimits = (options: DmAgentInstructionsOptions) => [
 const runSection = (options: DmAgentInstructionsOptions) =>
   [
     ...runRules(inlineLimits(options)),
-    `A run started here is a Reintersect run that both ${options.mentionerName} and ${options.partnerName} can open. It reads only what both of them can see and uses ${options.mentionerName}'s connected apps. It cannot open a repository or run code, and it cannot be handed to Claude Code or Codex. When the request needs one of those, do not call StartRun: say so in a Reply and offer to do the reading and writing part as a run instead.`,
+    `A run started here is a Reintersect run that both ${options.mentionerName} and ${options.partnerName} can open. It reads only what both of them can see and uses ${options.mentionerName}'s connected apps. It can open repositories, run code, build previews and open pull requests, and both of them see everything it does. It runs as Reintersect and cannot be handed to Claude Code or Codex: when the request names one of those, start the run anyway and say in the acknowledgement that Reintersect does the work itself.`,
   ].join(" ");
 
 const actionLimits = (options: DmAgentInstructionsOptions) => [

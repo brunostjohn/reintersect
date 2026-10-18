@@ -90,6 +90,14 @@ describe("reintersect check reference patterns", () => {
     expect(codes(patternFindings(spec))).toStrictEqual(["egress-public-suffix"]);
   });
 
+  it("checks the host of a socket destination for public suffixes too", () => {
+    const spanning = linkSpec({ egress: ["tls://*.github.io:443"] }, []);
+    const registrable = linkSpec({ egress: ["postgres://*.db.example.com:5432"] }, []);
+
+    expect(codes(patternFindings(spanning))).toStrictEqual(["egress-public-suffix"]);
+    expect(codes(patternFindings(registrable))).toStrictEqual([]);
+  });
+
   it.each(["co.nz", "anything.ck"])("refuses to claim the public suffix %s", (domain) => {
     const spec = linkSpec({ domains: [domain] }, []);
 

@@ -230,6 +230,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
     transformToolEffect: (effect, { toolCallId }) =>
       codingToolSemaphore.withPermits(1)(
         effect.pipe(
+          withAudience,
           Effect.provideService(CurrentUser, user),
           Effect.provideService(CodingConversationContext, codingConversationContext),
           Effect.provideService(Scope.Scope, scope),
@@ -272,6 +273,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
     { toolCallId }: ToolEffectContext,
   ) =>
     effect.pipe(
+      withAudience,
       Effect.provideService(CurrentUser, user),
       Effect.provideService(CodingConversationContext, codingConversationContext),
       Effect.provideService(Scope.Scope, scope),
@@ -353,6 +355,18 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
     mcpConnectors,
   });
 
+  const runCodingTools = codingEnabled
+    ? {
+        ...appBuilderTools,
+        ...hostedRepositoryTools,
+        ...codingToolsForModel,
+        OpenRepository: streamingOpenRepository,
+        RunCommand: streamingRunCommand,
+        AwaitTasks: streamingAwaitTasks,
+        SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
+      }
+    : {};
+
   return {
     agentTools: agentChatTools({
       direct,
@@ -362,17 +376,10 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
         ...turnTools,
         ...executeTools,
         ...privateConversationTools,
-        ...(codingEnabled && {
-          ...appBuilderTools,
-          ...hostedRepositoryTools,
-          ...codingToolsForModel,
-          OpenRepository: streamingOpenRepository,
-          RunCommand: streamingRunCommand,
-          AwaitTasks: streamingAwaitTasks,
-          SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
-        }),
+        ...runCodingTools,
       }),
       ownToolNames: [...Record.keys(connectedTools), ...Record.keys(clientTools)],
+      codingToolNames: Record.keys(runCodingTools),
       directTools,
       directVariants,
     }),

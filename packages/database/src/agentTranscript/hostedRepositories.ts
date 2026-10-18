@@ -54,6 +54,7 @@ export const HostedRepositoryRefusalReason = Schema.Literal(
   "wrong-kind",
   "repository-linked",
   "provider-unavailable",
+  "storage-unavailable",
   "name-taken",
   "git-failed",
   "sandbox-unavailable",

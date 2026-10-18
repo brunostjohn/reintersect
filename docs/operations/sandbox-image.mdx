@@ -623,6 +623,10 @@ specific is installed:
   file: that file sets `prefix`, which moves npm's global config to `<prefix>/etc/npmrc`, and an
   `npm_config_allow_scripts` environment variable counts as a command-line flag, which npm rejects
   in project installs. A project's own `allowScripts` field or `.npmrc` value replaces this list.
+  The same rule breaks the `node` npm package, whose preinstall runs a nested install with
+  `--allow-scripts`, so repository setup installs a `reintersect.toml` Node pin from the
+  script-free platform package `node-<os>-<arch>@<version>` instead. See
+  [Background jobs](/apps/background-jobs).
 
 The manifest records the skill's path under `appBuilder.skill`, and `verify.sh` checks it as
 `app-builder-skill` and the npm setting as `npm-allow-scripts`.

@@ -1,4 +1,5 @@
 import type { ConversationType } from "@reintersect/database";
+import type { HostedRepositoryProviderName } from "@reintersect/database/agentTranscript";
 import type { HostedRepositoryKind, VercelSandboxInstance } from "@reintersect/effect/services";
 import type { Effect } from "effect";
 import type { TurnUser } from "#ai/agentTurnContext";
@@ -21,6 +22,7 @@ export interface CreateHostedRepositoryRequest {
   readonly name?: string;
   readonly path: string;
   readonly message?: string;
+  readonly provider?: HostedRepositoryProviderName;
 }
 
 export interface SandboxFolderOptions {

@@ -87,12 +87,22 @@ export const resolveDirectRun = Effect.fn("dmExtras.agent.resolveDirectRun")(fun
   });
 });
 
-const DIRECT_RUN_PROMPT_SECTION = [
+const DIRECT_RUN_LINES = [
   "## This run",
   "This run was started by mentioning Reintersect in a direct message between two people, and both of them read everything you write here.",
   "Your Reintersect tools reach only what both of them can see: their direct messages with each other, which you read with ReadDirectMessages, the circles both of them are in, and what the workspace shares with everyone. When a tool refuses something, accept the refusal and never try to reach the same content another way.",
-  "You cannot open a repository, run code or change what is remembered in this run. When the work needs one of those, say so plainly.",
-].join("\n");
+];
+
+const DIRECT_RUN_CODING_LINE =
+  "You can open repositories, run code, build previews and open pull requests here. Both of them see every command you run and its output, and personal environment variables are unavailable because this run is shared. You cannot change what is remembered in this run; when the work needs that, say so plainly.";
+
+const DIRECT_RUN_NO_CODING_LINE =
+  "You cannot open a repository, run code or change what is remembered in this run. When the work needs one of those, say so plainly.";
+
+const directRunSection = (codingEnabled: boolean) =>
+  [...DIRECT_RUN_LINES, codingEnabled ? DIRECT_RUN_CODING_LINE : DIRECT_RUN_NO_CODING_LINE].join(
+    "\n",
+  );
 
 interface DirectRunPromptFields {
   readonly codingEnabled: boolean;
@@ -107,8 +117,7 @@ export const directRunPrompt = <Prompt extends DirectRunPromptFields>(
     onNone: () => prompt,
     onSome: () => ({
       ...prompt,
-      codingEnabled: false,
-      compiledPrompt: `${prompt.compiledPrompt}\n\n${DIRECT_RUN_PROMPT_SECTION}`,
+      compiledPrompt: `${prompt.compiledPrompt}\n\n${directRunSection(prompt.codingEnabled)}`,
     }),
   });
 

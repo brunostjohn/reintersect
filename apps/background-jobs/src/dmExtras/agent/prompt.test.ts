@@ -187,8 +187,9 @@ describe("dmAgentInstructions", () => {
     expect(rules.filter((rule) => !on.includes(rule))).toStrictEqual([]);
     expect(on).toContain("A run started here is a Reintersect run that both Ana and Kai can open.");
     expect(on).toContain(
-      "It cannot open a repository or run code, and it cannot be handed to Claude Code or Codex.",
+      "It can open repositories, run code, build previews and open pull requests, and both of them see everything it does.",
     );
+    expect(on).toContain("It runs as Reintersect and cannot be handed to Claude Code or Codex");
     expect(off).not.toContain("StartRun");
     expect(off).toContain("you cannot start a run, ");
   });

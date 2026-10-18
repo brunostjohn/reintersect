@@ -6,6 +6,7 @@ import {
   compileReferencePattern,
   matchReferencePattern,
   publicSuffixList,
+  reintersectAppEgressHostOf,
 } from "@reintersect/api/apps";
 import { Array, Either, Match, Option, pipe, Record } from "effect";
 import { errorFinding, infoFinding, warningFinding } from "./findings";
@@ -149,7 +150,7 @@ const ownershipFindings = (
   );
 
 const suffixFindings = (spec: AppSpec): ReadonlyArray<CheckFinding> => [
-  ...Array.filterMap(spec.options.egress, (host) =>
+  ...Array.filterMap(Array.map(spec.options.egress, reintersectAppEgressHostOf), (host) =>
     Option.liftPredicate(
       errorFinding({
         code: "egress-public-suffix",

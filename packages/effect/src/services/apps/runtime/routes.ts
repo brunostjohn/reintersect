@@ -4,6 +4,7 @@ import {
   REINTERSECT_APP_DISPATCH_TARGET_VERSION,
   ReintersectAppDispatchTargetSchema,
   reintersectAppScriptName,
+  reintersectAppSocketEgresses,
 } from "@reintersect/api/apps/runtime";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Either, Layer, Option, Schema } from "effect";
@@ -32,6 +33,27 @@ export const AppHostedRoutesLive = Layer.effect(
       );
     });
 
+    const bundleOf = Effect.fn("appHostedRoutes.bundle")(function* ({
+      app,
+      version,
+    }: Pick<AppDeliveryContext, "app" | "version">) {
+      const bundle = yield* Option.all({
+        bundleSha: Option.fromNullable(version.bundleSha),
+        compatibilityDate: Option.fromNullable(version.compatDate),
+      }).pipe(
+        Either.fromOption(
+          () =>
+            new AppVersionNotDeployableError({ versionId: version.id, reason: "MissingBundle" }),
+        ),
+      );
+      const source = yield* loadAppRuntimeEnvSource({
+        appId: app.id,
+        environment: version.status === "Preview" ? "Preview" : "Production",
+      });
+
+      return { ...bundle, envDigest: appRuntimeEnvDigest(source) };
+    });
+
     const targetOf = Effect.fn("appHostedRoutes.target")(function* ({
       app,
       install,
@@ -48,27 +70,24 @@ export const AppHostedRoutesLive = Layer.effect(
 
       if (version.status !== "Preview") {
         const script = reintersectAppScriptName({ appId: app.id, number: version.number });
+        const opensSockets = reintersectAppSocketEgresses(egressHosts).length > 0;
+        const bundle = yield* Effect.when(bundleOf({ app, version }), () => opensSockets);
 
-        return { kind: "published", ...identity, script } satisfies ReintersectAppDispatchTarget;
+        return {
+          kind: "published",
+          ...identity,
+          script,
+          ...Option.match(bundle, { onNone: () => ({}), onSome: (loaded) => ({ bundle: loaded }) }),
+        } satisfies ReintersectAppDispatchTarget;
       }
 
-      const bundle = yield* Option.all({
-        bundleSha: Option.fromNullable(version.bundleSha),
-        compatibilityDate: Option.fromNullable(version.compatDate),
-      }).pipe(
-        Either.fromOption(
-          () =>
-            new AppVersionNotDeployableError({ versionId: version.id, reason: "MissingBundle" }),
-        ),
-      );
-      const source = yield* loadAppRuntimeEnvSource({ appId: app.id, environment: "Preview" });
+      const bundle = yield* bundleOf({ app, version });
 
       return {
         kind: "previewBundle",
         ...identity,
         ...bundle,
         previewId: version.id,
-        envDigest: appRuntimeEnvDigest(source),
       } satisfies ReintersectAppDispatchTarget;
     });
 

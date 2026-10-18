@@ -73,6 +73,21 @@ describe("dispatch target header", () => {
     }
   });
 
+  it("carries socket destinations and the bundle of a published version that opens sockets", () => {
+    const target = {
+      ...PUBLISHED,
+      egressHosts: ["api.linear.app", "postgres://db.example.com:5432"],
+      bundle: { bundleSha: BUNDLE_SHA, compatibilityDate: "2026-09-01", envDigest: "env_digest_2" },
+    };
+
+    expect(decodeHeader(backendHeader(target))).toEqual(Either.right(target));
+    expect(
+      Either.isLeft(
+        decodeHeader(backendHeader({ ...PUBLISHED, egressHosts: ["db.example.com:5432"] })),
+      ),
+    ).toBe(true);
+  });
+
   it("ignores additive fields from a newer backend", () => {
     expect(decodeHeader(backendHeader({ ...PUBLISHED, region: "weur" }))).toEqual(
       Either.right(PUBLISHED),

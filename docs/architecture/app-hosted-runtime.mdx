@@ -22,7 +22,7 @@ The backend stores the bundle in R2 by its SHA-256 (`<sha>.mjs` in `app-bundles`
 | Version | Where it runs |
 | --- | --- |
 | Preview | Not deployed. The dispatcher loads the bundle from R2 into a Dynamic Worker on demand, keyed by version, bundle sha and an env digest, so a changed preview env var loads a fresh worker. Only the deploying member's dev install runs it. |
-| Published | Deployed as script `app_<appId>_v<number>` to `apps-prod` (`apps-staging`) with tags `app-<id>`, `ws-<org>` and `version-<id>`, compatibility flag `nodejs_compat`, and the env bindings. |
+| Published | Deployed as script `app_<appId>_v<number>` to `apps-prod` (`apps-staging`) with tags `app-<id>`, `ws-<org>` and `version-<id>`, compatibility flag `nodejs_compat`, and the env bindings. A version whose `egress` declares a socket destination is still deployed, but runs from its R2 bundle in a Dynamic Worker like a preview (see [Sockets](#sockets)). |
 
 Production publishes deploy before they publish (`apps/backend/src/apps/registry/hostedPublish.ts`):
 the version is staged as `Superseded` without `publishedAt`, the script is deployed, and only then
@@ -37,7 +37,11 @@ Every script gets `REINTERSECT_BASE_URL`, `REINTERSECT_APP_CLIENT_ID`,
 environment (secrets opened from `AppEnvVar` with `AppSecretsEncryption`). The SDK uses
 `REINTERSECT_HOSTED` to pick hosted behaviour. A preview's signing secret is derived from the app's
 (`previewWebhookSecrets`), and its env comes from the `preview-env` callback, which answers only for
-an active dev install running that preview. The client secret is never bound.
+an active dev install running that preview. A published version that runs from its bundle gets the
+production env from the `version-env` callback (`apps/backend/src/apps/runtime/versionEnv.ts`),
+which answers only for a hosted, unarchived app's `Published` or `Superseded` version that a live
+install runs, or, with no install (inbound HTTP), for its latest `Published` version. The client
+secret is never bound.
 
 ## Dispatch
 
@@ -63,6 +67,39 @@ otherwise it withholds credentials. Answers are cached for at most 60 seconds pe
 
 Credentials are injected for the Reintersect API host only. Third-party APIs get whatever headers
 the app sets from its own env secrets.
+
+## Sockets
+
+An `egress` entry can also be a socket destination, `<protocol>://<host>:<port>` with protocol
+`tcp`, `tls` or `postgres` and a host that may start with `*.` (`isReintersectAppEgressEntry` and
+`reintersectAppSocketEgress` in `@reintersect/api/apps`). App code opens it with `connect()` from
+`cloudflare:sockets`, and the gateway, not the app, decides how to reach it:
+
+| Protocol | Gateway to destination | App to gateway |
+| --- | --- | --- |
+| `tcp` | Plain TCP | Plain bytes |
+| `tls` | TLS, verified against the host | Plain bytes; the app never sets `secureTransport` |
+| `postgres` | Sends `SSLRequest`, requires `S`, then upgrades to TLS | The app's own `SSLRequest` or `GSSENCRequest` is answered `N`, so the client continues in plaintext; `sslmode=require` fails, `disable` or `prefer` work |
+
+Apps can't do TLS themselves: workerd refuses a forwarded `connect()` with `secureTransport: "on"`
+("Incoming CONNECT with TLS not supported") and `startTls()` on it ("startTls() is not supported on
+this connection"), which a spike against workerd 2026-10-18 confirmed. The gateway's hop to the app
+never leaves the runtime, so the destination still only sees TLS.
+
+`connect()` from a Dynamic Worker reaches the `Egress` entrypoint's `connect` handler through
+`globalOutbound`, with the requested `host:port` as the socket's `localAddress`.
+`socketEgress` (`src/network.ts`) allows it only to a declared socket destination with the same
+port (wildcards as for HTTPS), never to private, loopback, link-local or metadata addresses or
+Reintersect's own domains, and `egressSocket` (`src/sockets.ts`) dials it, upgrades as above and
+pipes both ways until either side closes. A refused or failed socket is logged
+(`Blocked app socket`, `App socket upstream failed`) and closed.
+
+Workers for Platforms disables `connect()` for a namespace with an outbound Worker, so a published
+version that declares a socket destination is dispatched from its R2 bundle instead of its script:
+`AppHostedRoutes` and the `inbound-target` callback add `bundle` (`bundleSha`, `compatibilityDate`
+and the production env digest) to its target, and the dispatcher loads it through `invokeBundle`
+with the `version-env` callback, the same way it loads a preview. Versions without socket
+destinations keep running as scripts.
 
 ## Logs and limits
 

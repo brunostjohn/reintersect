@@ -5,6 +5,7 @@ import type {
   ReintersectAppValidatedManifest,
 } from "./types";
 import { Array, Either, Option } from "effect";
+import { reintersectAppEgressHostOf } from "./egress";
 import { commandOptionFindings } from "./manifestCommandRules";
 import { manifestFinding } from "./manifestFinding";
 import { manifestJsonSchemaComplexity } from "./manifestJsonSchema";
@@ -124,8 +125,10 @@ const egressFinding = (
   manifest: ReintersectAppManifest,
   publicSuffixes: ReintersectAppPublicSuffixList,
 ) =>
-  Array.findFirst(manifest.egressHosts, (host, index) =>
-    host.startsWith("*.") && publicSuffixes.isPublicSuffix(host.slice(2))
+  Array.findFirst(manifest.egressHosts, (entry, index) => {
+    const host = reintersectAppEgressHostOf(entry);
+
+    return host.startsWith("*.") && publicSuffixes.isPublicSuffix(host.slice(2))
       ? Option.some(
           manifestFinding({
             reason: "public-suffix-host",
@@ -133,8 +136,8 @@ const egressFinding = (
             path: ["egressHosts", index],
           }),
         )
-      : Option.none(),
-  );
+      : Option.none();
+  });
 
 const schemaFinding = (manifest: ReintersectAppManifest) =>
   Option.map(manifestJsonSchemaComplexity(manifest), ({ path, message }) =>

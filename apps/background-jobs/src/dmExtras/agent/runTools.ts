@@ -35,28 +35,24 @@ export interface AgentChatToolsOptions<Tools extends ToolSet> {
   readonly direct: Option.Option<DirectRunScope>;
   readonly tools: Tools;
   readonly ownToolNames: ReadonlyArray<string>;
+  readonly codingToolNames: ReadonlyArray<string>;
   readonly directTools: ToolSet;
   readonly directVariants: ToolSet;
 }
-
-export const directRunToolNames = (ownToolNames: ReadonlyArray<string>) => [
-  ...DIRECT_RUN_TOOL_NAMES,
-  ...ownToolNames,
-];
 
 export const agentChatTools = <Tools extends ToolSet>({
   direct,
   tools,
   ownToolNames,
+  codingToolNames,
   directTools,
   directVariants,
 }: AgentChatToolsOptions<Tools>) =>
   Option.match(direct, {
     onNone: () => tools,
     onSome: () => {
-      const offered = Record.filter(tools, (_, name) =>
-        Array.contains(directRunToolNames(ownToolNames), name),
-      );
+      const offeredNames = [...DIRECT_RUN_TOOL_NAMES, ...ownToolNames, ...codingToolNames];
+      const offered = Record.filter(tools, (_, name) => Array.contains(offeredNames, name));
 
       return {
         ...offered,

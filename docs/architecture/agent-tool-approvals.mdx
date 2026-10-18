@@ -24,9 +24,9 @@ the agent can see them and their `blockId`.
 
 Agent chat turns (`runAgent`, `runHarnessAgent`) load tools attended. Circle agent turns load them
 unattended: every tool that would need approval is left out, and in a connected circle the MCP tools
-are left out too (`personalConnections: false`). Claude Code and Codex conversations freeze their
-tool set at the first turn, so apps installed later reach only new conversations (see
-[AI](/architecture/ai)).
+are left out too (`personalConnections: false`). Claude Code and Codex conversations get the
+current tool set on every turn, so an app installed mid-conversation reaches them on their next
+turn (see [AI](/architecture/ai)).
 
 ## When a call needs approval
 

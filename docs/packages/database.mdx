@@ -645,8 +645,8 @@ tools still suppress the footer. Mobile uses the same waiting distinction.
 keyed by `conversationId` (cascade) and excluded from Zero sync. `harnessSessionId` (a cuid, unique)
 is the id the harness session runs under and the value the sandbox's session marker must match;
 Start fresh session rotates it. The row also stores the harness's opaque `resumeState` (PrismaJson
-`HarnessResumeState`), the `instructions` and `toolSpecs` (PrismaJson `HarnessToolSpecs`) frozen at
-the first turn, the `deliveredThrough` event `sortPath` cursor, the `contextDigest` of the last
+`HarnessResumeState`), the `instructions` frozen at the first turn, the `toolSpecs` (PrismaJson
+`HarnessToolSpecs`) the CLI was last given, the `deliveredThrough` event `sortPath` cursor, the `contextDigest` of the last
 context block sent, and the `backupKey` and `backupAt` of the latest native session backup. The
 payload types live in `src/agentHarness.ts`. During a turn the row also carries the agent recall
 token: `recallTokenHash` (the SHA-256 of the token, unique as `HarnessSession_recallTokenHash_key`),

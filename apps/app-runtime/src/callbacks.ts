@@ -6,6 +6,7 @@ import type {
   ReintersectAppPreviewEnvRequest,
   ReintersectAppRuntimeCallbackEndpoint,
   ReintersectAppRuntimeTailEntry,
+  ReintersectAppVersionEnvRequest,
 } from "@reintersect/api/apps/runtime";
 import type { ParseResult } from "effect";
 import {
@@ -18,7 +19,7 @@ import {
   REINTERSECT_APP_RUNTIME_CALLBACK_PREFIX,
   ReintersectAppEgressCredentialsSchema,
   ReintersectAppInboundTargetSchema,
-  ReintersectAppPreviewEnvSchema,
+  ReintersectAppRuntimeEnvSchema,
 } from "@reintersect/api/apps/runtime";
 import { Clock, Duration, Effect, Encoding, Option } from "effect";
 import { BackendUnavailable } from "#errors";
@@ -128,7 +129,17 @@ export class BackendCallbacks extends Effect.Service<BackendCallbacks>()(
             payload: request,
             read: (response) =>
               HttpClientResponse.filterStatusOk(response).pipe(
-                Effect.flatMap(HttpClientResponse.schemaBodyJson(ReintersectAppPreviewEnvSchema)),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(ReintersectAppRuntimeEnvSchema)),
+                Effect.map(({ env }) => env),
+              ),
+          }),
+        versionEnv: (request: ReintersectAppVersionEnvRequest) =>
+          call({
+            endpoint: "version-env",
+            payload: request,
+            read: (response) =>
+              HttpClientResponse.filterStatusOk(response).pipe(
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(ReintersectAppRuntimeEnvSchema)),
                 Effect.map(({ env }) => env),
               ),
           }),

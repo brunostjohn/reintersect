@@ -1,4 +1,5 @@
 import type { BackendBindings } from "#types";
+import { connect } from "cloudflare:sockets";
 import { FetchHttpClient } from "@effect/platform";
 import { Context, Data, Layer } from "effect";
 
@@ -18,6 +19,13 @@ export class ExecutionCtx extends Context.Tag("AppRuntime/ExecutionCtx")<
   ExecutionCtx,
   ExecutionContext
 >() {}
+
+export class Sockets extends Context.Tag("AppRuntime/Sockets")<
+  Sockets,
+  { readonly connect: typeof connect }
+>() {}
+
+export const NativeSockets = Layer.succeed(Sockets, { connect });
 
 export const NativeTransport = Layer.mergeAll(
   FetchHttpClient.layer,

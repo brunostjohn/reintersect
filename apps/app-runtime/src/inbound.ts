@@ -5,6 +5,7 @@ import { BackendCallbacks } from "#callbacks";
 import { invokeScript } from "#dispatch";
 import { AppNotFound } from "#errors";
 import { forwardedRequest, invocationLimits } from "#forward";
+import { invokeBundle } from "#loader";
 import { BackendEnv, backendBindingsOf, RuntimeEnv } from "#platform";
 
 const INBOUND_TARGET_TTL = Duration.seconds(60);
@@ -54,12 +55,26 @@ export const handleInbound = Effect.fn("appRuntime.inbound")(function* (
   yield* Effect.annotateCurrentSpan({ "app.id": target.appId, "app.version": target.versionId });
 
   const identity = { appId: target.appId, installId: null, versionId: target.versionId };
+  const limits = invocationLimits(route.path);
+  const outbound = { ...identity, egressHosts: target.egressHosts };
+  const forwarded = forwardedRequest({ request, path: route.path, ingress: "inbound", identity });
 
-  return yield* invokeScript({
-    namespace: env.APPS,
-    script: target.script,
-    limits: invocationLimits(route.path),
-    outbound: { ...identity, egressHosts: target.egressHosts },
-    request: forwardedRequest({ request, path: route.path, ingress: "inbound", identity }),
+  return yield* Option.match(Option.fromNullable(target.bundle), {
+    onNone: () =>
+      invokeScript({
+        namespace: env.APPS,
+        script: target.script,
+        limits,
+        outbound,
+        request: forwarded,
+      }),
+    onSome: (bundle) =>
+      invokeBundle({
+        target: { ...outbound, bundle },
+        env: Effect.flatMap(BackendCallbacks, (callbacks) => callbacks.versionEnv({ ...identity })),
+        limits,
+        outbound,
+        request: forwarded,
+      }),
   });
 });

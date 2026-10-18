@@ -87,6 +87,12 @@ page you need. In short:
 - A reference needs `defineReference` with URL `patterns` and a `resolve`. Add `search` when the
   member wants to find objects from the `/<app>` slash menu.
 - Declare every outside host in `egress` and only the scopes the app uses.
+- To reach a database or another TCP service, add a socket destination to `egress`, such as
+  `postgres://db.example.com:5432`, `tls://cache.example.com:6380` or `tcp://host:port`, and
+  open it with `connect()` from `cloudflare:sockets` or a driver that uses it. Connect without TLS
+  from the code (`ssl: false`, `sslmode=disable`, no `secureTransport`): the gateway adds TLS for
+  `postgres://` and `tls://`. Keep connection strings in the app's env secrets, never in code.
+  Sockets don't work under `reintersect dev`; try them on a preview.
 - Replace the scaffold's example Task block, task reference, `/task` command and message action
   instead of shipping them.
 
@@ -199,6 +205,11 @@ The sandbox doesn't last, so the app's source lives in a repository.
 - After the first preview the member keeps, call `CreateHostedRepository` with `kind` `AppSource`,
   the `appId` and the project folder as `path`. It links the app, makes the first push and adds a
   `reintersect.toml` if the folder has none. Never create a second repository for an app.
+- Pass `provider` `code_storage` when the member wants the source kept in Reintersect, or doesn't
+  want a new GitHub repository. Leave it out otherwise: the repository goes to the workspace's
+  GitHub organization when Reintersect can create one there. A `storage-unavailable` refusal means
+  Reintersect can't keep repositories in this workspace; ask the member before creating it on
+  GitHub instead.
 - After each later preview the member keeps, call `PushHostedRepository`. It fast-forwards the
   default branch and never forces.
 

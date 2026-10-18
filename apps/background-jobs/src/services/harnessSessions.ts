@@ -4,6 +4,7 @@ import type {
   IssueHarnessRecallTokenOptions,
   RecordHarnessBackupOptions,
   RecordHarnessContextDigestOptions,
+  RecordHarnessToolSpecsOptions,
   SaveHarnessResumeStateOptions,
 } from "./harnessSessionTypes";
 import { createId } from "@paralleldrive/cuid2";
@@ -46,6 +47,12 @@ export class HarnessSessions extends Effect.Service<HarnessSessions>()(
           ({ conversationId, contextDigest }: RecordHarnessContextDigestOptions) =>
             sessions
               .updateMany({ where: { conversationId }, data: { contextDigest } })
+              .pipe(Effect.asVoid),
+        ),
+        recordToolSpecs: Effect.fn("harnessSessions.recordToolSpecs")(
+          ({ conversationId, toolSpecs }: RecordHarnessToolSpecsOptions) =>
+            sessions
+              .updateMany({ where: { conversationId }, data: { toolSpecs } })
               .pipe(Effect.asVoid),
         ),
         recordBackup: Effect.fn("harnessSessions.recordBackup")(

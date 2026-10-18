@@ -27,6 +27,11 @@ export interface RecordHarnessContextDigestOptions {
   readonly contextDigest: string;
 }
 
+export interface RecordHarnessToolSpecsOptions {
+  readonly conversationId: string;
+  readonly toolSpecs: HarnessToolSpecsPayload;
+}
+
 export interface RecordHarnessBackupOptions {
   readonly conversationId: string;
   readonly backupKey: string;

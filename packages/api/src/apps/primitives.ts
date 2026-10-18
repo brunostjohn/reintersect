@@ -108,15 +108,6 @@ export const ReintersectAppDomainSchema = Schema.String.pipe(
   Schema.maxLength(253),
   Schema.pattern(REINTERSECT_APP_DOMAIN_PATTERN),
 );
-export const ReintersectAppEgressHostSchema = Schema.String.pipe(
-  Schema.maxLength(255),
-  Schema.filter(
-    (host) => REINTERSECT_APP_DOMAIN_PATTERN.test(host.startsWith("*.") ? host.slice(2) : host),
-    {
-      message: () => 'Expected a lowercase domain name, optionally prefixed with "*."',
-    },
-  ),
-);
 
 export const ReintersectAppScopeSchema = Schema.Literal(...REINTERSECT_APP_SCOPES);
 export const ReintersectAppOpenScopeSchema = openLiteral(...REINTERSECT_APP_SCOPES);

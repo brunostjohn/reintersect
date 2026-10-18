@@ -673,7 +673,8 @@ agent conversation or while another holder keeps the conversation's generation l
 (`acquireGenerationLock`, held for the whole reset). It deletes the S3 backup first, then
 `HarnessSessions.startFresh` rotates `harnessSessionId` and clears `resumeState`, `contextDigest`,
 `backupKey` and `backupAt` while keeping `deliveredThrough`, `instructions` and `toolSpecs`, so the
-undelivered input goes out again under the frozen tools and the context block is resent. A failed
+undelivered input goes out again under the frozen instructions and the turn's current tools, and the
+context block is resent. A failed
 deletion leaves the row untouched. Repeating the call is harmless; `agent_harness_session_reset`
 is captured only when an earlier session was discarded.
 

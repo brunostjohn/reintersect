@@ -143,18 +143,39 @@ export const createHostedRepository = Effect.fn("ai.hostedRepositories.create")(
     return hostedRefusal({ reason: "no-commits", message: `${folder.value} has no files to keep` });
   }
 
-  const created = yield* repositories.create({
-    workspaceId: user.orgId,
-    creatorMemberId: user.memberId,
-    kind: request.kind,
-    name:
-      request.name ??
-      Option.match(app, {
-        onNone: () => posix.basename(folder.value),
-        onSome: ({ slug }) => slug,
-      }),
-    preferGithub: true,
-  });
+  const storedByReintersect = request.provider === "code_storage";
+  const creation = yield* repositories
+    .create({
+      workspaceId: user.orgId,
+      creatorMemberId: user.memberId,
+      kind: request.kind,
+      name:
+        request.name ??
+        Option.match(app, {
+          onNone: () => posix.basename(folder.value),
+          onSome: ({ slug }) => slug,
+        }),
+      preferGithub: !storedByReintersect,
+    })
+    .pipe(
+      Effect.map(Either.right),
+      Effect.catchTag("HostedRepositoryProviderUnavailableError", (error) =>
+        storedByReintersect
+          ? Effect.succeed(
+              Either.left(
+                hostedRefusal({
+                  reason: "storage-unavailable",
+                  message: "Reintersect can't keep repositories for this workspace",
+                }),
+              ),
+            )
+          : Effect.fail(error),
+      ),
+    );
+
+  if (Either.isLeft(creation)) return creation.left;
+
+  const created = creation.right;
   const linked = yield* Effect.transposeMapOption(app, (target) =>
     linkAppSourceRepository({
       user,
@@ -171,6 +192,7 @@ export const createHostedRepository = Effect.fn("ai.hostedRepositories.create")(
   yield* captureRepositoryCreated({
     repository: created.repository,
     linkedApp: Option.isSome(linkedAppId),
+    requestedProvider: Option.fromNullable(request.provider),
     githubUnavailableReason: created.githubUnavailableReason,
   });
 

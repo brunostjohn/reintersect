@@ -1,3 +1,4 @@
+import type { HostedRepositoryProviderName } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
@@ -13,14 +14,16 @@ import {
 import {
   CodeStorageTest,
   GithubRepositoriesAppTest,
+  GithubRepositoriesAppTestLayer,
   githubRepositoriesTestInstallation,
 } from "@reintersect/effect/test";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import {
   WORKSPACE_CONFIGURATION_PATH,
   type WorkspacePackageManager,
   workspaceConfiguration,
 } from "create-reintersect/workspaceConfiguration";
-import { ConfigProvider, Effect, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { createHostedRepository } from "./create";
 import {
   asMember,
@@ -83,9 +86,18 @@ const sourceRepositoryOf = (appId: string) =>
     db.app.findUniqueOrThrow({ where: { id: appId }, select: { sourceRepositoryId: true } }),
   ).pipe(Effect.map(({ sourceRepositoryId }) => sourceRepositoryId));
 
-const create = (run: ReturnType<typeof scenarioSandbox>, user = BRUNO) =>
+const NoCodeStorageLayer = HostedRepositories.DefaultWithoutDependencies.pipe(
+  Layer.provideMerge(GithubRepositoriesAppTestLayer),
+  Layer.provideMerge(createAllDbsLayer({ seed: true })),
+);
+
+const create = (
+  run: ReturnType<typeof scenarioSandbox>,
+  user = BRUNO,
+  provider?: HostedRepositoryProviderName,
+) =>
   withHostedRefusals(
-    createHostedRepository({ kind: "AppSource", appId: APP_ID, path: PROJECT }),
+    createHostedRepository({ kind: "AppSource", appId: APP_ID, path: PROJECT, provider }),
   ).pipe(asMember(user), Effect.provide(run.workspace));
 
 describe("CreateHostedRepository", () => {
@@ -175,6 +187,70 @@ describe("CreateHostedRepository", () => {
           (yield* capturedEvents("hosted_repository_created")).map(({ properties }) => properties),
         ).toMatchObject([{ provider: "code_storage", github_unavailable_reason: "not_connected" }]);
       }).pipe(Effect.provide(HostedRepositoriesTestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.scoped(
+    "keeps the source in Reintersect when asked to, even with GitHub connected",
+    () =>
+      Effect.gen(function* () {
+        const github = yield* GithubRepositoriesAppTest;
+        const codeStorage = yield* CodeStorageTest;
+
+        yield* connectGithub;
+        yield* seedApp(BRUNO_MEMBER_ID);
+
+        const output = yield* create(scenarioSandbox(), BRUNO, "code_storage");
+
+        expect(output).toMatchObject({
+          status: "created",
+          repository: { provider: "code_storage", url: null, appId: APP_ID },
+          pushed: true,
+          linkedAppId: APP_ID,
+          githubUnavailableReason: null,
+        });
+        expect(output).not.toHaveProperty("githubFix");
+        expect(yield* github.created).toHaveLength(0);
+        expect(yield* codeStorage.repositories).toHaveLength(1);
+        expect(
+          (yield* capturedEvents("hosted_repository_created")).map(({ properties }) => properties),
+        ).toMatchObject([{ provider: "code_storage", requested_provider: "code_storage" }]);
+      }).pipe(Effect.provide(HostedRepositoriesTestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.scoped(
+    "records that no provider was asked for when the agent leaves it out",
+    () =>
+      Effect.gen(function* () {
+        yield* connectGithub;
+        yield* seedApp(BRUNO_MEMBER_ID);
+
+        yield* create(scenarioSandbox());
+
+        expect(
+          (yield* capturedEvents("hosted_repository_created")).map(({ properties }) => properties),
+        ).toMatchObject([{ provider: "github", requested_provider: "default" }]);
+      }).pipe(Effect.provide(HostedRepositoriesTestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.scoped(
+    "refuses instead of falling back to GitHub when Reintersect can't keep repositories",
+    () =>
+      Effect.gen(function* () {
+        const github = yield* GithubRepositoriesAppTest;
+
+        yield* connectGithub;
+        yield* seedApp(BRUNO_MEMBER_ID);
+
+        const output = yield* create(scenarioSandbox(), BRUNO, "code_storage");
+
+        expect(output).toMatchObject({ status: "refused", reason: "storage-unavailable" });
+        expect(yield* github.created).toHaveLength(0);
+        expect(yield* sourceRepositoryOf(APP_ID)).toBeNull();
+        expect(yield* capturedEvents("hosted_repository_created")).toHaveLength(0);
+      }).pipe(Effect.provide(NoCodeStorageLayer)),
     { timeout: 30_000 },
   );
 

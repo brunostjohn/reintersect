@@ -99,11 +99,16 @@ them. Everything is behind the `integrations` PostHog flag.
   whose version has no bundle; with no relay connected the delivery fails with `AppDevServerOfflineError` rather than falling back.
 - Hosted production publishes deploy before they publish (`registry/hostedPublish.ts`); do not
   promote a version before its script exists.
-- Claude Code and Codex conversations freeze their tool set at the first turn; app tools added later
-  reach only new conversations.
+- Claude Code and Codex conversations get the current tool set on every turn, so app tools added
+  mid-conversation reach them; Codex starts a new thread whenever its tools change.
 - Local Meilisearch lacks `appObjects` until `meili:setup` runs again; tenant tokens are cached under
   `MEILISEARCH_SEARCH_RULES_VERSION`, so bump it when rules change.
 - Changing a callback contract between backend and `apps/app-runtime` needs both deployed together.
+- Workers for Platforms disables `connect()` under the namespace's outbound Worker, so a published
+  version whose `egress` has a socket destination (`tcp://`, `tls://`, `postgres://`) runs from its
+  R2 bundle as a Dynamic Worker (`bundle` on its dispatch or inbound target, env from
+  `version-env`). The gateway does TLS for sockets; workerd refuses app-side TLS on a forwarded
+  `connect()`.
 - Command and message action dispatch (create, deliver, settle, capture) runs in a daemon fiber the RPC
   joins; keep it detached, or a caller that disconnects strands the run in `Running`. A reply that finds
   the run settled through `respond` settles `Superseded` (no analytics, no outcome);

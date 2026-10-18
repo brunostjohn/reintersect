@@ -115,8 +115,8 @@ services (`packages/effect/src/services/apps/invocations`) without a surface:
 The dashboard renders the builder tools in own-agent and harness chains alike
 (`lib/components/agents/appBuilder`): the run name, the status, the inline block and the approval
 card, with `PendingTryApprovals` under a collapsed chain. `LinkAppRepository` is a plain step, and
-the hosted repository tools render as `HostedRepositoryToolStep` rows. Claude Code and Codex conversations freeze
-their tool set at the first turn, so `TryAppPreview` reaches only their new conversations.
+the hosted repository tools render as `HostedRepositoryToolStep` rows. Claude Code and Codex conversations get
+the current tool set on every turn, so the builder tools reach them as soon as the builder is on.
 
 `app_preview_tried`, `app_publish_proposed`, `app_publish_decided`, `app_source_linked` and the
 `hosted_repository_*` events record the outcomes.

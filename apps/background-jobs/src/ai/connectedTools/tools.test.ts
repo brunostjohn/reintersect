@@ -1,4 +1,3 @@
-import type { HarnessToolSpecsPayload } from "@reintersect/database";
 import type {
   ConnectorExecuteEnvelope,
   ConnectorExecuteItem,
@@ -11,10 +10,6 @@ import { untrustedContent } from "@reintersect/effect/utils";
 import { asSchema } from "ai";
 import { Effect, Option, Schema } from "effect";
 import { beforeEach, vi } from "vitest";
-import {
-  freezeHarnessToolset,
-  HARNESS_TOOL_UNAVAILABLE_MESSAGE,
-} from "#ai/harness/harnessToolSpecs";
 import { CONNECTED_TOOL_NAMES, makeConnectedTools } from "./tools";
 import { executeModelOutput, replayableModelMessage } from "./toolsModelOutput";
 import {
@@ -384,50 +379,4 @@ describe("replayableModelMessage", () => {
     expect(replayableModelMessage(other)).toStrictEqual(other);
     expect(replayableModelMessage(assistant)).toBe(assistant);
   });
-});
-
-const FROZEN_SPECS: HarnessToolSpecsPayload = [
-  {
-    name: "ExecuteConnectorTools",
-    description: "Execute tools, as first advertised.",
-    inputSchema: {
-      type: "object",
-      required: ["tools", "sync_response_to_workbench"],
-      properties: {
-        tools: { type: "array", items: { type: "object" } },
-        sync_response_to_workbench: { type: "boolean" },
-      },
-    },
-  },
-  {
-    name: "ConnectorWorkbench",
-    description: "Run code next to the tools.",
-    inputSchema: { type: "object", properties: { code_to_execute: { type: "string" } } },
-  },
-];
-
-describe("freezing a harness session with the connected tools", () => {
-  it.effect("keeps old specs, accepts old inputs and retires the workbench", () =>
-    Effect.gen(function* () {
-      const current = yield* connectedTools({ ...TURN, host: "harness", agentKind: "claudeCode" });
-      const frozen = yield* freezeHarnessToolset({ frozen: Option.some(FROZEN_SPECS), current });
-
-      expect(Object.keys(frozen.tools).sort()).toEqual([
-        "ConnectorWorkbench",
-        "ExecuteConnectorTools",
-      ]);
-      expect(frozen.tools.ExecuteConnectorTools?.description).toBe(
-        "Execute tools, as first advertised.",
-      );
-      expect(
-        yield* validated(frozen.tools.ExecuteConnectorTools?.inputSchema ?? executeInputSchema, {
-          tools: [{ tool_slug: "LINEAR_LIST_ISSUES", arguments: {} }],
-          sync_response_to_workbench: false,
-        }),
-      ).toMatchObject({ success: true });
-      expect(yield* runTool(frozen.tools.ConnectorWorkbench, { code_to_execute: "1" })).toBe(
-        HARNESS_TOOL_UNAVAILABLE_MESSAGE,
-      );
-    }),
-  );
 });

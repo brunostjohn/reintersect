@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ReintersectAppEgressCredentialsSchema,
   ReintersectAppInboundTargetSchema,
-  ReintersectAppPreviewEnvSchema,
+  ReintersectAppRuntimeEnvSchema,
 } from "@reintersect/api/apps/runtime";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -21,6 +21,7 @@ import {
 } from "#apps/registry/testFixtures";
 import { AppRuntimeCallbackRoutes } from "./routes";
 import {
+  BUNDLE_SHA,
   RUNTIME_KEYS,
   recordingLogs,
   SIGNING_SECRET,
@@ -457,7 +458,7 @@ describe("app runtime callbacks", () => {
           );
 
         const loaded = yield* decodeExactly(
-          ReintersectAppPreviewEnvSchema,
+          ReintersectAppRuntimeEnvSchema,
           yield* envFor(preview.id),
         );
         const [previewSecret] = yield* previewWebhookSecrets([Redacted.make(SIGNING_SECRET)]);
@@ -475,6 +476,87 @@ describe("app runtime callbacks", () => {
         expect((yield* envFor(published.id)).status).toBe(404);
         expect((yield* envFor(preview.id, onPublished.id)).status).toBe(404);
       }).pipe(Effect.provide(RegistryTestLayer)),
+  );
+
+  it.scopedLive(
+    "serves the production env to a published version that runs from its bundle, and only to it",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* callbackClient;
+        const app = yield* seedHostedApp();
+        const superseded = yield* seedHostedVersion({
+          appId: app.id,
+          number: 1,
+          status: "Superseded",
+        });
+        const published = yield* seedHostedVersion({
+          appId: app.id,
+          number: 2,
+          status: "Published",
+        });
+        const preview = yield* seedHostedVersion({ appId: app.id, number: 3, status: "Preview" });
+        const install = yield* seedRegistryInstall({
+          appId: app.id,
+          versionId: published.id,
+          kind: "Workspace",
+          scopes: [],
+        });
+
+        const envFor = (versionId: string, installId: string | null) =>
+          client.send(
+            workerCallback({
+              endpoint: "version-env",
+              payload: { appId: app.id, versionId, installId },
+            }),
+          );
+
+        const loaded = yield* decodeExactly(
+          ReintersectAppRuntimeEnvSchema,
+          yield* envFor(published.id, install.id),
+        );
+
+        expect(loaded).toEqual({
+          env: {
+            REINTERSECT_BASE_URL: backendUrl,
+            REINTERSECT_HOSTED: "1",
+            REINTERSECT_APP_CLIENT_ID: "rac_launchpad",
+            REINTERSECT_APP_SIGNING_SECRET: SIGNING_SECRET,
+          },
+        });
+        expect((yield* envFor(published.id, null)).status).toBe(200);
+        expect((yield* envFor(superseded.id, null)).status).toBe(404);
+        expect((yield* envFor(superseded.id, install.id)).status).toBe(404);
+        expect((yield* envFor(preview.id, install.id)).status).toBe(404);
+      }).pipe(Effect.provide(RegistryTestLayer)),
+  );
+
+  it.scopedLive("hands an inbound route the bundle of a published version that opens sockets", () =>
+    Effect.gen(function* () {
+      const client = yield* callbackClient;
+      const app = yield* seedHostedApp();
+      const egressHosts = ["api.vercel.com", "postgres://db.example.com:5432"];
+      const published = yield* seedHostedVersion({
+        appId: app.id,
+        number: 1,
+        status: "Published",
+        egressHosts,
+      });
+
+      const target = yield* decodeExactly(
+        ReintersectAppInboundTargetSchema,
+        yield* client.send(
+          workerCallback({ endpoint: "inbound-target", payload: { appId: app.id } }),
+        ),
+      );
+
+      expect(target).toMatchObject({
+        appId: app.id,
+        versionId: published.id,
+        egressHosts,
+        bundle: { bundleSha: BUNDLE_SHA, compatibilityDate: "2026-10-01" },
+      });
+      expect(target.bundle?.envDigest).toMatch(/^[A-Za-z0-9_-]+$/);
+    }).pipe(Effect.provide(RegistryTestLayer)),
   );
 
   it.scopedLive("stores bounded log batches from the tail consumer", () =>

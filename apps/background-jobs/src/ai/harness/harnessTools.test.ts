@@ -36,7 +36,6 @@ interface AssembleOptions {
   readonly flags: boolean;
   readonly connectedCircle?: boolean;
   readonly pushRules?: Ref.Ref<Option.Option<HarnessSandboxSession>>;
-  readonly frozenToolNames?: ReadonlyArray<string>;
   readonly hostedRepositories?: boolean;
 }
 
@@ -46,7 +45,6 @@ const assemble = ({
   flags,
   connectedCircle = false,
   pushRules = Ref.unsafeMake(Option.none<HarnessSandboxSession>()),
-  frozenToolNames = [],
   hostedRepositories = false,
 }: AssembleOptions) =>
   buildHarnessToolset({
@@ -61,7 +59,6 @@ const assemble = ({
     },
     memory: { connectedCircle } as never,
     coding: { conversationId: "conversation-1", pushRules },
-    frozenToolNames,
     hostedRepositories,
   }) as Effect.Effect<Toolset, never, Scope.Scope>;
 
@@ -180,28 +177,6 @@ describe("buildHarnessToolset", () => {
         "StopPreview",
       ]);
     }),
-  );
-
-  it.scoped(
-    "answers a frozen session's old MCP tool keys through the connected-tools executor",
-    () =>
-      Effect.gen(function* () {
-        const tools = yield* assemble({
-          kind: "claudeCode",
-          purpose: "chat",
-          flags: false,
-          frozenToolNames: [
-            "mcp_linear__list_issues",
-            "ConnectorWorkbench",
-            "SearchConnectorTools",
-          ],
-        });
-
-        expect(namesOf(tools)).toContain("mcp_linear__list_issues");
-        expect(namesOf(tools)).toContain("SearchConnectorTools");
-        expect(namesOf(tools)).not.toContain("ConnectorWorkbench");
-        expect(namesOf(tools)).not.toContain("ManageConnections");
-      }),
   );
 
   it.scoped("offers the hosted repository tools only while the app builder is on", () =>

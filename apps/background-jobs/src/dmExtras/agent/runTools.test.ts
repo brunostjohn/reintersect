@@ -48,6 +48,7 @@ describe("agentChatTools", () => {
       direct: Option.none(),
       tools: CHAT_TOOLS,
       ownToolNames: OWN,
+      codingToolNames: [],
       directTools: { ReadDirectMessages: stub() },
       directVariants: DIRECT_VARIANTS,
     });
@@ -61,6 +62,7 @@ describe("agentChatTools", () => {
       direct: DIRECT,
       tools: CHAT_TOOLS,
       ownToolNames: OWN,
+      codingToolNames: [],
       directTools: { ReadDirectMessages: stub() },
       directVariants: DIRECT_VARIANTS,
     });
@@ -77,12 +79,30 @@ describe("agentChatTools", () => {
     ]);
   });
 
+  it("adds the coding tools when coding is on, still without memory writes or recent activity", () => {
+    const tools = agentChatTools({
+      direct: DIRECT,
+      tools: CHAT_TOOLS,
+      ownToolNames: OWN,
+      codingToolNames: ["OpenRepository", "RunCommand", "ReadFile"],
+      directTools: { ReadDirectMessages: stub() },
+      directVariants: DIRECT_VARIANTS,
+    });
+    const names = Object.keys(tools);
+
+    expect(names).toEqual(expect.arrayContaining(["OpenRepository", "RunCommand", "ReadFile"]));
+    expect(
+      Array.intersection(names, ["Remember", "Forget", "PromoteMemory", "GetRecentActivity"]),
+    ).toStrictEqual([]);
+  });
+
   it("swaps in the direct definition of a tool the run has, and adds none it has not", () => {
     const { SearchMemories: _withheld, ...withoutMemory } = CHAT_TOOLS;
     const tools = agentChatTools({
       direct: DIRECT,
       tools: withoutMemory,
       ownToolNames: OWN,
+      codingToolNames: [],
       directTools: { ReadDirectMessages: stub() },
       directVariants: DIRECT_VARIANTS,
     });
@@ -94,7 +114,7 @@ describe("agentChatTools", () => {
     expect(Object.keys(offered)).not.toContain("Remember");
   });
 
-  it("never lists a tool that reads as one person, writes memory or runs code", () => {
+  it("never lists a tool that reads as one person, writes memory or runs code on its own", () => {
     expect(
       Array.intersection(DIRECT_RUN_TOOL_NAMES, [
         "Remember",

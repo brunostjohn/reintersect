@@ -1,3 +1,4 @@
+import { HostedRepositoryProviderName } from "@reintersect/database/agentTranscript";
 import { Schema } from "effect";
 import { optionalArgument } from "#ai/tools/lib";
 
@@ -52,6 +53,12 @@ export const CreateHostedRepositoryParameters = {
   message: optionalArgument(
     Schema.String.pipe(Schema.minLength(1), Schema.maxLength(500)),
     "Commit message for files that aren't committed yet, in the imperative, such as 'Build the on-call handover block'. Defaults to 'Initial commit'.",
+  ),
+  provider: Schema.optional(
+    HostedRepositoryProviderName.annotations({
+      description:
+        "Where the repository lives. code_storage keeps it in Reintersect and never creates a GitHub repository: pass it when the member wants the source kept in Reintersect or doesn't want a new GitHub repository. github asks for the workspace's GitHub organization. Leave it out to use GitHub when Reintersect can create one there and Reintersect otherwise.",
+    }),
   ),
 };
 

@@ -64,6 +64,8 @@ const RECOVERY = {
     "That repository already keeps another app's source. Create a new one for this app with CreateHostedRepository.",
   "provider-unavailable":
     "Try again in a minute. If it keeps failing, tell the member the code couldn't be saved yet.",
+  "storage-unavailable":
+    "Reintersect can't keep repositories for this workspace, so nothing was created. Tell the member, and create it on GitHub (leave provider out) only if they agree.",
   "name-taken": "Pass a different name.",
   "git-failed": "Read the detail, fix the folder, then try again.",
   "sandbox-unavailable":

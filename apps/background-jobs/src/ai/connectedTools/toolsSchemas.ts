@@ -107,8 +107,6 @@ export const ExecuteConnectorToolsInput = Schema.Struct(
 
 export type ExecuteConnectorToolsInput = typeof ExecuteConnectorToolsInput.Type;
 
-const LegacyMcpToolInput = JsonObject;
-
 interface LenientInputSchemaOptions<A, I> {
   readonly advertised: Schema.Schema.AnyNoContext;
   readonly accepted: Schema.Schema<A, I>;
@@ -139,9 +137,4 @@ export const schemasInputSchema = lenientInputSchema({
 export const executeInputSchema = lenientInputSchema({
   advertised: AdvertisedExecuteInput,
   accepted: ExecuteConnectorToolsInput,
-});
-
-export const legacyMcpInputSchema = lenientInputSchema({
-  advertised: Schema.Struct({}, Extras),
-  accepted: LegacyMcpToolInput,
 });

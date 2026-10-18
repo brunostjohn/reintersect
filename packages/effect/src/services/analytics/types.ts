@@ -707,6 +707,7 @@ export interface BackendAnalyticsEventProperties {
     provider: HostedRepositoryAnalyticsProvider;
     agent_kind: ConversationType;
     linked_app: boolean;
+    requested_provider: HostedRepositoryAnalyticsProvider | "default";
     github_unavailable_reason?: HostedRepositoryGithubFallbackReason;
   };
   hosted_repository_pushed: {

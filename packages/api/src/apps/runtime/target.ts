@@ -1,5 +1,6 @@
 import type { ReintersectAppScriptIdentity } from "./types";
 import { Option, Schema } from "effect";
+import { isReintersectAppEgressEntry } from "#apps/egress";
 
 export const REINTERSECT_APP_DISPATCH_TARGET_VERSION = 1 as const;
 
@@ -25,8 +26,17 @@ export const ReintersectAppRuntimeSlugSchema = Schema.String.pipe(
 const ScriptNameSchema = Schema.String.pipe(Schema.pattern(/^[a-z0-9_-]{1,63}$/));
 
 export const ReintersectAppRuntimeEgressHostsSchema = Schema.Array(
-  Schema.String.pipe(Schema.maxLength(253), Schema.pattern(/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/)),
+  Schema.String.pipe(Schema.filter(isReintersectAppEgressEntry)),
 ).pipe(Schema.maxItems(REINTERSECT_APP_RUNTIME_EGRESS_HOSTS_MAX));
+
+const BundleFields = {
+  bundleSha: Schema.String.pipe(Schema.pattern(/^[0-9a-f]{64}$/)),
+  compatibilityDate: Schema.String.pipe(Schema.pattern(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)),
+  envDigest: Schema.String.pipe(Schema.pattern(/^[A-Za-z0-9_=-]{1,128}$/)),
+};
+
+export const ReintersectAppRuntimeBundleSchema = Schema.Struct(BundleFields);
+export type ReintersectAppRuntimeBundle = typeof ReintersectAppRuntimeBundleSchema.Type;
 
 export const reintersectAppScriptName = ({ appId, number }: ReintersectAppScriptIdentity) =>
   `app_${appId}_v${number}`;
@@ -54,15 +64,15 @@ export const ReintersectAppPublishedTargetSchema = Schema.Struct({
   ...DispatchTargetFields,
   kind: Schema.Literal("published"),
   script: ScriptNameSchema,
+  bundle: Schema.optional(ReintersectAppRuntimeBundleSchema),
 }).pipe(Schema.filter(ownsPublishedScript));
+export type ReintersectAppPublishedTarget = typeof ReintersectAppPublishedTargetSchema.Type;
 
 export const ReintersectAppPreviewTargetSchema = Schema.Struct({
   ...DispatchTargetFields,
+  ...BundleFields,
   kind: Schema.Literal("previewBundle"),
   previewId: ReintersectAppRuntimeIdSchema,
-  bundleSha: Schema.String.pipe(Schema.pattern(/^[0-9a-f]{64}$/)),
-  compatibilityDate: Schema.String.pipe(Schema.pattern(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)),
-  envDigest: Schema.String.pipe(Schema.pattern(/^[A-Za-z0-9_=-]{1,128}$/)),
 }).pipe(Schema.filter(({ previewId, versionId }) => previewId === versionId));
 export type ReintersectAppPreviewTarget = typeof ReintersectAppPreviewTargetSchema.Type;
 
@@ -82,6 +92,7 @@ export const ReintersectAppInboundTargetSchema = Schema.Struct({
   versionId: ReintersectAppRuntimeIdSchema,
   script: ScriptNameSchema,
   egressHosts: ReintersectAppRuntimeEgressHostsSchema,
+  bundle: Schema.optional(ReintersectAppRuntimeBundleSchema),
 }).pipe(Schema.filter(ownsPublishedScript));
 export type ReintersectAppInboundTarget = typeof ReintersectAppInboundTargetSchema.Type;
 

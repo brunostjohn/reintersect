@@ -101,7 +101,7 @@ interface AppManifest {
 | `hosting` | The `hosting` option | `"reintersect"` by default. |
 | `endpoint` | The `endpoint` option | Self-hosted apps only: where Reintersect delivers. |
 | `scopes` | Every piece's `scopes`, plus scopes implied by subscribed events | The union. See [Scopes](/reference/scopes). |
-| `egressHosts` | The `egress` option | Hosted apps only: the hosts your code may call. |
+| `egressHosts` | The `egress` option | Hosted apps only: the hosts your code may call, and the `tcp://`, `tls://` or `postgres://` socket destinations it may open. |
 | `domains` | The `domains` option | Link domains your reference patterns claim. |
 | `env` | The `env` option | Keys only, never values. `required` is true for secrets and for schemas that don't accept `undefined`. |
 | `installConfig` | The `installConfig` schema | JSON Schema, used to generate the install form. |
