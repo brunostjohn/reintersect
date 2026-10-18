@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ParseReferenceUrlOptions } from "./types.ts";
 import { linkHostname, normalizeLinkUrl, parseLinkUrl } from "@reintersect/effect/links";
+import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
 import {
   integrationReferenceTargetOf,
   isReintersectAppUrl,
@@ -17,13 +18,6 @@ import { Match, Option, Schema } from "effect";
 export { parseExternalReferenceIdentifier };
 
 const WEB_DISPLAY_PATH_MAX_LENGTH = 40;
-
-const REINTERSECT_REFERENCE_LABELS = {
-  post: "Conversation",
-  decision: "Decision",
-  agent: "Agent chat",
-  call: "Call",
-} as const;
 
 const parseNodeReferenceUrl = (value: string) => {
   const target = parseConnectorReferenceUrl(value);
@@ -153,6 +147,7 @@ const reintersectReferenceLabel = (identifier: string) => {
     Match.when("decision", () => REINTERSECT_REFERENCE_LABELS.decision),
     Match.when("agent", () => REINTERSECT_REFERENCE_LABELS.agent),
     Match.when("call", () => REINTERSECT_REFERENCE_LABELS.call),
+    Match.when("message", () => REINTERSECT_REFERENCE_LABELS.message),
     Match.orElse(() => REINTERSECT_REFERENCE_LABELS.post),
   );
 };
@@ -175,6 +170,26 @@ export const externalReferenceText = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(value), {
     onNone: () => "",
     onSome: (attrs) => `${externalReferenceLabel(attrs)} (${attrs.url})`,
+  });
+
+interface ExternalReferenceAnchorTextOptions {
+  readonly block?: boolean;
+}
+
+export const externalReferenceAnchorText = (
+  value: unknown,
+  { block = false }: ExternalReferenceAnchorTextOptions = {},
+) =>
+  Option.match(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(value), {
+    onNone: () => "",
+    onSome: (attrs) => {
+      if (attrs.provider === "reintersect" && attrs.identifier.startsWith("message:"))
+        return block
+          ? `${REINTERSECT_REFERENCE_LABELS.message}\n`
+          : REINTERSECT_REFERENCE_LABELS.message;
+
+      return block ? "" : externalReferenceText(attrs);
+    },
   });
 
 export const makeExternalReferenceNode = (attrs: ExternalReferenceAttrs): JSONContent => ({

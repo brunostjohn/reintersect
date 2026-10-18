@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type { ReferenceContextOutput } from "#referenceContext/contextualisePrompt";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
@@ -7,10 +8,13 @@ import { PrismaService } from "@reintersect/database";
 import { webRef } from "@reintersect/effect/schema";
 import {
   AiObservabilityDisabled,
+  ReferenceDocumentText,
+  ReintersectReferences,
   referenceContextRevision,
   WebPages,
 } from "@reintersect/effect/services";
 import { MeilisearchTestLayer, PosthogTest } from "@reintersect/effect/test";
+import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
@@ -107,6 +111,16 @@ const testLayer = (stub: ModelStub) =>
       Layer.mergeAll(
         dbLayer,
         WebPages.Default.pipe(Layer.provide(dbLayer)),
+        ReintersectReferences.Default.pipe(
+          Layer.provide(
+            Layer.merge(
+              dbLayer,
+              Layer.succeed(ReferenceDocumentText, {
+                titleText: (document) => proseText(document as JSONContent),
+              }),
+            ),
+          ),
+        ),
         MeilisearchTestLayer,
         AiObservabilityDisabled,
         generationLayer(stub),

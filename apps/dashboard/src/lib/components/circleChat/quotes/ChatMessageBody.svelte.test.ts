@@ -57,9 +57,11 @@ afterEach(() => {
 
 describe("ChatMessageBody quote surface", () => {
   it("leaves a static row's body unregistered", () => {
-    mountBody();
+    const body = mountBody();
 
     expect(mocks.attached).toHaveLength(0);
+    expect(body.dataset.anchorKind).toBe("reply");
+    expect(body.dataset.anchorId).toBe("m-1");
   });
 
   it("leaves a live row's body unregistered until it is engaged", () => {

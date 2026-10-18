@@ -154,6 +154,7 @@ const PROVIDER_SOURCES = {
 
 const REINTERSECT_KINDS = {
   post: "conversation",
+  message: "message",
   decision: "decision",
   agent: "agent chat",
   call: "call",

@@ -14,7 +14,9 @@
     PostMentionCard,
   } from "#svelte/nodes/mention/cards/index.ts";
   import { conversationTitleLabel } from "#svelte/nodes/mention/displayLabel.ts";
+  import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import { callAnchorOfLink, callReferenceHeadline, callReferenceWhen } from "./callReference.ts";
+  import ReintersectMessageMeta from "./ReintersectMessageMeta.svelte";
   import { useCallReferenceAnchor } from "./useCallReferenceAnchor.svelte.ts";
   import { useReintersectReference } from "./useReintersectReference.svelte.ts";
 
@@ -30,6 +32,7 @@
   const post = $derived(reference.post);
   const decision = $derived(reference.decision);
   const conversation = $derived(reference.conversation);
+  const message = $derived(reference.message);
   const call = $derived(reference.call);
   const callCircle = $derived(call?.circle);
   const callWhen = $derived(call ? callReferenceWhen(call) : undefined);
@@ -78,6 +81,16 @@
     circleHref={post.circle?.href}
     authorHref={post.author?.href}
   />
+{:else if message}
+  <div class="flex min-w-0 flex-col gap-2.5 px-4 py-3.5" data-reintersect-message={message.id}>
+    <ReintersectMessageMeta {message} />
+    <a
+      href={message.href}
+      class="block rounded text-[13px] leading-[1.5] no-underline hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <PreviewExcerpt content={message.content} />
+    </a>
+  </div>
 {:else if decision}
   <DecisionMentionCard
     circleName={decisionPost?.circle?.name}

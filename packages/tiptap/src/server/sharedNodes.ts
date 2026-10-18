@@ -1,9 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
+import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
 import { Array, Option, pipe, String } from "effect";
 import { paragraphNode, textNode } from "#isomorphic/index.ts";
 
 export const NEUTRAL_LABELS = {
   post: "a conversation",
+  message: REINTERSECT_REFERENCE_LABELS.message,
   decision: "a decision",
   agent: "a chat",
   call: "a call",

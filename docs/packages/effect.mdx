@@ -605,6 +605,14 @@ provider of a record (`Github`, `Linear`, `Granola`, `Web`, `Reintersect`), sepa
 `IntegrationProvider`, with `isIntegrationProvider` and `isWriteBackProvider` to narrow it.
 `EXTERNAL_REFERENCE_PROVIDERS` and `parseConnectorResourceUrl` stay provider-only.
 
+Circle chat permalinks, `/circles/<slug>#chat-<messageId>`, parse as
+`ReintersectMessageReferenceTarget` with `kind: "message"`. The canonical URL retains the chat
+fragment and drops unrelated query parameters. `reintersectMessageRef` and
+`parseReintersectMessageRef` use `reintersect:message:<messageId>`. The resolver accepts only
+non-internal messages with a stream entry in the workspace and checks the viewer's source-circle
+membership before returning message text or author details. Stored reference snapshots contain
+only `messageId`, `circleId`, and the neutral "Message" label, never copied source text.
+
 ### App references
 
 `schema/externalReferences/integration.ts` adds the `integration` provider for objects an installed

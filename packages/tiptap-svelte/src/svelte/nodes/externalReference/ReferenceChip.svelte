@@ -53,7 +53,11 @@
 
   const presentation = $derived(referencePresentation(attrs));
   const accessibleLabel = $derived(
-    [attrs.identifier, label ?? reference.recordTitle ?? attrs.title].filter(Boolean).join(", "),
+    attrs.provider === "reintersect" && attrs.identifier.startsWith("message:")
+      ? presentation.typeLabel
+      : [attrs.identifier, label ?? reference.recordTitle ?? attrs.title]
+          .filter(Boolean)
+          .join(", "),
   );
   const previewReady = $derived(hover.open && reference.status === "ready");
 

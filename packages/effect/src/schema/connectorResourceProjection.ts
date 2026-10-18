@@ -35,6 +35,7 @@ import {
   parseReintersectAgentRef,
   parseReintersectCallRef,
   parseReintersectDecisionRef,
+  parseReintersectMessageRef,
   parseReintersectPostRef,
   parseWebRef,
 } from "./connectorEvents";
@@ -522,6 +523,11 @@ const reintersectIdentity = (externalRef: string, details: ConnectorResourceRein
         Option.fromNullable(details.callId),
       ),
     ),
+    Match.when("message", () =>
+      Option.orElse(parseReintersectMessageRef(externalRef), () =>
+        Option.fromNullable(details.messageId),
+      ),
+    ),
     Match.exhaustive,
   );
 
@@ -915,6 +921,7 @@ type ReintersectDetails = Extract<ExternalReferenceDetails, { provider: "reinter
 const reintersectOwnId = ({ identifier, kind }: ReintersectDetails) =>
   Match.value(kind).pipe(
     Match.when("post", () => ({ postId: identifier })),
+    Match.when("message", () => ({ messageId: identifier })),
     Match.when("decision", () => ({ decisionId: identifier })),
     Match.when("agent", () => ({ conversationId: identifier })),
     Match.when("call", () => ({ callId: identifier })),
@@ -929,6 +936,7 @@ const reintersectContextIds = (details: ReintersectDetails) =>
         circleId,
         ...field("decisionId", decision?.decisionId),
       }),
+      message: ({ circleId }) => ({ circleId }),
       decision: ({ circleId, postId }) => ({ circleId, postId }),
       agent: () => ({}),
       call: ({ circleId, postId }) => ({ circleId, postId }),

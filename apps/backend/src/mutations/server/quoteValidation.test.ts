@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
@@ -9,21 +10,28 @@ import {
   FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
   testPostId,
 } from "@reintersect/database";
 import {
   createTextAnchor,
+  getBaseExtensions,
   getQuoteNodes,
   makeVideoQuoteNode,
   projectAnchorText,
   type QuoteSource,
+  quoteClipboardAttributes,
   quoteContentBlocks,
   quoteNode,
+  REI_CLIPBOARD_ORIGIN_MARKER,
   type TextAnchor,
 } from "@reintersect/tiptap/isomorphic";
+import { sanitizeSharedDocument, sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { Effect, Equal, Exit } from "effect";
+import { generateHTML, generateJSON } from "@tiptap/html/server";
+import { Effect, Equal, Exit, HashMap, HashSet } from "effect";
 import { createServerTestLayer, MockConfigProvider, runTransaction } from "#__test__/index";
+import { seedHostCircle, seedHostConnection, seedReintersectPeer } from "#connect/testFixtures";
 import { validateQuotes } from "#mutations/server/quoteValidation";
 
 const SOURCE_BODY = {
@@ -157,6 +165,63 @@ const seedSourceBody = Effect.fn("seedSourceBody")(function* () {
   });
 });
 
+type ConnectedQuoteKind = "post" | "reply" | "message";
+
+interface SeedConnectedQuoteOptions {
+  readonly teamId: string;
+  readonly kind?: ConnectedQuoteKind;
+  readonly content?: JSONContent;
+}
+
+const seedConnectedQuote = Effect.fn("seedConnectedQuote")(function* ({
+  teamId,
+  kind = "message",
+  content = SOURCE_BODY,
+}: SeedConnectedQuoteOptions) {
+  const db = yield* PrismaService;
+
+  const connectionId = yield* seedHostConnection(teamId);
+  const originPeerId = yield* seedReintersectPeer(connectionId);
+  const host = yield* db.teamConnectionPeer.findFirstOrThrow({
+    where: { connectionId, role: "host" },
+  });
+  const post =
+    kind === "message"
+      ? null
+      : yield* db.teamMessageBoardPost.create({
+          data: { id: createId(), teamId, title: SOURCE_BODY, content, authorId: FABIA_MEMBER_ID },
+        });
+  const local =
+    kind === "post" && post
+      ? post
+      : yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            teamId: kind === "message" ? teamId : null,
+            postId: post?.id,
+            content,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+  const originRowId = createId();
+  const object = yield* db.connectObject.create({
+    data: {
+      connectionId,
+      originPeerId,
+      originRowId,
+      kind,
+      replicas: {
+        create: {
+          peerId: host.id,
+          ...(kind === "post" ? { postId: local.id } : { commentId: local.id }),
+        },
+      },
+    },
+  });
+
+  return { objectId: object.id, originRowId, localId: local.id, connectionId };
+});
+
 const changedQuote = new InvalidArgumentException({
   argumentName: "content",
   message: "The quoted text has changed. Select it again.",
@@ -168,6 +233,458 @@ const unreadableQuote = new InvalidArgumentException({
 });
 
 describe("quoteValidation.validate", () => {
+  it.effect.each(["post", "reply", "message"] as const)(
+    "maps an external viewer %s source to its readable local mirror without trusting foreign ids",
+    Effect.fn(
+      function* (kind: ConnectedQuoteKind) {
+        const db = yield* PrismaService;
+
+        const mirror = yield* seedConnectedQuote({ teamId: FRENS_TEAM_ID, kind });
+        const source = {
+          kind: kind === "post" ? "post" : "reply",
+          id: mirror.originRowId,
+        } as const;
+        const input = quotingDocument(source, "brown fox");
+        const { content } = yield* validateWithPrisma({ content: input, ctx: BRUNO_CTX });
+
+        expect(getQuoteNodes(content)[0]?.attrs?.source).toEqual({
+          kind: source.kind,
+          id: mirror.localId,
+        });
+
+        const forged = yield* validateWithPrisma({
+          content: quotingDocument(source, "brown wolf"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(forged, Exit.fail(changedQuote))).toBe(true);
+
+        yield* db.connectObject.update({
+          where: { id: mirror.objectId },
+          data: { retractedAt: new Date() },
+        });
+
+        const retracted = yield* validateWithPrisma({ content: input, ctx: BRUNO_CTX }).pipe(
+          Effect.exit,
+        );
+
+        expect(Equal.equals(retracted, Exit.fail(unreadableQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses an external viewer quote when its local mirror is outside the sender's circle",
+    Effect.fn(
+      function* () {
+        const mirror = yield* seedConnectedQuote({ teamId: FABIA_TEAM_ID });
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "reply", id: mirror.originRowId }, "brown fox"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect.each(["post", "reply", "message"] as const)(
+    "maps a sibling %s replica id using only the readable local document",
+    (kind) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const mirror = yield* seedConnectedQuote({ teamId: FRENS_TEAM_ID, kind });
+        const siblingPeerId = yield* seedReintersectPeer(mirror.connectionId);
+        const siblingTeamId = yield* seedHostCircle([], SANDBOX_ORG_ID);
+        const siblingMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+        });
+
+        yield* db.teamConnectionPeer.update({
+          where: { id: siblingPeerId },
+          data: { teamId: siblingTeamId },
+        });
+
+        const siblingContent = {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Foreign raw content" }] },
+          ],
+        };
+        const sibling =
+          kind === "post"
+            ? yield* db.teamMessageBoardPost.create({
+                data: {
+                  teamId: siblingTeamId,
+                  title: SOURCE_BODY,
+                  content: siblingContent,
+                  authorId: siblingMember.id,
+                },
+              })
+            : yield* db.teamMessageBoardPostComment.create({
+                data: {
+                  teamId: siblingTeamId,
+                  content: siblingContent,
+                  authorId: siblingMember.id,
+                },
+              });
+
+        yield* db.connectReplica.create({
+          data: {
+            objectId: mirror.objectId,
+            peerId: siblingPeerId,
+            ...(kind === "post" ? { postId: sibling.id } : { commentId: sibling.id }),
+          },
+        });
+
+        const { content } = yield* validateWithPrisma({
+          content: quotingDocument(
+            { kind: kind === "post" ? "post" : "reply", id: sibling.id },
+            "brown fox",
+          ),
+          ctx: BRUNO_CTX,
+        });
+
+        expect(sibling.id).not.toBe(mirror.originRowId);
+        expect(getQuoteNodes(content)[0]?.attrs?.source).toEqual({
+          kind: kind === "post" ? "post" : "reply",
+          id: mirror.localId,
+        });
+      }).pipe(
+        Effect.provide(createServerTestLayer({ seed: true })),
+        Effect.withConfigProvider(MockConfigProvider),
+      ),
+  );
+
+  it.effect.each(["removedLocally", "retracted"] as const)(
+    "refuses an external viewer source whose local replica is %s",
+    (state) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const mirror = yield* seedConnectedQuote({ teamId: FRENS_TEAM_ID });
+
+        yield* db.connectReplica.update({
+          where: { commentId: mirror.localId },
+          data: { state },
+        });
+
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "reply", id: mirror.originRowId }, "brown fox"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
+      }).pipe(
+        Effect.provide(createServerTestLayer({ seed: true })),
+        Effect.withConfigProvider(MockConfigProvider),
+      ),
+  );
+
+  it.effect.each(["post", "reply", "message"] as const)(
+    "normalizes a foreign %s mention to validated text without relaxing native embed checks",
+    (kind) =>
+      Effect.gen(function* () {
+        const localMention = {
+          type: "mention",
+          attrs: { itemType: "person", id: createId(), text: "Fabia" },
+        };
+        const foreignMention = {
+          ...localMention,
+          attrs: { ...localMention.attrs, id: createId() },
+          marks: [{ type: "bold" }],
+        };
+        const localContent = {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "Ship with " },
+                kind === "message" ? { type: "text", text: "@Fabia" } : localMention,
+              ],
+            },
+          ],
+        };
+        const mirror = yield* seedConnectedQuote({
+          teamId: FRENS_TEAM_ID,
+          kind,
+          content: localContent,
+        });
+        const source = {
+          kind: kind === "post" ? "post" : "reply",
+          id: mirror.originRowId,
+        } as const;
+        const anchor = createTextAnchor({
+          text: projectAnchorText(localContent),
+          start: 10,
+          end: 16,
+        });
+        const selected = [{ type: "paragraph", content: [foreignMention] }];
+        const input = { type: "doc", content: [quoteNode({ source, anchor, content: selected })] };
+        const { content } = yield* validateWithPrisma({ content: input, ctx: BRUNO_CTX });
+        const [normalized] = getQuoteNodes(content);
+
+        expect(normalized?.attrs?.source).toEqual({ kind: source.kind, id: mirror.localId });
+        expect(normalized?.content).toEqual([
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "@Fabia", marks: [{ type: "bold" }] }],
+          },
+        ]);
+
+        const native = yield* validateWithPrisma({
+          content: {
+            type: "doc",
+            content: [
+              quoteNode({ source: { ...source, id: mirror.localId }, anchor, content: selected }),
+            ],
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(native, Exit.fail(changedQuote))).toBe(true);
+
+        const permitted = [
+          {
+            type: "paragraph",
+            content: [kind === "message" ? { type: "text", text: "@Fabia" } : localMention],
+          },
+        ];
+        const allowed = yield* validateWithPrisma({
+          content: { type: "doc", content: [quoteNode({ source, anchor, content: permitted })] },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(getQuoteNodes(allowed.content)[0]?.content).toEqual(permitted);
+
+        const forged = yield* validateWithPrisma({
+          content: {
+            type: "doc",
+            content: [
+              quoteNode({
+                source,
+                anchor,
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [
+                      { ...foreignMention, attrs: { ...foreignMention.attrs, text: "Bruno" } },
+                    ],
+                  },
+                ],
+              }),
+            ],
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(forged, Exit.fail(changedQuote))).toBe(true);
+      }).pipe(
+        Effect.provide(createServerTestLayer({ seed: true })),
+        Effect.withConfigProvider(MockConfigProvider),
+      ),
+  );
+
+  it.effect(
+    "normalizes an unsupported foreign reference to text validated against the local mirror",
+    Effect.fn(
+      function* () {
+        const reference = {
+          type: "externalReference",
+          attrs: {
+            provider: "web",
+            identifier: "https://example.com/guide",
+            url: "https://example.com/guide",
+            title: "Guide",
+          },
+        };
+        const text = projectAnchorText(reference);
+        const selected = [{ type: "paragraph", content: [{ type: "text", text }] }];
+        const localContent = { type: "doc", content: selected };
+        const mirror = yield* seedConnectedQuote({ teamId: FRENS_TEAM_ID, content: localContent });
+        const anchor = createTextAnchor({
+          text: projectAnchorText(localContent),
+          start: 0,
+          end: text.length,
+        });
+        const { content } = yield* validateWithPrisma({
+          content: {
+            type: "doc",
+            content: [
+              quoteNode({
+                source: { kind: "reply", id: mirror.originRowId },
+                anchor,
+                content: [{ type: "paragraph", content: [reference] }],
+              }),
+            ],
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(text).not.toBe("");
+        expect(getQuoteNodes(content)[0]?.content).toEqual(selected);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect.each(["direct", "mirror"] as const)(
+    "validates %s viewer Message clipboard quotes without persisting generated viewer keys",
+    Effect.fn(
+      function* (mode: "direct" | "mirror") {
+        const referenceAttrs = {
+          provider: "reintersect",
+          identifier: "message:message_1",
+          url: "https://app.reintersect.com/circles/product#chat-message_1",
+          title: "Cached message body must not enter anchors",
+        };
+        const native: JSONContent = {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "See ", marks: [{ type: "bold" }] },
+                { type: "externalReference", attrs: referenceAttrs },
+                { type: "text", text: " before deploying." },
+              ],
+            },
+            { type: "referenceBlock", attrs: referenceAttrs },
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text: "Guide",
+                  marks: [{ type: "link", attrs: { href: "https://example.com/guide" } }],
+                },
+              ],
+            },
+          ],
+        };
+        const scope = {
+          teamId: FRENS_TEAM_ID,
+          sharedIds: HashSet.empty<string>(),
+          calls: HashMap.empty(),
+          decisions: HashMap.empty(),
+          conversationUrl: (postId: string) => `/connect/fixture/viewer-key/c/${postId}`,
+        };
+        const sourceContent = mode === "direct" ? native : sanitizeSharedDocument(scope, native);
+        const mirror = yield* seedConnectedQuote({ teamId: FRENS_TEAM_ID, content: sourceContent });
+        const source = {
+          kind: "reply",
+          id: mode === "direct" ? mirror.localId : mirror.originRowId,
+        } as const;
+        const extensions = getBaseExtensions({ type: "comments" });
+
+        for (const base of ["", "https://app.reintersect.com"]) {
+          const viewerUrl = `${base}/connect/${mirror.connectionId}/viewer-key?message=message_1`;
+          const viewer = sanitizeViewerDocument(
+            { ...scope, messages: HashMap.make(["message_1", { url: viewerUrl }]) },
+            native,
+          );
+          const exact = "See Message before deploying.\nMessage\nGuide";
+          const anchor = createTextAnchor({
+            text: projectAnchorText(viewer),
+            start: 0,
+            end: exact.length,
+          });
+          const attributes = Object.entries(quoteClipboardAttributes({ source, anchor }))
+            .map(([name, value]) => `${name}="${value.replaceAll('"', "&quot;")}"`)
+            .join(" ");
+          const clipboard = `<div ${REI_CLIPBOARD_ORIGIN_MARKER} ${attributes}>${generateHTML(viewer, extensions)}</div>`;
+          const parsed = generateJSON(clipboard, extensions);
+
+          expect(JSON.stringify(parsed)).toContain("viewer-key");
+          expect(projectAnchorText(sourceContent)).toBe(`${exact}\n`);
+
+          const { content } = yield* validateWithPrisma({ content: parsed, ctx: BRUNO_CTX });
+          const [quote] = getQuoteNodes(content);
+
+          expect(quote?.attrs?.source).toEqual({ kind: "reply", id: mirror.localId });
+          expect(quote?.attrs?.anchor.exact).toBe(exact);
+          expect(projectAnchorText({ type: "doc", content: quote?.content })).toBe(`${exact}\n`);
+          expect(quote?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
+          expect(JSON.stringify(content)).toContain("https://example.com/guide");
+          expect(JSON.stringify(content)).not.toContain("/connect/");
+          expect(JSON.stringify(content)).not.toContain("viewer-key");
+          expect(JSON.stringify(content)).not.toContain(referenceAttrs.title);
+
+          const forged = yield* validateWithPrisma({
+            content: quotingDocument(source, exact.replace("before", "after"), anchor),
+            ctx: BRUNO_CTX,
+          }).pipe(Effect.exit);
+
+          expect(Equal.equals(forged, Exit.fail(changedQuote))).toBe(true);
+        }
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects media before normalizing a mapped quote",
+    Effect.fn(
+      function* () {
+        const mirror = yield* seedConnectedQuote({ teamId: FRENS_TEAM_ID });
+        const result = yield* validateWithPrisma({
+          content: {
+            type: "doc",
+            content: [
+              quoteNode({
+                source: { kind: "reply", id: mirror.originRowId },
+                anchor: BROWN_FOX_ANCHOR,
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "brown fox" }] },
+                  { type: "image", attrs: { id: createId(), title: "photo.png", src: null } },
+                ],
+              }),
+            ],
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "content",
+                message: "Quotes cannot contain files or images",
+              }),
+            ),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses an unknown viewer source without a readable local mirror",
+    Effect.fn(
+      function* () {
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "reply", id: createId() }, "brown fox"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "counts zero quotes in plain content",
     Effect.fn(

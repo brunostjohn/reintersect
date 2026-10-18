@@ -4,6 +4,7 @@ export type {
   ViewerCallTarget,
   ViewerDecisionTarget,
   ViewerDocumentScope,
+  ViewerMessageTarget,
 } from "./types";
 export * from "./conversationTitle";
 export * from "./convert";

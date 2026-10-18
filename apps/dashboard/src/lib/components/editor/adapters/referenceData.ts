@@ -3,6 +3,7 @@ import {
   agentConversationPath,
   circlePath,
   conversationPath,
+  formatChatMessagePermalinkHash,
   formatDecisionPermalinkHash,
 } from "@reintersect/effect/schema";
 import {
@@ -138,6 +139,28 @@ export const provideZeroReferenceData = () => {
               : undefined,
             circle: post.team ? circleData(post.team) : undefined,
             author: post.author ? actorData(post.author) : undefined,
+          }),
+        },
+      ),
+    useReintersectMessage: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target
+            ? queries.circleChat.messageReference({ messageId: target.messageId })
+            : undefined;
+        }),
+        {
+          transformData: (message) => ({
+            id: message.id,
+            content: message.content,
+            createdAt: message.createdAt,
+            href: message.team?.slug
+              ? `${circlePath({ teamSlug: message.team.slug })}${formatChatMessagePermalinkHash(message.id)}`
+              : undefined,
+            circle: message.team ? circleData(message.team) : undefined,
+            author: message.author ? actorData(message.author) : undefined,
           }),
         },
       ),

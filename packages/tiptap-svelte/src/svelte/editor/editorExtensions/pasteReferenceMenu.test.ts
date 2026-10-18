@@ -100,6 +100,23 @@ const WEB_URL = "https://example.com/articles/links";
 const YOUTUBE_URL = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 const LINEAR_URL = "https://linear.app/acme/issue/REI-123";
 const CONVERSATION_URL = "https://app.reintersect.com/circles/product/conversation/post-1";
+const MESSAGE_URL = "https://app.reintersect.com/circles/product#chat-message-1";
+const MESSAGE_DETAILS: ExternalReferenceDetails = {
+  provider: "reintersect",
+  kind: "message",
+  access: "full",
+  identifier: "message-1",
+  url: MESSAGE_URL,
+  title: "Source-only message prose",
+  description: null,
+  circleId: "circle-1",
+  circleName: "Source-only circle",
+  circleSlug: "product",
+  circleEmoji: null,
+  authorMemberId: "member-1",
+  authorName: "Source-only author",
+  createdAt: "2026-10-16T12:00:00.000Z",
+};
 const PERSON_URL = "https://app.reintersect.com/people/person-1";
 const NOTE_ID = "3f0a8b6e-2c91-4d55-9a17-6b2e5d3c8f40";
 const SHARE_URL = `https://notes.granola.ai/t/${NOTE_ID}`;
@@ -707,6 +724,81 @@ describe("reference paste menu", () => {
       attrs: { provider: "reintersect", identifier: "post:post-1", url: CONVERSATION_URL },
     });
   });
+
+  it.each(["link", "chip", "block"] as const)(
+    "pastes a native chat message as a %s without losing its hash or becoming a mention",
+    (display) => {
+      const { adapter, editor, inline, menu, paste, press } = setup();
+
+      expect(paste(MESSAGE_URL)).toBe(true);
+      expect(menu()).not.toBeNull();
+      expect(inline()).toEqual([linked(MESSAGE_URL)]);
+      if (display === "link") press("ArrowUp");
+      if (display === "block") press("ArrowDown");
+      press("Enter");
+
+      if (display === "link") {
+        expect(inline()).toEqual([linked(MESSAGE_URL)]);
+      } else {
+        const node = display === "block" ? editor.getJSON().content?.[0] : inline()?.[0];
+
+        expect(node).toMatchObject({
+          type: display === "block" ? "referenceBlock" : "externalReference",
+          attrs: { provider: "reintersect", identifier: "message:message-1", url: MESSAGE_URL },
+        });
+      }
+      expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+        provider: "reintersect",
+        source: "paste_url",
+        display,
+        method: "keyboard",
+        url: MESSAGE_URL,
+      });
+    },
+  );
+
+  it.each(["link", "chip", "block"] as const)(
+    "keeps full backend message contents out of persisted %s JSON and HTML",
+    async (display) => {
+      const { editor, inline, paste, press, settle } = setup();
+      paste(MESSAGE_URL);
+      if (display === "link") press("ArrowUp");
+      if (display === "block") press("ArrowDown");
+      press("Enter");
+      await settle(MESSAGE_DETAILS);
+
+      expect(JSON.stringify(editor.getJSON())).not.toContain("Source-only");
+      expect(editor.getHTML()).not.toContain("Source-only");
+      expect(editor.getHTML()).toContain("#chat-message-1");
+      if (display === "link") {
+        expect(inline()).toEqual([linked(MESSAGE_URL)]);
+        return;
+      }
+
+      const attrs = {
+        provider: "reintersect" as const,
+        identifier: "message:message-1",
+        url: MESSAGE_URL,
+        title: "Message",
+      };
+      const pos = display === "block" ? 0 : 1;
+      const node = editor.state.doc.nodeAt(pos);
+
+      expect(node?.attrs).toEqual(attrs);
+      expect(editor.getHTML()).toContain('data-title="Message"');
+      editor.commands.setReferenceDisplay({ pos, display: "link" });
+      expect(editor.getHTML()).toContain(`href="${MESSAGE_URL}"`);
+      expect(editor.getHTML()).not.toContain("Source-only");
+
+      const destination = display === "block" ? "chip" : "block";
+
+      editor.commands.linkToReference({ from: 1, to: 1, attrs, display: destination });
+      expect(JSON.stringify(editor.getJSON())).not.toContain("Source-only");
+      expect(editor.getHTML()).toContain('data-title="Message"');
+      expect(editor.getHTML()).toContain("#chat-message-1");
+      expect(editor.getHTML()).not.toContain("Source-only");
+    },
+  );
 
   it("applies the chosen chip once a share link resolves", async () => {
     const { adapter, inline, menu, paste, press, settle } = setup();

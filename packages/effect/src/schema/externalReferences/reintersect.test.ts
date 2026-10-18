@@ -15,9 +15,33 @@ const CONVERSATION = "https://app.reintersect.com/circles/eng/conversation/post_
 
 const CALL = `${CONVERSATION}/call/call_1`;
 
+const MESSAGE = "https://app.reintersect.com/circles/eng#chat-message_1";
+
 const RECAP = `${CALL}/summary`;
 
 describe("parseReintersectReferenceUrl", () => {
+  it("reads a circle chat permalink and preserves its message identity", () => {
+    expect(
+      parseReintersectReferenceUrl(
+        "https://app.reintersect.com/circles/eng/?from=inbox#chat-message_1",
+      ),
+    ).toStrictEqual({
+      provider: "reintersect",
+      kind: "message",
+      identifier: "message_1",
+      url: MESSAGE,
+    });
+  });
+
+  it.each(["#chat-", "#reply-message_1", "#message-message_1"])(
+    "does not invent a chat reference from %s",
+    (hash) => {
+      expect(
+        parseReintersectReferenceUrl(`https://app.reintersect.com/circles/eng${hash}`),
+      ).toBeUndefined();
+    },
+  );
+
   it("reads a conversation and drops its query and reply hash", () => {
     expect(parseReintersectReferenceUrl(`${CONVERSATION}?from=inbox#reply-r1`)).toStrictEqual({
       provider: "reintersect",
@@ -135,6 +159,7 @@ describe("parseReintersectReferenceLocation", () => {
 describe("ReintersectReferenceTarget", () => {
   it.each([
     CONVERSATION,
+    MESSAGE,
     `${CONVERSATION}#decision-dec_1`,
     "https://app.reintersect.com/agents/c",
     CALL,
@@ -144,6 +169,9 @@ describe("ReintersectReferenceTarget", () => {
   });
 
   it("rejects a target whose ids disagree with its url", () => {
+    expect(
+      isTarget({ provider: "reintersect", kind: "message", identifier: "message_2", url: MESSAGE }),
+    ).toBe(false);
     expect(
       isTarget({ provider: "reintersect", kind: "post", identifier: "post_2", url: CONVERSATION }),
     ).toBe(false);
@@ -211,6 +239,22 @@ describe("ReintersectReferenceDetails", () => {
     expect(
       isDetails({
         ...base,
+        identifier: "message_1",
+        url: MESSAGE,
+        kind: "message",
+        access: "full",
+        circleId: "team_1",
+        circleName: "Engineering",
+        circleSlug: "eng",
+        circleEmoji: null,
+        authorMemberId: "member_1",
+        authorName: "Ada",
+        createdAt: "2026-09-01T00:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      isDetails({
+        ...base,
         kind: "post",
         access: "full",
         circleId: "team_1",
@@ -265,6 +309,7 @@ describe("ReintersectReferenceDetails", () => {
   });
 
   it("accepts a restricted record without its fields", () => {
+    expect(isDetails({ ...base, kind: "message", access: "restricted" })).toBe(true);
     expect(isDetails({ ...base, kind: "decision", access: "restricted" })).toBe(true);
     expect(isDetails({ ...base, kind: "call", access: "restricted" })).toBe(true);
   });

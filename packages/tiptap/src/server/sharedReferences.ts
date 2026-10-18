@@ -1,8 +1,12 @@
 import type { JSONContent } from "@tiptap/core";
 import type { SharedDocumentScope, ViewerDocumentScope } from "./types.ts";
+import {
+  REINTERSECT_REFERENCE_LABELS,
+  ReintersectReferenceKindSchema,
+} from "@reintersect/effect/schema/connectorResources";
 import { parseEmbedUrl } from "@reintersect/effect/schema/embeds";
 import { Array, HashMap, HashSet, Match, Option, pipe, Schema } from "effect";
-import { ExternalReferenceAttrsSchema, textNode } from "#isomorphic/index.ts";
+import { ExternalReferenceAttrsSchema, paragraphNode, textNode } from "#isomorphic/index.ts";
 import { keptNode, labelText, NEUTRAL_LABELS, nonEmptyLabel } from "./sharedNodes.ts";
 
 const REFERENCE_NODE_TYPES: ReadonlyArray<string | undefined> = [
@@ -16,17 +20,15 @@ const ReferenceAttrsSchema = Schema.Struct({
   title: Schema.optionalWith(Schema.NullOr(Schema.String), { default: () => null }),
 });
 
-const ReintersectKindSchema = Schema.Literal("post", "decision", "agent", "call");
-
 const ReintersectIdentifierSchema = Schema.TemplateLiteralParser(
-  ReintersectKindSchema,
+  ReintersectReferenceKindSchema,
   ":",
   Schema.NonEmptyString,
 );
 
 type ReferenceAttrs = typeof ReferenceAttrsSchema.Type;
 
-type ReintersectKind = typeof ReintersectKindSchema.Type;
+type ReintersectKind = typeof ReintersectReferenceKindSchema.Type;
 
 const referenceAttrs = (node: JSONContent) =>
   Schema.decodeUnknownOption(ReferenceAttrsSchema)(node.attrs);
@@ -144,11 +146,26 @@ const viewerReintersectAttrs = ({ node, scope }: ViewerReferenceOptions) =>
   );
 
 export const viewerReference = ({ node, scope }: ViewerReferenceOptions) =>
-  Option.flatMap(externalReferenceAttrs(node), ({ provider }) =>
-    provider === "reintersect"
-      ? Option.map(viewerReintersectAttrs({ node, scope }), (visible) => ({
-          ...keptNode(node),
-          attrs: { ...node.attrs, ...visible },
-        }))
-      : Option.some(keptNode(node)),
-  );
+  Option.flatMap(externalReferenceAttrs(node), ({ provider }) => {
+    if (provider !== "reintersect") return Option.some(keptNode(node));
+
+    const messageId = reintersectReferenceId(node, "message");
+
+    if (Option.isSome(messageId))
+      return pipe(
+        Option.fromNullable(scope.messages),
+        Option.flatMap((messages) => HashMap.get(messages, messageId.value)),
+        Option.map(({ url }) => {
+          const link = textNode(REINTERSECT_REFERENCE_LABELS.message, [
+            { type: "link", attrs: { href: url } },
+          ]);
+
+          return node.type === "referenceBlock" ? paragraphNode([link]) : link;
+        }),
+      );
+
+    return Option.map(viewerReintersectAttrs({ node, scope }), (visible) => ({
+      ...keptNode(node),
+      attrs: { ...node.attrs, ...visible },
+    }));
+  });

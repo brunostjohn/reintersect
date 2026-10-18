@@ -2,6 +2,7 @@ import type { ActivitySession } from "@reintersect/database";
 import type {
   ReintersectAgentReferenceDetails,
   ReintersectDecisionReferenceDetails,
+  ReintersectMessageReferenceDetails,
   ReintersectPostReferenceDetails,
 } from "#schema/externalReferences/reintersect";
 import type {
@@ -9,6 +10,7 @@ import type {
   ReintersectAgentTarget,
   ReintersectCallTarget,
   ReintersectDecisionTarget,
+  ReintersectMessageTarget,
   ReintersectPostTarget,
   ReintersectReferenceMember,
   ResolveReintersectKindOptions,
@@ -71,6 +73,58 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
               })
               .pipe(Effect.map((team) => team !== null)),
         });
+
+      const resolveMessage = Effect.fn("ReintersectReferences.resolveMessage")(function* ({
+        orgId,
+        session,
+        target,
+      }: ResolveReintersectKindOptions<ReintersectMessageTarget>) {
+        const message = yield* presentOr(
+          db.teamMessageBoardPostComment.findFirst({
+            where: {
+              id: target.identifier,
+              internal: false,
+              team: { orgId },
+              streamEntry: { isNot: null },
+            },
+            select: {
+              content: true,
+              createdAt: true,
+              team: { select: { id: true, name: true, slug: true, emoji: true } },
+              author: { select: ACTOR_IDENTITY_SELECT },
+            },
+          }),
+          "This message is gone",
+        );
+        const { team } = message;
+
+        if (team === null) return restrictedDetails(target);
+        if (!(yield* teamOpenTo(team.id, session))) return restrictedDetails(target);
+
+        const author = Option.map(
+          Option.liftPredicate(message.author, hasActorIdentitySource),
+          actorIdentity,
+        );
+
+        return {
+          provider: "reintersect",
+          kind: "message",
+          access: "full",
+          identifier: target.identifier,
+          url: target.url,
+          title:
+            bounded(documents.titleText(message.content).trim()) ||
+            REINTERSECT_REFERENCE_LABELS.message,
+          description: null,
+          circleId: team.id,
+          circleName: bounded(team.name),
+          circleSlug: bounded(team.slug),
+          circleEmoji: team.emoji === null ? null : bounded(team.emoji, EMOJI_LIMIT),
+          authorMemberId: Option.getOrNull(Option.flatMap(author, ({ memberId }) => memberId)),
+          authorName: Option.getOrNull(Option.map(author, ({ name }) => bounded(name))),
+          createdAt: message.createdAt.toISOString(),
+        } satisfies typeof ReintersectMessageReferenceDetails.Type;
+      });
 
       const resolvePost = Effect.fn("ReintersectReferences.resolvePost")(function* ({
         orgId,
@@ -300,6 +354,7 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
             return yield* Match.value(target).pipe(
               Match.discriminatorsExhaustive("kind")({
                 post: (post) => resolvePost({ orgId, session, target: post }),
+                message: (message) => resolveMessage({ orgId, session, target: message }),
                 decision: (decision) => resolveDecision({ orgId, session, target: decision }),
                 agent: (agent) => resolveAgent({ orgId, session, target: agent }),
                 call: (call) => resolveCall({ orgId, session, target: call }),

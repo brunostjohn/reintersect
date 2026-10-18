@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { Array, HashSet, Match, Option, pipe, Schema } from "effect";
 import { emojiNodeCharacter } from "#isomorphic/emoji.ts";
-import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
+import { externalReferenceAnchorText } from "#isomorphic/externalReference/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 
 const ANCHOR_BLOCK_NODE_TYPES = HashSet.fromIterable<string>([
@@ -43,7 +43,8 @@ const projectNode = (node: JSONContent): string =>
       ),
     ),
     Match.when("mention", () => `@${mentionText(node)}`),
-    Match.when("externalReference", () => externalReferenceText(node.attrs)),
+    Match.when("externalReference", () => externalReferenceAnchorText(node.attrs)),
+    Match.when("referenceBlock", () => externalReferenceAnchorText(node.attrs, { block: true })),
     Match.when("emoji", () => emojiText(node)),
     Match.when("hardBreak", () => "\n"),
     Match.when("quote", () => ""),

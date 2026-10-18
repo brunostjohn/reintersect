@@ -1,7 +1,7 @@
 import {
   createTextAnchor,
   emojiNodeCharacter,
-  externalReferenceText,
+  externalReferenceAnchorText,
   mentionAttrsOption,
   resolveTextAnchor,
   snapToWordBoundaries,
@@ -17,6 +17,7 @@ const SKIPPED_SELECTOR =
   'button, [aria-hidden="true"], [data-rei-copy-ignore], [data-anchor-skip], .sr-only, [hidden], [data-quote]';
 const MENTION_SELECTOR = '[data-type="mention"]';
 const EXTERNAL_REFERENCE_SELECTOR = '[data-type="externalReference"]';
+const REFERENCE_BLOCK_SELECTOR = '[data-type="referenceBlock"]';
 const EMOJI_SELECTOR = '[data-type="emoji"]';
 const NODE_TYPE_ATTRIBUTE = "data-node-type";
 const WALKED_NODE_VIEW_TYPES = HashSet.fromIterable<string>([
@@ -86,7 +87,7 @@ const tokenText = (element: Element) =>
       (candidate: Element) => candidate.matches(EXTERNAL_REFERENCE_SELECTOR),
       (reference) =>
         Option.some(
-          externalReferenceText({
+          externalReferenceAnchorText({
             provider: reference.getAttribute("data-provider"),
             identifier: reference.getAttribute("data-identifier"),
             url: reference.getAttribute("data-url"),
@@ -114,6 +115,24 @@ const isOpaqueNodeView = (element: Element) =>
 const isInterBlockWhitespace = (node: Text) =>
   node.data.trim() === "" && node.parentElement?.matches(CONTAINER_BLOCK_SELECTOR) === true;
 
+const referenceBlockText = (element: Element) => {
+  const reference = element.matches(REFERENCE_BLOCK_SELECTOR)
+    ? element
+    : element.querySelector(REFERENCE_BLOCK_SELECTOR);
+
+  if (reference === null) return "";
+
+  return externalReferenceAnchorText(
+    {
+      provider: reference.getAttribute("data-provider"),
+      identifier: reference.getAttribute("data-identifier"),
+      url: reference.getAttribute("data-url"),
+      title: reference.getAttribute("data-title"),
+    },
+    { block: true },
+  );
+};
+
 const collectPieces = (node: Node, insideBlock: boolean): readonly Piece[] => {
   if (isTextNode(node)) {
     return insideBlock && !isInterBlockWhitespace(node)
@@ -121,6 +140,15 @@ const collectPieces = (node: Node, insideBlock: boolean): readonly Piece[] => {
       : [];
   }
   if (!isElementNode(node)) return [];
+
+  if (
+    node.matches(REFERENCE_BLOCK_SELECTOR) ||
+    node.getAttribute(NODE_TYPE_ATTRIBUTE) === "referenceBlock"
+  ) {
+    const text = referenceBlockText(node);
+
+    return text === "" ? [] : [{ kind: "token", element: node, text }];
+  }
 
   const token = tokenText(node);
   if (Option.isSome(token)) {

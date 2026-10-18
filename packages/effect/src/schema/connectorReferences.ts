@@ -20,6 +20,7 @@ import {
   reintersectAgentRef,
   reintersectCallRef,
   reintersectDecisionRef,
+  reintersectMessageRef,
   reintersectPostRef,
   webRef,
 } from "./connectorEvents";
@@ -77,6 +78,7 @@ const reintersectRefOfTarget = Match.type<
 >().pipe(
   Match.discriminatorsExhaustive("kind")({
     post: ({ identifier }) => reintersectPostRef(identifier),
+    message: ({ identifier }) => reintersectMessageRef(identifier),
     decision: ({ identifier }) => reintersectDecisionRef(identifier),
     agent: ({ identifier }) => reintersectAgentRef(identifier),
     call: ({ identifier }) => reintersectCallRef(identifier),

@@ -183,7 +183,8 @@ interface TextAnchor { exact: string; prefix: string; suffix: string; start: num
 | --- | --- |
 | `text` | Its text verbatim. |
 | `mention` | `@` plus the mention's `text` attr, falling back to its `id` (or `mention` for malformed attrs). |
-| `externalReference` | `externalReferenceText(attrs)`. |
+| `externalReference` | `externalReferenceAnchorText(attrs)`: `Message` for a valid `reintersect:message` reference; otherwise `externalReferenceText(attrs)`. |
+| `referenceBlock` | `Message\n` for a valid `reintersect:message` reference; otherwise nothing. |
 | `emoji` | The emoji character for its `name` shortcode, or nothing for an unknown shortcode. |
 | `hardBreak` | `\n`. |
 | `quote` | Nothing, including its snapshot content. |
@@ -196,6 +197,13 @@ Every consumer must produce this string byte for byte: the backend's anchor and 
 the Zero edit remap, and the DOM walker in `@reintersect/tiptap-svelte`
 (`buildAnchorTextIndex`). A new inline atom or block type needs a rule here and the matching rule
 in the walker, or anchors in documents that contain it resolve to the wrong text.
+
+Only the new message reference kind uses a stable neutral anchor label, taken from
+`REINTERSECT_REFERENCE_LABELS.message`. Its anchor text never includes a cached title or URL.
+The JSON projector and DOM walker share `externalReferenceAnchorText`; message blocks include
+their paragraph separator so viewer and readable-mirror projections agree. Other reference kinds
+retain their existing anchor behavior. General plaintext and Markdown serialization still use
+`externalReferenceText` and retain reference URLs, including message permalinks.
 
 `resolveTextAnchor` first looks for exact occurrences of `exact`, then falls back to a normalized
 match (lowercase, whitespace runs collapsed to one space, needle trimmed) mapped back to raw
@@ -384,7 +392,8 @@ preset and its send behavior live in `@reintersect/tiptap-svelte`.
 
 `ExternalReference`, `ReferenceBlock`, `ExternalReferenceAttrsSchema`, `makeExternalReferenceNode`,
 `makeReferenceBlockNode`, `parseExternalReferenceUrl`, `parseReferenceUrl`,
-`parseExternalReferenceIdentifier`, `externalReferenceLabel`, and `externalReferenceText` are
+`parseExternalReferenceIdentifier`, `externalReferenceLabel`, `externalReferenceText`, and
+`externalReferenceAnchorText` are
 exported from `isomorphic`. The inline atom stores `provider`,
 `identifier`, canonical `url`, and nullable snapshot `title`. Supported providers are Linear issues,
 projects and cycles, GitHub repositories, pull requests, Actions workflows, runs and jobs, and
@@ -397,13 +406,18 @@ is derived from the canonical URL and is never persisted in the document node.
 
 The attrs schema also takes `web` and `reintersect` providers. A web node's identifier is the
 normalized url and its label is the title, else the host and a shortened path; a Reintersect node's
-identifier is `post:<id>`, `decision:<id>`, `agent:<id>`, or `call:<id>` and its label is the
-title, else "Conversation", "Decision", "Agent chat", or "Call". A call url and its recap url
+identifier is `post:<id>`, `message:<id>`, `decision:<id>`, `agent:<id>`, or `call:<id>` and its label is the
+title, else "Conversation", "Message", "Decision", "Agent chat", or "Call". Native circle chat URLs
+(`…/circles/<slug>#chat-<messageId>`) parse to `message:<messageId>` and retain their hash through
+link, chip, and block forms. They use the existing reference primitive, not a new mention type.
+The Svelte provider persists the neutral "Message" label; displayed message prose, author, and
+circle come only from its permission-filtered live message read, never the cached node title.
+A call url and its recap url
 (`…/call/<callId>` and `…/call/<callId>/summary`) both parse to `call:<callId>`, and the stored url
 drops the query string, so a `?segment=` deep link is not kept in the node. The attrs round-trip through `classifyReferenceUrl`, so
 a node can never claim to be a web page while pointing at a provider item.
 `parseReferenceUrl(url, { appOrigins })` is the paste path's one parser: a provider url first, then a conversation,
-decision, or agent chat on one of the app origins, then any other web url, and `undefined` for
+message, decision, call, or agent chat on one of the app origins, then any other web url, and `undefined` for
 anything the classifier skips. `parseExternalReferenceUrl` stays provider-only.
 
 `referenceBlock` is the same reference as a block: an atom that is draggable and selectable, with the
@@ -946,6 +960,31 @@ The same entrypoint exports that escaping from `src/server/slack/mrkdwn.ts` for 
 
 ## Shared documents
 
+`referencedMessageIds(documents)` separately collects deduplicated native `message:` chip and block
+targets. `ViewerDocumentScope.messages` optionally maps these IDs to `ViewerMessageTarget`
+(`{ url }`). Populate it only after checking the target's native stream identity and the viewer's
+current access; the presence of an ID in `sharedIds` alone never authorizes a message reference.
+Connect builds this map from `visibleChatMessageWhere` and its viewer-specific message paths.
+Public chat snapshots additionally restrict targets to messages actually included on the page,
+using their `#chat-<id>` permalinks.
+
+`sanitizeViewerDocument` converts an authorized message chip or block into an ordinary link
+labelled `REINTERSECT_REFERENCE_LABELS.message` ("Message") at the viewer target; a block becomes
+a paragraph containing that link. This is intentional: Connect paths and public fragment URLs
+are not canonical native-reference URLs and must not remain `reintersect` chip or block attrs.
+Normal links retain their URL through runtime validation and rich clipboard round-trips without
+requiring viewer message metadata. A missing target or absent map becomes unlinked "Message"
+text; cached message prose is never a fallback. `sanitizeSharedDocument` always reduces native
+message references to that neutral text, independently of quote handling.
+
+On native paste, backend text-quote validation keeps link marks only when their exact `href`
+already exists as an ordinary link mark in the authorized source document. This applies to direct
+native sources and readable local mirrors: generated viewer navigation, including Connect link
+keys, cannot automatically transfer into the persisted quote. Source-authored links and non-link
+formatting survive; text never changes. Foreign mention/reference normalization remains
+mirror-only, and source permissions, exact selected-text matching and media rejection still apply.
+No raw foreign source read is authorized by a viewer URL.
+
 `@reintersect/tiptap/server` exports `sanitizeSharedDocument(scope, document)`, `sanitizeViewerDocument(scope, document)`, `referencedConversationIds(documents)`, `quotedVideoIds(documents)`, `referencedCallIds(documents)`, `referencedDecisionIds(documents)` and the `SharedDocumentScope`, `ViewerDocumentScope`, `SharedCallTarget`, `ViewerCallTarget` and `ViewerDecisionTarget` types (`src/server/sharedDocument.ts`, `src/server/types.ts`). The walk lives in `sharedDocument.ts`; the neutral labels and node helpers are in `sharedNodes.ts`, the quote rules in `sharedQuotes.ts` and the reference rules in `sharedReferences.ts`. `ViewerDocumentScope` adds `conversationUrl(postId)`, which `sanitizeViewerDocument` uses to point every kept Reintersect post reference (chip or block) at its viewer URL. They rewrite a post, reply or title for a reader in another workspace or Slack channel, so the document names nothing that reader cannot open. `SharedDocumentScope` is `{ teamId, sharedIds, calls }`: the one circle whose name may appear, a `HashSet` of the post, reply and video ids the reader can open, and a `HashMap` of the calls the reader holds, keyed by the id as the document wrote it, each a `SharedCallTarget` (`{ callId, postId, teamSlug, title }`: the call, conversation and circle slug the reader knows it by). `referencedConversationIds` returns the deduplicated ids a set of documents points at (conversation mentions, post and reply quotes, and `reintersect` conversation references; never a call or call chat id), `quotedVideoIds` returns the file ids of video quotes, and `referencedCallIds` returns the call ids of `call`, `callMessage` and `callSummary` quotes and of `call:` references, so a caller only looks those up before building the scope (a video counts as shared when a visible post or reply carries it). Connect fills `calls` for each reader; see [Connect: Shared documents](/architecture/connect#shared-documents).
 
 `SharedDocumentScope.personMentionIds` optionally maps source person IDs to authorized destination
@@ -990,6 +1029,7 @@ The labels and the "not shared here" lines are plain English constants (`NEUTRAL
 | `externalReference` or `referenceBlock` for another provider, or a `reintersect` conversation in `sharedIds` | Kept |
 | `call:` reference whose call is in `calls` | Kept, with `identifier` `call:<originCallId>` and `url` set to the `ViewerCallTarget`'s viewer URL |
 | `decision:` reference whose decision is in `decisions` | Kept, with `url` set to the `ViewerDecisionTarget`'s URL (the decision's conversation with `#decision`) and the decision's title when the node has none; every other decision stays "a decision" |
+| Reintersect message reference | An ordinary "Message" link to its authorized `messages` target; a block becomes a paragraph with the link. Missing targets become unlinked "a message" text |
 | Any other reference | The same text as `sanitizeSharedDocument` |
 | `poll` | Kept; the viewer sets no poll data adapter, so the poll node view renders the question and options without results or voting |
 | Tables and live embeds | Kept exactly as `sanitizeSharedDocument` keeps them |

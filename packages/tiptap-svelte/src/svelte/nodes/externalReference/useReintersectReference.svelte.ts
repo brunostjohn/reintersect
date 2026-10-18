@@ -39,11 +39,15 @@ export const useReintersectReference = (
   const callQuery = data?.useReintersectCall?.(() =>
     details && kind === "call" ? { callId: id, anchor: callAnchorOfLink(details.url) } : undefined,
   );
+  const messageQuery = data?.useReintersectMessage?.(() =>
+    details && kind === "message" ? { messageId: id } : undefined,
+  );
   const kindQueries = {
     post: postQuery,
     decision: decisionQuery,
     agent: agentQuery,
     call: callQuery,
+    message: messageQuery,
   };
 
   const status = $derived.by(() => {
@@ -58,8 +62,15 @@ export const useReintersectReference = (
   const callWhen = $derived(
     status === "ready" && callQuery?.current ? callReferenceWhen(callQuery.current) : undefined,
   );
+  const messageTitle = $derived(
+    messageQuery?.current?.id === id
+      ? proseText(messageQuery.current.content as JSONContent).trim() ||
+          REINTERSECT_REFERENCE_LABELS.message
+      : undefined,
+  );
   const title = $derived.by(() => {
     if (status !== "ready") return undefined;
+    if (kind === "message") return messageTitle;
 
     const post = postQuery?.current;
     if (post)
@@ -120,6 +131,11 @@ export const useReintersectReference = (
     },
     get call() {
       return callQuery?.current;
+    },
+    get message() {
+      return kind === "message" && status === "ready" && messageQuery?.current?.id === id
+        ? messageQuery.current
+        : undefined;
     },
     get callHeadline() {
       return callHeadline;

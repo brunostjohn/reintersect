@@ -1,12 +1,19 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ReferenceContextLinkedRecord } from "#referenceContext/types";
 import { PrismaService } from "@reintersect/database";
-import { parseReintersectDecisionRef, parseReintersectPostRef } from "@reintersect/effect/schema";
+import {
+  parseReintersectDecisionRef,
+  parseReintersectMessageRef,
+  parseReintersectPostRef,
+} from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { getExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { referenceLink } from "#memory/referenceLink";
-import { CONNECT_SHARED_POST_WHERE } from "#services/connectedCircles";
+import {
+  CONNECT_MIRRORED_CHAT_MESSAGE_WHERE,
+  CONNECT_SHARED_POST_WHERE,
+} from "#services/connectedCircles";
 
 export interface SharedConversationIdsOptions {
   readonly hostPeerId: string;
@@ -72,6 +79,35 @@ export const connectedLinkedRecord = Effect.fn("referenceContext.connected.linke
   hostPeerId,
   teamId,
 }: ConnectedLinkedRecordOptions) {
+  const db = yield* PrismaService;
+
+  const message = yield* Effect.transposeMapOption(parseReintersectMessageRef(externalRef), (id) =>
+    db.teamMessageBoardPostComment.findFirst({
+      where: {
+        id,
+        teamId,
+        ...CONNECT_MIRRORED_CHAT_MESSAGE_WHERE,
+        OR: [{ postId: null }, { post: { is: { appStreamId: null, teamId } } }],
+        connectReplica: {
+          is: {
+            peerId: hostPeerId,
+            object: {
+              retractedAt: null,
+              replicas: { some: { peerId: { not: hostPeerId }, state: "live" } },
+            },
+          },
+        },
+      },
+      select: { teamId: true },
+    }),
+  );
+
+  if (Option.isSome(message))
+    return {
+      sharedWithTeamIds: [],
+      teamId: message.value?.teamId ?? null,
+    } satisfies ReferenceContextLinkedRecord;
+
   const conversationId = yield* linkedConversationId(externalRef);
   const shared = yield* sharedConversationIds({
     hostPeerId,

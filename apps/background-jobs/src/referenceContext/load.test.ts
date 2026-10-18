@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
@@ -5,19 +6,26 @@ import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import {
   CIRCLE_AGENT_ACTOR_ID,
+  ConnectorResourceReintersectDetailsSchema,
+  ExternalReferenceNotFound,
+  getChatMessagePermalink,
   githubPullRequestRef,
   reintersectAgentRef,
   reintersectCallRef,
   reintersectDecisionRef,
+  reintersectMessageRef,
   reintersectPostRef,
   webRef,
 } from "@reintersect/effect/schema";
 import {
   AiObservabilityDisabled,
+  ReferenceDocumentText,
+  ReintersectReferences,
   referenceContextRevision,
   WebPages,
 } from "@reintersect/effect/services";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
+import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
@@ -30,6 +38,7 @@ import {
 import { Effect, Layer, Option, Redacted, TestClock } from "effect";
 import { vi } from "vitest";
 import { loadReferenceContext } from "#referenceContext/load";
+import { recordProjectionOf } from "#referenceContext/projection";
 import { mirrorToSlack, seedConnectedCircle } from "#testFixtures/connectedCircles";
 
 vi.mock("#memory/flag", async (importOriginal) => {
@@ -46,6 +55,16 @@ const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
     Layer.mergeAll(
       dbLayer,
       WebPages.Default.pipe(Layer.provide(dbLayer)),
+      ReintersectReferences.Default.pipe(
+        Layer.provide(
+          Layer.merge(
+            dbLayer,
+            Layer.succeed(ReferenceDocumentText, {
+              titleText: (document) => proseText(document as JSONContent),
+            }),
+          ),
+        ),
+      ),
       MeilisearchTestLayer,
       AiObservabilityDisabled,
       OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
@@ -61,6 +80,8 @@ const POST_ID = "load-context-post";
 const OTHER_POST_ID = "load-context-other-post";
 const LINKED_POST_ID = "load-context-linked-post";
 const LINKED_CALL_ID = "load-context-linked-call";
+const LINKED_MESSAGE_ID = "load-context-linked-message";
+const MESSAGE_TEXT = "Drain the queue before deploying.";
 const PAGE_URL = "https://docs.bullmq.io/guide/workers/stalled-jobs";
 const PAGE_REF = webRef(PAGE_URL);
 const PAGE_TEXT = "A job is stalled when its lock expires before the worker finishes it.";
@@ -127,6 +148,69 @@ const seedReintersectRecord = (externalRef: string) =>
       },
     }),
   );
+
+interface SeedLinkedMessageOptions {
+  readonly internal?: boolean;
+  readonly inStream?: boolean;
+  readonly postId?: string;
+  readonly teamId?: string;
+}
+
+const seedLinkedMessage = Effect.fn("test.seedLinkedMessage")(function* ({
+  internal = false,
+  inStream = true,
+  postId,
+  teamId = ALL_HANDS_TEAM_ID,
+}: SeedLinkedMessageOptions) {
+  const db = yield* PrismaService;
+
+  const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId }, select: { slug: true } });
+  const externalRef = reintersectMessageRef(LINKED_MESSAGE_ID);
+
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id: LINKED_MESSAGE_ID,
+      postId: postId ?? null,
+      teamId,
+      authorId: BRUNO_MEMBER_ID,
+      internal,
+      content: doc(MESSAGE_TEXT),
+      createdAt: new Date(NOW),
+    },
+  });
+  yield* db.circleStreamEntry
+    .create({
+      data: {
+        id: `${LINKED_MESSAGE_ID}-entry`,
+        teamId,
+        kind: "message",
+        messageId: LINKED_MESSAGE_ID,
+      },
+    })
+    .pipe(Effect.when(() => inStream));
+  yield* db.connectorResource.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "Reintersect",
+      externalRef,
+      url: getChatMessagePermalink({
+        origin: "https://app.reintersect.com",
+        teamSlug: team.slug,
+        messageId: LINKED_MESSAGE_ID,
+      }),
+      title: "Message",
+      description: "",
+      details: ConnectorResourceReintersectDetailsSchema.make({
+        kind: "message",
+        messageId: LINKED_MESSAGE_ID,
+        circleId: teamId,
+      }),
+      syncedAt: new Date(NOW),
+    },
+  });
+
+  return externalRef;
+});
 
 const seedWebRecord = Effect.fn("test.seedWebRecord")(function* () {
   const db = yield* PrismaService;
@@ -402,6 +486,214 @@ describe("loadReferenceContext", () => {
         yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
 
         expect(yield* load(PAGE_REF)).toStrictEqual(Option.none());
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "loads live message context without copying its metadata into the shared record",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        const externalRef = yield* seedLinkedMessage({});
+        const loaded = Option.getOrThrow(yield* load(externalRef));
+        const stored = yield* db.connectorResource.findUniqueOrThrow({
+          where: {
+            organizationId_externalRef: { organizationId: REINTERSECT_ORG_ID, externalRef },
+          },
+        });
+
+        expect(loaded.linked).toEqual({ sharedWithTeamIds: [], teamId: ALL_HANDS_TEAM_ID });
+        expect(loaded.details).toMatchObject({
+          provider: "reintersect",
+          kind: "message",
+          access: "full",
+          identifier: LINKED_MESSAGE_ID,
+          title: MESSAGE_TEXT,
+          authorMemberId: BRUNO_MEMBER_ID,
+          createdAt: new Date(NOW).toISOString(),
+        });
+        expect(recordProjectionOf(loaded)).toMatchObject({
+          kind: "message",
+          title: MESSAGE_TEXT,
+          text: MESSAGE_TEXT,
+        });
+        expect(stored.title).toBe("Message");
+        expect(stored.description).toBe("");
+        expect(stored.authorName).toBeNull();
+        expect(JSON.stringify(stored.details)).not.toContain(MESSAGE_TEXT);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  for (const scenario of ["internal", "unstreamed", "deleted", "another circle"] as const) {
+    it.effect(
+      `keeps ${scenario} message sources out of host context`,
+      () =>
+        Effect.gen(function* () {
+          const db = yield* PrismaService;
+
+          yield* TestClock.setTime(NOW);
+          yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+          const externalRef = yield* seedLinkedMessage({
+            internal: scenario === "internal",
+            inStream: scenario !== "unstreamed",
+            teamId: scenario === "another circle" ? FRENS_TEAM_ID : ALL_HANDS_TEAM_ID,
+          });
+
+          if (scenario === "deleted")
+            yield* db.teamMessageBoardPostComment.delete({ where: { id: LINKED_MESSAGE_ID } });
+
+          const loaded = Option.getOrThrow(yield* load(externalRef));
+
+          expect(loaded.details).toMatchObject({ kind: "message", access: "restricted" });
+          expect(recordProjectionOf(loaded)).toMatchObject({
+            kind: "message",
+            title: "Message",
+            facts: [],
+            text: null,
+          });
+        }).pipe(Effect.provide(testLayer)),
+      { timeout: 60_000 },
+    );
+  }
+
+  it.effect(
+    "keeps a message neutral if it disappears between source lookup and live resolution",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        const externalRef = yield* seedLinkedMessage({});
+        const loaded = Option.getOrThrow(
+          yield* load(externalRef).pipe(
+            Effect.provideService(
+              ReintersectReferences,
+              ReintersectReferences.make({
+                resolve: () => Effect.fail(new ExternalReferenceNotFound({ message: "Gone" })),
+              }),
+            ),
+          ),
+        );
+
+        expect(loaded.details).toMatchObject({ kind: "message", access: "restricted" });
+        expect(recordProjectionOf(loaded)).toMatchObject({ title: "Message", text: null });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "invalidates message context on live edits and deletion without changing the neutral record",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        const externalRef = yield* seedLinkedMessage({});
+        const original = Option.getOrThrow(yield* load(externalRef));
+
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: LINKED_MESSAGE_ID },
+          data: { content: doc("Pause deployments until the queue drains.") },
+        });
+
+        const edited = Option.getOrThrow(yield* load(externalRef));
+
+        yield* db.teamMessageBoardPostComment.delete({ where: { id: LINKED_MESSAGE_ID } });
+
+        const deleted = Option.getOrThrow(yield* load(externalRef));
+
+        expect(recordProjectionOf(edited).text).toBe("Pause deployments until the queue drains.");
+        expect(edited.currentRevision).not.toBe(original.currentRevision);
+        expect(deleted.currentRevision).not.toBe(edited.currentRevision);
+        expect(recordProjectionOf(deleted)).toMatchObject({ title: "Message", text: null });
+        expect(edited.record).toEqual(original.record);
+        expect(deleted.record).toEqual(original.record);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "uses a connected message only while its own replica is live, including after filing",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedPost({ id: LINKED_POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        const externalRef = yield* seedLinkedMessage({ postId: LINKED_POST_ID });
+        const circle = yield* seedConnectedCircle(ALL_HANDS_TEAM_ID);
+
+        yield* mirrorToSlack({ circle, postId: LINKED_POST_ID, postedAt: new Date(NOW) });
+
+        const unshared = Option.getOrThrow(yield* load(externalRef));
+
+        yield* mirrorToSlack({
+          circle,
+          postId: LINKED_POST_ID,
+          commentId: LINKED_MESSAGE_ID,
+          postedAt: new Date(NOW),
+        });
+
+        const shared = Option.getOrThrow(yield* load(externalRef));
+
+        yield* db.connectObject.updateMany({
+          where: { originRowId: LINKED_MESSAGE_ID },
+          data: { retractedAt: new Date(NOW) },
+        });
+
+        const retracted = Option.getOrThrow(yield* load(externalRef));
+
+        yield* db.connectObject.updateMany({
+          where: { originRowId: LINKED_MESSAGE_ID },
+          data: { retractedAt: null },
+        });
+        yield* db.connectReplica.updateMany({
+          where: { peerId: circle.slackPeerId, object: { originRowId: LINKED_MESSAGE_ID } },
+          data: { state: "retracted" },
+        });
+
+        const missingCopy = Option.getOrThrow(yield* load(externalRef));
+
+        expect(shared.host.connected).toBe(true);
+        expect(shared.linked).toEqual({ sharedWithTeamIds: [], teamId: ALL_HANDS_TEAM_ID });
+        expect(shared.currentRevision).not.toBe(unshared.currentRevision);
+        expect(recordProjectionOf(shared)).toMatchObject({ kind: "message", text: MESSAGE_TEXT });
+        for (const withheld of [unshared, retracted, missingCopy]) {
+          expect(withheld.linked).toEqual({ sharedWithTeamIds: [], teamId: null });
+          expect(withheld.details).toMatchObject({ kind: "message", access: "restricted" });
+          expect(recordProjectionOf(withheld)).toMatchObject({ title: "Message", text: null });
+          expect(withheld.currentRevision).not.toBe(shared.currentRevision);
+        }
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "uses an unfiled connected message without requiring a parent conversation",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        const externalRef = yield* seedLinkedMessage({});
+        const circle = yield* seedConnectedCircle(ALL_HANDS_TEAM_ID);
+
+        yield* mirrorToSlack({
+          circle,
+          postId: POST_ID,
+          commentId: LINKED_MESSAGE_ID,
+          postedAt: new Date(NOW),
+        });
+
+        const loaded = Option.getOrThrow(yield* load(externalRef));
+
+        expect(loaded.linked).toEqual({ sharedWithTeamIds: [], teamId: ALL_HANDS_TEAM_ID });
+        expect(recordProjectionOf(loaded)).toMatchObject({ kind: "message", text: MESSAGE_TEXT });
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

@@ -10,11 +10,12 @@ import type { JSONContent } from "@tiptap/core";
 import type { ViewContext } from "#connect/viewContext";
 import type { PublicMessageRow } from "./chatRows";
 import { connectViewMentionKey } from "@reintersect/effect/schema";
-import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
+import { referencedMessageIds, sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { Array, DateTime, Effect, HashMap, HashSet, Option, pipe, Record } from "effect";
 import { loadViewCustomEmoji } from "#connect/viewCustomEmoji";
 import { loadViewLinkPreviews } from "#connect/viewLinks";
 import { loadViewMentions } from "#connect/viewMentions";
+import { loadViewMessageRefs } from "#connect/viewMessageRefs";
 import { collectViewNodes } from "#connect/viewNodes";
 import {
   reactionCustomEmojiIds,
@@ -101,6 +102,17 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
     ...Array.flatMap(rows, messageFiles),
   ];
   const videoIds = HashSet.fromIterable(videoFileIds(owned));
+  const messageRefs = yield* loadViewMessageRefs({
+    context,
+    messageIds: Array.filter(
+      referencedMessageIds([
+        ...Array.map([...rows, ...quoted], ({ content }) => content),
+        ...Option.toArray(Option.map(opening, ({ content }) => content)),
+        ...Option.toArray(Option.map(decision, ({ document }) => document)),
+      ]),
+      (id) => HashSet.has(pageIds, id),
+    ),
+  });
   const scope = {
     teamId: context.circle.id,
     sharedIds: HashSet.fromIterable([
@@ -123,6 +135,7 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
       ),
     ),
     conversationUrl: context.links.conversationUrl,
+    messages: messageRefs,
   } satisfies ViewerDocumentScope;
 
   const bodyOf = (content: JSONContent) =>

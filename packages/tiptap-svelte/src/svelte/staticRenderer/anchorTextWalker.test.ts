@@ -184,6 +184,46 @@ afterEach(async () => {
 });
 
 describe("buildAnchorTextIndex", () => {
+  it.each([false, true])(
+    "keeps message chip and block anchors neutral with node-view wrappers %s",
+    (wrapped) => {
+      const attrs = {
+        provider: "reintersect",
+        identifier: "message:message_1",
+        url: "https://app.reintersect.com/circles/acme#chat-message_1",
+        title: "Cached private message prose",
+      };
+      const document = {
+        type: "doc",
+        content: [
+          paragraph(text("See "), { type: "externalReference", attrs }, text(" before deploying.")),
+          { type: "referenceBlock", attrs },
+          paragraph(text("Done")),
+        ],
+      };
+      const container = window.document.createElement("div");
+      const reference = (type: string) =>
+        `<${type === "externalReference" ? "span" : "div"} data-type="${type}" data-provider="reintersect" data-identifier="message:message_1" data-url="${attrs.url}" data-title="${attrs.title}">Live private message body and author</${type === "externalReference" ? "span" : "div"}>`;
+      const chip = reference("externalReference");
+      const block = reference("referenceBlock");
+
+      container.innerHTML = [
+        `<p>See ${wrapped ? wrapper("externalReference", true, chip) : chip} before deploying.</p>`,
+        wrapped ? wrapper("referenceBlock", false, block) : block,
+        "<p>Done</p>",
+      ].join("");
+
+      expect(buildAnchorTextIndex(container).text).toBe(projectAnchorText(document));
+      expect(buildAnchorTextIndex(container).text).toBe(
+        "See Message before deploying.\nMessage\nDone\n",
+      );
+
+      const range = buildAnchorTextIndex(container).rangeFromOffsets(4, 11);
+
+      expect(range && anchorFromRange({ container, range })?.exact).toBe("Message");
+    },
+  );
+
   it("matches the JSON projection for static HTML", () => {
     expect(buildAnchorTextIndex(staticContainer()).text).toBe(projectAnchorText(fixture));
   });

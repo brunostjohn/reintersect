@@ -10,10 +10,15 @@ import {
   parseReintersectAgentRef,
   parseReintersectCallRef,
   parseReintersectDecisionRef,
+  parseReintersectMessageRef,
   parseReintersectPostRef,
   referenceDetailsOfRecord,
 } from "@reintersect/effect/schema";
-import { referenceContextRevision, WebPages } from "@reintersect/effect/services";
+import {
+  ReintersectReferences,
+  referenceContextRevision,
+  WebPages,
+} from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import { conversationsHaveDiscordContent } from "#ai/discordPrivacy";
 import { referenceContextHostKey } from "#exports/memorySync";
@@ -96,6 +101,18 @@ const linkedRecord = Effect.fn("referenceContext.load.linked")(function* (extern
         ),
       ),
   );
+  const inMessage = Option.map(parseReintersectMessageRef(externalRef), (id) =>
+    db.teamMessageBoardPostComment
+      .findFirst({
+        where: { id, internal: false, streamEntry: { isNot: null } },
+        select: { teamId: true },
+      })
+      .pipe(
+        Effect.map(
+          (message): LinkedRecord => ({ sharedWithTeamIds: [], teamId: message?.teamId ?? null }),
+        ),
+      ),
+  );
   const inAgentChat = Option.map(parseReintersectAgentRef(externalRef), (conversationId) =>
     db.sharedCircleToMemberAgentConversation
       .findMany({ where: { conversationId }, select: { teamId: true } })
@@ -120,7 +137,7 @@ const linkedRecord = Effect.fn("referenceContext.load.linked")(function* (extern
   );
 
   return yield* Effect.transposeOption(
-    Option.firstSomeOf([inPost, inDecision, inAgentChat, inCall]),
+    Option.firstSomeOf([inPost, inMessage, inDecision, inAgentChat, inCall]),
   );
 });
 
@@ -223,6 +240,44 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
     onSome: (hostPeerId) =>
       Effect.asSome(connectedLinkedRecord({ externalRef, hostPeerId, teamId: team.id })),
   });
+  const details = yield* Effect.transposeMapOption(
+    referenceDetailsOfRecord(record.value),
+    (stored) => {
+      if (
+        stored.provider !== "reintersect" ||
+        stored.kind !== "message" ||
+        !Option.exists(linked, ({ teamId }) => teamId === team.id)
+      )
+        return Effect.succeed(stored);
+
+      return Effect.gen(function* () {
+        const references = yield* ReintersectReferences;
+
+        return yield* references
+          .resolve({
+            orgId: team.orgId,
+            session: {
+              memberId: host.authorMemberId,
+              userId: host.authorUserId,
+              orgId: team.orgId,
+            },
+            target: {
+              provider: "reintersect",
+              kind: "message",
+              identifier: stored.identifier,
+              url: stored.url,
+            },
+          })
+          .pipe(Effect.catchTag("ExternalReferenceNotFound", () => Effect.succeed(stored)));
+      });
+    },
+  );
+  const currentRevision = Option.isSome(parseReintersectMessageRef(externalRef))
+    ? referenceContextRevision({
+        ...record.value,
+        bodyRevision: JSON.stringify(Option.getOrNull(details)),
+      })
+    : referenceRecordRevision(record.value);
   const memory = yield* gatherContextMemory({
     authorMemberId: host.authorMemberId,
     connectedPeerId,
@@ -235,9 +290,9 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
 
   return Option.some<LoadedReferenceContext>({
     body,
-    currentRevision: referenceRecordRevision(record.value),
+    currentRevision,
     dailyCap,
-    details: Option.getOrUndefined(referenceDetailsOfRecord(record.value)),
+    details: Option.getOrUndefined(details),
     discordContent: rendered.value.discordContent,
     generatedCount,
     generatedLast24h,

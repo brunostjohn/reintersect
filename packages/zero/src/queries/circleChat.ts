@@ -25,6 +25,7 @@ import {
 } from "#helpers/circleFiles";
 import {
   hasAccess,
+  hasAccessFull,
   hasAccessToTeam,
   PaginationDir,
   paginate,
@@ -103,6 +104,18 @@ const conversationPaneEvents = ({ ctx, teamId, postId }: ConversationScope) =>
   );
 
 export const circleChatQueries = {
+  messageReference: defineQuery(
+    Schema.Struct({ messageId: Schema.String }),
+    ({ args: { messageId }, ctx }) =>
+      builder.teamMessageBoardPostComment
+        .where("id", "=", messageId)
+        .where("internal", "=", false)
+        .whereExists("streamEntry")
+        .whereExists("team", (team) => hasAccessFull(ctx)(team.where("orgId", "=", ctx.orgId)))
+        .related("author", withActorIdentity)
+        .related("team")
+        .one(),
+  ),
   stream: defineQuery(
     Schema.Struct({ ...TEAM_ARGS, inclusive: Schema.optional(Schema.Boolean) }).pipe(
       WithPagination(),

@@ -61,9 +61,17 @@ describe("reference kinds and providers", () => {
 
     expect(decodeKind("web_page")._tag).toBe("Right");
     expect(decodeKind("integration_item")._tag).toBe("Right");
+    expect(decodeKind("message")._tag).toBe("Right");
     expect(decodeKind("workflow")._tag).toBe("Left");
     expect(decodeProvider("reintersect")._tag).toBe("Right");
     expect(decodeProvider("integration")._tag).toBe("Right");
     expect(decodeProvider("slack")._tag).toBe("Left");
+  });
+
+  it("round-trips the native chat message kind without treating replies as reference kinds", () => {
+    const message = Schema.decodeUnknownSync(ReferenceKindSchema)("message");
+
+    expect(Schema.encodeSync(ReferenceKindSchema)(message)).toBe("message");
+    expect(Schema.is(ReferenceKindSchema)("reply")).toBe(false);
   });
 });

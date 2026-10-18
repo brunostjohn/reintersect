@@ -226,6 +226,18 @@ reached its last row (or the conversation has no replies) and never on an archiv
 at the post's reactions, and `composer={false}` (default `true`) drops the composer slot while
 keeping the replies; the share app's public post links use both for a snapshot shared without
 replies and for one shared with them.
+
+`ViewerContent` supplies clipboard provenance for every body rendered by `ViewerConversation`,
+`ViewerReply` and `ViewerChatMessage`: `data-anchor-kind="post"` for posts and
+`data-anchor-kind="reply"` for replies and chat messages, with `data-anchor-id` set to the persisted
+post or reply/message id, not a chat stream-entry id. These anchors exist on the shared body wrapper;
+they do not depend on an outer conversation or message anchor. Native Cmd/Ctrl+C uses
+`MaybeStaticContent`'s canonical clipboard handler to preserve rich content and add quote attribution.
+Quote actions also preserve attribution. This differs from chat's explicit **Copy text** action,
+which copies ordinary rich content, including formatting and links, without adding an enclosing
+attributed quote. Copying does not grant access to the source: an embedded quote's text remains
+visible without source access, while its source author and link remain permission-filtered.
+
 `ViewerAvatar` draws people round (`FacehashAvatar`, or `ExternalPersonAvatar` for an external
 author; see [Faces](#faces)). `ViewerReactions` lists a post's or reply's whole-item reactions
 and `ViewerReactionChip` draws each one the way the dashboard's `ReactionChip` draws a reaction you

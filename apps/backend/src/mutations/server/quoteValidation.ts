@@ -18,11 +18,12 @@ import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { hasActiveTeamMemberBySession, inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import { Array, Effect, Match, Option, pipe } from "effect";
+import { loadConnectedQuoteSource } from "#connect/quoteSource";
 import { canonicalizeAnchor } from "#mutations/server/anchorCanonicalization";
 import { loadCallMessageQuoteContent } from "#mutations/server/callMessageQuoteValidation";
 import { normalizeQuotedText, validateCallQuote } from "#mutations/server/callQuoteValidation";
 import { validateCallSummaryQuote } from "#mutations/server/callSummaryQuoteValidation";
-import { embedsOnlySourceNodes } from "#mutations/server/quoteEmbeds";
+import { embedsOnlySourceNodes, normalizeQuoteLinksToSource } from "#mutations/server/quoteEmbeds";
 import { validateVideoQuote } from "#mutations/server/videoQuoteValidation";
 
 interface ValidateQuotesOptions {
@@ -61,6 +62,36 @@ const withAnchor = ({ quote, current, canonical }: RewriteAnchorOptions) =>
     ? quote
     : { ...quote, attrs: { ...quote.attrs, anchor: canonical } };
 
+interface MirroredQuoteEmbedsOptions {
+  readonly quote: JSONContent;
+  readonly sourceContent: JSONContent;
+}
+
+const normalizeMirroredQuoteEmbeds = ({
+  quote,
+  sourceContent,
+}: MirroredQuoteEmbedsOptions): JSONContent => {
+  if (
+    (quote.type === "mention" || quote.type === "externalReference") &&
+    !embedsOnlySourceNodes(quote, sourceContent)
+  ) {
+    return {
+      type: "text",
+      text: projectAnchorText(quote),
+      ...(quote.marks ? { marks: quote.marks } : {}),
+    };
+  }
+
+  return quote.content
+    ? {
+        ...quote,
+        content: Array.map(quote.content, (node) =>
+          normalizeMirroredQuoteEmbeds({ quote: node, sourceContent }),
+        ),
+      }
+    : quote;
+};
+
 const loadQuoteSourceContent = Effect.fn("quoteValidation.loadSourceContent")(function* ({
   source,
   ctx,
@@ -91,10 +122,13 @@ const loadQuoteSourceContent = Effect.fn("quoteValidation.loadSourceContent")(fu
     Match.exhaustive,
   );
 
-  return yield* Option.fromNullable(row).pipe(
-    Option.map(({ content }) => content as JSONContent),
-    Effect.mapError(unreadableQuote),
-  );
+  const readable = yield* Option.match(Option.fromNullable(row), {
+    onNone: () => loadConnectedQuoteSource({ source, ctx }),
+    onSome: ({ content }) =>
+      Effect.succeed(Option.some({ source, content: content as JSONContent })),
+  });
+
+  return yield* readable.pipe(Effect.mapError(unreadableQuote));
 });
 
 const matchAnchoredQuote = Effect.fn("quoteValidation.matchAnchoredQuote")(function* ({
@@ -160,11 +194,31 @@ const validateQuote = Effect.fn("quoteValidation.validateQuote")(function* (
     };
   }
 
-  const sourceContent = yield* loadQuoteSourceContent({ source, ctx });
-  const canonical = yield* matchAnchoredQuote({ quote, anchor, sourceContent, kind: source.kind });
+  const resolved = yield* loadQuoteSourceContent({ source, ctx });
+  const sourceLinkedQuote = normalizeQuoteLinksToSource(quote, resolved.content);
+  const normalized =
+    resolved.source.id === source.id
+      ? sourceLinkedQuote
+      : {
+          ...normalizeMirroredQuoteEmbeds({
+            quote: sourceLinkedQuote,
+            sourceContent: resolved.content,
+          }),
+          attrs: { ...quote.attrs, source: resolved.source },
+        };
+  const canonical = yield* matchAnchoredQuote({
+    quote: normalized,
+    anchor,
+    sourceContent: resolved.content,
+    kind: source.kind,
+  });
 
   return {
-    quote: withAnchor({ quote, current: anchor, canonical }),
+    quote: withAnchor({
+      quote: normalized,
+      current: anchor,
+      canonical,
+    }),
     callQuote: Option.none<PostedCallQuote>(),
   };
 });

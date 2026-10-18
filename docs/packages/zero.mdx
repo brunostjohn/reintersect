@@ -834,6 +834,13 @@ accessible circle or its own `team` has the caller as an active member, and it c
 the circle, the post with its circle, and the stream entry. The dashboard reads reply quotes
 through it; mobile still reads them through `citedSource`.
 
+Native message references use `circleChat.messageReference({ messageId })`, not the broader
+citation lookup. It requires `internal: false`, an existing stream entry, and active membership
+in the message's own circle within the caller's workspace. An accessible parent conversation
+does not grant access to a message in another circle. The query returns its circle and actor
+identity for `ReferenceDataAdapter.useReintersectMessage`, including before filing into a
+conversation. Ordinary replies and messages removed from the stream return no row.
+
 `circles.byId` pins the circle id through `hasAccessToTeam`, so its membership subquery covers
 `TeamMember @@unique([teamId, memberId])` with two literals and stays resolvable. Scoping it as
 `whereExists("teamMembers", isTeamMember(ctx), { scalar: true })` leaves `memberId` as the only

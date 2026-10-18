@@ -155,6 +155,7 @@ const detailsKind = (details: ConnectorResourceDetails): ExecutionResourceKind =
       Match.value(reintersect).pipe(
         Match.discriminatorsExhaustive("kind")({
           post: () => "conversation" as const,
+          message: () => "message" as const,
           decision: () => "decision" as const,
           agent: () => "agent chat" as const,
           call: () => "call" as const,

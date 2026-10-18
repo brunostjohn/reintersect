@@ -164,6 +164,12 @@ const kindRows = [
     { _tag: "github", kind: "file", path: "src/lib/login.ts", ref: "dev" },
     { title: "login.ts" },
   ),
+  kindRow("reintersect:message:message-1", "Reintersect", {
+    _tag: "reintersect",
+    version: 1,
+    kind: "message",
+    messageId: "message-1",
+  }),
 ];
 
 const otherPost = (id: string, title: string, slug: string) => ({
@@ -474,6 +480,7 @@ describe("connected item kinds", () => {
             ["issue", "Closed (not planned)"],
             ["issue", "Open"],
             ["file", "src/lib/login.ts @ dev"],
+            ["message", "Message"],
             ["repository", "Archived"],
           ]);
           expect(resources.filter(({ gone }) => gone)).toHaveLength(1);

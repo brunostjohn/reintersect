@@ -102,6 +102,36 @@ describe("referenceDisplayOf", () => {
 });
 
 describe("setReferenceDisplay", () => {
+  it("keeps a native message's identity and chat hash through block, chip, link and block", () => {
+    const message = {
+      provider: "reintersect" as const,
+      identifier: "message:message_1",
+      url: "https://app.reintersect.com/circles/eng#chat-message_1",
+      title: "Message",
+    };
+    const editor = makeEditor(doc(makeReferenceBlockNode(message), paragraph()));
+
+    editor.commands.setReferenceDisplay({
+      pos: positionOf(editor, "referenceBlock"),
+      display: "chip",
+    });
+    expect(editor.state.doc.nodeAt(positionOf(editor, "externalReference"))?.attrs).toEqual(
+      message,
+    );
+    editor.commands.setReferenceDisplay({
+      pos: positionOf(editor, "externalReference"),
+      display: "link",
+    });
+
+    const from = linkPosition(editor);
+    const link = editor.state.doc.nodeAt(from);
+
+    expect(link?.text).toBe(message.url);
+    expect(link?.marks.find((mark) => mark.type.name === "link")?.attrs.href).toBe(message.url);
+    editor.commands.linkToReference({ from, to: from, attrs: message, display: "block" });
+    expect(editor.state.doc.nodeAt(positionOf(editor, "referenceBlock"))?.attrs).toEqual(message);
+  });
+
   it("moves a chip in the middle of a paragraph into a block after that paragraph", () => {
     const editor = makeEditor(
       doc(paragraph(text("See "), makeExternalReferenceNode(attrs), text(" today"))),

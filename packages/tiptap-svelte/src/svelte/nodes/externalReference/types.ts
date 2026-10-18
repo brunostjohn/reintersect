@@ -129,6 +129,15 @@ export interface ReintersectPostData {
   readonly author: ReintersectAuthorData | undefined;
 }
 
+export interface ReintersectMessageData {
+  readonly id: string;
+  readonly content: unknown;
+  readonly createdAt: number;
+  readonly href: string | undefined;
+  readonly circle: ReintersectCircleData | undefined;
+  readonly author: ReintersectAuthorData | undefined;
+}
+
 export interface ReintersectDecisionMemberData {
   readonly id: string;
   readonly name: string | undefined;
@@ -218,6 +227,10 @@ export interface ReferenceDataAdapter {
   readonly useReintersectPost?: FromAdapter<
     ReintersectPostData,
     { readonly postId: string } | undefined
+  >;
+  readonly useReintersectMessage?: FromAdapter<
+    ReintersectMessageData,
+    { readonly messageId: string } | undefined
   >;
   readonly useReintersectDecision?: FromAdapter<
     ReintersectDecisionData,

@@ -484,6 +484,17 @@ describe("referenceDetailsOfRecord", () => {
 
   it.each([
     { name: "a conversation", details: RESTRICTED_CONVERSATION, ref: "reintersect:post:post_1" },
+    {
+      name: "a chat message",
+      details: {
+        ...RESTRICTED_CONVERSATION,
+        kind: "message",
+        identifier: "message_1",
+        url: "https://app.reintersect.com/circles/eng#chat-message_1",
+        title: "Message",
+      } satisfies ExternalReferenceDetails,
+      ref: "reintersect:message:message_1",
+    },
     { name: "a decision", details: RESTRICTED_DECISION, ref: "reintersect:decision:decision_1" },
     {
       name: "an agent chat",
@@ -737,6 +748,41 @@ describe("snapshotOfReferenceDetails", () => {
   });
 
   it("writes only ids and a neutral label for Reintersect records", () => {
+    expect(
+      snapshotOfReferenceDetails({
+        provider: "reintersect",
+        kind: "message",
+        access: "full",
+        identifier: "message_1",
+        url: "https://app.reintersect.com/circles/eng#chat-message_1",
+        title: "Private message contents",
+        description: null,
+        circleId: "circle_1",
+        circleName: "Private circle name",
+        circleSlug: "eng",
+        circleEmoji: null,
+        authorMemberId: "member_1",
+        authorName: "Private author name",
+        createdAt: "2026-10-16T00:00:00.000Z",
+      }),
+    ).toStrictEqual({
+      url: "https://app.reintersect.com/circles/eng#chat-message_1",
+      title: "Message",
+      description: "",
+      state: null,
+      authorLogin: null,
+      authorName: null,
+      authorAvatarUrl: null,
+      externalCreatedAt: null,
+      externalUpdatedAt: null,
+      details: {
+        _tag: "reintersect",
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+        kind: "message",
+        messageId: "message_1",
+        circleId: "circle_1",
+      },
+    });
     expect(snapshotOfReferenceDetails(FULL_DECISION)).toStrictEqual({
       url: FULL_DECISION.url,
       title: "Decision",

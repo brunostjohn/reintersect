@@ -34,6 +34,7 @@ export const reintersectReferenceProvider: ReferenceProvider = {
   detailLabel: (details) => {
     const reintersect = reintersectDetails(details);
     if (!reintersect) return "";
+    if (reintersect.kind === "message") return REINTERSECT_REFERENCE_LABELS.message;
 
     const title = reintersect.access === "full" ? reintersect.title.trim() : "";
 

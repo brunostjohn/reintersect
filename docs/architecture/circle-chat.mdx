@@ -600,7 +600,11 @@ open view), with the count of unseen app conversations that the old App streams 
   [Local editor drafts](/architecture/local-editor-drafts#synced-composer-drafts)).
 - **Permalinks:** a new hash kind, `#chat-{messageId}`, in
   `packages/effect/src/schema/replyPermalink.ts`. Pane rows keep `#reply-…`. `chatMessagePath` and
-  `circleViewPath` in `permalinkUrls.ts` build the paths.
+  `circleViewPath` in `permalinkUrls.ts` build the paths. Pasting a circle chat permalink offers
+  link, chip, and block forms through the shared reference menu. Its reference identity is
+  `reintersect:message:{messageId}`, independent of conversation filing. Reference storage keeps
+  only identifiers and a neutral label; message text and author data come from a live,
+  permission-filtered read, so linking a message never grants access to its source circle.
 - **Typing:** a `circle` scope in `packages/effect/src/schema/realtimeActivity.ts`, authorised in
   `apps/backend/src/services/realtimeActivityAccess.ts` and its cache.
 - **Quotes:** chat and pane rows render their body with `quotes/ChatMessageBody.svelte` inside a
@@ -608,8 +612,23 @@ open view), with the count of unseen app conversations that the old App streams 
   attributed quote into the composer that `chatInteraction.bindComposer` registered; a tray video's
   moment and transcript actions insert the same way. Copying keeps attribution through
   `data-anchor-kind="reply"`, and the composer's `quotes: true` preset turns a pasted quote back
-  into a `quote` node. `validateQuotes` accepts an unfiled message when the caller is an active
-  member of its circle, and quote links resolve through `citations.citedMessage` to
+  into a `quote` node. The explicit **Copy text** action instead keeps ordinary rich content
+  without adding enclosing quote attribution. `validateQuotes` accepts an unfiled message when
+  the caller is an active member of its circle. For a foreign Connect viewer source id,
+  `connect/quoteSource.ts` resolves the origin id or a sibling replica id to a live local replica
+  of an unretracted object, requires the caller's active workspace and circle membership, and
+  validates the quote's text, anchor and embeds against that readable local document before
+  rewriting the stored source id to the local post or reply/message id. It never loads the raw
+  foreign document or treats a viewer key as source-read authorization: a viewer source with no
+  readable local mirror is still rejected. Replica candidate lookup stays in the mutation's
+  `ServerDbTransaction`, followed by the native permission-filtered `TransactionService.run`
+  source query. A global Prisma lookup inside the Zero transaction deadlocks shared PGlite
+  tests and reads outside the mutation's transaction-consistency boundary. Both direct and
+  mirrored text quotes drop link marks whose exact URL is absent from ordinary source link
+  marks, preventing generated Connect viewer keys from entering native quote content without
+  changing selected text or source-authored links. Embedded quote text remains visible to recipients
+  without granting them access to its protected source. Quote links resolve through
+  `citations.citedMessage` to
   `chatMessagePath`. Editing a message keeps its quotes: `chat/ChatMessageEditor.svelte` creates
   its editor with the `quote` node whenever the surface takes quotes or the message already holds
   one (a DM's line from a 1:1 call), where it is a non-editable block that can only be removed, so

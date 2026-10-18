@@ -21,7 +21,9 @@
     interactive: () => false,
   });
   const accessibleLabel = $derived(
-    [identifier, label ?? reference.recordTitle ?? title].filter(Boolean).join(", "),
+    provider === "reintersect" && identifier.startsWith("message:")
+      ? presentation.typeLabel
+      : [identifier, label ?? reference.recordTitle ?? title].filter(Boolean).join(", "),
   );
 </script>
 

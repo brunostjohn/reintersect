@@ -80,7 +80,9 @@ export const validateDmQuotes = Effect.fn("dmQuoteValidation.validate")(function
       const alone = { type: "doc", content: [quote] };
       const forSender = yield* validateQuotes({ content: alone, ctx });
 
-      yield* validateQuotes({ content: alone, ctx: yield* partnerSession });
+      if (Option.exists(source, ({ kind }) => kind === "video")) {
+        yield* validateQuotes({ content: alone, ctx: yield* partnerSession });
+      }
 
       return {
         quote: Option.getOrElse(Array.head(getQuoteNodes(forSender.content)), () => quote),

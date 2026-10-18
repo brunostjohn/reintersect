@@ -14,6 +14,7 @@ import type {
   ReintersectCallMomentData,
   ReintersectConversationData,
   ReintersectDecisionData,
+  ReintersectMessageData,
   ReintersectPostData,
 } from "./types";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
@@ -303,6 +304,7 @@ export interface ReferenceMemberFixture {
 
 export interface ReintersectFixtureData {
   readonly post?: ReintersectPostData;
+  readonly message?: ReintersectMessageData;
   readonly decision?: ReintersectDecisionData;
   readonly conversation?: ReintersectConversationData;
   readonly call?: ReintersectCallData;
@@ -407,6 +409,7 @@ export const referenceFixtureData = (read: () => ReferenceZeroState): ReferenceD
     },
     useConnectorResource: (args) => gated(args, () => read().row),
     useReintersectPost: (args) => gated(args, () => read().reintersect?.post),
+    useReintersectMessage: (args) => gated(args, () => read().reintersect?.message),
     useReintersectDecision: (args) => gated(args, () => read().reintersect?.decision),
     useReintersectConversation: (args) => gated(args, () => read().reintersect?.conversation),
     useReintersectCall: (args) => gated(args, () => read().reintersect?.call),

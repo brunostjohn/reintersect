@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ExternalReferenceAttrsSchema,
+  externalReferenceAnchorText,
   externalReferenceLabel,
   externalReferenceText,
   makeExternalReferenceNode,
@@ -73,6 +74,43 @@ describe("web references", () => {
 describe("Reintersect references", () => {
   const conversationUrl = "https://app.reintersect.com/circles/acme/conversation/post_1";
   const devDecisionUrl = "http://localhost:5173/circles/acme/conversation/post_1#decision-dec_1";
+
+  it("preserves native chat message identity and hash through reference attributes", () => {
+    const url = "https://app.reintersect.com/circles/acme#chat-message_1";
+    const attrs = parseReferenceUrl(url, { appOrigins });
+
+    expect(attrs).toEqual({
+      provider: "reintersect",
+      identifier: "message:message_1",
+      url,
+      title: null,
+    });
+    expect(isAttrs(attrs)).toBe(true);
+    expect(isAttrs({ ...attrs, identifier: "post:message_1" })).toBe(false);
+    expect(attrs && makeExternalReferenceNode(attrs)).toEqual({ type: "externalReference", attrs });
+    expect(attrs && externalReferenceText(attrs)).toBe(`Message (${url})`);
+  });
+
+  it("keeps only native message anchors neutral without changing plaintext URLs", () => {
+    const url = "https://app.reintersect.com/circles/acme#chat-message_1";
+    const attrs = {
+      provider: "reintersect",
+      identifier: "message:message_1",
+      url,
+      title: "Cached private message prose",
+    };
+
+    expect(externalReferenceAnchorText(attrs)).toBe("Message");
+    expect(externalReferenceAnchorText(attrs, { block: true })).toBe("Message\n");
+    expect(externalReferenceText(attrs)).toBe(`Cached private message prose (${url})`);
+    expect(externalReferenceAnchorText({ ...attrs, url: "#chat-message_1" })).toBe("");
+    expect(externalReferenceAnchorText({ ...attrs, identifier: "post:message_1" })).toBe("");
+
+    const post = parseReferenceUrl(conversationUrl, { appOrigins });
+
+    expect(externalReferenceAnchorText(post)).toBe(externalReferenceText(post));
+    expect(externalReferenceAnchorText(post, { block: true })).toBe("");
+  });
 
   it("round-trips conversations, decisions and agent chats", () => {
     expect(parseReferenceUrl(conversationUrl, { appOrigins })).toEqual({
@@ -192,6 +230,9 @@ describe("Reintersect references", () => {
     );
     expect(externalReferenceLabel({ ...base, identifier: "call:call_1", title: null })).toBe(
       "Call",
+    );
+    expect(externalReferenceLabel({ ...base, identifier: "message:message_1", title: null })).toBe(
+      "Message",
     );
     expect(
       externalReferenceLabel({ ...base, identifier: "post:post_1", title: "Launch plan" }),

@@ -42,8 +42,13 @@ export interface ViewerDecisionTarget {
   readonly url: string;
 }
 
+export interface ViewerMessageTarget {
+  readonly url: string;
+}
+
 export interface ViewerDocumentScope extends SharedDocumentScope {
   readonly calls: HashMap.HashMap<string, ViewerCallTarget>;
   readonly decisions: HashMap.HashMap<string, ViewerDecisionTarget>;
+  readonly messages?: HashMap.HashMap<string, ViewerMessageTarget>;
   readonly conversationUrl: (postId: string) => string;
 }

@@ -13,6 +13,7 @@
     callReferenceHeadline,
     callReferenceWhen,
   } from "#svelte/nodes/externalReference/callReference.ts";
+  import ReintersectMessageMeta from "#svelte/nodes/externalReference/ReintersectMessageMeta.svelte";
   import { useCallReferenceAnchor } from "#svelte/nodes/externalReference/useCallReferenceAnchor.svelte.ts";
   import { useReintersectReference } from "#svelte/nodes/externalReference/useReintersectReference.svelte.ts";
   import { REFERENCE_PILL_CLASS } from "#svelte/nodes/externalReference/visual.ts";
@@ -28,6 +29,7 @@
   const post = $derived(reference.post);
   const decision = $derived(reference.decision);
   const conversation = $derived(reference.conversation);
+  const message = $derived(reference.message);
   const call = $derived(reference.call);
   const callWhen = $derived(call ? callReferenceWhen(call) : undefined);
   const callHeadline = $derived(call ? callReferenceHeadline(call) : undefined);
@@ -115,6 +117,8 @@
         </p>
       {/if}
     </div>
+  {:else if message}
+    <ReintersectMessageMeta {message} />
   {:else if decision}
     <div class="flex min-w-0 flex-col gap-2">
       {#if decision.titleText.trim()}

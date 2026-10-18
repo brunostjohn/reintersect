@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import type { JSONContent } from "@tiptap/core";
-import { getBaseExtensions } from "@reintersect/tiptap/isomorphic";
+import {
+  canonicalizeTextAnchor,
+  getBaseExtensions,
+  getQuoteNodes,
+  projectAnchorText,
+  TiptapDocumentValidationSchema,
+} from "@reintersect/tiptap/isomorphic";
+import { sanitizeSharedDocument, sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { generateHTML, generateJSON } from "@tiptap/html/server";
+import { HashMap, HashSet, Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { buildClipboardPayload, handleCanonicalCopy } from "./copyCanonicalizer";
 
@@ -26,6 +34,164 @@ const rangeOverNodeContents = (node: Node) => {
 };
 
 describe("buildClipboardPayload", () => {
+  it("copies a sanitized viewer message reference with an anchor valid for native and mirrored sources", () => {
+    const { container, editor } = setup();
+    const native: JSONContent = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "See ", marks: [{ type: "bold" }] },
+            {
+              type: "externalReference",
+              attrs: {
+                provider: "reintersect",
+                identifier: "message:message_1",
+                url: "https://app.reintersect.com/circles/product#chat-message_1",
+                title: "Message",
+              },
+            },
+            { type: "text", text: " before deploying." },
+          ],
+        },
+      ],
+    };
+    const scope = {
+      teamId: "circle_host",
+      sharedIds: HashSet.empty<string>(),
+      calls: HashMap.empty(),
+      decisions: HashMap.empty(),
+      messages: HashMap.make(["message_1", { url: "/connect/conn_1/key_1?message=message_1" }]),
+      conversationUrl: (postId: string) => `/connect/conn_1/key_1/c/${postId}`,
+    };
+    const viewer = sanitizeViewerDocument(scope, native);
+    const mirrored = sanitizeSharedDocument(scope, native);
+    const extensions = getBaseExtensions({ type: "comments" });
+
+    container.dataset.anchorKind = "reply";
+    container.dataset.anchorId = "source-message";
+    editor.innerHTML = generateHTML(viewer, extensions);
+
+    const selection = document.getSelection();
+
+    selection?.removeAllRanges();
+    selection?.addRange(rangeOverNodeContents(editor));
+
+    const clipboard = new Map<string, string>();
+    const event = new Event("copy", { cancelable: true }) as ClipboardEvent;
+
+    Object.defineProperty(event, "clipboardData", {
+      value: { setData: (type: string, value: string) => clipboard.set(type, value) },
+    });
+    expect(handleCanonicalCopy(event, container)).toBe(true);
+
+    const copied = generateJSON(clipboard.get("text/html") ?? "", extensions);
+    const [quote] = getQuoteNodes(copied);
+    if (!quote) throw new Error("copied viewer quote not found");
+
+    expect(quote?.attrs?.source).toEqual({ kind: "reply", id: "source-message" });
+    expect(quote?.attrs?.anchor.exact).toBe("See Message before deploying.\n");
+    expect(quote?.content?.[0]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
+
+    for (const source of [native, mirrored]) {
+      expect(projectAnchorText({ type: "doc", content: quote?.content })).toBe(
+        projectAnchorText(source),
+      );
+      expect(
+        canonicalizeTextAnchor({ text: projectAnchorText(source), anchor: quote?.attrs?.anchor })
+          ._tag,
+      ).toBe("canonical");
+    }
+
+    selection?.removeAllRanges();
+  });
+
+  it.each([
+    [
+      "connect",
+      "https://shared.reintersect.com/connect/conn_1/key_1?message=message_1#chat-message_1",
+    ],
+    ["connect relative", "/connect/conn_1/key_1?message=message_1#chat-message_1"],
+    ["public", "#chat-message_1"],
+  ])("round-trips authorized %s message references as neutral ordinary links", (_host, url) => {
+    const { container, editor } = setup();
+    const attrs = {
+      provider: "reintersect",
+      identifier: "message:message_1",
+      url: "https://app.reintersect.com/circles/product#chat-message_1",
+      title: "Source-only cached message prose",
+    };
+    const scope = {
+      teamId: "circle_host",
+      sharedIds: HashSet.empty<string>(),
+      calls: HashMap.empty(),
+      decisions: HashMap.empty(),
+      messages: HashMap.make(["message_1", { url }]),
+      conversationUrl: (postId: string) => `/connect/conn_1/key_1/c/${postId}`,
+    };
+    const sanitized = sanitizeViewerDocument(scope, {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "externalReference", attrs }] },
+        { type: "referenceBlock", attrs },
+      ],
+    });
+    const extensions = getBaseExtensions({ type: "comments" });
+
+    editor.innerHTML = generateHTML(sanitized, extensions);
+
+    expect(Array.from(editor.querySelectorAll("a"), (link) => link.getAttribute("href"))).toEqual([
+      url,
+      url,
+    ]);
+    expect(editor.textContent).toBe("MessageMessage");
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "Message\nMessage",
+    });
+    const copied = generateJSON(payload?.html ?? "", extensions);
+
+    expect(payload?.text).toBe("Message\nMessage");
+    expect(payload?.html).not.toContain("data-provider");
+    expect(JSON.stringify(payload)).not.toContain("Source-only");
+    expect(copied).toMatchObject(sanitized);
+    expect(Schema.is(TiptapDocumentValidationSchema)({ type: "comments", document: copied })).toBe(
+      true,
+    );
+    expect(generateJSON(generateHTML(copied, extensions), extensions)).toStrictEqual(copied);
+  });
+
+  it("keeps explicit Copy text rich without attributing the containing chat message", () => {
+    const { container, editor } = setup();
+    container.dataset.anchorKind = "reply";
+    container.dataset.anchorId = "chat-message";
+    editor.innerHTML =
+      '<p><strong>Ship it</strong> <a href="https://example.com">on Friday</a></p>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "Ship it on Friday",
+    });
+    const copied = generateJSON(payload?.html ?? "", getBaseExtensions({ type: "comments" }));
+
+    expect(payload?.text).toBe("Ship it on Friday");
+    expect(payload?.html).not.toContain("data-quote-source");
+    expect(copied.content).toMatchObject([
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Ship it", marks: [{ type: "bold" }] },
+          { type: "text", text: " " },
+          { type: "text", text: "on Friday", marks: [{ type: "link" }] },
+        ],
+      },
+    ]);
+  });
+
   it.each([true, false])("preserves selected images with gallery controls: %s", (interactive) => {
     const { container, editor } = setup();
     const image =
@@ -740,10 +906,10 @@ describe("handleCanonicalCopy", () => {
     return payloadRoot;
   };
 
-  it("stamps the quote source and anchor on copies from an anchored body", () => {
+  it.each(["post", "reply"])("stamps the %s source and anchor on native copies", (kind) => {
     const { container } = setup();
-    container.dataset.anchorKind = "post";
-    container.dataset.anchorId = "post-1";
+    container.dataset.anchorKind = kind;
+    container.dataset.anchorId = "source-1";
     const strongText = document.querySelector("strong")?.firstChild;
     if (!strongText) throw new Error("strong text not found");
     const range = document.createRange();
@@ -753,8 +919,8 @@ describe("handleCanonicalCopy", () => {
     const payloadRoot = copyHtml(container, [range]);
 
     expect(JSON.parse(payloadRoot.getAttribute("data-quote-source") ?? "null")).toEqual({
-      kind: "post",
-      id: "post-1",
+      kind,
+      id: "source-1",
     });
     expect(JSON.parse(payloadRoot.getAttribute("data-quote-anchor") ?? "null")).toMatchObject({
       exact: "Hiring",

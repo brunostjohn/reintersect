@@ -208,6 +208,15 @@ const reintersectContent = (details: ReintersectReferenceDetails) => {
           ],
           excerpt(post.description),
         ),
+      message: (message) =>
+        content(
+          [
+            fact("circle", message.circleName),
+            fact("author", message.authorName),
+            fact("sent", day(message.createdAt)),
+          ],
+          excerpt(message.title),
+        ),
       decision: (decision) =>
         content(
           [

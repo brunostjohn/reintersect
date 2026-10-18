@@ -26,6 +26,7 @@ const KIND_LABELS = {
   meeting_notes: "meeting notes",
   web_page: "web page",
   conversation: "conversation",
+  message: "message",
   decision: "decision",
   agent_chat: "agent chat",
   call: "call",
@@ -50,6 +51,7 @@ const LINEAR_KINDS = {
 
 const REINTERSECT_KINDS = {
   post: "conversation",
+  message: "message",
   decision: "decision",
   agent: "agent_chat",
   call: "call",
@@ -67,6 +69,7 @@ const RECORD_REF_KINDS: Readonly<Record<string, ReferenceKind>> = {
   "linear:project": "linear_project",
   "linear:cycle": "linear_cycle",
   "reintersect:post": "conversation",
+  "reintersect:message": "message",
   "reintersect:decision": "decision",
   "reintersect:agent": "agent_chat",
   "reintersect:call": "call",
@@ -92,6 +95,7 @@ const PROVIDER_SOURCE_LABELS = {
 
 const PRIVATE_KINDS: ReadonlyArray<ReferenceKind> = [
   "conversation",
+  "message",
   "decision",
   "agent_chat",
   "call",

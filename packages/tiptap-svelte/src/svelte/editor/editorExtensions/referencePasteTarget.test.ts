@@ -85,6 +85,27 @@ describe("parseReferencePaste", () => {
     });
   });
 
+  it.each([
+    "https://app.reintersect.com",
+    "http://localhost:5173",
+    "https://preview.reintersect.dev",
+  ])("recognises a native chat message URL on %s without a custom parser", (origin) => {
+    const url = `${origin}/circles/product#chat-message-1`;
+
+    expect(
+      parseReferencePaste(pasteOf(url), {
+        appOrigins: ["https://preview.reintersect.dev"],
+        parseAppUrl: undefined,
+      }),
+    ).toMatchObject({
+      href: url,
+      attrs: { provider: "reintersect", identifier: "message:message-1", url },
+      target: { provider: "reintersect", kind: "message", identifier: "message-1", url },
+      call: false,
+      embed: false,
+    });
+  });
+
   it("keeps the moment a call recap link lands on", () => {
     expect(parseReferencePaste(pasteOf(`${RECAP_URL}?segment=12`), options)).toMatchObject({
       attrs: {

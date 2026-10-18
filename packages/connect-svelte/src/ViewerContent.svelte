@@ -62,6 +62,8 @@
     {imageColumn}
     class={className}
     data-testid="connect-viewer-content"
+    data-anchor-kind={type === "posts" ? "post" : "reply"}
+    data-anchor-id={itemId}
     {@attach textReactions.attachment}
   />
   <div class="pointer-events-none absolute inset-0" {@attach textReactions.markerLayer}>

@@ -4,10 +4,15 @@ import {
   getAgentConversationPermalink,
   getCallPermalink,
   getCallRecapPermalink,
+  getChatMessagePermalink,
   getConversationPermalink,
   parsePermalinkPath,
 } from "#schema/permalinkUrls";
-import { formatDecisionPermalinkHash, parseDecisionPermalinkHash } from "#schema/replyPermalink";
+import {
+  formatDecisionPermalinkHash,
+  parseDecisionPermalinkHash,
+  parsePermalinkHash,
+} from "#schema/replyPermalink";
 import { ExternalReferenceDisplayFields } from "./common";
 import { callRecapAnchorParams, readCallRecapAnchor } from "./reintersectCall";
 
@@ -86,6 +91,19 @@ const callTarget = ({ callId, postId, recap, teamSlug, url }: CallTargetOptions)
 
 const targetOfLocation = (url: URL) => {
   const location = parsePermalinkPath(url.pathname);
+  const anchor = parsePermalinkHash(url.hash);
+
+  if (location?.kind === "circle" && anchor?.kind === "chatMessage")
+    return {
+      provider: "reintersect" as const,
+      kind: "message" as const,
+      identifier: anchor.messageId,
+      url: getChatMessagePermalink({
+        origin: url.origin,
+        teamSlug: location.teamSlug,
+        messageId: anchor.messageId,
+      }),
+    };
 
   if (location?.kind === "conversation")
     return conversationTarget({ url, postId: location.postId, teamSlug: location.teamSlug });
@@ -152,6 +170,11 @@ export const ReintersectPostReferenceTarget = Schema.Struct({
   kind: Schema.Literal("post"),
 }).pipe(Schema.filter(matchesReintersectReferenceTarget));
 
+export const ReintersectMessageReferenceTarget = Schema.Struct({
+  ...ReintersectTargetBaseFields,
+  kind: Schema.Literal("message"),
+}).pipe(Schema.filter(matchesReintersectReferenceTarget));
+
 export const ReintersectDecisionReferenceTarget = Schema.Struct({
   ...ReintersectTargetBaseFields,
   kind: Schema.Literal("decision"),
@@ -171,6 +194,7 @@ export const ReintersectCallReferenceTarget = Schema.Struct({
 
 export const ReintersectReferenceTarget = Schema.Union(
   ReintersectPostReferenceTarget,
+  ReintersectMessageReferenceTarget,
   ReintersectDecisionReferenceTarget,
   ReintersectAgentReferenceTarget,
   ReintersectCallReferenceTarget,
@@ -189,7 +213,7 @@ const ReintersectDetailsBaseFields = {
 
 export const ReintersectRestrictedReferenceDetails = Schema.Struct({
   ...ReintersectDetailsBaseFields,
-  kind: Schema.Literal("post", "decision", "agent", "call"),
+  kind: Schema.Literal("post", "message", "decision", "agent", "call"),
   access: Schema.Literal("restricted"),
 });
 
@@ -213,6 +237,19 @@ export const ReintersectPostReferenceDetails = Schema.Struct({
       decidedAt: Schema.optional(Schema.NullOr(Schema.String)),
     }),
   ),
+});
+
+export const ReintersectMessageReferenceDetails = Schema.Struct({
+  ...ReintersectDetailsBaseFields,
+  kind: Schema.Literal("message"),
+  access: Schema.Literal("full"),
+  circleId: ReintersectId,
+  circleName: ReintersectBoundedText,
+  circleSlug: ReintersectBoundedText,
+  circleEmoji: Schema.NullOr(Schema.String.pipe(Schema.maxLength(64))),
+  authorMemberId: Schema.NullOr(ReintersectId),
+  authorName: Schema.NullOr(ReintersectBoundedText),
+  createdAt: Schema.String,
 });
 
 export const ReintersectDecisionReferenceDetails = Schema.Struct({
@@ -249,6 +286,7 @@ export const ReintersectCallReferenceDetails = Schema.Struct({
 
 export const ReintersectReferenceDetails = Schema.Union(
   ReintersectPostReferenceDetails,
+  ReintersectMessageReferenceDetails,
   ReintersectDecisionReferenceDetails,
   ReintersectAgentReferenceDetails,
   ReintersectCallReferenceDetails,

@@ -9,6 +9,7 @@ import {
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  FABIA_TEAM_ID,
   FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -384,22 +385,19 @@ describe("[zero.server] message.create with a quote from a circle", () => {
   );
 
   it.effect(
-    "refuses a post quote that only one of the two can read, whoever sends it",
+    "stores a text snapshot the recipient cannot read but refuses an unreadable sender source",
     Effect.fn(
       function* () {
-        const content = quoting(
-          { kind: "post", id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
-          "brown fox",
-        );
+        const source = { kind: "post", id: FABIA_ONLY_MENTION_VISUAL_POST_ID } as const;
+        const content = quoting(source, "brown fox");
 
         yield* seedPostBody(FABIA_ONLY_MENTION_VISUAL_POST_ID);
 
-        const fromReader = yield* refusal({ ...FABIA_TO_BRUNO, content });
+        const sources = yield* storedSources({ ...FABIA_TO_BRUNO, content });
         const toReader = yield* refusal({ ...BRUNO_TO_FABIA, content });
 
-        expect(Equal.equals(fromReader.result, Exit.fail(unreadableConversation))).toBe(true);
+        expect(sources).toEqual([source]);
         expect(Equal.equals(toReader.result, Exit.fail(unreadableConversation))).toBe(true);
-        expect(fromReader.stored).toBeNull();
         expect(toReader.stored).toBeNull();
       },
       Effect.provide(createServerTestLayer({ seed: true })),
@@ -436,7 +434,7 @@ describe("[zero.server] message.create with a quote from a circle", () => {
   );
 
   it.effect(
-    "refuses a reply quote the other person cannot read",
+    "stores a reply text snapshot without granting the recipient access to the source",
     Effect.fn(
       function* () {
         const reply = yield* seedReply({
@@ -444,13 +442,52 @@ describe("[zero.server] message.create with a quote from a circle", () => {
           memberId: FABIA_MEMBER_ID,
         });
 
-        const { result, stored } = yield* refusal({
+        const source = { kind: "reply", id: reply.id } as const;
+        const content = quoting(source, "brown fox");
+        const sources = yield* storedSources({
           ...FABIA_TO_BRUNO,
-          content: quoting({ kind: "reply", id: reply.id }, "brown fox"),
+          content,
+        });
+        const unreadable = yield* refusal({ ...BRUNO_TO_FABIA, content });
+        const forged = yield* refusal({
+          ...FABIA_TO_BRUNO,
+          content: quoting(source, "brown wolf"),
         });
 
-        expect(Equal.equals(result, Exit.fail(unreadableConversation))).toBe(true);
-        expect(stored).toBeNull();
+        expect(sources).toEqual([source]);
+        expect(Equal.equals(unreadable.result, Exit.fail(unreadableConversation))).toBe(true);
+        expect(unreadable.stored).toBeNull();
+        expect(Equal.equals(forged.result, Exit.fail(changedWords))).toBe(true);
+        expect(forged.stored).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "stores an unfiled chat quote when only the sender can read its circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const message = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            teamId: FABIA_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+            content: SOURCE_BODY,
+          },
+        });
+        const source = { kind: "reply", id: message.id } as const;
+        const content = quoting(source, "brown fox");
+
+        const sources = yield* storedSources({ ...FABIA_TO_BRUNO, content });
+        const unreadable = yield* refusal({ ...BRUNO_TO_FABIA, content });
+
+        expect(message.postId).toBeNull();
+        expect(sources).toEqual([source]);
+        expect(Equal.equals(unreadable.result, Exit.fail(unreadableConversation))).toBe(true);
+        expect(unreadable.stored).toBeNull();
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

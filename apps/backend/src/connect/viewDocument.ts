@@ -2,6 +2,7 @@ import type {
   ViewerCallTarget,
   ViewerDecisionTarget,
   ViewerDocumentScope,
+  ViewerMessageTarget,
 } from "@reintersect/tiptap/server";
 import type { JSONContent } from "@tiptap/core";
 import type { ViewCallRef } from "./viewCallRefs";
@@ -12,11 +13,13 @@ import {
   referencedCallIds,
   referencedConversationIds,
   referencedDecisionIds,
+  referencedMessageIds,
 } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { DbError } from "#errors/index";
 import { findViewCallRefs } from "./viewCallRefs";
 import { loadVisibleFiles } from "./viewFiles";
+import { loadViewMessageRefs } from "./viewMessageRefs";
 import { visibleCommentWhere, visibleDecisionWhere, visiblePostsWhere } from "./viewVisibility";
 
 const scopeFailure = () => new DbError({ message: "Failed to check the shared references" });
@@ -57,13 +60,15 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
   const videoIds = quotedVideoIds(documents);
   const callIds = referencedCallIds(documents);
   const decisionIds = referencedDecisionIds(documents);
+  const messageIds = referencedMessageIds(documents);
 
   if (
     !(
       Array.isNonEmptyReadonlyArray(ids) ||
       Array.isNonEmptyReadonlyArray(videoIds) ||
       Array.isNonEmptyReadonlyArray(callIds) ||
-      Array.isNonEmptyReadonlyArray(decisionIds)
+      Array.isNonEmptyReadonlyArray(decisionIds) ||
+      Array.isNonEmptyReadonlyArray(messageIds)
     )
   ) {
     return {
@@ -71,11 +76,12 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
       sharedIds: HashSet.empty<string>(),
       calls: HashMap.empty<string, ViewerCallTarget>(),
       decisions: HashMap.empty<string, ViewerDecisionTarget>(),
+      messages: HashMap.empty<string, ViewerMessageTarget>(),
       conversationUrl,
     } satisfies ViewerDocumentScope;
   }
 
-  const [posts, replies, videos, callRefs, decisions] = yield* Effect.all(
+  const [posts, replies, videos, callRefs, decisions, messages] = yield* Effect.all(
     [
       db.teamMessageBoardPost
         .findMany({
@@ -101,6 +107,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
           select: { id: true, postId: true, titleText: true },
         })
         .pipe(Effect.mapError(scopeFailure)),
+      loadViewMessageRefs({ context, messageIds }),
     ],
     { concurrency: 5 },
   );
@@ -114,6 +121,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
     sharedIds: HashSet.fromIterable([
       ...Array.map([...posts, ...replies], ({ id }) => id),
       ...HashMap.keys(videos),
+      ...HashMap.keys(messages),
     ]),
     calls: HashMap.fromIterable(
       Array.filterMap(callIds, (id) =>
@@ -131,6 +139,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
           [id, { title: titleText, url: `${conversationUrl(postId)}#decision` }] as const,
       ),
     ),
+    messages,
     conversationUrl,
   } satisfies ViewerDocumentScope;
 });

@@ -43,6 +43,7 @@ export const ReferenceKindSchema = Schema.Literal(
   "meeting_notes",
   "web_page",
   "conversation",
+  "message",
   "decision",
   "agent_chat",
   "call",

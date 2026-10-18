@@ -277,6 +277,98 @@ describe("recordProjectionOf for Reintersect", () => {
   const post = fixture("43-reintersect-post-settled", { description: "The plan for links." });
   const record = { ...RECORD, provider: "Reintersect" as const, title: "Link previews plan" };
 
+  describe("a message", () => {
+    const message = decodeDetails({
+      provider: "reintersect",
+      kind: "message",
+      identifier: "message_1",
+      url: "https://app.reintersect.com/circles/product#chat-message_1",
+      title: "Drain the queue before deploying.",
+      description: null,
+      access: "full",
+      circleId: HOST_TEAM,
+      circleName: "Product",
+      circleSlug: "product",
+      circleEmoji: null,
+      authorMemberId: "member_1",
+      authorName: "Mira Chen",
+      createdAt: "2026-09-25T10:00:00.000Z",
+    });
+    const messageRecord = {
+      ...record,
+      externalRef: "reintersect:message:message_1",
+      title: "Message",
+    };
+
+    it.each([false, true])(
+      "projects authored message context when connected is %s",
+      (connected) => {
+        expect(
+          recordProjectionOf(
+            input({
+              details: message,
+              host: { connected, teamId: HOST_TEAM },
+              linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] },
+              record: messageRecord,
+            }),
+          ),
+        ).toEqual({
+          kind: "message",
+          kindLabel: "message",
+          sourceLabel: "Reintersect",
+          title: "Drain the queue before deploying.",
+          facts: ["circle: Product", "author: Mira Chen", "sent: 2026-09-25"],
+          text: "Drain the queue before deploying.",
+          quotable: false,
+        });
+      },
+    );
+
+    it.each([
+      { name: "another circle", linked: { teamId: "another-circle", sharedWithTeamIds: [] } },
+      { name: "an unknown source", linked: undefined },
+      { name: "a connection without a live copy", linked: { teamId: null, sharedWithTeamIds: [] } },
+    ])("withholds message metadata from $name", ({ linked }) => {
+      expect(
+        recordProjectionOf(input({ details: message, linked, record: messageRecord })),
+      ).toEqual({
+        kind: "message",
+        kindLabel: "message",
+        sourceLabel: "Reintersect",
+        title: "Message",
+        facts: [],
+        text: null,
+        quotable: false,
+      });
+    });
+
+    it("keeps restricted message details neutral even with a same-circle link", () => {
+      expect(
+        recordProjectionOf(
+          input({
+            details: decodeDetails({ ...message, access: "restricted" }),
+            linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] },
+            record: messageRecord,
+          }),
+        ),
+      ).toMatchObject({ kind: "message", title: "Message", facts: [], text: null });
+    });
+
+    it("classifies an undecoded message record without exposing its cached title", () => {
+      expect(
+        recordProjectionOf(
+          input({ record: { ...messageRecord, title: "Stale private source text" } }),
+        ),
+      ).toMatchObject({
+        kind: "message",
+        kindLabel: "message",
+        title: "Message",
+        facts: [],
+        text: null,
+      });
+    });
+  });
+
   it("projects a conversation from the same circle", () => {
     const projection = recordProjectionOf(
       input({ details: post, linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] }, record }),
@@ -527,6 +619,7 @@ describe("referenceKindOf and kindLabelOf", () => {
     expect(referenceKindOf(fixture("49-granola-note"))).toBe("meeting_notes");
     expect(kindLabelOf("agent_chat")).toBe("agent chat");
     expect(kindLabelOf("call")).toBe("call");
+    expect(kindLabelOf("message")).toBe("message");
   });
 });
 

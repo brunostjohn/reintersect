@@ -3,6 +3,7 @@ import type {
   ReintersectAgentReferenceTarget,
   ReintersectCallReferenceTarget,
   ReintersectDecisionReferenceTarget,
+  ReintersectMessageReferenceTarget,
   ReintersectPostReferenceTarget,
   ReintersectReferenceTarget,
 } from "#schema/externalReferences/reintersect";
@@ -24,6 +25,8 @@ export interface ResolveReintersectKindOptions<Target> {
 }
 
 export type ReintersectPostTarget = typeof ReintersectPostReferenceTarget.Type;
+
+export type ReintersectMessageTarget = typeof ReintersectMessageReferenceTarget.Type;
 
 export type ReintersectDecisionTarget = typeof ReintersectDecisionReferenceTarget.Type;
 

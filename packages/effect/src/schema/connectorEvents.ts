@@ -335,6 +335,13 @@ const REINTERSECT_POST_REF = /^reintersect:post:([^:]+)$/u;
 export const parseReintersectPostRef = (externalRef: string) =>
   Option.map(Option.fromNullable(REINTERSECT_POST_REF.exec(externalRef)), (match) => match[1]);
 
+export const reintersectMessageRef = (messageId: string) => `reintersect:message:${messageId}`;
+
+const REINTERSECT_MESSAGE_REF = /^reintersect:message:([^:]+)$/u;
+
+export const parseReintersectMessageRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_MESSAGE_REF.exec(externalRef)), (match) => match[1]);
+
 export const reintersectDecisionRef = (decisionId: string) => `reintersect:decision:${decisionId}`;
 
 const REINTERSECT_DECISION_REF = /^reintersect:decision:([^:]+)$/u;

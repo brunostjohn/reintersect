@@ -93,6 +93,13 @@ export const referencedDecisionIds = (documents: ReadonlyArray<JSONContent>) =>
     ),
   );
 
+export const referencedMessageIds = (documents: ReadonlyArray<JSONContent>) =>
+  Array.dedupe(
+    Array.filterMap(Array.flatMap(documents, documentNodes), (node) =>
+      reintersectReferenceId(node, "message"),
+    ),
+  );
+
 interface ScopedMentionOptions {
   readonly attrs: MentionAttrs;
   readonly scope: SharedDocumentScope;

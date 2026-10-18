@@ -69,6 +69,22 @@ describe("projectAnchorText", () => {
     expect(projectAnchorText(document)).toMatch(/^See REI-1 · Fix it \(https:\/\/linear\.app/);
   });
 
+  it("projects native message chips and blocks as stable neutral text", () => {
+    const attrs = {
+      provider: "reintersect",
+      identifier: "message:message_1",
+      url: "https://app.reintersect.com/circles/acme#chat-message_1",
+      title: "Cached private message prose",
+    };
+    const document = doc(
+      paragraph(text("See "), { type: "externalReference", attrs }, text(" before deploying.")),
+      { type: "referenceBlock", attrs },
+      paragraph(text("Done")),
+    );
+
+    expect(projectAnchorText(document)).toBe("See Message before deploying.\nMessage\nDone\n");
+  });
+
   it("renders emoji characters and drops unknown ones", () => {
     const document = doc(
       paragraph(

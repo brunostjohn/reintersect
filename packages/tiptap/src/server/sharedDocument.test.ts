@@ -1,12 +1,17 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
-import { HashMap, HashSet } from "effect";
-import { parseReferenceUrl } from "#isomorphic/index.ts";
+import { HashMap, HashSet, Schema } from "effect";
+import {
+  ExternalReferenceAttrsSchema,
+  parseReferenceUrl,
+  TiptapDocumentValidationSchema,
+} from "#isomorphic/index.ts";
 import {
   quotedVideoIds,
   referencedCallIds,
   referencedConversationIds,
   referencedDecisionIds,
+  referencedMessageIds,
   sanitizeSharedDocument,
   sanitizeViewerDocument,
 } from "./sharedDocument.ts";
@@ -501,6 +506,92 @@ const viewerUrl = (postId: string) =>
   `https://shared.reintersect.com/connect/conn_1/key_1/c/${postId}`;
 
 const viewerScope = { ...scope, decisions: HashMap.empty(), conversationUrl: viewerUrl };
+
+const MESSAGE_ID = "message_native";
+const MESSAGE_URL = `https://app.reintersect.com/circles/launch#chat-${MESSAGE_ID}`;
+
+const messageReference = (type: "externalReference" | "referenceBlock"): JSONContent => ({
+  type,
+  attrs: {
+    provider: "reintersect",
+    identifier: `message:${MESSAGE_ID}`,
+    url: MESSAGE_URL,
+    title: "Source-only cached message prose",
+  },
+});
+
+describe("native chat reference sanitizers", () => {
+  it("collects nested native message references once, independently from conversation and quote IDs", () => {
+    const documents = [
+      doc(paragraph(messageReference("externalReference")), messageReference("referenceBlock")),
+      doc(
+        { type: "blockquote", content: [paragraph(messageReference("externalReference"))] },
+        paragraph(reintersectReference("post:post_a", "Plan")),
+      ),
+      doc(quote({ kind: "reply", id: "reply_a" }, paragraph(text("A literal quote")))),
+    ];
+
+    expect(referencedMessageIds(documents)).toEqual([MESSAGE_ID]);
+    expect(referencedConversationIds(documents)).toEqual(["post_a", "reply_a"]);
+  });
+
+  it.each(["externalReference", "referenceBlock"] as const)(
+    "uses a neutral message fallback, not cached prose or a conversation label, for delivery %s",
+    (type) => {
+      const source = messageReference(type);
+      const input = type === "externalReference" ? doc(paragraph(source)) : doc(source);
+
+      expect(sanitizeSharedDocument(scope, input)).toStrictEqual(doc(paragraph(text("Message"))));
+      expect(
+        sanitizeSharedDocument({ ...scope, sharedIds: HashSet.make(MESSAGE_ID) }, input),
+      ).toStrictEqual(doc(paragraph(text("Message"))));
+    },
+  );
+
+  it.each([
+    [
+      "connect",
+      `https://shared.reintersect.com/connect/conn_1/key_1?message=${MESSAGE_ID}#chat-${MESSAGE_ID}`,
+    ],
+    ["connect relative", `/connect/conn_1/key_1?message=${MESSAGE_ID}#chat-${MESSAGE_ID}`],
+    ["public", `#chat-${MESSAGE_ID}`],
+  ])(
+    "converts accessible %s message chips and blocks to runtime-valid neutral links",
+    (_host, url) => {
+      const chip = messageReference("externalReference");
+      const block = messageReference("referenceBlock");
+      const visible = {
+        ...viewerScope,
+        messages: HashMap.make([MESSAGE_ID, { url }]),
+      };
+      const sanitized = sanitizeViewerDocument(visible, doc(paragraph(chip), block));
+      const linked = text("Message", [{ type: "link", attrs: { href: url } }]);
+
+      expect(Schema.is(ExternalReferenceAttrsSchema)(chip.attrs)).toBe(true);
+      expect(Schema.is(ExternalReferenceAttrsSchema)({ ...chip.attrs, url })).toBe(false);
+      expect(sanitized).toStrictEqual(doc(paragraph(linked), paragraph(linked)));
+      expect(
+        Schema.is(TiptapDocumentValidationSchema)({ type: "comments", document: sanitized }),
+      ).toBe(true);
+      expect(sanitizeViewerDocument(visible, sanitized)).toStrictEqual(sanitized);
+      expect(JSON.stringify(sanitized)).not.toContain("Source-only");
+      expect(JSON.stringify(sanitized)).not.toContain("app.reintersect.com");
+    },
+  );
+
+  it("drops missing, removed and out-of-scope sources to unlinked message text even when their IDs appear as shared conversations", () => {
+    const input = doc(
+      paragraph(messageReference("externalReference")),
+      messageReference("referenceBlock"),
+    );
+    const missing = { ...viewerScope, sharedIds: HashSet.make(MESSAGE_ID) };
+    const revoked = { ...missing, messages: HashMap.empty<string, { readonly url: string }>() };
+    const fallback = doc(paragraph(text("Message")), paragraph(text("Message")));
+
+    expect(sanitizeViewerDocument(missing, input)).toStrictEqual(fallback);
+    expect(sanitizeViewerDocument(revoked, input)).toStrictEqual(fallback);
+  });
+});
 
 const DECISION_ID = "dec_launch";
 

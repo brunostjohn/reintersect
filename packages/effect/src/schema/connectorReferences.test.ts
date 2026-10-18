@@ -276,6 +276,11 @@ describe("web and Reintersect targets", () => {
     ],
     [parseReintersectReferenceUrl(conversation), "reintersect:post:post_1", "Reintersect"],
     [
+      parseReintersectReferenceUrl("https://app.reintersect.com/circles/eng#chat-message_1"),
+      "reintersect:message:message_1",
+      "Reintersect",
+    ],
+    [
       parseReintersectReferenceUrl(`${conversation}#decision-dec_1`),
       "reintersect:decision:dec_1",
       "Reintersect",

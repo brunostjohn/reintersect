@@ -22,6 +22,13 @@ const POST_TARGET = {
   url: "https://app.reintersect.com/circles/product/posts/post_1",
 } as ReintersectReferenceTarget;
 
+const MESSAGE_TARGET = {
+  provider: "reintersect",
+  kind: "message",
+  identifier: "message_1",
+  url: "https://app.reintersect.com/circles/product#chat-message_1",
+} as const satisfies ReintersectReferenceTarget;
+
 const DECISION_TARGET = {
   provider: "reintersect",
   kind: "decision",
@@ -81,6 +88,13 @@ const DECISION = {
   participants: [{ member: MIRA }],
 };
 
+const MESSAGE = {
+  content: { type: "doc", text: "A message without a conversation yet" },
+  createdAt: CREATED,
+  team: POST.team,
+  author: POST.author,
+};
+
 const CHAT = {
   title: "Crawl budget",
   memberId: "member_1",
@@ -98,6 +112,7 @@ const CALL = {
 };
 
 interface FixtureOptions {
+  readonly message?: unknown;
   readonly post?: unknown;
   readonly decision?: unknown;
   readonly chat?: unknown;
@@ -106,6 +121,7 @@ interface FixtureOptions {
 }
 
 const prisma = ({
+  message = null,
   call = null,
   chat = null,
   decision = null,
@@ -118,6 +134,17 @@ const prisma = ({
     team: { findFirst: access },
     call: { findFirst: () => Effect.succeed(call) },
     teamMessageBoardPost: { findFirst: () => Effect.succeed(post) },
+    teamMessageBoardPostComment: {
+      findFirst: (query: { readonly where: unknown }) => {
+        expect(query.where).toStrictEqual({
+          id: "message_1",
+          internal: false,
+          team: { orgId: "org_1" },
+          streamEntry: { isNot: null },
+        });
+        return Effect.succeed(message);
+      },
+    },
     teamMessageBoardPostDecision: { findFirst: () => Effect.succeed(decision) },
     memberAgentConversation: {
       findFirst: (query: { readonly where: Record<string, unknown> }) =>
@@ -150,6 +177,53 @@ const resolveWith = (
   );
 
 describe("ReintersectReferences.resolve", () => {
+  it.effect("reads an unfiled chat message through its circle permission", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(MESSAGE_TARGET, { message: MESSAGE });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          ...MESSAGE_TARGET,
+          access: "full",
+          title: MESSAGE.content.text,
+          description: null,
+          circleId: "circle_1",
+          circleName: "Product",
+          circleSlug: "product",
+          circleEmoji: "",
+          authorMemberId: "member_1",
+          authorName: "Mira Chen",
+          createdAt: CREATED.toISOString(),
+        }),
+      );
+    }),
+  );
+
+  it.effect("keeps a chat reference generic when the source circle is inaccessible", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(MESSAGE_TARGET, { message: MESSAGE, open: false });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          ...MESSAGE_TARGET,
+          access: "restricted",
+          title: "Message",
+          description: null,
+        }),
+      );
+    }),
+  );
+
+  it.effect("does not resolve a deleted, internal, or non-stream message", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(MESSAGE_TARGET, {});
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new ExternalReferenceNotFound({ message: "This message is gone" })),
+      );
+    }),
+  );
+
   it.effect("reads a conversation the viewer can open", () =>
     Effect.gen(function* () {
       const exit = yield* resolveWith(POST_TARGET, { post: POST });

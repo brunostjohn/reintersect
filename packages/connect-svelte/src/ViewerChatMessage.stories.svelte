@@ -105,6 +105,14 @@
     await expect(canvas.getByText("Aaron Boodman")).toBeVisible();
     await expect(canvas.getByText(OPENING_TEXT)).toBeVisible();
     await expect(canvas.queryByTestId("connect-viewer-chat-topic")).toBeNull();
+    await expect(canvas.getByTestId("connect-viewer-content")).toHaveAttribute(
+      "data-anchor-kind",
+      "reply",
+    );
+    await expect(canvas.getByTestId("connect-viewer-content")).toHaveAttribute(
+      "data-anchor-id",
+      OPENING_MESSAGE.messageId,
+    );
   }}
 >
   {@render rows([OPENING_MESSAGE])}

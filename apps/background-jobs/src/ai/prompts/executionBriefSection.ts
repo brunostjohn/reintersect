@@ -20,6 +20,7 @@ export const EXECUTION_RESOURCE_KINDS = [
   "note",
   "web page",
   "conversation",
+  "message",
   "decision",
   "agent chat",
   "call",
