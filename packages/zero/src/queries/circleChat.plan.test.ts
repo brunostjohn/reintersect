@@ -1,4 +1,5 @@
 import { asQueryInternals } from "@reintersect/database/zero/internals";
+import { Array, Order } from "effect";
 import { describe, expect, it } from "vitest";
 import { type QueryJoin, queryJoins, queryRelations } from "#__test__/index";
 import { circleChatQueries, RECENT_CARDS_LIMIT } from "#queries/circleChat";
@@ -158,20 +159,20 @@ describe("circle chat query plans", () => {
       ctx,
     });
 
-    expect(queryRelations(query)).toStrictEqual([
+    expect(Array.sort(queryRelations(query), Order.string)).toStrictEqual([
       "conversationCard.circleStatus",
-      "conversationCard.statusChanges",
-      "conversationCard.statusChanges.whyMessage",
-      "conversationCard.statusChanges.whyMessage.author",
-      "conversationCard.statusChanges.whyMessage.author.member",
-      "conversationCard.statusChanges.whyMessage.author.member.user",
-      "conversationCard.statusChanges.whyMessage.author.appStream",
-      "conversationCard.statusChanges.whyMessage.author.sourcePeer",
-      "conversationCard.statusChanges.whyMessage.author.appInstall",
-      "conversationCard.statusChanges.whyMessage.author.appInstall.app",
       "conversationCard.members",
       "conversationCard.members.member",
       "conversationCard.members.member.user",
+      "conversationCard.statusChanges",
+      "conversationCard.statusChanges.whyMessage",
+      "conversationCard.statusChanges.whyMessage.author",
+      "conversationCard.statusChanges.whyMessage.author.appInstall",
+      "conversationCard.statusChanges.whyMessage.author.appInstall.app",
+      "conversationCard.statusChanges.whyMessage.author.appStream",
+      "conversationCard.statusChanges.whyMessage.author.member",
+      "conversationCard.statusChanges.whyMessage.author.member.user",
+      "conversationCard.statusChanges.whyMessage.author.sourcePeer",
     ]);
     expect(joinAt(queryJoins(query), "conversationCard>team")).toMatchObject({
       scalar: true,
@@ -182,9 +183,9 @@ describe("circle chat query plans", () => {
   it("gives a related card its circle and status, gated on any circle the caller can see", () => {
     const query = circleChatQueries.relatedCard.fn({ args: { postId: POST_ID }, ctx });
 
-    expect(queryRelations(query)).toStrictEqual([
-      "conversationCard.team",
+    expect(Array.sort(queryRelations(query), Order.string)).toStrictEqual([
       "conversationCard.circleStatus",
+      "conversationCard.team",
     ]);
     expect(joinAt(queryJoins(query), "conversationCard>team")).toMatchObject({
       scalar: undefined,
