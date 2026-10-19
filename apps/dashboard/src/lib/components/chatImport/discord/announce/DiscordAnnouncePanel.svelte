@@ -137,7 +137,11 @@
 {:else if outcome.kind === "sent"}
   <DiscordAnnounceSummary status="done" line={sentLine} messageUrl={outcome.messageUrl} />
 
-  <StepActions primaryLabel={m.common_actions_continue()} onPrimary={onContinue} />
+  <StepActions
+    primaryLabel={m.common_actions_continue()}
+    primaryDisabled={row.wizardStep === "announce"}
+    onPrimary={onContinue}
+  />
 {:else if channelsQuery.error}
   <p class={ERROR_LINE_CLASS} role="alert">{m.chat_import_announce_discord_load_failed()}</p>
 

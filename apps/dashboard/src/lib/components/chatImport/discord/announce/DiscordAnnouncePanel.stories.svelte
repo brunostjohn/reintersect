@@ -69,6 +69,10 @@
   />
 </Story>
 
+<Story asChild name="Sent, waiting for synchronization">
+  <DiscordAnnounceStoryHarness row={ROW} channels={STORY_DISCORD_CHANNELS} seed={SEED_SENT} />
+</Story>
+
 <Story asChild name="Missing access">
   <DiscordAnnounceStoryHarness
     row={ROW}

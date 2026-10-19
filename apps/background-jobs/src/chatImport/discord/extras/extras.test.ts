@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { PosthogTest, S3Test, S3TestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Effect, Layer, Order, Ref } from "effect";
+import { Array, Effect, Exit, Layer, Option, Order, Ref } from "effect";
 import { runDiscordExtras } from "#chatImport/discord/extras/extras";
 import {
   archiveObjectStore,
@@ -17,7 +17,14 @@ import {
   TransformsTestLayer,
 } from "#chatImport/discord/extras/testFixtures";
 import { archiveMediaRef } from "#chatImport/discord/files/archiveMedia";
+import { isReadyToFinalize } from "#chatImport/finalize";
 import { importedEmojiId } from "#chatImport/images/emoji";
+import {
+  ChatImportScheduling,
+  ChatImportSchedulingRecorder,
+  ChatImportSchedulingTest,
+} from "#chatImport/scheduling";
+import { AddJobError } from "#exports/errors/index";
 
 const IMPORT_ID = "discord-import-extras";
 
@@ -50,6 +57,7 @@ const testLayer = Layer.mergeAll(
   BunFileSystem.layer,
   TransformsTestLayer,
   fakeDiscordImages(IMAGES),
+  ChatImportSchedulingTest,
 );
 
 const seed = (includeEmoji: boolean) =>
@@ -82,6 +90,80 @@ const seed = (includeEmoji: boolean) =>
   });
 
 describe("runDiscordExtras", () => {
+  it.effect("retries finalization scheduling without importing completed extras again", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const scheduling = yield* ChatImportScheduling;
+      const scheduled = yield* ChatImportSchedulingRecorder;
+      const requested = yield* RequestedUrls;
+
+      const failure = new AddJobError({
+        jobId: "chat-import-finalize",
+        originalError: Option.none(),
+      });
+
+      yield* seed(true);
+      const first = yield* runDiscordExtras(IMPORT_ID).pipe(
+        Effect.provideService(ChatImportScheduling, {
+          ...scheduling,
+          finalize: () => Effect.fail(failure),
+        }),
+        Effect.exit,
+      );
+
+      expect(first).toEqual(Exit.fail(failure));
+      expect(
+        (yield* db.chatImport.findUniqueOrThrow({ where: { id: IMPORT_ID } })).extrasStatus,
+      ).toBe("completed");
+
+      const downloads = yield* Ref.get(requested);
+
+      yield* runDiscordExtras(IMPORT_ID);
+
+      expect(yield* Ref.get(requested)).toEqual(downloads);
+      expect(yield* Ref.get(scheduled)).toEqual([
+        {
+          job: "finalize",
+          importId: IMPORT_ID,
+          reason: "completed",
+          restartKey: "extras",
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("requests finalization when extras settle after the other tracks", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const scheduled = yield* ChatImportSchedulingRecorder;
+
+      yield* seed(false);
+      const before = yield* db.chatImport.update({
+        where: { id: IMPORT_ID },
+        data: {
+          snapshotStatus: "completed",
+          proposalStatus: "completed",
+          messagesStatus: "completed",
+          filesStatus: "completed",
+          memoryStatus: "skipped",
+        },
+      });
+
+      expect(yield* isReadyToFinalize(before)).toBe(false);
+      yield* runDiscordExtras(IMPORT_ID);
+
+      const after = yield* db.chatImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(yield* isReadyToFinalize(after)).toBe(true);
+      expect(yield* Ref.get(scheduled)).toContainEqual({
+        job: "finalize",
+        importId: IMPORT_ID,
+        reason: "completed",
+        restartKey: "extras",
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("imports the server's custom emoji and counts the ones it cannot bring", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
@@ -246,6 +328,7 @@ describe("runDiscordExtras", () => {
           BunFileSystem.layer,
           TransformsTestLayer,
           fakeDiscordImages({}),
+          ChatImportSchedulingTest,
           archiveObjectStore({
             objectKey: "parts/discord-emoji.zip",
             entries: [

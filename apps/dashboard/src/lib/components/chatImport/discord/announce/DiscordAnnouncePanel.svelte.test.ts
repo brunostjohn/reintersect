@@ -161,6 +161,26 @@ describe("DiscordAnnouncePanel", () => {
     expect(onContinue).toHaveBeenCalledOnce();
   });
 
+  it("holds Continue until the sent announcement synchronizes the next step", async () => {
+    const onContinue = vi.fn();
+    const view = render(DiscordAnnounceStoryHarness, {
+      row: ROW,
+      channels: STORY_DISCORD_CHANNELS,
+      actions: spyActions(),
+      seed: SEED_SENT,
+      onContinue,
+    });
+
+    expect(screen.getByText("Posted in #general.")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveProperty("disabled", true);
+
+    await view.rerender({ row: STORY_DISCORD_SENT_ROW });
+
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveProperty("disabled", false);
+    await fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onContinue).toHaveBeenCalledOnce();
+  });
+
   it("lets the admin continue when no channel can take the message", async () => {
     const actions = spyActions();
 
