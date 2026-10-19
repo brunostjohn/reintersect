@@ -2068,6 +2068,20 @@ the index reaches the replica the same way; confirm it in the replica's `sqliteP
 [Zero](/architecture/zero) describes. There is no `NOT VALID` then `VALIDATE CONSTRAINT` convention
 yet, so foreign keys validate when they are added.
 
+### Conversation surface seed
+
+`seed/circleChat.ts` fills conversation cards, participants, and stream anchors for existing
+fixture posts. It loads posts with their authors and circle capabilities, groups non-internal
+replies by post and actor in batches of 500 posts, and resolves participant actors in batches.
+It uses the same `conversationSurfaceRows` builder as individual conversation writes. Unpromoted
+app conversations stay excluded; nonmember replies still contribute to the latest reply time.
+
+Cards, members, and anchors are inserted in batches of at most 500 rows with `skipDuplicates`.
+After the anchors exist, each affected circle's stream head advances once to its greatest anchor
+ID using the existing monotonic writer. Reruns preserve existing cards, members, and newer heads.
+The seed uses the posts' and replies' existing dates; it introduces no clock bucket or freshness
+metadata. This only changes local fixture backfills, not the production conversation writer.
+
 ### Realistic workspace seed
 
 `prisma db seed` ends with `seedRealisticWorkspace` (`seed/realistic/`). It adds a production-shaped

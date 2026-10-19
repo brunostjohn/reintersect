@@ -43,15 +43,29 @@ pnpm --filter @reintersect/sdk build
   switch to the live variant when real elapsed time is a prerequisite, and give it an explicit
   timeout longer than the ladder it exercises.
 
-Before handoff, cover all changes with `pnpm typecheck:changed` and `pnpm test:changed`.
-Use `--list` to inspect affected packages and fallback reasons. These commands include committed,
-staged, unstaged, and untracked changes relative to the merge-base with `origin/dev`, plus affected
-consumers. Run service-backed suites through `pnpm stack exec -- pnpm test:changed`.
+For code changes, inspect `pnpm test:changed --list` and `pnpm typecheck:changed --list` before
+execution. Selection includes committed, staged, unstaged, and untracked changes relative to the
+merge-base with `origin/dev`, plus affected consumers. Run the affected commands when selection
+is focused; a conservative full fallback does not require a full local run.
 
-Cross-package changes and passing focused checks do not by themselves justify whole-repository
-runs. Use root `pnpm test`, `pnpm typecheck`, or `pnpm build` only when explicitly requested or when
-a concrete coverage gap requires it; state the reason first. Preserve the selector's full fallback
-for shared configuration or unresolved inputs rather than inventing a partial temporary tsconfig.
+Choose local checks by the behavior and contracts changed. Prefer focused regression/smoke tests,
+owning-package typechecks, and representative callers or integration boundaries. Cover every part
+of the change. Documentation-only changes need content and diff checks, not runtime tests.
+
+When a minor manifest, lockfile, or configuration edit selects large suites or most of the
+workspace, inspect dependency versions, configuration effects, and affected interfaces before
+choosing a bounded local set. A test-only dependency addition can justify the owning tests and
+typecheck without running every consumer suite. Shared runtime, schema, public contract, and
+authorization changes need meaningful consumer coverage even when their diffs are small.
+Investigate unresolved inputs rather than assuming the fallback is harmless.
+
+Leave broad coverage to CI and verify its configured jobs cover the deferred checks. Run broad
+local tests, typechecks, or builds only when explicitly requested or when a concrete coverage gap
+cannot be covered by focused checks or CI; explain why first. Do not invent partial temporary
+tsconfigs to hide consumer errors or rerun passing checks without a relevant change or failure.
+Report the local scope and results, why any broad selection was narrowed, and what remains for CI.
+CI is pending until its result is observed; local smoke success does not establish full validation
+or authorize merging. Run service-backed suites through `pnpm stack exec --`, including focused ones.
 
 The pinned `tsgo` launcher defaults to one checker, including Svelte's compiler child. Use the
 package scripts or pinned `pnpm exec tsgo`; do not bypass the launcher with a platform binary or

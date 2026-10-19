@@ -237,7 +237,7 @@ describe("snapshot provisioning", () => {
 
       const commands = mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "));
       expect(commands).toStrictEqual([
-        "--filter @reintersect/database exec prisma generate",
+        "exec turbo run db:generate --filter @reintersect/database",
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
         "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/backend snapshot:restore -- --snapshot x",
@@ -260,7 +260,7 @@ describe("snapshot provisioning", () => {
 
       const commands = mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "));
       expect(commands).toStrictEqual([
-        "--filter @reintersect/database exec prisma generate",
+        "exec turbo run db:generate --filter @reintersect/database",
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
         "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/database exec prisma db seed",

@@ -174,6 +174,7 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
     "@electric-sql/pglite": "catalog:",
     "@prisma/client": "catalog:",
     "@reintersect/chat-structuring": "workspace:*",

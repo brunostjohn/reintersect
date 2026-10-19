@@ -22,6 +22,11 @@ infrastructure, waits for an existing preparation or teardown owner, recovers a 
 a failed watcher, or returns the healthy existing stack and its URLs. It does not reseed healthy
 infrastructure.
 
+Fresh stack provisioning, E2E setup, and `sync` use the cached database task
+`pnpm exec turbo run db:generate --filter @reintersect/database`. Turbo restores generated clients
+when its schema and SQL files, Prisma config, package manifest, generator build, and lockfile inputs
+match.
+
 Pass every required optional application to the same start call:
 
 ```sh
@@ -87,7 +92,7 @@ instead of the fixture seed. A name is looked up in `~/.cache/reintersect/snapsh
 from the snapshot bucket when it is not cached; an absolute directory holding a `manifest.json` is
 used as is. The provisioning sequence becomes:
 
-1. Fresh containers and an empty database, then `prisma generate` and `prisma db push`.
+1. Fresh containers and an empty database, then cached `db:generate` and `prisma db push`.
 2. `pnpm --filter @reintersect/backend snapshot:restore -- --snapshot <value>` in place of
    `prisma db seed`.
 3. `pnpm --filter @reintersect/database db:seed:model-auth`, which reattaches this machine's Claude
@@ -151,10 +156,10 @@ pnpm stack sync --dry-run
 ```
 
 `sync` holds maintenance ownership, refreshes the current lease, stops the watcher and Zero,
-generates Prisma clients, runs `prisma db push --accept-data-loss`, restarts Zero, records the new
-source identity, and starts the previous profile set. It preserves the volume and does not reseed,
-although the schema change may alter or drop unseeded data. Use `reset` only when a fresh, seeded
-database is intended.
+runs cached `@reintersect/database#db:generate` and `prisma db push --accept-data-loss`, restarts
+Zero, records the new source identity, and starts the previous profile set. It preserves the volume
+and does not reseed, although schema changes may alter or drop unseeded data. Use `reset` only when
+a fresh, seeded database is intended.
 
 The controller applies this flag automatically only for verified worktree-local Postgres through
 `stack up`, `stack start`, and `stack sync`; these operations do not require an additional
@@ -215,8 +220,8 @@ ports stay with Compose teardown.
 fails the run. `pnpm stack e2e` runs that app's Playwright script (`pnpm --filter
 @reintersect/<app> <STACK_E2E_SCRIPT>`), and `e2e-services` reads the same variable to choose the
 front end it builds and serves; the share app's Playwright config sets it in `webServer.env` so its
-services never start the dashboard. Everything else is shared: the same Compose services, schema
-reset, seed, Meilisearch setup, Zero, backend and worker. The share app is built with its `build`
+services never start the dashboard. Everything else is shared: the same Compose services, cached
+`db:generate`, schema reset, seed, Meilisearch setup, Zero, backend and worker. The share app is built with its `build`
 script (which prepares the Apple emoji font) as an undeployed build, with `APP_DEPLOYMENT_ENV`, `CI`
 and `VERCEL` empty so its deployment guards stay off and the browser calls the same-origin `/__api`
 proxy, then served with `vite preview` on `sharedPort` of the E2E block (`STACK_E2E_SHARED_PORT`),

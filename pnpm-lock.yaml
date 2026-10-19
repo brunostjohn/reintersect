@@ -4932,6 +4932,9 @@ importers:
         specifier: 'catalog:'
         version: 19.2.0
     devDependencies:
+      '@effect/vitest':
+        specifier: catalog:effect
+        version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
       '@effect/platform-bun':
         specifier: catalog:effect
         version: 0.91.2(05c2b77db715ebba7a3f52d56ec2e56b)

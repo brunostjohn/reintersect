@@ -221,13 +221,24 @@ Report stale instructions; update them only when the task scope includes them.
 Start with the narrowest relevant package script, then widen validation in proportion to risk. Do
 not invent tool versions or commands when a workspace script owns the workflow.
 
-- Before handoff, validate all changes with `pnpm typecheck:changed` and `pnpm test:changed`,
-  not just the last edited file. These include affected consumers; use `--list` to inspect scope.
-  Run service-backed tests through `pnpm stack exec -- pnpm test:changed`.
-- Do not run whole-repository tests, typechecks, or builds unless the user requests them or a
-  concrete coverage gap requires them. Explain that reason first. The changed-check selector may
-  legitimately select everything for shared configuration or unresolved inputs; do not bypass it
-  with hand-written temporary tsconfigs that omit consumers.
+- Before running affected checks for code changes, inspect `pnpm test:changed --list` and
+  `pnpm typecheck:changed --list`. Run the affected commands when selection is focused. A broad
+  fallback is information about the selector, not a requirement to run the whole workspace locally.
+- Prefer targeted local regression and smoke tests, owning-package typechecks, and relevant caller
+  checks; leave broad coverage to CI. Cover all changed behavior, not just the last edited file.
+  Documentation-only changes need content and diff checks, not runtime tests.
+- If a minor manifest, lockfile, or configuration change selects large suites or most of the
+  workspace, inspect the actual dependency/configuration impact and choose a bounded local set.
+  For example, adding a test-only dependency can justify the owning tests and typecheck rather than
+  every consumer suite. Do not infer low risk from diff size alone; shared runtime, schema, public
+  contract, or authorization changes need representative consumer and integration coverage.
+- Run broad local tests, typechecks, or builds only when explicitly requested or when a concrete
+  coverage gap cannot be covered by focused checks or CI. Explain that reason before starting.
+  Investigate unresolved selection inputs before narrowing; do not invent temporary tsconfigs that
+  hide consumer errors. Do not rerun passing checks without a relevant new change or failure.
+- Report the chosen local scope, results, and checks deferred to CI. Verify that the configured CI
+  covers the deferred checks; CI remains pending until its result is observed. Local smoke success
+  is not full validation or permission to merge. Run service-backed checks through `pnpm stack exec --`.
 - Use the pinned package scripts/compiler. Its single-checker default also covers Svelte checks.
   Do not launch duplicate checks, increase checker counts, or switch to raw native compiler binaries
   to bypass memory limits. Wait for an existing check and inspect its result before retrying.

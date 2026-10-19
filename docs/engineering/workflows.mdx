@@ -15,9 +15,16 @@ description: "Build, codegen, deploy, package, and Git workflows used across the
 
 ## Affected checks
 
-For agent work, validate all changes with the affected commands below before handoff. Use full
-repository checks only when requested or when a concrete coverage gap requires them. Affected
-typechecks check complete selected packages and their consumers, not isolated edited files.
+For agent work, inspect affected scope with `--list` before execution. Run the affected commands
+when selection is focused. Prefer local regression/smoke tests, owning-package typechecks, and
+representative caller checks; leave broad coverage to CI. A conservative full fallback for a minor
+manifest, lockfile, or configuration edit does not mandate a full local run: inspect the actual
+impact, choose a bounded local set, and report what is deferred. Verify CI covers those checks and
+keep its status pending until observed. Small shared-runtime or contract changes can still require
+consumer coverage; unresolved selection inputs need investigation before narrowing.
+Run broad checks locally only when requested or when a concrete coverage gap cannot be covered by
+focused checks or CI, explaining the reason first. Documentation-only changes need content and diff
+checks. Affected typechecks check complete selected packages and their consumers, not isolated files.
 Local affected typechecks and affected unit suites run packages sequentially to avoid multiplying
 compiler heaps and test-worker pools. This limits one invocation; separate chats can still overlap.
 

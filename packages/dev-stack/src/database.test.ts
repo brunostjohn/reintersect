@@ -112,6 +112,14 @@ describe("database synchronization", () => {
         mocks.runCommand.mock.invocationCallOrder[0] ?? 0,
       );
       expect(mocks.runCommand).toHaveBeenCalledTimes(3);
+      expect(mocks.runCommand).toHaveBeenNthCalledWith(1, {
+        command: "pnpm",
+        args: ["exec", "turbo", "run", "db:generate", "--filter", "@reintersect/database"],
+        cwd: runtime.cwd,
+        environment: expect.objectContaining({
+          STACK_DATABASE_URL: expect.stringContaining("postgresql://postgres:postgres@127.0.0.1:"),
+        }),
+      });
       expect(mocks.runCommand).toHaveBeenNthCalledWith(2, {
         command: "pnpm",
         args: [
