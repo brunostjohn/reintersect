@@ -60,6 +60,17 @@ const ConversationsCursor = Schema.NullOr(
 
 const TEAM_ARGS = { teamId: Schema.String };
 
+const CONVERSATION_FILTER_ARGS = {
+  phases: Schema.optional(
+    Schema.Array(ConversationPhaseSchema).pipe(Schema.maxItems(LOOP_PHASES.length)),
+  ),
+  circleStatusIds: Schema.optional(
+    Schema.Array(Schema.String).pipe(Schema.maxItems(CONVERSATION_FILTER_STATUSES_MAX)),
+  ),
+  participant: Schema.optional(Schema.String),
+  search: Schema.optional(SearchTermSchema),
+};
+
 interface ConversationScope extends CircleChatScope {
   readonly postId: string;
 }
@@ -196,14 +207,7 @@ export const circleChatQueries = {
       ...TEAM_ARGS,
       tab: ConversationsTabSchema,
       since: Schema.optional(Schema.Number),
-      phases: Schema.optional(
-        Schema.Array(ConversationPhaseSchema).pipe(Schema.maxItems(LOOP_PHASES.length)),
-      ),
-      circleStatusIds: Schema.optional(
-        Schema.Array(Schema.String).pipe(Schema.maxItems(CONVERSATION_FILTER_STATUSES_MAX)),
-      ),
-      participant: Schema.optional(Schema.String),
-      search: Schema.optional(SearchTermSchema),
+      ...CONVERSATION_FILTER_ARGS,
       sort: Schema.optional(ConversationsSortSchema),
       limit: Schema.Number,
       dir: PaginationDir,
@@ -212,10 +216,10 @@ export const circleChatQueries = {
     }),
     ({ args: { teamId, tab, since, sort, dir, limit, start, inclusive, ...filters }, ctx }) =>
       paginate(
-        withCardSummary(
+        withCardSummary({ ctx, teamId })(
           pipe(
             circleCards({ ctx, teamId }),
-            inConversationsTab({ ctx, tab, since }),
+            inConversationsTab({ ctx, teamId, tab, since }),
             withConversationFilters(filters),
           ),
         ),
@@ -231,10 +235,28 @@ export const circleChatQueries = {
   conversation: defineQuery(
     Schema.Struct({ ...TEAM_ARGS, postId: Schema.String }),
     ({ args: { teamId, postId }, ctx }) =>
-      withCardSummary(circleCard({ ctx, teamId, postId })).one(),
+      withCardSummary({ ctx, teamId })(circleCard({ ctx, teamId, postId })).one(),
+  ),
+  conversationView: defineQuery(
+    Schema.Struct({
+      ...TEAM_ARGS,
+      ...CONVERSATION_FILTER_ARGS,
+      tab: Schema.optional(ConversationsTabSchema),
+      since: Schema.optional(Schema.Number),
+    }),
+    ({ args: { teamId, tab = "all", since, ...filters }, ctx }) =>
+      withCardSummary({ ctx, teamId })(
+        pipe(
+          circleCards({ ctx, teamId }),
+          inConversationsTab({ ctx, teamId, tab, since }),
+          withConversationFilters(filters),
+        ),
+      )
+        .orderBy("lastMessageAt", "desc")
+        .orderBy("id", "desc"),
   ),
   board: defineQuery(Schema.Struct(TEAM_ARGS), ({ args: { teamId }, ctx }) =>
-    withCardSummary(circleCards({ ctx, teamId }).where("phase", "!=", "quiet"))
+    withCardSummary({ ctx, teamId })(circleCards({ ctx, teamId }).where("phase", "!=", "quiet"))
       .orderBy("lastMessageAt", "desc")
       .limit(CIRCLE_BOARD_LIMIT),
   ),
@@ -291,7 +313,9 @@ export const circleChatQueries = {
   catchUp: defineQuery(
     Schema.Struct({ ...TEAM_ARGS, since: Schema.Number }),
     ({ args: { teamId, since }, ctx }) =>
-      withCardSummary(circleCards({ ctx, teamId }).where("phaseChangedAt", ">", since))
+      withCardSummary({ ctx, teamId })(
+        circleCards({ ctx, teamId }).where("phaseChangedAt", ">", since),
+      )
         .orderBy("phaseChangedAt", "desc")
         .limit(CIRCLE_CATCH_UP_LIMIT),
   ),

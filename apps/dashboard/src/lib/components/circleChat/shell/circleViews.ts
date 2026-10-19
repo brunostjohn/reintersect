@@ -14,6 +14,12 @@ export const CIRCLE_CHAT_VIEWS = [
   "apps",
 ] as const satisfies ReadonlyArray<CircleChatView>;
 
+export const CIRCLE_CHAT_NAV_VIEWS = [
+  "chat",
+  "conversations",
+  "apps",
+] as const satisfies ReadonlyArray<CircleChatView>;
+
 export const CIRCLE_PANE_PARAM = "c";
 
 const CIRCLE_ROUTE_ID = "/(app)/circles/[slug]";
@@ -33,6 +39,25 @@ interface CircleChatViewPathOptions {
 
 export const circleChatViewPath = ({ teamSlug, view }: CircleChatViewPathOptions) =>
   `${circlePath({ teamSlug })}${VIEW_SEGMENTS[view]}`;
+
+interface CircleChatConversationsUrlFromLegacyViewOptions {
+  readonly url: URL;
+  readonly teamSlug: string;
+  readonly view: "board" | "table";
+}
+
+export const circleChatConversationsUrlFromLegacyView = ({
+  url,
+  teamSlug,
+  view,
+}: CircleChatConversationsUrlFromLegacyViewOptions) => {
+  const next = new URL(url);
+  next.pathname = circleChatViewPath({ teamSlug, view: "conversations" });
+
+  next.searchParams.set("display", view);
+
+  return `${next.pathname}${next.search}${next.hash}`;
+};
 
 export const circleChatViewRouteId = (view: CircleChatView) =>
   `${CIRCLE_ROUTE_ID}${VIEW_SEGMENTS[view]}`;
@@ -60,11 +85,15 @@ export const activeCircleChatView = ({ pathname, teamSlug }: ActiveCircleChatVie
   const onChat =
     pathname === root || pathname === `${root}/` || pathname.startsWith(`${root}/conversation/`);
 
-  return Option.getOrUndefined(
+  const activeView = Option.getOrUndefined(
     Array.findFirst(CIRCLE_CHAT_VIEWS, (view) =>
       view === "chat" ? onChat : isAtOrUnder(pathname, circleChatViewPath({ teamSlug, view })),
     ),
   );
+
+  if (activeView === "board" || activeView === "table") return "conversations";
+
+  return activeView;
 };
 
 interface CircleChatSurfaceOptions {

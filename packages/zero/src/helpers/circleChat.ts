@@ -1,4 +1,4 @@
-import type { LiveSchema, Query } from "@reintersect/database/zero";
+import type { ExpressionBuilder, LiveSchema, Query } from "@reintersect/database/zero";
 import type { ConversationPhase } from "@reintersect/effect/schema";
 import type { SessionCtx, WithMemberId } from "./types";
 import { Array, Match, Schema } from "effect";
@@ -12,6 +12,7 @@ import { commentReactions } from "./comment";
 import { circleHostedBlockMirrors, circleHostedBlocks } from "./integrationBlock";
 import { inAccessibleTeam, inAccessibleTeamBySession, postReactions } from "./post";
 import { ilikeContains } from "./search";
+import { isActiveTeamMemberBySession } from "./teamMember";
 import { withConversationState, withPostCounts } from "./turnState";
 
 export const ConversationsTabSchema = Schema.Literal("all", "needsMe", "agentWorking", "doneSince");
@@ -168,10 +169,37 @@ export const withPaneEvent =
 const withCardPeople = <T extends Query<"conversationCard", LiveSchema>>(q: T) =>
   q.related("circleStatus").related("members", withMemberIdentity);
 
-export const withCardSummary = <T extends Query<"conversationCard", LiveSchema>>(q: T) =>
-  withCardPeople(q).related("post", (post) =>
-    withPostCounts(post).related("author", withActorIdentity).related("currentDecision"),
-  );
+const unreadSubscriber =
+  ({ ctx, teamId }: CircleChatScope) =>
+  <T extends Query<"teamMessageBoardPostSubscriber", LiveSchema>>(q: T) =>
+    q
+      .where("hasUnreadActivity", "=", true)
+      .where("notificationPreference", "!=", "muted")
+      .whereExists("teamMember", (member) =>
+        isActiveTeamMemberBySession(ctx)(member).where("teamId", "=", teamId),
+      );
+
+export const withCardSummary =
+  (scope: CircleChatScope) =>
+  <T extends Query<"conversationCard", LiveSchema>>(q: T) =>
+    withCardPeople(q).related("post", (post) =>
+      withPostCounts(post)
+        .related("author", withActorIdentity)
+        .related("currentDecision")
+        .related("subscribers", unreadSubscriber(scope)),
+    );
+
+const needsAttention =
+  ({ ctx, teamId }: CircleChatScope) =>
+  ({ or, exists }: ExpressionBuilder<"conversationCard", LiveSchema>) =>
+    or(
+      exists(
+        "members",
+        (member) => member.where("memberId", "=", ctx.memberId).where("waitingOn", "=", true),
+        { flip: true },
+      ),
+      exists("post", (post) => post.whereExists("subscribers", unreadSubscriber({ ctx, teamId }))),
+    );
 
 const withStatusHistory = <T extends Query<"conversationStatusChange", LiveSchema>>(q: T) =>
   q
@@ -207,24 +235,17 @@ const runningExecuteRun =
     return withConversationFilter("running", ctx)(accessibleAgentConversation(ctx)(executeRuns));
   };
 
-interface ConversationsTabOptions {
-  readonly ctx: WithMemberId;
+interface ConversationsTabOptions extends CircleChatScope {
   readonly tab: ConversationsTab;
   readonly since: number | undefined;
 }
 
 export const inConversationsTab =
-  ({ ctx, tab, since }: ConversationsTabOptions) =>
+  ({ ctx, teamId, tab, since }: ConversationsTabOptions) =>
   (q: Query<"conversationCard", LiveSchema>) =>
     Match.value(tab).pipe(
       Match.when("all", () => q),
-      Match.when("needsMe", () =>
-        q.whereExists(
-          "members",
-          (member) => member.where("memberId", "=", ctx.memberId).where("waitingOn", "=", true),
-          { flip: true },
-        ),
-      ),
+      Match.when("needsMe", () => q.where(needsAttention({ ctx, teamId }))),
       Match.when("agentWorking", () =>
         q.whereExists(
           "post",

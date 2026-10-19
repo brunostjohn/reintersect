@@ -1,28 +1,28 @@
 <script lang="ts">
-  import type { ConversationsFilters, ConversationsTab } from "./conversationsFilters";
+  import type {
+    ConversationsFilters,
+    ConversationsDisplay as Display,
+  } from "./conversationsFilters";
   import { m } from "@reintersect/copy/messages";
-  import { Separator } from "@reintersect/ui";
-  import {
-    CONVERSATIONS_PAGE_SIZE,
-    getCircleChatConversationsPageQuery,
-    queries,
-  } from "@reintersect/zero";
-  import { teamHead, teamMemberReadState } from "@reintersect/zero/helpers";
-  import { usePrefetch } from "@reintersect/zero-svelte";
+  import { IsPhone, Skeleton, SkeletonContext } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { Array } from "effect";
   import { untrack } from "svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
+  import { boardStatuses } from "$lib/components/circleChat/board/boardColumns";
+  import CircleBoard from "$lib/components/circleChat/board/CircleBoard.svelte";
   import { circleStatusOption } from "$lib/components/circleChat/cardRows";
   import { provideConversationCorrections } from "$lib/components/circleChat/corrections/corrections.svelte";
   import { useCircleNeedsMe } from "$lib/components/circleChat/shell/needsMe.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useCircle } from "$lib/hooks";
-  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import ConversationsDisplay from "./ConversationsDisplay.svelte";
+  import ConversationsEmpty from "./ConversationsEmpty.svelte";
   import ConversationsFilterBar from "./ConversationsFilterBar.svelte";
   import ConversationsList from "./ConversationsList.svelte";
   import ConversationsTabs from "./ConversationsTabs.svelte";
-  import { chatReadAt } from "./conversationPeople";
+  import { conversationItems } from "./conversationItems";
   import {
-    CONVERSATIONS_TABS,
+    conversationsEmptyKind,
     conversationsQueryArgs,
     NO_CONVERSATIONS_FILTERS,
     startOfWeek,
@@ -32,109 +32,113 @@
     teamId: string;
     teamSlug: string;
     filters: ConversationsFilters;
+    display?: Display;
     selectedId: string | undefined;
     now?: number;
     hrefFor: (postId: string) => string;
     onopen: (postId: string) => void;
     onfilters: (filters: ConversationsFilters) => void;
+    ondisplay: (display: Display) => void;
   }
 
-  const { teamId, teamSlug, filters, selectedId, now, hrefFor, onopen, onfilters }: Props =
-    $props();
+  const {
+    teamId,
+    teamSlug,
+    filters,
+    display = "list",
+    selectedId,
+    now,
+    hrefFor,
+    onopen,
+    onfilters,
+    ondisplay,
+  }: Props = $props();
 
-  const circle = useCircle(() => teamSlug);
+  const auth = useAuthContext();
+  const isPhone = new IsPhone();
   const needsMe = useCircleNeedsMe(() => teamId);
   provideConversationCorrections(() => teamId);
 
-  const statusesQuery = useZeroQuery(() => queries.circleChat.statuses({ teamId }));
-  const membershipQuery = useZeroQuery(() => queries.circleChat.membership({ teamId }));
-
   const since = startOfWeek(untrack(() => now) ?? Date.now());
-
+  const query = useZeroQuery(() =>
+    queries.circleChat.conversationView(conversationsQueryArgs({ teamId, filters, since })),
+  );
+  const statusesQuery = useZeroQuery(() => queries.circleChat.statuses({ teamId }));
   const statuses = $derived(Array.map(statusesQuery.current ?? [], circleStatusOption));
-  const readAt = $derived(
-    membershipQuery.current === undefined
-      ? null
-      : chatReadAt(teamMemberReadState(membershipQuery.current).chatReadEntryId),
-  );
-  const knownNonEmpty = $derived(
-    filters.tab === "needsMe"
-      ? needsMe.count > 0
-      : circle.circle !== undefined && teamHead(circle.circle).postCount > 0,
-  );
-
-  const tabIntents: Readonly<Record<ConversationsTab, ReturnType<typeof usePrefetchIntent>>> = {
-    all: usePrefetchIntent(),
-    needsMe: usePrefetchIntent(),
-    agentWorking: usePrefetchIntent(),
-    doneSince: usePrefetchIntent(),
-  };
-  const intentTab = $derived(
-    CONVERSATIONS_TABS.find((tab) => tab !== filters.tab && tabIntents[tab].active),
-  );
-
-  usePrefetch(() => ({
-    queries:
-      intentTab === undefined
-        ? undefined
-        : getCircleChatConversationsPageQuery({
-            ...conversationsQueryArgs({ teamId, filters: { ...filters, tab: intentTab }, since }),
-            dir: "backward",
-            limit: CONVERSATIONS_PAGE_SIZE,
-            start: null,
-          }),
-    ttl: INTENT_PREFETCH_TTL,
-  }));
+  const rows = $derived(query.stale ? [] : (query.current ?? []));
+  const items = $derived(conversationItems(rows, { viewerId: auth.memberId, teamSlug, now }));
+  const emptyKind = $derived(conversationsEmptyKind(filters));
+  const shownDisplay = $derived(isPhone.current ? "list" : display);
 </script>
 
 <section
-  class="flex h-full min-h-0 flex-col"
+  class="@container/conversations flex h-full min-h-0 flex-col"
   aria-label={m.circle_chat_views_conversations_list_label()}
   data-circle-conversations=""
+  data-conversations-layout={shownDisplay}
 >
-  <div class="shrink-0">
-    <div
-      class="@container/conversations-head mx-auto w-full max-w-3xl px-3 pb-1 pt-3"
-      data-conversations-head=""
-    >
-      <div
-        class="flex flex-col gap-2 @[46rem]/conversations-head:flex-row @[46rem]/conversations-head:items-center"
-      >
-        <ConversationsTabs
-          tab={filters.tab}
-          needsMeCount={needsMe.label}
-          class="@[46rem]/conversations-head:mx-0 @[46rem]/conversations-head:max-w-none @[46rem]/conversations-head:px-0"
-          intentFor={(tab) => tabIntents[tab].attach}
-          ontab={(tab) => onfilters({ ...filters, tab })}
-        />
-        <Separator
-          orientation="vertical"
-          class="hidden h-4 shrink-0 @[46rem]/conversations-head:block"
-        />
+  <div class="shrink-0 border-b border-border/60 px-3 py-2" data-conversations-head="">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 @[52rem]/conversations:flex-nowrap">
+      <ConversationsTabs
+        tab={filters.tab}
+        needsMeCount={needsMe.label}
+        class="shrink-0 @[52rem]/conversations:mx-0 @[52rem]/conversations:max-w-none @[52rem]/conversations:px-0"
+        ontab={(tab) => onfilters({ ...filters, tab })}
+      />
+      <div class="flex min-w-0 flex-1 basis-full items-center gap-1 @[52rem]/conversations:basis-0">
         <ConversationsFilterBar
           circleSlug={teamSlug}
           {filters}
           {statuses}
-          class="@[46rem]/conversations-head:flex-1"
+          class="min-w-0 flex-1"
           onchange={onfilters}
         />
+        {#if !isPhone.current}
+          <ConversationsDisplay display={shownDisplay} onchange={ondisplay} />
+        {/if}
       </div>
     </div>
   </div>
 
   <div class="relative min-h-0 flex-1">
-    <ConversationsList
-      {teamId}
-      {teamSlug}
-      {filters}
-      {since}
-      {readAt}
-      {selectedId}
-      {knownNonEmpty}
-      {now}
-      {hrefFor}
-      {onopen}
-      onclearfilters={() => onfilters({ ...NO_CONVERSATIONS_FILTERS, tab: filters.tab })}
-    />
+    {#if items.length > 0}
+      {#if shownDisplay === "board"}
+        <CircleBoard
+          {teamId}
+          {teamSlug}
+          {items}
+          statuses={boardStatuses(rows, statusesQuery.current ?? [])}
+        />
+      {:else}
+        <ConversationsList
+          display={shownDisplay}
+          {teamId}
+          {teamSlug}
+          {items}
+          {selectedId}
+          {hrefFor}
+          {onopen}
+        />
+      {/if}
+    {:else if query.error}
+      <ConversationsEmpty kind="error" onretry={() => query.refetch()} />
+    {:else if query.complete && !query.stale}
+      <ConversationsEmpty
+        kind={emptyKind}
+        onclearfilters={() => onfilters({ ...NO_CONVERSATIONS_FILTERS, tab: filters.tab })}
+      />
+    {:else}
+      <SkeletonContext group="circle-conversations-skeleton" timeToShowMs={300}>
+        <div class="flex flex-col px-6" aria-hidden="true">
+          {#each [1, 2, 3, 4, 5, 6] as row (row)}
+            <div class="flex h-16 items-center gap-8 border-b border-border/40">
+              <Skeleton class="h-3.5 w-2/5" />
+              <Skeleton class="ml-auto h-3.5 w-20" />
+              <Skeleton class="h-3.5 w-14" />
+            </div>
+          {/each}
+        </div>
+      </SkeletonContext>
+    {/if}
   </div>
 </section>

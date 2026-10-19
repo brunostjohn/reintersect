@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   activeCircleChatView,
+  CIRCLE_CHAT_NAV_VIEWS,
   CIRCLE_CHAT_VIEWS,
+  circleChatConversationsUrlFromLegacyView,
   circleChatSurfaceState,
   circleChatViewForRoute,
   circleChatViewPath,
@@ -23,6 +25,40 @@ describe("circleChatViewPath", () => {
       "/circles/product/table",
       "/circles/product/app-streams",
     ]);
+  });
+});
+
+describe("circleChatConversationsUrlFromLegacyView", () => {
+  it("keeps board filters, pane state and the hash while selecting Board display", () => {
+    const url = new URL(
+      "https://app.reintersect.com/circles/product/board?tab=needsMe&status=doing&c=post-1#reply-2",
+    );
+
+    expect(
+      circleChatConversationsUrlFromLegacyView({ url, teamSlug: "product", view: "board" }),
+    ).toBe(
+      "/circles/product/conversations?tab=needsMe&status=doing&c=post-1&display=board#reply-2",
+    );
+  });
+
+  it("keeps table filters, pane state and the hash while selecting Table display", () => {
+    const url = new URL(
+      "https://app.reintersect.com/circles/product/table?tab=needsMe&status=doing&c=post-1&display=board#reply-2",
+    );
+
+    expect(
+      circleChatConversationsUrlFromLegacyView({ url, teamSlug: "product", view: "table" }),
+    ).toBe(
+      "/circles/product/conversations?tab=needsMe&status=doing&c=post-1&display=table#reply-2",
+    );
+  });
+});
+
+describe("circleChat navigation views", () => {
+  it("keeps Board and Table routable without showing them as separate navigation items", () => {
+    expect(CIRCLE_CHAT_NAV_VIEWS).toEqual(["chat", "conversations", "apps"]);
+    expect(CIRCLE_CHAT_VIEWS).toContain("board");
+    expect(CIRCLE_CHAT_VIEWS).toContain("table");
   });
 });
 
@@ -66,8 +102,8 @@ describe("activeCircleChatView", () => {
     ["/circles/product/", "chat"],
     ["/circles/product/conversation/post_1", "chat"],
     ["/circles/product/conversations", "conversations"],
-    ["/circles/product/board", "board"],
-    ["/circles/product/table", "table"],
+    ["/circles/product/board", "conversations"],
+    ["/circles/product/table", "conversations"],
     ["/circles/product/app-streams", "apps"],
   ])("marks %s as %s", (pathname, view) => {
     expect(activeCircleChatView({ pathname, teamSlug: "product" })).toBe(view);

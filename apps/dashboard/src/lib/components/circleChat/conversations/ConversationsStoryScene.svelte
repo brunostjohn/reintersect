@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ConversationsFilters } from "./conversationsFilters";
+  import type { ConversationsDisplay, ConversationsFilters } from "./conversationsFilters";
   import { untrack } from "svelte";
   import PaneStoryScene from "$lib/components/circleChat/pane/PaneStoryScene.svelte";
   import { STORY_NOW } from "$lib/components/circleChat/pane/paneStorySpecs";
@@ -9,14 +9,16 @@
 
   interface Props {
     initialFilters: ConversationsFilters;
+    initialDisplay?: ConversationsDisplay;
     initialOpen?: string;
   }
 
-  const { initialFilters, initialOpen }: Props = $props();
+  const { initialFilters, initialDisplay = "list", initialOpen }: Props = $props();
 
   const VIEW_URL = new URL(`https://app.reintersect.com/circles/${STORY_TEAM.slug}/conversations`);
 
   let filters = $state(untrack(() => initialFilters));
+  let display = $state(untrack(() => initialDisplay));
 </script>
 
 <PaneStoryScene conversationId={initialOpen} now={STORY_NOW}>
@@ -25,6 +27,7 @@
       teamId={STORY_TEAM.id}
       teamSlug={STORY_TEAM.slug}
       {filters}
+      {display}
       {selectedId}
       now={STORY_NOW}
       hrefFor={(postId) =>
@@ -32,6 +35,9 @@
       onopen={open}
       onfilters={(next) => {
         filters = next;
+      }}
+      ondisplay={(next) => {
+        display = next;
       }}
     />
   {/snippet}

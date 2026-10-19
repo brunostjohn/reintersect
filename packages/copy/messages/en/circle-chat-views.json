@@ -1,4 +1,6 @@
 {
+  "circle_chat_views_conversations_display": "Display conversations as",
+  "circle_chat_views_conversations_display_option": "{display, select, table {Table} board {Board} other {List}}",
   "circle_chat_views_conversations_list_label": "Conversations",
   "circle_chat_views_conversations_tabs_label": "Which conversations to show",
   "circle_chat_views_conversations_tab": "{tab, select, all {All} needsMe {Needs me} agentWorking {{agent} working} other {Done this week}}",
@@ -17,8 +19,8 @@
   "circle_chat_views_conversations_people": "{count, plural, one {{count} person} other {{count} people}}",
   "circle_chat_views_conversations_empty_title": "No conversations yet",
   "circle_chat_views_conversations_empty_body": "As people talk in this circle's chat, Reintersect sorts what they say into conversations. They'll show up here.",
-  "circle_chat_views_conversations_empty_needs_me": "Nothing's waiting on you",
-  "circle_chat_views_conversations_empty_needs_me_body": "When someone here asks you something or hands you a task, it shows up in this list.",
+  "circle_chat_views_conversations_empty_needs_me": "You're caught up",
+  "circle_chat_views_conversations_empty_needs_me_body": "Conversations with unread activity for you or waiting on you appear here.",
   "circle_chat_views_conversations_empty_agent_working": "No {agent} is working on anything here right now",
   "circle_chat_views_conversations_empty_done": "Nothing's been done this week yet",
   "circle_chat_views_conversations_empty_filtered": "No conversations match",

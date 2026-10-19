@@ -185,6 +185,7 @@ export interface CardSummarySource extends CardSource {
     | (Pick<PostRow, "id" | "authorId" | "currentDecisionId" | "liveCallId"> &
         PostCountsSource & {
           readonly author?: ActorSource | undefined;
+          readonly subscribers?: ReadonlyArray<{ readonly hasUnreadActivity: boolean }>;
         })
     | undefined;
 }

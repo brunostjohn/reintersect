@@ -29,8 +29,6 @@
 
   const DRAG_STEPS = [0.2, 0.4, 0.6, 0.8, 1];
 
-  const DESCRIBED_CARD = '[data-post-id="post-status-page"]';
-
   const element = (root: HTMLElement, selector: string) => {
     const found = root.querySelector<HTMLElement>(selector);
     if (!found) throw new Error(`Story element ${selector} was not rendered`);
@@ -238,23 +236,6 @@
       await expect(moved.contains(document.activeElement)).toBe(true);
     });
   };
-
-  const describedCard = (canvasElement: HTMLElement) =>
-    waitFor(() => element(canvasElement, DESCRIBED_CARD));
-
-  const createsTheDescription = async ({ canvasElement }: PlayContext) => {
-    const card = await describedCard(canvasElement);
-
-    await expect(card.querySelector("[data-smart-line-pending]")?.textContent?.trim()).toBe(
-      m.circle_chat_smart_line_pending(),
-    );
-  };
-
-  const leavesTheLineOut = async ({ canvasElement }: PlayContext) => {
-    const card = await describedCard(canvasElement);
-
-    await expect(card.querySelector("[data-smart-line-pending]")).toBeNull();
-  };
 </script>
 
 <Story name="Launch week, dark" args={{ theme: "dark" }} />
@@ -343,28 +324,3 @@
 <Story name="Phone, busy" args={{ theme: "dark", busy: true }} globals={PHONE} />
 
 <Story name="Phone, loading" args={{ theme: "dark", fixture: "loading" }} globals={PHONE} />
-
-<Story
-  name="Creating description, dark"
-  args={{ theme: "dark", describing: "pending" }}
-  play={createsTheDescription}
-/>
-
-<Story
-  name="Creating description, light"
-  args={{ theme: "light", describing: "pending" }}
-  play={createsTheDescription}
-/>
-
-<Story
-  name="Phone, creating description, dark"
-  args={{ theme: "dark", describing: "pending" }}
-  globals={PHONE}
-  play={createsTheDescription}
-/>
-
-<Story
-  name="No description after the window, dark"
-  args={{ theme: "dark", describing: "expired" }}
-  play={leavesTheLineOut}
-/>

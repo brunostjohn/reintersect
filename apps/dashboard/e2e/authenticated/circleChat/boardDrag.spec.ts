@@ -3,7 +3,12 @@ import { awaitServerMutations, shortId } from "$e2e/fixtures";
 import { openCircleChat, openMenuFrom, circleChatTest as test } from "$e2e/fixtures/circleChat";
 import { dragBoardCard, getConversationCardState } from "$e2e/fixtures/circleChatPaneViews";
 import { createChatConversation } from "$e2e/fixtures/circleChatSeed";
-import { boardCard, boardLane, expectViewLoaded } from "$e2e/fixtures/circleChatViews";
+import {
+  boardCard,
+  boardLane,
+  expectViewLoaded,
+  selectConversationsDisplay,
+} from "$e2e/fixtures/circleChatViews";
 
 test.describe("Circle chat Board moves", () => {
   test.beforeEach(async ({ adminPage }) => {
@@ -23,7 +28,8 @@ test.describe("Circle chat Board moves", () => {
     const discussing = boardLane(adminPage, "discussing");
     const waiting = boardLane(adminPage, "waiting");
 
-    await openCircleChat({ page: adminPage, circle: chatCircle, view: "board" });
+    await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
+    await selectConversationsDisplay(adminPage, "board");
     await expectViewLoaded(adminPage, "board");
 
     const card = boardCard(discussing, conversation.id);
@@ -52,7 +58,8 @@ test.describe("Circle chat Board moves", () => {
     });
     const discussing = boardLane(adminPage, "discussing");
 
-    await openCircleChat({ page: adminPage, circle: chatCircle, view: "board" });
+    await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
+    await selectConversationsDisplay(adminPage, "board");
     await expectViewLoaded(adminPage, "board");
 
     const card = boardCard(discussing, conversation.id);

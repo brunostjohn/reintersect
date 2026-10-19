@@ -6,6 +6,22 @@ type LoadedView = "board" | "table";
 
 export const conversationsView = (page: Page) => page.locator("[data-circle-conversations]");
 
+export const conversationsScroll = (page: Page) =>
+  conversationsView(page).locator("[data-conversations-scroll]");
+
+export const conversationsDisplay = (page: Page) =>
+  conversationsView(page).locator("[data-conversations-display]");
+
+export const selectConversationsDisplay = async (
+  page: Page,
+  display: "list" | "table" | "board",
+) => {
+  await conversationsDisplay(page).click();
+  const label = { list: "List", table: "Table", board: "Board" }[display];
+  await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+  await expect(conversationsView(page)).toHaveAttribute("data-conversations-layout", display);
+};
+
 export const conversationRow = (page: Page, conversationId: string) =>
   conversationsView(page).locator(`[data-conversation-row="${conversationId}"]`);
 
@@ -50,8 +66,6 @@ export const boardCard = (scope: Locator, conversationId: string) =>
 
 export const tableRow = (page: Page, conversationId: string) =>
   loadedView(page, "table").locator(`[role="row"][data-post-id="${conversationId}"]`);
-
-export const tableRowStatus = (row: Locator) => row.locator("[data-status-chip]");
 
 export const circleSidebarRow = (page: Page, circleId: string) =>
   page.locator(`[data-sidebar-activity="circle:${circleId}"]`);

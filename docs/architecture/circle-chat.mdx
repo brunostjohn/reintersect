@@ -14,8 +14,8 @@ Circle chat turns every circle into a group chat. People write the way they do i
 Discord, and Reintersect structures that chat in the background: it files messages into
 conversations, gives each conversation a title, a "where it stands" line and a status from the
 discuss → decide → do loop, detects when something is agreed, and attaches Decisions, calls and
-agent runs. People read the result through derived views: Chat, Conversations, Board, Table and
-App streams. Chat goes in; machine-made conversations, statuses and views come out.
+agent runs. People read the result through Chat, Conversations and App streams. Conversations has
+List, Table and Board displays. Chat goes in; machine-made conversations and statuses come out.
 
 The product decisions behind this page are in the [circle chat brief](/architecture/circle-chat-brief),
 and the structuring task contract is in the [ML contract](/architecture/circle-chat-ml-contract).
@@ -31,7 +31,7 @@ flowchart LR
   Apply --> Conversation["Conversation post (fromChat) + ConversationCard"]
   Conversation --> Refresh["refresh-conversation-card"]
   Refresh --> Card["Title, line, status, Waiting on, Agreed"]
-  Card --> Views["Chat labels, Conversations, Board, Table"]
+  Card --> Views["Chat labels, Conversations List/Table/Board"]
   Card --> Notify["Notifications and loop digest"]
   Conversation --> Downstream["Memory, Decisions, calls, agent runs"]
 ```
@@ -64,6 +64,19 @@ flowchart LR
 | Placement | Deciding which conversation a message belongs to, or that it's small talk. |
 | Frontier and cascade | The two placement pipelines. The frontier structurer is one large API model. The cascade is tiers 0 to 3: rules, a feature scorer, a small model, and a re-check. |
 | Phase and circle status | A phase is one of the seven loop values. A circle status is a label a circle uses, pinned to exactly one phase. |
+
+### Dashboard navigation
+
+The circle sidebar links to Chat and Conversations, with Apps shown when the circle has app streams.
+Conversations opens as a List; its display menu switches between List, Table and Board while keeping
+the same filters. On phones the display menu is hidden and List remains active. List rows place the
+title and any existing "where it stands" subtext on the left, with status above people and time on
+the right. Existing subtext retains its cited "why" interaction; missing subtext stays empty. Table
+uses aligned columns without subtext, and Board groups the same conversations by status.
+
+On an active Circle Chat surface, the old `/board` and `/table` paths redirect to `/conversations`.
+Board sets `display=board`; Table sets `display=table`. These redirects preserve other query
+parameters, the open-pane selection and URL fragment.
 
 ## Data model
 
@@ -401,8 +414,9 @@ its `members` gate so the caller's waiting rows drive it, and the `agentWorking`
 | `relatedCard { postId }`: one card with its circle and status, in any circle the caller can see | `.one()` | Proactive chips, Activity chat-message rows |
 | `paneEvents { teamId, postId }`: like `events.conversationEvents`, plus `replyTo`, attachments, stream entry and `callTopic`, without the reply's thread subscription and Connect replica, which the pane never renders | `sortPath` | The pane list |
 | `card { teamId, postId }`: the card, the post (author, Decision, run), members, the last 20 status changes and their why messages | `.one()` | The pane header |
-| `conversations { teamId, tab, phases?, circleStatusIds?, participant?, search?, sort? }`, where `tab` is `all`, `needsMe`, `agentWorking` or `doneSince`, and `sort` is `titleText` | `lastMessageAt`, `id`, or `titleText`, `id` with `sort`; the cursor carries the same columns. Leaving `sort` out keeps the default query, so prefetches stay warm | Conversations, Table, the sub-nav's Needs me count and the top bar's summary (this week, waiting on you). The Table pages Last activity and Conversation on the server in either direction (the list's `listDir`); the other columns sort the 500 most recently active conversations in the browser |
-| `board { teamId }`: phase isn't `quiet`, limit 300 | `lastMessageAt` desc | Board, grouped on the client |
+| `conversationView { teamId, tab?, phases?, circleStatusIds?, participant?, search?, since? }` | Complete matching collection, ordered by `lastMessageAt`, `id` desc; the client sorts personal unread/waiting first before virtualization | Unified Conversations List, Table and Board, including Quiet, with shared filters |
+| `conversations { teamId, tab, phases?, circleStatusIds?, participant?, search?, sort? }`, where `tab` is `all`, `needsMe`, `agentWorking` or `doneSince`, and `sort` is `titleText` | `lastMessageAt`, `id`, or `titleText`, `id` with `sort`; the cursor carries the same columns | Retained paged consumers, the sub-nav's Needs me count and the top bar's summary |
+| `board { teamId }`: phase isn't `quiet`, limit 300 | `lastMessageAt` desc | Retained Board consumers; the unified page supplies its shared collection instead |
 | `files { teamId, type?, search? }`, where `type` is `media`, `pdf`, `doc`, `sheet`, `slides` or `other`, classified by MIME type and extension, and `search` matches the file name, the sharer's name or the conversation title; `file { teamId, id }` reads one | `createdAt`, `id`; the cursor carries both | Retained file query; the dedicated circle Files page has been removed. |
 | `circleChatLinks.links { teamId, search? }` (`queries/circleChatLinks.ts`): the circle's newest share of each link (`ReferenceOccurrence` rows by `teamId` with `latestInCircle`, which the `reference_occurrence_latest` triggers keep on one share per link; see [Database objects](/packages/database)), `Reintersect` mentions left out, with the record and its newest 50 occurrences in the circle (each with its message or conversation author), the message (author, its `ReferenceContext` rows) and the conversation (author, the post's own contexts); `search` matches the record's title or URL. `link { teamId, id }` reads one share, marked or not | `createdAt`, `id`; the cursor carries both | Retained link query; the dedicated circle Files page has been removed. |
 | `statuses { teamId }` | `position` | The status set and proposals |
@@ -706,13 +720,13 @@ Conversations, Board and Table.
   stays inside the scroller so wheel and touch scrolling work over it. Browsers without
   scroll-driven animations show the scrollbar beside the header.
 - **Creating description:** while a conversation is younger than `LINE_PENDING_WINDOW` (3 minutes,
-  `circleChat/linePending.ts`) and its card has no where-it-stands line, the pane header,
-  Conversations rows and Board cards show "Creating description…" in the shared shimmer where the
-  line goes (`SmartLine`'s `pending`, from `ConversationCard.linePending`). The window covers the
+  `circleChat/linePending.ts`) and its card has no where-it-stands line, the pane header
+  shows "Creating description…" in the shared shimmer where the line goes (`SmartLine`'s `pending`, from `ConversationCard.linePending`). The window covers the
   card refresh's 90 s maximum with a margin; past it the line renders nothing, which covers older
-  conversations and failed refreshes. Each surface feeds its rows' deadlines to an `ExpiryClock`,
+  conversations and failed refreshes. The pane feeds its deadline to an `ExpiryClock`,
   so the shimmer ends on its own with one timer at the next deadline. Reduced motion shows the text
-  still and muted.
+  still and muted. Unified List rows show only existing subtext, and Board cards render no subtext
+  or pending placeholder; their height estimate excludes both.
 - **Status and Decision:** when the status is Decided and a Decision exists, the two are one quiet
   link ("Decided · title") that opens the Decision. Once the status moves on, the status chip
   returns and the Decision sits below it as a light "Decision · title" row.
@@ -1745,8 +1759,8 @@ both read by `notifications/circleChat/viewers.ts`:
 - **Watching the circle chat:** the Chat view of that circle is open in a visible tab that holds
   the focus lease (focused, input in the last minute, notification stream live), the same rule a
   DM uses. The server keeps it in `circleChatViewingRedisKey(teamId)`, derived from the `viewingCircle`
-  the shell already reports (see [Realtime](/architecture/realtime)). Conversations, Board, Table,
-  The Apps log is not the chat, so it never counts.
+  the shell already reports (see [Realtime](/architecture/realtime)). The Conversations page,
+  including its Table and Board displays, and the Apps log are not the chat, so they never count.
 - **Having the conversation open in the pane:** the post viewing presence the side pane registers,
   counted only while that tab also holds the focus lease.
 

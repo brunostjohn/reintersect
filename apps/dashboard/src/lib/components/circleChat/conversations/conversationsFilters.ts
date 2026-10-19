@@ -9,6 +9,23 @@ type ConversationsArgs = Parameters<typeof queries.circleChat.conversations>[0];
 
 export type ConversationsTab = ConversationsArgs["tab"];
 
+export type ConversationsDisplay = "list" | "table" | "board";
+
+export const conversationsDisplayFrom = (params: URLSearchParams): ConversationsDisplay => {
+  const display = params.get("display");
+
+  return display === "board" || display === "table" ? display : "list";
+};
+
+export const conversationsDisplayUrl = (url: URL, display: ConversationsDisplay) => {
+  const next = new URL(url);
+
+  if (display !== "list") next.searchParams.set("display", display);
+  else next.searchParams.delete("display");
+
+  return next;
+};
+
 export type ConversationsEmptyKind = "circle" | Exclude<ConversationsTab, "all"> | "filtered";
 
 export const CONVERSATIONS_TABS = [

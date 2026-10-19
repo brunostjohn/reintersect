@@ -3,11 +3,7 @@ import type { BoardItem } from "./boardColumns";
 
 const TITLE_CHAR_PX = 6.3;
 
-const SUMMARY_CHAR_PX = 5.5;
-
 const TITLE_LINE_PX = 18;
-
-const SUMMARY_LINE_PX = 16;
 
 const CARD_CHROME_PX = 22;
 
@@ -44,16 +40,7 @@ export const boardCardEstimate = ({ card }: BoardItem, { textWidth, coarse }: Bo
     textLines(card.title, titleWidth, TITLE_CHAR_PX) * TITLE_LINE_PX,
     coarse ? COARSE_TITLE_ROW_PX : TITLE_LINE_PX,
   );
-  const summaryLines = card.linePending
-    ? 1
-    : textLines(card.whereStands?.trim() ?? "", textWidth, SUMMARY_CHAR_PX);
   const waiting = showsWaitingChip(card.status);
 
-  return (
-    CARD_CHROME_PX +
-    titleRow +
-    (summaryLines === 0 ? 0 : SECTION_GAP_PX + summaryLines * SUMMARY_LINE_PX) +
-    SECTION_GAP_PX +
-    (waiting ? CHIP_FOOTER_PX : FOOTER_PX)
-  );
+  return CARD_CHROME_PX + titleRow + SECTION_GAP_PX + (waiting ? CHIP_FOOTER_PX : FOOTER_PX);
 };

@@ -5,7 +5,7 @@
   import { queries } from "@reintersect/zero";
   import { CIRCLE_CHAT_VIEW_ITEMS } from "$lib/components/circleChat/shell/circleViewItems";
   import {
-    CIRCLE_CHAT_VIEWS,
+    CIRCLE_CHAT_NAV_VIEWS,
     circleChatViewPath,
   } from "$lib/components/circleChat/shell/circleViews";
   import { useCircleNeedsMe } from "$lib/components/circleChat/shell/needsMe.svelte";
@@ -41,14 +41,14 @@
   }));
   const appsShown = $derived(streams.length > 0 || activeView === "apps");
   const appUnseenLabel = $derived(unseenLabel(appUnseen.total));
-  const intents: Readonly<Record<CircleChatView, ReturnType<typeof usePrefetchIntent>>> = {
+  type NavView = (typeof CIRCLE_CHAT_NAV_VIEWS)[number];
+
+  const intents: Readonly<Record<NavView, ReturnType<typeof usePrefetchIntent>>> = {
     chat: usePrefetchIntent(),
     conversations: usePrefetchIntent(),
-    board: usePrefetchIntent(),
-    table: usePrefetchIntent(),
     apps: usePrefetchIntent(),
   };
-  const intentView = $derived(CIRCLE_CHAT_VIEWS.find((view) => intents[view].active));
+  const intentView = $derived(CIRCLE_CHAT_NAV_VIEWS.find((view) => intents[view].active));
 
   useCircleChatPrefetch(() => ({
     teamId: intentView === undefined ? undefined : teamId,
@@ -61,7 +61,7 @@
 </script>
 
 <Sidebar.MenuSub class="mt-1" {...testIdProps("circleSubNav")}>
-  {#each CIRCLE_CHAT_VIEWS as view (view)}
+  {#each CIRCLE_CHAT_NAV_VIEWS as view (view)}
     {@const item = CIRCLE_CHAT_VIEW_ITEMS[view]}
     {@const active = activeView === view}
     {#if view !== "apps" || appsShown}

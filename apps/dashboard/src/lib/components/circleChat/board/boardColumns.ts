@@ -5,7 +5,7 @@ import { LOOP_PHASES } from "@reintersect/effect/schema";
 import { Array, Option, Order, pipe } from "effect";
 import { conversationCard } from "$lib/components/circleChat/cardRows";
 
-export type BoardPhase = Exclude<ConversationPhase, "quiet">;
+export type BoardPhase = ConversationPhase;
 
 export type BoardStatusSource = Pick<
   CircleChatStatusRow,
@@ -60,6 +60,7 @@ export interface BoardMove {
 interface BoardGroupsOptions {
   readonly items: ReadonlyArray<BoardItem>;
   readonly statuses: ReadonlyArray<BoardStatusSource>;
+  readonly includeQuiet?: boolean;
 }
 
 interface BoardMoveOptions {
@@ -98,7 +99,7 @@ const activeStatuses = (statuses: ReadonlyArray<BoardStatusSource>) =>
     Array.sort(byPosition),
   );
 
-export const boardGroups = ({ items, statuses }: BoardGroupsOptions) => {
+export const boardGroups = ({ items, statuses, includeQuiet = false }: BoardGroupsOptions) => {
   const active = activeStatuses(statuses);
   const columnOf = ({ card }: BoardItem) => {
     const { phase, circleStatusId } = card.status;
@@ -107,7 +108,9 @@ export const boardGroups = ({ items, statuses }: BoardGroupsOptions) => {
       (status) => status.id === circleStatusId && status.phase === phase,
     );
 
-    return isBoardPhase(phase) ? columnKey(phase, pinned ? circleStatusId : null) : phase;
+    return isBoardPhase(phase) || includeQuiet
+      ? columnKey(phase, pinned ? circleStatusId : null)
+      : phase;
   };
   const byColumn = Array.groupBy(items, columnOf);
   const column = (phase: BoardPhase, status: BoardStatusSource | null): BoardColumn => {
@@ -122,7 +125,7 @@ export const boardGroups = ({ items, statuses }: BoardGroupsOptions) => {
     };
   };
 
-  return Array.map(BOARD_PHASES, (phase): BoardGroup => {
+  return Array.map(includeQuiet ? LOOP_PHASES : BOARD_PHASES, (phase): BoardGroup => {
     const columns = [
       column(phase, null),
       ...Array.filterMap(active, (status) =>

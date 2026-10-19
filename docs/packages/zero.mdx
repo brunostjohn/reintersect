@@ -86,6 +86,24 @@ bounds when the query reaches its limit.
 - `apps/background-jobs` declares `@reintersect/zero` as a dev dependency. Its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture. Reintersect's circle turns import `ServerZero` from `@reintersect/zero/server` and run `circleAgentMutators` and `aiExecuteClientMutators.executePost` from `@reintersect/zero/mutations` in the worker (see [Circle agent mutators](#circle-agent-mutators)). The chat import's circle grouping reads `CHAT_IMPORT_GROUPS_MAX` and `CHAT_IMPORT_FOLDS_MAX` from the root for its proposal caps (see [Chat import circles](#chat-import-circles)).
 - `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` only for editor-owned interactive UI, today the `/granola` slash search. Its node views read through [data adapters](/packages/tiptap-svelte#data-adapters), which the dashboard backs with these queries in `apps/dashboard/src/lib/components/editor/adapters/`. `@reintersect/tiptap` itself never imports Zero.
 
+### Unified conversations
+
+`queries.circleChat.conversationView({ teamId, tab?, since?, phases?, circleStatusIds?, participant?, search? })`
+returns the complete filtered, accessible circle collection for List, Table and Board. Unlike the
+legacy `board` query, it includes Quiet and has no 300-card cap. All displays sort this same
+collection by personal attention first, then latest activity, before virtualizing rendered rows.
+`CircleChatConversationRow` describes its rows.
+
+Needs me matches a waiting-on membership or the caller's unmuted unread post subscription.
+The returned `post.subscribers` contains only those unread subscriptions for the active caller in the current circle;
+an empty array means no personal unread indicator. Clearing unread state does not remove a card
+that still has a waiting-on membership. Existing paged conversation queries use the same rule.
+
+The unified view subscribes to every matching card and its row relations. Virtualization limits
+rendering, not synchronization. If larger circles show material hydration or memory costs,
+replace this with indexed personal-priority paging; do not restore a silent result cap or sort
+only a loaded page. The legacy board query remains capped for its existing consumers.
+
 ### Selected thread navigation
 
 `replies.threadNotificationMute` checks its authorized comment through a plain `EXISTS` pinned to

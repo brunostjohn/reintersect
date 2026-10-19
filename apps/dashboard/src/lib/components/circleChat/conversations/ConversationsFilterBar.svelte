@@ -47,7 +47,7 @@
 </script>
 
 <div
-  class={cn("flex min-w-0 items-center gap-1.5", className)}
+  class={cn("flex min-w-0 items-center justify-end gap-1.5", className)}
   data-conversations-filters={isPhone.current ? "drawer" : "menus"}
 >
   {#if !isPhone.current}
@@ -69,7 +69,7 @@
     class={cn(
       VIEW_SEARCH_CLASS,
       "min-w-28 flex-1",
-      isPhone.current ? "max-w-none" : "ml-auto max-w-xs",
+      isPhone.current ? "max-w-none" : "max-w-56",
     )}
   />
   {#if isPhone.current}

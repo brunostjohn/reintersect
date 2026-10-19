@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BoardItem } from "./boardColumns";
+  import type { BoardItem, BoardStatusSource } from "./boardColumns";
   import { m } from "@reintersect/copy/messages";
   import { provideFacehashDetail } from "@reintersect/facehash";
   import { IsPhone } from "@reintersect/ui";
@@ -27,29 +27,39 @@
     teamId: string;
     teamSlug: string;
     now?: number;
+    items?: ReadonlyArray<BoardItem>;
+    statuses?: ReadonlyArray<BoardStatusSource>;
   }
 
-  const { teamId, teamSlug, now }: Props = $props();
+  const { teamId, teamSlug, now, items, statuses }: Props = $props();
 
   const auth = useAuthContext();
   const circleWritable = useCircleWritable();
   const isPhone = new IsPhone();
   provideFacehashDetail("light");
 
-  const boardQuery = useZeroQuery(() => queries.circleChat.board({ teamId }));
-  const statusesQuery = useZeroQuery(() => queries.circleChat.statuses({ teamId }));
+  const boardQuery = useZeroQuery(() =>
+    items === undefined ? queries.circleChat.board({ teamId }) : undefined,
+  );
+  const statusesQuery = useZeroQuery(() =>
+    statuses === undefined ? queries.circleChat.statuses({ teamId }) : undefined,
+  );
   const rows = $derived(boardQuery.stale ? [] : (boardQuery.current ?? []));
-  const statusRows = $derived(statusesQuery.stale ? [] : (statusesQuery.current ?? []));
+  const statusRows = $derived(
+    statuses ?? (statusesQuery.stale ? [] : (statusesQuery.current ?? [])),
+  );
 
   const lineClock = new ExpiryClock(() => Array.map(rows, pendingLineDeadline));
   const context = $derived({ viewerId: auth.memberId, teamSlug, now: now ?? lineClock.now });
   const groups = $derived(
     boardGroups({
-      items: Array.map(rows, (row) => boardItem(row, context)),
+      items: items ?? Array.map(rows, (row) => boardItem(row, context)),
+      includeQuiet: items !== undefined,
       statuses: boardStatuses(rows, statusRows),
     }),
   );
   const loadState = $derived.by(() => {
+    if (items !== undefined) return items.length > 0 ? "ready" : "empty";
     if (rows.length > 0) return "ready";
     if (boardQuery.error) return "error";
 

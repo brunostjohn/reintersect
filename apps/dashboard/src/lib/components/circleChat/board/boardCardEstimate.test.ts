@@ -45,28 +45,26 @@ const card = ({
   );
 
 describe("boardCardEstimate", () => {
-  it("prices a lane card from its title and where-it-stands lines", () => {
-    expect(boardCardEstimate(card({ title: "Launch tweet thread", whereStands: null }), LANE)).toBe(
-      64.5,
-    );
+  it("does not reserve space for where-it-stands text that the board card does not render", () => {
+    const title = "Launch tweet thread";
+
+    expect(boardCardEstimate(card({ title, whereStands: null }), LANE)).toBe(64.5);
     expect(
-      boardCardEstimate(
-        card({ title: "SSO doc for Hexclave", whereStands: "Ada handed it to Kai for Thursday." }),
-        LANE,
-      ),
-    ).toBe(86.5);
+      boardCardEstimate(card({ title, whereStands: "Ada handed it to Kai for Thursday." }), LANE),
+    ).toBe(64.5);
     expect(
       boardCardEstimate(
         card({
-          title: "Status page vendor",
-          whereStands: "Theo's pricing out two vendors; Mira wants the custom domain tier.",
+          title,
+          whereStands:
+            "Theo's pricing out two vendors; Mira wants the custom domain tier before the annual renewal.",
         }),
         LANE,
       ),
-    ).toBe(102.5);
+    ).toBe(64.5);
   });
 
-  it("saves one where-it-stands line while the description is being created", () => {
+  it("does not reserve space while a description is pending", () => {
     const row = storyCard({
       id: "fresh",
       title: "Launch tweet thread",
@@ -80,7 +78,8 @@ describe("boardCardEstimate", () => {
     const settled = boardItem(row, { ...CONTEXT, now: row.createdAt + 10 * 60_000 });
 
     expect(fresh.card.linePending).toBe(true);
-    expect(boardCardEstimate(fresh, LANE)).toBe(86.5);
+    expect(settled.card.linePending).toBe(false);
+    expect(boardCardEstimate(fresh, LANE)).toBe(64.5);
     expect(boardCardEstimate(settled, LANE)).toBe(64.5);
   });
 

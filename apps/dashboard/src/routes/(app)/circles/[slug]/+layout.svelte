@@ -8,6 +8,7 @@
   import {
     CircleShell,
     CircleViewPage,
+    circleChatConversationsUrlFromLegacyView,
     circleChatViewForRoute,
     isCircleConversationRoute,
     provideCircleChatSurface,
@@ -24,6 +25,17 @@
   const sharedWithLegacy = $derived(view === "chat" || view === "apps");
   const legacy = $derived(view === undefined || (sharedWithLegacy && surface.state === "legacy"));
   const pendingConversationId = $derived(surface.state === "pending" ? conversationId : undefined);
+  const legacyViewRedirect = $derived.by(() => {
+    if (view === undefined || sharedWithLegacy || surface.state === "pending") return undefined;
+    if (surface.state === "legacy") return resolve(`/circles/${data.slug}`);
+    if (view !== "board" && view !== "table") return undefined;
+
+    return circleChatConversationsUrlFromLegacyView({
+      url: new URL(page.url),
+      teamSlug: data.slug,
+      view,
+    });
+  });
 
   usePrefetch(() => ({
     queries:
@@ -34,9 +46,9 @@
   }));
 
   $effect(() => {
-    if (view === undefined || sharedWithLegacy || surface.state !== "legacy") return;
+    if (legacyViewRedirect === undefined) return;
 
-    void goto(resolve(`/circles/${data.slug}`), { replaceState: true });
+    void goto(legacyViewRedirect, { replaceState: true });
   });
 </script>
 
@@ -46,7 +58,7 @@
   {@render children?.()}
 {:else if legacy}
   <TeamWrapper teamSlug={data.slug}> {@render children?.()} </TeamWrapper>
-{:else if view !== undefined && surface.state === "chat"}
+{:else if view !== undefined && view !== "board" && view !== "table" && surface.state === "chat"}
   {#key data.slug}
     <CircleShell slug={data.slug} {view} {conversationId}>
       <CircleViewPage slug={data.slug} {view} {conversationId}>

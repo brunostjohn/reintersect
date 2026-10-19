@@ -226,6 +226,57 @@ test.describe("Circle chat Conversations filters", () => {
     await expectListed({ page: adminPage, shown: [launch, pricing], hidden: [] });
   });
 
+  test("List, Table and Board preserve the same filters, including Quiet", async ({
+    adminPage,
+    chatCircle,
+    workspaceActors,
+  }) => {
+    const quiet = await createChatConversation({
+      authorMemberId: workspaceActors.admin.memberId,
+      circle: chatCircle,
+      title: `Quiet launch ${shortId()}`,
+      card: { phase: "quiet" },
+    });
+    const other = await createChatConversation({
+      authorMemberId: workspaceActors.admin.memberId,
+      circle: chatCircle,
+      title: `Other launch ${shortId()}`,
+    });
+
+    await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
+    await chooseRadio({
+      page: adminPage,
+      trigger: conversationsStatusFilter(adminPage),
+      name: "Quiet",
+    });
+    await expectListed({ page: adminPage, shown: [quiet], hidden: [other] });
+
+    const display = conversationsView(adminPage).getByRole("button", {
+      name: "Display conversations as",
+      exact: true,
+    });
+    await chooseRadio({ page: adminPage, trigger: display, name: "Table" });
+    await expect(adminPage).toHaveURL(paramIs("display", "table"));
+    await expectListed({ page: adminPage, shown: [quiet], hidden: [other] });
+
+    await chooseRadio({ page: adminPage, trigger: display, name: "Board" });
+    await expect(adminPage).toHaveURL(paramIs("display", "board"));
+    await expect(adminPage).toHaveURL(paramIs("status", "quiet"));
+    await expect(
+      conversationsView(adminPage).locator(`[data-board-card="${quiet.id}"]`),
+    ).toBeVisible();
+    await expect(
+      conversationsView(adminPage).locator(`[data-board-card="${other.id}"]`),
+    ).toHaveCount(0);
+
+    await chooseRadio({ page: adminPage, trigger: display, name: "List" });
+    await expect(adminPage).toHaveURL(paramIs("display", null));
+    await expectListed({ page: adminPage, shown: [quiet], hidden: [other] });
+    await adminPage.setViewportSize({ width: 390, height: 844 });
+    await expect(display).toHaveCount(0);
+    await expect(conversationRow(adminPage, quiet.id)).toBeVisible();
+  });
+
   test("a circle with no conversations says so", async ({ adminPage, chatCircle }) => {
     await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
 

@@ -15,7 +15,12 @@ import {
   viewUrl,
 } from "$e2e/fixtures/circleChatPaneViews";
 import { type ChatConversation, createChatConversation } from "$e2e/fixtures/circleChatSeed";
-import { circleSidebarRow, circleSubNav, openCircleSubNav } from "$e2e/fixtures/circleChatViews";
+import {
+  circleSidebarRow,
+  circleSubNav,
+  openCircleSubNav,
+  selectConversationsDisplay,
+} from "$e2e/fixtures/circleChatViews";
 import { type CircleChatView, waitForAppStartup } from "$e2e/fixtures/circleSurface";
 import { createCircle, type TestCircle } from "$e2e/fixtures/db";
 
@@ -27,8 +32,6 @@ const MOUNTED_MARK = "data-e2e-mounted";
 const VIEW_SEGMENTS: Record<PaneView, string> = {
   chat: "",
   conversations: "/conversations",
-  board: "/board",
-  table: "/table",
   apps: "/app-streams",
 };
 
@@ -130,24 +133,36 @@ test.describe("Circle chat pane across views and visits", () => {
     await expect(textbox).toContainText(draft);
     await markMounted(pane);
 
-    for (const view of ["board", "table", "apps"] as const) {
-      await switchView({ page: adminPage, circle, view });
-
-      await expect(adminPage).toHaveURL(
-        viewUrl({ path: viewPath(circle, view), pane: conversation.id }),
-      );
-      await expect(pane).toBeVisible();
-      await expect(pane).toHaveAttribute(MOUNTED_MARK, "");
-      await expect(livePaneTextbox(pane)).toContainText(draft);
-    }
-
     await switchView({ page: adminPage, circle, view: "conversations" });
+    await selectConversationsDisplay(adminPage, "board");
 
     await expect(adminPage).toHaveURL(
       viewUrl({ path: viewPath(circle, "conversations"), pane: conversation.id }),
     );
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === "board");
     await expect(pane).toBeVisible(SURFACE_TIMEOUT);
+    await expect(pane).toHaveAttribute(MOUNTED_MARK, "");
     await expect(livePaneTextbox(pane)).toContainText(draft, SURFACE_TIMEOUT);
+
+    await selectConversationsDisplay(adminPage, "table");
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === "table");
+    await expect(pane).toBeVisible();
+    await expect(pane).toHaveAttribute(MOUNTED_MARK, "");
+    await expect(livePaneTextbox(pane)).toContainText(draft);
+
+    await selectConversationsDisplay(adminPage, "list");
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === null);
+    await expect(pane).toBeVisible();
+    await expect(pane).toHaveAttribute(MOUNTED_MARK, "");
+    await expect(livePaneTextbox(pane)).toContainText(draft);
+
+    await switchView({ page: adminPage, circle, view: "apps" });
+    await expect(adminPage).toHaveURL(
+      viewUrl({ path: viewPath(circle, "apps"), pane: conversation.id }),
+    );
+    await expect(pane).toBeVisible();
+    await expect(pane).toHaveAttribute(MOUNTED_MARK, "");
+    await expect(livePaneTextbox(pane)).toContainText(draft);
   });
 
   test("About stays open across views too", async ({ adminPage, home }) => {
@@ -158,12 +173,19 @@ test.describe("Circle chat pane across views and visits", () => {
     await aboutToggle(adminPage, circle.name).click();
     await expect(panel).toBeVisible();
 
-    await switchView({ page: adminPage, circle, view: "board" });
+    await selectConversationsDisplay(adminPage, "board");
 
-    await expect(adminPage).toHaveURL(viewUrl({ path: viewPath(circle, "board"), about: true }));
+    await expect(adminPage).toHaveURL(
+      viewUrl({ path: viewPath(circle, "conversations"), about: true }),
+    );
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === "board");
     await expect(panel).toBeVisible();
 
-    await switchView({ page: adminPage, circle, view: "table" });
+    await selectConversationsDisplay(adminPage, "table");
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === "table");
+    await expect(panel).toBeVisible();
+
+    await switchView({ page: adminPage, circle, view: "apps" });
     await expect(panel).toBeVisible(SURFACE_TIMEOUT);
   });
 
@@ -193,7 +215,7 @@ test.describe("Circle chat pane across views and visits", () => {
     await expect(awayPane).toBeVisible(SURFACE_TIMEOUT);
     await expect(homePane).toHaveCount(0);
 
-    await adminPage.goto(viewPath(home.circle, "board"), { waitUntil: "load" });
+    await adminPage.goto(viewPath(home.circle, "conversations"), { waitUntil: "load" });
     await waitForAppStartup(adminPage);
     await expect(homePane).toBeVisible(SURFACE_TIMEOUT);
   });
@@ -206,16 +228,59 @@ test.describe("Circle chat pane across views and visits", () => {
     await expect(adminPage).toHaveURL(viewUrl({ path: home.circle.url }));
     await expect(anyPane(adminPage)).toHaveCount(0);
 
-    await switchView({ page: adminPage, circle: home.circle, view: "board" });
+    await switchView({ page: adminPage, circle: home.circle, view: "conversations" });
+    await selectConversationsDisplay(adminPage, "board");
     await expect(anyPane(adminPage)).toHaveCount(0);
 
     await enterFromSidebar({ page: adminPage, circle: away.circle });
     await enterFromSidebar({ page: adminPage, circle: home.circle });
     await expect(anyPane(adminPage)).toHaveCount(0);
 
-    await adminPage.goto(viewPath(home.circle, "table"), { waitUntil: "load" });
+    await adminPage.goto(viewPath(home.circle, "conversations"), { waitUntil: "load" });
     await waitForAppStartup(adminPage);
-    await expect(viewShell(adminPage, "table")).toBeVisible(SURFACE_TIMEOUT);
+    await expect(viewShell(adminPage, "conversations")).toBeVisible(SURFACE_TIMEOUT);
     await expect(anyPane(adminPage)).toHaveCount(0);
+  });
+
+  test("legacy Board and Table URLs preserve pane state while redirecting to Conversations", async ({
+    adminPage,
+    home,
+  }) => {
+    const { circle, conversation } = home;
+    const legacySearch = `c=${conversation.id}&q=launch`;
+
+    await adminPage.goto(`${circle.url}/board?${legacySearch}#board`, { waitUntil: "load" });
+    await waitForAppStartup(adminPage);
+    await expect(adminPage).toHaveURL(
+      (url) =>
+        url.pathname === `${circle.url}/conversations` &&
+        url.searchParams.get("c") === conversation.id &&
+        url.searchParams.get("q") === "launch" &&
+        url.searchParams.get("display") === "board" &&
+        url.hash === "#board",
+    );
+    await expect(paneOf(adminPage, conversation)).toBeVisible(SURFACE_TIMEOUT);
+    await expect(adminPage.locator("[data-conversations-layout]")).toHaveAttribute(
+      "data-conversations-layout",
+      "board",
+    );
+
+    await adminPage.goto(`${circle.url}/table?${legacySearch}&display=board#table`, {
+      waitUntil: "load",
+    });
+    await waitForAppStartup(adminPage);
+    await expect(adminPage).toHaveURL(
+      (url) =>
+        url.pathname === `${circle.url}/conversations` &&
+        url.searchParams.get("c") === conversation.id &&
+        url.searchParams.get("q") === "launch" &&
+        url.searchParams.get("display") === "table" &&
+        url.hash === "#table",
+    );
+    await expect(paneOf(adminPage, conversation)).toBeVisible(SURFACE_TIMEOUT);
+    await expect(adminPage.locator("[data-conversations-layout]")).toHaveAttribute(
+      "data-conversations-layout",
+      "table",
+    );
   });
 });

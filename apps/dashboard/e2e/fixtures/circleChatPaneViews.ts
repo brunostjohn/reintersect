@@ -2,7 +2,6 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
 import { createChatConversation } from "$e2e/fixtures/circleChatSeed";
-import { loadedView } from "$e2e/fixtures/circleChatViews";
 import { type TestCircle, TestRuntime } from "$e2e/fixtures/db";
 
 const DRAG_START_STEP_PX = 12;
@@ -44,32 +43,6 @@ export const aboutPanel = (page: Page, circle: Pick<TestCircle, "name" | "slug">
 
 export const aboutMembers = (panel: Locator) =>
   panel.getByRole("list", { name: "Circle members", exact: true });
-
-export const conversationsTable = (page: Page) =>
-  loadedView(page, "table").getByRole("table", { name: "Table", exact: true });
-
-export const tableRows = (page: Page) =>
-  loadedView(page, "table").locator('[role="row"][data-post-id]');
-
-export const tableRowById = (page: Page, postId: string) =>
-  loadedView(page, "table").locator(`[role="row"][data-post-id="${postId}"]`);
-
-export const tableScroller = (page: Page) =>
-  loadedView(page, "table").locator("[data-table-scroller]");
-
-export const tableColumnHeader = (page: Page, name: string) =>
-  conversationsTable(page).getByRole("columnheader", { name, exact: true });
-
-export const postIdsTopToBottom = (rows: Locator) =>
-  rows.evaluateAll((elements) =>
-    elements
-      .map((element) => ({
-        id: element.getAttribute("data-post-id") ?? "",
-        top: element.getBoundingClientRect().top,
-      }))
-      .sort((a, b) => a.top - b.top)
-      .map(({ id }) => id),
-  );
 
 interface CreateChatConversationsOptions {
   authorMemberId: string;

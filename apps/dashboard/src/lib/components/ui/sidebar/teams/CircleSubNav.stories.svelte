@@ -8,7 +8,7 @@
   const { Story } = defineMeta({
     title: "Dashboard/Sidebar/Circle sub-nav",
     component: CircleSubNavPlayground,
-    parameters: { layout: "fullscreen", ...storyPage("board") },
+    parameters: { layout: "fullscreen", ...storyPage("conversations") },
   });
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };

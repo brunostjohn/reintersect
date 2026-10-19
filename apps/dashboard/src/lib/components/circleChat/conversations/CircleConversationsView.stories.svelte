@@ -2,6 +2,7 @@
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
+  import { WAITING_ON_YOU } from "$lib/components/circleChat/pane/paneStorySpecs";
   import ConversationsPlayground from "./ConversationsPlayground.svelte";
   import { CONVERSATIONS_PERSON_FILTER_LIMIT } from "./conversationPeople";
   import { STORY_LONG_STATUS_ID, STORY_LONG_STATUS_LABEL } from "./conversationsStoryViews";
@@ -42,6 +43,49 @@
     await expectRowActions(canvasElement);
   };
 
+  const descriptionShowsWhyAndTitleOpensConversation = async ({ canvasElement }: PlayContext) => {
+    const row = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>(
+        '[data-conversation-row="post-rate-limits"]',
+      );
+
+      expect(found).not.toBeNull();
+
+      return found;
+    });
+
+    if (row === null) throw new Error("The conversation row was not rendered");
+
+    const description = row.querySelector<HTMLElement>("[data-conversation-row-description]");
+
+    if (description === null) throw new Error("The conversation description was not rendered");
+
+    await expect(description.querySelector("[data-smart-line-text]")?.textContent?.trim()).toBe(
+      WAITING_ON_YOU.whereStands,
+    );
+    await expect(row.querySelector("[data-smart-line-pending]")).toBeNull();
+    const whyTrigger = description.querySelector<HTMLElement>("[data-smart-line]");
+
+    if (whyTrigger === null) throw new Error("The conversation description has no why trigger");
+
+    const body = within(canvasElement.ownerDocument.body);
+    const whyLabel = m.circle_chat_smart_line_why_label();
+
+    await userEvent.hover(whyTrigger);
+    const why = await body.findByRole("dialog", { name: whyLabel }, { timeout: 3000 });
+    await expect(why).toHaveTextContent("Bramble is asking before they build their sync");
+
+    await userEvent.unhover(whyTrigger);
+    await waitFor(() => expect(body.queryByRole("dialog", { name: whyLabel })).toBeNull());
+
+    const title = row.querySelector<HTMLAnchorElement>('a[data-sveltekit-preload-data="off"]');
+
+    if (title === null) throw new Error("The conversation title was not rendered");
+
+    await userEvent.click(title);
+    await waitFor(() => expect(row.querySelector('a[aria-current="true"]')).not.toBeNull());
+  };
+
   const tapRowEllipsis = async ({ canvasElement }: PlayContext) => {
     const buttons = await waitFor(() => {
       const found = within(canvasElement).getAllByRole("button", {
@@ -57,21 +101,76 @@
     await expectRowActions(canvasElement);
   };
 
-  const pendingLine = (canvasElement: HTMLElement) =>
-    canvasElement.querySelector("[data-conversation-row] [data-smart-line-pending]");
-
-  const createsTheDescription = ({ canvasElement }: PlayContext) =>
-    waitFor(() =>
-      expect(pendingLine(canvasElement)?.textContent?.trim()).toBe(
-        m.circle_chat_smart_line_pending(),
-      ),
-    );
-
-  const leavesTheLineOut = async ({ canvasElement }: PlayContext) => {
+  const switchesDisplayAndKeepsFilters = async ({ canvasElement }: PlayContext) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const getSnapshot = () => ({
+      status: canvasElement
+        .querySelector("[data-conversations-status-filter]")
+        ?.textContent?.trim(),
+      person: canvasElement
+        .querySelector("[data-conversations-person-filter]")
+        ?.textContent?.trim(),
+      query: canvasElement.querySelector<HTMLInputElement>('input[type="search"]')?.value,
+    });
     await waitFor(() =>
-      expect(canvasElement.querySelector("[data-conversation-row]")).not.toBeNull(),
+      expect(getSnapshot()).toEqual({
+        status: m.circle_chat_status_phase({ phase: "waiting" }),
+        person: "Kai",
+        query: "rate",
+      }),
     );
-    await expect(pendingLine(canvasElement)).toBeNull();
+    const before = getSnapshot();
+
+    for (const display of ["table", "board", "list"] as const) {
+      await userEvent.click(
+        await within(canvasElement).findByRole("button", {
+          name: m.circle_chat_views_conversations_display(),
+        }),
+      );
+      await userEvent.click(
+        await body.findByRole("menuitemradio", {
+          name: m.circle_chat_views_conversations_display_option({ display }),
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          canvasElement.querySelector(`[data-conversations-layout="${display}"]`),
+        ).not.toBeNull(),
+      );
+      await expect(getSnapshot()).toEqual(before);
+
+      if (display === "table") {
+        await expect(
+          canvasElement.querySelector("[data-conversations-table-header]"),
+        ).not.toBeNull();
+        await expect(
+          canvasElement.querySelector(
+            '[data-conversation-row="post-rate-limits"] [data-conversation-row-description]',
+          ),
+        ).toBeNull();
+      }
+
+      if (display === "list") {
+        await expect(
+          canvasElement
+            .querySelector(
+              '[data-conversation-row="post-rate-limits"] [data-conversation-row-description] [data-smart-line-text]',
+            )
+            ?.textContent?.trim(),
+        ).toBe(WAITING_ON_YOU.whereStands);
+      }
+    }
+  };
+
+  const phoneKeepsListAndHidesDisplay = async ({ canvasElement }: PlayContext) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-conversations-layout="list"]')).not.toBeNull(),
+    );
+    await expect(
+      within(canvasElement).queryByRole("button", {
+        name: m.circle_chat_views_conversations_display(),
+      }),
+    ).toBeNull();
   };
 
   const openLongStatusMenu = async ({ canvasElement }: PlayContext) => {
@@ -123,6 +222,18 @@
 
 <Story name="All, dark" args={{ theme: "dark" }} />
 
+<Story name="List, populated" args={{ theme: "dark", initialDisplay: "list" }} />
+
+<Story
+  name="Description shows why; title opens conversation"
+  args={{ theme: "dark", initialDisplay: "list" }}
+  play={descriptionShowsWhyAndTitleOpensConversation}
+/>
+
+<Story name="Board, populated" args={{ theme: "dark", initialDisplay: "board" }} />
+
+<Story name="Table, populated" args={{ theme: "dark", initialDisplay: "table" }} />
+
 <Story name="All, light" args={{ theme: "light" }} />
 
 <Story name="Needs me, dark" args={{ theme: "dark", filters: { tab: "needsMe" } }} />
@@ -165,13 +276,32 @@
 
 <Story name="Empty circle, dark" args={{ theme: "dark", state: "empty" }} />
 
+<Story name="Board, empty" args={{ theme: "dark", state: "empty", initialDisplay: "board" }} />
+
+<Story name="Table, empty" args={{ theme: "dark", state: "empty", initialDisplay: "table" }} />
+
 <Story name="Loading, dark" args={{ theme: "dark", state: "loading" }} />
 
+<Story name="Board, loading" args={{ theme: "dark", state: "loading", initialDisplay: "board" }} />
+
+<Story name="Table, loading" args={{ theme: "dark", state: "loading", initialDisplay: "table" }} />
+
 <Story name="Error, dark" args={{ theme: "dark", state: "error" }} />
+
+<Story name="Board, error" args={{ theme: "dark", state: "error", initialDisplay: "board" }} />
+
+<Story name="Table, error" args={{ theme: "dark", state: "error", initialDisplay: "table" }} />
 
 <Story name="Row actions on right-click, dark" args={{ theme: "dark" }} play={rightClickRow} />
 
 <Story name="Phone, dark" args={{ theme: "dark" }} globals={PHONE} />
+
+<Story
+  name="Phone keeps list and hides Board option"
+  args={{ theme: "dark", initialDisplay: "board" }}
+  globals={PHONE}
+  play={phoneKeepsListAndHidesDisplay}
+/>
 
 <Story name="Many conversations, dark" args={{ theme: "dark", count: 300 }} />
 
@@ -219,26 +349,11 @@
 />
 
 <Story
-  name="Creating description, dark"
-  args={{ theme: "dark", describing: "pending" }}
-  play={createsTheDescription}
-/>
-
-<Story
-  name="Creating description, light"
-  args={{ theme: "light", describing: "pending" }}
-  play={createsTheDescription}
-/>
-
-<Story
-  name="Phone, creating description, dark"
-  args={{ theme: "dark", describing: "pending" }}
-  globals={PHONE}
-  play={createsTheDescription}
-/>
-
-<Story
-  name="No description after the window, dark"
-  args={{ theme: "dark", describing: "expired" }}
-  play={leavesTheLineOut}
+  name="Display switching preserves status, person, and query"
+  args={{
+    theme: "dark",
+    initialDisplay: "list",
+    filters: { status: "waiting", person: "member-kai", query: "rate" },
+  }}
+  play={switchesDisplayAndKeepsFilters}
 />

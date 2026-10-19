@@ -14,7 +14,6 @@
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import KindGlyph from "$lib/components/circleChat/primitives/KindGlyph.svelte";
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
-  import SmartLine from "$lib/components/circleChat/primitives/SmartLine.svelte";
   import StatusChip from "$lib/components/circleChat/primitives/StatusChip.svelte";
   import { MACHINE_TITLE_TONE } from "$lib/components/circleChat/primitives/viewControls";
   import ConversationPublicLinkMarker from "$lib/components/publicLinks/ConversationPublicLinkMarker.svelte";
@@ -69,6 +68,12 @@
       {/if}
     </a>
 
+    {#if card.unread}
+      <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand-600 dark:bg-brand-300">
+        <span class="sr-only">{m.circle_chat_views_conversations_unread()}</span>
+      </span>
+    {/if}
+
     <DropdownContextMenu.Button>
       {#snippet child({ props: triggerProps })}
         <button
@@ -98,17 +103,6 @@
       {/snippet}
     </DropdownContextMenu.Button>
   </div>
-
-  {#if card.whereStands || card.linePending}
-    <div class={cn("flex min-w-0", card.whereStandsWhy && "relative z-10")}>
-      <SmartLine
-        text={card.whereStands}
-        why={card.whereStandsWhy}
-        size="card"
-        pending={card.linePending}
-      />
-    </div>
-  {/if}
 
   <div class="flex min-w-0 items-center gap-2 pt-0.5">
     {#if waiting}

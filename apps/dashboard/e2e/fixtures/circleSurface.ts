@@ -4,7 +4,7 @@ export const E2E_CIRCLE_CHAT_MARKER = "__REINTERSECT_E2E_CIRCLE_CHAT__";
 
 export type CircleSurface = "chat" | "posts";
 
-export type CircleChatView = "chat" | "conversations" | "board" | "table";
+export type CircleChatView = "chat" | "conversations";
 
 const STARTUP_TIMEOUT_MS = 30_000;
 

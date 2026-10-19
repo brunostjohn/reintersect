@@ -238,24 +238,24 @@ test("opens the active chat circle on its views and marks the one on screen", as
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
     "/circles/product",
     "/circles/product/conversations",
-    "/circles/product/board",
-    "/circles/product/table",
   ]);
   expect(
-    links.find((link) => link.dataset.circleView === "board")?.getAttribute("aria-current"),
+    links.find((link) => link.dataset.circleView === "conversations")?.getAttribute("aria-current"),
   ).toBe("page");
   expect(view.getByTestId("circleButton").getAttribute("data-active")).toBe("false");
 });
 
-test("warms only the view a sub-nav link leads to, never the circle's chat entry", async () => {
+test("warms only a linked sub-nav view, never the circle's chat entry", async () => {
   const view = await setup();
-  const board = subNavLinks(view.container).find((link) => link.dataset.circleView === "board");
+  const conversations = subNavLinks(view.container).find(
+    (link) => link.dataset.circleView === "conversations",
+  );
 
-  if (!board) throw new Error("Expected a Board link");
+  if (!conversations) throw new Error("Expected a Conversations link");
 
-  await fireEvent(board, new FocusEvent("focusin", { bubbles: true }));
+  await fireEvent(conversations, new FocusEvent("focusin", { bubbles: true }));
 
-  expect(preloads).toContain("circleChat.board");
+  expect(preloads).toContain("circleChat.conversations");
   expect(preloads).not.toContain("circles.thisCircle");
   expect(preloads).not.toContain("circleChat.stream");
 
@@ -265,7 +265,7 @@ test("warms only the view a sub-nav link leads to, never the circle's chat entry
   expect(preloads).toContain("circleChat.stream");
 });
 
-test("adds App streams after Table when the circle has streams, with what's new", async () => {
+test("adds App streams after Conversations when the circle has streams, with what's new", async () => {
   apps.streams = 2;
   apps.unseen = 3;
 
@@ -275,13 +275,7 @@ test("adds App streams after Table when the circle has streams, with what's new"
 
   if (!appStreams) throw new Error("Expected an App streams link");
 
-  expect(links.map((link) => link.dataset.circleView)).toEqual([
-    "chat",
-    "conversations",
-    "board",
-    "table",
-    "apps",
-  ]);
+  expect(links.map((link) => link.dataset.circleView)).toEqual(["chat", "conversations", "apps"]);
   expect(appStreams.getAttribute("href")).toBe("/circles/product/app-streams");
   expect(appStreams.getAttribute("aria-current")).toBeNull();
   expect(within(appStreams).getByText(m.circles_apps_nav_unseen({ count: "6" }))).toBeTruthy();
@@ -417,7 +411,7 @@ test("leaves a circle that is not on screen closed until the chevron holds it op
 
   await fireEvent.click(toggle);
 
-  expect(subNavLinks(view.container)).toHaveLength(4);
+  expect(subNavLinks(view.container)).toHaveLength(2);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(useCircleNavExpansion().isExpanded(TEAM.id, false)).toBe(true);
 });

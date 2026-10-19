@@ -437,6 +437,10 @@ export interface FrontendAnalyticsEventProperties {
     target_circle_id: string;
     via: "label" | "tag" | "loop_strip";
   };
+  circle_conversations_display_changed: {
+    target_circle_id: string;
+    display: "list" | "table" | "board";
+  };
   circle_chat_conversation_opened: {
     target_circle_id: string;
     from:

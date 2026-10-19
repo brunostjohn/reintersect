@@ -1,18 +1,19 @@
 <script module lang="ts">
-  const TITLE_CLASS =
-    "min-w-0 text-[13px] leading-5 [overflow-wrap:anywhere] line-clamp-2 @[30rem]/conversation-row:line-clamp-1";
+  const NAME_LIST = new Intl.ListFormat("en-GB", { style: "short", type: "conjunction" });
 
-  const TIME_CLASS = "text-end text-[11px] tabular-nums sm:text-[11px]";
+  const TITLE_CLASS = "min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]";
 
-  const MENU_BUTTON_CLASS =
-    "relative z-10 col-[4/5] row-[1/-1] -ml-1.5 flex size-7 shrink-0 self-center rounded-full text-muted-foreground hover:text-foreground max-md:size-9 [@media(pointer:coarse)]:size-9";
+  const TIME_CLASS = "text-end text-[11px] tabular-nums";
+
+  const MENU_BUTTON_BASE_CLASS =
+    "relative z-10 -ml-1.5 flex size-7 shrink-0 self-center justify-self-end rounded-full text-muted-foreground hover:text-foreground max-md:size-9 [@media(pointer:coarse)]:size-9";
 </script>
 
 <script lang="ts">
   import type { ConversationCard } from "$lib/components/circleChat/types";
+  import type { ConversationsDisplay } from "./conversationsFilters";
   import { m } from "@reintersect/copy/messages";
   import { buttonVariants, cn, DropdownContextMenu, mergeProps, Timestamp } from "@reintersect/ui";
-  import { tick } from "svelte";
   import ConversationPeople from "$lib/components/circleChat/board/ConversationPeople.svelte";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import ConversationTitleInput from "$lib/components/circleChat/corrections/ConversationTitleInput.svelte";
@@ -20,11 +21,9 @@
     MACHINE_TITLE_TONE,
     MachineText,
     SmartLine,
-    StatusWhy,
+    StatusChip,
     statusChipLabel,
   } from "$lib/components/circleChat/primitives";
-  import { StatusWhyEngagement } from "$lib/components/circleChat/primitives/statusWhyEngagement.svelte";
-  import StatusIcon from "$lib/components/circleChat/settings/StatusIcon.svelte";
   import ConversationPublicLinkMarker from "$lib/components/publicLinks/ConversationPublicLinkMarker.svelte";
   import { useRowInteractive } from "$lib/hooks";
   import {
@@ -34,50 +33,57 @@
 
   interface Props {
     card: ConversationCard;
+    display?: ConversationsDisplay;
     href: string;
     hasDecision: boolean;
     selected?: boolean;
     onopen: (postId: string) => void;
   }
 
-  const { card, href, hasDecision, selected = false, onopen }: Props = $props();
+  const { card, display = "list", href, hasDecision, selected = false, onopen }: Props = $props();
 
   let rowElement = $state<HTMLElement | null>(null);
   let renaming = $state(false);
-  let statusOpen = $state(false);
 
   const menu = useConversationListMenu();
   const interaction = useChatInteraction();
   const interactive = useRowInteractive(() => rowElement);
-  const statusTrigger = () => rowElement?.querySelector<HTMLElement>("[data-status-chip]");
-  const engagement = new StatusWhyEngagement({
-    open: () => {
-      statusOpen = true;
-    },
-    trigger: statusTrigger,
-  });
 
   const titleWeight = $derived(card.unread ? "font-semibold" : "font-medium");
   const statusLabel = $derived(statusChipLabel(card.status));
+  const waitingOnYou = $derived(card.status.waitingOn.some(({ isViewer }) => isViewer));
+  const waitingNames = $derived(
+    NAME_LIST.format(
+      card.status.waitingOn.map(({ isViewer, shortName }) =>
+        isViewer ? m.common_labels_you() : shortName,
+      ),
+    ),
+  );
   const postId = $derived(card.postId);
   const menuShown = $derived(menu.isOpenFor(postId));
   const timeClass = $derived(cn(TIME_CLASS, card.unread && "font-medium text-foreground"));
+  const table = $derived(display === "table");
+  const titleClass = $derived(
+    cn(
+      TITLE_CLASS,
+      titleWeight,
+      table ? "truncate" : "line-clamp-2 @[46rem]/conversation-row:line-clamp-1",
+    ),
+  );
+  const menuButtonClass = $derived(
+    cn(
+      MENU_BUTTON_BASE_CLASS,
+      table
+        ? "col-[2/3] row-[3/4] @[46rem]/conversation-row:col-[6/7] @[46rem]/conversation-row:row-[1/2]"
+        : "col-[3/4] row-[1/3] @[46rem]/conversation-row:col-[3/4] @[46rem]/conversation-row:row-[1/3]",
+    ),
+  );
 
   const open = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
 
     event.preventDefault();
     onopen(card.postId);
-  };
-
-  const openStatus = (event: MouseEvent) => {
-    const refocus = event.currentTarget === document.activeElement;
-
-    engagement.engage();
-    statusOpen = true;
-    if (!refocus) return;
-
-    void tick().then(() => statusTrigger()?.focus());
   };
 
   const menuRow: ConversationMenuRow = {
@@ -100,23 +106,29 @@
 
 <div
   bind:this={rowElement}
-  class="@container/conversation-row px-3 py-px"
+  class="relative px-3 after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-border/40"
   data-conversation-row={card.postId}
 >
   <div
     class={cn(
-      "relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto] items-center gap-x-3 gap-y-1 rounded-lg py-2.5 pl-3 pr-1 transition-colors @[30rem]/conversation-row:gap-y-0.5",
+      table
+        ? "grid h-[98px] grid-cols-[minmax(0,1fr)_minmax(0,8rem)] grid-rows-[minmax(1.5rem,1fr)_minmax(1rem,1fr)_2.25rem] py-2 @[46rem]/conversation-row:h-16 @[46rem]/conversation-row:grid-cols-[minmax(0,1fr)_8rem_8rem_4.5rem_6rem_2rem] @[46rem]/conversation-row:grid-rows-1 @[46rem]/conversation-row:py-0"
+        : "grid h-[98px] grid-cols-[minmax(0,1fr)_minmax(0,8rem)_2rem] grid-rows-[minmax(0,1fr)_2.25rem] py-1 @[46rem]/conversation-row:h-20 @[46rem]/conversation-row:grid-cols-[minmax(0,1fr)_16rem_2rem] @[46rem]/conversation-row:grid-rows-2",
+      "relative items-center gap-x-3 rounded-lg pl-3 pr-1 transition-colors",
       selected ? "bg-muted/60" : "hover:bg-muted/40",
       menuShown && !selected && "bg-muted/40",
     )}
     data-selected={selected || undefined}
   >
-    <span class="col-start-1 row-start-1 flex h-5 items-center self-start">
-      <StatusIcon phase={card.status.phase} icon={card.status.icon} class="size-3.5" />
-    </span>
-
     {#if renaming}
-      <div class="relative z-10 col-[2/3] row-start-1 min-w-0">
+      <div
+        class={cn(
+          "relative z-10 min-w-0 @[46rem]/conversation-row:col-[1/2]",
+          table
+            ? "col-[1/3] row-[1/2]"
+            : "col-[1/3] row-[1/2] @[46rem]/conversation-row:row-[1/3]",
+        )}
+      >
         <ConversationTitleInput
           postId={card.postId}
           title={card.title}
@@ -125,99 +137,117 @@
         />
       </div>
     {:else}
-      <a
-        {href}
-        class="col-[2/3] row-start-1 flex min-w-0 items-start gap-2 rounded-sm after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-        aria-current={selected ? "true" : undefined}
-        data-sveltekit-preload-data="off"
-        onclick={open}
-        {@attach interaction.paneIntent?.attach({ postId })}
+      <div
+        class={cn(
+          "flex min-w-0 items-center gap-2 @[46rem]/conversation-row:col-[1/2]",
+          table
+            ? "col-[1/3] row-[1/2]"
+            : "col-[1/3] row-[1/2] @[46rem]/conversation-row:row-[1/3]",
+        )}
       >
-        {#if card.titleSource === "machine"}
-          <MachineText wrap class={cn(TITLE_CLASS, titleWeight, MACHINE_TITLE_TONE)}>
-            {card.title}
-          </MachineText>
-        {:else}
-          <span class={cn(TITLE_CLASS, titleWeight)}>{card.title}</span>
-        {/if}
-        <ConversationPublicLinkMarker postId={card.postId} class="h-5" />
-        {#if card.unread}
-          <span class="flex h-5 shrink-0 items-center">
-            <span class="size-1.5 rounded-full bg-brand-600 dark:bg-brand-300">
-              <span class="sr-only">{m.circle_chat_views_conversations_unread()}</span>
+        <span class={cn("flex min-w-0 flex-1", !table && "flex-col")}>
+          <a
+            {href}
+            class="flex min-w-0 items-center gap-2 rounded-sm after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+            aria-current={selected ? "true" : undefined}
+            data-sveltekit-preload-data="off"
+            onclick={open}
+            {@attach interaction.paneIntent?.attach({ postId })}
+          >
+            <span class="flex size-5 shrink-0 items-center justify-center">
+              {#if card.unread}
+                <span class="size-1.5 rounded-full bg-brand-600 dark:bg-brand-300">
+                  <span class="sr-only">{m.circle_chat_views_conversations_unread()}</span>
+                </span>
+              {/if}
             </span>
-          </span>
-        {/if}
-        <span class="sr-only">{statusLabel}</span>
-      </a>
+            {#if card.titleSource === "machine"}
+              <MachineText wrap={!table} class={cn(titleClass, MACHINE_TITLE_TONE)}>
+                {card.title}
+              </MachineText>
+            {:else}
+              <span class={titleClass}>{card.title}</span>
+            {/if}
+            <ConversationPublicLinkMarker postId={card.postId} class="h-5" />
+            <span class="sr-only">{statusLabel}</span>
+          </a>
+          {#if !table && card.whereStands}
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="size-5 shrink-0" aria-hidden="true"></span>
+              <span
+                class={cn(
+                  "min-w-0 [&_[data-smart-line-text]]:line-clamp-1",
+                  card.whereStandsWhy && "relative z-10",
+                )}
+                data-conversation-row-description=""
+              >
+                <SmartLine
+                  text={card.whereStands}
+                  why={card.whereStandsWhy}
+                  pending={card.linePending}
+                  size="card"
+                />
+              </span>
+            </span>
+          {/if}
+        </span>
+      </div>
     {/if}
 
-    {#snippet statusButton(triggerProps: Record<string, unknown>)}
-      <button
-        {...mergeProps(triggerProps, { onpointerleave: engagement.hoverOut })}
-        type="button"
-        class={cn(
-          "relative z-10 col-[3/4] row-start-1 min-w-0 max-w-32 self-start justify-self-end truncate rounded-sm text-xs leading-5 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @[30rem]/conversation-row:max-w-48 @[30rem]/conversation-row:text-[13px]",
-          card.status.setBy.kind === "person"
-            ? "text-foreground/80"
-            : "text-muted-foreground",
-        )}
-        data-status-chip=""
-        data-phase={card.status.phase}
-        data-set-by={card.status.setBy.kind}
-      >
-        {statusLabel}
-      </button>
-    {/snippet}
+    <StatusChip
+      status={card.status}
+      size="row"
+      live={interactive.ready}
+      class={cn(
+        "relative z-10 min-w-0 max-w-full @[46rem]/conversation-row:col-[2/3] @[46rem]/conversation-row:row-[1/2]",
+        table
+          ? "col-[1/2] row-[2/3] justify-self-start"
+          : "col-[1/2] row-[2/3] justify-self-start @[46rem]/conversation-row:justify-self-end",
+      )}
+    />
 
-    {#if statusOpen || engagement.engaged}
-      <StatusWhy
-        bind:open={statusOpen}
-        live={interactive.ready}
-        label={m.circle_chat_status_why_label()}
-        cited={card.status.why}
-        status={card.status}
+    {#if table}
+      <span
+        class={cn(
+          "col-[2/3] row-[2/3] min-w-0 max-w-full truncate self-center justify-self-end text-end text-xs @[46rem]/conversation-row:col-[3/4] @[46rem]/conversation-row:row-[1/2] @[46rem]/conversation-row:justify-self-start @[46rem]/conversation-row:text-start",
+          waitingOnYou ? "font-medium text-foreground" : "text-muted-foreground",
+        )}
+        title={waitingNames}
       >
-        {#snippet trigger(triggerProps)}
-          {@render statusButton(triggerProps)}
-        {/snippet}
-      </StatusWhy>
-    {:else}
-      {@render statusButton({
-        "aria-haspopup": "dialog",
-        "aria-expanded": "false",
-        onclick: openStatus,
-        onpointerenter: engagement.hoverIn,
-        onfocus: engagement.focusIn,
-      })}
+        {waitingNames}
+      </span>
     {/if}
 
     <div
-      class="relative z-10 col-[2/3] row-start-2 flex min-w-0 @[30rem]/conversation-row:[&_[data-smart-line-text]]:line-clamp-1"
-    >
-      <SmartLine
-        text={card.whereStands}
-        why={card.whereStandsWhy}
-        size="card"
-        pending={card.linePending}
-      />
-    </div>
-
-    <span
-      class="col-[3/4] row-start-2 flex h-4 items-center gap-1.5 self-end justify-self-end text-muted-foreground"
+      class={cn(
+        "flex min-w-0 items-center justify-end gap-2",
+        table
+          ? "col-[1/2] row-[3/4] @[46rem]/conversation-row:contents"
+          : "col-[2/3] row-[2/3]",
+      )}
     >
       <ConversationPeople
         people={card.participants}
         label={m.circle_chat_views_conversations_people({ count: card.participants.length })}
+        class={cn(
+          "shrink-0 @[46rem]/conversation-row:row-[1/2] @[46rem]/conversation-row:justify-self-center",
+          table && "@[46rem]/conversation-row:col-[4/5]",
+        )}
       />
       <Timestamp
         size="xs"
         time={card.lastMessageAt}
         format="compact"
         live={interactive.ready}
-        class={timeClass}
+        class={cn(
+          timeClass,
+          cn(
+            "shrink-0 @[46rem]/conversation-row:row-[1/2] @[46rem]/conversation-row:justify-self-end",
+            table && "@[46rem]/conversation-row:col-[5/6]",
+          ),
+        )}
       />
-    </span>
+    </div>
 
     <DropdownContextMenu.Button>
       {#snippet child({ props: triggerProps })}
@@ -227,7 +257,7 @@
           aria-label={m.common_a11y_conversation_actions()}
           class={cn(
             buttonVariants({ variant: "ghost", size: "icon" }),
-            MENU_BUTTON_CLASS,
+            menuButtonClass,
             menuShown && "bg-muted text-foreground",
           )}
           data-conversation-row-menu=""

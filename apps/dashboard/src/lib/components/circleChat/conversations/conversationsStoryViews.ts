@@ -1,10 +1,8 @@
 // i18n-ignore-file: storybook fixtures
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
-import type { LineStoryState } from "$lib/components/circleChat/linePendingStoryFixtures";
 import type { StoryCard } from "$lib/components/circleChat/pane/paneStoryFixtures";
 import type { StoryViewFor } from "$lib/components/circleChat/pane/paneStoryViews";
 import { Array, Option, Order, Schema } from "effect";
-import { describingRow } from "$lib/components/circleChat/linePendingStoryFixtures";
 import {
   BACKEND_SPECS,
   PLATFORM_SPECS,
@@ -15,7 +13,6 @@ import {
   circleRow,
   FAILED,
   LOADING_MANY,
-  page,
   paneViewFor,
   statusRows,
   storyCards,
@@ -28,7 +25,6 @@ export type ConversationsStoryState = "populated" | "loading" | "error" | "empty
 interface ConversationsViewOptions {
   readonly state: ConversationsStoryState;
   readonly count: number;
-  readonly describing: LineStoryState | undefined;
   readonly longStatus: boolean;
   readonly crowd?: boolean;
 }
@@ -134,7 +130,7 @@ const listView = ({ state, cards, args }: ListViewOptions) => {
   if (state === "loading") return LOADING_MANY;
   if (state === "error") return { ...FAILED, current: [] };
 
-  return view(state === "empty" ? [] : page(conversations(cards, args), args));
+  return view(state === "empty" ? [] : conversations(cards, args));
 };
 
 const conversationView = (cards: ReadonlyArray<StoryCard>, args: unknown) => {
@@ -143,12 +139,13 @@ const conversationView = (cards: ReadonlyArray<StoryCard>, args: unknown) => {
   return view(cards.find((card) => card.id === postId));
 };
 
-const describedCards = ({ count, describing }: ConversationsViewOptions) =>
-  describing === undefined
-    ? storyCardsFor(count)
-    : Array.map(storyCardsFor(count), (card, index) =>
-        index === 0 ? describingRow(card, { describing, now: STORY_NOW }) : card,
-      );
+const withUnreadActivity = (card: StoryCard, index: number): StoryCard => ({
+  ...card,
+  post: {
+    ...card.post,
+    subscribers: index % 5 === 0 ? [{ hasUnreadActivity: true }] : [],
+  },
+});
 
 const withLongStatus = (card: StoryCard): StoryCard =>
   card.circleStatus?.id === STORY_LONG_STATUS_ID
@@ -159,8 +156,11 @@ const LONG_STATUS_ROWS = Array.map(statusRows, (row) =>
   row.id === STORY_LONG_STATUS_ID ? { ...row, label: STORY_LONG_STATUS_LABEL } : row,
 );
 
-const storyCardsWith = (options: ConversationsViewOptions) =>
-  options.longStatus ? Array.map(describedCards(options), withLongStatus) : describedCards(options);
+const storyCardsWith = (options: ConversationsViewOptions) => {
+  const cards = Array.map(storyCardsFor(options.count), withUnreadActivity);
+
+  return options.longStatus ? Array.map(cards, withLongStatus) : cards;
+};
 
 const CROWD_MEMBERS = Array.makeBy(500, (index) => ({
   id: `team-member-crowd-${index}`,
@@ -241,7 +241,7 @@ export const conversationsViewFor = (options: ConversationsViewOptions): StoryVi
   };
 
   return (queryName, args) => {
-    if (queryName === "circleChat.conversations") return listFor(args);
+    if (queryName === "circleChat.conversationView") return listFor(args);
     if (queryName === "circleChat.conversation") return conversationView(cards, args);
     if (queryName === "circles.thisCircle") return circleView(state, crowd);
     if (queryName === "circles.memberPage") return memberSearchView(crowd, args);

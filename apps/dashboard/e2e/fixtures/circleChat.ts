@@ -22,8 +22,6 @@ const MENU_OPEN_TIMEOUT_MS = 15_000;
 const VIEW_SEGMENTS: Record<CircleChatView, string> = {
   chat: "",
   conversations: "/conversations",
-  board: "/board",
-  table: "/table",
 };
 
 type DeferredCleanup = () => Promise<void>;

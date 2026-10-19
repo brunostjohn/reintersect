@@ -61,7 +61,9 @@ vi.mock("$app/state", () => ({
     get params() {
       return routeState.params;
     },
-    url: mocks.pageUrl,
+    get url() {
+      return mocks.pageUrl;
+    },
   },
 }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
@@ -187,6 +189,7 @@ beforeEach(() => {
   mocks.flags.identified = false;
   mocks.flags.loaded = false;
   mocks.flags.value = undefined;
+  mocks.pageUrl = new URL("http://localhost/circles/product");
   circleKinds.clear();
   materialized.length = 0;
   fakeZero.current.preload.mockClear();
@@ -199,7 +202,7 @@ afterEach(() => {
 });
 
 describe("circle layout while the chat flag loads", () => {
-  it("holds a Board deep link until the flag resolves on, then opens the shell there", async () => {
+  it("holds a Board deep link until the flag resolves on, then redirects to Conversations", async () => {
     await renderLayout(`${CIRCLE_ROUTE}/board`);
 
     expect(shell()).toBeNull();
@@ -212,9 +215,12 @@ describe("circle layout while the chat flag loads", () => {
 
     await deliverFlags({ identified: true, flag: true });
 
-    expect(shell()?.getAttribute("data-view")).toBe("board");
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/circles/product/conversations?display=board",
+      { replaceState: true },
+    );
+    expect(shell()).toBeNull();
     expect(legacyPage()).toBeNull();
-    expect(mocks.goto).not.toHaveBeenCalled();
   });
 
   it("sends a Board deep link to the circle root once the flag resolves off", async () => {
@@ -223,6 +229,48 @@ describe("circle layout while the chat flag loads", () => {
     expect(mocks.goto).not.toHaveBeenCalled();
 
     await deliverFlags({ identified: true, flag: false });
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/circles/product", {
+      replaceState: true,
+    });
+    expect(shell()).toBeNull();
+  });
+
+  it("redirects a legacy Board URL to Conversations Board display without dropping its state", async () => {
+    turnChatOn();
+    mocks.pageUrl = new URL(
+      "http://localhost/circles/product/board?tab=needsMe&status=doing&c=post-launch#reply-1",
+    );
+
+    await renderLayout(`${CIRCLE_ROUTE}/board`);
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/circles/product/conversations?tab=needsMe&status=doing&c=post-launch&display=board#reply-1",
+      { replaceState: true },
+    );
+    expect(shell()).toBeNull();
+  });
+
+  it("redirects a legacy Table URL to Conversations Table display and preserves its state", async () => {
+    turnChatOn();
+    mocks.pageUrl = new URL(
+      "http://localhost/circles/product/table?tab=needsMe&status=doing&c=post-launch#reply-1",
+    );
+
+    await renderLayout(`${CIRCLE_ROUTE}/table`);
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/circles/product/conversations?tab=needsMe&status=doing&c=post-launch&display=table#reply-1",
+      { replaceState: true },
+    );
+    expect(shell()).toBeNull();
+  });
+
+  it("keeps posts-only Board URLs on their existing legacy root redirect", async () => {
+    circleKinds.set("product", "posts");
+    mocks.pageUrl = new URL("http://localhost/circles/product/board?c=post-launch#reply-1");
+
+    await renderLayout(`${CIRCLE_ROUTE}/board`);
 
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/circles/product", {
       replaceState: true,
@@ -383,7 +431,7 @@ describe("circle layout on a canonical conversation", () => {
 });
 
 describe("circle layout switching views", () => {
-  it("keeps one shell and the composer state across the chat, conversations and the board", async () => {
+  it("keeps one shell and the composer state across Chat and Conversations", async () => {
     turnChatOn();
 
     await renderLayout(CIRCLE_ROUTE, { composer: true });
@@ -403,12 +451,12 @@ describe("circle layout switching views", () => {
     expect(shell()).toBe(mounted);
     expect(shell()?.getAttribute("data-conversation")).toBe("post-pricing");
 
-    await navigate(`${CIRCLE_ROUTE}/board`);
+    await navigate(`${CIRCLE_ROUTE}/conversations`);
 
     expect(shell()).toBe(mounted);
-    expect(shell()?.getAttribute("data-view")).toBe("board");
+    expect(shell()?.getAttribute("data-view")).toBe("conversations");
     expect(shell()?.hasAttribute("data-conversation")).toBe(false);
-    expect(viewPage()?.getAttribute("data-view")).toBe("board");
+    expect(viewPage()?.getAttribute("data-view")).toBe("conversations");
     expect(screen.getByTestId("reply-target").textContent).toContain("message-in-product");
     expect(screen.getByTestId("staged-attachments").textContent).toContain("1");
   });

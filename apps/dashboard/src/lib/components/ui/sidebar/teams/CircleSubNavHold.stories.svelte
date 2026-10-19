@@ -12,7 +12,7 @@
     title: "Dashboard/Sidebar/Circle sub-nav hold",
     component: CircleSubNavPlayground,
     args: { held: {} },
-    parameters: { layout: "fullscreen", ...storyPage("board") },
+    parameters: { layout: "fullscreen", ...storyPage("conversations") },
   });
 
   const ORIGIN = "https://app.reintersect.com";
@@ -72,7 +72,7 @@
     Object.assign(page, { url: new URL(`${ORIGIN}${path}`) });
   };
 
-  const visit = (slug: string, view: CircleChatView = "board") =>
+  const visit = (slug: string, view: CircleChatView = "conversations") =>
     visitPath(circleChatViewPath({ teamSlug: slug, view }));
 
   const leaveCircles = () => visitPath("/people");
@@ -156,7 +156,7 @@
     visit("engineering", "chat");
     await expectOpen(canvasElement, ["engineering"]);
 
-    visit("engineering", "table");
+    visit("engineering", "conversations");
     await expectOpen(canvasElement, ["engineering"]);
 
     visit("design");
@@ -167,7 +167,7 @@
     await toggle(canvasElement, "product");
     await expectOpen(canvasElement, []);
 
-    visit("product", "table");
+    visitPath("/circles/product/conversations?display=table");
     await expectOpen(canvasElement, []);
 
     visit("design");

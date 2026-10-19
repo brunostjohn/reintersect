@@ -1,12 +1,18 @@
 <script lang="ts">
-  import type { ConversationsFilters } from "./conversationsFilters";
+  import type { ConversationsDisplay, ConversationsFilters } from "./conversationsFilters";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { analytics } from "$lib/analytics";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import { openPaneConversationId, paneHref } from "$lib/components/circleChat/pane/paneUrls";
   import { useCircleChatSurface } from "$lib/components/circleChat/shell/circleChatSurface.svelte";
   import CircleConversationsView from "./CircleConversationsView.svelte";
-  import { conversationsFiltersFrom, conversationsFiltersUrl } from "./conversationsFilters";
+  import {
+    conversationsDisplayFrom,
+    conversationsDisplayUrl,
+    conversationsFiltersFrom,
+    conversationsFiltersUrl,
+  } from "./conversationsFilters";
 
   interface Props {
     teamSlug: string;
@@ -18,6 +24,7 @@
   const interaction = useChatInteraction();
 
   const filters = $derived(conversationsFiltersFrom(page.url.searchParams));
+  const display = $derived(conversationsDisplayFrom(page.url.searchParams));
   const selectedId = $derived(openPaneConversationId(page));
 
   const hrefFor = (postId: string) =>
@@ -30,6 +37,24 @@
       replaceState: true,
     });
   };
+  const applyDisplay = (next: ConversationsDisplay) => {
+    if (next === display) return;
+
+    const { teamId } = surface;
+
+    if (!teamId) return;
+
+    void goto(conversationsDisplayUrl(page.url, next), {
+      keepFocus: true,
+      noScroll: true,
+      replaceState: true,
+    }).then(() => {
+      analytics.capture("circle_conversations_display_changed", {
+        target_circle_id: teamId,
+        display: next,
+      });
+    });
+  };
 </script>
 
 {#if surface.teamId}
@@ -37,6 +62,8 @@
     teamId={surface.teamId}
     {teamSlug}
     {filters}
+    {display}
+    ondisplay={applyDisplay}
     {selectedId}
     {hrefFor}
     onopen={(postId) => interaction.openConversation(postId, "conversations_list")}
