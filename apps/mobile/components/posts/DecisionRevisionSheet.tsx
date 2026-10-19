@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { QueryResultDetails, QueryResultType } from "@reintersect/database/zero";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { Text } from "@reintersect/ui-react-native";
@@ -25,7 +25,7 @@ type Decision = NonNullable<QueryResultType<typeof queries.decisions.byId>>;
 
 interface DecisionRevisionContentProps {
   decision: Decision | undefined;
-  state: "error" | "complete" | "unknown";
+  state: QueryResultDetails["type"];
   removed: boolean;
   superseded: boolean;
 }

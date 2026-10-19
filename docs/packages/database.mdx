@@ -5,6 +5,22 @@ description: "Reference for @reintersect/database exports, Prisma schema, genera
 
 `packages/database` owns the database schema, migrations, generated clients, and database-facing exports.
 
+## Zero version
+
+The workspace pins `@rocicorp/zero` and the local/E2E zero-cache images to `1.11.0`.
+`patches/@rocicorp__zero@1.11.0.patch` preserves the shared query-internals symbol and
+the hidden-page `wakeUp()` and immediate `flushQueryChanges()` APIs; rebase and test
+these behaviors on dependency upgrades.
+Deploy zero-cache before clients, and roll back clients before zero-cache. Upgrading a
+1.10 client preserves its local database and pending mutations; older clients and corrupt-store
+resets can lose unsent mutations. See the [upstream release notes](https://zero.rocicorp.dev/docs/release-notes/1.11).
+
+The custom Prisma and PGlite connections intentionally implement `transaction` without the
+optional direct `query` method, so `ZQLDatabase.run()` retains its transactional fallback there.
+Code using a Zero transaction must finish before its callback returns: Zero 1.11 closes the
+transaction wrapper at that boundary. Deferred effects must acquire their own services rather
+than retain that transaction.
+
 ### Circle slug uniqueness
 
 `Team` has a unique index on `(slug, orgId)`. The same slug can exist in different workspaces;

@@ -33,7 +33,7 @@ const stopRecordingOnBearerPage: BeforeSendFn = (result) => {
 const hog = (
   browser && !building
     ? posthog.init(projectToken, {
-        debug: dev,
+        debug: dev && !import.meta.env.VITEST,
         api_host: "https://n.reintersect.com",
         ui_host: "https://eu.posthog.com",
         person_profiles: "identified_only",

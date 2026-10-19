@@ -1,3 +1,4 @@
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import type { Href } from "expo-router";
 import type {
   PublicLinkCreatorRow,
@@ -113,7 +114,7 @@ export const publicLinksListStatus = ({
 interface ZeroListStateOptions {
   readonly items: ReadonlyArray<PublicLinkListItem>;
   readonly page: {
-    readonly details: { readonly type: "unknown" | "complete" | "error" };
+    readonly details: { readonly type: QueryResultDetails["type"] };
     readonly growing: boolean;
     readonly requestMore: () => void;
   };

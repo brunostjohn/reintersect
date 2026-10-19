@@ -1,4 +1,4 @@
-import type { MutatorResult } from "@reintersect/database/zero";
+import type { MutatorResult, QueryResultDetails } from "@reintersect/database/zero";
 import type { PollAttrs } from "@reintersect/tiptap/isomorphic";
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
 import { m } from "@reintersect/copy/messages";
@@ -27,7 +27,7 @@ const nextSelection = ({ selected, optionId, allowMultiple }: NextSelectionOptio
 };
 
 interface LoadState {
-  type: "unknown" | "complete" | "error";
+  type: QueryResultDetails["type"];
   found: boolean;
 }
 

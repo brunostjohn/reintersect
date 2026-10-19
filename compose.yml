@@ -55,7 +55,7 @@ services:
     restart: "no"
 
   zero-cache:
-    image: ghcr.io/rocicorp/zero:1.11.0-canary.35
+    image: ghcr.io/rocicorp/zero:1.11.0
     ports:
       - "127.0.0.1:${STACK_ZERO_PORT:-4848}:4848"
     volumes:

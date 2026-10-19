@@ -42,6 +42,7 @@ export function produce<T>(fn: (state: T) => void): (state: T) => T {
 
 export const COMPLETE: QueryResultDetails = Object.freeze({ type: "complete" });
 export const UNKNOWN: QueryResultDetails = Object.freeze({ type: "unknown" });
+const CACHED: QueryResultDetails = Object.freeze({ type: "cached" });
 const emptyArray = Object.freeze([]);
 
 export class SvelteView implements Output {
@@ -247,6 +248,16 @@ export class SvelteView implements Output {
 
   get overriden() {
     return this.#overriden;
+  }
+
+  markCached() {
+    if (this.#destroyed || this.#state?.[1].type !== "unknown") return;
+    this.#setStateWithFn((prev) => [prev[0], CACHED]);
+  }
+
+  unmarkCached() {
+    if (this.#destroyed || this.#state?.[1].type !== "cached") return;
+    this.#setStateWithFn((prev) => [prev[0], UNKNOWN]);
   }
 
   ref() {

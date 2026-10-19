@@ -139,6 +139,22 @@ const createZ = (options: () => TestOptions) => {
   return { z, zero, cleanup };
 };
 
+describe("Z connection state", () => {
+  it("treats local initialization as connecting", () => {
+    const { z, zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.emit({ name: "initializing" });
+    expect(z.connecting).toBe(true);
+    expect(z.connected).toBe(false);
+
+    zero.emit({ name: "connected" });
+    expect(z.connecting).toBe(false);
+    expect(z.connected).toBe(true);
+
+    cleanup();
+  });
+});
+
 describe("Z server mutation settlement", () => {
   beforeEach(() => {
     zeroMocks.close.mockClear();

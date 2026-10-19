@@ -123,6 +123,141 @@ test("useQuery", () => {
   cleanup();
 });
 
+test("useQuery keeps cached data incomplete until this connection confirms it", async () => {
+  const state = {
+    query: undefined as
+      | Pick<
+          ReturnType<typeof useZeroQueryWithContext>,
+          "complete" | "incomplete" | "incompleteWithData"
+        >
+      | undefined,
+  };
+  const cleanup = $effect.root(() => {
+    const { tableQuery, queryDelegate } = setupTestEnvironment();
+    const zero = newMockZero("useQuery-cached-id", queryDelegate);
+    const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
+      () => tableQuery,
+      undefined,
+      () => zero,
+      () => ({}),
+    );
+    state.query = query;
+
+    flushSync();
+    must(queryDelegate.gotCallbacks[0])("cached");
+    flushSync();
+
+    expect(query.details).toEqual({ type: "cached" });
+    expect(query.complete).toBe(false);
+    expect(query.incomplete).toBe(true);
+    expect(query.loading).toBe(false);
+    expect(query.incompleteWithData).toBe(true);
+    expect(query.notFound).toBe(false);
+
+    must(queryDelegate.gotCallbacks[0])(true);
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const query = must(state.query);
+  expect(query.complete).toBe(true);
+  expect(query.incomplete).toBe(false);
+  expect(query.incompleteWithData).toBe(false);
+
+  cleanup();
+});
+
+test("useQuery does not treat cached empty results as not found", async () => {
+  const state = {
+    query: undefined as
+      | Pick<ReturnType<typeof useZeroQueryWithContext>, "complete" | "loading" | "notFound">
+      | undefined,
+  };
+  const cleanup = $effect.root(() => {
+    const { tableQuery, queryDelegate } = setupTestEnvironment();
+    const zero = newMockZero("useQuery-cached-empty-id", queryDelegate);
+    const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
+      () => tableQuery.where("a", 99),
+      undefined,
+      () => zero,
+      () => ({}),
+    );
+    state.query = query;
+
+    flushSync();
+    must(queryDelegate.gotCallbacks[0])("cached");
+    flushSync();
+
+    expect(query.current).toEqual([]);
+    expect(query.complete).toBe(false);
+    expect(query.incomplete).toBe(true);
+    expect(query.loading).toBe(true);
+    expect(query.incompleteWithData).toBe(false);
+    expect(query.notFound).toBe(false);
+
+    must(queryDelegate.gotCallbacks[0])(true);
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const query = must(state.query);
+  expect(query.complete).toBe(true);
+  expect(query.loading).toBe(false);
+  expect(query.notFound).toBe(true);
+
+  cleanup();
+});
+
+test("deferred hydration exposes cached rows only after release and commit", async () => {
+  const state = {
+    query: undefined as Pick<ReturnType<typeof useZeroQueryWithContext>, "details"> | undefined,
+  };
+  const cleanup = $effect.root(() => {
+    const { ms, tableQuery } = setupTestEnvironment();
+    const queryDelegate = new QueryDelegateImpl({
+      sources: { table: ms },
+      pipelinesReady: false,
+    });
+    const zero = newMockZero("useQuery-deferred-cached-id", queryDelegate);
+    const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
+      () => tableQuery,
+      undefined,
+      () => zero,
+      () => ({}),
+    );
+    state.query = query;
+
+    flushSync();
+    must(queryDelegate.gotCallbacks[0])("cached");
+    flushSync();
+    expect(query.current).toEqual([]);
+    expect(query.details).toEqual({ type: "unknown" });
+
+    const release = queryDelegate.attachDeferredPipelines();
+    expect(query.current).toEqual([]);
+    expect(query.details).toEqual({ type: "unknown" });
+
+    release();
+    queryDelegate.commit();
+    flushSync();
+    expect(query.current).toEqual([
+      { a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
+      { a: 2, b: "b", [refCountSymbol]: 1, [idSymbol]: "2" },
+    ]);
+    expect(query.details).toEqual({ type: "cached" });
+    expect(query.complete).toBe(false);
+    expect(query.incomplete).toBe(true);
+
+    must(queryDelegate.gotCallbacks[0])(true);
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(must(state.query).details).toEqual({ type: "complete" });
+
+  cleanup();
+});
+
 test("useQuery with ttl", () => {
   const cleanup = $effect.root(() => {
     const { tableQuery, queryDelegate } = setupTestEnvironment();

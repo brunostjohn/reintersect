@@ -1,5 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ConversationType } from "@reintersect/database/browser";
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import { useQuery } from "@reintersect/database/zero/react";
 import { lockedModelProvider } from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
@@ -20,7 +21,7 @@ interface ProviderRecord {
 
 interface ProviderGateInput {
   rows: readonly ProviderRecord[] | undefined;
-  status: "unknown" | "complete" | "error";
+  status: QueryResultDetails["type"];
   requiredProvider?: ModelProvider | null;
   lockedProvider?: ModelProvider | null;
 }
@@ -59,7 +60,7 @@ export const resolveAgentModelProviderGate = ({
 export const displayGateStatus = (
   rows: readonly ProviderRecord[] | undefined,
   status: ProviderGateInput["status"],
-) => (status === "unknown" && rows?.length ? "complete" : status);
+) => ((status === "unknown" || status === "cached") && rows?.length ? "complete" : status);
 
 export const useAgentModelProviderGate = (
   requiredProvider?: ModelProvider | null,

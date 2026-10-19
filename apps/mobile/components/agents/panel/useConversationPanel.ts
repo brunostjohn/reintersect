@@ -1,4 +1,5 @@
 import type { ConversationType } from "@reintersect/database/browser";
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import type {
   ActivityFocus,
   ActivitySource,
@@ -36,7 +37,7 @@ const NO_BUSY_TABS: ReadonlySet<string> = new Set();
 
 const ACTIVE_TABS = new Map<string, string>();
 
-const tabsStateOf = (details: "complete" | "unknown" | "error", count: number): PanelTabsState => {
+const tabsStateOf = (details: QueryResultDetails["type"], count: number): PanelTabsState => {
   if (details === "error") return "error";
   if (details === "complete" || count > 0) return "ready";
 

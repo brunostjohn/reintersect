@@ -10,7 +10,7 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { asQueryInternals } from "@reintersect/database/zero/internals";
-import { Effect } from "effect";
+import { Array, Effect, Order } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
 import { postCounts } from "#helpers/turnState";
 import { postQueries } from "#queries/posts";
@@ -26,22 +26,24 @@ describe("posts.reference", () => {
     const query = postQueries.reference.fn({ args: { postId: DECISION_DEMO_POST_ID }, ctx });
     const { ast } = asQueryInternals(query);
 
-    expect(ast.related?.map(({ subquery }) => subquery.alias)).toEqual([
-      "author",
-      "team",
-      "currentDecision",
-      "counts",
-    ]);
-    expect(ast.related?.[0]?.subquery.related?.map(({ subquery }) => subquery.alias)).toEqual([
-      "member",
-      "appStream",
-      "sourcePeer",
-      "appInstall",
-    ]);
     expect(
-      ast.related?.[0]?.subquery.related?.[0]?.subquery.related?.map(
-        ({ subquery }) => subquery.alias,
+      Array.sort(
+        (ast.related ?? []).map(({ subquery }) => subquery.alias ?? ""),
+        Order.string,
       ),
+    ).toEqual(["author", "counts", "currentDecision", "team"]);
+    const author = ast.related?.find(({ subquery }) => subquery.alias === "author")?.subquery;
+
+    expect(
+      Array.sort(
+        (author?.related ?? []).map(({ subquery }) => subquery.alias ?? ""),
+        Order.string,
+      ),
+    ).toEqual(["appInstall", "appStream", "member", "sourcePeer"]);
+    expect(
+      author?.related
+        ?.find(({ subquery }) => subquery.alias === "member")
+        ?.subquery.related?.map(({ subquery }) => subquery.alias),
     ).toEqual(["user"]);
   });
 

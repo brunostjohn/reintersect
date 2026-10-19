@@ -11,16 +11,17 @@ interface ZeroConnection {
 export const useZeroConnection = (): ZeroConnection => {
   const state = useConnectionState();
   const online = state.name === "connected";
+  const initializing = state.name === "initializing";
 
   const [offline, setOffline] = useState(false);
   useEffect(() => {
-    if (online) {
+    if (online || initializing) {
       setOffline(false);
       return;
     }
     const timer = setTimeout(() => setOffline(true), OFFLINE_GRACE_MS);
     return () => clearTimeout(timer);
-  }, [online]);
+  }, [initializing, online]);
 
   return { offline, online };
 };

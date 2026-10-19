@@ -410,7 +410,7 @@ export class Z<
   }
 
   get connecting() {
-    return this.connection?.name === "connecting";
+    return this.connection?.name === "initializing" || this.connection?.name === "connecting";
   }
   get connected() {
     return this.connection?.name === "connected";

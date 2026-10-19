@@ -89,8 +89,18 @@ it("gates a harness conversation on its own provider", () => {
 it("settles the display gate from cached rows but never from an empty cache", () => {
   const connected = { provider: "AnthropicClaudeCode" as const, refreshFailedAt: null };
 
+  expect(displayGateStatus([connected], "cached")).toBe("complete");
+  expect(displayGateStatus([], "cached")).toBe("cached");
+  expect(displayGateStatus(undefined, "cached")).toBe("cached");
   expect(displayGateStatus([connected], "unknown")).toBe("complete");
   expect(displayGateStatus([], "unknown")).toBe("unknown");
   expect(displayGateStatus(undefined, "unknown")).toBe("unknown");
   expect(displayGateStatus([connected], "error")).toBe("error");
 });
+
+it.each([{ rows: [] }, { rows: [{ provider: "OpenAICodex" as const, refreshFailedAt: null }] }])(
+  "waits for confirmation of cached providers %j",
+  ({ rows }) => {
+    expect(resolveAgentModelProviderGate({ rows, status: "cached" })).toBe("loading");
+  },
+);

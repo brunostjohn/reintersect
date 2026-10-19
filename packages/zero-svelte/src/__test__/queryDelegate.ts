@@ -32,6 +32,10 @@ const testLogConfig: LogConfig = {
   ivmSampling: 0,
   slowRowThreshold: 0,
   slowHydrateThreshold: 0,
+  slowAdvanceThreshold: 0,
+  planWarningRowThreshold: 0,
+  planWarningCostThreshold: 0,
+  queryStatsIntervalSeconds: 0,
 };
 
 type SourceFactory = (
@@ -74,24 +78,36 @@ interface QueryDelegateOptions<TContext> {
   sources?: Record<string, Source> | undefined;
   callGot?: boolean | undefined;
   context?: TContext | undefined;
+  pipelinesReady?: boolean | undefined;
 }
 
 export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
   // @ts-expect-error - infer ts
   readonly #sources: Record<string, Source> = makeSources();
   readonly #commitListeners: Set<CommitListener> = new Set();
+  readonly #pendingPipelineAttaches: Set<() => () => void> = new Set();
 
   readonly addedServerQueries: Entry[] = [];
   readonly gotCallbacks: (GotCallback | undefined)[] = [];
   synchronouslyCallNextGotCallback = false;
   callGot = false;
+  #pipelinesReady = true;
   readonly defaultQueryComplete = false;
   readonly enableNotExists = true; // Allow NOT EXISTS in tests
 
-  constructor({ sources = makeSources(), callGot = false }: QueryDelegateOptions<TContext> = {}) {
+  constructor({
+    sources = makeSources(),
+    callGot = false,
+    pipelinesReady = true,
+  }: QueryDelegateOptions<TContext> = {}) {
     super();
     this.#sources = sources;
     this.callGot = callGot;
+    this.#pipelinesReady = pipelinesReady;
+  }
+
+  override get pipelinesReady() {
+    return this.#pipelinesReady;
   }
 
   batchViewUpdates<T>(applyViewUpdates: () => T): T {
@@ -102,6 +118,24 @@ export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
     this.#commitListeners.add(listener);
     return () => {
       this.#commitListeners.delete(listener);
+    };
+  }
+
+  onPipelinesReady(attach: () => () => void): () => void {
+    this.#pendingPipelineAttaches.add(attach);
+    return () => {
+      this.#pendingPipelineAttaches.delete(attach);
+    };
+  }
+
+  attachDeferredPipelines(): () => void {
+    const releases = [...this.#pendingPipelineAttaches].map((attach) => attach());
+    this.#pendingPipelineAttaches.clear();
+    return () => {
+      this.#pipelinesReady = true;
+      for (const release of releases) {
+        release();
+      }
     };
   }
 

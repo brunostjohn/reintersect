@@ -2,6 +2,7 @@ import {
   type Change,
   createSchema,
   type EntryList,
+  type ErroredQuery,
   type Input,
   number,
   type PrimaryKey,
@@ -43,6 +44,10 @@ const testLogConfig: LogConfig = {
   ivmSampling: 0,
   slowRowThreshold: 0,
   slowHydrateThreshold: 0,
+  slowAdvanceThreshold: 0,
+  planWarningRowThreshold: 0,
+  planWarningCostThreshold: 0,
+  queryStatsIntervalSeconds: 0,
 };
 
 // biome-ignore lint/nursery/useMaxParams: internals
@@ -140,6 +145,70 @@ test("basics", () => {
     commit();
 
     expect(data()).toEqual([]);
+  });
+
+  cleanup();
+});
+
+test("cached result state can be cleared until the view is destroyed", () => {
+  const cleanup = $effect.root(() => {
+    const ms = new MemorySource("table", { a: { type: "number" } }, ["a"]);
+    const view = new SvelteView(
+      ms.connect([["a", "asc"]]),
+      () => {},
+      { singular: false, relationships: {} },
+      () => {},
+      new Promise<true>(() => {}),
+      () => {},
+      () => {},
+    );
+
+    view.markCached();
+    expect(view.details).toEqual({ type: "cached" });
+
+    view.unmarkCached();
+    expect(view.details).toEqual({ type: "unknown" });
+
+    view.markCached();
+    view.destroy();
+    view.unmarkCached();
+    expect(view.details).toEqual({ type: "cached" });
+  });
+
+  cleanup();
+});
+
+test("cached result state does not replace complete or error", () => {
+  const cleanup = $effect.root(() => {
+    const ms = new MemorySource("table", { a: { type: "number" } }, ["a"]);
+    const completeView = new SvelteView(
+      ms.connect([["a", "asc"]]),
+      () => {},
+      { singular: false, relationships: {} },
+      () => {},
+      true,
+      () => {},
+      () => {},
+    );
+    const erroredView = new SvelteView(
+      ms.connect([["a", "asc"]]),
+      () => {},
+      { singular: false, relationships: {} },
+      () => {},
+      {
+        error: "app",
+        id: "cached-state-test",
+        name: "cached-state-test",
+        message: "Query failed",
+      } satisfies ErroredQuery,
+      () => {},
+      () => {},
+    );
+
+    completeView.markCached();
+    erroredView.markCached();
+    expect(completeView.details).toEqual({ type: "complete" });
+    expect(erroredView.details?.type).toBe("error");
   });
 
   cleanup();

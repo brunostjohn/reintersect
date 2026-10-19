@@ -41,7 +41,7 @@ export function useZero<
   return zero;
 }
 
-export type ResultType = "unknown" | "complete";
+export type ResultType = "unknown" | "cached" | "complete";
 export type QueryResult<TReturn> = readonly [HumanReadable<TReturn>, QueryResultDetails];
 export type MaybeGetter<T> = T | (() => T);
 export type MaybeQueryGetter<
@@ -299,7 +299,7 @@ export class Query<
    * @warning This is not the same as a 404. This _could_ mean that there are results from the client, and the server is still loading.
    */
   get incomplete() {
-    return this.#view?.details?.type === "unknown";
+    return this.#view?.details?.type === "unknown" || this.#view?.details?.type === "cached";
   }
 
   /**
@@ -307,7 +307,7 @@ export class Query<
    * @warning This is not the same as a 404. This _could_ mean that there are results from the client, and the server is still loading.
    */
   get loading() {
-    if (this.#view?.details?.type !== "unknown") return false;
+    if (!this.incomplete) return false;
 
     if (Array.isArray(this.#view?.current) && this.#view?.current?.length === 0) return true;
     if (!Array.isArray(this.#view?.current) && this.#view?.current === undefined) return true;
@@ -320,7 +320,7 @@ export class Query<
    * This means that the client has data, but the server is still loading.
    */
   get incompleteWithData() {
-    if (this.#view?.details?.type !== "unknown") return false;
+    if (!this.incomplete) return false;
 
     if (Array.isArray(this.#view?.current) && this.#view?.current?.length > 0) return true;
     if (!Array.isArray(this.#view?.current) && this.#view?.current !== undefined) return true;

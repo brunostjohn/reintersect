@@ -29,6 +29,18 @@ The export uses `svelte` and `import` conditions pointing at `dist/`, built with
 | `src/types.ts` | Public mutation lifecycle, failure, reporter, and definition types. |
 | `src/zeroMutation.svelte.ts` | `createUseZeroMutation` — creates a TanStack-backed mutation hook with a host-local error notifier. The hook handles structured Zero results, optimistic or authoritative settlement, invocation context, and late server failure handling. |
 
+## Cached results and initialization
+
+Zero 1.11 can restore a query with `details.type === "cached"`: a previous session received
+those results from the server, but they have not been confirmed for the current connection.
+The wrapper treats `cached` like `unknown` for `incomplete`, `loading`, and `incompleteWithData`.
+Only `complete` permits `complete` or `notFound`; cached rows remain available through `current`.
+Consumers must not interpret cached absence as a current authorization decision or confirmed 404.
+
+`z.connecting` includes Zero's `initializing` state while local storage loads, before the network
+connection starts. Mobile also waits until initialization finishes before starting its offline
+indicator's grace period.
+
 ## Joined rows and intent preloads
 
 Presentational dashboard children reuse related data from their parent's reactive Zero result.

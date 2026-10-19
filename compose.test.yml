@@ -31,7 +31,7 @@ services:
       MEILI_EXPERIMENTAL_EMBEDDING_CACHE_ENTRIES: 1024
 
   zero-cache:
-    image: ghcr.io/rocicorp/zero:1.11.0-canary.35
+    image: ghcr.io/rocicorp/zero:1.11.0
     ports:
       - "127.0.0.1:${STACK_E2E_ZERO_PORT:-4747}:4848"
     tmpfs:
