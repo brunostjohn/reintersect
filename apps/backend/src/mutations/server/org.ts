@@ -4,7 +4,6 @@ import {
   invalidateWorkspacePublicPages,
   revokeWorkspacePublicLinks,
 } from "@reintersect/background-jobs";
-import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { ModelProviderSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -105,9 +104,9 @@ export const orgServerMutators = {
       });
       const revokedAt = yield* Clock.currentTimeMillis;
 
-      yield* invalidateBetterAuthOrganizationCache(removedMember.userId, orgId);
       yield* invalidateMeilisearchTokens([removedMemberId]);
 
+      yield* defer(invalidateBetterAuthOrganizationCache(removedMember.userId, orgId));
       yield* defer(
         schedule("sync-organization-subscription-seats", {
           payload: { orgId },
@@ -136,13 +135,15 @@ export const orgServerMutators = {
       role: Schema.String,
     }),
     Effect.fn("org.setMemberRole.server")(function* ({ args: { memberId, role }, ctx }) {
-      const db = yield* PrismaService;
+      const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
 
       const session = analytics.sessionFromCtx(ctx);
 
-      const updatedMember = yield* db.member
-        .findUnique({ where: { id: memberId }, select: { userId: true } })
+      const updatedMember = yield* tx
+        .run(
+          builder.member.where("id", "=", memberId).where("organizationId", "=", ctx.orgId).one(),
+        )
         .pipe(
           Effect.andThen(Option.fromNullable),
           Effect.mapError(() => new DbError({ message: "Failed to get member" })),
@@ -150,9 +151,8 @@ export const orgServerMutators = {
 
       yield* orgClientMutators.setMemberRole.effect({ args: { memberId, role }, ctx });
 
-      yield* invalidateBetterAuthOrganizationCache(updatedMember.userId, ctx.orgId);
-
       yield* defer(
+        invalidateBetterAuthOrganizationCache(updatedMember.userId, ctx.orgId),
         session.capture("workspace_member_role_updated", {
           role,
           target_member_id: memberId,

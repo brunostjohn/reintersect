@@ -3,7 +3,6 @@ import { type Headers as EffectHeaders, KeyValueStore } from "@effect/platform";
 import { sql } from "@reintersect/database/drizzle";
 import { CurrentProduct, normalizeProduct, PRODUCT_HEADER } from "@reintersect/effect/product";
 import {
-  buildScopedKey,
   Drizzle,
   type DrizzleService,
   makeRedisKeyValueStoreKey,
@@ -24,6 +23,7 @@ import {
 } from "effect";
 import { DbError, UnauthorizedError } from "#errors/index";
 import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
+import { orgAndMemberCacheKey } from "#middleware/org/cache";
 import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "#middleware/org/definition";
 import { BetterAuth, ProductUsage } from "#services/index";
 
@@ -154,7 +154,7 @@ export const OrgMiddlewareImpl = (
 
       const found = yield* resolveOrgAndMember(
         new OrgCacheKey({
-          cacheKey: `${buildScopedKey("reintersect::{orgForUser}")}::${session.activeOrganizationId}::${user.id}`,
+          cacheKey: orgAndMemberCacheKey(session.activeOrganizationId, user.id),
           organizationId: session.activeOrganizationId,
           session,
           user,

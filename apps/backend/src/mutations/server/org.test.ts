@@ -14,17 +14,85 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { generateShareToken, verifyRecapToken } from "@reintersect/effect/calls";
+import { makeRedisKeyValueStoreKey } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services/redis";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import { betterAuthOrganizationCacheKey } from "#billing/subscriptions";
+import { orgAndMemberCacheKey } from "#middleware/org/cache";
 import { orgServerMutators } from "#mutations/server/org";
 import { seedCall } from "#routes/calls/callTestFixtures";
 
-vi.mock("#billing/subscriptions", () => ({
-  invalidateBetterAuthOrganizationCache: () => Effect.void,
-}));
+vi.mock("#db", () => ({ drizzle: {} }));
+
+describe("[zero.server] org.setMemberRole", () => {
+  it.effect(
+    "invalidates only the changed member's authorization cache on promotion and demotion",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+
+        const targetKey = makeRedisKeyValueStoreKey(
+          orgAndMemberCacheKey(REINTERSECT_ORG_ID, AUSTIN_USER_ID),
+        );
+        const authKey = betterAuthOrganizationCacheKey(AUSTIN_USER_ID, REINTERSECT_ORG_ID);
+        const otherKey = makeRedisKeyValueStoreKey(
+          orgAndMemberCacheKey(REINTERSECT_ORG_ID, BRUNO_USER_ID),
+        );
+
+        yield* redis.set(otherKey, "other member");
+        yield* Effect.forEach(["member", "admin"], (role) =>
+          Effect.gen(function* () {
+            yield* redis.set(targetKey, "stale membership");
+            yield* redis.set(authKey, "stale authorization");
+            yield* runMutator(orgServerMutators.setMemberRole, {
+              args: { memberId: AUSTIN_MEMBER_ID, role },
+              ctx: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
+            });
+
+            const updated = yield* db.member.findUniqueOrThrow({ where: { id: AUSTIN_MEMBER_ID } });
+
+            expect(updated.role).toBe(role);
+            expect(yield* redis.has(targetKey)).toBe(false);
+            expect(yield* redis.has(authKey)).toBe(false);
+            expect(yield* redis.has(otherKey)).toBe(true);
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "preserves the authorization cache when the role change is rejected",
+    Effect.fn(
+      function* () {
+        const redis = yield* RedisClientService;
+
+        const key = makeRedisKeyValueStoreKey(
+          orgAndMemberCacheKey(REINTERSECT_ORG_ID, BRUNO_USER_ID),
+        );
+
+        yield* redis.set(key, "owner membership");
+
+        const result = yield* runMutator(orgServerMutators.setMemberRole, {
+          args: { memberId: BRUNO_MEMBER_ID, role: "member" },
+          ctx: { memberId: AUSTIN_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: AUSTIN_USER_ID },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
+        expect(yield* redis.has(key)).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
 
 describe("[zero.server] org.removeMember", () => {
   it.effect(

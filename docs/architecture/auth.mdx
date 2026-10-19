@@ -73,9 +73,14 @@ Sessions last `365` days and update every `3` hours. Better Auth secondary stora
 | `reintersect::{better-auth}::member::{userId}::{orgId}` | Cached member lookup for session enrichment. |
 | `reintersect::{better-auth}::lastOrg::{userId}` | Last active workspace for the user. |
 | `reintersect::{better-auth}::organization::{userId}::{referenceId}` | Org authorization cache. |
-| `reintersect::{orgForUser}::{orgId}::{userId}` | `OrgMiddleware` workspace/member context cache. |
+| `reintersect::{key-value-store}::reintersect::{orgForUser}::{buildId}::{orgId}::{userId}` | `OrgMiddleware` workspace/member context cache. |
 | `reintersect::{mcpWorkspace}::{userId}::{clientId}` | MCP workspace binding cache for the backend MCP server. |
 | `reintersect::{paid}::{orgId}` | `PaidMiddleware` paid-status cache. Stores only `{ paid: true }`; user/member/session context is rebuilt per request. |
+
+Workspace role changes invalidate both the Better Auth organization cache and the affected
+member's `OrgMiddleware` Redis entry after the Zero transaction commits. The in-process membership
+cache can retain the previous role for up to 30 seconds. The Redis entry otherwise expires after
+three hours; paid-status caching is independent.
 
 ## Authorization in Zero
 

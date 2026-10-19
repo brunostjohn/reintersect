@@ -1,15 +1,15 @@
 import type { DrizzleService } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import {
-  buildScopedKey,
   Drizzle,
   makeRedisKeyValueStoreKey,
   RedisClientService,
   RedisKeyValueStoreLayer,
 } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test/redis";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, TestClock } from "effect";
 import { vi } from "vitest";
+import { orgAndMemberCacheKey } from "#middleware/org/cache";
 import { makeOrgAndMemberCache, OrgMiddlewareImpl } from "#middleware/org/implementation";
 
 vi.mock("#services/index", () => ({
@@ -86,9 +86,11 @@ const authMiddlewareOf = (sessionAndUser: { session: typeof session; user: typeo
 
 describe("OrgMiddlewareImpl", () => {
   it.effect(
-    "serves a repeated org lookup from the in-process cache",
+    "reloads an invalidated role after the short in-process cache expires",
     Effect.fn(function* () {
-      const execute = vi.fn(() => Effect.succeed({ ...org, members: [member] }));
+      const execute = vi
+        .fn(() => Effect.succeed({ ...org, members: [{ ...member, role: "admin" }] }))
+        .mockReturnValueOnce(Effect.succeed({ ...org, members: [{ ...member, role: "member" }] }));
       const redis = yield* RedisClientService;
 
       const cache = yield* makeOrgAndMemberCache.pipe(
@@ -98,22 +100,39 @@ describe("OrgMiddlewareImpl", () => {
         cache.get(key),
       );
 
-      const cacheKey = makeRedisKeyValueStoreKey(
-        `${buildScopedKey("reintersect::{orgForUser}")}::${org.id}::${user.id}`,
-      );
+      const cacheKey = makeRedisKeyValueStoreKey(orgAndMemberCacheKey(org.id, user.id));
 
       const first = yield* middleware();
       const cachedInRedis = yield* redis.has(cacheKey);
 
+      const otherCache = yield* makeOrgAndMemberCache.pipe(
+        Effect.provideService(Drizzle, createDb(execute)),
+      );
+      const otherMiddleware = OrgMiddlewareImpl(authMiddlewareOf({ session, user }), (key) =>
+        otherCache.get(key),
+      );
+
+      expect((yield* otherMiddleware()).member.role).toBe("member");
+      expect(execute).toHaveBeenCalledTimes(1);
+
       yield* redis.delete(cacheKey);
 
+      expect(yield* redis.has(cacheKey)).toBe(false);
+
+      expect((yield* middleware()).member.role).toBe("member");
+      expect((yield* otherMiddleware()).member.role).toBe("member");
+
+      yield* TestClock.adjust("31 seconds");
+
       const second = yield* middleware();
+      const other = yield* otherMiddleware();
 
       expect(first.member.id).toBe(member.id);
       expect(cachedInRedis).toBe(true);
-      expect(yield* redis.has(cacheKey)).toBe(false);
-      expect(second.member.id).toBe(member.id);
-      expect(execute).toHaveBeenCalledTimes(1);
+      expect(first.member.role).toBe("member");
+      expect(second.member.role).toBe("admin");
+      expect(other.member.role).toBe("admin");
+      expect(execute).toHaveBeenCalledTimes(2);
     }, Effect.provide(TestLayer)),
   );
 
