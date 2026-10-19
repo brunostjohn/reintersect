@@ -24,11 +24,13 @@ const invitation = (id: string): WorkspaceInviteRowData => ({
 describe("listLoadState", () => {
   it("is ready as soon as rows exist, even while syncing or after an error", () => {
     expect(listLoadState({ detailsType: "unknown", count: 2 })).toBe("ready");
+    expect(listLoadState({ detailsType: "cached", count: 2 })).toBe("ready");
     expect(listLoadState({ detailsType: "error", count: 2 })).toBe("ready");
   });
 
   it("is loading, failed or ready when there are no rows", () => {
     expect(listLoadState({ detailsType: "unknown", count: 0 })).toBe("loading");
+    expect(listLoadState({ detailsType: "cached", count: 0 })).toBe("loading");
     expect(listLoadState({ detailsType: "error", count: 0 })).toBe("failed");
     expect(listLoadState({ detailsType: "complete", count: 0 })).toBe("ready");
   });

@@ -1,10 +1,11 @@
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import type { MembersCounts } from "./types";
 import { useQuery } from "@reintersect/database/zero/react";
 import { getWorkspaceMembersCountQuery, queries } from "@reintersect/zero";
 
 interface LoadedLengthOptions {
   readonly rows: ReadonlyArray<unknown> | undefined;
-  readonly detailsType: "unknown" | "complete" | "error";
+  readonly detailsType: QueryResultDetails["type"];
 }
 
 const loadedLength = ({ rows, detailsType }: LoadedLengthOptions) =>

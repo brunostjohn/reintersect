@@ -262,10 +262,12 @@ describe("settings navigation", () => {
         expect.objectContaining({ id: "circle-ext-acme", name: "Acme", peer, connection }),
       ],
     });
-    expect(navigation.map(({ id }) => id).slice(-3)).toEqual([
+    expect(navigation.map(({ id }) => id)).toEqual([
+      "personal",
+      "workspace",
+      "developer",
       "circles",
       "external-circles",
-      "developer",
     ]);
     expect(circles[0]?.connection).toBeUndefined();
     expect(external?.subsections[0]).not.toHaveProperty("emoji");

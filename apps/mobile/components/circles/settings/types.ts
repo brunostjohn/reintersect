@@ -1,10 +1,11 @@
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import type { ChatRosterPeer } from "@/components/connect/chatRoster";
 
 export type CardEdge = "only" | "first" | "middle" | "last";
 
 export type MembersListStatus = "loading" | "ready" | "failed";
 
-export type ChatRosterStatus = "unknown" | "complete" | "error";
+export type ChatRosterStatus = QueryResultDetails["type"];
 
 export interface MemberListUser {
   readonly firstName?: string | null;

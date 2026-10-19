@@ -1,3 +1,4 @@
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import type { CircleMemberPageRow } from "@reintersect/zero";
 import type { ChatRosterRow } from "@/components/connect/ChatRosterSection";
 import type { ChatRosterPeer } from "@/components/connect/chatRoster";
@@ -25,7 +26,7 @@ const UNKNOWN_ROSTER: RosterResult = { rows: [], status: "unknown" };
 const sameRoster = (a: RosterResult, b: RosterResult) =>
   a.status === b.status && (a.rows === b.rows || (a.rows.length === 0 && b.rows.length === 0));
 
-const listStatus = (type: "unknown" | "complete" | "error", count: number) => {
+const listStatus = (type: QueryResultDetails["type"], count: number) => {
   if (count > 0 || type === "complete") return "ready" as const;
 
   return type === "error" ? ("failed" as const) : ("loading" as const);

@@ -279,8 +279,8 @@ export default function SettingsScreen() {
     sections: [
       { key: "general", header: m.common_labels_general(), rows: linkRows(general) },
       { key: "workspace", header: m.common_labels_workspace(), rows: linkRows(workspace) },
-      { key: "circles", header: m.settings_user_nav_your_circles(), rows: linkRows(circles) },
       { key: "developer", header: m.settings_user_nav_developer(), rows: linkRows(developer) },
+      { key: "circles", header: m.settings_user_nav_your_circles(), rows: linkRows(circles) },
       { key: "product", rows: linkRows(productLinks) },
       { key: "account", rows: [{ kind: "version" }, { kind: "signOut" }] },
     ],

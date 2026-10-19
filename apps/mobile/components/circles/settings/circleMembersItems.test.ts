@@ -2,7 +2,7 @@
 // biome-ignore-all lint/correctness/noUndeclaredVariables: Jest provides its globals in this test environment.
 
 import type { ChatRosterPeer } from "@/components/connect/chatRoster";
-import type { ChatRosterRowInput, ChatRosterSlice, MemberListRow } from "./types";
+import type { ChatRosterRowInput, ChatRosterSlice, ChatRosterStatus, MemberListRow } from "./types";
 import { cardEdge, circleMembersItems, MEMBER_SKELETON_ROWS } from "./circleMembersItems";
 
 const ME = "member-me";
@@ -52,7 +52,7 @@ const shape = (items: ReturnType<typeof circleMembersItems>) =>
 
 interface NoteCase {
   readonly peer?: Partial<ChatRosterPeer>;
-  readonly status: "unknown" | "complete" | "error";
+  readonly status: ChatRosterStatus;
   readonly term?: string;
 }
 
@@ -158,6 +158,19 @@ describe("circleMembersItems", () => {
     expect(noteOf({ peer: { syncedAt: null, live: false }, status: "unknown" })).toEqual([]);
     expect(noteOf({ status: "error" })).toEqual(["failed"]);
     expect(noteOf({ status: "unknown" })).toEqual([]);
+    expect(noteOf({ status: "cached" })).toEqual([]);
+    expect(noteOf({ status: "cached", term: "ad" })).toEqual([]);
     expect(noteOf({ status: "complete", term: "ad" })).toEqual(["noMatches"]);
+  });
+
+  it("keeps cached roster members visible before server confirmation", () => {
+    expect(
+      shape(
+        circleMembersItems({
+          ...base,
+          roster: [slice({}, { rows: [rosterRow("a")], status: "cached" })],
+        }),
+      ),
+    ).toEqual(["rosterHeader", "rosterMember:only"]);
   });
 });

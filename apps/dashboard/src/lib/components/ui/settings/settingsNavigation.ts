@@ -243,6 +243,28 @@ export const getSettingsNavigation = ({
       },
     ],
   },
+  {
+    id: "developer",
+    name: m.settings_user_nav_developer(),
+    subsections: [
+      ...(hasIntegrationsFeatureFlag
+        ? [
+            {
+              id: "developer-apps",
+              name: m.apps_title(),
+              icon: CodeXml,
+              href: "/settings/developer/apps",
+            },
+          ]
+        : []),
+      {
+        id: "api-keys",
+        name: m.settings_user_nav_api_keys(),
+        icon: Key,
+        href: "/settings/developer/api-keys",
+      },
+    ],
+  },
   ...[
     { id: "circles", name: m.settings_user_nav_your_circles(), external: false },
     { id: "external-circles", name: m.settings_user_nav_external_circles(), external: true },
@@ -266,26 +288,4 @@ export const getSettingsNavigation = ({
         ]
       : [];
   }),
-  {
-    id: "developer",
-    name: m.settings_user_nav_developer(),
-    subsections: [
-      ...(hasIntegrationsFeatureFlag
-        ? [
-            {
-              id: "developer-apps",
-              name: m.apps_title(),
-              icon: CodeXml,
-              href: "/settings/developer/apps",
-            },
-          ]
-        : []),
-      {
-        id: "api-keys",
-        name: m.settings_user_nav_api_keys(),
-        icon: Key,
-        href: "/settings/developer/api-keys",
-      },
-    ],
-  },
 ];

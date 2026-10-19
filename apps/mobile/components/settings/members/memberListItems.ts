@@ -1,3 +1,4 @@
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import type {
   ErrorListEntry,
   InviteFeedItem,
@@ -14,7 +15,7 @@ import { Array } from "effect";
 export const SKELETON_ROW_LIMIT = 6;
 
 interface ListLoadStateOptions {
-  readonly detailsType: "unknown" | "complete" | "error";
+  readonly detailsType: QueryResultDetails["type"];
   readonly count: number;
 }
 
