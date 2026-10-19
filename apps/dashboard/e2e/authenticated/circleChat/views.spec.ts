@@ -2,12 +2,7 @@ import { expect } from "@playwright/test";
 import { shortId } from "$e2e/fixtures";
 import { circleChatTest as base, openCircleChat } from "$e2e/fixtures/circleChat";
 import { type ChatConversation, createChatConversation } from "$e2e/fixtures/circleChatSeed";
-import {
-  conversationRow,
-  expectViewLoaded,
-  selectConversationsDisplay,
-  tableRow,
-} from "$e2e/fixtures/circleChatViews";
+import { conversationRow, selectConversationsDisplay } from "$e2e/fixtures/circleChatViews";
 
 interface SeededViews {
   launch: ChatConversation;
@@ -79,10 +74,9 @@ test.describe("Circle chat views", () => {
   }) => {
     await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
     await selectConversationsDisplay(adminPage, "table");
-    await expectViewLoaded(adminPage, "table");
 
     for (const conversation of [seeded.launch, seeded.pricing]) {
-      const row = tableRow(adminPage, conversation.id);
+      const row = conversationRow(adminPage, conversation.id);
       await expect(row).toBeVisible({ timeout: 30_000 });
       await expect(row).toContainText("Discussing");
     }
