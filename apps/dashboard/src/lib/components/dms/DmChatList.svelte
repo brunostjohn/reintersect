@@ -188,6 +188,13 @@
 
   export const isAwayFromLatest = () => isChatAwayFromLatest({ awayFromBottom, controller });
 
+  export const keepLatestVisible = () => {
+    if (scrollElement === null || !controller?.provenEnd || controller.openingPending) return;
+    if (distanceFromBottom(scrollElement) > 4) return;
+
+    controller.scrollToEnd();
+  };
+
   export const returnToLatest = () => {
     if (controller?.provenEnd) controller.scrollToEnd();
     else controller?.navigateToEnd();

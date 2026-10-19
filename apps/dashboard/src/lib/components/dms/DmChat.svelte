@@ -159,7 +159,14 @@
       <div bind:clientHeight={composerHeight}>
         <div class="pointer-events-auto relative mx-auto w-full max-w-3xl">
           {#if writable}
-            <div class={move.active ? "invisible" : undefined} inert={move.active}>
+            <div
+              class={move.active ? "invisible" : undefined}
+              inert={move.active}
+              onfocusin={(event) => {
+                if (event.target instanceof HTMLElement && event.target.isContentEditable)
+                  list?.keepLatestVisible();
+              }}
+            >
               <DmChatComposer bind:this={composer} {partnerId} {partnerName} {autofocus} />
             </div>
 

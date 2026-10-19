@@ -226,4 +226,6 @@
 
 <Story name="Phone" args={{ theme: "dark" }} globals={PHONE} />
 
+<Story name="Phone, long history" args={{ theme: "dark", rows: "long" }} globals={PHONE} />
+
 <Story name="Phone, call rows" args={{ theme: "dark", rows: "calls" }} globals={PHONE} />

@@ -915,6 +915,69 @@ test.describe("Mobile keyboard typing stability", () => {
     });
   }
 
+  for (const atEnd of [true, false]) {
+    test(`DM first keyboard focus ${atEnd ? "keeps the latest message visible" : "preserves an older reading position"}`, async ({
+      browser,
+      workspaceActors,
+    }) => {
+      await withMobileKeyboardContext({
+        browser,
+        workspaceActors,
+        run: async (page) => {
+          await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
+          await sendMessage({ page, content: `${WRAPPING_TEXT.repeat(40)} ${shortId()}` });
+          await awaitServerMutations(page);
+
+          const editor = dmComposer(page).getByRole("textbox");
+          const viewport = page.getByTestId("dm-message-scroll");
+          await editor.blur();
+          await expect
+            .poll(() => viewport.evaluate((element) => element.scrollHeight - element.clientHeight))
+            .toBeGreaterThan(500);
+          await viewport.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+          await expect
+            .poll(() =>
+              viewport.evaluate(
+                (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+              ),
+            )
+            .toBeLessThanOrEqual(4);
+
+          const readingOffset = await viewport.evaluate((element, end) => {
+            element.dispatchEvent(new Event("touchstart", { bubbles: true }));
+            if (!end) element.scrollTop -= 200;
+            element.dispatchEvent(new Event("scroll"));
+            return element.scrollTop;
+          }, atEnd);
+          await editor.tap();
+          await openKeyboard(page);
+          await expect(editor).toBeFocused();
+          await expect
+            .poll(() =>
+              dmComposer(page).evaluate((element) => element.getBoundingClientRect().bottom),
+            )
+            .toBeLessThanOrEqual(VIEWPORT.height - KEYBOARD_INSET);
+
+          if (atEnd) {
+            await expect
+              .poll(() =>
+                viewport.evaluate(
+                  (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+                ),
+              )
+              .toBeLessThanOrEqual(4);
+          } else {
+            await expect
+              .poll(() => viewport.evaluate((element) => element.scrollTop))
+              .toBeCloseTo(readingOffset, 0);
+          }
+
+          await page.screenshot({ path: test.info().outputPath("dm-first-keyboard-focus.png") });
+        },
+      });
+    });
+  }
+
   test("DM field lifts above the keyboard and stays still on the second line", async ({
     browser,
     workspaceActors,
