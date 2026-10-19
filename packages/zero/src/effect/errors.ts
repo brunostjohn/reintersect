@@ -86,5 +86,12 @@ export const mutationError = (exit: Exit.Failure<unknown, unknown>) => {
     return new ApplicationError(details.message, { details, cause: exit });
   }
 
-  return new Error("Effect Error", { cause: exit });
+  if (Cause.isInterruptedOnly(exit.cause)) {
+    return new Error("Mutation interrupted", { cause: exit });
+  }
+  if (Cause.isDie(exit.cause)) {
+    return new Error("Unexpected mutation defect", { cause: exit });
+  }
+
+  return new Error("Unexpected mutation failure", { cause: exit });
 };

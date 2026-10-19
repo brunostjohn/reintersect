@@ -1,4 +1,3 @@
-import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
 import { isZeroMutationMeta } from "@reintersect/zero-svelte";
 import { captureException, startSpan, withScope } from "@sentry/sveltekit";
 import {
@@ -17,10 +16,7 @@ import { printConsoleWelcomeMessage } from "$lib/logger";
 import { shouldPersistQuery } from "$lib/queryPersistence";
 import { dev } from "$lib/utils";
 
-export const reportZeroMutationError: ZeroMutationErrorReporter = ({ error, mutatorName, phase }) =>
-  captureException(error, {
-    tags: { mutatorName, mutationPhase: phase },
-  });
+export { reportZeroMutationError } from "$lib/analytics/zeroMutationErrors";
 
 const reportBearerFailure = (error: Error, root: string) => {
   if (isExpectedBearerFailure(error)) return;

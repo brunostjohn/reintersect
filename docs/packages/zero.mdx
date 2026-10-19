@@ -43,7 +43,12 @@ memberships. Backend replay runs the same guard before cache invalidation or def
 
 Both mutation adapters preserve recognized domain rejections as Zero `ApplicationError` values.
 Their `details` contain only the encoded `MutationRejection` fields; internal failures and defects
-remain generic. The original Effect exit stays in the private error cause for server-side callers.
+use safe failure, defect, or interruption descriptions. The original Effect exit stays in the
+private error cause for server-side callers. Dashboard Sentry reports include the mutator and
+client/server/lifecycle phase in their titles and fingerprints, retaining domain rejection tags.
+Explicit client closure and hidden-tab disconnection do not emit mutation exceptions; connection
+timeouts remain visible as warnings, while storage and schema failures remain errors. Reporting
+classification does not skip flush attempts, retry writes, or alter mutation settlement.
 The dashboard displays recognized rejection messages even in production, while retaining generic
 retry guidance for unrecognized errors.
 

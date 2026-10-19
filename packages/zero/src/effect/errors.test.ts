@@ -4,7 +4,7 @@ import {
   CircleChatUnavailableError,
   CircleKindLockedByConnectionError,
 } from "@reintersect/effect/errors";
-import { Cause, Exit, Option, Schema } from "effect";
+import { Cause, Exit, FiberId, Option, Schema } from "effect";
 import { mutationFailure } from "#server/failure";
 import {
   AlreadyExistsException,
@@ -63,6 +63,16 @@ describe("mutationError", () => {
     });
   });
 
+  it("identifies interruption without exposing its cause", () => {
+    const exit = Exit.interrupt(FiberId.none);
+    assert(Exit.isFailure(exit));
+    const error = mutationError(exit);
+
+    expect(error.message).toBe("Mutation interrupted");
+    expect(error.cause).toBe(exit);
+    expect(error).not.toHaveProperty("details");
+  });
+
   it.each([
     Exit.fail(new InternalServerError({ message: "private database details" })),
     Exit.fail(new Error("private infrastructure failure")),
@@ -78,7 +88,9 @@ describe("mutationError", () => {
     const error = mutationError(exit);
 
     expect(error).not.toBeInstanceOf(ApplicationError);
-    expect(error.message).toBe("Effect Error");
+    expect(error.message).toBe(
+      Cause.isDie(exit.cause) ? "Unexpected mutation defect" : "Unexpected mutation failure",
+    );
     expect(error).not.toHaveProperty("details");
     expect(error.cause).toBe(exit);
   });

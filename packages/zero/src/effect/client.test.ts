@@ -53,12 +53,20 @@ describe("defineEffectMutator", () => {
   });
 
   it("still fails a precondition on the optimistic run", async () => {
-    await expect(run(missingRowMutator, "optimistic")).rejects.toThrow("Effect Error");
-    await expect(run(inaccessibleRowMutator, "optimistic")).rejects.toThrow("Effect Error");
+    await expect(run(missingRowMutator, "optimistic")).rejects.toThrow(
+      "Unexpected mutation failure",
+    );
+    await expect(run(inaccessibleRowMutator, "optimistic")).rejects.toThrow(
+      "Unexpected mutation failure",
+    );
   });
 
   it("still fails a precondition on the authoritative run", async () => {
-    await expect(run(missingRowMutator, "authoritative")).rejects.toThrow("Effect Error");
-    await expect(run(inaccessibleRowMutator, "authoritative")).rejects.toThrow("Effect Error");
+    await expect(run(missingRowMutator, "authoritative")).rejects.toThrow(
+      "Unexpected mutation failure",
+    );
+    await expect(run(inaccessibleRowMutator, "authoritative")).rejects.toThrow(
+      "Unexpected mutation failure",
+    );
   });
 });
