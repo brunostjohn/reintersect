@@ -194,6 +194,26 @@ it("lists notes with their date, two folders and the attendee count", () => {
   expect(rows[1]?.textContent).toContain("Roadmap review");
 });
 
+it("renders one selectable note when note and document records share a target", () => {
+  const document = connectorRecordOf(weekly);
+  const note = { ...document, id: "note-record", externalRef: "granola:note:not_shared" };
+  const { component, editor, dismiss } = setup({
+    rows: [document, note, connectorRecordOf(roadmap)],
+  });
+
+  expect(noteIds()).toEqual([weekly.identifier, roadmap.identifier]);
+  expect(items()[0]?.textContent).toContain(weekly.title);
+  component.key("ArrowDown");
+  component.key("Enter");
+  flushSync();
+
+  expect(editor.getJSON().content?.[0]?.content?.[0]).toMatchObject({
+    type: "externalReference",
+    attrs: { provider: "granola", identifier: roadmap.identifier, url: roadmap.url },
+  });
+  expect(dismiss).toHaveBeenCalledOnce();
+});
+
 it("stacks up to three attendee avatars on a row", () => {
   setup({
     rows: [

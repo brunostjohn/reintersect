@@ -100,7 +100,10 @@ export const useGranolaNoteSearch = (options: UseGranolaNoteSearchOptions) => {
       provider: "granola",
       scope: options.scope(),
       term: normalizedQuery,
-      items: Array.filterMap(rows, noteResult),
+      items: Array.dedupeWith(
+        Array.filterMap(rows, noteResult),
+        (left, right) => left.attrs.identifier === right.attrs.identifier,
+      ),
       idOf: granolaReferenceId,
     }),
   );
