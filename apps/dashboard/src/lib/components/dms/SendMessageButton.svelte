@@ -16,7 +16,7 @@
   const isPhone = new IsPhone();
   const sendKeys = useSendKeyPreferences();
 
-  const preserveMobileEditorFocus = (event: PointerEvent) => {
+  const preserveMobileEditorFocus = (event: MouseEvent) => {
     if (!isPhone.current) return;
 
     event.preventDefault();
@@ -30,6 +30,7 @@
         {...mergeProps(props, {
           onclick: onSendMessage,
           onpointerdown: preserveMobileEditorFocus,
+          onmousedown: preserveMobileEditorFocus,
         })}
         {...testIdProps("sendMessageButton")}
         class="ml-auto h-8 w-8 rounded-full bg-brand-500/70 text-white transition-all hover:bg-brand-500"

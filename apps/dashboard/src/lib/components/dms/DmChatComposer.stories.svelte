@@ -63,6 +63,14 @@
 <Story name="Empty, dark" args={{ theme: "dark" }} />
 <Story name="Empty, light" args={{ theme: "light" }} />
 <Story name="Empty, phone" args={{ theme: "dark" }} globals={PHONE} />
+<Story
+  name="Ready to send, phone"
+  args={{ theme: "dark" }}
+  globals={PHONE}
+  play={async (context) => {
+    await typeInEditor(context, "Ready to send from my phone");
+  }}
+/>
 
 <Story
   name="Mention menu, Reintersect pinned"
