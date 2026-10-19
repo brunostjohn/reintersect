@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   registerAliases: vi.fn(),
   releaseStack: vi.fn(),
   runCommand: vi.fn(),
+  setStackDataInitialized: vi.fn(),
   unregisterAliases: vi.fn(),
   updateStackSource: vi.fn(),
   validatePorts: vi.fn(),
@@ -34,11 +35,13 @@ vi.mock("#ports", () => ({ validatePorts: mocks.validatePorts }));
 vi.mock("#ownership", () => ({ ownershipToken: () => Effect.succeed("preparing") }));
 vi.mock("#process", () => ({ runCommand: mocks.runCommand }));
 vi.mock("#registry", () => ({
-  completeStackPreparation: mocks.completeStackPreparation,
+  completeStackPreparation: (options: unknown) =>
+    Effect.suspend(() => mocks.completeStackPreparation(options)),
   leaseStack: mocks.leaseStack,
   releaseStack: mocks.releaseStack,
   updateStackSource: mocks.updateStackSource,
 }));
+vi.mock("#registry-data", () => ({ setStackDataInitialized: mocks.setStackDataInitialized }));
 vi.mock("#registry-lifecycle", () => ({
   claimStackLifecycle: mocks.claimStackLifecycle,
   clearStackLifecycle: mocks.clearStackLifecycle,
@@ -55,12 +58,15 @@ const runtime: StackRuntime = {
   stateDirectory: "/tmp/rei-stack-reuse-state",
 };
 
-const lease = createStackLease({
-  createdAt: 1,
-  ownerPid: runtime.pid,
-  slot: 2,
-  worktreePath: runtime.cwd,
-});
+const lease = {
+  ...createStackLease({
+    createdAt: 1,
+    ownerPid: runtime.pid,
+    slot: 2,
+    worktreePath: runtime.cwd,
+  }),
+  dataInitialized: true,
+};
 
 const composeFailure = (args: ReadonlyArray<string>) =>
   new StackCommandError({
@@ -76,12 +82,16 @@ beforeEach(() => {
   mocks.completeStackPreparation.mockReturnValue(Effect.succeed(lease));
   mocks.compose.mockReturnValue(Effect.void);
   mocks.leaseStack.mockReturnValue(Effect.succeed({ created: false, lease }));
-  mocks.readCompose.mockReturnValue(
-    Effect.succeed("meilisearch\npostgres\nredis\ntoxiproxy\nzero-cache"),
+  mocks.readCompose.mockImplementation(
+    (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>) =>
+      Effect.succeed(
+        args[0] === "exec" ? "t\n" : "meilisearch\npostgres\nredis\ntoxiproxy\nzero-cache",
+      ),
   );
   mocks.registerAliases.mockReturnValue(Effect.void);
   mocks.releaseStack.mockReturnValue(Effect.void);
   mocks.runCommand.mockReturnValue(Effect.void);
+  mocks.setStackDataInitialized.mockReturnValue(Effect.void);
   mocks.unregisterAliases.mockReturnValue(Effect.void);
   mocks.updateStackSource.mockReturnValue(Effect.succeed(lease));
   mocks.validatePorts.mockReturnValue(Effect.void);
@@ -95,6 +105,111 @@ describe("stack reuse validation", () => {
         false,
       );
       expect(mocks.readCompose).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("recovers an incomplete existing stack without reseeding its database", () =>
+    Effect.gen(function* () {
+      mocks.leaseStack.mockReturnValue(
+        Effect.succeed({ created: false, lease: { ...lease, preparationIncomplete: true } }),
+      );
+      mocks.readCompose.mockImplementation(
+        (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>) =>
+          Effect.succeed(args[0] === "exec" ? "t\n" : "postgres\nredis\nmeilisearch"),
+      );
+
+      yield* upStack(runtime);
+
+      expect(mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "))).toStrictEqual([
+        "exec turbo run db:generate --filter @reintersect/database",
+        "--filter @reintersect/database exec prisma db push --accept-data-loss",
+        "--filter @reintersect/database db:objects:apply",
+        "--filter @reintersect/backend meili:setup",
+      ]);
+      expect(mocks.completeStackPreparation).toHaveBeenCalledOnce();
+      expect(mocks.registerAliases).toHaveBeenCalledOnce();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("seeds an empty dev database when an existing lease was allocated by E2E", () =>
+    Effect.gen(function* () {
+      mocks.readCompose.mockReturnValue(Effect.succeed("f\n"));
+
+      yield* upStack(runtime);
+
+      expect(mocks.runCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          args: ["--filter", "@reintersect/database", "exec", "prisma", "db", "seed"],
+        }),
+      );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("does not mark a database with interrupted initialization as ready", () =>
+    Effect.gen(function* () {
+      mocks.leaseStack.mockReturnValue(
+        Effect.succeed({ created: false, lease: { ...lease, dataInitialized: false } }),
+      );
+
+      const error = yield* upStack(runtime).pipe(Effect.flip);
+
+      expect(error.message).toContain("Database initialization did not complete");
+      expect(mocks.runCommand).not.toHaveBeenCalled();
+      expect(mocks.completeStackPreparation).not.toHaveBeenCalled();
+      expect(mocks.setStackDataInitialized).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("invalidates a stale completion marker before trying to seed an empty database", () =>
+    Effect.gen(function* () {
+      mocks.readCompose.mockReturnValue(Effect.succeed("f"));
+      mocks.runCommand.mockImplementation(({ args }) =>
+        args.includes("seed") ? Effect.fail(composeFailure(args)) : Effect.void,
+      );
+
+      const exit = yield* upStack(runtime).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      expect(mocks.setStackDataInitialized).toHaveBeenCalledExactlyOnceWith({
+        runtime,
+        lease,
+        initialized: false,
+      });
+      expect(mocks.setStackDataInitialized.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.runCommand.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(mocks.completeStackPreparation).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  for (const output of ["", "unexpected"]) {
+    it.effect(`rejects invalid probe output: ${JSON.stringify(output)}`, () =>
+      Effect.gen(function* () {
+        mocks.readCompose.mockReturnValue(Effect.succeed(output));
+
+        const error = yield* upStack(runtime).pipe(Effect.flip);
+
+        expect(error.message).toContain("probe returned an invalid result");
+        expect(mocks.runCommand).not.toHaveBeenCalled();
+        expect(mocks.completeStackPreparation).not.toHaveBeenCalled();
+      }).pipe(Effect.provide(BunContext.layer)),
+    );
+  }
+
+  it.effect("stops before schema changes when the database probe fails", () =>
+    Effect.gen(function* () {
+      mocks.readCompose.mockImplementation(
+        (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>) =>
+          args[0] === "exec"
+            ? Effect.fail(composeFailure(args))
+            : Effect.succeed("postgres\nredis\nmeilisearch"),
+      );
+
+      const exit = yield* upStack(runtime).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      expect(mocks.runCommand).not.toHaveBeenCalled();
+      expect(mocks.completeStackPreparation).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
@@ -122,8 +237,15 @@ describe("stack reuse validation", () => {
       };
       mocks.leaseStack.mockReturnValue(Effect.succeed({ created: false, lease: drifted }));
 
+      mocks.readCompose.mockReturnValue(Effect.succeed("f\n"));
+
       yield* upStack(runtime, { recreate: true });
 
+      expect(mocks.runCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          args: ["--filter", "@reintersect/database", "exec", "prisma", "db", "seed"],
+        }),
+      );
       expect(mocks.compose).toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),
   );
@@ -138,7 +260,10 @@ describe("stack reuse validation", () => {
 
   it.effect("validates only the ports of services that are not running", () =>
     Effect.gen(function* () {
-      mocks.readCompose.mockReturnValue(Effect.succeed("meilisearch\npostgres\nredis"));
+      mocks.readCompose.mockImplementation(
+        (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>) =>
+          Effect.succeed(args[0] === "exec" ? "t" : "meilisearch\npostgres\nredis"),
+      );
 
       yield* upStack(runtime);
 
@@ -245,6 +370,12 @@ describe("snapshot provisioning", () => {
         "--filter @reintersect/backend meili:setup",
         "--filter @reintersect/background-jobs search:rebuild",
       ]);
+      expect(
+        mocks.setStackDataInitialized.mock.calls.map(([options]) => options.initialized),
+      ).toEqual([false, true]);
+      expect(mocks.setStackDataInitialized.mock.invocationCallOrder[1]).toBeGreaterThan(
+        mocks.runCommand.mock.invocationCallOrder[4] ?? 0,
+      );
       expect(mocks.runCommand).toHaveBeenNthCalledWith(
         6,
         expect.objectContaining({
@@ -254,8 +385,11 @@ describe("snapshot provisioning", () => {
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
-  it.effect("seeds the fixtures and leaves the search indexes to meili:setup by default", () =>
+  it.effect("seeds fixtures for a new stack and leaves search indexes to meili:setup", () =>
     Effect.gen(function* () {
+      mocks.leaseStack.mockReturnValue(Effect.succeed({ created: true, lease }));
+      mocks.readCompose.mockReturnValue(Effect.succeed("f\n"));
+
       yield* upStack(runtime);
 
       const commands = mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "));
@@ -266,6 +400,12 @@ describe("snapshot provisioning", () => {
         "--filter @reintersect/database exec prisma db seed",
         "--filter @reintersect/backend meili:setup",
       ]);
+      expect(
+        mocks.setStackDataInitialized.mock.calls.map(([options]) => options.initialized),
+      ).toEqual([false, true]);
+      expect(mocks.setStackDataInitialized.mock.invocationCallOrder[1]).toBeGreaterThan(
+        mocks.runCommand.mock.invocationCallOrder[3] ?? 0,
+      );
       expect(mocks.runCommand).toHaveBeenNthCalledWith(
         5,
         expect.not.objectContaining({

@@ -159,6 +159,7 @@ export const StackLease = Schema.Struct({
   lifecycle: Schema.optional(StackLifecycle),
   e2eLifecycle: Schema.optional(E2eLifecycle),
   preparationIncomplete: Schema.optional(Schema.Boolean),
+  dataInitialized: Schema.optional(Schema.Boolean),
   source: Schema.optional(StackSource),
   createdAt: Schema.Number,
   ports: StackPorts,

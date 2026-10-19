@@ -49,13 +49,6 @@ export const runCommand = Effect.fn("devStack.runCommand")((options: CommandOpti
   ),
 );
 
-export const readCommand = Effect.fn("devStack.readCommand")((options: CommandOptions) =>
-  Command.string(createCommand(options).pipe(Command.stdout("pipe"), Command.stderr("pipe"))).pipe(
-    Effect.map((output) => output.trim()),
-    Effect.mapError((error) => commandFailure(options, error.message)),
-  ),
-);
-
 export const commandExitCode = Effect.fn("devStack.commandExitCode")((options: CommandOptions) =>
   Command.exitCode(
     createCommand(options).pipe(Command.stdout("pipe"), Command.stderr("pipe")),
@@ -87,6 +80,16 @@ export const runCommandResult = Effect.fn("devStack.runCommandResult")((options:
         ),
       ),
       Effect.mapError((error) => commandFailure(options, error.message)),
+    ),
+  ),
+);
+
+export const readCommand = Effect.fn("devStack.readCommand")((options: CommandOptions) =>
+  runCommandResult(options).pipe(
+    Effect.flatMap((result) =>
+      result.exitCode === 0
+        ? Effect.succeed(result.stdout.trim())
+        : commandFailure(options, `Command exited with status ${result.exitCode}`, result.exitCode),
     ),
   ),
 );

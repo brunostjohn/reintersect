@@ -87,6 +87,7 @@ export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
           ...existing,
           urls: createStackUrls(existing.slug),
           preparationIncomplete: true,
+          dataInitialized: existing.dataInitialized ?? existing.preparationIncomplete === false,
           lifecycle: {
             _tag: "Preparing" as const,
             ownerPid,

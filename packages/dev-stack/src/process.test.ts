@@ -2,9 +2,40 @@ import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Exit, Fiber, Option } from "effect";
 import { vi } from "vitest";
-import { processIsAlive, runCommandResult, signalProcess, startCommand } from "#process";
+import {
+  processIsAlive,
+  readCommand,
+  runCommandResult,
+  signalProcess,
+  startCommand,
+} from "#process";
 
 describe("managed processes", () => {
+  it.effect("rejects nonzero exits instead of returning empty output", () =>
+    Effect.gen(function* () {
+      const error = yield* readCommand({
+        command: "bun",
+        args: ["-e", "process.exit(7)"],
+        cwd: process.cwd(),
+      }).pipe(Effect.flip);
+
+      expect(error._tag).toBe("StackCommandError");
+      expect(error.exitCode).toBe(7);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("trims successful command output", () =>
+    Effect.gen(function* () {
+      const output = yield* readCommand({
+        command: "bun",
+        args: ["-e", 'console.log("t")'],
+        cwd: process.cwd(),
+      });
+
+      expect(output).toBe("t");
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
   it.effect("captures output from unsuccessful commands", () =>
     Effect.gen(function* () {
       const result = yield* runCommandResult({

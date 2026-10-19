@@ -1,9 +1,10 @@
-import { Clock, Effect, Exit, Option } from "effect";
+import { Clock, Effect, Exit, Option, Schema } from "effect";
 import { compose, readCompose, registerAliases, unregisterAliases, waitFor } from "#compose";
 import { createPrismaEnvironment, createStackEnvironment } from "#environment";
 import { validatePorts } from "#ports";
 import { runCommand } from "#process";
 import { completeStackPreparation, leaseStack, releaseStack } from "#registry";
+import { setStackDataInitialized } from "#registry-data";
 import { clearStackLifecycle } from "#registry-lifecycle";
 import { currentStackSource } from "#source";
 import {
@@ -24,6 +25,37 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
   options: ProvisionOptions,
 ) {
   const environment = createPrismaEnvironment(lease, runtime.environment);
+  const existingTables = yield* readCompose(runtime, lease, [
+    "exec",
+    "-T",
+    "postgres",
+    "psql",
+    "-U",
+    "postgres",
+    "-d",
+    "postgres",
+    "-Atc",
+    "SELECT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public')",
+  ]).pipe(
+    Effect.map((output) => output.trim()),
+    Effect.flatMap(Schema.decodeUnknown(Schema.Literal("t", "f"))),
+    Effect.catchTag(
+      "ParseError",
+      () =>
+        new StackConfigurationError({
+          message: "Database initialization probe returned an invalid result",
+        }),
+    ),
+  );
+  if (existingTables === "t" && !lease.dataInitialized && !options.snapshot) {
+    return yield* new StackConfigurationError({
+      message:
+        "Database initialization did not complete. Existing data was preserved; inspect the failed seed or restore before explicitly resetting this stack.",
+    });
+  }
+  if (existingTables === "f" || options.snapshot) {
+    yield* setStackDataInitialized({ runtime, lease, initialized: false });
+  }
 
   yield* runCommand({
     command: "pnpm",
@@ -51,13 +83,16 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
     cwd: runtime.cwd,
     environment,
   });
+  if (!options.snapshot && existingTables === "t") return;
+
   if (!options.snapshot) {
-    return yield* runCommand({
+    yield* runCommand({
       command: "pnpm",
       args: ["--filter", "@reintersect/database", "exec", "prisma", "db", "seed"],
       cwd: runtime.cwd,
       environment,
     });
+    return yield* setStackDataInitialized({ runtime, lease, initialized: true });
   }
 
   yield* runCommand({
@@ -79,6 +114,7 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
     cwd: runtime.cwd,
     environment,
   });
+  yield* setStackDataInitialized({ runtime, lease, initialized: true });
 });
 
 const provisionStack = Effect.fn("devStack.provisionStack")(function* (

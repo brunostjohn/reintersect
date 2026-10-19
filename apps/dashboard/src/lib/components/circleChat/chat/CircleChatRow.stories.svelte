@@ -332,3 +332,16 @@
   args={{ scenario: "conversation", theme: "dark" }}
   play={editOwnMessage}
 />
+
+<Story name="Edited lists, dark" args={{ scenario: "editedLists", theme: "dark" }} />
+
+<Story
+  name="Edited lists, phone"
+  args={{ scenario: "editedLists", theme: "dark", width: "narrow" }}
+  globals={PHONE}
+/>
+
+<Story
+  name="Editing a list"
+  args={{ scenario: "editedLists", theme: "dark", editingId: "edited-bulletList" }}
+/>

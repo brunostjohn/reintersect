@@ -363,8 +363,31 @@ const LIST_SCENARIO: ChatScenario = {
   ],
 };
 
+const EDITED_LIST_SCENARIO: ChatScenario = {
+  starts: [],
+  rows: ["bulletList", "orderedList"].map((type) =>
+    message({
+      id: `edited-${type}`,
+      author: THEO,
+      minutes: 2,
+      editedMinutes: 1,
+      content: documentNode([
+        textParagraphNode("Edited lists keep their indentation."),
+        {
+          ...bulletListNode([
+            [textNode("First item")],
+            [textNode("A longer second item that wraps on a phone and stays aligned.")],
+          ]),
+          type,
+        },
+      ]),
+    }),
+  ),
+};
+
 export const CHAT_SCENARIOS = {
   lists: LIST_SCENARIO,
+  editedLists: EDITED_LIST_SCENARIO,
   agent: AGENT_SCENARIO,
   conversation: CONVERSATION_SCENARIO,
   unfiled: UNFILED_SCENARIO,

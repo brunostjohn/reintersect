@@ -19,8 +19,19 @@ pnpm stack urls --json
 
 `start` is convergent and safe for multiple callers in the same worktree. It provisions missing
 infrastructure, waits for an existing preparation or teardown owner, recovers a dead owner, repairs
-a failed watcher, or returns the healthy existing stack and its URLs. It does not reseed healthy
-infrastructure.
+a failed watcher, or returns the healthy existing stack and its URLs. Recovery checks the
+actual database before applying its schema. The registry records `dataInitialized` only after
+fixture seeding or snapshot restoration and model-auth setup succeed. Recovery skips seeding when
+public tables and that completion marker both exist, even if later infrastructure preparation
+failed. An empty database clears a stale marker before initialization starts. Failed probes,
+malformed results, and tables without confirmed initialization stop recovery without reseeding or
+marking the stack ready; inspect the failed initialization before choosing an explicit reset.
+`up --snapshot` explicitly restores an archive.
+
+The dev-stack controller adopts older persisted leases with `preparationIncomplete: false` as
+completed initializations when they first enter recovery. Older incomplete leases are never
+adopted. This compatibility path can be removed when registry versions predating `dataInitialized`
+are no longer supported.
 
 Fresh stack provisioning, E2E setup, and `sync` use the cached database task
 `pnpm exec turbo run db:generate --filter @reintersect/database`. Turbo restores generated clients
