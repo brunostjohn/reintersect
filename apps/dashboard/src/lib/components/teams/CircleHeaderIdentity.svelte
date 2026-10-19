@@ -15,6 +15,7 @@
     canManage: boolean;
     sectionLabel?: string | null;
     rosterCount?: number;
+    compactConnection?: boolean;
     class?: string;
   }
 

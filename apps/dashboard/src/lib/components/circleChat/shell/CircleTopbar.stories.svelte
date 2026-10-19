@@ -22,8 +22,6 @@
 
   const PAGE_ACTIONS = ["members", "bookmarks", "about"];
 
-  const PHONE_ACTIONS = ["bookmarks", "about"];
-
   const actionsInOrder =
     (expected: ReadonlyArray<string>) =>
     async ({ canvasElement }: PlayContext) => {
@@ -51,6 +49,15 @@
     await expect(button).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(button);
     await expect(button).toHaveAttribute("aria-expanded", "false");
+  };
+
+  const showsPhoneActions = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getByRole("button", { name: "Slack · Connected" })).toBeVisible();
+    await expect(canvasElement.querySelector("[data-circle-bookmarks-button]")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: m.circles_actions_more() }));
+    await expect(document.querySelector("[data-circle-call-menu-item]")).toBeEnabled();
   };
 
   const showsExternalMembers = async ({ canvasElement }: PlayContext) => {
@@ -119,9 +126,9 @@
 
 <Story
   name="Phone, dark"
-  args={{ theme: "dark", placement: "phone" }}
+  args={{ theme: "dark", placement: "phone", connected: true }}
   globals={PHONE}
-  play={actionsInOrder(PHONE_ACTIONS)}
+  play={showsPhoneActions}
 />
 
 <Story name="Phone, light" args={{ theme: "light", placement: "phone" }} globals={PHONE} />

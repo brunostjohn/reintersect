@@ -27,6 +27,12 @@
     await userEvent.hover(await body.findByRole("button", { name: "Connected" }));
   };
 
+  const showsCompactChip = async () => {
+    const body = within(document.body);
+
+    await userEvent.click(await body.findByRole("button", { name: "Slack · Connected" }));
+  };
+
   const tapPausedChip = async () => {
     const body = within(document.body);
 
@@ -41,6 +47,12 @@
 </script>
 
 <Story name="Slack peer" args={{ state: "slack" }} />
+<Story
+  name="Compact Slack peer"
+  args={{ state: "slack", compactConnection: true }}
+  globals={phoneViewport}
+  play={showsCompactChip}
+/>
 <Story name="Discord peer" args={{ state: "discord" }} />
 <Story name="Paused Discord peer" args={{ state: "discord-paused" }} />
 <Story name="Discord paused while the subscription lapsed" args={{ state: "discord-lapsed" }} />

@@ -41,6 +41,7 @@
     section?: boolean;
     description?: string;
     guide?: boolean;
+    compactConnection?: boolean;
   }
 
   const {
@@ -49,6 +50,7 @@
     section = false,
     description,
     guide = false,
+    compactConnection = false,
   }: Props = $props();
 
   const X_HEIGHT_CENTRE_EM = 0.09;
@@ -191,6 +193,7 @@
         {connectionSettled}
         {canManage}
         sectionLabel={section ? m.circles_apps_label() : null}
+        {compactConnection}
         class="min-w-0 flex-1 sm:order-1 sm:flex-initial"
       />
       {#if description}

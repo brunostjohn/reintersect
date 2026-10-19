@@ -167,6 +167,7 @@
       {connectionSettled}
       {canManage}
       {sectionLabel}
+      compactConnection={placement === "phone"}
       class={IDENTITY_CLASS}
     />
   {:else if loadState === "error"}
@@ -203,10 +204,6 @@
   <div class="flex min-w-0 flex-1 items-center gap-1" data-circle-topbar="phone">
     <div class="min-w-0 flex-1">{@render identity()}</div>
     {#if loadState === "ready" && circle}
-      <CircleBookmarksButton teamId={circle.id} rows={bookmarks} {canManage} />
-      {#if call}
-        <CircleCallButton {call} />
-      {/if}
       {@render aboutButton(connection?.counterpart?.displayName ?? circle.name)}
       <CircleActionsTrigger
         teamId={circle.id}
@@ -214,6 +211,7 @@
         {slug}
         {circleMute}
         notificationMode={member?.notificationMode}
+        {call}
       />
     {/if}
   </div>

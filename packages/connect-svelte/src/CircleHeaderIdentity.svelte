@@ -19,6 +19,7 @@
     onmanage?: (event: MouseEvent) => void;
     sectionLabel?: string | null;
     rosterCount?: number;
+    compactConnection?: boolean;
     class?: string;
   }
 
@@ -33,6 +34,7 @@
     onmanage,
     sectionLabel,
     rosterCount,
+    compactConnection = false,
     class: className,
   }: Props = $props();
 
@@ -119,6 +121,7 @@
           peers={connection.peers}
           {status}
           {rosterCount}
+          compact={compactConnection}
           class={CONNECTION_LINE_CENTRE_CLASS}
         />
       {:else if notConnected && manageHref !== undefined}

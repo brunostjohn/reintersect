@@ -3,9 +3,11 @@
   import type { ShellStoryState } from "./shellStoryFixtures";
   import type { CircleChatView, CircleTopbarMember, CircleTopbarPlacement } from "./types";
   import PanelLeft from "@lucide/svelte/icons/panel-left";
+  import { connectIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import { untrack } from "svelte";
   import { STORY_ABOUT_BOOKMARKS } from "$lib/components/circleAbout/circleAboutStoryFixtures";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
+  import { STORY_SLACK_CIRCLE } from "$lib/components/connect/connectStoryFixtures";
   import CircleTopbar from "./CircleTopbar.svelte";
   import ShellStoryProvider from "./ShellStoryProvider.svelte";
   import {
@@ -28,6 +30,7 @@
     bookmarks?: boolean;
     crowd?: boolean;
     externalMembers?: boolean;
+    connected?: boolean;
   }
 
   const {
@@ -43,9 +46,14 @@
     bookmarks = true,
     crowd = false,
     externalMembers = false,
+    connected = false,
   }: Props = $props();
 
-  const team = storyTeam({ slug: STORY_CIRCLE_SLUG, name: "Product", emoji: "🌱" });
+  const team = $derived({
+    ...storyTeam({ slug: STORY_CIRCLE_SLUG, name: "Product", emoji: "🌱" }),
+    external: connected,
+  });
+  const connection = connectIdentity(STORY_SLACK_CIRCLE.connectPeer);
   const LOAD_STATES = {
     loading: "loading",
     error: "error",
@@ -88,7 +96,7 @@
     {view}
     loadState={LOAD_STATES[storyState]}
     circle={team}
-    connection={undefined}
+    connection={connected ? connection : undefined}
     connectionSettled
     canManage
     isOwner={false}

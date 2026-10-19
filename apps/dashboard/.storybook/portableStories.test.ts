@@ -1,6 +1,7 @@
+import { m } from "@reintersect/copy/messages";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as agentsAllPage from "$lib/components/agents/all/AgentsAllPage.stories.svelte";
 import * as appBuilderToolStep from "$lib/components/agents/appBuilder/AppBuilderToolStep.stories.svelte";
 import * as appPreviewCard from "$lib/components/agents/appBuilder/AppPreviewCard.stories.svelte";
@@ -151,6 +152,7 @@ import * as chatImportFlows from "$lib/components/chatImport/story/ChatImportFlo
 import * as exportDropZone from "$lib/components/chatImport/upload/ExportDropZone.stories.svelte";
 import * as exportPartRow from "$lib/components/chatImport/upload/ExportPartRow.stories.svelte";
 import * as slackWizardProgress from "$lib/components/chatImport/wizard/SlackWizardProgress.stories.svelte";
+import * as circleTopbar from "$lib/components/circleChat/shell/CircleTopbar.stories.svelte";
 import * as agentMemoryScopeNote from "$lib/components/connect/AgentMemoryScopeNote.stories.svelte";
 import * as connectDialog from "$lib/components/connect/ConnectDialog.stories.svelte";
 import * as connectedChip from "$lib/components/connect/ConnectedChip.stories.svelte";
@@ -348,6 +350,7 @@ const modules = {
   doorwayCatchUp,
   statusStrip,
   stepOutPicker,
+  circleTopbar,
   contextNow,
   doItButton,
   callChatMessage,
@@ -788,6 +791,35 @@ describe("portable Svelte CSF stories", () => {
     expect(poster?.getAttribute("data-title")).toBe("Onboarding walkthrough.mp4");
     expect(poster?.textContent).toContain("1:23");
     expect(container.querySelector("[data-video-player]")).toBeNull();
+  });
+
+  it("keeps the phone circle header compact and moves calls into overflow", async ({
+    onTestFinished,
+  }) => {
+    const mediaQuery = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query.includes("767"),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    onTestFinished(() => mediaQuery.mockRestore());
+
+    const story = composed.circleTopbar.PhoneDark;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(screen.getByRole("button", { name: "Slack · Connected" })).not.toBeNull();
+    expect(container.querySelector("[data-circle-bookmarks-button]")).toBeNull();
+    expect(screen.queryByRole("button", { name: m.calls_action_start() })).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: m.circles_actions_more() }));
+
+    const drawer = await screen.findByRole("dialog", { name: m.circles_actions_label() });
+    expect(within(drawer).getByRole("button", { name: m.calls_action_start() })).toBeEnabled();
   });
 
   it("renders the populated menu through the CSF wrapper", async () => {

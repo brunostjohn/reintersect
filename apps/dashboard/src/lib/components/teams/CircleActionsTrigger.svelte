@@ -2,6 +2,7 @@
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
   import type { CircleNotificationMute } from "$lib/hooks";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import ConnectDialog from "$lib/components/connect/ConnectDialog.svelte";
@@ -11,15 +12,21 @@
 
   const phone = new IsPhone();
 
+  interface CircleCallAction {
+    pending: boolean;
+    start: () => void;
+  }
+
   interface Props {
     teamId: string;
     isOwner: boolean;
     circleMute: CircleNotificationMute;
     notificationMode: TeamNotificationMode | undefined;
     slug: string;
+    call?: CircleCallAction;
   }
 
-  const { circleMute, notificationMode, slug, teamId, isOwner }: Props = $props();
+  const { circleMute, notificationMode, slug, teamId, isOwner, call }: Props = $props();
 
   const connectRequest = useConnectRequest();
 
@@ -59,6 +66,17 @@
     onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
     dropdownAlign="end"
   >
+    {#if call}
+      <DropdownContextMenu.Item
+        closeOnSelect
+        disabled={call.pending}
+        data-circle-call-menu-item=""
+        onSelect={call.start}
+      >
+        <Phone class="mr-2 size-4" />
+        <span>{m.calls_action_start()}</span>
+      </DropdownContextMenu.Item>
+    {/if}
     <CircleActions
       {slug}
       {circleMute}

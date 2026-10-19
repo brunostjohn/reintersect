@@ -7,6 +7,7 @@
   import * as Popover from "@reintersect/ui/components/Popover";
   import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
   import { IsPhone } from "@reintersect/ui/isMobile";
+  import { cn } from "@reintersect/ui/utils";
   import { Match, Option } from "effect";
   import ChatPeerGlyph from "./ChatPeerGlyph.svelte";
   import ConnectPeerLogo from "./ConnectPeerLogo.svelte";
@@ -19,6 +20,7 @@
     peers: ReadonlyArray<ConnectPeerIdentity>;
     status?: "connected" | "paused" | "disconnected";
     rosterCount?: number;
+    compact?: boolean;
     class?: string;
   }
 
@@ -28,6 +30,7 @@
     peers,
     status = "connected",
     rosterCount = 0,
+    compact = false,
     class: className,
   }: Props = $props();
 
@@ -87,10 +90,19 @@
   <button
     {...props}
     type="button"
-    class={[CONNECT_CHIP_CLASS, CONNECT_CHIP_INTERACTIVE_CLASS, className]}
+    class={cn(
+      CONNECT_CHIP_CLASS,
+      CONNECT_CHIP_INTERACTIVE_CLASS,
+      compact && "size-8 justify-center rounded-md p-0",
+      className,
+    )}
   >
     {@render kindGlyph(counterpart.kind)}
-    <span class="truncate">{label}</span>
+    {#if compact}
+      <span class="sr-only">{kindLabel(counterpart.kind)} · {label}</span>
+    {:else}
+      <span class="truncate">{label}</span>
+    {/if}
   </button>
 {/snippet}
 
@@ -138,9 +150,19 @@
 {/snippet}
 
 {#if status === "disconnected"}
-  <span class={[CONNECT_CHIP_CLASS, className]}>
+  <span
+    class={cn(
+      CONNECT_CHIP_CLASS,
+      compact && "size-8 justify-center rounded-md p-0",
+      className,
+    )}
+  >
     {@render kindGlyph(counterpart.kind)}
-    <span class="truncate">{label}</span>
+    {#if compact}
+      <span class="sr-only">{kindLabel(counterpart.kind)} · {label}</span>
+    {:else}
+      <span class="truncate">{label}</span>
+    {/if}
   </span>
 {:else if phone}
   <Popover.Root>
