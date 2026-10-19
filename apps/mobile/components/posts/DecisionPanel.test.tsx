@@ -315,7 +315,10 @@ it("shows the decision with its provenance and a native actions menu", () => {
   expect(screen.getByText("Based on 12 replies from 2 contributors")).toBeTruthy();
   expect(screen.getByText("Resolved by Ada Lovelace 2h")).toBeTruthy();
   fireEvent.press(screen.getByText("Update decision"));
-  expect(screen.getByTestId("sheetTitle").props.children).toBe("Update this decision?");
+  expect(screen.getByTestId("sheetTitle").props.children).toBe("Update this decision");
+  expect(screen.getByTestId("decisionNoteInput").props.placeholder).toBe(
+    "e.g. The deadline changed; the scope is still the same.",
+  );
   fireEvent.press(screen.getByText("Remove decision"));
   expect(mockConfirm).toHaveBeenCalledTimes(1);
 });
@@ -401,7 +404,13 @@ it("keeps the resolution note open after server rejection", async () => {
   });
   const screen = renderPanel();
   fireEvent.press(screen.getByTestId("decide"));
-  expect(screen.getByTestId("sheetTitle").props.children).toBe("Resolve this conversation?");
+  expect(screen.getByTestId("sheetTitle").props.children).toBe("Resolve this conversation");
+  expect(screen.getByTestId("decisionNoteInput").props.placeholder).toBe(
+    "e.g. We agreed to ship the smaller version first.",
+  );
+  expect(screen.getByTestId("decisionNoteInput").props.accessibilityLabel).toBe(
+    "Optional instructions",
+  );
   fireEvent.changeText(screen.getByTestId("decisionNoteInput"), "The final call");
   fireEvent.press(screen.getByTestId("decisionConfirmButton"));
   await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));

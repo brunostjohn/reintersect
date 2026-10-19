@@ -12,6 +12,7 @@ interface MenuProps {
   readonly availability: Record<string, string>;
   readonly onSelect: (kind: string) => void;
   readonly onConnect: (kind: string) => void;
+  readonly showChevron?: boolean;
 }
 
 interface DialogProps {
@@ -82,6 +83,14 @@ describe("AgentPicker", () => {
       claudeCode: "connect",
       codex: "connect",
     });
+    expect(mounted.menu?.showChevron).toBe(false);
+  });
+
+  it("passes the chevron option through to the agent menu", async () => {
+    renderPicker({ showChevron: true });
+    await tick();
+
+    expect(mounted.menu?.showChevron).toBe(true);
   });
 
   it("restores a remembered agent whose provider is ready", async () => {

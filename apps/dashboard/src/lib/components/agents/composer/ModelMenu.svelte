@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ModelDetails } from "@reintersect/effect/schema";
   import type { ModelMenuStatus, ModelProvider } from "./types";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu } from "@reintersect/ui";
@@ -19,6 +20,7 @@
     placeholder?: string;
     selectedProvider?: ModelProvider;
     showProviderIcon?: boolean;
+    showChevron?: boolean;
     disabled?: boolean;
     onSelect: (model: ModelDetails) => void;
   }
@@ -30,6 +32,7 @@
     selectedProvider,
     placeholder,
     showProviderIcon = true,
+    showChevron = false,
     disabled = false,
     onSelect,
   }: Props = $props();
@@ -84,6 +87,9 @@
               <TriggerIcon class="size-4 shrink-0" aria-hidden="true" />
             {/if}
             <span class="truncate">{triggerLabel}</span>
+          {/if}
+          {#if showChevron}
+            <ChevronDownIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           {/if}
         </Button>
       {/snippet}

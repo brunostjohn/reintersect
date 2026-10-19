@@ -4,7 +4,7 @@
   import type { StoryQueryState } from "$lib/components/agents/composer/ComposerStoryProvider.svelte";
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { userEvent, within } from "storybook/test";
+  import { expect, userEvent, within } from "storybook/test";
   import ComposerStoryProvider from "$lib/components/agents/composer/ComposerStoryProvider.svelte";
   import ExecuteConversationDialogStoryFrame from "./ExecuteConversationDialogStoryFrame.svelte";
 
@@ -79,4 +79,35 @@
 
 <Story name="No provider connected">{@render dialog({ providers: [] })}</Story>
 
-<Story name="On a phone" globals={PHONE_VIEWPORT}>{@render dialog({ agent: "claudeCode" })}</Story>
+<Story
+  name="On a phone"
+  globals={PHONE_VIEWPORT}
+  play={async (context) => {
+    const scope = page(context);
+    const surface = await scope.findByRole("dialog");
+
+    await expect(surface).toHaveAttribute("data-vaul-drawer");
+    await expect(scope.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    await expect(scope.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+  }}
+>
+  {@render dialog({ agent: "claudeCode" })}
+</Story>
+
+<Story
+  name="Instructions stay visible"
+  play={async (context) => {
+    const scope = page(context);
+    const disclosure = await scope.findByText("Optional instructions", { exact: true });
+
+    await userEvent.click(disclosure);
+    const editor = scope.getByLabelText("Optional instructions");
+
+    await userEvent.type(editor, "Keep the existing deadline.");
+    await expect(editor).toBeVisible();
+    await expect(disclosure).not.toBeInTheDocument();
+    await expect(editor).toHaveTextContent("Keep the existing deadline.");
+  }}
+>
+  {@render dialog({})}
+</Story>

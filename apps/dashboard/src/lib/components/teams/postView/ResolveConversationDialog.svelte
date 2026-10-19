@@ -1,9 +1,10 @@
 <script lang="ts">
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
+  import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Button, ResponsiveDialog, useIsPhone } from "@reintersect/ui";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
+  import ActionInstructions from "$lib/components/teams/ActionInstructions.svelte";
   import { useStartPostDecision } from "$lib/hooks";
 
   interface Props {
@@ -23,8 +24,9 @@
 
   const tiptap = createTiptap({
     type: "resolutionNote",
-    placeholder: m.circles_update_decision_note_placeholder(),
-    autofocus: true,
+    editorLabel: m.circles_action_instructions_label(),
+    placeholder: m.circles_resolve_note_placeholder(),
+    autofocus: false,
     onSend: () => void handleResolve(),
   });
 
@@ -58,11 +60,7 @@
 >
   <ResponsiveDialog.Content
     dialogHideClose
-    dialogOnOpenAutoFocus={(event) => {
-      event.preventDefault();
-      tiptap.editor.commands.focus();
-    }}
-    class="flex max-h-[90dvh] flex-col gap-0 overflow-clip p-0 sm:max-w-[40rem] sm:rounded-xl"
+    class="flex max-h-[90dvh] flex-col gap-0 overflow-clip p-0 sm:max-w-lg sm:rounded-xl"
     drawerClass="max-h-[92dvh]"
   >
     <ResponsiveDialog.Header class="shrink-0 space-y-1.5 p-5 pb-4 text-left" dialogClass="pr-12">
@@ -82,18 +80,8 @@
         <X class="size-4" />
       </Button>
     {/if}
-    <div class="flex min-h-0 min-w-0 flex-col px-5">
-      <div class="min-h-0 space-y-1.5 overflow-x-hidden overflow-y-auto overscroll-none">
-        <Tiptap
-          controller={tiptap}
-          aria-label={m.circles_update_decision_note_placeholder()}
-          class="max-h-[min(30dvh,16rem)] w-full min-w-0 overflow-y-auto overscroll-none rounded-lg border border-input px-3 py-2"
-          fuckYourPadding
-        />
-        <p class="text-xs text-muted-foreground">
-          {m.circles_resolve_note_hint()}
-        </p>
-      </div>
+    <div class="min-h-0 overflow-y-auto overscroll-none px-5">
+      <ActionInstructions controller={tiptap} />
     </div>
     <ResponsiveDialog.Footer
       class="shrink-0 gap-2 p-5 pt-4"

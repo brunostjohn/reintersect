@@ -310,7 +310,7 @@ for (const device of ["desktop", "phone"] as const) {
         .getByRole("button", { name: "Resolve this conversation", exact: true })
         .click();
       const resolve = adminPage.getByRole("dialog", {
-        name: "Resolve this conversation?",
+        name: "Resolve this conversation",
         exact: true,
       });
       await expect(resolve).toBeVisible();
@@ -328,20 +328,22 @@ for (const device of ["desktop", "phone"] as const) {
         (_, index) =>
           `Clarification ${index + 1}: Keep the pilot small and report results before expanding.`,
       ).join("\n");
+      await expect(resolve.locator('[contenteditable="true"]')).not.toBeVisible();
+      await resolve.getByText("Optional instructions", { exact: true }).click();
       await resolve.locator('[contenteditable="true"]').fill(longNote);
+      await expect(resolve.getByRole("button", { name: "Optional instructions" })).toHaveCount(0);
+      await expect(resolve.locator('[contenteditable="true"] p')).toHaveText(longNote.split("\n"));
       if (device === "phone") await adminPage.setViewportSize({ width: 390, height: 460 });
       await expect(resolveAction).toBeInViewport({ ratio: 0.99 });
       const resolveBounds = await resolve.boundingBox();
-      const resolveHelpBounds = await resolve
-        .getByText(
-          "A note here helps when the conversation left things unclear. Most conversations need nothing.",
-        )
+      const resolveDisclosureBounds = await resolve
+        .getByText("Optional instructions", { exact: true })
         .boundingBox();
       expect(resolveBounds).not.toBeNull();
-      expect(resolveHelpBounds).not.toBeNull();
-      if (resolveBounds && resolveHelpBounds) {
-        expect(resolveHelpBounds.x).toBeGreaterThanOrEqual(resolveBounds.x + 16);
-        expect(resolveHelpBounds.x + resolveHelpBounds.width).toBeLessThanOrEqual(
+      expect(resolveDisclosureBounds).not.toBeNull();
+      if (resolveBounds && resolveDisclosureBounds) {
+        expect(resolveDisclosureBounds.x).toBeGreaterThanOrEqual(resolveBounds.x + 8);
+        expect(resolveDisclosureBounds.x + resolveDisclosureBounds.width).toBeLessThanOrEqual(
           resolveBounds.x + resolveBounds.width - 16,
         );
       }
@@ -357,7 +359,7 @@ for (const device of ["desktop", "phone"] as const) {
       await adminPage.getByRole("button", { name: "Decision actions", exact: true }).click();
       await adminPage.getByRole("menuitem", { name: "Update decision", exact: true }).click();
       const update = adminPage.getByRole(device === "phone" ? "dialog" : "alertdialog", {
-        name: "Update this decision?",
+        name: "Update this decision",
         exact: true,
       });
       await expect(update).toBeVisible();
@@ -370,20 +372,20 @@ for (const device of ["desktop", "phone"] as const) {
       const updateAction = update.getByRole("button", { name: "Update decision", exact: true });
       await expect(updateAction).toHaveCSS("background-color", "rgb(119, 58, 237)");
       const editor = update.locator('[contenteditable="true"]');
+      await expect(editor).not.toBeVisible();
+      await update.getByText("Optional instructions", { exact: true }).click();
       await editor.fill(longNote);
       if (device === "phone") await adminPage.setViewportSize({ width: 390, height: 460 });
       await expect(updateAction).toBeInViewport({ ratio: 0.99 });
       const dialogBox = await update.boundingBox();
       const editorBox = await editor.boundingBox();
-      const updateHelpBox = await update
-        .getByText(
-          "A note here helps when the new replies left things unclear. Most re-runs need nothing.",
-        )
+      const updateDisclosureBox = await update
+        .getByText("Optional instructions", { exact: true })
         .boundingBox();
-      expect(updateHelpBox).not.toBeNull();
-      if (dialogBox && updateHelpBox) {
-        expect(updateHelpBox.x).toBeGreaterThanOrEqual(dialogBox.x + 16);
-        expect(updateHelpBox.x + updateHelpBox.width).toBeLessThanOrEqual(
+      expect(updateDisclosureBox).not.toBeNull();
+      if (dialogBox && updateDisclosureBox) {
+        expect(updateDisclosureBox.x).toBeGreaterThanOrEqual(dialogBox.x + 8);
+        expect(updateDisclosureBox.x + updateDisclosureBox.width).toBeLessThanOrEqual(
           dialogBox.x + dialogBox.width - 16,
         );
       }

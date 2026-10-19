@@ -62,6 +62,8 @@
 
 <Story name="Closed" />
 
+<Story name="With chevron" args={{ showChevron: true }} />
+
 <Story name="Compact" args={{ selected: "codex" }}>
   {#snippet template(args: ComponentProps<typeof AgentMenu>)}
     <div

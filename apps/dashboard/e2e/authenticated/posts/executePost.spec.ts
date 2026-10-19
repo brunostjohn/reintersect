@@ -50,7 +50,7 @@ const executeButton = (page: Page) =>
     .getByRole("article", { name: "Original post", exact: true })
     .getByTestId("executeConversation");
 const executeDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Execute this conversation?" });
+  page.getByRole("dialog", { name: "Execute this conversation" });
 const runCards = (page: Page) => page.getByTestId("agentRunCard");
 const openRunsBlock = async (page: Page) => {
   const block = page.getByTestId("agentRunsBlock");
@@ -133,9 +133,7 @@ test.describe("execute a conversation", () => {
     await button.click();
     const dialog = executeDialog(adminPage);
     await expect(dialog).toBeVisible();
-    await expect(
-      dialog.getByText(`Everyone in ${circle.emoji} ${circle.name} can follow along and reply.`),
-    ).toBeVisible();
+    await expect(dialog.getByText(`${circle.name} can follow along and reply`)).toBeVisible();
   });
 
   test("runs from the dialog, streams a live line, settles, and skips the dialog with the modifier", async ({

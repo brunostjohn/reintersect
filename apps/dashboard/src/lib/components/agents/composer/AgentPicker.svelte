@@ -9,9 +9,10 @@
     selected: ConversationType;
     onChange: (kind: ConversationType) => void;
     menu?: Snippet<[AgentSelection]>;
+    showChevron?: boolean;
   }
 
-  const { selected, onChange, menu }: Props = $props();
+  const { selected, onChange, menu, showChevron = false }: Props = $props();
 
   const agents = new AgentSelection(() => onChange);
 </script>
@@ -24,6 +25,7 @@
     availability={agents.availability}
     onSelect={agents.select}
     onConnect={agents.connect}
+    {showChevron}
   />
 {/if}
 

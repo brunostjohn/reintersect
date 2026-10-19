@@ -67,6 +67,8 @@
 
 <Story name="Populated on a phone" globals={PHONE_VIEWPORT} />
 
+<Story name="With chevron" args={{ showChevron: true }} />
+
 <Story
   name="Single provider"
   args={{

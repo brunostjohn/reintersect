@@ -72,10 +72,11 @@ test("resolve notes survive a narrow pane and are shared by both post menus", as
   await page.mouse.wheel(0, 700);
   await header.getByRole("button", { name: "Resolve this conversation", exact: true }).click();
 
-  const dialog = page.getByRole("dialog", { name: "Resolve this conversation?", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Resolve this conversation", exact: true });
   const note = "Keep the staged rollout constraint in the decision.";
   const editor = dialog.getByRole("textbox");
   await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Optional instructions", exact: true }).click();
   await editor.fill(note);
   await page.setViewportSize({ width: 620, height: 900 });
   await expect(header).toHaveCount(0);
@@ -89,7 +90,7 @@ test("resolve notes survive a narrow pane and are shared by both post menus", as
   await page.getByRole("menuitem", { name: "Resolve conversation", exact: true }).click();
   await expect(dialog).toBeVisible();
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(editor).toBeFocused();
+  await expect(editor).toBeVisible();
   await expect(editor).toHaveText(note);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -104,7 +105,7 @@ test("resolve notes survive a narrow pane and are shared by both post menus", as
   await page.getByRole("menuitem", { name: "Resolve conversation", exact: true }).click();
   await expect(dialog).toBeVisible();
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(editor).toBeFocused();
+  await expect(editor).toBeVisible();
   await expect(editor).toHaveText(note);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 });

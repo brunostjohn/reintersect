@@ -2,14 +2,21 @@ import type { ModelDetails } from "@reintersect/effect/schema";
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { lastAgentModelStorageKey } from "$lib/preferences/agentModel.svelte";
+import ModelSelector from "./ModelSelector.svelte";
 import ModelSelectorFixture from "./ModelSelectorFixture.svelte";
 
 interface MenuProps {
   readonly models: readonly ModelDetails[];
   readonly showProviderIcon: boolean;
+  readonly showChevron: boolean;
+}
+
+interface EffortProps {
+  readonly showChevron: boolean;
 }
 
 const menu = vi.hoisted(() => ({ props: undefined as MenuProps | undefined }));
+const effort = vi.hoisted(() => ({ props: undefined as EffortProps | undefined }));
 
 vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ userId: "model-selector-test" }),
@@ -24,7 +31,11 @@ vi.mock("./ModelMenu.svelte", () => ({
     menu.props = props;
   },
 }));
-vi.mock("./ReasoningEffortSelector.svelte", () => ({ default: () => {} }));
+vi.mock("./ReasoningEffortSelector.svelte", () => ({
+  default: (_anchor: unknown, props: EffortProps) => {
+    effort.props = props;
+  },
+}));
 const query = $state({
   data: {
     models: [{ id: "test-model", provider: "OpenAICodex", reasoningEfforts: ["low", "medium"] }],
@@ -53,6 +64,7 @@ const menuModelIds = () => menu.props?.models.map((model) => model.id);
 beforeEach(() => {
   localStorage.clear();
   menu.props = undefined;
+  effort.props = undefined;
   query.data = {
     models: [{ id: "test-model", provider: "OpenAICodex", reasoningEfforts: ["low", "medium"] }],
   };
@@ -103,6 +115,13 @@ it("offers every provider's models to the Reintersect agent with provider icons"
 
   await vi.waitFor(() => expect(menuModelIds()).toEqual(["claude-a", "codex-a"]));
   expect(menu.props?.showProviderIcon).toBe(true);
+});
+
+it("passes the chevron option to the model and reasoning effort menus", async () => {
+  render(ModelSelector, { onModelChange: vi.fn(), showChevron: true });
+
+  await vi.waitFor(() => expect(menu.props?.showChevron).toBe(true));
+  expect(effort.props?.showChevron).toBe(true);
 });
 
 it("narrows a harness agent to its provider's models and drops the trigger icon", async () => {

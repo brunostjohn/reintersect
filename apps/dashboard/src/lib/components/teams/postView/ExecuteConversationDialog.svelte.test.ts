@@ -20,8 +20,14 @@ const mounted = vi.hoisted(() => ({
   picker: undefined as PickerProps | undefined,
   selector: undefined as SelectorProps | undefined,
   flag: true,
+  noteReady: false,
   executePost: vi.fn(),
   onSend: undefined as (() => void) | undefined,
+}));
+
+vi.mock("@reintersect/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/ui")>()),
+  useIsPhone: () => ({ current: false }),
 }));
 
 vi.mock("$lib/hooks/useAgentHarnessesFlag.svelte", () => ({
@@ -34,8 +40,18 @@ vi.mock("$lib/hooks/useAgentHarnessesFlag.svelte", () => ({
 vi.mock("$lib/hooks/useExecutePost.svelte", () => ({
   useExecutePost: () => mounted.executePost,
 }));
+const gateState = $state({ blocked: false });
+
 vi.mock("$lib/components/agents/hooks", () => ({
-  useModelProviderGate: () => ({ blocked: false, blockedBy: undefined, staleProviders: [] }),
+  useModelProviderGate: () => ({
+    get blocked() {
+      return gateState.blocked;
+    },
+    get blockedBy() {
+      return gateState.blocked ? "missingForModel" : undefined;
+    },
+    staleProviders: [],
+  }),
 }));
 vi.mock("$lib/components/agents/composer/AgentPicker.svelte", () => ({
   default: (_anchor: unknown, props: PickerProps) => {
@@ -52,9 +68,13 @@ vi.mock("@reintersect/tiptap-svelte", () => ({
   createTiptap: (config: { onSend: () => void }) => {
     mounted.onSend = config.onSend;
 
-    return { editor: { state: { doc: {} } }, getJSON: () => ({}), clear: vi.fn() };
+    return {
+      editor: { state: { doc: {} }, commands: { focus: vi.fn() } },
+      getJSON: () => ({ type: "doc", content: [] }),
+      clear: vi.fn(),
+    };
   },
-  getDocStatus: () => ({ ready: false }),
+  getDocStatus: () => ({ ready: mounted.noteReady }),
   trimJsonContent: (content: unknown) => content,
   Tiptap: () => {},
 }));
@@ -81,6 +101,8 @@ beforeEach(() => {
   mounted.picker = undefined;
   mounted.selector = undefined;
   mounted.flag = true;
+  gateState.blocked = false;
+  mounted.noteReady = false;
   mounted.onSend = undefined;
   mounted.executePost.mockReset();
   mounted.executePost.mockResolvedValue(true);
@@ -89,6 +111,53 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ExecuteConversationDialog", () => {
+  it("reveals instructions without offering to hide them", async () => {
+    renderDialog();
+    await fireEvent.click(screen.getByRole("button", { name: "Optional instructions" }));
+
+    expect(screen.queryByRole("button", { name: "Optional instructions" })).toBeNull();
+    expect(screen.getByText("Optional instructions")).toBeTruthy();
+  });
+
+  it("shows an existing note before submitting it", async () => {
+    mounted.noteReady = true;
+    renderDialog();
+    pickModel("claude-opus", "AnthropicClaudeCode", "high");
+
+    expect(screen.queryByRole("button", { name: "Optional instructions" })).toBeNull();
+    expect(screen.getByText("Optional instructions")).toBeTruthy();
+    await fireEvent.click(submit());
+
+    expect(mounted.executePost).toHaveBeenCalledWith(
+      expect.objectContaining({ note: { type: "doc", content: [] } }),
+    );
+  });
+
+  it("keeps entered instructions visible while switching through a blocked provider", async () => {
+    renderDialog();
+    pickModel("claude-opus", "AnthropicClaudeCode", "high");
+    await fireEvent.click(screen.getByRole("button", { name: "Optional instructions" }));
+    mounted.noteReady = true;
+
+    flushSync(() => {
+      gateState.blocked = true;
+    });
+    expect(screen.getByText("Optional instructions")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Optional instructions" })).toBeNull();
+    expect(submit().hasAttribute("disabled")).toBe(true);
+
+    flushSync(() => {
+      gateState.blocked = false;
+    });
+    expect(screen.queryByRole("button", { name: "Optional instructions" })).toBeNull();
+    expect(screen.getByText("Optional instructions")).toBeTruthy();
+    await fireEvent.click(submit());
+
+    expect(mounted.executePost).toHaveBeenCalledWith(
+      expect.objectContaining({ note: { type: "doc", content: [] } }),
+    );
+  });
+
   it("narrows the models to the chosen agent and runs the post on that agent", async () => {
     renderDialog();
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ReasoningEffort } from "@reintersect/effect/schema";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, Separator } from "@reintersect/ui";
   import ReasoningEffortItems from "./ReasoningEffortItems.svelte";
@@ -9,10 +10,11 @@
     efforts: readonly ReasoningEffort[] | undefined;
     selectedEffort: ReasoningEffort | undefined;
     disabled: boolean;
+    showChevron?: boolean;
     onChange: (reasoningEffort: ReasoningEffort) => void;
   }
 
-  const { efforts, selectedEffort, disabled, onChange }: Props = $props();
+  const { efforts, selectedEffort, disabled, showChevron = false, onChange }: Props = $props();
 
   let dropdownOpen = $state(false);
 </script>
@@ -33,6 +35,9 @@
           >
             {#if selectedEffort}
               {reasoningEffortLabel(selectedEffort)}
+            {/if}
+            {#if showChevron}
+              <ChevronDownIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             {/if}
           </Button>
         {/snippet}

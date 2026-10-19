@@ -6,6 +6,7 @@ import { useZero } from "@reintersect/database/zero/react";
 import { buildDocFromText, trimJsonContent } from "@reintersect/tiptap/isomorphic";
 import { Button, Text } from "@reintersect/ui-react-native";
 import { mutators } from "@reintersect/zero";
+import { String } from "effect";
 import { useRouter } from "expo-router";
 import { useLayoutEffect, useState } from "react";
 import { ActivityIndicator, ScrollView } from "react-native";
@@ -142,11 +143,14 @@ export const PostExecuteSheetBody = ({
       >
         <Text className="px-4 pt-2 text-[15px] text-muted-foreground leading-[21px]">
           {request?.focusReplyId
-            ? m.circles_execute_reply_description({ nounIndefinite: noun.indefinite })
-            : m.circles_execute_description({ nounIndefinite: noun.indefinite })}
+            ? m.circles_execute_reply_description({
+                nounTitleIndefinite: String.capitalize(noun.indefinite),
+              })
+            : m.circles_execute_description({
+                nounTitleIndefinite: String.capitalize(noun.indefinite),
+              })}
           {post?.team
             ? ` ${m.circles_execute_follow_along({
-                emoji: post.team.emoji ?? "",
                 name: post.team.name,
               })}`
             : null}
@@ -164,7 +168,7 @@ export const PostExecuteSheetBody = ({
             onChangeText={setNote}
             multiline
             placeholder={m.circles_execute_note_placeholder()}
-            accessibilityLabel={m.circles_execute_note_placeholder()}
+            accessibilityLabel={m.circles_action_instructions_label()}
           />
         </FormField>
         {models.isPending && availableModels.length === 0 ? (

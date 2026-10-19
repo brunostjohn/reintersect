@@ -9,9 +9,15 @@
     onModelChange?: ModelChangeHandler;
     chatId?: string;
     agent?: ConversationType;
+    showChevron?: boolean;
   }
 
-  const { onModelChange = () => {}, chatId, agent = "reintersect" }: Props = $props();
+  const {
+    onModelChange = () => {},
+    chatId,
+    agent = "reintersect",
+    showChevron = false,
+  }: Props = $props();
 
   const selection = new ModelSelection(() => ({ onModelChange, chatId, agent }));
 </script>
@@ -22,6 +28,7 @@
   selectedModelId={selection.modelId}
   selectedProvider={selection.modelVendor}
   showProviderIcon={selection.lockedProvider === undefined}
+  {showChevron}
   onSelect={(model) => void selection.selectModel(model)}
 />
 
@@ -29,5 +36,6 @@
   efforts={selection.efforts}
   selectedEffort={selection.reasoningEffort}
   disabled={selection.effortDisabled}
+  {showChevron}
   onChange={(effort) => void selection.selectEffort(effort)}
 />
