@@ -87,9 +87,8 @@
     openConversation();
   };
 
-  const copyLink = () => {
+  const copyLink = () =>
     copyConversationLink({ teamSlug: interaction.teamSlug, postId: conversationId });
-  };
 
   $effect(() => sharedMenu?.register(conversationId, () => row));
 </script>

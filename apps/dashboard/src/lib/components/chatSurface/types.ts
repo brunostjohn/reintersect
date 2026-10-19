@@ -115,7 +115,7 @@ export interface ChatSurface {
   readonly integrationTarget: IntegrationInsertTarget | undefined;
   readonly quotes: boolean;
   readonly editKey: (messageId: string) => string;
-  readonly copyLink: (message: ChatMessageRow) => void;
+  readonly copyLink: (message: ChatMessageRow) => Promise<void> | void;
   readonly deleteDescription: (message: ChatMessageRow) => string;
   readonly useWritable: () => ChatWritable;
   readonly usePermissions: () => ChatSurfacePermissions;

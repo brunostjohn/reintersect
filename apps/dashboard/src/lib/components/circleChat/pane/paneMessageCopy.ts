@@ -10,7 +10,8 @@ interface PaneMessageLinkOptions {
 export const copyPaneMessageLink = (options: PaneMessageLinkOptions) => {
   const href = new URL(chatMessagePath(options), window.location.origin).toString();
 
-  void navigator.clipboard
-    .writeText(href)
-    .catch(() => toast.error(m.common_feedback_couldnt_copy_link()));
+  const copying = navigator.clipboard.writeText(href);
+  void copying.catch(() => toast.error(m.common_feedback_couldnt_copy_link()));
+
+  return copying;
 };

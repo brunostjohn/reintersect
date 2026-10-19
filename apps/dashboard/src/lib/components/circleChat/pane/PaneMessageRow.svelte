@@ -94,9 +94,7 @@
     showInChat();
   };
 
-  const copyLink = () => {
-    copyPaneMessageLink({ teamSlug: interaction.teamSlug, messageId });
-  };
+  const copyLink = () => copyPaneMessageLink({ teamSlug: interaction.teamSlug, messageId });
 
   const startEdit = () => {
     editDrafts.start(editKey, row.sourceContent);

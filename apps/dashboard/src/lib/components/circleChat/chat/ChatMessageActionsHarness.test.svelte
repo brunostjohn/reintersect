@@ -8,13 +8,21 @@
     open: boolean;
     pinned?: boolean;
     primaryAction: ChatPrimaryAction;
+    onCopyLink?: () => Promise<void> | void;
     onMore?: () => void;
     onOpenConversation?: () => void;
     openConversationIntent?: Attachment<HTMLElement>;
   }
 
-  const { open, pinned, primaryAction, onMore, onOpenConversation, openConversationIntent }: Props =
-    $props();
+  const {
+    open,
+    pinned,
+    primaryAction,
+    onMore,
+    onCopyLink = () => undefined,
+    onOpenConversation,
+    openConversationIntent,
+  }: Props = $props();
 
   let emojiPickerOpen = $state(false);
 </script>
@@ -27,7 +35,7 @@
       bind:emojiPickerOpen
       onReact={() => undefined}
       {primaryAction}
-      onCopyLink={() => undefined}
+      {onCopyLink}
       {onOpenConversation}
       {openConversationIntent}
       {onMore}

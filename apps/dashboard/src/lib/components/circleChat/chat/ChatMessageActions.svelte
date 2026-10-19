@@ -27,7 +27,16 @@
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { m } from "@reintersect/copy/messages";
-  import { Button, DropdownContextMenu, mergeProps, Popover, Tooltip } from "@reintersect/ui";
+  import {
+    Button,
+    DropdownContextMenu,
+    mergeProps,
+    Popover,
+    Tooltip,
+    useActionFeedback,
+  } from "@reintersect/ui";
+  import CopyFeedbackIcon from "$lib/components/copyFeedback/CopyFeedbackIcon.svelte";
+  import { copyFeedbackOptions } from "$lib/components/copyFeedback/copyFeedbackOptions";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import { testIdProps } from "$lib/utils";
   import { useChatInteraction } from "./chatInteraction.svelte";
@@ -46,7 +55,7 @@
     emojiPickerOpen?: boolean;
     onReact: (emoji: string) => void;
     primaryAction?: ChatPrimaryAction;
-    onCopyLink: () => void;
+    onCopyLink: () => Promise<void> | void;
     onOpenConversation?: () => void;
     openConversationIntent?: Attachment<HTMLElement>;
     onShowInChat?: () => void;
@@ -70,6 +79,11 @@
 
   const { surface } = useChatInteraction();
   const writable = surface.useWritable();
+
+  const copyFeedback = useActionFeedback(() =>
+    copyFeedbackOptions({ label: m.common_actions_copy_link() }),
+  );
+  const copyLink = () => void copyFeedback.run(onCopyLink).catch(() => undefined);
 
   let toolbar = $state<HTMLElement | null>(null);
   let armed = $state(false);
@@ -158,7 +172,7 @@
   class={cn(
     "absolute z-10 flex items-center gap-0.5 rounded-full border bg-background p-0.5 shadow-sm",
     !pinned && "max-lg:hidden",
-    !open && "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
+    !open && copyFeedback.status === "idle" && "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
   )}
   style:top="{top}px"
   style:right="{inset}px"
@@ -209,11 +223,28 @@
       })}
     {/if}
 
-    {@render action({
-      icon: LinkIcon,
-      label: m.common_actions_copy_link(),
-      props: { onclick: onCopyLink },
-    })}
+    <Tooltip.Root delayDuration={800}>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            variant="ghost"
+            size="icon"
+            class={ACTION_BUTTON_CLASS}
+            aria-label={m.common_actions_copy_link()}
+            aria-busy={copyFeedback.running || undefined}
+            onclick={copyLink}
+          >
+            {#if copyFeedback.status === "idle"}
+              <LinkIcon class="!size-4" />
+            {:else}
+              <CopyFeedbackIcon status={copyFeedback.status} />
+            {/if}
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content>{copyFeedback.tooltip}</Tooltip.Content>
+    </Tooltip.Root>
 
     <DropdownContextMenu.Button>
       {#snippet child({ props: dropdownProps })}
@@ -270,7 +301,10 @@
       type="button"
       class={STAND_IN_CLASS}
       aria-label={m.common_actions_copy_link()}
-      onclick={onCopyLink}
+      onclick={() => {
+        armed = true;
+        copyLink();
+      }}
     ></button>
 
     <button

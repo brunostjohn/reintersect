@@ -120,9 +120,7 @@
     interaction.insertIntoComposer(content);
   };
 
-  const copyLink = () => {
-    surface.copyLink(row);
-  };
+  const copyLink = () => surface.copyLink(row);
 
   const quote = $derived(surface.quotes ? replyWith : undefined);
 

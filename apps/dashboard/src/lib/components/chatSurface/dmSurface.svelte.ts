@@ -45,9 +45,10 @@ export const createDmChatSurface = ({
       messageId,
     });
 
-    void navigator.clipboard
-      .writeText(link)
-      .catch(() => toast.error(m.common_feedback_couldnt_copy_link()));
+    const copying = navigator.clipboard.writeText(link);
+    void copying.catch(() => toast.error(m.common_feedback_couldnt_copy_link()));
+
+    return copying;
   },
   deleteDescription: () => m.dms_chat_delete_description(),
   useWritable: () => ({

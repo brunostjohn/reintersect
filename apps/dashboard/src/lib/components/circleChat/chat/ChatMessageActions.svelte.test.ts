@@ -1,6 +1,6 @@
 import type { ChatPrimaryAction } from "$lib/components/circleChat/types";
 import { m } from "@reintersect/copy/messages";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChatMessageActionsHarness from "./ChatMessageActionsHarness.test.svelte";
@@ -180,4 +180,52 @@ describe("ChatMessageActions", () => {
     expect(attached.at(-1)).toBe(openButton());
     expect(openButton().querySelector("svg")).not.toBeNull();
   });
+});
+
+it.each([false, true])(
+  "shows copying then confirmation and restores the link (open: %s)",
+  async (open) => {
+    const pending = Promise.withResolvers<void>();
+    const onCopyLink = vi.fn(() => pending.promise);
+    render(ChatMessageActionsHarness, {
+      open,
+      primaryAction: { kind: "reply", onSelect: vi.fn() },
+      onCopyLink,
+    });
+    const button = () => screen.getByRole("button", { name: m.common_actions_copy_link() });
+
+    await fireEvent.click(button());
+    await waitFor(() => expect(button().getAttribute("aria-busy")).toBe("true"));
+    expect(button().querySelector(".animate-spin")).not.toBeNull();
+    await fireEvent.click(button());
+    expect(onCopyLink).toHaveBeenCalledOnce();
+    pending.resolve();
+
+    await screen.findByText(m.common_status_copied());
+    expect(button().getAttribute("aria-busy")).toBeNull();
+    await waitFor(() => expect(screen.queryByText(m.common_status_copied())).toBeNull(), {
+      timeout: 2500,
+    });
+    expect(button().querySelector(".lucide-link")).not.toBeNull();
+  },
+);
+
+it("shows failure without claiming a copy succeeded and allows retry", async () => {
+  const onCopyLink = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Clipboard blocked"))
+    .mockResolvedValue(undefined);
+  render(ChatMessageActionsHarness, {
+    open: true,
+    primaryAction: { kind: "reply", onSelect: vi.fn() },
+    onCopyLink,
+  });
+  const button = screen.getByRole("button", { name: m.common_actions_copy_link() });
+
+  await fireEvent.click(button);
+  await screen.findByText(m.common_feedback_copy_failed_try_again());
+  expect(screen.queryByText(m.common_status_copied())).toBeNull();
+  await fireEvent.click(button);
+  await screen.findByText(m.common_status_copied());
+  expect(onCopyLink).toHaveBeenCalledTimes(2);
 });
