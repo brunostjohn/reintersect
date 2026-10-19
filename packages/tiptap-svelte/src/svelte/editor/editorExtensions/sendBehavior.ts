@@ -2,7 +2,13 @@ import type { Editor, KeyboardShortcutCommand } from "@tiptap/core";
 import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import type { Contexts } from "#lib/svelte/index.ts";
 import { Extension } from "@tiptap/core";
-import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import {
+  type EditorState,
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  TextSelection,
+} from "@tiptap/pm/state";
 import {
   SEND_BEHAVIOR_CONTEXT_KEY,
   type SendBehaviorContext,
@@ -92,7 +98,7 @@ const inMultilineBlock = (editor: Editor) => {
 const trailingParagraph = () =>
   new Plugin({
     key: trailingParagraphKey,
-    appendTransaction: (transactions, _previous, state) => {
+    appendTransaction: (transactions, previous, state) => {
       const { paragraph } = state.schema.nodes;
       const last = state.doc.lastChild;
       if (!transactions.some(({ docChanged }) => docChanged)) return null;
@@ -107,7 +113,14 @@ const trailingParagraph = () =>
       const end = state.doc.content.size;
       const { selection } = state;
       const tr = state.tr.insert(end, paragraph.create());
-      if (selection.$head.parent.isTextblock || selection.to !== end) return tr;
+      if (
+        selection.$head.parent.isTextblock ||
+        selection.to !== end ||
+        (selection instanceof NodeSelection &&
+          previous.doc.content.content.includes(selection.node))
+      ) {
+        return tr;
+      }
 
       return tr.setSelection(TextSelection.create(tr.doc, end + 1));
     },

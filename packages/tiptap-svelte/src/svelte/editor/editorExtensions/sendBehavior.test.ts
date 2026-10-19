@@ -7,6 +7,7 @@ import {
   getTableExtensions,
 } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPresetExtensions } from "#svelte/editor/presets/presets.ts";
@@ -684,6 +685,24 @@ describe("circle chat composer preset", () => {
       ["paragraph", ""],
     ]);
     expect(hardBreakCount(editor)).toBe(0);
+  });
+
+  it("selects and deletes a slash-menu separator with consecutive Backspaces", () => {
+    const editor = composerEditor(vi.fn());
+    pickBlock(editor, "separator");
+    const backspace = () =>
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }),
+      );
+
+    backspace();
+
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+    expect(editor.view.dom.querySelector("hr.ProseMirror-selectednode")).not.toBeNull();
+
+    backspace();
+
+    expect(topLevel(editor)).toEqual([["paragraph", ""]]);
   });
 
   it("leaves a slash-menu heading for one fresh paragraph without page errors", () => {
