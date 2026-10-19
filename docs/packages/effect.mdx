@@ -3592,7 +3592,7 @@ resolvers (GitHub, Linear, Granola, `WebReferences`, and `ReintersectReferences`
 Decision material reads upgrade a document URL to its locally known API note ID before calling
 the provider. This avoids walking note pages again when the canonical note is already stored.
 
-`writeConnectorResourceSnapshot({ organizationId, target, details, now, from })` is the one upsert
+`writeConnectorResourceSnapshot({ organizationId, target, details, now, from })` is the shared write
 path for a resolved reference. It derives the link through `connectorLinkOfTarget`, the row through
 `snapshotOfReferenceDetails`, and canonicalises a Granola document or share reference onto the note
 reference through `canonical.ts` (`canonicalResolvedRef`, `storedGranolaNote`,
@@ -3612,7 +3612,10 @@ means: the worker records the change, the backend queues consolidation. For a we
 `revision: { previous, next }` from `referenceContextRevision({ title, description, state, details,
 bodyRevision })`, a hash that counts a GitHub run or job only as finished or not, so a caller
 schedules `refresh-reference-contexts` only on a material change. `migrateConnectorResourceRef`
-moves `ReferenceContext` rows along with the bindings.
+moves `ReferenceContext` rows along with the bindings. Existing rows are updated under the snapshot lock;
+missing rows retain an upsert for concurrent creation. Both writes return only the ID. An unchanged
+snapshot skips writing for 30 seconds, then renews only `syncedAt`. Changes to lifecycle fields
+(including tombstones and resolve attempts) still write the complete snapshot to clear them.
 
 `resolutionOfReferenceError(error)` is the one table from a reference failure to what the resolver
 should do with the row.

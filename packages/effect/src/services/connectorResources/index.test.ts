@@ -143,8 +143,15 @@ const SHARE_TARGET = {
   url: "https://notes.granola.ai/t/0c4181d7-a28c-4fa7-ac9a-736ac983924c",
 } satisfies ExternalReferenceTarget;
 
+interface UpdateCall {
+  readonly where: unknown;
+  readonly data: Record<string, unknown>;
+  readonly select?: { readonly id: boolean };
+}
+
 interface UpsertCall {
   readonly where: unknown;
+  readonly select?: { readonly id: boolean };
   readonly create: Record<string, unknown>;
   readonly update: Record<string, unknown>;
 }
@@ -168,12 +175,15 @@ interface FixtureOptions {
     readonly title?: string;
     readonly description?: string;
     readonly state: string | null;
+    readonly goneAt?: Date | null;
+    readonly resolveAttemptedAt?: Date | null;
+    readonly resolveAttempts?: number;
     readonly authorLogin?: string | null;
     readonly authorName?: string | null;
     readonly authorAvatarUrl?: string | null;
   }>;
   readonly onUpsert?: (call: UpsertCall) => void;
-  readonly onUpdate?: (call: unknown) => void;
+  readonly onUpdate?: (call: UpdateCall) => void;
   readonly occupied?: boolean;
   readonly contentHash?: string | null;
   readonly contexts?: Readonly<Record<string, ReadonlyArray<StoredContext>>>;
@@ -199,11 +209,11 @@ const prisma = (options: FixtureOptions) =>
       findMany: () =>
         Effect.sync(() => options.onStep?.("read")).pipe(Effect.as(options.stored ?? [])),
       findUnique: () => Effect.succeed(options.occupied === true ? { id: "row_1" } : null),
-      update: (call: unknown) => {
-        options.onUpdate?.(call);
-
-        return Effect.succeed({ id: "row_1" });
-      },
+      update: (call: UpdateCall) =>
+        Effect.sync(() => {
+          options.onUpdate?.(call);
+          return { id: "row_1" };
+        }),
       delete: () =>
         Effect.sync(() => {
           options.onDelete?.();
@@ -504,7 +514,7 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
 
   it.effect("keeps the stored author columns a resolver read cannot name", () =>
     Effect.gen(function* () {
-      const upserts: UpsertCall[] = [];
+      const updates: UpdateCall[] = [];
 
       yield* withService(
         (service) =>
@@ -515,7 +525,7 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
             target: { provider: "linear", identifier: "REI-123" } as ExternalReferenceTarget,
           }),
         {
-          onUpsert: (call) => upserts.push(call),
+          onUpdate: (call) => updates.push(call),
           stored: [
             {
               details: { _tag: "linear", kind: "issue", issueId: "issue_1" },
@@ -529,18 +539,17 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
         },
       );
 
-      expect(upserts[0]?.update).toMatchObject({
+      expect(updates[0]?.data).toMatchObject({
         authorLogin: null,
         authorName: "Bruno St John",
         authorAvatarUrl: "https://linear.app/avatars/u2.png",
       });
-      expect(upserts[0]?.create).toMatchObject({ authorName: "Bruno St John" });
     }),
   );
 
   it.effect("prefers the author a provider read names over the stored one", () =>
     Effect.gen(function* () {
-      const upserts: UpsertCall[] = [];
+      const updates: UpdateCall[] = [];
 
       yield* withService(
         (service) =>
@@ -558,7 +567,7 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
             } as ExternalReferenceTarget,
           }),
         {
-          onUpsert: (call) => upserts.push(call),
+          onUpdate: (call) => updates.push(call),
           stored: [
             {
               details: { _tag: "github", kind: "pull_request", number: 12 },
@@ -572,7 +581,7 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
         },
       );
 
-      expect(upserts[0]?.update).toMatchObject({
+      expect(updates[0]?.data).toMatchObject({
         authorLogin: "author",
         authorName: "Stale Name",
         authorAvatarUrl: "https://avatars.githubusercontent.com/u/9",
@@ -605,17 +614,70 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
       );
 
       expect(written.externalRef).toBe(`granola:note:${NOTE_ID}`);
-      expect(updates).toStrictEqual([
-        {
-          where: {
-            organizationId_externalRef: {
-              organizationId: "org_1",
-              externalRef: `granola:doc:${DOCUMENT_ID}`,
-            },
+      expect(updates[0]).toStrictEqual({
+        where: {
+          organizationId_externalRef: {
+            organizationId: "org_1",
+            externalRef: `granola:doc:${DOCUMENT_ID}`,
           },
-          data: { externalRef: `granola:note:${NOTE_ID}` },
         },
-      ]);
+        data: { externalRef: `granola:note:${NOTE_ID}` },
+      });
+      expect(updates).toHaveLength(2);
+      expect(updates[1]).toMatchObject({
+        where: {
+          organizationId_externalRef: {
+            organizationId: "org_1",
+            externalRef: `granola:note:${NOTE_ID}`,
+          },
+        },
+        select: { id: true },
+      });
+    }),
+  );
+
+  it.effect("writes the source snapshot when merging onto an occupied canonical reference", () =>
+    Effect.gen(function* () {
+      const first: UpsertCall[] = [];
+      const write = withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: NOTE_DETAILS,
+            now: NOW,
+            organizationId: "org_1",
+            target: NOTE_TARGET,
+          }),
+        { onUpsert: (call) => first.push(call) },
+      );
+      yield* write;
+      const updates: UpdateCall[] = [];
+
+      yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: NOTE_DETAILS,
+            from: `granola:doc:${DOCUMENT_ID}`,
+            now: new Date(NOW.getTime() + 60_000),
+            organizationId: "org_1",
+            target: NOTE_TARGET,
+          }),
+        {
+          occupied: true,
+          stored: [
+            { ...first[0]?.update, externalRef: `granola:doc:${DOCUMENT_ID}` } as NonNullable<
+              FixtureOptions["stored"]
+            >[number],
+          ],
+          onUpdate: (call) => updates.push(call),
+        },
+      );
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]?.data).toMatchObject({
+        ...first[0]?.update,
+        syncedAt: new Date(NOW.getTime() + 60_000),
+      });
+      expect(updates[0]?.select).toStrictEqual({ id: true });
     }),
   );
 });
@@ -1056,7 +1118,7 @@ describe("ConnectorResources.writeConnectorResourceSnapshot without a change", (
       options,
     );
 
-  it.effect("skips the upsert until the stored sync stamp is old enough to renew", () =>
+  it.effect("skips fresh snapshots and renews only the sync stamp once stale", () =>
     Effect.gen(function* () {
       const first: UpsertCall[] = [];
       const written = yield* writeAt(NOW, { onUpsert: (call) => first.push(call) });
@@ -1064,22 +1126,28 @@ describe("ConnectorResources.writeConnectorResourceSnapshot without a change", (
         ...first[0]?.update,
         externalRef: written.externalRef,
       } as NonNullable<FixtureOptions["stored"]>[number];
-      const repeated: UpsertCall[] = [];
-      const renewed: UpsertCall[] = [];
+      const repeated: unknown[] = [];
+      const renewed: UpdateCall[] = [];
 
       yield* writeAt(new Date(NOW.getTime() + 10_000), {
         stored: [stored],
         onUpsert: (call) => repeated.push(call),
+        onUpdate: (call) => repeated.push(call),
       });
       yield* writeAt(new Date(NOW.getTime() + 60_000), {
         stored: [stored],
-        onUpsert: (call) => renewed.push(call),
+        onUpdate: (call) => renewed.push(call),
+        onUpsert: () => {
+          throw new Error("Existing rows must use update");
+        },
       });
 
       expect(first).toHaveLength(1);
       expect(repeated).toStrictEqual([]);
       expect(renewed).toHaveLength(1);
-      expect(renewed[0]?.update).toMatchObject({ syncedAt: new Date(NOW.getTime() + 60_000) });
+      expect(renewed[0]?.data).toStrictEqual({ syncedAt: new Date(NOW.getTime() + 60_000) });
+      expect(renewed[0]?.select).toStrictEqual({ id: true });
+      expect(first[0]?.select).toStrictEqual({ id: true });
     }),
   );
 
@@ -1092,14 +1160,47 @@ describe("ConnectorResources.writeConnectorResourceSnapshot without a change", (
         externalRef: written.externalRef,
         title: "An older title",
       } as NonNullable<FixtureOptions["stored"]>[number];
-      const upserts: UpsertCall[] = [];
+      const updates: UpdateCall[] = [];
 
       yield* writeAt(new Date(NOW.getTime() + 10_000), {
         stored: [stored],
-        onUpsert: (call) => upserts.push(call),
+        onUpdate: (call) => updates.push(call),
       });
 
-      expect(upserts).toHaveLength(1);
+      expect(updates).toHaveLength(1);
+      expect(updates[0]?.data).toMatchObject({
+        title: "Fix upload",
+        syncedAt: new Date(NOW.getTime() + 10_000),
+      });
+      expect(updates[0]?.select).toStrictEqual({ id: true });
+    }),
+  );
+
+  it.effect("clears failed resolution state even when content matches", () =>
+    Effect.gen(function* () {
+      const first: UpsertCall[] = [];
+      const written = yield* writeAt(NOW, { onUpsert: (call) => first.push(call) });
+      const stored = {
+        ...first[0]?.update,
+        externalRef: written.externalRef,
+        goneAt: NOW,
+        resolveAttempts: 2,
+        resolveAttemptedAt: NOW,
+      } as NonNullable<FixtureOptions["stored"]>[number];
+      const updates: UpdateCall[] = [];
+
+      yield* writeAt(new Date(NOW.getTime() + 60_000), {
+        stored: [stored],
+        onUpdate: (call) => updates.push(call),
+      });
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]?.data).toMatchObject({
+        title: "Fix upload",
+        goneAt: null,
+        resolveAttempts: 0,
+        resolveAttemptedAt: null,
+      });
     }),
   );
 });

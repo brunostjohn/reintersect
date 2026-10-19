@@ -249,12 +249,14 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
               details,
               now,
             });
-            const unchanged = Option.exists(
-              Option.fromNullable(storedRow),
-              (row) =>
-                row.externalRef === externalRef &&
-                connectorResourceWriteUnchanged({ stored: row, write, now }),
-            );
+            const { syncedAt, ...content } = write;
+            const contentUnchanged =
+              storedRow !== null &&
+              storedRow.externalRef === externalRef &&
+              connectorResourceWriteUnchanged({ stored: storedRow, write: content, now });
+            const unchanged =
+              contentUnchanged &&
+              connectorResourceWriteUnchanged({ stored: storedRow, write: { syncedAt }, now });
 
             yield* migrateConnectorResourceRef({
               from: storedRef,
@@ -265,13 +267,23 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
               Effect.when(() => storedRef !== externalRef && Option.isSome(movable)),
             );
 
-            yield* db.connectorResource
-              .upsert({
-                where: { organizationId_externalRef: { organizationId, externalRef } },
-                create: { organizationId, provider: link.provider, externalRef, ...write },
-                update: write,
-              })
-              .pipe(Effect.unless(() => unchanged));
+            const where = { organizationId_externalRef: { organizationId, externalRef } };
+
+            yield* Effect.if(storedRow === null, {
+              onTrue: () =>
+                db.connectorResource.upsert({
+                  where,
+                  create: { organizationId, provider: link.provider, externalRef, ...write },
+                  update: write,
+                  select: { id: true },
+                }),
+              onFalse: () =>
+                db.connectorResource.update({
+                  where,
+                  data: contentUnchanged ? { syncedAt } : write,
+                  select: { id: true },
+                }),
+            }).pipe(Effect.unless(() => unchanged));
 
             return {
               externalRef,
