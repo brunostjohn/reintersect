@@ -267,6 +267,12 @@ describe("agentDocToMarkdown", () => {
     );
   });
 
+  it("preserves agent chat references as conversation mentions", () => {
+    expect(
+      agentDocToMarkdown(doc(paragraph(mention("agentConversation", "chat-1", "Feature map")))),
+    ).toBe('<Mention type="conversation" id="chat-1" label="Feature map" />');
+  });
+
   it("writes app mentions as plain @ text", () => {
     expect(agentDocToMarkdown(doc(paragraph(mention("app", "install_1", "Acme Deploys"))))).toBe(
       "@Acme Deploys",

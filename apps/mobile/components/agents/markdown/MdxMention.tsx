@@ -1,10 +1,16 @@
+import type { QueryResultDetails } from "@reintersect/database/zero";
 import type { MentionNodeAttrs } from "@reintersect/tiptap/isomorphic";
+import type { MentionChipStatus } from "@reintersect/tiptap/react-native";
 import type { JSONContent } from "@tiptap/core";
 import type { MdxAttributes } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { plainTextFromContent, toMentionable } from "@reintersect/tiptap/isomorphic";
-import { MentionNode } from "@reintersect/tiptap/react-native";
+import {
+  MentionNode,
+  mentionFallbackLeading,
+  MentionChip as NativeMentionChip,
+} from "@reintersect/tiptap/react-native";
 import { TextClassContext } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
 import { stringAttr } from "./attrs";
@@ -32,17 +38,51 @@ const PersonMention = ({ id, label }: ResolvedMentionProps) => {
   );
 };
 
-const PostMention = ({ id, label }: ResolvedMentionProps) => {
-  const [post] = useQuery(queries.posts.thisPost({ postId: id }));
+const missingMentionStatus = (
+  postDetails: QueryResultDetails,
+  conversationDetails: QueryResultDetails,
+): MentionChipStatus => {
+  if (postDetails.type === "error" || conversationDetails.type === "error") return "error";
+  return "unavailable";
+};
+
+const ConversationMention = ({ id, label }: ResolvedMentionProps) => {
+  const [post, postDetails] = useQuery(queries.posts.thisPost({ postId: id }));
+  const [conversation, conversationDetails] = useQuery(queries.ai.conversation({ id }));
   const title = post?.title ? plainTextFromContent(post.title as JSONContent).trim() : "";
 
+  if (post !== undefined)
+    return (
+      <MentionChip
+        id={id}
+        itemType="post"
+        text={title || label || m.mentions_type_post()}
+        emoji={post.team?.emoji}
+      />
+    );
+
+  if (conversation !== undefined)
+    return (
+      <MentionChip
+        id={id}
+        itemType="agentConversation"
+        text={conversation.title || m.mentions_type_agent_conversation()}
+      />
+    );
+
+  if (postDetails.type === "unknown" || conversationDetails.type === "unknown") return null;
+
+  const attrs = { id, itemType: "post" } as const;
+
   return (
-    <MentionChip
-      id={id}
-      itemType="post"
-      text={title || label || m.mentions_type_post()}
-      emoji={post?.team?.emoji}
-    />
+    <TextClassContext.Provider value="text-body">
+      <NativeMentionChip
+        attrs={attrs}
+        label={m.mentions_type_post()}
+        leading={mentionFallbackLeading(attrs)}
+        status={missingMentionStatus(postDetails, conversationDetails)}
+      />
+    </TextClassContext.Provider>
   );
 };
 
@@ -78,6 +118,6 @@ export const MdxMention = ({ attributes }: { attributes: MdxAttributes }) => {
   if (itemType === "circle" && (id !== undefined || slug !== undefined))
     return <CircleMention id={id} slug={slug} label={label} />;
   if (itemType === "person" && id !== undefined) return <PersonMention id={id} label={label} />;
-  if (itemType === "post" && id !== undefined) return <PostMention id={id} label={label} />;
+  if (itemType === "post" && id !== undefined) return <ConversationMention id={id} label={label} />;
   return label === undefined ? null : <MentionChip id={null} itemType="person" text={label} />;
 };

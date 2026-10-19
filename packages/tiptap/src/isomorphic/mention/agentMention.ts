@@ -6,6 +6,7 @@ const AGENT_MENTION_TYPE_BY_MENTIONABLE = {
   person: "person",
   circle: "circle",
   post: "conversation",
+  agentConversation: "conversation",
 } as const satisfies Partial<Record<Mentionable, AgentMentionType>>;
 
 const MENTIONABLE_BY_AGENT_MENTION_TYPE = {

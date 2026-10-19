@@ -621,9 +621,9 @@ Server conversion helpers render every mention as `@Label` in Markdown and plain
 
 | Export | Purpose |
 | --- | --- |
-| `AgentMentionType` | `"person" \| "circle" \| "conversation" \| "agentConversation"`. The first three match the public `packages/jsx` `Mention` vocabulary; `agentConversation` is internal and has no `packages/jsx` counterpart. Neither name matches the internal `Mentionable` union. |
-| `toMentionable(agentMentionType)` | Maps an agent type name back to `Mentionable` (`conversation` → `post`, `agentConversation` → `agentConversation`), or `undefined` when unrecognized. |
-| `serializeAgentMention({ itemType, id, label })` | Renders a mention node as `<Mention type="…" id="…" label="…" />`, escaping attribute values. Returns `undefined` for an unrecognized `itemType` so callers can fall back to the plain label. |
+| `AgentMentionType` | `"person" \| "circle" \| "conversation"`. Agent Markdown uses one conversation reference for circle conversations and agent chats; renderers resolve the ID with access-controlled queries. |
+| `toMentionable(agentMentionType)` | Maps an agent type name to its initial `Mentionable` (`conversation` → `post`), or `undefined` when unrecognized. Agent Markdown conversation renderers resolve both circle conversations and agent chats before choosing the final mention type. |
+| `serializeAgentMention({ itemType, id, label })` | Renders a mention node as `<Mention type="…" id="…" label="…" />`, escaping attribute values. Both `post` and `agentConversation` serialize as `conversation` so the model does not need to choose a storage type. Returns `undefined` for an unrecognized `itemType` so callers can fall back to the plain label. |
 
 `label` is written for the model's benefit only — the dashboard resolves display names from Zero and never renders a model-supplied label. See `docs/architecture/ai.mdx` for the rendering side.
 

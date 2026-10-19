@@ -11,14 +11,14 @@ describe("serializeAgentMention", () => {
     );
   });
 
-  it("leaves an agent conversation mention to its plain label", () => {
+  it("serializes an agent chat using the same conversation contract", () => {
     expect(
       serializeAgentMention({
         itemType: "agentConversation",
         id: "conversation-1",
         label: "Pricing rethink",
       }),
-    ).toBeUndefined();
+    ).toBe('<Mention type="conversation" id="conversation-1" label="Pricing rethink" />');
   });
 
   it("leaves a Reintersect mention to its plain label", () => {
@@ -28,7 +28,7 @@ describe("serializeAgentMention", () => {
     expect(toMentionable("reintersect")).toBeUndefined();
   });
 
-  it("does not accept an agent conversation coming back from the agent", () => {
+  it("accepts one conversation form without exposing the agent chat storage type", () => {
     expect(toMentionable("agentConversation")).toBeUndefined();
     expect(toMentionable("conversation")).toBe("post");
   });

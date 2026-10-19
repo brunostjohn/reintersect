@@ -9,6 +9,16 @@ const mockOpenImage = jest.fn();
 const mockPush = jest.fn();
 const mockOpenBrowser = jest.fn();
 const mockCopy = jest.fn();
+const mockPostResult = jest.fn();
+const mockConversationResult = jest.fn();
+const mockPostQueryDetails = jest.fn((): { type: string } => ({ type: "complete" }));
+const mockConversationQueryDetails = jest.fn((): { type: string } => ({ type: "complete" }));
+const mockRenderMention = jest.fn(
+  (attrs: { itemType: string; text?: string }) => `custom:${attrs.itemType}:${attrs.text}`,
+);
+const mockTiptapOptions: {
+  renderMention?: (attrs: { itemType: string; text?: string }) => string;
+} = {};
 const mockResolveImageSource = jest.fn(({ src, width }: { src: string | null; width?: number }) =>
   src ? { uri: `${src}?w=${width}` } : undefined,
 );
@@ -65,9 +75,22 @@ jest.mock("@reintersect/tiptap/react-native", () => {
   return {
     ContentCard: ({ title }: { title: string }) => createElement(Text, null, title),
     LineStrut: () => null,
+    MentionChip: ({
+      attrs,
+      label,
+      status,
+    }: {
+      attrs: { itemType: string };
+      label: string;
+      status?: string;
+    }) => createElement(Text, null, `${attrs.itemType}:${label}${status ? `:${status}` : ""}`),
     useInlineBoxAlignment: () => ({ style: undefined, onStrutLayout: () => undefined }),
     MentionNode: ({ node }: { node: { attrs: { itemType: string; text: string } } }) =>
+      mockTiptapOptions.renderMention?.(node.attrs) ??
       createElement(Text, null, `${node.attrs.itemType}:${node.attrs.text}`),
+    mentionFallbackLeading: () => null,
+    mentionFallbackLabel: (attrs: { text?: string | null; id: string | null }) =>
+      attrs.text ?? attrs.id ?? "",
     INLINE_IMAGE_WIDTH: 1536,
     THUMBNAIL_IMAGE_WIDTH: 768,
     resolveImageSource: (options: { src: string | null; width?: number }) =>
@@ -80,7 +103,7 @@ jest.mock("@reintersect/tiptap/react-native", () => {
       const [block] = content.content;
       return createElement(Text, null, `${block?.attrs.language}|${block?.content[0]?.text}`);
     },
-    useTiptapContentOptions: () => ({}),
+    useTiptapContentOptions: () => mockTiptapOptions,
     highlightCode: (code: string, language: string | null) =>
       language === "typescript" ? [{ className: "keyword", text: `${language}|${code}` }] : null,
     MONO_FONT_CLASS: "font-mono",
@@ -93,7 +116,7 @@ jest.mock("@reintersect/tiptap/isomorphic", () => ({
   }),
   MAX_IMAGE_HEIGHT: 400,
   MAX_IMAGE_WIDTH: 600,
-  plainTextFromContent: () => "",
+  plainTextFromContent: (content: { text?: string }) => content.text ?? "",
   TABLE_CELL_MIN_WIDTH: 64,
   toMentionable: (type: string) =>
     ({ circle: "circle", conversation: "post", person: "person" })[type],
@@ -103,7 +126,10 @@ jest.mock("@reintersect/tiptap/isomorphic/codeBlock", () => ({
   formatLanguageLabel: (language: string | null) => language ?? "Plaintext",
 }));
 jest.mock("@reintersect/database/zero/react", () => ({
-  useQuery: (query: { result: unknown } | false) => [query ? query.result : undefined],
+  useQuery: (query: { result: unknown; details?: { type: string } } | false) => [
+    query ? query.result : undefined,
+    query ? (query.details ?? { type: "complete" }) : { type: "complete" },
+  ],
 }));
 jest.mock("@reintersect/zero", () => ({
   queries: {
@@ -112,7 +138,18 @@ jest.mock("@reintersect/zero", () => ({
       findBySlug: () => ({ result: undefined }),
     },
     people: { person: () => ({ result: { user: { name: "Bruno St John" } } }) },
-    posts: { thisPost: () => ({ result: undefined }) },
+    posts: {
+      thisPost: ({ postId }: { postId: string }) => ({
+        result: mockPostResult(postId),
+        details: mockPostQueryDetails(),
+      }),
+    },
+    ai: {
+      conversation: ({ id }: { id: string }) => ({
+        result: mockConversationResult(id),
+        details: mockConversationQueryDetails(),
+      }),
+    },
   },
 }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -141,7 +178,15 @@ jest.mock("@/lib/routes", () => ({ redirectUrlToRoute: () => null }));
 
 const layoutWidth = { nativeEvent: { layout: { width: 320, height: 200 } } };
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockPostResult.mockReset();
+  mockConversationResult.mockReset();
+  mockPostQueryDetails.mockReset().mockReturnValue({ type: "complete" });
+  mockConversationQueryDetails.mockReset().mockReturnValue({ type: "complete" });
+  mockRenderMention.mockClear();
+  mockTiptapOptions.renderMention = undefined;
+});
 
 it.each([
   [1, 390, 768],
@@ -287,6 +332,63 @@ it("resolves inline mentions into chips", () => {
   expect(screen.getByText("person:Bruno St John")).toBeTruthy();
   expect(screen.getByText("circle:Frens")).toBeTruthy();
   expect(screen.queryByText(/<Mention/)).toBeNull();
+});
+
+it("resolves generic conversation mentions to accessible agent chats or posts", () => {
+  mockTiptapOptions.renderMention = mockRenderMention;
+
+  mockPostResult.mockImplementation((id: string) => {
+    if (id === "post-1") return { title: { text: "Post title" }, team: { emoji: "📝" } };
+    if (id === "both-1") return { title: { text: "Post wins" } };
+    return undefined;
+  });
+  mockConversationResult.mockImplementation((id: string) => {
+    if (id === "agent-chat-1") return { title: "Agent chat title" };
+    if (id === "both-1") return { title: "Agent chat loses" };
+    return undefined;
+  });
+
+  const screen = render(
+    <AgentMarkdown
+      content={
+        '<Mention type="conversation" id="agent-chat-1" label="Private serialized title" /> and <Mention type="conversation" id="post-1" label="Old post title" /> and <Mention type="conversation" id="hidden-chat-1" label="Hidden private title" /> and <Mention type="conversation" id="both-1" label="Conflicting serialized title" />'
+      }
+    />,
+  );
+
+  expect(mockRenderMention).toHaveBeenCalledWith(
+    expect.objectContaining({ itemType: "agentConversation", text: "Agent chat title" }),
+  );
+  expect(mockRenderMention).toHaveBeenCalledWith(
+    expect.objectContaining({ itemType: "post", text: "Post title" }),
+  );
+  expect(screen.getByText("post:Conversation:unavailable")).toBeTruthy();
+  expect(mockRenderMention).toHaveBeenCalledWith(
+    expect.objectContaining({ itemType: "post", text: "Post wins" }),
+  );
+  expect(mockRenderMention).not.toHaveBeenCalledWith(
+    expect.objectContaining({ itemType: "agentConversation", text: "Agent chat loses" }),
+  );
+  expect(mockRenderMention).toHaveBeenCalledTimes(3);
+  expect(screen.queryByText("Private serialized title")).toBeNull();
+  expect(screen.queryByText("Hidden private title")).toBeNull();
+  expect(screen.queryByText("Conflicting serialized title")).toBeNull();
+});
+
+it("does not render a navigable generic conversation mention while targets are loading", () => {
+  mockPostQueryDetails.mockReturnValue({ type: "unknown" });
+  mockConversationQueryDetails.mockReturnValue({ type: "unknown" });
+
+  const screen = render(
+    <AgentMarkdown
+      content={
+        'Still loading <Mention type="conversation" id="chat-1" label="Private serialized title" />.'
+      }
+    />,
+  );
+
+  expect(screen.queryByText(/^(post|agentConversation):/)).toBeNull();
+  expect(screen.queryByText("Private serialized title")).toBeNull();
 });
 
 it("renders badges, keys and unclosed tags without raw markup", () => {

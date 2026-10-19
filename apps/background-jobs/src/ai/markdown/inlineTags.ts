@@ -10,13 +10,12 @@ export const MENTION_META = {
   name: "Mention",
   placement: "inline",
   selfClosing: true,
-  description:
-    "References a circle, person, or conversation as a live chip the reader can hover and click.",
+  description: "A live, interactive chip referencing a circle, person, or conversation.",
   example: 'Ask in <Mention type="circle" id="01JCIRCLE" /> before shipping.',
   whenToUse:
     "Whenever you name a circle, person, or conversation you have an id for — a chip beats a bare name. Never invent an id; an unknown id renders as an unavailable chip. Do not add a label attribute — the chip resolves the current name itself.",
   propDescriptions: {
-    type: 'One of "circle", "person", or "conversation".',
+    type: 'One of "circle", "person", or "conversation". Conversations include circle conversations and agent chats; the reader resolves the id.',
     id: "The item's id. Prefer it always: SearchReintersect returns ids for people, circles, and conversations; GetCircles and GetConversations also return their respective ids.",
     slug: 'Circle slug, accepted for circles only when you have no id: <Mention type="circle" slug="design" />.',
   },
