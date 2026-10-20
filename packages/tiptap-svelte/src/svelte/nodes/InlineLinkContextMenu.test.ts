@@ -48,6 +48,34 @@ const open = async (
 };
 
 describe("inline link context menu", () => {
+  it.each([{ button: 2 }, { button: 0, ctrlKey: true }])(
+    "prevents context-menu presses from focusing the preview trigger: %j",
+    async (init) => {
+      mounted.push(mount(Harness, { target: document.body, props: { href: "/item" } }));
+      flushSync();
+      await tick();
+
+      const trigger = document.querySelector<HTMLButtonElement>("[data-testid='inline-link']");
+      const press = new MouseEvent("mousedown", { ...init, bubbles: true, cancelable: true });
+      trigger?.dispatchEvent(press);
+
+      expect(press.defaultPrevented).toBe(true);
+      trigger?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await tick();
+      expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(2);
+    },
+  );
+
+  it.each([{ button: 0 }, { button: 1 }])("preserves ordinary presses: %j", async (init) => {
+    mounted.push(mount(Harness, { target: document.body, props: { href: "/item" } }));
+    flushSync();
+    await tick();
+
+    const press = new MouseEvent("mousedown", { ...init, bubbles: true, cancelable: true });
+    document.querySelector("[data-testid='inline-link']")?.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
+  });
+
   it("preserves the wrapped link's natural tab stop", async () => {
     mounted.push(mount(Harness, { target: document.body, props: { href: "/item#reply-1" } }));
     flushSync();

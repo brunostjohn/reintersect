@@ -5,6 +5,8 @@
   import { m } from "@reintersect/copy/messages";
   import { copyTextToClipboard } from "@reintersect/ui/clipboard";
   import * as Menu from "@reintersect/ui/components/DropdownContextMenu";
+  import { mergeProps } from "@reintersect/ui/utils";
+  import { IsUsingKeyboard } from "bits-ui";
   import { toast } from "svelte-sonner";
 
   interface Props {
@@ -15,6 +17,12 @@
   }
 
   const { href, disabled = false, onOpenChange, children }: Props = $props();
+
+  const isUsingKeyboard = new IsUsingKeyboard();
+
+  const preservePreviewFocus = (event: MouseEvent) => {
+    if (event.button === 2 || (event.button === 0 && event.ctrlKey)) event.preventDefault();
+  };
 
   const copyLink = async () => {
     if (!href) return;
@@ -28,7 +36,11 @@
 </script>
 
 {#snippet menu()}
-  <Menu.Content>
+  <Menu.Content
+    onCloseAutoFocus={(event) => {
+      if (!isUsingKeyboard.current) event.preventDefault();
+    }}
+  >
     <Menu.Item onSelect={copyLink}>
       <Link class="mr-2 size-4" />
       {m.common_actions_copy_link()}
@@ -44,7 +56,7 @@
   <Menu.Area disabled={disabled || !href}>
     {#snippet child({ props })}
       {@const { tabindex: _tabindex, ...menuProps } = props}
-      {@render children(disabled || !href ? {} : menuProps, menu)}
+      {@render children(disabled || !href ? {} : mergeProps(menuProps, { onmousedown: preservePreviewFocus }), menu)}
     {/snippet}
   </Menu.Area>
 </Menu.ContextRoot>
