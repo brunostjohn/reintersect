@@ -43,6 +43,16 @@
 <Story
   name="Mobile circle drawers"
   globals={{ viewport: { value: "mobile1", isRotated: false } }}
+  play={async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>('[data-sidebar="menu-button"]');
+    const action = canvasElement.querySelector<HTMLElement>('[data-sidebar="menu-action"]');
+
+    if (row === null || action === null) throw new Error("Expected a circle row and menu");
+
+    await expect(row.getBoundingClientRect().height).toBe(44);
+    await expect(action.getBoundingClientRect().height).toBe(44);
+    await expect(action.getBoundingClientRect().top).toBe(row.getBoundingClientRect().top);
+  }}
 />
 <Story name="Scrollable circles" args={{ scrollable: true }} />
 <Story name="Loading" args={{ state: "loading" }} />
@@ -62,3 +72,5 @@
     await waitFor(() => expect(badge).toHaveStyle({ opacity: "1" }));
   }}
 />
+
+<Story name="Long circle names" args={{ longNames: true }} />

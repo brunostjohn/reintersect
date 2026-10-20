@@ -4,17 +4,17 @@ import type TeamsCollapsible from "./TeamsCollapsible.svelte";
 import { m } from "@reintersect/copy/messages";
 import { cleanup, fireEvent, render, within } from "@testing-library/svelte";
 import { tick } from "svelte";
+import { SvelteURL } from "svelte/reactivity";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
-import { useCircleNavExpansion } from "$lib/preferences/circleNavExpansion.svelte";
 import { readStateFixture, teamHeadFixture } from "$lib/story/turnStateFixtures";
 import TeamsCollapsibleHarness from "./TeamsCollapsibleHarness.test.svelte";
 
 type RowProps = ComponentProps<typeof TeamsCollapsible>;
 
 const flag = vi.hoisted(() => ({ value: true as boolean | undefined }));
-const route = vi.hoisted(() => ({ pathname: "/circles/product/board" }));
+const route = new SvelteURL("http://localhost/circles/product/board");
 const apps = vi.hoisted(() => ({ streams: 0, unseen: 0 }));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
@@ -23,7 +23,7 @@ vi.mock("$app/state", () => ({
   navigating: { to: null },
   page: {
     get url() {
-      return new URL(`http://localhost${route.pathname}`);
+      return route;
     },
     state: {},
   },
@@ -67,8 +67,6 @@ const ROW_PROPS = {
   notificationsMutedUntil: null,
   team: TEAM,
 } satisfies RowProps;
-
-const users = { next: 0 };
 
 const preloads: string[] = [];
 
@@ -162,9 +160,7 @@ beforeEach(() => {
   route.pathname = "/circles/product/board";
   apps.streams = 0;
   apps.unseen = 0;
-  users.next += 1;
   preloads.length = 0;
-  useCircleNavExpansion().bindUser(`user-sub-nav-${users.next}`);
   vi.stubGlobal(
     "ResizeObserver",
     class ResizeObserverStub {
@@ -231,6 +227,23 @@ const setup = async (overrides: Partial<RowProps> = {}, needsMe = 0) => {
 const subNavLinks = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLAnchorElement>("a[data-circle-view]"));
 
+test("keeps the active circle open without a chevron or intercepting navigation", async () => {
+  const view = await setup();
+  const link = view.getByTestId("circleButton");
+
+  expect(link.querySelector("[data-circle-nav-chevron]")).toBeNull();
+  expect(link.getAttribute("aria-expanded")).toBe("true");
+  expect(await fireEvent.click(link)).toBe(true);
+  expect(link.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("modified circle clicks preserve navigation without changing expansion", async () => {
+  const view = await setup();
+
+  expect(await fireEvent.click(view.getByTestId("circleButton"), { metaKey: true })).toBe(true);
+  expect(view.getByTestId("circleButton").getAttribute("aria-expanded")).toBe("true");
+});
+
 test("opens the active chat circle on its views and marks the one on screen", async () => {
   const view = await setup();
   const links = subNavLinks(view.container);
@@ -289,15 +302,6 @@ test("keeps App streams on screen while it is open, even with no streams", async
 
   expect(appStreams?.getAttribute("aria-current")).toBe("page");
   expect(appStreams?.textContent?.trim()).toBe(m.circles_apps_label());
-});
-
-test("keeps the circle row active when it is collapsed", async () => {
-  const view = await setup();
-
-  await fireEvent.click(view.getByTestId("circleSubNavToggle"));
-
-  expect(view.getByTestId("circleSubNav").closest("[hidden]")).not.toBeNull();
-  expect(view.getByTestId("circleButton").getAttribute("data-active")).toBe("true");
 });
 
 test("moves the unread count onto Chat while the circle is open", async () => {
@@ -379,43 +383,21 @@ test("never registers sub-items for sidebar activity tracking", async () => {
   expect(view.container.querySelectorAll("[data-sidebar-activity]")).toHaveLength(1);
 });
 
-test("keeps a collapse from the chevron while you stay in the circle, without storing it", async () => {
+test("opens only on its route and closes when navigating away", async () => {
   const view = await setup();
-  const toggle = view.getByTestId("circleSubNavToggle");
+  const link = view.getByTestId("circleButton");
 
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(toggle.getAttribute("aria-controls")).toBe(
-    view.getByTestId("circleSubNav").parentElement?.parentElement?.id,
-  );
-
-  await fireEvent.click(toggle);
-
-  expect(useCircleNavExpansion().isExpanded(TEAM.id, true)).toBe(false);
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(toggle.dataset.state).toBe("closed");
-  expect(localStorage.setItem).not.toHaveBeenCalledWith(
-    expect.stringContaining("circle-nav-expansion"),
-    expect.anything(),
-  );
-});
-
-test("leaves a circle that is not on screen closed until the chevron holds it open", async () => {
+  expect(link.getAttribute("aria-expanded")).toBe("true");
   route.pathname = "/circles/design";
-
-  const view = await setup();
-  const toggle = view.getByTestId("circleSubNavToggle");
-
-  expect(subNavLinks(view.container)).toHaveLength(0);
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(toggle.hasAttribute("aria-controls")).toBe(false);
-
-  await fireEvent.click(toggle);
-
-  expect(subNavLinks(view.container)).toHaveLength(2);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(useCircleNavExpansion().isExpanded(TEAM.id, false)).toBe(true);
+  await tick();
+  expect(link.getAttribute("aria-expanded")).toBe("false");
+  route.pathname = "/circles/product/conversations";
+  await tick();
+  expect(link.getAttribute("aria-expanded")).toBe("true");
+  route.pathname = "/people";
+  await tick();
+  expect(link.getAttribute("aria-expanded")).toBe("false");
 });
-
 const HOST_PEER = {
   id: "peer-host",
   kind: "reintersect",
@@ -453,7 +435,7 @@ test.each([
     connectPeer: sharedWith(other),
   });
 
-  expect(view.queryByTestId("circleSubNavToggle") !== null).toBe(shown);
+  expect(view.getByTestId("circleButton").hasAttribute("aria-expanded")).toBe(shown);
 });
 
 test.each([
@@ -468,6 +450,6 @@ test.each([
 
   const view = await setup(overrides);
 
-  expect(view.queryByTestId("circleSubNavToggle")).toBeNull();
+  expect(view.getByTestId("circleButton").hasAttribute("aria-expanded")).toBe(false);
   expect(subNavLinks(view.container)).toHaveLength(0);
 });

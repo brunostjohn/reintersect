@@ -39,7 +39,6 @@
   ];
   const NEEDS_ME = { product: 2, engineering: 12 };
   const THIS_WEEK = { product: 7 };
-  const EXPANDED = { "team-engineering": true, "team-launch": false };
   const APP_STREAM_CIRCLES = [STORY_CIRCLE_SLUG];
 
   const appShell = setAppShellContext();
@@ -53,7 +52,6 @@
     circles={CIRCLES.map(({ team }) => team)}
     needsMe={NEEDS_ME}
     thisWeek={THIS_WEEK}
-    expanded={EXPANDED}
     appStreams={APP_STREAM_CIRCLES}
     {peeking}
   >

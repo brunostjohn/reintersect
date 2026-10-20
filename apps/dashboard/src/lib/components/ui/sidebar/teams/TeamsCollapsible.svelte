@@ -3,10 +3,10 @@
 </script>
 
 <script lang="ts">
+  import "$lib/components/ui/sidebar/sidebarNames.css";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { HTMLAttributes } from "svelte/elements";
   import BellOff from "@lucide/svelte/icons/bell-off";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Pin from "@lucide/svelte/icons/pin";
   import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
@@ -43,7 +43,6 @@
     useCircleReadState,
   } from "$lib/hooks";
   import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
-  import { useCircleNavExpansion } from "$lib/preferences/circleNavExpansion.svelte";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import { useCircleEntryPrefetch } from "$lib/prefetches/useCircleEntryPrefetch.svelte";
   import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
@@ -87,12 +86,8 @@
   }: Props = $props();
 
   const ROW_BUTTON_CLASS =
-    "group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25";
-  const SUB_NAV_BUTTON_CLASS =
-    "group-has-[[data-sidebar=menu-action]]/menu-item:pr-14 group-has-[[data-sidebar=menu-action]]/menu-item:group-has-[[data-sidebar=menu-badge]]/menu-item:max-md:pr-20";
-  const SUB_NAV_BADGE_CLASS = "group-has-[[data-sidebar=menu-action]]/menu-item:max-md:right-14";
-  const SUB_NAV_TOGGLE_CLASS = "group/circle-nav-toggle right-8 after:-inset-x-1 [&>svg]:size-3.5";
-  const PEEK_BUTTON_CLASS = "pr-12";
+    "group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:data-[active=true]:bg-muted-foreground/25";
+  const PEEK_BUTTON_CLASS = "pr-12 max-md:pr-16";
   const GLYPH_CLASS = "size-3 shrink-0 text-muted-foreground";
 
   const circleSlug = $derived(team.slug);
@@ -141,7 +136,6 @@
     teamSlug: team.slug,
   }));
   const chatFlag = useCircleChatFlag();
-  const navExpansion = useCircleNavExpansion();
   const chatCapable = $derived(
     ownPeer === undefined
       ? !team.external || peerQuery.notFound
@@ -164,7 +158,7 @@
   const isNotify = $derived(notificationCount > 0 && !circleMute.isMuted);
   const peeking = $derived(onJoin !== undefined);
   const hasSubNav = $derived(!peeking && chatSurface);
-  const subNavOpen = $derived(hasSubNav && navExpansion.isExpanded(teamId, isHeadedTo));
+  const subNavOpen = $derived(hasSubNav && isHeadedTo);
   const activeView = $derived(
     isActive
       ? activeCircleChatView({ pathname: shownUrl.pathname, teamSlug: circleSlug })
@@ -177,8 +171,6 @@
   const rowActive = $derived(isActive && !(subNavOpen && activeView !== undefined));
   const uid = $props.id();
   const subNavId = `${uid}-sub-nav`;
-
-  $effect(() => navExpansion.follow(teamId, isHeadedTo));
 
   onMount(() => {
     if (!sidebarSettled.current) void afterNextPaint().then(() => (sidebarSettled.current = true));
@@ -216,7 +208,23 @@
     row: () => row,
   });
 
-  const toggleSubNav = () => navExpansion.setExpanded(teamId, !subNavOpen);
+  const fadeOverflowingName = (element: HTMLElement) => {
+    const update = () =>
+      element.classList.toggle("sidebar-name-title", element.scrollWidth > element.clientWidth);
+    const observer = new ResizeObserver(update);
+
+    observer.observe(element);
+    update();
+
+    return () => observer.disconnect();
+  };
+
+  const openCircle = (event: MouseEvent) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+
+    closeMobileSidebar();
+  };
 </script>
 
 <LeaveCircleDialog teamId={team.id} {isOwner} bind:open={leaveDialogOpen} />
@@ -230,18 +238,27 @@
 {/if}
 
 {#snippet rowBody()}
-  <div data-sidebar="menu-item" class="group/menu-item relative" {@attach prefetchIntent.attach}>
+  <div
+    data-sidebar-name-row={peeking ? undefined : ""}
+    data-sidebar="menu-item"
+    class="group/menu-item relative"
+    {@attach prefetchIntent.attach}
+  >
     <Sidebar.MenuButton
-      class={cn(
-        ROW_BUTTON_CLASS,
-        hasSubNav && SUB_NAV_BUTTON_CLASS,
-        peeking && PEEK_BUTTON_CLASS,
-      )}
+      class={cn(ROW_BUTTON_CLASS, peeking && PEEK_BUTTON_CLASS)}
       isActive={rowActive}
       {...testIdProps("circleButton")}
     >
       {#snippet child({ props })}
-        <a {href} {...props} onclick={closeMobileSidebar}>
+        <a
+          {href}
+          {...props}
+          class={cn(props.class as string | undefined, "sidebar-name-link")}
+          onclick={openCircle}
+          aria-expanded={hasSubNav ? subNavOpen : undefined}
+          aria-controls={hasSubNav && subNav.mounted ? subNavId : undefined}
+          data-state={subNavOpen ? "open" : "closed"}
+        >
           {#if counterpart}
             <ConnectPeerLogo
               id={counterpart.id}
@@ -251,16 +268,20 @@
               class="size-4"
               fallbackClass="text-[7px]"
             />
-            <span class="flex min-w-0 items-baseline gap-1.5">
+            <span class="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
               <span
-                class="min-w-0 truncate"
+                class="min-w-0 overflow-hidden whitespace-nowrap"
+                {@attach fadeOverflowingName}
                 class:font-medium={isNotify}
                 class:text-muted-foreground={circleMute.isMuted}
               >
                 {counterpart.displayName}
               </span>
               {#if counterpart.displayName !== team.name}
-                <span class="min-w-0 shrink-[999] truncate text-xs text-muted-foreground">
+                <span
+                  class="min-w-0 shrink-[999] overflow-hidden whitespace-nowrap text-xs text-muted-foreground"
+                  {@attach fadeOverflowingName}
+                >
                   {team.name}
                 </span>
               {/if}
@@ -268,21 +289,20 @@
           {:else}
             <span class="flex size-4 shrink-0 items-center justify-center">{team.emoji}</span>
             <span
-              class="min-w-0 truncate"
+              class="min-w-0 overflow-hidden whitespace-nowrap"
+              {@attach fadeOverflowingName}
               class:font-medium={isNotify}
               class:text-muted-foreground={circleMute.isMuted}
             >
               {team.name}
             </span>
           {/if}
-          <span class="flex shrink-0 items-center gap-1.5">
-            <CircleListMarks visibility={team.visibility} connection={connectionMark} />
-            {#if pinned}
-              <span class="flex shrink-0" title={m.circles_all_pinned()}>
-                <Pin class={GLYPH_CLASS} aria-label={m.circles_all_pinned()} />
-              </span>
-            {/if}
-          </span>
+          <CircleListMarks visibility={team.visibility} connection={connectionMark} />
+          {#if pinned}
+            <span class="flex shrink-0" title={m.circles_all_pinned()}>
+              <Pin class={GLYPH_CLASS} aria-label={m.circles_all_pinned()} />
+            </span>
+          {/if}
           {#if !isNotify && hasAmbientActivity}
             <span class="sr-only">{m.common_labels_new_activity()}</span>
           {/if}
@@ -292,7 +312,7 @@
     {#if onJoin}
       <button
         type="button"
-        class="absolute top-1.5 right-1 flex h-5 items-center rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+        class="absolute top-1 right-1 flex h-5 max-md:top-0 max-md:right-0 max-md:h-11 max-md:px-3 items-center rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
         disabled={joinPending}
         aria-label={m.circles_sidebar_join_circle({ name: team.name })}
         onclick={onJoin}
@@ -301,43 +321,27 @@
         {m.circles_sidebar_join()}
       </button>
     {:else if circleMute.isMuted}
-      <Sidebar.MenuBadge class={hasSubNav ? SUB_NAV_BADGE_CLASS : undefined}>
+      <Sidebar.MenuBadge>
         <BellOff
           class="size-3.5 text-muted-foreground"
           aria-label={m.common_status_notifications_muted()}
         />
       </Sidebar.MenuBadge>
     {:else if !subNavOpen && isNotify}
-      <Sidebar.MenuBadge class={hasSubNav ? SUB_NAV_BADGE_CLASS : undefined}>
+      <Sidebar.MenuBadge>
         {notificationCount}
       </Sidebar.MenuBadge>
     {:else if !subNavOpen && hasAmbientActivity}
-      <Sidebar.MenuBadge aria-hidden="true" class={hasSubNav ? SUB_NAV_BADGE_CLASS : undefined}>
+      <Sidebar.MenuBadge aria-hidden="true">
         <span class="size-2 rounded-full bg-brand-500"></span>
       </Sidebar.MenuBadge>
-    {/if}
-    {#if hasSubNav}
-      <Sidebar.MenuAction
-        showOnHover
-        class={SUB_NAV_TOGGLE_CLASS}
-        aria-label={m.circle_chat_shell_nav_toggle({ name: team.name })}
-        aria-expanded={subNavOpen ? "true" : "false"}
-        aria-controls={subNav.mounted ? subNavId : undefined}
-        data-state={subNavOpen ? "open" : "closed"}
-        onmousedown={(event) => event.preventDefault()}
-        onclick={toggleSubNav}
-        {...testIdProps("circleSubNavToggle")}
-      >
-        <ChevronRight
-          class="transition-transform duration-200 group-data-[state=open]/circle-nav-toggle:rotate-90 motion-reduce:transition-none"
-        />
-      </Sidebar.MenuAction>
     {/if}
     {#if !peeking}
       <div>
         <DropdownContextMenu.Button>
           {#snippet child({ props: dropdownProps })}
             <Sidebar.MenuAction
+              class="rounded-md text-muted-foreground transition-colors hover:bg-sidebar-foreground/15 hover:text-sidebar-foreground focus-visible:bg-sidebar-foreground/15 focus-visible:text-sidebar-foreground"
               showOnHover
               {...dropdownProps}
               aria-label={m.circles_all_row_options({ name: team.name })}

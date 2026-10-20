@@ -1,19 +1,20 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { createCircle, isolatedTest, shortId, type TestCircle } from "$e2e/fixtures";
-import { circleSubNav } from "$e2e/fixtures/circleChatViews";
+import { circleChatViewUrl } from "$e2e/fixtures/circleChat";
+import { circleSubNav, circleSubNavLink } from "$e2e/fixtures/circleChatViews";
 import { circleChatShell, waitForAppStartup } from "$e2e/fixtures/circleSurface";
 import { sidebarCircleButton, sidebarCircleRow } from "$e2e/fixtures/circlesAll";
 
 const SURFACE_TIMEOUT_MS = 30_000;
 
-interface HoldCircles {
+interface RouteCircles {
   first: TestCircle;
   second: TestCircle;
 }
 
-const test = isolatedTest.extend<{ holdCircles: HoldCircles }>({
-  holdCircles: async ({ workspaceActors }, use) => {
+const test = isolatedTest.extend<{ routeCircles: RouteCircles }>({
+  routeCircles: async ({ workspaceActors }, use) => {
     const options = {
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -27,18 +28,11 @@ const test = isolatedTest.extend<{ holdCircles: HoldCircles }>({
   },
 });
 
-const subNavToggle = (row: Locator) => row.getByTestId("circleSubNavToggle");
-
 const expectSubNav = async (row: Locator, open: boolean) => {
-  await expect(subNavToggle(row)).toHaveAttribute("aria-expanded", String(open));
+  await expect(sidebarCircleButton(row)).toHaveAttribute("aria-expanded", String(open));
 
   if (open) await expect(circleSubNav(row)).toBeVisible();
-};
-
-const toggleSubNav = async (row: Locator, open: boolean) => {
-  await sidebarCircleButton(row).hover();
-  await subNavToggle(row).click();
-  await expectSubNav(row, open);
+  else await expect(circleSubNav(row)).toBeHidden();
 };
 
 interface VisitCircleOptions {
@@ -58,13 +52,17 @@ const goHome = async (page: Page) => {
 };
 
 test.describe("Circle views in the sidebar", () => {
-  test.beforeEach(async ({ adminPage }) => {
-    await adminPage.emulateMedia({ reducedMotion: "reduce" });
+  test.beforeEach(async ({ adminHomePage: page, routeCircles: { first, second } }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(sidebarCircleButton(sidebarCircleRow(page, first.id))).toBeVisible({
+      timeout: SURFACE_TIMEOUT_MS,
+    });
+    await expect(sidebarCircleButton(sidebarCircleRow(page, second.id))).toBeVisible();
   });
 
   test("the circle you're in opens its views and leaving it closes them", async ({
     adminHomePage: page,
-    holdCircles: { first, second },
+    routeCircles: { first, second },
   }) => {
     const firstRow = sidebarCircleRow(page, first.id);
     const secondRow = sidebarCircleRow(page, second.id);
@@ -87,62 +85,58 @@ test.describe("Circle views in the sidebar", () => {
     await expectSubNav(firstRow, false);
   });
 
-  test("the chevron holds another circle open until you visit it and leave", async ({
+  test("clicking the current circle keeps its views expanded", async ({
     adminHomePage: page,
-    holdCircles: { first, second },
+    routeCircles: { first, second },
   }) => {
     const firstRow = sidebarCircleRow(page, first.id);
     const secondRow = sidebarCircleRow(page, second.id);
 
-    await visitCircle({ page, circle: second });
-    await expectSubNav(secondRow, true);
-
-    await toggleSubNav(firstRow, true);
-    await expectSubNav(secondRow, true);
-
-    await goHome(page);
-    await expectSubNav(secondRow, false);
-    await expectSubNav(firstRow, true);
-
     await visitCircle({ page, circle: first });
     await expectSubNav(firstRow, true);
 
-    await goHome(page);
-    await expectSubNav(firstRow, false);
+    await sidebarCircleButton(firstRow).click();
+    await expect(page).toHaveURL(first.url);
+    await expectSubNav(firstRow, true);
+    await expectSubNav(secondRow, false);
   });
 
-  test("a held circle doesn't survive a reload", async ({
+  test("reloading preserves only the current circle's expanded views", async ({
     adminHomePage: page,
-    holdCircles: { first },
+    routeCircles: { first, second },
   }) => {
     const firstRow = sidebarCircleRow(page, first.id);
+    const secondRow = sidebarCircleRow(page, second.id);
 
-    await expect(sidebarCircleButton(firstRow)).toBeVisible({ timeout: SURFACE_TIMEOUT_MS });
-    await toggleSubNav(firstRow, true);
-
+    await visitCircle({ page, circle: first });
+    await visitCircle({ page, circle: second });
     await page.reload({ waitUntil: "load" });
     await waitForAppStartup(page);
 
+    await expect(page).toHaveURL(second.url);
     await expect(sidebarCircleButton(firstRow)).toBeVisible({ timeout: SURFACE_TIMEOUT_MS });
     await expectSubNav(firstRow, false);
+    await expectSubNav(secondRow, true);
   });
 
-  test("collapsing the circle you're in keeps it shut until you leave", async ({
+  test("switching circle views keeps the current circle expanded until leaving", async ({
     adminHomePage: page,
-    holdCircles: { first, second },
+    routeCircles: { first, second },
   }) => {
     const firstRow = sidebarCircleRow(page, first.id);
 
     await visitCircle({ page, circle: first });
+    await circleSubNavLink(firstRow, "conversations").click();
+    await expect(page).toHaveURL(circleChatViewUrl(first, "conversations"));
+    await expect(circleChatShell(page, "conversations")).toBeVisible();
     await expectSubNav(firstRow, true);
 
-    await toggleSubNav(firstRow, false);
+    await circleSubNavLink(firstRow, "chat").click();
     await expect(page).toHaveURL(first.url);
+    await expectSubNav(firstRow, true);
 
     await visitCircle({ page, circle: second });
     await expectSubNav(firstRow, false);
-
-    await visitCircle({ page, circle: first });
-    await expectSubNav(firstRow, true);
+    await expectSubNav(sidebarCircleRow(page, second.id), true);
   });
 });

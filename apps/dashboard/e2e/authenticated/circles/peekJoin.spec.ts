@@ -14,6 +14,7 @@ import {
   sendChatMessage,
   streamMessage,
 } from "$e2e/fixtures/circleChat";
+import { circleSubNav } from "$e2e/fixtures/circleChatViews";
 import { setCircleMembership } from "$e2e/fixtures/circleMembershipSeed";
 import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 import {
@@ -95,14 +96,21 @@ test.describe("Peeking at a public circle", () => {
 
     await expect(sidebarCircleButton(row)).toBeVisible({ timeout: SURFACE_TIMEOUT_MS });
     await expect(join).toHaveAccessibleName(`Join ${freshPeekedCircle.name}`);
-    await expect(row.getByTestId("circleSubNavToggle")).toHaveCount(0);
+    await expect(sidebarCircleButton(row)).not.toHaveAttribute("aria-expanded");
+    await expect(circleSubNav(row)).toHaveCount(0);
 
     await join.click();
 
     await expect(join).toHaveCount(0);
-    await expect(row.getByTestId("circleSubNavToggle")).toHaveCount(1);
+    await expect(sidebarCircleButton(row)).toHaveAttribute("aria-expanded", "false");
+    await expect(circleSubNav(row)).toHaveCount(0);
 
     await awaitServerMutations(page);
     await expect.poll(() => getCircleMembershipState(membership)).toMatchObject({ joined: true });
+
+    await sidebarCircleButton(row).click();
+    await expect(page).toHaveURL(freshPeekedCircle.url);
+    await expect(sidebarCircleButton(row)).toHaveAttribute("aria-expanded", "true");
+    await expect(circleSubNav(row)).toBeVisible();
   });
 });

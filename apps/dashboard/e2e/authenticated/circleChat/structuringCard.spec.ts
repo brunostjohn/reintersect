@@ -14,7 +14,11 @@ import {
   getConversationCard,
   tagStatusChip,
 } from "$e2e/fixtures/circleChatStructuring";
-import { conversationRow, conversationRowStatus } from "$e2e/fixtures/circleChatViews";
+import {
+  conversationRow,
+  conversationRowStatus,
+  selectConversationsDisplay,
+} from "$e2e/fixtures/circleChatViews";
 
 const TEST_TIMEOUT_MS = 180_000;
 const PLACEMENT_TIMEOUT_MS = 60_000;
@@ -75,6 +79,7 @@ test.describe("Reintersect keeps a conversation's card", () => {
     await expect(tagStatusChip(openingRow)).toHaveAttribute("data-phase", "discussing");
 
     await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
+    await selectConversationsDisplay(adminPage, "list");
 
     const row = conversationRow(adminPage, conversationId);
     await expect(row.getByRole("link")).toContainText(topic, { timeout: 30_000 });

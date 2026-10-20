@@ -19,9 +19,10 @@
   interface Props {
     state?: "populated" | "loading" | "error" | "empty";
     scrollable?: boolean;
+    longNames?: boolean;
   }
 
-  const { state = "populated", scrollable = false }: Props = $props();
+  const { state = "populated", scrollable = false, longNames = false }: Props = $props();
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
   type AmbientActivityRows = NonNullable<
@@ -47,7 +48,7 @@
       CIRCLES.map((circle) => ({
         ...circle,
         slug: `${circle.slug}-${group}`,
-        name: group === 0 ? circle.name : `${circle.name} ${group + 1}`,
+        name: `${circle.name}${group === 0 ? "" : ` ${group + 1}`}${longNames ? " planning and cross-team collaboration" : ""}`,
       })),
     ).flat(),
   );
@@ -159,7 +160,7 @@
                   description: null,
                   image: null,
                   imageTransformedAt: null,
-                  visibility: "public",
+                  visibility: circle.slug.startsWith("engineering") ? "private" : "public",
                   joinPolicy: "open",
                   external: false,
                   orgId: SESSION.orgId,

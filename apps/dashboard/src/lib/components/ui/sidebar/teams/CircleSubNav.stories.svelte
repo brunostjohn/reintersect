@@ -31,6 +31,16 @@
   const offersAppStreams = async ({ canvasElement }: PlayContext) => {
     const link = await appStreamsLink(canvasElement);
 
+    const row = link.closest("[data-sidebar-activity]");
+    const parent = row?.querySelector<HTMLElement>("[data-sidebar=menu-item]");
+
+    if (!parent) throw new Error("Expected the parent circle button");
+
+    await waitFor(() =>
+      expect(
+        Math.abs(link.getBoundingClientRect().right - parent.getBoundingClientRect().right),
+      ).toBeLessThan(1),
+    );
     await expect(link.getAttribute("aria-current")).toBeNull();
     await expect(within(link).getByText(m.circles_apps_nav_unseen({ count: "5" }))).toBeTruthy();
   };
@@ -83,8 +93,9 @@
 />
 
 <Story
-  name="Muted circle held open, dark"
-  args={{ theme: "dark", held: { "team-random": true } }}
+  name="Current muted circle, dark"
+  args={{ theme: "dark" }}
+  parameters={{ sveltekit_experimental: { state: { page: { url: new URL("https://app.reintersect.com/circles/random") } } } }}
   play={keepsMutedBellOnParent}
 />
 

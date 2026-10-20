@@ -1,6 +1,7 @@
 import type { ConversationPhase } from "@reintersect/database/generatedClient";
 import type { CircleChatView } from "$e2e/fixtures/circleSurface";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { sidebarCircleButton } from "$e2e/fixtures/circlesAll";
 
 type LoadedView = "board" | "table";
 
@@ -77,17 +78,13 @@ export const circleSubNavLink = (row: Locator, view: CircleChatView) =>
 
 export const openCircleSubNav = async (row: Locator) => {
   const subNav = circleSubNav(row);
-  const toggle = row.getByTestId("circleSubNavToggle");
+  const button = sidebarCircleButton(row);
 
-  await expect(async () => {
-    if ((await toggle.getAttribute("aria-expanded", { timeout: 2000 })) !== "true") {
-      await row.hover();
-      await toggle.click({ timeout: 2000 });
-    }
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
 
-    await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 2000 });
-    await expect(subNav).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 15_000 });
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(subNav).toBeVisible();
 
   return subNav;
 };

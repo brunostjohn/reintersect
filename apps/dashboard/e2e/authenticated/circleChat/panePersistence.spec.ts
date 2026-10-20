@@ -145,13 +145,13 @@ test.describe("Circle chat pane across views and visits", () => {
     await expect(livePaneTextbox(pane)).toContainText(draft, SURFACE_TIMEOUT);
 
     await selectConversationsDisplay(adminPage, "table");
-    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === "table");
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === null);
     await expect(pane).toBeVisible();
     await expect(pane).toHaveAttribute(MOUNTED_MARK, "");
     await expect(livePaneTextbox(pane)).toContainText(draft);
 
     await selectConversationsDisplay(adminPage, "list");
-    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === null);
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === "list");
     await expect(pane).toBeVisible();
     await expect(pane).toHaveAttribute(MOUNTED_MARK, "");
     await expect(livePaneTextbox(pane)).toContainText(draft);
@@ -182,7 +182,7 @@ test.describe("Circle chat pane across views and visits", () => {
     await expect(panel).toBeVisible();
 
     await selectConversationsDisplay(adminPage, "table");
-    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === "table");
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("display") === null);
     await expect(panel).toBeVisible();
 
     await switchView({ page: adminPage, circle, view: "apps" });

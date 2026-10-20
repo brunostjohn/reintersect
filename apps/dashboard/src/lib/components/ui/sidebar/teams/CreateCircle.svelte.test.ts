@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { m } from "@reintersect/copy/messages";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CreateCircle from "./CreateCircle.svelte";
 
@@ -62,4 +63,14 @@ describe("CreateCircle type choice", () => {
       expect(form.dataset.external).toBe(String(external));
     },
   );
+});
+
+it("opens creation from the accessible header icon", async () => {
+  render(CreateCircle, { props: { showMenuTrigger: true, headerTrigger: true } });
+
+  const trigger = screen.getByRole("button", { name: m.sidebar_circles_create_title() });
+  expect(trigger.textContent?.trim()).toBe("");
+  expect(trigger.closest('[data-sidebar="menu-item"]')).toBeNull();
+  await fireEvent.click(trigger);
+  expect(await screen.findByTestId("teamsFormStub")).toBeTruthy();
 });

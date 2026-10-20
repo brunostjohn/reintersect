@@ -33,7 +33,7 @@ export const blurActiveElement = (page: Page) =>
 
 export const aboutToggle = (page: Page, circleName: string) =>
   page
-    .locator('[data-circle-topbar="page"]')
+    .locator("[data-circle-topbar]")
     .getByRole("button", { name: `About ${circleName}`, exact: true });
 
 export const aboutPanel = (page: Page, circle: Pick<TestCircle, "name" | "slug">) =>

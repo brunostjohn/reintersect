@@ -17,7 +17,7 @@
   import type { ShellStoryState, storyTeam } from "./shellStoryFixtures";
   import { setCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { setContext, untrack } from "svelte";
+  import { setContext } from "svelte";
   import {
     COMPLETE,
     ERRORED,
@@ -36,7 +36,6 @@
   import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import { makeStoryCustomEmojiAdapter, STORY_CUSTOM_EMOJI } from "$lib/customEmoji";
   import { useSidebarSections } from "$lib/preferences";
-  import { useCircleNavExpansion } from "$lib/preferences/circleNavExpansion.svelte";
   import { setSendKeyPreferencesContext } from "$lib/preferences/context";
   import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
   import { provideCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
@@ -56,7 +55,6 @@
     circles: ReadonlyArray<StoryTeam>;
     needsMe?: Readonly<Record<string, number>>;
     thisWeek?: Readonly<Record<string, number>>;
-    expanded?: Readonly<Record<string, boolean>>;
     appStreams?: ReadonlyArray<string>;
     peeking?: boolean;
     children: Snippet;
@@ -67,7 +65,6 @@
     circles,
     needsMe = {},
     thisWeek = {},
-    expanded = {},
     appStreams = [],
     peeking = false,
     children,
@@ -85,14 +82,6 @@
   provideCircleActivityVisit();
   provideZeroCitationData();
   useSidebarSections().bindUser(STORY_SESSION.userId);
-
-  const navExpansion = useCircleNavExpansion();
-
-  navExpansion.bindUser(STORY_SESSION.userId);
-
-  for (const [teamId, open] of Object.entries(untrack(() => expanded))) {
-    navExpansion.setExpanded(teamId, open);
-  }
 
   const teamFor = (decoded: typeof StoryArgs.Type | undefined) =>
     circles.find(

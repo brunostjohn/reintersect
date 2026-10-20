@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "$lib/components/ui/sidebar/sidebarNames.css";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { HTMLAttributes } from "svelte/elements";
@@ -9,7 +10,7 @@
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { isViewerTimeZone, LocalTime } from "@reintersect/tiptap-svelte";
-  import { DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
+  import { cn, DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
   import { watch } from "runed";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -85,6 +86,7 @@
   <DropdownContextMenu.Area>
     <Sidebar.MenuItem
       {...rest}
+      data-sidebar-name-row
       data-sidebar-activity={`person:${id}`}
       data-sidebar-unread={!muteState.isMuted && (displayedUnreadCount > 0 || readState.isMarkedUnread)}
       {@attach prefetchIntent.attach}
@@ -92,12 +94,20 @@
       <Sidebar.MenuButton
         isActive={page.url.pathname === `/people/${id}`}
         {...testIdProps("personButton")}
-        class="group-has-[[data-local-time]]/menu-item:md:pr-24 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+        class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:data-[active=true]:bg-muted-foreground/25"
       >
         {#snippet child({ props })}
-          <a href={resolve(`/people/${id}`)} {...props} onclick={closeMobileSidebar}>
+          <a
+            href={resolve(`/people/${id}`)}
+            {...props}
+            class={cn(props.class as string | undefined, "sidebar-name-link")}
+            onclick={closeMobileSidebar}
+          >
             <AvatarWrapper sizes="16px" memberId={id} {user} class="size-4" presence />
-            <p class="min-w-0 truncate" class:text-muted-foreground={muteState.isMuted}>
+            <p
+              class="sidebar-name-title min-w-0 flex-1 overflow-hidden whitespace-nowrap"
+              class:text-muted-foreground={muteState.isMuted}
+            >
               {userDisplayName(user)}
             </p>
             {#if memberStatus.displayed}
@@ -143,6 +153,7 @@
         <DropdownContextMenu.Button>
           {#snippet child({ props: dropdownProps })}
             <Sidebar.MenuAction
+              class="rounded-md text-muted-foreground transition-colors hover:bg-sidebar-foreground/15 hover:text-sidebar-foreground focus-visible:bg-sidebar-foreground/15 focus-visible:text-sidebar-foreground"
               showOnHover
               aria-label={m.common_a11y_actions_for({ name: userDisplayName(user) })}
               {...dropdownProps}

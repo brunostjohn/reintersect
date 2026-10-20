@@ -11,9 +11,15 @@
     /** When true, shows the sidebar “Create new circle” menu control that opens the dialog. */
     showMenuTrigger?: boolean;
     external?: boolean;
+    headerTrigger?: boolean;
   }
 
-  let { open = $bindable(false), showMenuTrigger = false, external = false }: Props = $props();
+  let {
+    open = $bindable(false),
+    showMenuTrigger = false,
+    external = false,
+    headerTrigger = false,
+  }: Props = $props();
 
   const isPhone = new IsPhone();
 
@@ -87,15 +93,26 @@
 {/if}
 
 {#snippet trigger(props: Record<string, unknown>)}
-  <Sidebar.MenuItem>
-    <Sidebar.MenuButton
+  {#if headerTrigger}
+    <Sidebar.GroupAction
       {...props}
-      class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+      class="static size-7 shrink-0 text-muted-foreground transition-colors hover:bg-sidebar-foreground/15 hover:text-sidebar-foreground focus-visible:bg-sidebar-foreground/15 focus-visible:text-sidebar-foreground"
+      aria-label={title}
+      {title}
     >
       <Plus />
-      <span>{title}</span>
-    </Sidebar.MenuButton>
-  </Sidebar.MenuItem>
+    </Sidebar.GroupAction>
+  {:else}
+    <Sidebar.MenuItem>
+      <Sidebar.MenuButton
+        {...props}
+        class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+      >
+        <Plus />
+        <span>{title}</span>
+      </Sidebar.MenuButton>
+    </Sidebar.MenuItem>
+  {/if}
 {/snippet}
 
 {#snippet connectionDescription()}

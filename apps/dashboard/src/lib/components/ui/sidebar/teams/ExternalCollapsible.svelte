@@ -79,6 +79,11 @@
     label={m.connect_sidebar_section_external()}
     testId="externalSidebar"
   >
+    {#snippet actions()}
+      {#if canCreate}
+        <CreateCircle showMenuTrigger headerTrigger external />
+      {/if}
+    {/snippet}
     <Sidebar.Menu {@attach pinnedDnd.gaps}>
       <PinnedCircles dnd={pinnedDnd} {counts} />
       {#each rows as { connectPeer, signal } (signal.teamId)}
@@ -102,9 +107,6 @@
           newsLabel={hiddenNews ? m.circles_sidebar_hidden_activity() : undefined}
           testId="externalSeeAllRow"
         />
-      {/if}
-      {#if canCreate}
-        <CreateCircle external showMenuTrigger />
       {/if}
     </Sidebar.Menu>
   </SidebarSection>

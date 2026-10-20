@@ -136,6 +136,11 @@
   loadingLabel={m.sidebar_circles_loading()}
   testId="circlesSidebar"
 >
+  {#snippet actions()}
+    {#if isAdmin}
+      <CreateCircle bind:open={createNewOpen} showMenuTrigger headerTrigger />
+    {/if}
+  {/snippet}
   <Sidebar.Menu {@attach pinnedDnd.gaps}>
     {#if circles.error}
       <TeamsError onRetry={() => circles.refetch()} />
@@ -196,9 +201,6 @@
       <TeamsEmptyState {isAdmin} onClickCreateCircle={() => (createNewOpen = true)} />
     {:else}
       <TeamsSkeleton />
-    {/if}
-    {#if isAdmin}
-      <CreateCircle bind:open={createNewOpen} showMenuTrigger={hasCircles} />
     {/if}
   </Sidebar.Menu>
 </SidebarSection>

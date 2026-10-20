@@ -164,6 +164,13 @@ beforeEach(() => {
   cleanup();
   favouritesState.rows = [];
   vi.stubGlobal(
+    "ResizeObserver",
+    class ResizeObserverStub {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
     "IntersectionObserver",
     class IntersectionObserverStub {
       observe() {}

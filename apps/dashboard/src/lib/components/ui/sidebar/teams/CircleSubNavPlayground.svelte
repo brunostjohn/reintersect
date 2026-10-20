@@ -13,18 +13,14 @@
   } from "$lib/components/circleChat/shell/shellStoryFixtures";
   import ActivityViewport from "$lib/components/ui/sidebar/ActivityViewport.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
-  import { useCircleNavExpansion } from "$lib/preferences/circleNavExpansion.svelte";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
 
   interface Props {
     theme?: StoryTheme;
     state?: ShellStoryState;
-    held?: Readonly<Record<string, boolean>>;
   }
 
-  const HELD = { "team-engineering": true, "team-launch": true, "team-random": false };
-
-  const { theme, state = "populated", held = HELD }: Props = $props();
+  const { theme, state = "populated" }: Props = $props();
 
   const CIRCLES = [
     { team: storyTeam({ slug: STORY_CIRCLE_SLUG, name: "Product", emoji: "🌱" }), unread: 3 },
@@ -43,8 +39,6 @@
   const NEEDS_ME = { product: 2, engineering: 12, launch: 1 };
   const APP_STREAM_CIRCLES = [STORY_CIRCLE_SLUG, "engineering"];
 
-  useCircleNavExpansion().bindUser("circle-sub-nav-story");
-
   const populated = $derived(state === "populated" || state === "loading" || state === "error");
 </script>
 
@@ -53,7 +47,6 @@
     {state}
     circles={CIRCLES.map(({ team }) => team)}
     needsMe={NEEDS_ME}
-    expanded={held}
     appStreams={APP_STREAM_CIRCLES}
   >
     <Sidebar.Provider class="min-h-0 flex-col" style="--sidebar-width: 18rem;">

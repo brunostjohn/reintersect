@@ -60,7 +60,7 @@
     "data-[active=true]:font-medium desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25";
 </script>
 
-<Sidebar.MenuSub class="mt-1" {...testIdProps("circleSubNav")}>
+<Sidebar.MenuSub class="mt-px mr-0 border-l-transparent py-0 pr-0" {...testIdProps("circleSubNav")}>
   {#each CIRCLE_CHAT_NAV_VIEWS as view (view)}
     {@const item = CIRCLE_CHAT_VIEW_ITEMS[view]}
     {@const active = activeView === view}

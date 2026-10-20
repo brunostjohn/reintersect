@@ -47,6 +47,7 @@
     presence?: MemberPresence;
     lastName?: string;
     unreadCount?: number;
+    muted?: boolean;
     theme?: StoryTheme;
   }
 
@@ -55,6 +56,7 @@
     presence = "online",
     lastName = "Morgan",
     unreadCount = 0,
+    muted = false,
     theme,
   }: Props = $props();
 
@@ -87,7 +89,7 @@
           messageCount: unreadCount,
           eventCount: unreadCount,
           markedUnreadAt: null,
-          notificationsMutedAt: null,
+          notificationsMutedAt: muted ? 1 : null,
           notificationsMutedUntil: null,
           createdAt: 1,
           updatedAt: 1,

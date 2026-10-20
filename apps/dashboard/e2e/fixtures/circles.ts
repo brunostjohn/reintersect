@@ -28,16 +28,12 @@ export const waitForCircleSidebar = async (page: Page) => {
 };
 
 export const openCreateCircleDialog = async (page: Page) => {
-  const createFromSidebar = page.getByRole("button", { name: /Create new circle/i });
-  const createFromEmpty = page.getByRole("button", { name: /^Create a circle$/i });
+  const createFromSidebar = page
+    .getByTestId("circlesSidebar")
+    .getByRole("button", { name: "Create new circle", exact: true });
 
-  await expect(createFromSidebar.or(createFromEmpty)).toBeVisible({ timeout: 30_000 });
-
-  if (await createFromSidebar.isVisible()) {
-    await createFromSidebar.click();
-  } else {
-    await createFromEmpty.click();
-  }
+  await expect(createFromSidebar).toBeVisible({ timeout: 30_000 });
+  await createFromSidebar.click();
 
   await page.getByRole("dialog", { name: /Create new circle/i }).waitFor();
 };

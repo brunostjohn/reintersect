@@ -1735,6 +1735,16 @@ them. Row counts retain their original units and are never summed into a mixed a
 
 ## Sidebar sections and width
 
+Section headers place their disclosure chevron immediately after the name, with
+creation actions at the right edge.
+Creation buttons sit outside the collapse and drag targets; Agents keeps its New Agent row.
+
+Only the current circle expands its subnavigation, following the current navigation destination.
+Circle rows remain ordinary navigation links and have no expansion chevrons. Leaving a circle
+collapses it with the original 200 ms expand/collapse transition, using transform and opacity.
+Reduced motion uses the existing fade-only transition. No manual expansion state or local-storage
+tracking is kept.
+
 `SidebarSectionList` (`src/lib/components/ui/sidebar/sections/`) renders the sidebar's movable sections
 (Favorites, Circles, External, Agents, People) in the member's saved order, through a keyed `each` that
 moves the existing section DOM, so Zero queries and collapse state survive a move. It provides a

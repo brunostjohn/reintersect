@@ -112,6 +112,23 @@
 <Story
   name="Collapsed sections stay collapsed"
   args={{ story: "collapsed", theme: "dark", collapsed: ["circles", "agents"] }}
+  play={async ({ canvasElement }) => {
+    const circles = header(canvasElement, "circles");
+    const chevron = circles.querySelector("svg");
+    const label = circles.querySelector("span");
+
+    await expect(chevron).not.toBeNull();
+    await expect(label).not.toBeNull();
+    if (!(chevron && label)) throw new Error("Section header is missing its chevron or label");
+
+    await expect(label.getBoundingClientRect().right).toBeLessThan(
+      chevron.getBoundingClientRect().left,
+    );
+    await expect(circles).toHaveAttribute("aria-expanded", "false");
+    circles.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(circles).toHaveAttribute("aria-expanded", "true");
+  }}
 />
 <Story name="Loading" args={{ story: "loading", theme: "dark", loading: true }} />
 <Story

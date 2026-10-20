@@ -29,9 +29,10 @@
 
   interface Props {
     awaitingApproval?: boolean;
+    longTitles?: boolean;
   }
 
-  const { awaitingApproval = false }: Props = $props();
+  const { awaitingApproval = false, longTitles = false }: Props = $props();
 
   const AWAITING_ROW: StoryRow = {
     id: "conversation-awaiting",
@@ -87,7 +88,9 @@
   const conversations = $derived(
     (awaitingApproval ? [AWAITING_ROW, ...ROWS] : ROWS).map((row) => ({
       id: row.id,
-      title: row.title,
+      title: longTitles
+        ? `${row.title} — review the implementation and remaining follow-ups`
+        : row.title,
       conversationType: "reintersect",
       memberId: SESSION.memberId,
       organizationId: SESSION.orgId,

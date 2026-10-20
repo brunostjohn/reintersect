@@ -104,6 +104,19 @@
   loadingLabel={m.sidebar_people_loading()}
   testId="peopleSidebar"
 >
+  {#snippet actions()}
+    {#if isAdmin}
+      <Sidebar.GroupAction
+        class="static size-7 shrink-0 text-muted-foreground transition-colors hover:bg-sidebar-foreground/15 hover:text-sidebar-foreground focus-visible:bg-sidebar-foreground/15 focus-visible:text-sidebar-foreground"
+        aria-label={m.sidebar_people_invite_new_person()}
+        title={m.sidebar_people_invite_new_person()}
+        onclick={() => void invite()}
+        {@attach inviteIntent.attach}
+      >
+        <Plus />
+      </Sidebar.GroupAction>
+    {/if}
+  {/snippet}
   <Sidebar.Menu {@attach pinnedDnd.gaps}>
     {#if people.error}
       <PeopleError onRetry={() => people.refetch()} />
@@ -130,17 +143,6 @@
             <PeopleAllPrefetch />
           {/snippet}
         </SidebarSeeMoreRow>
-      {/if}
-      {#if isAdmin}
-        <Sidebar.MenuItem {@attach inviteIntent.attach}>
-          <Sidebar.MenuButton
-            class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-            onclick={() => void invite()}
-          >
-            <Plus />
-            <span>{m.sidebar_people_invite_new_person()}</span>
-          </Sidebar.MenuButton>
-        </Sidebar.MenuItem>
       {/if}
     {:else if people.notFound || !people.loading}
       <PeopleEmptyState {isAdmin} />

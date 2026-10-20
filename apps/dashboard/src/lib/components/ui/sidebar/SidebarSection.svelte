@@ -15,6 +15,7 @@
     loadingLabel?: string;
     testId?: string;
     children: Snippet;
+    actions?: Snippet;
   }
 
   const {
@@ -24,6 +25,7 @@
     loadingLabel = m.common_status_loading(),
     testId,
     children,
+    actions,
   }: Props = $props();
 
   const sections = useSidebarSections();
@@ -42,7 +44,7 @@
 </script>
 
 <Sidebar.Group
-  class="group/section"
+  class="group/section py-1.5"
   data-sidebar-section={sectionKey}
   data-drag-source={dragSource ? "" : undefined}
   {...testId === undefined ? {} : testIdProps(testId)}
@@ -53,7 +55,7 @@
   {@attach dnd?.track(() => sectionKey)}
 >
   <Collapsible.Root {open} onOpenChange={handleOpenChange} class={cn(dragSource && "invisible")}>
-    <SidebarSectionHeader {sectionKey} {label} {loading} {loadingLabel} {dnd} />
+    <SidebarSectionHeader {sectionKey} {label} {loading} {loadingLabel} {dnd} {actions} />
     <Collapsible.Content
       class={cn(
         "overflow-hidden",

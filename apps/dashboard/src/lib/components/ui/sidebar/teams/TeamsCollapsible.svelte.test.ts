@@ -499,3 +499,33 @@ test.each([
   expect(text).toContain(TEAM.name);
   expect(text).toContain(marker);
 });
+
+test("fades overflowing names without adding space before the lock", async () => {
+  const updates: Array<() => void> = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class NameResizeObserver {
+      constructor(update: () => void) {
+        updates.push(update);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const { view } = await setup({ team: { ...TEAM, visibility: "private" } });
+  const name = view.getByText("Product", { selector: "span" });
+  expect(name.classList.contains("sidebar-name-title")).toBe(false);
+  Object.defineProperties(name, {
+    scrollWidth: { configurable: true, value: 240 },
+    clientWidth: { configurable: true, value: 100 },
+  });
+  updates.forEach((update) => {
+    update();
+  });
+  expect(name.classList.contains("sidebar-name-title")).toBe(true);
+  Object.defineProperty(name, "clientWidth", { configurable: true, value: 240 });
+  updates.forEach((update) => {
+    update();
+  });
+  expect(name.classList.contains("sidebar-name-title")).toBe(false);
+});

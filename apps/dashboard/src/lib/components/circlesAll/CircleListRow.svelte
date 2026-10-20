@@ -112,14 +112,19 @@
         {/if}
       </span>
       <span class="flex min-w-0 flex-1 flex-col @md:flex-row @md:items-center @md:gap-2">
-        <span
-          class={cn(
-            "min-w-0 truncate text-sm",
-            strong && "font-medium",
-            signal.muted && "text-muted-foreground",
-          )}
-        >
-          {counterpart?.displayName ?? team.name}
+        <span class="flex min-w-0 items-center gap-2">
+          <span
+            class={cn(
+              "min-w-0 truncate text-sm",
+              strong && "font-medium",
+              signal.muted && "text-muted-foreground",
+            )}
+          >
+            {counterpart?.displayName ?? team.name}
+          </span>
+          {#if signal.hasNew && !signal.muted}
+            <span class="size-2 shrink-0 rounded-full bg-brand-500" aria-hidden="true"></span>
+          {/if}
         </span>
         {#if lineText}
           <span class="min-w-0 truncate text-[13px] text-muted-foreground">{lineText}</span>

@@ -167,3 +167,9 @@
     <CreateCircle open />
   </CreateCirclePlayground>
 </Story>
+
+<Story name="Header create action">
+  <CreateCirclePlayground>
+    <CreateCircle showMenuTrigger headerTrigger />
+  </CreateCirclePlayground>
+</Story>

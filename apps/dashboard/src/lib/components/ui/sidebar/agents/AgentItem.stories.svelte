@@ -26,3 +26,5 @@
 <Story name="Light mode" parameters={{ darkMode: { current: "light" } }} />
 
 <Story name="Dark mode" parameters={{ darkMode: { current: "dark" } }} />
+
+<Story name="Long names with edge fade" args={{ longTitles: true }} />

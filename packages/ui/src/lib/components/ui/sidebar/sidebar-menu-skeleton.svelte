@@ -21,7 +21,7 @@
 <div
   bind:this={ref}
   data-sidebar="menu-skeleton"
-  class={cn("flex h-8 items-center gap-2 rounded-md px-2", className)}
+  class={cn("flex h-7 max-md:h-11 items-center gap-2 rounded-md px-2", className)}
   {...restProps}
 >
   {#if showIcon}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "$lib/components/ui/sidebar/sidebarNames.css";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { HTMLAttributes } from "svelte/elements";
@@ -90,6 +91,7 @@
     <Sidebar.MenuItem
       {...rest}
       class={cn("group/agent", className)}
+      data-sidebar-name-row
       data-sidebar-activity={`agent:${agent.id}`}
       data-sidebar-unread={!muteState.isMuted && readState.hasUnread &&
         (isAgentInitiated || readState.unreadVariant === "self")}
@@ -121,18 +123,21 @@
         <Sidebar.MenuButton
           isActive={isActiveConversation}
           {...testIdProps("agentButton")}
-          class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+          class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:data-[active=true]:bg-muted-foreground/25"
         >
           {#snippet child({ props })}
             <a
               href={resolve(`/agents/${agent.id}`)}
               {...props}
+              class={cn(props.class as string | undefined, "sidebar-name-link")}
               {@attach prefetch.intent}
               onclick={closeMobileSidebar}
             >
               {@render agentAvatar()}
               <span class="flex min-w-0 flex-1 items-center gap-1.5">
-                <span class="truncate" class:font-medium={readState.hasUnread}
+                <span
+                  class="sidebar-name-title min-w-0 flex-1 overflow-hidden whitespace-nowrap"
+                  class:font-medium={readState.hasUnread}
                   >{conversationTitle(agent.title)}</span
                 >
                 {#if isShared}
@@ -173,6 +178,7 @@
           <DropdownContextMenu.Button>
             {#snippet child({ props: dropdownProps })}
               <Sidebar.MenuAction
+                class="rounded-md text-muted-foreground transition-colors hover:bg-sidebar-foreground/15 hover:text-sidebar-foreground focus-visible:bg-sidebar-foreground/15 focus-visible:text-sidebar-foreground"
                 showOnHover
                 aria-label={m.common_a11y_conversation_actions()}
                 {...dropdownProps}

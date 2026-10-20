@@ -25,7 +25,9 @@
     if (!status) return;
 
     await expect(getComputedStyle(status).overflow).toBe("visible");
-    await expect(getComputedStyle(status.previousElementSibling!).textOverflow).toBe("ellipsis");
+    await expect(getComputedStyle(status.previousElementSibling!).maskImage).toContain(
+      "linear-gradient",
+    );
   };
 
   const showStatusTooltip = async ({ canvasElement }: PlayContext) => {
@@ -94,4 +96,25 @@
   name="Status tooltip"
   args={{ status: STORY_STATUS, theme: "dark" }}
   play={showStatusTooltip}
+/>
+
+<Story
+  name="Mobile long name with muted unread count"
+  args={{ lastName: "Montgomery-Featherstonehaugh", unreadCount: 999, muted: true }}
+  globals={PHONE}
+  play={async ({ canvasElement }) => {
+    const label = canvasElement.querySelector<HTMLElement>(".sidebar-name-title");
+    const badge = canvasElement.querySelector<HTMLElement>("[data-sidebar=menu-badge]:not([data-local-time])");
+    const action = canvasElement.querySelector<HTMLElement>("[data-sidebar=menu-action]");
+
+    await expect(label).not.toBeNull();
+    await expect(badge).not.toBeNull();
+    await expect(action).not.toBeNull();
+    if (!label) return;
+    if (!badge) return;
+    if (!action) return;
+
+    await expect(badge.getBoundingClientRect().left).toBeGreaterThanOrEqual(label.getBoundingClientRect().right);
+    await expect(action.getBoundingClientRect().left).toBeGreaterThanOrEqual(badge.getBoundingClientRect().right);
+  }}
 />

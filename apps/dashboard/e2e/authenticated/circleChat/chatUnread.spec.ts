@@ -13,6 +13,7 @@ import {
   chatComposer,
   chatMessageId,
   chatStream,
+  circleChatViewUrl,
   openCircleChat,
   sendChatMessage,
   streamMessage,
@@ -21,11 +22,7 @@ import {
   circleChatWorkerTest as test,
 } from "$e2e/fixtures/circleChat";
 import { getChatMessage } from "$e2e/fixtures/circleChatSeed";
-import {
-  circleSidebarRow,
-  circleSubNavLink,
-  openCircleSubNav,
-} from "$e2e/fixtures/circleChatViews";
+import { circleSidebarRow, circleSubNavLink } from "$e2e/fixtures/circleChatViews";
 import { circleChatShell } from "$e2e/fixtures/circleSurface";
 import { TestRuntime } from "$e2e/fixtures/db";
 
@@ -91,16 +88,17 @@ interface SidebarChat {
 
 interface OpenSidebarChatOptions {
   page: Page;
-  circle: Pick<TestCircle, "id" | "name">;
+  circle: Pick<TestCircle, "id" | "name" | "url">;
 }
 
 const openSidebarChat = async ({ page, circle }: OpenSidebarChatOptions) => {
   const row = circleSidebarRow(page, circle.id);
   const item = circleSubNavLink(row, "chat");
 
+  await openCircleChat({ page, circle, view: "conversations" });
   await waitForCircleSidebarItem(page, circle.name);
-  await openCircleSubNav(row);
   await expect(item).toBeVisible();
+  await expect(page).toHaveURL(circleChatViewUrl(circle, "conversations"));
 
   return { row, item };
 };
@@ -174,6 +172,7 @@ test.describe("Circle chat unread in the sidebar", () => {
     await sendChatMessage({ composer: chatComposer(adminPage), text: whileAway });
     await expect(streamMessage(adminPage, whileAway)).toBeVisible();
     await expectChatUnread(sidebar);
+    await expect(userPage).toHaveURL(circleChatViewUrl(chatCircle, "conversations"));
 
     await sidebar.item.click();
     await expect(userPage).toHaveURL(chatCircle.url);
@@ -184,7 +183,7 @@ test.describe("Circle chat unread in the sidebar", () => {
     await expectChatStaysClear(sidebar);
 
     await leaveForHome(userPage);
-    await openCircleSubNav(sidebar.row);
+    await openSidebarChat({ page: userPage, circle: chatCircle });
     await expectChatStaysClear(sidebar);
   });
 
