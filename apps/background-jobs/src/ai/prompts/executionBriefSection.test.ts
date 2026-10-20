@@ -23,13 +23,17 @@ describe("EXECUTION_BRIEF_INSTRUCTION", () => {
     expect(EXECUTION_BRIEF_INSTRUCTION).toContain(
       "Read\nevery Conversation listed here with ReadConversation",
     );
+    expect(EXECUTION_BRIEF_INSTRUCTION).toContain('position { kind: "around", messageId }');
+    expect(EXECUTION_BRIEF_INSTRUCTION).toContain("continue with previous or next");
   });
 
   it("forbids working from a record the provider no longer serves", () => {
-    expect(EXECUTION_BRIEF_INSTRUCTION).toContain(
-      "A resource marked removed at the provider is gone: never open it or\nwork from it",
+    const instruction = EXECUTION_BRIEF_INSTRUCTION.replaceAll(/\s+/g, " ");
+
+    expect(instruction).toContain(
+      "A resource marked removed at the provider is gone: never open it or work from it",
     );
-    expect(EXECUTION_BRIEF_INSTRUCTION).toContain("report it as a finding of its own");
+    expect(instruction).toContain("report it as a finding of its own");
   });
 
   it("stays task-unaware because those reads need no checkout", () => {

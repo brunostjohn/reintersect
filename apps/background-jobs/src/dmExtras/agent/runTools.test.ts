@@ -8,14 +8,13 @@ const stub = (): Tool => ({ description: "stub", inputSchema: {} as never });
 
 const CHAT_TOOLS = {
   SearchReintersect: stub(),
-  GetConversation: stub(),
+  ReadConversation: stub(),
   ViewAsset: stub(),
   SearchMemories: stub(),
   Remember: stub(),
   Forget: stub(),
   PromoteMemory: stub(),
   SearchConversations: stub(),
-  ReadConversation: stub(),
   GetRecentActivity: stub(),
   GetComponentDetails: stub(),
   OpenRepository: stub(),
@@ -70,7 +69,7 @@ describe("agentChatTools", () => {
     expect(Array.sort(Object.keys(tools), Order.string)).toStrictEqual([
       "AskMultipleChoice",
       "COMPOSIO_SEARCH_TOOLS",
-      "GetConversation",
+      "ReadConversation",
       "ReadDirectMessages",
       "SearchMemories",
       "SearchReintersect",
@@ -91,6 +90,8 @@ describe("agentChatTools", () => {
     const names = Object.keys(tools);
 
     expect(names).toEqual(expect.arrayContaining(["OpenRepository", "RunCommand", "ReadFile"]));
+    expect(names).not.toContain("GetConversation");
+    expect(names.filter((name) => name === "ReadConversation")).toHaveLength(1);
     expect(
       Array.intersection(names, ["Remember", "Forget", "PromoteMemory", "GetRecentActivity"]),
     ).toStrictEqual([]);
@@ -109,7 +110,7 @@ describe("agentChatTools", () => {
     const offered: Record<string, Tool> = tools;
 
     expect(offered.SearchReintersect).toBe(DIRECT_VARIANTS.SearchReintersect);
-    expect(offered.GetConversation).toBe(CHAT_TOOLS.GetConversation);
+    expect(offered.ReadConversation).toBe(CHAT_TOOLS.ReadConversation);
     expect(Object.keys(offered)).not.toContain("SearchMemories");
     expect(Object.keys(offered)).not.toContain("Remember");
   });
@@ -121,7 +122,7 @@ describe("agentChatTools", () => {
         "Forget",
         "PromoteMemory",
         "SearchConversations",
-        "ReadConversation",
+        "GetConversation",
         "GetRecentActivity",
         "OpenRepository",
         "RunCommand",

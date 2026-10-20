@@ -118,8 +118,8 @@ describe("makeSimulatedTools", () => {
       });
       const missing = yield* invoke({
         tools: simulated.tools,
-        name: "GetConversation",
-        args: { conversationId: "conv-9" },
+        name: "ReadConversation",
+        args: { conversationId: "conv-9", position: { kind: "latest" } },
       }).pipe(Effect.flip);
       const calls = yield* simulated.calls;
 
@@ -130,7 +130,11 @@ describe("makeSimulatedTools", () => {
       });
       expect(calls.map(({ tool, kind, args }) => ({ tool, kind, args }))).toStrictEqual([
         { tool: "SearchReintersect", kind: "read", args: { query: "exports" } },
-        { tool: "GetConversation", kind: "read", args: { conversationId: "conv-9" } },
+        {
+          tool: "ReadConversation",
+          kind: "read",
+          args: { conversationId: "conv-9", position: { kind: "latest" } },
+        },
       ]);
     }),
   );

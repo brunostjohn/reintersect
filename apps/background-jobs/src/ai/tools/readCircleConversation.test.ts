@@ -10,7 +10,8 @@ import { MemoryScheduling } from "#memory/scheduling";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { externalActorRow, memberActorRow } from "#testFixtures/actors";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
-import { GetConversationLive } from "./getConversationLive";
+import { circleMessagePage } from "./circleConversationMessages";
+import { ReadConversationLive } from "./readConversationLive";
 
 const SUBJECT = {
   memberId: "member-1",
@@ -24,6 +25,68 @@ const textDocument = (text: string) => ({
 const author = (firstName: string, lastName: string) =>
   memberActorRow({ id: `member-${firstName}`, user: { firstName, lastName } });
 
+type ReadConversationOptions = Parameters<typeof ReadConversationLive>[0];
+
+type CircleConversationReadOptions = Omit<ReadConversationOptions, "position"> & {
+  readonly position?: ReadConversationOptions["position"];
+};
+
+const readConversation = ({
+  position = { kind: "latest" },
+  ...options
+}: CircleConversationReadOptions) => ReadConversationLive({ ...options, position });
+
+interface ReplyQuery {
+  readonly select?: Readonly<Record<string, unknown>>;
+  readonly where?: { readonly id?: string | { readonly in?: ReadonlyArray<string> } };
+  readonly orderBy?: ReadonlyArray<{
+    readonly createdAt?: "asc" | "desc";
+    readonly id?: "asc" | "desc";
+  }>;
+  readonly cursor?: { readonly id: string };
+  readonly skip?: number;
+  readonly take?: number;
+}
+
+const replyFinder = <Row extends { readonly id: string; readonly createdAt?: Date }>(
+  rows: ReadonlyArray<Row>,
+) => {
+  const queryRows = (query: ReplyQuery) => {
+    const idFilter = query.where?.id;
+    const filtered = rows.filter(({ id }) =>
+      typeof idFilter === "string"
+        ? id === idFilter
+        : idFilter?.in === undefined || idFilter.in.includes(id),
+    );
+    const direction = query.orderBy?.[0]?.createdAt === "desc" ? -1 : 1;
+    const sorted = [...filtered].sort((left, right) => {
+      const timeDifference = (left.createdAt?.getTime() ?? 0) - (right.createdAt?.getTime() ?? 0);
+
+      return direction * (timeDifference || left.id.localeCompare(right.id));
+    });
+    const cursorIndex = query.cursor ? sorted.findIndex(({ id }) => id === query.cursor?.id) : -1;
+    const start = cursorIndex < 0 ? 0 : cursorIndex + (query.skip ?? 0);
+    const selected = sorted.slice(start, query.take === undefined ? undefined : start + query.take);
+
+    if (query.select?.id === true && Object.keys(query.select).length === 1) {
+      return selected.map(({ id }) => ({ id }));
+    }
+
+    return selected;
+  };
+  const findMany = vi.fn((query: ReplyQuery) => Effect.succeed(queryRows(query)));
+  const findFirst = vi.fn((query: ReplyQuery) =>
+    Effect.succeed(queryRows({ ...query, take: 1 })[0] ?? null),
+  );
+
+  return Object.assign(findMany, { findFirst });
+};
+
+const EMPTY_RESOURCE_LEDGER = {
+  postLink: { findMany: () => Effect.succeed([]) },
+  postResource: { findMany: () => Effect.succeed([]) },
+};
+
 const ENGAGEMENT_SERVICES = Layer.mergeAll(
   MemorySchedulingNoop,
   Layer.succeed(AnalyticsService, { forSubject: () => ({ capture: () => Effect.void }) } as never),
@@ -31,7 +94,7 @@ const ENGAGEMENT_SERVICES = Layer.mergeAll(
 
 const CONVERSATION_URL = `${appUrl}/circles/launch/conversation/conversation-1`;
 
-describe("GetConversation", () => {
+describe("ReadConversation", () => {
   it.effect("paginates one flat reply stream while preserving reply parents", () => {
     const findConversation = vi.fn(() =>
       Effect.succeed({
@@ -57,45 +120,48 @@ describe("GetConversation", () => {
         },
       }),
     );
-    const findReplies = vi.fn(() =>
-      Effect.succeed([
-        {
-          id: "reply-1",
-          repliesToId: null,
-          content: textDocument("Top-level reply"),
-          createdAt: new Date("2026-08-20T10:00:00.000Z"),
-          author: author("Ada", "Lovelace"),
-        },
-        {
-          id: "reply-2",
-          repliesToId: "reply-1",
-          content: textDocument("Nested reply"),
-          createdAt: new Date("2026-08-20T10:01:00.000Z"),
-          author: author("Grace", "Hopper"),
-        },
-        {
-          id: "reply-3",
-          repliesToId: null,
-          content: textDocument("Next page"),
-          createdAt: new Date("2026-08-20T10:02:00.000Z"),
-          author: author("Katherine", "Johnson"),
-        },
-      ]),
-    );
+    const findReplies = replyFinder([
+      {
+        id: "reply-1",
+        repliesToId: null,
+        content: textDocument("Top-level reply"),
+        createdAt: new Date("2026-08-20T10:00:00.000Z"),
+        author: author("Ada", "Lovelace"),
+      },
+      {
+        id: "reply-2",
+        repliesToId: "reply-1",
+        content: textDocument("Nested reply"),
+        createdAt: new Date("2026-08-20T10:01:00.000Z"),
+        author: author("Grace", "Hopper"),
+      },
+      {
+        id: "reply-3",
+        repliesToId: null,
+        content: textDocument("Next page"),
+        createdAt: new Date("2026-08-20T10:02:00.000Z"),
+        author: author("Katherine", "Johnson"),
+      },
+    ]);
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         fileUpload: { findMany: () => Effect.succeed([]) },
         teamMessageBoardPost: { findUnique: findConversation },
-        teamMessageBoardPostComment: { findMany: findReplies },
+        teamMessageBoardPostComment: { findMany: findReplies, findFirst: findReplies.findFirst },
       } as never),
     );
 
-    return GetConversationLive({ conversationId: "conversation-1", replyLimit: 2 }).pipe(
+    return readConversation({
+      conversationId: "conversation-1",
+      position: { kind: "start" },
+      limit: 2,
+    }).pipe(
       Effect.tap((conversation) =>
         Effect.sync(() => {
-          expect(conversation.replies).toEqual([
+          expect(conversation.messages).toEqual([
             expect.objectContaining({
               id: "reply-1",
               parentReplyId: null,
@@ -112,7 +178,9 @@ describe("GetConversation", () => {
             }),
           ]);
           expect(conversation).toMatchObject({
+            kind: "post",
             url: CONVERSATION_URL,
+            content: "Conversation body",
             authorMemberId: "member-Ada",
             decision: {
               id: "decision-1",
@@ -121,15 +189,16 @@ describe("GetConversation", () => {
               resolvedByName: "Grace Hopper",
               url: CONVERSATION_URL,
             },
-            hasMoreReplies: true,
-            nextReplyCursor: "reply-3",
-            replyCount: 3,
+            previous: null,
+            next: { kind: "after", messageId: "reply-2" },
+            messageCount: 3,
           });
+          expect(findReplies).toHaveBeenCalledOnce();
           expect(findReplies).toHaveBeenCalledWith(
             expect.objectContaining({
               orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+              select: expect.objectContaining({ id: true, content: true }),
               take: 3,
-              where: expect.not.objectContaining({ repliesToId: expect.anything() }),
             }),
           );
           expect(findConversation).toHaveBeenCalledWith(
@@ -157,6 +226,7 @@ describe("GetConversation", () => {
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         fileUpload: { findMany: () => Effect.succeed([]) },
         teamMessageBoardPost: {
           findUnique: () =>
@@ -195,13 +265,13 @@ describe("GetConversation", () => {
       } as never),
     );
 
-    return GetConversationLive({ conversationId: "conversation-1" }).pipe(
+    return readConversation({ conversationId: "conversation-1" }).pipe(
       Effect.tap((conversation) =>
         Effect.sync(() => {
           expect(conversation.authorMemberId).toBeNull();
-          expect(conversation.replies?.[0]?.authorMemberId).toBeNull();
+          expect(conversation.messages?.[0]?.authorMemberId).toBeNull();
           expect(conversation.authorMemberId).not.toBe(externalAuthor.id);
-          expect(conversation.replies?.[0]?.authorMemberId).not.toBe(externalAuthor.id);
+          expect(conversation.messages?.[0]?.authorMemberId).not.toBe(externalAuthor.id);
         }),
       ),
       Effect.provide(layer),
@@ -209,29 +279,27 @@ describe("GetConversation", () => {
   });
 
   it.effect("includes a searched reply used as the page anchor", () => {
-    const findReplyCursor = vi.fn(() => Effect.succeed({ id: "reply-3" }));
-    const findReplies = vi.fn(() =>
-      Effect.succeed([
-        {
-          id: "reply-3",
-          repliesToId: "reply-1",
-          content: textDocument("Matched search reply"),
-          createdAt: new Date("2026-08-20T10:02:00.000Z"),
-          author: author("Katherine", "Johnson"),
-        },
-        {
-          id: "reply-4",
-          repliesToId: null,
-          content: textDocument("Following reply"),
-          createdAt: new Date("2026-08-20T10:03:00.000Z"),
-          author: author("Dorothy", "Vaughan"),
-        },
-      ]),
-    );
+    const findReplies = replyFinder([
+      {
+        id: "reply-3",
+        repliesToId: "reply-1",
+        content: textDocument("Matched search reply"),
+        createdAt: new Date("2026-08-20T10:02:00.000Z"),
+        author: author("Katherine", "Johnson"),
+      },
+      {
+        id: "reply-4",
+        repliesToId: null,
+        content: textDocument("Following reply"),
+        createdAt: new Date("2026-08-20T10:03:00.000Z"),
+        author: author("Dorothy", "Vaughan"),
+      },
+    ]);
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -255,21 +323,21 @@ describe("GetConversation", () => {
             }),
         },
         teamMessageBoardPostComment: {
-          findFirst: findReplyCursor,
           findMany: findReplies,
+          findFirst: findReplies.findFirst,
         },
         fileUpload: { findMany: () => Effect.succeed([]) },
       } as never),
     );
 
-    return GetConversationLive({
+    return readConversation({
       conversationId: "conversation-1",
-      replyCursor: "reply-3",
-      replyLimit: 1,
+      position: { kind: "around", messageId: "reply_reply-3" },
+      limit: 1,
     }).pipe(
       Effect.tap((conversation) =>
         Effect.sync(() => {
-          expect(conversation.replies).toEqual([
+          expect(conversation.messages).toEqual([
             expect.objectContaining({
               id: "reply-3",
               parentReplyId: "reply-1",
@@ -277,19 +345,20 @@ describe("GetConversation", () => {
             }),
           ]);
           expect(conversation).toMatchObject({
-            hasMoreReplies: true,
-            nextReplyCursor: "reply-4",
+            previous: null,
+            next: { kind: "after", messageId: "reply-3" },
           });
-          expect(findReplyCursor).toHaveBeenCalledWith(
-            expect.objectContaining({
-              where: expect.objectContaining({ id: "reply-3", postId: "conversation-1" }),
-            }),
+          expect(findReplies).toHaveBeenCalledTimes(2);
+          expect(findReplies.findFirst).toHaveBeenCalledWith(
+            expect.objectContaining({ where: expect.objectContaining({ id: "reply-3" }) }),
           );
-          expect(findReplies).toHaveBeenCalledWith(
-            expect.objectContaining({
-              cursor: { id: "reply-3" },
-              take: 2,
-            }),
+          expect(findReplies).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({ cursor: { id: "reply-3" }, skip: 1, take: 2 }),
+          );
+          expect(findReplies).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({ cursor: { id: "reply-3" }, skip: 0, take: 2 }),
           );
         }),
       ),
@@ -328,13 +397,12 @@ describe("GetConversation", () => {
         author: author("Dorothy", "Vaughan"),
       },
     ];
-    const findReplies = vi.fn(({ cursor }: { cursor?: { id: string } }) =>
-      Effect.succeed(cursor ? rows.slice(2) : rows.slice(0, 3)),
-    );
+    const findReplies = replyFinder(rows);
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -358,34 +426,37 @@ describe("GetConversation", () => {
             }),
         },
         teamMessageBoardPostComment: {
-          findFirst: () => Effect.succeed({ id: "reply-3" }),
           findMany: findReplies,
+          findFirst: findReplies.findFirst,
         },
         fileUpload: { findMany: () => Effect.succeed([]) },
       } as never),
     );
 
     return Effect.gen(function* () {
-      const firstPage = yield* GetConversationLive({
+      const firstPage = yield* ReadConversationLive({
         conversationId: "conversation-1",
-        replyLimit: 2,
+        position: { kind: "start" },
+        limit: 2,
       });
-      const secondPage = yield* GetConversationLive({
-        conversationId: "conversation-1",
-        replyCursor: firstPage.nextReplyCursor,
-        replyLimit: 2,
-      });
-      const firstIds = firstPage.replies?.map(({ id }) => id) ?? [];
-      const secondIds = secondPage.replies?.map(({ id }) => id) ?? [];
+      if (firstPage.next === null) throw new Error("Expected a next message position");
 
-      expect(firstPage.nextReplyCursor).toBe("reply-3");
+      const secondPage = yield* ReadConversationLive({
+        conversationId: "conversation-1",
+        position: firstPage.next,
+        limit: 2,
+      });
+      const firstIds = firstPage.messages?.map(({ id }) => id) ?? [];
+      const secondIds = secondPage.messages?.map(({ id }) => id) ?? [];
+
+      expect(firstPage.next).toStrictEqual({ kind: "after", messageId: "reply-2" });
       expect(firstIds).toEqual(["reply-1", "reply-2"]);
       expect(secondIds).toEqual(["reply-3", "reply-4"]);
       expect([...firstIds, ...secondIds]).toEqual(rows.map(({ id }) => id));
-      expect(secondPage).toMatchObject({ hasMoreReplies: false });
-      expect(secondPage).not.toHaveProperty("nextReplyCursor");
+      expect(secondPage.next).toBeNull();
+      expect(secondPage.previous).toStrictEqual({ kind: "before", messageId: "reply-3" });
       expect(findReplies).toHaveBeenLastCalledWith(
-        expect.objectContaining({ cursor: { id: "reply-3" }, take: 3 }),
+        expect.objectContaining({ cursor: { id: "reply-2" }, skip: 1, take: 3 }),
       );
     }).pipe(Effect.provide(layer));
   });
@@ -422,10 +493,44 @@ describe("GetConversation", () => {
         },
       ]),
     );
+    const findReplies = replyFinder([
+      {
+        id: "reply-1",
+        repliesToId: null,
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "file",
+              attrs: {
+                id: "asset-file",
+                title: "plan.pdf",
+                type: "application/pdf",
+                size: 2048,
+              },
+            },
+            {
+              type: "file",
+              attrs: { id: "asset-missing", title: "gone.txt", type: "text/plain" },
+            },
+          ],
+        },
+        createdAt: new Date("2026-08-20T10:00:00.000Z"),
+        author: author("Grace", "Hopper"),
+      },
+      {
+        id: "reply-2",
+        repliesToId: null,
+        content: { type: "doc", content: [] },
+        createdAt: new Date("2026-08-20T11:00:00.000Z"),
+        author: author("Ada", "Lovelace"),
+      },
+    ]);
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         fileUpload: { findMany: findUploads },
         teamMessageBoardPost: {
           findUnique: () =>
@@ -451,45 +556,13 @@ describe("GetConversation", () => {
             }),
         },
         teamMessageBoardPostComment: {
-          findMany: () =>
-            Effect.succeed([
-              {
-                id: "reply-1",
-                repliesToId: null,
-                content: {
-                  type: "doc",
-                  content: [
-                    {
-                      type: "file",
-                      attrs: {
-                        id: "asset-file",
-                        title: "plan.pdf",
-                        type: "application/pdf",
-                        size: 2048,
-                      },
-                    },
-                    {
-                      type: "file",
-                      attrs: { id: "asset-missing", title: "gone.txt", type: "text/plain" },
-                    },
-                  ],
-                },
-                createdAt: new Date("2026-08-20T10:00:00.000Z"),
-                author: author("Grace", "Hopper"),
-              },
-              {
-                id: "reply-2",
-                repliesToId: null,
-                content: { type: "doc", content: [] },
-                createdAt: new Date("2026-08-20T11:00:00.000Z"),
-                author: author("Ada", "Lovelace"),
-              },
-            ]),
+          findMany: findReplies,
+          findFirst: findReplies.findFirst,
         },
       } as never),
     );
 
-    return GetConversationLive({ conversationId: "conversation-1" }).pipe(
+    return readConversation({ conversationId: "conversation-1" }).pipe(
       Effect.tap((conversation) =>
         Effect.sync(() => {
           expect(conversation.content).toBe(
@@ -503,7 +576,7 @@ describe("GetConversation", () => {
               fileSize: 512,
             },
           ]);
-          expect(conversation.replies).toEqual([
+          expect(conversation.messages).toEqual([
             expect.objectContaining({
               id: "reply-1",
               content: expect.stringContaining(
@@ -565,6 +638,7 @@ describe("GetConversation", () => {
         Layer.succeed(CurrentUser, SUBJECT),
         ENGAGEMENT_SERVICES,
         Layer.succeed(PrismaService, {
+          ...EMPTY_RESOURCE_LEDGER,
           teamMessageBoardPost: {
             findUnique: () =>
               Effect.succeed({
@@ -582,14 +656,15 @@ describe("GetConversation", () => {
                 currentDecision: null,
               }),
           },
+          teamMessageBoardPostComment: { findMany: () => Effect.succeed([]) },
         } as never),
       );
 
-      return GetConversationLive({ conversationId: "conversation-1", includeReplies: false }).pipe(
+      return readConversation({ conversationId: "conversation-1", limit: 1 }).pipe(
         Effect.tap((conversation) =>
           Effect.sync(() => {
             expect(conversation.attachments).toEqual([]);
-            expect(conversation).not.toHaveProperty("replies");
+            expect(conversation.messages).toEqual([]);
           }),
         ),
         Effect.provide(layer),
@@ -602,6 +677,7 @@ describe("GetConversation", () => {
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.fail({
@@ -613,9 +689,7 @@ describe("GetConversation", () => {
     );
 
     return Effect.gen(function* () {
-      const error = yield* GetConversationLive({
-        conversationId: "conversation-1",
-      }).pipe(Effect.flip);
+      const error = yield* readConversation({ conversationId: "conversation-1" }).pipe(Effect.flip);
 
       expect(error).toMatchObject({
         _tag: "ToolExecutionFailedError",
@@ -626,36 +700,24 @@ describe("GetConversation", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("points an agent chat id at ReadConversation instead of a bare not found", () => {
-    const findAgentChat = vi.fn((_: unknown) => Effect.succeed({ id: "agent-chat-1" }));
-    const layer = (agentChat: { id: string } | null) =>
-      Layer.mergeAll(
-        Layer.succeed(CurrentUser, SUBJECT),
-        ENGAGEMENT_SERVICES,
-        Layer.succeed(PrismaService, {
-          teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
-          memberAgentConversation: {
-            findFirst: (args: unknown) =>
-              findAgentChat(args).pipe(Effect.map((found) => (agentChat === null ? null : found))),
-          },
-        } as never),
-      );
+  it.effect("checks for an authorized agent chat before reporting a missing conversation", () => {
+    const findAgentChat = vi.fn(() => Effect.succeed(null));
+    const layer = Layer.mergeAll(
+      Layer.succeed(CurrentUser, SUBJECT),
+      ENGAGEMENT_SERVICES,
+      Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
+        teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
+        memberAgentConversation: { findFirst: findAgentChat },
+      } as never),
+    );
 
     return Effect.gen(function* () {
-      const agentChat = yield* GetConversationLive({ conversationId: "agent-chat-1" }).pipe(
+      const missing = yield* readConversation({ conversationId: "missing-1" }).pipe(
         Effect.flip,
-        Effect.provide(layer({ id: "agent-chat-1" })),
-      );
-      const missing = yield* GetConversationLive({ conversationId: "missing-1" }).pipe(
-        Effect.flip,
-        Effect.provide(layer(null)),
+        Effect.provide(layer),
       );
 
-      expect(agentChat).toMatchObject({
-        _tag: "ConversationNotFoundError",
-        conversationId: "agent-chat-1",
-        guidance: expect.stringContaining("Read it with ReadConversation"),
-      });
       expect(missing).toMatchObject({
         _tag: "ConversationNotFoundError",
         guidance: expect.stringContaining("was not found or is not accessible"),
@@ -663,22 +725,22 @@ describe("GetConversation", () => {
       expect(findAgentChat).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            id: "agent-chat-1",
+            id: "missing-1",
             deletedAt: null,
             organizationId: SUBJECT.orgId,
           }),
         }),
       );
-    });
+    }).pipe(Effect.provide(layer));
   });
 
   it.effect("rejects a reply cursor outside the authorized conversation", () => {
-    const findReplies = vi.fn(() => Effect.succeed([]));
-    const findReplyCursor = vi.fn(() => Effect.succeed(null));
+    const findReplies = replyFinder([]);
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -702,16 +764,16 @@ describe("GetConversation", () => {
             }),
         },
         teamMessageBoardPostComment: {
-          findFirst: findReplyCursor,
           findMany: findReplies,
+          findFirst: findReplies.findFirst,
         },
       } as never),
     );
 
     return Effect.gen(function* () {
-      const exit = yield* GetConversationLive({
+      const exit = yield* readConversation({
         conversationId: "conversation-1",
-        replyCursor: "reply-from-another-conversation",
+        position: { kind: "before", messageId: "reply-from-another-conversation" },
       }).pipe(Effect.exit);
 
       expect(exit).toMatchObject({
@@ -719,21 +781,23 @@ describe("GetConversation", () => {
         cause: {
           _tag: "Fail",
           error: {
-            _tag: "InvalidConversationReplyCursorError",
+            _tag: "InvalidConversationMessageCursorError",
             conversationId: "conversation-1",
             cursor: "reply-from-another-conversation",
           },
         },
       });
-      expect(findReplyCursor).toHaveBeenCalledWith(
+      expect(findReplies).not.toHaveBeenCalled();
+      expect(findReplies.findFirst).toHaveBeenCalledOnce();
+      expect(findReplies.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
             id: "reply-from-another-conversation",
             postId: "conversation-1",
           }),
+          select: { id: true },
         }),
       );
-      expect(findReplies).not.toHaveBeenCalled();
     }).pipe(Effect.provide(layer));
   });
 
@@ -766,6 +830,7 @@ describe("GetConversation", () => {
         Layer.succeed(MemoryScheduling, { schedulePostExtraction } as never),
         Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
         Layer.succeed(PrismaService, {
+          ...EMPTY_RESOURCE_LEDGER,
           teamMessageBoardPost: {
             findUnique: () =>
               Effect.sync(() => ({
@@ -790,7 +855,7 @@ describe("GetConversation", () => {
           teamMessageBoardPostComment: { findMany: () => Effect.succeed([]) },
         } as never),
       );
-      const read = GetConversationLive({ conversationId: "conversation-1" }).pipe(
+      const read = readConversation({ conversationId: "conversation-1" }).pipe(
         Effect.provide(layer),
       );
 
@@ -876,7 +941,7 @@ describe("GetConversation", () => {
   });
 });
 
-describe("GetConversation in a connected circle", () => {
+describe("ReadConversation in a connected circle", () => {
   const CIRCLE_TURN = Audience.Circle({
     circleId: "circle-1",
     allowedCircleIds: ["circle-1"],
@@ -906,6 +971,7 @@ describe("GetConversation in a connected circle", () => {
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        ...EMPTY_RESOURCE_LEDGER,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -928,7 +994,7 @@ describe("GetConversation in a connected circle", () => {
       } as never),
     );
 
-    return GetConversationLive({ conversationId: "conversation-1" }).pipe(
+    return readConversation({ conversationId: "conversation-1" }).pipe(
       Effect.provideService(ToolAudience, audience),
       Effect.provideService(AgentConversationContext, { memory: { connectedCircle } } as never),
       Effect.provide(layer),
@@ -949,7 +1015,7 @@ describe("GetConversation in a connected circle", () => {
       expect(countReplies).toHaveBeenCalledWith({
         where: { postId: "conversation-1", ...CONNECT_SHARED_REPLY_WHERE },
       });
-      expect(conversation.replyCount).toBe(1);
+      expect(conversation.messageCount).toBe(1);
     }),
   );
 
@@ -963,8 +1029,112 @@ describe("GetConversation in a connected circle", () => {
           expect.objectContaining({ where: expect.not.objectContaining({ internal: false }) }),
         );
         expect(countReplies).not.toHaveBeenCalled();
-        expect(conversation.replyCount).toBe(4);
+        expect(conversation.messageCount).toBe(4);
       }
     }),
   );
+});
+
+describe("circle conversation message pages", () => {
+  it.effect("fills an around page from older replies near the end", () => {
+    const rows = [
+      { id: "reply-1", createdAt: new Date("2026-08-20T10:00:00.000Z") },
+      { id: "reply-2", createdAt: new Date("2026-08-20T10:01:00.000Z") },
+      { id: "reply-3", createdAt: new Date("2026-08-20T10:02:00.000Z") },
+      { id: "reply-4", createdAt: new Date("2026-08-20T10:03:00.000Z") },
+      { id: "reply-5", createdAt: new Date("2026-08-20T10:04:00.000Z") },
+      { id: "reply-6", createdAt: new Date("2026-08-20T10:05:00.000Z") },
+      { id: "reply-7", createdAt: new Date("2026-08-20T10:06:00.000Z") },
+    ];
+    const findReplies = replyFinder(rows);
+
+    return circleMessagePage({
+      conversationId: "conversation-1",
+      position: { kind: "around", messageId: "reply-6" },
+      limit: 5,
+      circleWhere: {},
+      replyScope: {},
+    }).pipe(
+      Effect.provideService(PrismaService, {
+        teamMessageBoardPostComment: {
+          findMany: findReplies,
+          findFirst: findReplies.findFirst,
+        },
+      } as never),
+      Effect.tap((page) =>
+        Effect.sync(() => {
+          expect(page.rows.map(({ id }) => id)).toEqual([
+            "reply-3",
+            "reply-4",
+            "reply-5",
+            "reply-6",
+            "reply-7",
+          ]);
+          expect(page).toMatchObject({
+            previous: { kind: "before", messageId: "reply-3" },
+            next: null,
+          });
+          expect(findReplies).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({
+              cursor: { id: "reply-6" },
+              skip: 1,
+              take: 6,
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            }),
+          );
+          expect(findReplies).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+              cursor: { id: "reply-6" },
+              skip: 0,
+              take: 4,
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            }),
+          );
+        }),
+      ),
+    );
+  });
+
+  it.effect("keeps a one-message around page anchored near the end", () => {
+    const rows = [
+      { id: "reply-1", createdAt: new Date("2026-08-20T10:00:00.000Z") },
+      { id: "reply-2", createdAt: new Date("2026-08-20T10:01:00.000Z") },
+      { id: "reply-3", createdAt: new Date("2026-08-20T10:02:00.000Z") },
+    ];
+    const findReplies = replyFinder(rows);
+
+    return circleMessagePage({
+      conversationId: "conversation-1",
+      position: { kind: "around", messageId: "reply-3" },
+      limit: 1,
+      circleWhere: {},
+      replyScope: {},
+    }).pipe(
+      Effect.provideService(PrismaService, {
+        teamMessageBoardPostComment: {
+          findMany: findReplies,
+          findFirst: findReplies.findFirst,
+        },
+      } as never),
+      Effect.tap((page) =>
+        Effect.sync(() => {
+          expect(page.rows.map(({ id }) => id)).toEqual(["reply-3"]);
+          expect(page).toMatchObject({
+            previous: { kind: "before", messageId: "reply-3" },
+            next: null,
+          });
+          expect(findReplies).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({ cursor: { id: "reply-3" }, skip: 1, take: 2 }),
+          );
+          expect(findReplies).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({ cursor: { id: "reply-3" }, skip: 0, take: 2 }),
+          );
+        }),
+      ),
+    );
+  });
 });

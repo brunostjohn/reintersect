@@ -22,7 +22,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "9ec985c89664d8615026a9384175f48ff61eb472cd9f48f0f62d4ca003b6c298";
+  "5a14e0aea576b4e568effcefd8c0bd7cd305caf77624cd4ca7df38494c186e9e";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -91,7 +91,7 @@ describe("DEV_EXECUTE_PROMPT", () => {
 
     expect(prompt).toContain(EXECUTE_RUNS_SECTION);
     expect(EXECUTE_RUNS_SECTION).toContain("multiChoice");
-    expect(EXECUTE_RUNS_SECTION).toContain("GetConversation");
+    expect(EXECUTE_RUNS_SECTION).toContain("ReadConversation");
   });
 
   it("tells the model that a metadata value may carry memory over several lines", () => {

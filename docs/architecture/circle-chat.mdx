@@ -2500,7 +2500,7 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
   when it was said in the DM. People and models both read `saidAt ?? createdAt`: the structuring
   loader (`circleChat/load/messages.ts`), memory entries, the comment search document, the circle
   agent's thread (`circleAgent/transcript.ts`), the agent tools' replies
-  (`ai/tools/conversationReplies.ts`, behind GetConversation and ReadConversation) and the execute
+  (`ai/tools/conversationReplies.ts`, behind ReadConversation) and the execute
   brief (`ai/execute/postBrief.ts`). Connect mirrors keep the arrival time, because the other
   workspace receives the copy when it arrives. Copies read as old evidence to the card machine, so a
   moved conversation stays at discussing until someone replies, while waiting-on and the Agreed

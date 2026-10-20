@@ -6,7 +6,7 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Option, Schema } from "effect";
 import { agentCallsOf, callListLine, loadAgentCallRows, readableCallsWhere } from "#ai/calls/index";
 import { readableCircleWhere } from "#ai/tools/audience";
-import { ConversationNotFoundError } from "#ai/tools/getConversation";
+import { ConversationNotFoundError } from "#ai/tools/conversationReplies";
 import { EntityId, ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 
 const GET_CALLS_LIMIT = 25;

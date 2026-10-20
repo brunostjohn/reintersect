@@ -105,8 +105,11 @@ describe("MEMORY_CONVERSATION_SEARCH_LINES", () => {
     expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain(
       "Mention the earlier conversation so they can go back to it",
     );
-    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain("read it with ReadConversation");
-    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain("never tell them you searched");
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain(
+      "ReadConversation when you need the exact words",
+    );
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain('position { kind: "around", messageId }');
+    expect(MEMORY_CONVERSATION_SEARCH_LINES).toContain("Never tell them you searched");
     expect(MEMORY_CONVERSATION_SEARCH_LINES).not.toMatch(/[\u2013\u2014]/);
   });
 

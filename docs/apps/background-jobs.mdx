@@ -2325,13 +2325,13 @@ emails, or commit messages.
 
 `ReintersectToolkit` (`src/ai/tools/reintersectToolkit.ts`) holds the read tools shared with the
 backend MCP server: `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`,
-`GetConversation`, `ReadCircleChat` and `ReadAppLog`. The two chat readers live in
+`ReadConversation`, `ReadCircleChat` and `ReadAppLog`. `ReadCircleChat` and `ReadAppLog` live in
 `src/ai/tools/circleChat/` (see [AI: reading a circle's chat and Apps log](/architecture/ai#reading-a-circles-chat-and-apps-log)). `ListCircleBookmarks` lists a circle's pinned sidebar links, folder-grouped
 with their exact URLs, through `loadAccessibleCircleBookmarks` in `src/services/circleBookmarks.ts`,
 and fails with a safe message when the caller cannot access the circle.
 
-`GetConversation` returns `authorMemberId` beside `authorName` on the conversation and every
-reply. It is the author actor's linked member ID for member actors, otherwise `null`; it is never
+`ReadConversation` returns `authorMemberId` beside `authorName` on the conversation and each returned
+message. It is the author actor's linked member ID for member actors, otherwise `null`; it is never
 an actor ID or a name-derived guess. This identity does not establish current membership status.
 
 ### Coding tools
@@ -4466,7 +4466,7 @@ A crash after commit can lose a transient alert, but cannot lose or duplicate th
 preserves historical closure notifications and increments the closure version on the next close.
 
 `src/polls/results.ts` loads current poll records only for authored poll nodes in authorized posts
-and replies. `GetConversation`, `ReadConversation`, and Resolve gathering include the question,
+and replies. `ReadConversation` and Resolve gathering include the question,
 ordered options, named selections, distinct respondent counts, status, and observation time.
 Multi-answer percentages use respondents as their denominator. These results are separate from the
 authored document and text-anchor projections. Resolve stores this evidence in its existing gather
@@ -5453,7 +5453,7 @@ tool that needs approval. `insertTools.ts` and `actionTools.ts` expose
 `integration_insert_<slug>_<type>` and `integration_action_<slug>_<type>_<action>` (keys in
 `toolKeys.ts`), `mcpTools.ts` exposes `mcp_<slug>__<tool>` for the member's MCP connectors,
 `invokeAction.ts` runs an action through `dispatchIntegrationBlockAction`, `approvalPreview.ts`
-renders the preview for an approval card, and `blockTexts.ts` gives `GetConversation` the agent text
+renders the preview for an approval card, and `blockTexts.ts` gives `ReadConversation` the agent text
 of live blocks. `src/ai/tools/appBuilder` adds `ShowAppPreview`, `TryAppPreview` and
 `ProposeAppPublish` to Claude Code and Codex turns when the `agent-harnesses` and `integrations` flags
 are on, and to Reintersect's own agent in a turn with coding enabled when `integrations` is on

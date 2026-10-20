@@ -75,7 +75,7 @@ const READ_TOOLS = [
   "GetCircles",
   "ListCircleBookmarks",
   "GetConversations",
-  "GetConversation",
+  "ReadConversation",
   "ReadCircleChat",
   "ReadAppLog",
   "ViewLink",
@@ -106,7 +106,7 @@ const CONNECTION_TOOLS = [
 const NEVER_INCLUDED = [
   "GetRecentActivity",
   "SearchConversations",
-  "ReadConversation",
+  "GetConversation",
   "PromoteMemory",
   "CheckConnections",
   "TaskComplete",
@@ -368,14 +368,16 @@ describe("buildCircleAgentTools tool names", () => {
         capabilities: NO_CAPABILITIES,
         connections: Option.none(),
       });
+      const names = sortedNames(tools);
 
-      expect(sortedNames(tools)).toStrictEqual([
+      expect(names).not.toContain("GetConversation");
+      expect(names.filter((name) => name === "ReadConversation")).toHaveLength(1);
+      expect(names).toStrictEqual([
         "FindInAsset",
         "FindInLink",
         "GetCall",
         "GetCalls",
         "GetCircles",
-        "GetConversation",
         "GetConversations",
         "ListCircleBookmarks",
         "ListEmojis",
@@ -384,6 +386,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadCallChat",
         "ReadCallTranscript",
         "ReadCircleChat",
+        "ReadConversation",
         "RenderAssetPage",
         "Reply",
         "ScheduleCall",
@@ -415,7 +418,6 @@ describe("buildCircleAgentTools tool names", () => {
         "GetCalls",
         "GetCircles",
         "GetConnectorToolSchemas",
-        "GetConversation",
         "GetConversations",
         "ListCircleBookmarks",
         "ListEmojis",
@@ -425,6 +427,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadCallChat",
         "ReadCallTranscript",
         "ReadCircleChat",
+        "ReadConversation",
         "Remember",
         "RenderAssetPage",
         "Reply",
@@ -569,19 +572,22 @@ describe("buildCircleAgentTools execution context", () => {
           audience: circleAudience(FRENS_TEAM_ID, testPostId(0)),
         });
 
-        const opened = yield* callTool(inAllHands.GetConversation, {
+        const opened = yield* callTool(inAllHands.ReadConversation, {
           conversationId: ALL_HANDS_DISCUSSION_POST_ID,
-          includeReplies: false,
+          position: { kind: "start" },
+          limit: 1,
         });
         const refused = yield* Effect.flip(
-          callTool(inAllHands.GetConversation, {
+          callTool(inAllHands.ReadConversation, {
             conversationId: testPostId(0),
-            includeReplies: false,
+            position: { kind: "start" },
+            limit: 1,
           }),
         );
-        const openedInFrens = yield* callTool(inFrens.GetConversation, {
+        const openedInFrens = yield* callTool(inFrens.ReadConversation, {
           conversationId: testPostId(0),
-          includeReplies: false,
+          position: { kind: "start" },
+          limit: 1,
         });
         const circles = yield* callTool(inAllHands.GetCircles, {});
 
@@ -643,9 +649,10 @@ describe("buildCircleAgentTools execution context", () => {
           capabilities: NO_CAPABILITIES,
           connections: Option.none(),
         });
-        const read = yield* callTool(tools.GetConversation, {
+        const read = yield* callTool(tools.ReadConversation, {
           conversationId: postId,
-          includeReplies: false,
+          position: { kind: "start" },
+          limit: 1,
         });
 
         expect(JSON.stringify(read)).toContain("Content from Deploy board");
@@ -1073,12 +1080,17 @@ describe("buildCircleAgentTools in a direct conversation", () => {
       Effect.gen(function* () {
         const tools = yield* buildDirectTools({ capabilities: NO_CAPABILITIES });
 
-        const opened = yield* callTool(tools.GetConversation, {
+        const opened = yield* callTool(tools.ReadConversation, {
           conversationId: ALL_HANDS_DISCUSSION_POST_ID,
-          includeReplies: false,
+          position: { kind: "start" },
+          limit: 1,
         });
         const refused = yield* Effect.flip(
-          callTool(tools.GetConversation, { conversationId: testPostId(0), includeReplies: false }),
+          callTool(tools.ReadConversation, {
+            conversationId: testPostId(0),
+            position: { kind: "start" },
+            limit: 1,
+          }),
         );
         const circles = yield* callTool(tools.GetCircles, {});
         const bookmarks = yield* Effect.flip(

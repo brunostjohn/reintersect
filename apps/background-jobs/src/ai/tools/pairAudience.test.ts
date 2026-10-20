@@ -35,11 +35,11 @@ import { FindInLinkLive } from "./findInLink";
 import { GetCallLive } from "./getCall";
 import { GetCallsLive } from "./getCalls";
 import { GetCirclesLive } from "./getCircles";
-import { GetConversationLive } from "./getConversation";
 import { GetConversationsLive } from "./getConversations";
 import { ListCircleBookmarksLive } from "./listCircleBookmarks";
 import { ReadCallChatLive } from "./readCallChat";
 import { ReadCallTranscriptLive } from "./readCallTranscript";
+import { ReadConversationLive } from "./readConversationLive";
 import { ViewLinkLive } from "./viewLink";
 
 const TEST_TIMEOUT = { timeout: 60_000 };
@@ -168,7 +168,7 @@ describe("read tools under a pair audience", () => {
   );
 
   it.effect(
-    "GetConversations lists shared circles only and rejects a cursor from a one-sided circle",
+    "ReadConversations lists shared circles only and rejects a cursor from a one-sided circle",
     () =>
       Effect.gen(function* () {
         const list = (input: Parameters<typeof GetConversationsLive>[0]) =>
@@ -195,11 +195,11 @@ describe("read tools under a pair audience", () => {
   );
 
   it.effect(
-    "GetConversation refuses each person's one-sided circle exactly like a missing id",
+    "ReadConversation refuses each person's one-sided circle exactly like a missing id",
     () =>
       Effect.gen(function* () {
         const open = (conversationId: string) =>
-          GetConversationLive({ conversationId, includeReplies: false });
+          ReadConversationLive({ conversationId, position: { kind: "latest" }, limit: 1 });
         const refused = (conversationId: string, subject: typeof BRUNO) =>
           Effect.flip(open(conversationId).pipe(inPair(subject))).pipe(
             Effect.map((error) => refusal(error, conversationId)),

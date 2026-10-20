@@ -38,7 +38,7 @@ export const IntegrationEvalCase = Schema.Struct({
 });
 export type IntegrationEvalCase = typeof IntegrationEvalCase.Type;
 
-const GET_CONVERSATION = "GetConversation";
+const GET_CONVERSATION = "ReadConversation";
 const CREATE_CONNECTION = "createConnection";
 const SEARCH_CONNECTOR_TOOLS = CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS;
 const INSERT_GO_NO_GO = "integration_insert_deploys_go-no-go";

@@ -21,9 +21,9 @@ import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { searchResultId } from "#testFixtures/searchResults";
 import { Audience, readableCircleWhere, ToolAudience } from "./audience";
 import { GetCirclesLive } from "./getCircles";
-import { GetConversationLive } from "./getConversation";
 import { GetConversationsLive } from "./getConversations";
 import { ListCircleBookmarksLive } from "./listCircleBookmarks";
+import { ReadConversationLive } from "./readConversationLive";
 
 const BRUNO = {
   memberId: BRUNO_MEMBER_ID,
@@ -58,7 +58,7 @@ const sortedIds = (rows: ReadonlyArray<{ readonly id: string }>) =>
 const circleIds = asBruno(GetCirclesLive()).pipe(Effect.map(({ circles }) => sortedIds(circles)));
 
 const openConversation = (conversationId: string) =>
-  asBruno(GetConversationLive({ conversationId, includeReplies: false }));
+  asBruno(ReadConversationLive({ conversationId, position: { kind: "latest" }, limit: 1 }));
 
 const refusalShape = (conversationId: string) =>
   Effect.flip(openConversation(conversationId)).pipe(

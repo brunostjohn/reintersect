@@ -68,11 +68,13 @@ how it got there, and a related item was matched by Reintersect rather than link
 
 export const EXECUTION_BRIEF_INSTRUCTION = `Learn what they hold before you decide anything. Open every url above with your tools and read the
 pull request, issue, or note behind it: its state, its description, and the discussion on it. Read
-every Conversation listed here with ReadConversation. Note what has already been decided, what is
-still open, and the constraints these resources fix, and let them correct what the request seemed to
-imply. A resource that turns out to be stale, closed, or unrelated is itself a finding; say so rather
-than working from it. A resource marked ${EXECUTION_RESOURCE_GONE_LABEL} is gone: never open it or
-work from it, and report it as a finding of its own.
+every Conversation listed here with ReadConversation. When a link points to a message, pass its id in
+position { kind: "around", messageId }; continue with previous or next as needed. Note what
+has already been decided, what is still open, and the constraints these resources fix, and let them
+correct what the request seemed to imply. A resource that turns out to be stale, closed, or unrelated
+is itself a finding; say so rather than working from it. A resource marked
+${EXECUTION_RESOURCE_GONE_LABEL} is gone: never open it or work from it, and report it as a finding
+of its own.
 
 Settle the task in one short paragraph before you act on it: what you are doing, on what, and which
 of these resources decided it. That paragraph is the task you inferred, so write it into the report

@@ -15,11 +15,11 @@ flag.
 | Tool | From | Does |
 | --- | --- | --- |
 | `integration_insert_<slug>_<type>` | An insertable block type of an installed app | Prepares a block from props (`block.insert`). In chat it returns a preview card the member places; in a reply host it places the block in that conversation, after checking the circle is writable. |
-| `integration_action_<slug>_<type>_<action>` | An action declared with `agent: true` | Runs the action on a block the agent read (`blockId` from `GetConversation`), through `dispatchIntegrationBlockAction` as the member. |
+| `integration_action_<slug>_<type>_<action>` | An action declared with `agent: true` | Runs the action on a block the agent read (`blockId` from `ReadConversation`), through `dispatchIntegrationBlockAction` as the member. |
 | `mcp_<slug>__<tool>` | An allowed tool on one of the member's MCP connections | Calls the tool with a 2 minute timeout; results over 40,000 characters are cut. |
 
 Keys from a development install end in `_dev`. Keys longer than 64 characters are cut and suffixed
-with an 8 character hash. `blockTexts.ts` gives `GetConversation` the agent text of live blocks so
+with an 8 character hash. `blockTexts.ts` gives `ReadConversation` the agent text of live blocks so
 the agent can see them and their `blockId`.
 
 Agent chat turns (`runAgent`, `runHarnessAgent`) load tools attended. Circle agent turns load them

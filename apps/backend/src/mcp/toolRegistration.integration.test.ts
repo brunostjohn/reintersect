@@ -189,7 +189,7 @@ describe("MCP HTTP transport", () => {
       "GetCircles",
       "ListCircleBookmarks",
       "GetConversations",
-      "GetConversation",
+      "ReadConversation",
       "ReadCircleChat",
       "ReadAppLog",
       "SearchMemories",
@@ -202,6 +202,9 @@ describe("MCP HTTP transport", () => {
       "IngestCodingSession",
       "GetMoreTools",
     ]);
+    const names = tools.map(({ name }) => name);
+    expect(names).not.toContain("GetConversation");
+    expect(names.filter((name) => name === "ReadConversation")).toHaveLength(1);
     expect(
       tools
         .filter(({ inputSchema }) => !inputSchema.required?.includes("context"))

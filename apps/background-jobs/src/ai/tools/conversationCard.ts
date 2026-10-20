@@ -141,7 +141,7 @@ export interface CardDetailOptions {
   readonly teamSlug: string;
 }
 
-export const cardDetail = Effect.fn("ai.GetConversation.cardDetail")(function* ({
+export const cardDetail = Effect.fn("ai.ReadConversation.cardDetail")(function* ({
   card,
   postId,
   replyScope,

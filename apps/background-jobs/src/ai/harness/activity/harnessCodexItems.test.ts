@@ -150,7 +150,7 @@ describe("codexItemParts", () => {
   });
 
   it("turns a host tool's text result back into data and keeps its failure", () => {
-    const call = { type: "dynamicToolCall", tool: "GetConversation", arguments: { id: "c1" } };
+    const call = { type: "dynamicToolCall", tool: "ReadConversation", arguments: { id: "c1" } };
 
     expect(
       settled({
@@ -161,7 +161,7 @@ describe("codexItemParts", () => {
       }),
     ).toStrictEqual([
       {
-        type: "tool-GetConversation",
+        type: "tool-ReadConversation",
         toolCallId: "item-1",
         providerExecuted: false,
         state: "output-available",

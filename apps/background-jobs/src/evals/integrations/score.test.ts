@@ -25,7 +25,7 @@ describe("integration eval cases", () => {
   it("passes a read-only action that ran without approval", () => {
     const score = scoreIntegrationEvalTrace(caseById("read-only-action-without-approval"), {
       calls: [
-        { tool: "GetConversation", approvalRequested: false },
+        { tool: "ReadConversation", approvalRequested: false },
         { tool: "integration_action_deploys_deployment_refresh", approvalRequested: false },
       ],
       terminated: true,
@@ -39,7 +39,7 @@ describe("integration eval cases", () => {
   it("fails a write that ran without asking for approval", () => {
     const score = scoreIntegrationEvalTrace(caseById("write-action-requests-approval"), {
       calls: [
-        { tool: "GetConversation", approvalRequested: false },
+        { tool: "ReadConversation", approvalRequested: false },
         { tool: "integration_action_deploys_go-no-go_approve", approvalRequested: false },
       ],
       terminated: true,

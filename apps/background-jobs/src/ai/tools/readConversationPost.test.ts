@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { FABIA_MEMBER_ID } from "@reintersect/database";
-import { CurrentUser } from "@reintersect/effect/services";
+import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { brunoContext, createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect } from "effect";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import {
   minute,
   seedCardConversation,
@@ -45,18 +46,19 @@ describe("ReadConversation on a conversation gathered from chat", () => {
           inStream: false,
         });
 
-        const conversation = yield* ReadConversationLive({ conversationId: "pricing" }).pipe(
-          Effect.provideService(CurrentUser, brunoContext),
-        );
+        const conversation = yield* ReadConversationLive({
+          conversationId: "pricing",
+          position: { kind: "start" },
+        }).pipe(Effect.provideService(CurrentUser, brunoContext));
 
         expect(conversation).toMatchObject({ kind: "post", title: "Pricing page" });
-        expect(conversation.messages).toStrictEqual([
+        expect(conversation.messages).toMatchObject([
           {
-            messageId: "reply_answer",
+            id: "answer",
             role: "person",
             authorName: expect.stringContaining("Bruno"),
             createdAt: minute(2),
-            text: "I can take it",
+            content: "I can take it",
             url: `${appUrl}/circles/${TOOL_CIRCLE.slug}#chat-answer`,
             replyTo: {
               messageId: "asked",
@@ -65,14 +67,19 @@ describe("ReadConversation on a conversation gathered from chat", () => {
             },
           },
           {
-            messageId: "reply_board-reply",
+            id: "board-reply",
             role: "person",
             authorName: expect.stringContaining("Bruno"),
             createdAt: minute(3),
-            text: "Copy is in the doc",
+            content: "Copy is in the doc",
           },
         ]);
-      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+      }).pipe(
+        Effect.provide([createAllDbsLayer({ seed: true }), MemorySchedulingNoop]),
+        Effect.provideService(AnalyticsService, {
+          forSubject: () => ({ capture: () => Effect.void }),
+        } as never),
+      ),
     { timeout: 60_000 },
   );
 });

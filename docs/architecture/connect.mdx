@@ -3543,8 +3543,8 @@ rules, detailed in
   prompt drops the memory-writing section; `ScheduleCall` ignores a title the agent chose; and the
   prefetched memory leaves out facts only a connector sync supports (`crossableMemoryIds`). The
   tools follow the same rule: `sharedRepliesOnly` (`ai/tools/audience.ts`) is true for
-  a circle agent turn whose memory context has `connectedCircle` set, and then `GetConversation`
-  pages, counts and accepts as a cursor only replies matching `CONNECT_SHARED_REPLY_WHERE`, and
+  a circle agent turn whose memory context has `connectedCircle` set, and then `ReadConversation`
+  windows, counts and message positions include only messages matching `CONNECT_SHARED_REPLY_WHERE`, and
   the `SearchReintersect` hydrators (`reintersectSearch/results.ts`, `fileResults.ts`) drop reply
   hits and reply files outside it. A member's own agent chat keeps every reply it can read.
 - Public circles follow one rule: what the connected group can see stays on the connected
@@ -3636,7 +3636,7 @@ rules, detailed in
   agent schedules crosses as a call under the conversation's title: in a connected circle
   `makeScheduleCallTool` drops any title the agent chose, because the request it acts on is
   internal. In an agent chat the retrieval tools (`SearchReintersect`, `GetConversations`,
-  `GetConversation` and the rest) still read everything the caller can read, which is why such a
+  `ReadConversation` and the rest) still read everything the caller can read, which is why such a
   chat offers no `Remember` or `PromoteMemory` and both refuse there; extraction from the chat
   writes no circle memory either.
 - Connector links never feed a connected circle. `jobs/connectorTargets.ts` drops a linked

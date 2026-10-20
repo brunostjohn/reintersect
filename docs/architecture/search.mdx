@@ -301,8 +301,9 @@ with no `distinct` and groups a page's hits under their call
 first, `[s<seq>] <speaker>: …` for a turn, `Chat, <author>: …` for a chat message, and
 `[s<seq>] Agreed: …` (or `Summary`, `Next step`, `Note`, `Question`, `Figure`, `Claim`, `Concern`,
 `Idea`, `Lesson`, `Update`, `Quote`) for a summary item, cropped at 40 words each. The `call`
-document only speaks for its call (`Summary: …`) when nothing said on it matched. `ReadConversation`
-opens a call as its whole turns and chat merged by time (`ai/tools/callWindow.ts`).
+document only speaks for its call (`Summary: …`) when nothing said on it matched. Call hits use
+`GetCall` for the recap, `ReadCallTranscript` for transcript turns, and `ReadCallChat` for chat
+messages; `ReadConversation` reads circle conversations and agent chats.
 
 A call hit links to the member recap through `callHitPermalink`: a turn opens
 `?pane=transcript&segment=<seq>`, a chat message `?pane=chat&message=<messageId>`, a summary item

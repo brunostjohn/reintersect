@@ -113,7 +113,7 @@ const focusSection = (requester: string, reply: BriefReply) =>
 const conversationSection = (post: BriefPost) => {
   const body = truncateAtParagraph(post.body, EXECUTE_BRIEF_POST_BODY_MAX_CHARS);
   const marker = body.truncated
-    ? `${SECTION_SEPARATOR}[… body truncated; read it in full with GetConversation]`
+    ? `${SECTION_SEPARATOR}[… body truncated; read it in full with ReadConversation]`
     : "";
   const empty = post.fromChat ? FROM_CHAT_BODY : EMPTY_BODY;
 
@@ -139,9 +139,12 @@ interface RepliesSectionOptions {
 }
 
 const earlierMarker = (postId: string, omitted: number, before: Option.Option<BriefReply>) =>
-  `[${omitted} earlier replies not shown; read them with GetConversation conversationId="${postId}" from="latest"${Option.match(
+  `[${omitted} earlier replies not shown; read them with ReadConversation conversationId="${postId}" position=${Option.match(
     before,
-    { onNone: () => "", onSome: ({ id }) => ` before="${id}"` },
+    {
+      onNone: () => '{ kind: "start" }',
+      onSome: ({ id }) => `{ kind: "before", messageId: "${id}" }`,
+    },
   )}.]`;
 
 const repliesSection = ({ before, postId, opening, shown, total }: RepliesSectionOptions) => {
@@ -170,7 +173,7 @@ const noteSection = (requester: string, note: string) => {
 };
 
 const continueSection = (postId: string) =>
-  `## Continue${SECTION_SEPARATOR}GetConversation conversationId="${postId}" returns the full thread with reply cursors; pass from="latest" to read it from its end.`;
+  `## Continue${SECTION_SEPARATOR}ReadConversation conversationId="${postId}" requires a position: start with { kind: "start" } or { kind: "latest" }, then pass its previous or next position to continue. The default window is 20 messages; limit accepts up to 50.`;
 
 const openingReply = (reply: BriefReply) => ({
   ...reply,

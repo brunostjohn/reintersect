@@ -216,8 +216,8 @@ a file to be sent again when it is already attached. Other file types, and any f
 read natively, are reachable inside a coding sandbox, where the message's system metadata
 lists each file's mounted path.
 
-Conversations and replies you open show their attachments inline as [image "name" asset:ID] or
-[file "name" (type, size) asset:ID] markers, and GetConversation also lists them under attachments.
+ReadConversation lists uploaded message attachments under attachments. Circle content also uses
+[image "name" asset:ID] and [file "name" (type, size) asset:ID] markers.
 ${ATTACHMENT_MARKER_SENTENCE} A short file comes back whole. A long document comes back first as a
 summary and an outline of its pages, sheets, slides, or sections: answer from the summary when it is
 enough, and otherwise call ViewAsset again with page and pageEnd, slide, sheet with rowStart and

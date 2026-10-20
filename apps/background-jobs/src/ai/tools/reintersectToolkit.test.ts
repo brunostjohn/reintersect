@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { withheldAgentToolNames } from "./reintersectToolkit";
+import { FullReintersectToolkit, withheldAgentToolNames } from "./reintersectToolkit";
 
 const ALL_ON = { memoryAvailable: true, memoryExtrasAvailable: true, connectedCircle: false };
 
@@ -30,8 +30,14 @@ describe("withheldAgentToolNames", () => {
       "Forget",
       "PromoteMemory",
       "SearchConversations",
-      "ReadConversation",
       "FindPeople",
     ]);
+  });
+
+  it("registers one shared ReadConversation and no GetConversation", () => {
+    const names = Object.values(FullReintersectToolkit.tools).map(({ name }) => name);
+
+    expect(names).not.toContain("GetConversation");
+    expect(names.filter((name) => name === "ReadConversation")).toHaveLength(1);
   });
 });

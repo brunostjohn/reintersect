@@ -11,10 +11,10 @@ import type { McpPrincipal } from "#mcp/types";
 import { McpServer } from "@effect/ai";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { PostHogMCP } from "@posthog/mcp";
-import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
+import { ReadConversation, ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { MCP_ICONS } from "#mcp/icons";
 import { currentMcpPrincipal } from "#mcp/principal";
 import { McpAnalytics, McpWorkspace } from "#mcp/services/index";
@@ -130,6 +130,33 @@ const withPrincipal =
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.locally(effect, currentMcpPrincipal, Option.fromNullable(value));
 
+interface AgentMessageQuery {
+  readonly where: {
+    readonly conversationId: string;
+    readonly id?: { readonly in: ReadonlyArray<string> };
+    readonly OR?: ReadonlyArray<{
+      readonly createdAt: Date | { readonly gt?: Date; readonly lt?: Date };
+    }>;
+  };
+}
+
+const selectAgentMessageRows = <Row extends { readonly createdAt: Date; readonly id: string }>(
+  rows: ReadonlyArray<Row>,
+  query: AgentMessageQuery,
+) => {
+  const ids = query.where.id?.in;
+  if (ids !== undefined) return rows.filter(({ id }) => ids.includes(id));
+
+  const bounds = query.where.OR?.[0]?.createdAt;
+  if (bounds === undefined || bounds instanceof Date) return [];
+
+  const before = bounds.lt;
+  if (before !== undefined) return rows.filter(({ createdAt }) => createdAt < before);
+
+  const after = bounds.gt;
+  return after === undefined ? [] : rows.filter(({ createdAt }) => createdAt > after);
+};
+
 describe("McpToolRegistration", () => {
   it.scoped("advertises every tool with an injected required context parameter", () =>
     Effect.gen(function* () {
@@ -144,7 +171,7 @@ describe("McpToolRegistration", () => {
         "GetCircles",
         "ListCircleBookmarks",
         "GetConversations",
-        "GetConversation",
+        "ReadConversation",
         "ReadCircleChat",
         "ReadAppLog",
         "SearchMemories",
@@ -157,6 +184,8 @@ describe("McpToolRegistration", () => {
         "IngestCodingSession",
         "GetMoreTools",
       ]);
+      expect(names).not.toContain("GetConversation");
+      expect(names.filter((name) => name === "ReadConversation")).toHaveLength(1);
 
       for (const name of ["GetWorkspaces", "GetCircles"]) {
         const { tool } = registered.find((entry) => entry.tool.name === name) ?? {};
@@ -171,25 +200,59 @@ describe("McpToolRegistration", () => {
         expect(inputSchema.additionalProperties).toBeUndefined();
       }
 
-      for (const [name, cursor] of [
-        ["GetConversations", "cursor"],
-        ["GetConversation", "replyCursor"],
-      ] as const) {
-        const inputSchema = mustFind(registered, name).tool.inputSchema as {
-          properties: Record<string, unknown>;
-          required: string[];
-        };
+      const conversationsInput = mustFind(registered, "GetConversations").tool.inputSchema as {
+        properties: Record<string, unknown>;
+        required: string[];
+      };
+      expect(conversationsInput.required).not.toContain("cursor");
+      expect(conversationsInput.properties.cursor).toMatchObject({
+        anyOf: expect.arrayContaining([
+          expect.objectContaining({ type: "string" }),
+          expect.objectContaining({ type: "null" }),
+        ]),
+      });
 
-        expect(inputSchema.required).not.toContain(cursor);
-        expect(inputSchema.properties[cursor]).toMatchObject({
-          anyOf: expect.arrayContaining([
-            expect.objectContaining({ type: "string" }),
-            expect.objectContaining({ type: "null" }),
-          ]),
-        });
+      const readerInput = mustFind(registered, "ReadConversation").tool.inputSchema as {
+        properties: Record<string, unknown>;
+        required: string[];
+      };
+      expect(readerInput.required).toContain("conversationId");
+      expect(readerInput.required).toContain("position");
+      const positionSchema = JSON.stringify(readerInput.properties.position);
+      for (const kind of ["start", "latest", "around", "before", "after"]) {
+        expect(positionSchema).toContain(`"${kind}"`);
       }
+      expect(positionSchema).toContain("messageId");
+      expect(readerInput.properties.limit).toMatchObject({
+        type: "integer",
+        minimum: 1,
+        maximum: 50,
+      });
+      expect(readerInput.properties).not.toHaveProperty("includeMessages");
     }),
   );
+
+  it("requires one of the five valid ReadConversation positions", () => {
+    const decode = Schema.decodeUnknownEither(ReadConversation.parametersSchema);
+    const conversation = { conversationId: "conversation-1" };
+    const positions = [
+      { kind: "start" },
+      { kind: "latest" },
+      { kind: "around", messageId: "message-1" },
+      { kind: "before", messageId: "message-1" },
+      { kind: "after", messageId: "message-1" },
+    ] as const;
+
+    expect(decode(conversation)._tag).toBe("Left");
+    expect(decode({ ...conversation, position: { kind: "around" } })._tag).toBe("Left");
+    for (const position of positions) {
+      expect(decode({ ...conversation, position })._tag).toBe("Right");
+    }
+    expect(decode({ ...conversation, position: positions[0], limit: 1 })._tag).toBe("Right");
+    expect(decode({ ...conversation, position: positions[0], limit: 50 })._tag).toBe("Right");
+    expect(decode({ ...conversation, position: positions[0], limit: 0 })._tag).toBe("Left");
+    expect(decode({ ...conversation, position: positions[0], limit: 51 })._tag).toBe("Left");
+  });
 
   it.scoped("asks a client for nothing that only a direct conversation can use", () =>
     Effect.gen(function* () {
@@ -270,6 +333,39 @@ describe("McpToolRegistration", () => {
         properties: { circles: { type: "array" } },
         required: ["circles"],
       });
+      const readerOutput = mustFind(registered, "ReadConversation").tool.outputSchema as {
+        properties: Record<string, unknown>;
+      };
+
+      for (const property of [
+        "id",
+        "kind",
+        "title",
+        "content",
+        "circle",
+        "messages",
+        "messageCount",
+        "previous",
+        "next",
+        "url",
+      ]) {
+        expect(readerOutput.properties).toHaveProperty(property);
+      }
+      const outputRequired = mustFind(registered, "ReadConversation").tool.outputSchema as {
+        required: string[];
+      };
+      expect(outputRequired.required).toEqual(
+        expect.arrayContaining(["messages", "previous", "next"]),
+      );
+      expect(readerOutput.properties.kind).toMatchObject({ enum: ["post", "agent"] });
+      expect(JSON.stringify(readerOutput.properties.circle)).toContain('"null"');
+      expect(JSON.stringify(readerOutput.properties.previous)).toContain('"null"');
+      expect(JSON.stringify(readerOutput.properties.next)).toContain('"null"');
+      expect(readerOutput.properties).not.toHaveProperty("hasEarlier");
+      expect(readerOutput.properties).not.toHaveProperty("hasLater");
+      expect(readerOutput.properties).not.toHaveProperty("beforeCursor");
+      expect(readerOutput.properties).not.toHaveProperty("afterCursor");
+      expect(readerOutput.properties).not.toHaveProperty("replies");
       expect(mustFind(registered, MISSING_CAPABILITY_TOOL_NAME).tool.outputSchema).toBeUndefined();
     }),
   );
@@ -366,7 +462,7 @@ describe("McpToolRegistration", () => {
     }),
   );
 
-  it.scoped("returns encoded GetConversation failures to MCP clients", () =>
+  it.scoped("returns encoded ReadConversation failures to MCP clients", () =>
     Effect.gen(function* () {
       const { registered, layer } = buildRegistration({
         prisma: {
@@ -377,8 +473,12 @@ describe("McpToolRegistration", () => {
 
       yield* Layer.build(layer);
 
-      const result = yield* mustFind(registered, "GetConversation")
-        .handle({ context: "open the conversation", conversationId: "conversation-missing" })
+      const result = yield* mustFind(registered, "ReadConversation")
+        .handle({
+          context: "open the conversation",
+          conversationId: "conversation-missing",
+          position: { kind: "latest" },
+        })
         .pipe(withPrincipal(principal));
 
       expect(result.isError).toBe(true);
@@ -386,7 +486,7 @@ describe("McpToolRegistration", () => {
         _tag: "ConversationNotFoundError",
         conversationId: "conversation-missing",
         guidance:
-          "Conversation conversation-missing was not found or is not accessible. Use an id returned by SearchReintersect or GetConversations.",
+          "Conversation conversation-missing was not found or is not accessible. Check the ID with SearchReintersect or GetConversations.",
       });
     }),
   );
@@ -412,7 +512,7 @@ describe("McpToolRegistration", () => {
     }),
   );
 
-  it.scoped("opens the first replies page with tray attachments and without a reply cursor", () =>
+  it.scoped("opens a conversation with tray attachments", () =>
     Effect.gen(function* () {
       const { registered, layer } = buildRegistration({
         prisma: {
@@ -496,19 +596,22 @@ describe("McpToolRegistration", () => {
 
       yield* Layer.build(layer);
 
-      const result = yield* mustFind(registered, "GetConversation")
+      const result = yield* mustFind(registered, "ReadConversation")
         .handle({
           context: "open the conversation returned by search",
           conversationId: "conversation-from-search",
-          includeReplies: true,
+          position: { kind: "start" },
         })
         .pipe(withPrincipal(principal));
 
       expect(result.isError).toBe(false);
       expect(result.structuredContent).toMatchObject({
         id: "conversation-from-search",
-        replyCount: 1,
-        replies: [
+        kind: "post",
+        messageCount: 1,
+        previous: null,
+        next: null,
+        messages: [
           {
             id: "reply-1",
             attachments: [
@@ -525,7 +628,155 @@ describe("McpToolRegistration", () => {
     }),
   );
 
-  it.scoped("redacts internal GetConversation failures for MCP clients", () =>
+  it.scoped("opens an authorized agent conversation for an MCP client", () =>
+    Effect.gen(function* () {
+      const { workspace } = principal;
+      if (workspace === null) {
+        throw new Error("The MCP test principal needs an active workspace.");
+      }
+
+      const firstAt = new Date("2026-09-01T10:01:00.000Z");
+      const secondAt = new Date("2026-09-01T10:02:00.000Z");
+      const thirdAt = new Date("2026-09-01T10:03:00.000Z");
+      const fourthAt = new Date("2026-09-01T10:04:00.000Z");
+      const fifthAt = new Date("2026-09-01T10:05:00.000Z");
+      const findAgentConversation = vi.fn(() =>
+        Effect.succeed({
+          id: "agent-conversation-from-search",
+          title: "Deploy plan",
+          createdAt: firstAt,
+          _count: { userMessages: 3, assistantMessages: 2 },
+        }),
+      );
+      const findUserMessageAnchor = vi.fn(
+        ({ where }: { where: { conversationId: string; id: string } }) =>
+          Effect.succeed(
+            where.id === "user-message-3" ? { id: "user-message-3", createdAt: thirdAt } : null,
+          ),
+      );
+      const findAssistantMessageAnchor = vi.fn(() => Effect.succeed(null));
+      const userMessages = [
+        {
+          id: "user-message-1",
+          createdAt: firstAt,
+          content: {
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Earlier question" }] }],
+          },
+          author: {
+            id: "member-author",
+            user: { firstName: "Ada", lastName: "Lovelace", name: null },
+          },
+          attachments: [],
+        },
+        {
+          id: "user-message-3",
+          createdAt: thirdAt,
+          content: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "MCP caller message" }] },
+            ],
+          },
+          author: {
+            id: "member-author",
+            user: { firstName: "Ada", lastName: "Lovelace", name: null },
+          },
+          attachments: [],
+        },
+        {
+          id: "user-message-5",
+          createdAt: fifthAt,
+          content: {
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Later question" }] }],
+          },
+          author: {
+            id: "member-author",
+            user: { firstName: "Ada", lastName: "Lovelace", name: null },
+          },
+          attachments: [],
+        },
+      ];
+      const assistantMessages = [
+        {
+          id: "assistant-message-2",
+          createdAt: secondAt,
+          segments: [{ part: { type: "text", text: "Earlier answer" } }],
+          attachments: [],
+        },
+        {
+          id: "assistant-message-4",
+          createdAt: fourthAt,
+          segments: [{ part: { type: "text", text: "Later answer" } }],
+          attachments: [],
+        },
+      ];
+      const { registered, layer } = buildRegistration({
+        prisma: {
+          teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
+          memberAgentConversation: { findFirst: findAgentConversation },
+          memberAgentConversationUserMessage: {
+            findFirst: findUserMessageAnchor,
+            findMany: (query: AgentMessageQuery) =>
+              Effect.succeed(selectAgentMessageRows(userMessages, query)),
+          },
+          memberAgentConversationAssistantMessage: {
+            findFirst: findAssistantMessageAnchor,
+            findMany: (query: AgentMessageQuery) =>
+              Effect.succeed(selectAgentMessageRows(assistantMessages, query)),
+          },
+        } as unknown as PrismaService,
+      });
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "ReadConversation")
+        .handle({
+          context: "open the agent conversation returned by search",
+          conversationId: "agent-conversation-from-search",
+          position: { kind: "around", messageId: "user-message-3" },
+          limit: 3,
+        })
+        .pipe(withPrincipal(principal));
+
+      expect(result.isError).toBe(false);
+      expect(result.structuredContent).toMatchObject({
+        id: "agent-conversation-from-search",
+        kind: "agent",
+        messageCount: 5,
+        previous: { kind: "before", messageId: "assistant-message-2" },
+        next: { kind: "after", messageId: "assistant-message-4" },
+        messages: [
+          { id: "assistant-message-2", role: "agent", content: "Earlier answer" },
+          {
+            id: "user-message-3",
+            role: "person",
+            authorMemberId: "member-author",
+            content: "MCP caller message",
+          },
+          { id: "assistant-message-4", role: "agent", content: "Later answer" },
+        ],
+      });
+      expect(findAgentConversation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: "agent-conversation-from-search",
+            deletedAt: null,
+            parentId: null,
+            organizationId: workspace.orgId,
+            OR: expect.arrayContaining([
+              { memberId: workspace.memberId },
+              { participants: { some: { memberId: workspace.memberId } } },
+              { sharedWithMembers: { some: { memberId: workspace.memberId } } },
+            ]),
+          }),
+        }),
+      );
+    }),
+  );
+
+  it.scoped("redacts internal ReadConversation failures for MCP clients", () =>
     Effect.gen(function* () {
       const { registered, layer } = buildRegistration({
         prisma: {
@@ -541,8 +792,12 @@ describe("McpToolRegistration", () => {
 
       yield* Layer.build(layer);
 
-      const result = yield* mustFind(registered, "GetConversation")
-        .handle({ context: "open the conversation", conversationId: "conversation-1" })
+      const result = yield* mustFind(registered, "ReadConversation")
+        .handle({
+          context: "open the conversation",
+          conversationId: "conversation-1",
+          position: { kind: "latest" },
+        })
         .pipe(withPrincipal(principal));
 
       expect(result.isError).toBe(true);

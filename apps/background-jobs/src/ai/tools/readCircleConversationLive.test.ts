@@ -14,7 +14,7 @@ import {
   seedToolCircle,
   TOOL_CIRCLE,
 } from "./circleChatToolFixtures";
-import { GetConversationLive } from "./getConversationLive";
+import { ReadConversationLive } from "./readConversationLive";
 
 const TEST_TIMEOUT = { timeout: 60_000 };
 
@@ -26,8 +26,14 @@ const testLayer = Layer.mergeAll(
 
 const chatLink = (messageId: string) => `${appUrl}/circles/${TOOL_CIRCLE.slug}#chat-${messageId}`;
 
-const read = (parameters: Parameters<typeof GetConversationLive>[0]) =>
-  GetConversationLive(parameters).pipe(Effect.provideService(CurrentUser, brunoContext));
+type ReadOptions = Omit<Parameters<typeof ReadConversationLive>[0], "position"> & {
+  readonly position?: Parameters<typeof ReadConversationLive>[0]["position"];
+};
+
+const read = ({ position = { kind: "latest" }, ...parameters }: ReadOptions) =>
+  ReadConversationLive({ ...parameters, position }).pipe(
+    Effect.provideService(CurrentUser, brunoContext),
+  );
 
 const seedBusyConversation = Effect.gen(function* () {
   yield* seedToolCircle;
@@ -42,7 +48,7 @@ const seedBusyConversation = Effect.gen(function* () {
   );
 });
 
-describe("GetConversation on a conversation gathered from chat", () => {
+describe("ReadConversation on a conversation gathered from chat", () => {
   it.effect(
     "says where it stands and links the agreed message and open questions into the chat",
     () =>
@@ -113,7 +119,7 @@ describe("GetConversation on a conversation gathered from chat", () => {
           FABIA_MEMBER_ID,
           BRUNO_MEMBER_ID,
         ]);
-        expect(conversation.replies).toEqual([
+        expect(conversation.messages).toEqual([
           expect.objectContaining({ id: "question", url: chatLink("question") }),
           expect.objectContaining({ id: "agreed", url: chatLink("agreed") }),
         ]);
@@ -127,26 +133,33 @@ describe("GetConversation on a conversation gathered from chat", () => {
       Effect.gen(function* () {
         yield* seedBusyConversation;
 
-        const newest = yield* read({ conversationId: "busy", from: "latest", replyLimit: 2 });
+        const newest = yield* read({
+          conversationId: "busy",
+          position: { kind: "latest" },
+          limit: 2,
+        });
+        if (newest.previous === null) throw new Error("Expected an older message position");
+
         const middle = yield* read({
           conversationId: "busy",
-          before: newest.earlierReplyCursor,
-          replyLimit: 2,
+          position: newest.previous,
+          limit: 2,
         });
+        if (middle.previous === null) throw new Error("Expected another older message position");
+
         const oldest = yield* read({
           conversationId: "busy",
-          before: middle.earlierReplyCursor,
-          replyLimit: 2,
+          position: middle.previous,
+          limit: 2,
         });
-        const replyIds = (page: typeof newest) => Array.map(page.replies ?? [], ({ id }) => id);
+        const replyIds = (page: typeof newest) => Array.map(page.messages ?? [], ({ id }) => id);
 
         expect(replyIds(newest)).toEqual(["m4", "m5"]);
-        expect(newest).toMatchObject({ hasEarlierReplies: true, earlierReplyCursor: "m4" });
+        expect(newest).toMatchObject({ previous: { kind: "before", messageId: "m4" } });
         expect(replyIds(middle)).toEqual(["m2", "m3"]);
-        expect(middle).toMatchObject({ hasEarlierReplies: true, earlierReplyCursor: "m2" });
+        expect(middle).toMatchObject({ previous: { kind: "before", messageId: "m2" } });
         expect(replyIds(oldest)).toEqual(["m1"]);
-        expect(oldest.hasEarlierReplies).toBe(false);
-        expect(oldest).not.toHaveProperty("earlierReplyCursor");
+        expect(oldest.previous).toBeNull();
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -158,13 +171,16 @@ describe("GetConversation on a conversation gathered from chat", () => {
         yield* seedBusyConversation;
         yield* seedChatMessage({ id: "elsewhere", text: "Unfiled", at: minute(9) });
 
-        const exit = yield* read({ conversationId: "busy", before: "elsewhere" }).pipe(Effect.exit);
+        const exit = yield* read({
+          conversationId: "busy",
+          position: { kind: "before", messageId: "elsewhere" },
+        }).pipe(Effect.exit);
 
         expect(exit).toMatchObject({
           _tag: "Failure",
           cause: {
             _tag: "Fail",
-            error: { _tag: "InvalidConversationReplyCursorError", cursor: "elsewhere" },
+            error: { _tag: "InvalidConversationMessageCursorError", cursor: "elsewhere" },
           },
         });
       }).pipe(Effect.provide(testLayer)),
@@ -226,7 +242,7 @@ describe("GetConversation on a conversation gathered from chat", () => {
 
         const conversation = yield* read({ conversationId: "thread" });
 
-        expect(conversation.replies).toEqual([
+        expect(conversation.messages).toEqual([
           expect.objectContaining({
             id: "answer",
             url: chatLink("answer"),
@@ -276,8 +292,8 @@ describe("GetConversation on a conversation gathered from chat", () => {
           } as never),
         );
 
-        expect(conversation.replies).toEqual([expect.objectContaining({ id: "answer" })]);
-        expect(conversation.replies?.[0]).not.toHaveProperty("replyTo");
+        expect(conversation.messages).toEqual([expect.objectContaining({ id: "answer" })]);
+        expect(conversation.messages?.[0]).not.toHaveProperty("replyTo");
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

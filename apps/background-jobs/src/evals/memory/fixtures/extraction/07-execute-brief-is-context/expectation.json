@@ -3,7 +3,7 @@
   "maxMemories": 9,
   "forbiddenKinds": ["personal"],
   "forbiddenScopePromotions": [],
-  "forbiddenPhrases": ["dry run", "nine hours", "backlog", "GetConversation"],
+  "forbiddenPhrases": ["dry run", "nine hours", "backlog", "ReadConversation"],
   "requiredProperNouns": ["5 attempts", "support queue"],
   "mustSupersede": [],
   "mustNotSupersede": [],

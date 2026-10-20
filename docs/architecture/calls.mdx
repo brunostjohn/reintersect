@@ -737,7 +737,7 @@ field limits and the spine order per purpose are on
   `2026-09-29.3` dropped the `Circle:` and `Conversation:` lines from `<call>`). Chat bodies are stored as
   tiptap JSON; `readableCallChat` (`calls/chatText.ts`) turns them into markdown (mentions as
   `@Name`, links as `[text](url)`) with secret shapes redacted, for the summary prompt, the call
-  chat search documents and the agent's `ReadConversation` and `ReadCallChat` tools.
+  chat search documents and the agent's `ReadCallChat` tool.
 
 - A citation is `s<seq>`, a segment of the transcript version the summary was written for
   (`summaryTranscriptVersion`). The dashboard opens the transcript at that segment. With the live
@@ -1047,8 +1047,9 @@ message (`pane=chat&message=<id>`), and a summary item the summary at the segmen
 
 It captures `call_transcript_indexed`. The nightly `reindex-calls-in-meilisearch` (22:33) rebuilds
 call documents and prunes stale ones. The agent's `SearchConversations` accepts `kind: "call"` and
-searches calls beside agent chats and Conversations when no kind is given; `ReadConversation` opens
-a call as whole turns and chat merged by time with a recap permalink.
+searches calls beside agent chats and Conversations when no kind is given. Read call hits with
+`GetCall` for the recap, then `ReadCallTranscript` or `ReadCallChat` for the matching transcript
+segment or chat message.
 
 The dashboard's search palette lists what matched on ended calls as rows (decoded by `toCallHit`
 in `search/callHits.ts`): a turn names its speaker, a chat message its author with a "Call chat"

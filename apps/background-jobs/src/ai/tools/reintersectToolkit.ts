@@ -17,7 +17,6 @@ import { GetCall, GetCallLive } from "./getCall";
 import { GetCalls, GetCallsLive } from "./getCalls";
 import { GetCircles, GetCirclesLive } from "./getCircles";
 import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDetails";
-import { GetConversation, GetConversationLive } from "./getConversation";
 import { GetConversations, GetConversationsLive } from "./getConversations";
 import { GetRecentActivity, GetRecentActivityLive } from "./getRecentActivity";
 import { ListCircleBookmarks, ListCircleBookmarksLive } from "./listCircleBookmarks";
@@ -46,7 +45,7 @@ export const ReintersectToolkit = Toolkit.make(
   GetCircles,
   ListCircleBookmarks,
   GetConversations,
-  GetConversation,
+  ReadConversation,
   ReadCircleChat,
   ReadAppLog,
 );
@@ -72,7 +71,6 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   Forget,
   PromoteMemory,
   SearchConversations,
-  ReadConversation,
   FindPeople,
   GetCalls,
   GetCall,
@@ -92,11 +90,7 @@ export const MEMORY_TOOL_NAMES = [
 
 export const CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES = ["Remember", "PromoteMemory"] as const;
 
-export const MEMORY_EXTRAS_TOOL_NAMES = [
-  "SearchConversations",
-  "ReadConversation",
-  "FindPeople",
-] as const;
+export const MEMORY_EXTRAS_TOOL_NAMES = ["SearchConversations", "FindPeople"] as const;
 
 interface WithheldAgentToolNamesOptions {
   readonly memoryAvailable: boolean;
@@ -123,7 +117,7 @@ export const ReintersectToolkitLive = {
   GetCircles: GetCirclesLive,
   ListCircleBookmarks: ListCircleBookmarksLive,
   GetConversations: GetConversationsLive,
-  GetConversation: GetConversationLive,
+  ReadConversation: ReadConversationLive,
   ReadCircleChat: ReadCircleChatLive,
   ReadAppLog: ReadAppLogLive,
 } satisfies Toolkit.HandlersFrom<(typeof ReintersectToolkit)["tools"]>;
@@ -153,7 +147,6 @@ export const AgentOnlyReintersectToolkitLive = {
   ...MemoryToolkitLive,
   PromoteMemory: PromoteMemoryLive,
   SearchConversations: SearchConversationsLive,
-  ReadConversation: ReadConversationLive,
   FindPeople: FindPeopleLive,
   GetCalls: GetCallsLive,
   GetCall: GetCallLive,

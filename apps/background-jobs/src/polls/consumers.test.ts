@@ -9,7 +9,6 @@ import {
 } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
-import { GetConversationLive } from "#ai/tools/getConversation";
 import { ReadConversationLive } from "#ai/tools/readConversation";
 import { gatherDecisionConversation } from "#decisions/gather";
 import { memberActorRow } from "#testFixtures/actors";
@@ -113,15 +112,15 @@ const fixture = () => {
 };
 
 describe("poll results in conversation consumers", () => {
-  it.effect("hydrates post and reply results in both conversation reading tools", () => {
+  it.effect("hydrates poll results in the conversation reader", () => {
     const { layer } = fixture();
     return Effect.gen(function* () {
-      const conversation = yield* GetConversationLive({ conversationId: "post-1" });
+      const conversation = yield* ReadConversationLive({
+        conversationId: "post-1",
+        position: { kind: "latest" },
+      });
       expect(conversation.content).toContain("Monday: 1 votes (100% of respondents): Ada Lovelace");
-      expect(conversation.replies?.[0]?.content).toContain("poll poll-2");
-      const window = yield* ReadConversationLive({ conversationId: "post-1" });
-      expect(window.messages[0]?.text).toContain("poll poll-1");
-      expect(window.messages[1]?.text).toContain("poll poll-2");
+      expect(conversation.messages?.[0]?.content).toContain("poll poll-2");
     }).pipe(Effect.provide(layer));
   });
 
@@ -143,8 +142,12 @@ describe("poll results in conversation consumers", () => {
         expect(snapshot).toContain("Monday: 1 votes");
         expect(snapshot).toContain("poll poll-2");
         findPolls.mockReturnValue(Effect.succeed(polls.map((poll) => ({ ...poll, votes: [] }))));
-        const current = yield* GetConversationLive({ conversationId: "post-1" });
+        const current = yield* ReadConversationLive({
+          conversationId: "post-1",
+          position: { kind: "latest" },
+        });
         expect(current.content).toContain("Monday: 0 votes");
+        expect(current.messages[0]?.content).toContain("Monday: 0 votes");
         expect(JSON.stringify(gathered)).toBe(snapshot);
       }).pipe(Effect.provide(layer));
     },

@@ -16,8 +16,8 @@ import { vi } from "vitest";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { GetCirclesLive } from "./getCircles";
-import { GetConversationLive } from "./getConversation";
 import { GetConversationsLive } from "./getConversations";
+import { ReadConversationLive } from "./readConversationLive";
 
 const BRUNO = {
   memberId: BRUNO_MEMBER_ID,
@@ -43,11 +43,18 @@ const frensConversations = asBruno(GetConversationsLive({ circleIds: [FRENS_TEAM
 );
 
 const firstFrensPost = asBruno(
-  GetConversationLive({ conversationId: testPostId(0), includeReplies: false }),
+  ReadConversationLive({
+    conversationId: testPostId(0),
+    position: { kind: "latest" },
+    limit: 1,
+  }),
 );
 
 const allHandsConversation = asBruno(
-  GetConversationLive({ conversationId: ALL_HANDS_DISCUSSION_POST_ID }),
+  ReadConversationLive({
+    conversationId: ALL_HANDS_DISCUSSION_POST_ID,
+    position: { kind: "latest" },
+  }),
 );
 
 const disableTeamMember = (teamId: string) =>
@@ -89,7 +96,7 @@ describe("agent tool circle access", () => {
     "stops serving a conversation's replies once the member is removed from its circle",
     () =>
       Effect.gen(function* () {
-        expect((yield* allHandsConversation).replies).not.toHaveLength(0);
+        expect((yield* allHandsConversation).messages).not.toHaveLength(0);
 
         yield* disableTeamMember(ALL_HANDS_TEAM_ID);
 

@@ -23,13 +23,13 @@ import { Forget, ForgetLive } from "#ai/tools/forget";
 import { GetCall, GetCallLive } from "#ai/tools/getCall";
 import { GetCalls, GetCallsLive } from "#ai/tools/getCalls";
 import { GetCircles, GetCirclesLive } from "#ai/tools/getCircles";
-import { GetConversation, GetConversationLive } from "#ai/tools/getConversation";
 import { GetConversations, GetConversationsLive } from "#ai/tools/getConversations";
 import { ListCircleBookmarks, ListCircleBookmarksLive } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis, ListEmojisLive } from "#ai/tools/listEmojis";
 import { LookupEmoji, LookupEmojiLive } from "#ai/tools/lookupEmoji";
 import { ReadCallChat, ReadCallChatLive } from "#ai/tools/readCallChat";
 import { ReadCallTranscript, ReadCallTranscriptLive } from "#ai/tools/readCallTranscript";
+import { ReadConversation, ReadConversationLive } from "#ai/tools/readConversation";
 import { Remember, RememberLive } from "#ai/tools/remember";
 import { RenderAssetPage, RenderAssetPageLive } from "#ai/tools/renderAssetPage";
 import { SearchMemories, SearchMemoriesLive } from "#ai/tools/searchMemories";
@@ -44,7 +44,7 @@ export const READ_TOOL_NAMES: ReadonlyArray<string> = [
   GetCircles.name,
   ListCircleBookmarks.name,
   GetConversations.name,
-  GetConversation.name,
+  ReadConversation.name,
   ReadCircleChat.name,
   ReadAppLog.name,
   ViewLink.name,
@@ -81,7 +81,7 @@ export const SharedAgentToolkit = Toolkit.make(
   GetCircles,
   ListCircleBookmarks,
   GetConversations,
-  GetConversation,
+  ReadConversation,
   ReadCircleChat,
   ReadAppLog,
   ViewLink,
@@ -130,7 +130,7 @@ export const SharedAgentToolkitLive = SharedAgentToolkit.toLayer(
     GetCircles: GetCirclesLive,
     ListCircleBookmarks: ListCircleBookmarksLive,
     GetConversations: GetConversationsLive,
-    GetConversation: GetConversationLive,
+    ReadConversation: ReadConversationLive,
     ReadCircleChat: ReadCircleChatLive,
     ReadAppLog: ReadAppLogLive,
     ViewLink: ViewLinkLive,

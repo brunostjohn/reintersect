@@ -1,7 +1,7 @@
 import type { Tool } from "@effect/ai";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
-import type { GetConversation } from "#ai/tools/getConversation";
+import type { ReadConversation } from "#ai/tools/readConversation";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { getConversationPermalink } from "@reintersect/effect/schema";
@@ -9,24 +9,25 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe, String } from "effect";
+import { agentWindow } from "#ai/tools/agentConversationWindow";
 import { attachmentSummaries } from "#ai/tools/attachmentSummaries";
 import { readableCircleWhere, sharedRepliesOnly } from "#ai/tools/audience";
+import { circleMessagePage } from "#ai/tools/circleConversationMessages";
+import { rawMessageId } from "#ai/tools/conversationAccess";
 import { CARD_DETAIL_SELECT, cardDetail, cardTitle } from "#ai/tools/conversationCard";
 import { type ReplyRow, resolveReply } from "#ai/tools/conversationReplies";
-import { firstReplyPage, latestReplyPage } from "#ai/tools/conversationReplyPages";
+import { conversationResources } from "#ai/tools/conversationResources";
+import { liveIntegrationBlockTexts } from "#ai/tools/integrations/blockTexts";
+import { formatConversationAuthor, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
 import {
   conversationNotFound,
   MERGED_INTO_SELECT,
   mergedConversation,
-} from "#ai/tools/getConversationGuards";
-import { liveIntegrationBlockTexts } from "#ai/tools/integrations/blockTexts";
-import { formatConversationAuthor, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
+} from "#ai/tools/readConversationGuards";
 import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
 import { appendPollResults, loadPollResults } from "#polls/results";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
-
-const PAGE_SIZE = 20;
 
 const FROM_CHAT_BODY =
   "Reintersect gathered this conversation from the circle chat, so it has no opening post; its messages are the replies.";
@@ -41,14 +42,10 @@ const fromChatBody = (whereStands: string | null | undefined) =>
     }),
   );
 
-export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function* ({
-  before,
+export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(function* ({
   conversationId,
-  from,
-  includeReplies,
-  replyCursor,
-  replyLimit,
-}: Tool.Parameters<typeof GetConversation>): EffectToolFn<typeof GetConversation> {
+  ...options
+}: Tool.Parameters<typeof ReadConversation>): EffectToolFn<typeof ReadConversation> {
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
 
@@ -101,10 +98,16 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         },
       },
     }),
-  ).pipe(
-    Effect.andThen(Option.fromNullable),
-    Effect.catchTag("NoSuchElementException", () => conversationNotFound(conversationId)),
   );
+
+  if (conversation === null) {
+    const agent = yield* agentWindow({ conversationId, ...options });
+
+    return yield* Option.match(agent, {
+      onSome: Effect.succeed,
+      onNone: () => conversationNotFound(conversationId),
+    });
+  }
 
   yield* Effect.transposeMapOption(Option.fromNullable(conversation.mergedInto), (target) =>
     mergedConversation({ circleId: conversation.team.id, conversationId, target }),
@@ -186,6 +189,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
   });
   const result = {
     id: conversation.id,
+    kind: "post" as const,
     title,
     content,
     authorName: formatConversationAuthor(conversation.author),
@@ -193,7 +197,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
       conversation.author.kind === "member" ? (conversation.author.member?.id ?? null) : null,
     circle: conversation.team,
     createdAt: conversation.createdAt,
-    replyCount,
+    messageCount: replyCount,
     url: conversationUrl,
     fromChat: conversation.fromChat,
     card: Option.getOrNull(cardState),
@@ -254,58 +258,30 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
 
       return {
         attachments,
-        replies,
+        messages: replies.map((reply) => ({ ...reply, role: "person" as const })),
         content: appendPollResults(
           result.content,
           pollResults.filter(({ messageId }) => messageId === conversation.id),
         ),
       };
-    }).pipe(Effect.withSpan("ai.GetConversation.hydrateAttachments"), withSafeToolFailure);
+    }).pipe(Effect.withSpan("ai.ReadConversation.hydrateAttachments"), withSafeToolFailure);
 
-  if (includeReplies === false) {
-    const { attachments, content: hydratedContent } = yield* hydrate([]);
-
-    yield* engage;
-
-    return { ...result, attachments, content: hydratedContent };
-  }
-
-  const page = {
-    circleWhere,
+  const position =
+    options.position.kind === "around" &&
+    rawMessageId(options.position.messageId) === conversationId
+      ? { kind: "start" as const }
+      : options.position;
+  const page = yield* circleMessagePage({
+    ...options,
+    position,
     conversationId,
-    pageSize: replyLimit ?? PAGE_SIZE,
+    circleWhere,
     replyScope,
-  };
-
-  if (from === "latest" || before !== undefined) {
-    const latest = yield* latestReplyPage({ ...page, before });
-    const hydrated = yield* hydrate(latest.pageRows);
-
-    yield* engage;
-
-    return {
-      ...result,
-      ...hydrated,
-      hasEarlierReplies: latest.hasEarlierReplies,
-      ...Option.match(latest.earlierReplyCursor, {
-        onNone: () => ({}),
-        onSome: (earlierReplyCursor) => ({ earlierReplyCursor }),
-      }),
-    };
-  }
-
-  const { hasMoreReplies, nextReplyCursor, pageRows } = yield* firstReplyPage({
-    ...page,
-    replyCursor,
   });
-  const hydrated = yield* hydrate(pageRows);
+  const hydrated = yield* hydrate(page.rows);
+  const resources = yield* conversationResources(conversationId);
 
   yield* engage;
 
-  return {
-    ...result,
-    ...hydrated,
-    hasMoreReplies,
-    ...(hasMoreReplies && { nextReplyCursor }),
-  };
+  return { ...result, ...hydrated, previous: page.previous, next: page.next, resources };
 });

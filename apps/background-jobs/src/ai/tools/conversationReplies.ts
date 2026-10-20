@@ -28,8 +28,8 @@ export class ConversationMergedError extends Schema.TaggedError<ConversationMerg
   },
 ) {}
 
-export class InvalidConversationReplyCursorError extends Schema.TaggedError<InvalidConversationReplyCursorError>()(
-  "InvalidConversationReplyCursorError",
+export class InvalidConversationMessageCursorError extends Schema.TaggedError<InvalidConversationMessageCursorError>()(
+  "InvalidConversationMessageCursorError",
   {
     conversationId: Schema.String,
     cursor: Schema.String,
@@ -150,7 +150,7 @@ interface ResolveReplyOptions {
   readonly teamSlug: string;
 }
 
-export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* ({
+export const resolveReply = Effect.fn("ai.ReadConversation.resolveReply")(function* ({
   attachments = [],
   circleId,
   integrationBlocks = HashMap.empty(),

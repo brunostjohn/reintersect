@@ -69,7 +69,7 @@ const sourcesSection = ({ mentionerName, partnerName, connections }: DmAgentInst
 const readingSection = ({ mentionerName, partnerName, memory }: DmAgentInstructionsOptions) =>
   [
     "The message shows only the latest messages of this direct conversation. Read further back with ReadDirectMessages. To find an older message by topic, use SearchReintersect: its directMessage results come only from this conversation, and you read around one with ReadDirectMessages before you answer from it.",
-    "When the answer may sit in a circle both of them are in, find it with SearchReintersect and open it with GetConversation before you answer from it.",
+    'When the answer may sit in a circle both of them are in, find it with SearchReintersect and open it with ReadConversation before you answer from it. Use position { kind: "around", messageId } for a matching message; otherwise start at { kind: "start" }.',
     "A circle's chat also holds messages not filed into any conversation. When SearchReintersect finds a message in a circle's chat, read around it with ReadCircleChat from message before you answer from it, and read what was just said in a circle's chat with ReadCircleChat from latest. ReadAppLog reads what connected apps posted to a circle.",
     ...when(
       memory,

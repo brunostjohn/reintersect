@@ -485,7 +485,7 @@ in the `ToolAudience` context reference (`apps/background-jobs/src/ai/tools/audi
 
 Tools that honour it:
 
-- `GetCircles`, `GetConversations`, `GetConversation`, `ReadCircleChat`, `ReadAppLog`,
+- `GetCircles`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`,
   `ListCircleBookmarks` (`services/circleBookmarks.ts`) and `SearchReintersect`
   (`services/reintersectSearch/`) read through `readableCircleWhere`, which limits circles to
   `allowedCircleIds`. Search drops the
@@ -570,7 +570,7 @@ side already sees:
   request sits in is read whole, because the turn starts from an internal reply and its answer
   never crosses: a follow-up keeps the question and the agent's earlier answer. The rest of the
   conversation brief leaves out internal replies, replies under them, agent-authored replies and
-  replies under agent replies (`CONNECT_SHARED_REPLY_WHERE`); the request itself always stays. `GetConversation` and the
+  replies under agent replies (`CONNECT_SHARED_REPLY_WHERE`); the request itself always stays. `ReadConversation` and the
   `SearchReintersect` hydrators apply the same rule when the turn's memory context has
   `connectedCircle` set (`sharedRepliesOnly` in `ai/tools/audience.ts`). `ReadCircleChat` holds
   chat messages to it too, keeps only conversation anchors that pass `CONNECT_SHARED_POST_WHERE`,
@@ -597,7 +597,7 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 
 | Toolkit | Tools | Offered when |
 | --- | --- | --- |
-| Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ReadCircleChat`, `ReadAppLog`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `ListEmojis`, `LookupEmoji` | Always |
+| Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `ListEmojis`, `LookupEmoji` | Always |
 | Memory read | `SearchMemories`, `ExploreRelations`, plus `FindPeople` with memory extras | Memory flag on |
 | Memory write | `Remember`, `Forget` | Memory flag on, not on a check back, not in a connected circle |
 | Calls | `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` (timed reads) | Always |
@@ -608,8 +608,7 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 | Outcome | `Reply`, `React`, `StartChat` (in a thread that has not moved), `StartRun`, `StartDecision` (decisions flag on), `StayQuiet` (follow-ups) | Mentions and follow-ups |
 | Outcome | `Reply`, `StayQuiet` | Check backs |
 
-Left out on purpose: `GetRecentActivity`, `SearchConversations`, `ReadConversation` and
-`PromoteMemory` reach member-private data; `RenderAssetPage` is too slow; and every coding, todo and
+Left out on purpose: `GetRecentActivity`, `SearchConversations` and `PromoteMemory` reach member-private data; `RenderAssetPage` is too slow; and every coding, todo and
 task tool belongs in a run.
 
 The outcome tools (declared in `circleAgent/outcomeToolkit.ts`, handled in `outcomeTools.ts`) only

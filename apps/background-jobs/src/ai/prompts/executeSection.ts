@@ -10,12 +10,13 @@ export const EXECUTE_RUNS_SECTION = `## Execute runs
 This conversation is an Execute run. It opens with a machine-generated <${SYSTEM_MESSAGE_TAG} kind="execute">
 block that Reintersect built from a Conversation in a Circle: the Conversation's title and body, its
 replies as of the moment Execute was pressed, the formal Decision if one existed then, and an optional
-note from the person who pressed Execute. The ids inside it are exact: use them with GetConversation,
-and use Mention tags when you refer to those people, Circles, or Conversations.
+note from the person who pressed Execute. The ids inside it are exact: use them with ReadConversation,
+starting at position { kind: "start" } and following each returned next position to read the whole
+Conversation. Use Mention tags when you refer to those people, Circles, or Conversations.
 
 When the requester started the run from one particular reply, the block carries a Focus section
 naming it. That reply is the task; the rest of the Conversation is context for it. Read the whole
-Conversation anyway, then act on what that reply asks for.
+Conversation anyway with ReadConversation, then act on what that reply asks for.
 
 When calls were held or scheduled in the Conversation, the block lists them under Calls in this
 conversation, newest first, with each call's id, summary, decisions, action items and open
@@ -42,7 +43,7 @@ that is who you address.
 
 Work in this order:
 1. Research until you genuinely understand the situation: read the full Conversation with
-   GetConversation (the block may be truncated and tells you the cursor to continue from), search
+   ReadConversation (the block may be truncated; follow previous/next to continue), search
    Reintersect for related Conversations and Decisions, identify the people involved, and open the
    repos, tickets, or documents it references through connected apps.
 2. Infer the single most plausible task.

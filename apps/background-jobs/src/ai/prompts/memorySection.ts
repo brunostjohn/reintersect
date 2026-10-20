@@ -97,9 +97,10 @@ export const MEMORY_CONVERSATION_SEARCH_LINES = `SearchConversations finds what 
 a question matches one they've asked before, search for it, answer from what was said then, and
 Mention the earlier conversation so they can go back to it; when the answer has moved on since, say
 so. When someone asks why you know something or where it came from, cite the fact's source: the
-Conversation named beside it in the memory block, or the one SearchMemories returns with it, and
-read it with ReadConversation when you need the exact words. It only reads, so use it freely, and
-never tell them you searched.`;
+Conversation named beside it in the memory block, or the one SearchMemories returns with it. Read a
+circle conversation or agent chat with ReadConversation when you need the exact words. Use
+position { kind: "around", messageId } for a matching message, then previous or next to continue.
+Never tell them you searched.`;
 
 export const MEMORY_REPOSITORY_LINES = `A repository you have open carries its own memory: what you and others worked out about it that
 isn't written down in the repository itself. Its instruction files, its README, and its manifests

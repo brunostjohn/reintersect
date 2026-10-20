@@ -475,12 +475,14 @@ carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by
 and an active app preview reaches the person only through a `Preview` tag
 carrying the tool's URL verbatim.
 
-Files already in the workspace reach the model through asset markers. `GetConversation` and the
-recent-activity tools render post, reply, and message bodies with
+Files already in the workspace reach the model through asset markers. Circle conversation content
+and recent-activity results render post, reply, and message bodies with
 `convertToPlainText(..., { assetMarkers: true })`, so an image reads as `[image "name" asset:ID]`
-and any other file as `[file "name" (type, size) asset:ID]`. `GetConversation` also returns an
-`attachments` list (`assetId`, `fileName`, `mediaCategory`, `fileSize`) on the conversation and on
-each reply, limited to `Uploaded` files in the caller's workspace. `SearchReintersect`'s `file` kind
+and any other file as `[file "name" (type, size) asset:ID]`. `ReadConversation` returns an
+`attachments` list (`assetId`, `fileName`, `mediaCategory`, `fileSize`) on Circle opening content
+and each Circle message; agent-chat messages carry the same list, while agent chats have no opening
+content attachments. These lists are limited to `Uploaded` files in the caller's workspace.
+`SearchReintersect`'s `file` kind
 returns the same ids. A file result may also carry `part` (`kind`, `number`, `label`, `excerpt`),
 the page, sheet, slide, or section whose `assetParts` document matched best, and its `url` then
 deep-links that part (`#asset-<id>-p<N>` for a page or slide); passing the part to `ViewAsset` as
@@ -575,7 +577,7 @@ deliberately the one carve-out from `WEB_RESEARCH_SECTION`'s rule against sendin
 outward, and it is narrow: a Conversation's title, its link, and that line. Because a Mention tag
 renders as a chip inside Reintersect and as nothing anywhere else, the four read tools now return a
 `url` beside every result (`SearchReintersect`, `GetCircles`, `GetConversations`, and
-`GetConversation`), all built from the `permalinkUrls` helpers in `@reintersect/effect/schema` rather
+`ReadConversation`), all built from the `permalinkUrls` helpers in `@reintersect/effect/schema` rather
 than assembled at the call site. A Decision has no route of its own, so its `url` points at its
 Conversation. Search reply hits select `repliesToId` for the same reason: without it a sub-reply's
 permalink would be built in the top-level `#reply-{id}` shape and land on the wrong anchor. Those
@@ -978,7 +980,7 @@ same filter to their own grant. A turn in a connected circle keeps only that cir
 scope and drops the workspace scope it would otherwise have (`circleMemoryScopes` over
 `connectedCircleScopes`), for the memory prefetch and for the tool context, which also carries
 `connectedCircle: true`. Its retrieval audience is that circle alone, and its conversation brief,
-thread, `GetConversation` pages and `SearchReintersect` reply hits leave out internal replies,
+thread, `ReadConversation` pages and `SearchReintersect` reply hits leave out internal replies,
 replies under them and replies under agent replies, keeping the request itself. The agent's own
 posts and replies never cross: the Connect policy skips every agent-authored post and reply as
 `local_author`, a reply under an agent reply is `parent_not_shared` on every peer, and the
@@ -1068,28 +1070,29 @@ tab, which narrate a profile and never list a fact: the transcript names nothing
 memory tools raise no chain-of-thought step. A person who wants something forgotten asks the agent,
 and `Forget` does it under the deletable predicate above.
 
-`SearchConversations` and `ReadConversation` sit on the same toolkit and answer what was actually
-said rather than what was learned from it. `SearchConversations` queries the `agentMessages` index
-through `searchAgentMessages` under `agentMessagesAccessFilter`, built from the caller's
-organisation, member id, and the Circles they are actively in, so a hit is always a message they can
-already open; `from` and `to` arrive as `YYYY-MM-DD` and become epoch bounds on the member's own day
-through `Member.timeZone`. Every hit carries the conversation, the date, the matching passage, and a
-permalink, which for a Circle conversation needs the Circle slug the index does not store and is
-resolved through Prisma under `activeCircleWhere`. Calls live in their own `calls` index, which
-`searchCalls` reads under the member's active Circles: `kind: "call"` narrows to them, no `kind`
-merges them with agent chats and Conversations by score, a call hit links to its recap at the
-matching moment, and a call hit `callRecapTargets` cannot resolve is dropped. `ReadConversation` opens one conversation and
-returns a window of its messages, centred on `aroundMessageId` when a hit names one: an agent chat
-is readable by its owner, a participant, a member share, or a Circle share the member can read, and
-an id that is none of those is tried as a call (`ai/tools/callWindow.ts`: an indexable ended call
-in an active Circle, returned as its turns and chat merged by time with the recap as permalink)
-and then falls through to the post reader, whose replies come back through the
-same `resolveReply` `GetConversation` uses. Message text goes through the `safeMessageText`
-redaction the indexer applies, and both tools are read-only with no chain row. Their per-turn gate
-is `MEMORY_EXTRAS_TOOL_NAMES`, which `runAgent` omits whenever `memoryExtrasAvailable` is false,
-and that is false whenever memory itself is off; `MEMORY_CONVERSATION_SEARCH_LINES` joins the
-memory section in exactly the same case, so the prompt never teaches a tool the turn was not
-offered.
+`SearchConversations` is an in-app agent memory-extra, not an MCP tool. It queries the
+`agentMessages` index through `searchAgentMessages` under `agentMessagesAccessFilter`, built from the
+caller's organisation, member id, and active Circles, so a hit is a message the caller can already
+open; `from` and `to` arrive as `YYYY-MM-DD` and become epoch bounds on the member's own day through
+`Member.timeZone`. Each hit carries its conversation, date, matching passage and permalink. A Circle
+permalink needs the Circle slug that the index does not store, resolved through Prisma under
+`activeCircleWhere`. Calls live in their own `calls` index, which `searchCalls` reads under the
+member's active Circles: `kind: "call"` narrows to them, and no `kind` merges them with agent chats
+and Circle conversations by score. A call hit links to its recap at the matching moment; hits whose
+`callRecapTargets` cannot be resolved are dropped. Open a call hit with `GetCall`, then use
+`ReadCallTranscript` for a transcript segment or `ReadCallChat` for a chat message.
+
+`ReadConversation` is the shared reader for Circle conversations and authorized agent chats; call
+IDs and child agent execution chats are unsupported. Every result has an ordered `messages` window.
+Its required `position` is `start` or `latest`, or `around`, `before` or `after` with a message id;
+`limit` accepts 1 to 50 and defaults to 20. `previous` and `next` are nullable positions copied into
+the next request to continue in either direction. Circle results also carry the opening content,
+status card, current formal Decision and resource ledger. Agent-chat messages are readable by their
+owner, a participant, a member share, or a Circle share the member can read. Message text goes through
+the `safeMessageText` redaction used by the indexer. Both tools are read-only; `SearchConversations`
+is gated by `MEMORY_EXTRAS_TOOL_NAMES` and omitted whenever `memoryExtrasAvailable` is false,
+including when memory itself is off. `MEMORY_CONVERSATION_SEARCH_LINES` joins the memory section in
+the same case, so the prompt never teaches a tool the turn was not offered.
 
 `FindPeople({ topic })` is another extras tool and answers who rather than what: it hands the topic
 to `entities.findPeople` over the scopes the turn already holds and returns at most five people,
@@ -1964,7 +1967,7 @@ natural-language query while enforcing the current member's active circle access
 accessible circles (`services/reintersectSearch/importedMessageResults.ts`), and carries the
 `provider` (`slack` or `discord`), excerpt, channel, author, message time, reply count,
 `messageKind`, the archive url (the circle's `slack` or `discord` archive page at the message) or
-Conversation `url`, and `conversationId` when the thread was promoted, which `GetConversation` then opens. `GetCircles` also returns Circle ids, and `GetConversations`
+Conversation `url`, and `conversationId` when the thread was promoted, which `ReadConversation` then opens. `GetCircles` also returns Circle ids, and `GetConversations`
 browses recent conversations across all accessible Circles or an optional subset.
 `ListCircleBookmarks { circleId }` (`ai/tools/listCircleBookmarks.ts`) returns the links a Circle
 keeps pinned in its sidebar, each with its exact `href` and the name of its folder (`null` at the top
@@ -1975,14 +1978,16 @@ trackers, dashboards, or repositories. `loadAccessibleCircleBookmarks`
 `GetCircles`, so a Circle the caller cannot access fails with `ToolExecutionFailedError`
 ("That circle is not available to you.") rather than revealing whether it exists. It is on
 `ReintersectToolkit`, so MCP clients get it too.
-`GetConversation` reads one exact Conversation, its current formal Decision when present, and by
-default its first replies page. A reply id returned by `SearchReintersect` can be passed as the
-inclusive `replyCursor` to open that matched reply directly; continuation cursors likewise point to
-the first unseen reply. `ai/tools/getConversation.ts` declares the tool and its schemas,
-`getConversationLive.ts` runs it (`GetConversationLive`), and `conversationReplies.ts` holds what
-other readers share with it: `resolveReply`, `REPLY_SELECT`, and the `ConversationNotFoundError`
-and `InvalidConversationReplyCursorError` leaves. `ReadConversation` imports `resolveReply` and
-`ConversationNotFoundError` from there.
+`ReadConversation` opens one Circle conversation or authorized agent chat by exact id and a required
+position. Use `start` or `latest`, or position relative to a message with `around`, `before` or
+`after`; `limit` is 1 to 50 messages, 20 by default. Every response contains `messages` and nullable
+`previous` and `next` positions that can be copied into the next request. Circle results include the
+opening content, status card, current formal Decision when present, and resource ledger; agent-chat
+results carry their transcript messages. `ai/tools/readConversation.ts` declares the tool and
+schemas, `readConversationLive.ts` runs it (`ReadConversationLive`), and
+`conversationMessagePages.ts` defines message-window positions and pagination. The reader shares
+`resolveReply`, `REPLY_SELECT`, and the `ConversationNotFoundError`, `ConversationMergedError`, and
+`InvalidConversationMessageCursorError` leaves from `conversationReplies.ts`.
 
 #### Reading a circle's chat and Apps log
 
@@ -2013,7 +2018,7 @@ and a `getChatMessagePermalink` link. `beforeCursor` and `afterCursor`
 are stream entry ids that page with `from: message`. The circle is `circleId`, else the circle of
 `messageId`, else the circle a Circle audience answers in, else `CircleReadInputError`.
 
-Access mirrors `GetConversation`: `readableCircleWhere` limits circles to the caller's active
+Access mirrors `ReadConversation`: `readableCircleWhere` limits circles to the caller's active
 memberships and, for a Circle or Pair audience, to its `allowedCircleIds`. A circle outside that
 fails `CircleUnavailableError` and a message outside it `ChatMessageNotFoundError`, neither saying
 whether it exists. Under `sharedRepliesOnly`, messages are held to `CONNECT_SHARED_REPLY_WHERE`,
@@ -2215,7 +2220,7 @@ and body, replies created at or before that instant, the current Decision when o
 (context only), the note, and, when the run named a `focusReplyId`, a `## Focus` section saying
 which reply to act on. The header carries the Conversation's and Circle's absolute URLs beside the
 Mention tags, because a chip is unreadable in a GitHub issue and the run would otherwise need a
-`GetConversation` round trip to link the very Conversation it was launched from.
+`ReadConversation` round trip to link the very Conversation it was launched from.
 The focus reply is fetched on its own, using the conversation owner's circle access
 (`teamAccessibleBy`), and reserved out of the reply budget before the rest are fitted, so it
 survives both the `EXECUTE_BRIEF_MAX_REPLIES` cap and budget trimming, and it is merged back into
@@ -2224,10 +2229,11 @@ render time simply drops the section: the payload is JSON, so there is no `SetNu
 missing post or lost access fails the run with `ExecuteBriefUnavailableError`, which the finalizer
 turns into `hasError`. The brief strips the sentinel from everything it embeds because post bodies
 are not sentinel-checked at write time, caps itself (`EXECUTE_BRIEF_MAX_CHARS`, a per-body cap, and
-`EXECUTE_BRIEF_MAX_REPLIES`), keeps a chronological reply prefix so the output is stable across
-turns, and names the first omitted reply as a `GetConversation` `replyCursor`. Because system
-events fold into the user role, the first model turn is `user(brief) → assistant`; later turns from
-circle teammates carry their own sender blocks while the brief keeps its "requested by" line.
+`EXECUTE_BRIEF_MAX_REPLIES`), keeps the newest replies in chronological order and points at the
+oldest included reply with an exclusive `before` position, so reading before it gets the omitted
+earlier replies. Because system events fold into the user role, the first model turn is
+`user(brief) → assistant`; later turns from circle teammates carry their own sender blocks while
+the brief keeps its "requested by" line.
 
 `run-generation` reads `purpose` from the conversation row and passes it to
 `preparePromptsAndUserData`, which selects `reintersect-agent-execute` (dev mirror
@@ -3375,7 +3381,7 @@ The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToo
 
 | Group | Tools |
 | --- | --- |
-| Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ReadCircleChat`, `ReadAppLog`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
+| Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
 | Memory | `MEMORY_TOOL_NAMES` when memory is available, `MEMORY_EXTRAS_TOOL_NAMES` when memory extras are on |
 | Private conversations only | `GetRecentActivity` |
 | Repositories and publishing | `ListRepositories`, `OpenRepository`, `CommitChanges`, `SubmitDraftPullRequest`, `CheckPullRequest`, `MarkPullRequestReady`, `ClosePullRequest`, `DownloadAsset`, `PublishFiles` |

@@ -69,7 +69,7 @@ describe("composeBrief", () => {
     expect(brief).toContain("## Note from Ada Lovelace\n\nFocus on the Linear tickets.");
     expect(
       brief.endsWith(
-        '## Continue\n\nGetConversation conversationId="post-1" returns the full thread with reply cursors; pass from="latest" to read it from its end.',
+        '## Continue\n\nReadConversation conversationId="post-1" requires a position: start with { kind: "start" } or { kind: "latest" }, then pass its previous or next position to continue. The default window is 20 messages; limit accepts up to 50.',
       ),
     ).toBe(true);
   });
@@ -106,7 +106,7 @@ describe("composeBrief", () => {
 
     expect(brief).toContain(`## Replies (${EXECUTE_BRIEF_MAX_REPLIES} of 150 as of the request)`);
     expect(brief).toContain(
-      '[50 earlier replies not shown; read them with GetConversation conversationId="post-1" from="latest" before="reply-2".]',
+      '[50 earlier replies not shown; read them with ReadConversation conversationId="post-1" position={ kind: "before", messageId: "reply-2" }.]',
     );
     expect(brief).not.toContain("### Reply reply-1 ");
     expect(brief).toContain(`### Reply reply-${EXECUTE_BRIEF_MAX_REPLIES + 1} `);
@@ -120,7 +120,7 @@ describe("composeBrief", () => {
     });
 
     expect(brief).toContain("## Replies (1 of 3 as of the request)");
-    expect(brief).toContain('from="latest" before="reply-3"');
+    expect(brief).toContain('position={ kind: "before", messageId: "reply-3" }');
     expect(brief).toContain("### Reply reply-3 ");
     expect(brief.length).toBeLessThan(EXECUTE_BRIEF_MAX_CHARS);
   });
@@ -129,7 +129,7 @@ describe("composeBrief", () => {
     const body = Array.makeBy(400, (index) => `Paragraph ${index} ${"y".repeat(60)}`).join("\n\n");
     const brief = composeBrief({ ...options, post: { ...post, body } });
 
-    expect(brief).toContain("[… body truncated; read it in full with GetConversation]");
+    expect(brief).toContain("[… body truncated; read it in full with ReadConversation]");
     expect(brief).not.toContain("Paragraph 399");
   });
 });

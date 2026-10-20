@@ -8,7 +8,7 @@ export const CircleSummary = Schema.Struct({
 }).annotations({ description: "The circle whose chat or Apps log this is." });
 
 export const ConversationRef = Schema.Struct({
-  id: Schema.String.annotations({ description: "The conversation id, for GetConversation." }),
+  id: Schema.String.annotations({ description: "The conversation id, for ReadConversation." }),
   title: Schema.String.annotations({ description: "The conversation title." }),
   phase: Schema.optional(Schema.String).annotations({
     description:

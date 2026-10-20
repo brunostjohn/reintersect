@@ -88,7 +88,7 @@ export const GetConversations = Tool.make("GetConversations", {
     ),
   },
   description:
-    "Browse conversations by latest message, newest first, across the current workspace or selected circles. Each one says where it stands: its phase and status, who it waits on and why, what was agreed, and how many questions are open. Use status needsMe or waitingOnMe for what is waiting on the user, waitingOnOthers for what they are waiting on, agreed for what was agreed, agentWorking for what an agent is doing, and doneSince for what got done; pass changedSince to catch someone up on what moved since a time. Use SearchReintersect instead when the user describes a topic, phrase, or name, and GetConversation to read one.",
+    "Browse conversations by latest message, newest first, across the current workspace or selected circles. Each one says where it stands: its phase and status, who it waits on and why, what was agreed, and how many questions are open. Use status needsMe or waitingOnMe for what is waiting on the user, waitingOnOthers for what they are waiting on, agreed for what was agreed, agentWorking for what an agent is doing, and doneSince for what got done; pass changedSince to catch someone up on what moved since a time. Use SearchReintersect instead when the user describes a topic, phrase, or name, and ReadConversation to read one.",
   dependencies: [CurrentUser, PrismaService],
   success: Schema.Struct({
     conversations: Schema.Array(
