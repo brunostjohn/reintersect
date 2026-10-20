@@ -2329,8 +2329,8 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
 `queries/dmExtras.ts` (see [Zero: DM extras](/packages/zero#dm-extras)), and the tables in
 `dmExtras.prisma` (see [Database](/packages/database)).
 
-- **Light structuring.** Every DM create or edit advances two quiet windows per sorted member pair
-  (`structure-dm-pair`, quiet 20 s, max 2 min; `extract-dm-pair-memory`, quiet 30 min, max 6 h). A
+- **Light structuring.** Every DM create or edit advances a structuring quiet window per sorted member pair
+  (`structure-dm-pair`, quiet 20 s, max 2 min). Automatic pair memory extraction is paused. A
   structure pass runs the act tagger over the last 40 messages, addresses an unaddressed question or
   request to the other person, derives who owes a reply (`DmPairState.waitingOnMemberIds` with
   evidence ids) and runs the settled check only when the rules find a candidate or an agreement
@@ -2528,7 +2528,8 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
   person again drops them, and they get the plain moved item instead. DMs written before the
   column existed carry no ids, so moving them sends no mentions.
 - **Search.** The `directMessages` index (see [Search](/architecture/search)).
-- **Pair memory.** Extracted per pair and read only by the DM panel and Reintersect in that DM (see
+- **Pair memory.** Automatic extraction is paused pending a product decision. Existing memories
+  are read only by the DM panel and Reintersect in that DM (see
   [Agent memory: Pair scope](/packages/agent-memory#pair-scope)).
 - **Reintersect in DMs.** A DM that mentions Reintersect, or replies inline to one of its
   messages (`kind = agent`, read inside the `message.create` transaction), schedules

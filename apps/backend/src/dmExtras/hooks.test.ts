@@ -158,7 +158,7 @@ describe("[zero.server] message.create DM extras hooks", () => {
   });
 
   it.effect(
-    "schedules the search sync and advances both quiet windows for the pair",
+    "schedules search sync and structuring without extracting pair memories",
     Effect.fn(
       function* () {
         const messageId = yield* send({
@@ -170,9 +170,9 @@ describe("[zero.server] message.create DM extras hooks", () => {
           expect.objectContaining({ payload: { messageId } }),
         ]);
         expect(yield* jobsNamed(STRUCTURE_JOB)).toEqual([windowJob]);
-        expect(yield* jobsNamed(PAIR_MEMORY_JOB)).toEqual([windowJob]);
+        expect(yield* jobsNamed(PAIR_MEMORY_JOB)).toEqual([]);
         expect(yield* quietWindowCount(STRUCTURE_JOB)).toBe(1);
-        expect(yield* quietWindowCount(PAIR_MEMORY_JOB)).toBe(1);
+        expect(yield* quietWindowCount(PAIR_MEMORY_JOB)).toBe(0);
         expect(yield* jobsNamed(DM_AGENT_TURN_JOB)).toEqual([]);
         expect(yield* jobsNamed(DM_REFERENCES_JOB)).toEqual([]);
       },
@@ -398,7 +398,7 @@ describe("[zero.server] message.create DM extras hooks", () => {
         expect(yield* jobsNamed(SEARCH_SYNC_JOB)).toEqual([]);
         expect(yield* jobsNamed(STRUCTURE_JOB)).toEqual([]);
         expect(yield* quietWindowCount(STRUCTURE_JOB)).toBe(1);
-        expect(yield* quietWindowCount(PAIR_MEMORY_JOB)).toBe(1);
+        expect(yield* quietWindowCount(PAIR_MEMORY_JOB)).toBe(0);
         expect(yield* jobsNamed(DM_AGENT_TURN_JOB)).toEqual([
           expect.objectContaining({ payload: { messageId } }),
         ]);
@@ -415,7 +415,7 @@ describe("[zero.server] message.edit and message.delete DM extras hooks", () => 
   });
 
   it.effect(
-    "re-syncs search and re-advances the pair windows after an edit",
+    "re-syncs search and advances structuring without extracting pair memories after an edit",
     Effect.fn(
       function* () {
         const messageId = yield* sendWithoutHooks();
@@ -429,7 +429,7 @@ describe("[zero.server] message.edit and message.delete DM extras hooks", () => 
           expect.objectContaining({ payload: { messageId } }),
         ]);
         expect(yield* jobsNamed(STRUCTURE_JOB)).toEqual([windowJob]);
-        expect(yield* jobsNamed(PAIR_MEMORY_JOB)).toEqual([windowJob]);
+        expect(yield* jobsNamed(PAIR_MEMORY_JOB)).toEqual([]);
         expect(yield* jobsNamed(DM_REFERENCES_JOB)).toEqual([
           expect.objectContaining({ payload: { messageId } }),
         ]);

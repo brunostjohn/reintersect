@@ -39,7 +39,6 @@ export const dmPlanServices = ({
     }),
     Layer.succeed(DmExtrasScheduling, {
       structure: unexpected("structuring"),
-      pairMemory: unexpected("pair memory"),
       callPromises: unexpected("call promises"),
       promiseCheck: unexpected("a promise check"),
       callReminder,

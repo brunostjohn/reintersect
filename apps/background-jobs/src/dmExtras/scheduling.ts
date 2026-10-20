@@ -30,7 +30,6 @@ type DmExtrasSchedulingEffect = Effect.Effect<void, AddJobError | GetQueueError>
 
 export interface DmExtrasSchedulingService {
   readonly structure: (job: DmWindowJob) => DmExtrasSchedulingEffect;
-  readonly pairMemory: (job: DmWindowJob) => DmExtrasSchedulingEffect;
   readonly callPromises: (job: CallPromisesJob) => DmExtrasSchedulingEffect;
   readonly promiseCheck: (job: PromiseCheckJob) => DmExtrasSchedulingEffect;
   readonly callReminder: (job: CallReminderJob) => DmExtrasSchedulingEffect;

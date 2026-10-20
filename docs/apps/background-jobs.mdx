@@ -169,6 +169,13 @@ The old `AddToWaitlist`, `AcceptFromWaitlist`, and `GetWaitlist` RPCs are gone. 
 response shapes are in the [Waitlist Retool handoff](/handovers/waitlist-retool-prompt); the access
 rules are in [Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access).
 
+## Direct message memory extraction
+
+Automatic DM pair memory extraction is paused pending a product decision. DM activity schedules
+structuring only. The `extract-dm-pair-memory` queue is no longer registered or consumed; any
+remaining Redis jobs require a separate queue cleanup. Re-enabling extraction requires revisiting
+both the `AgentMemory` and `AgentMemoryScopeProfile` scope constraints, which currently exclude pair scope.
+
 ## Backfill Central
 
 [Backfill Central](/reference/backfill-central) exposes discovery, previews, durable execution,

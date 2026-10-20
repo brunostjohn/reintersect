@@ -7,8 +7,6 @@ export const CALL_PROMISES_JOB = "extract-call-promises";
 
 export const DM_EXTRAS_SWEEP_JOB = "sweep-dm-extras";
 
-export const DM_PAIR_MEMORY_JOB = "extract-dm-pair-memory";
-
 export const DM_AGENT_TURN_JOB = "dm-agent-turn";
 
 export const PROMISE_CHECK_JOB = "check-promise";
@@ -26,11 +24,6 @@ export const DM_EXTRAS_NOTIFY_OPTIONS = {
 export const DM_STRUCTURE_WINDOW: QuietWindowTiming = {
   quietPeriod: Duration.seconds(20),
   maximumDuration: Duration.minutes(2),
-};
-
-export const DM_PAIR_MEMORY_WINDOW: QuietWindowTiming = {
-  quietPeriod: Duration.minutes(30),
-  maximumDuration: Duration.hours(6),
 };
 
 export const DM_STRUCTURE_WINDOW_MESSAGES = 40;
@@ -74,5 +67,3 @@ export const FOLLOW_UP_SWEEP_BATCH = 200;
 export const PROMISE_SWEEP_BATCH = 200;
 
 export const dmStructureWindowKey = (pairKey: string) => `${DM_STRUCTURE_JOB}:${pairKey}`;
-
-export const dmPairMemoryWindowKey = (pairKey: string) => `${DM_PAIR_MEMORY_JOB}:${pairKey}`;

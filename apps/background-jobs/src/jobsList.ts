@@ -34,7 +34,6 @@ import { DmAgentTurn } from "#jobs/dmAgentTurn";
 import { ExportStructuringTrainingData } from "#jobs/exportStructuringTrainingData";
 import { ExtractCallPromises } from "#jobs/extractCallPromises";
 import { ExtractCircleChatPromises } from "#jobs/extractCircleChatPromises";
-import { ExtractDmPairMemory } from "#jobs/extractDmPairMemory";
 import { FlushConversationLoopChanges } from "#jobs/flushConversationLoopChanges";
 import { GenerateHomeBrief } from "#jobs/generateHomeBrief";
 import { McpToolSnapshot, McpToolSnapshotSweep } from "#jobs/mcpToolSnapshot";
@@ -252,7 +251,6 @@ export const agentMemoryJobs = [
   EndCallAtCap,
   ExtractCallMemories,
   ExtractCircleChatSmalltalkMemory,
-  ExtractDmPairMemory,
   ExtractCodingSessionMemories,
   ExtractConnectorMemories,
   ExtractConversationMemories,
@@ -528,7 +526,6 @@ export const jobs = [
   ConsolidateCircleStructure,
   VerifyProactiveCandidate,
   ExtractCircleChatSmalltalkMemory,
-  ExtractDmPairMemory,
   ExportStructuringTrainingData,
   MoveHostedRepositoryToGithub,
   SweepHostedRepositories,

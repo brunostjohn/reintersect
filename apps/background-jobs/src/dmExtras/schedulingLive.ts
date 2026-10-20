@@ -10,7 +10,6 @@ import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
   CALL_PROMISES_JOB,
   DM_EXTRAS_JOB_OPTIONS,
-  DM_PAIR_MEMORY_JOB,
   DM_STRUCTURE_JOB,
   PROMISE_CHECK_JOB,
 } from "./constants.ts";
@@ -25,16 +24,6 @@ export const DmExtrasSchedulingLive = Layer.effect(
       const nowMs = yield* Clock.currentTimeMillis;
 
       yield* schedule(DM_STRUCTURE_JOB, {
-        payload: job,
-        idempotencyKey: dmWindowJobKey(job),
-        delay: delayUntil(job.deadlineAt, nowMs),
-        ...DM_EXTRAS_JOB_OPTIONS,
-      });
-    }),
-    pairMemory: Effect.fn("dmExtras.schedule.pairMemory")(function* (job: DmWindowJob) {
-      const nowMs = yield* Clock.currentTimeMillis;
-
-      yield* schedule(DM_PAIR_MEMORY_JOB, {
         payload: job,
         idempotencyKey: dmWindowJobKey(job),
         delay: delayUntil(job.deadlineAt, nowMs),

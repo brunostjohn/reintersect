@@ -112,8 +112,9 @@ seat's member facts read rows by `scopeKey` without that per-member check and re
 
 ### Pair scope
 
-Pair memory is extracted from a 1:1 DM by `extract-dm-pair-memory`, scoped to the two people, and
-read in exactly two places. `AgentMemory.pairMemberAId`/`pairMemberBId` hold the sorted pair, and the
+Automatic pair-memory extraction from 1:1 DMs is paused pending a product decision; the
+`extract-dm-pair-memory` queue has been removed. Existing pair memories remain scoped to the two
+people and read in exactly two places. `AgentMemory.pairMemberAId`/`pairMemberBId` hold the sorted pair, and the
 `AgentMemory_pair_scope_check` constraint requires them on a pair row and forbids them on every other
 row (with `memberId`, `teamId` and `repositoryId` empty on a pair row). Provenance points at the DM
 message through `AgentMemoryProvenance.memberChatMessageId` (source kind `directMessage`, cascade on
@@ -131,12 +132,6 @@ The memory tools follow the same line: only the DM agent's direct definitions
 definitions that agent chats, circle turns, the harness and MCP use offer `personal`, `circle`,
 `workspace` and `repository` only, and the handlers still refuse a pair scope outside a pair
 audience (`pairOutsideDirect`).
-
-Extraction reuses the circle-conversation prompt: the DM is presented as a private pseudo-circle
-`c1` with a placeholder id, and `runMemoryExtraction({ rescope })` rewrites every operation in that
-scope to the pair scope and drops the rest before anything is recorded, so the placeholder never
-reaches the `Team` foreign key. Existing pair memories are offered for supersede through
-`existingMemorySources({ pairHandles })`.
 
 ## Postgres is the source of truth
 

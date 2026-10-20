@@ -1,14 +1,9 @@
 import type { QuietWindowActivity } from "#lib/jobs/quietWindow";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { dmPairKey } from "@reintersect/zero/mutations";
-import { Array, Effect, Option } from "effect";
+import { Effect, Option } from "effect";
 import { advanceQuietWindows } from "#lib/jobs/quietWindow";
-import {
-  DM_PAIR_MEMORY_WINDOW,
-  DM_STRUCTURE_WINDOW,
-  dmPairMemoryWindowKey,
-  dmStructureWindowKey,
-} from "./constants.ts";
+import { DM_STRUCTURE_WINDOW, dmStructureWindowKey } from "./constants.ts";
 import { DmExtrasScheduling } from "./scheduling.ts";
 
 export interface ScheduleDmExtrasOptions {
@@ -29,15 +24,12 @@ export const scheduleDmExtras = Effect.fn("dmExtras.schedule")(function* ({
   const pairKey = dmPairKey(fromMemberId, toMemberId);
   const windows = yield* advanceQuietWindows({
     activity,
-    windows: [
-      { key: dmStructureWindowKey(pairKey), timing: DM_STRUCTURE_WINDOW },
-      { key: dmPairMemoryWindowKey(pairKey), timing: DM_PAIR_MEMORY_WINDOW },
-    ],
+    windows: [{ key: dmStructureWindowKey(pairKey), timing: DM_STRUCTURE_WINDOW }],
   });
 
   yield* Effect.forEach(
-    Array.zip(windows, [scheduling.structure, scheduling.pairMemory]),
-    ([{ deadlineAt }, enqueue]) => enqueue({ pairKey, deadlineAt }),
+    windows,
+    ({ deadlineAt }) => scheduling.structure({ pairKey, deadlineAt }),
     { discard: true },
   );
 });
