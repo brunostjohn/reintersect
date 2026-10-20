@@ -130,22 +130,22 @@ describe("statusFilterLabel", () => {
 });
 
 describe("conversation displays", () => {
-  it("defaults to List and preserves all filters and the open pane when switching", () => {
+  it("defaults to Table and preserves all filters and the open pane when switching", () => {
     const url = new URL(`${VIEW}?tab=needsMe&status=waiting&person=me&q=launch&c=post-1#reply-1`);
-    const board = conversationsDisplayUrl(url, "board");
 
-    expect(conversationsDisplayFrom(url.searchParams)).toBe("list");
-    expect(conversationsDisplayFrom(board.searchParams)).toBe("board");
-    expect(conversationsFiltersFrom(board.searchParams)).toEqual(
-      conversationsFiltersFrom(url.searchParams),
-    );
-    expect(board.searchParams.get("c")).toBe("post-1");
-    expect(board.hash).toBe("#reply-1");
-    expect(conversationsDisplayUrl(board, "list").href).toBe(url.href);
-    const table = conversationsDisplayUrl(board, "table");
+    expect(conversationsDisplayFrom(url.searchParams)).toBe("table");
+    for (const display of ["list", "board", "table"] as const) {
+      const switched = conversationsDisplayUrl(url, display);
 
-    expect(conversationsDisplayFrom(table.searchParams)).toBe("table");
-    expect(conversationsDisplayUrl(table, "list").href).toBe(url.href);
-    expect(conversationsDisplayFrom(new URLSearchParams("display=unknown"))).toBe("list");
+      expect(conversationsDisplayFrom(switched.searchParams)).toBe(display);
+      expect(conversationsFiltersFrom(switched.searchParams)).toEqual(
+        conversationsFiltersFrom(url.searchParams),
+      );
+      expect(switched.searchParams.get("c")).toBe("post-1");
+      expect(switched.hash).toBe("#reply-1");
+      expect(conversationsDisplayUrl(switched, "table").href).toBe(url.href);
+    }
+    expect(conversationsDisplayFrom(new URLSearchParams("display=unknown"))).toBe("table");
+    expect(conversationsDisplayFrom(new URLSearchParams("display=table"))).toBe("table");
   });
 });

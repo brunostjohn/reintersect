@@ -27,7 +27,7 @@
         <Button
           {...props}
           variant="ghost"
-          class="h-8 shrink-0 gap-1 rounded-md px-2 text-muted-foreground"
+          class="h-8 shrink-0 gap-2 rounded-md px-2 text-muted-foreground"
           aria-label={m.circle_chat_views_conversations_display()}
           data-conversations-display=""
         >
@@ -45,7 +45,11 @@
     <DropdownContextMenu.RadioGroup value={display}>
       {#each options as option (option)}
         {@const OptionIcon = icons[option]}
-        <DropdownContextMenu.RadioItem value={option} onSelect={() => onchange(option)}>
+        <DropdownContextMenu.RadioItem
+          class="gap-2"
+          value={option}
+          onSelect={() => onchange(option)}
+        >
           {#snippet children({ checked })}
             <OptionIcon class="size-4" />
             <span class="flex-1"

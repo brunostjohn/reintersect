@@ -47,12 +47,7 @@
           hideHandle
           class="mt-0 h-full max-h-full rounded-none border-0 bg-background"
         >
-          <CircleAboutPanel
-            slug={STORY_ABOUT_SLUG}
-            placement="drawer"
-            {connection}
-            onclose={() => undefined}
-          />
+          <CircleAboutPanel slug={STORY_ABOUT_SLUG} placement="drawer" {connection} />
         </Drawer.Content>
       </Drawer.Root>
     {:else}
@@ -60,12 +55,7 @@
         class="h-[760px] w-[400px] max-w-full overflow-hidden rounded-xl border border-border/70"
         data-circle-about-story={state}
       >
-        <CircleAboutPanel
-          slug={STORY_ABOUT_SLUG}
-          placement="side"
-          {connection}
-          onclose={() => undefined}
-        />
+        <CircleAboutPanel slug={STORY_ABOUT_SLUG} placement="side" {connection} />
       </div>
     {/if}
   </CircleAboutStoryProvider>

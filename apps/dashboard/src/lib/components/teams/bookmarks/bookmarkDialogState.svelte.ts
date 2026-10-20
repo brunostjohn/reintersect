@@ -2,7 +2,7 @@ import type { BookmarkRow } from "./types";
 
 export type BookmarkDialogMode =
   | { readonly kind: "add"; readonly parentId: string | null }
-  | { readonly kind: "newFolder" }
+  | { readonly kind: "newFolder"; readonly bookmarkId?: string }
   | { readonly kind: "edit"; readonly bookmark: BookmarkRow };
 
 export interface DeleteFolderTarget {
@@ -75,9 +75,15 @@ export const openAddBookmarkDialog = ({
   bookmarkDialogState.open = true;
 };
 
-export const openNewFolderDialog = ({ teamId }: { teamId: string }) => {
+export const openNewFolderDialog = ({
+  teamId,
+  bookmarkId,
+}: {
+  teamId: string;
+  bookmarkId?: string;
+}) => {
   bookmarkDialogState.teamId = teamId;
-  bookmarkDialogState.mode = { kind: "newFolder" };
+  bookmarkDialogState.mode = { kind: "newFolder", bookmarkId };
   bookmarkDialogState.open = true;
 };
 

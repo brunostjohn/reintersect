@@ -225,12 +225,7 @@
       {#snippet pane(placement, shown, dismiss)}
         {#if teamId && circle}
           {#if shown.kind === "about"}
-            <CircleAboutPanel
-              {slug}
-              {placement}
-              connection={circleConnection.identity}
-              onclose={() => dismiss(paneNav.closeAbout)}
-            />
+            <CircleAboutPanel {slug} {placement} connection={circleConnection.identity} />
           {:else}
             {@const postId = shown.postId}
             {#key postId}

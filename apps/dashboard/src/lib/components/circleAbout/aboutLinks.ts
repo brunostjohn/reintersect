@@ -3,8 +3,6 @@ import { resolve } from "$app/paths";
 import { page } from "$app/state";
 import { isPlainClick } from "./circleCard";
 
-export const circleSettingsHref = (slug: string) => resolve(`/settings/circle/${slug}`);
-
 export const circleGeneralSettingsHref = (slug: string) =>
   resolve(`/settings/circle/${slug}/general`);
 

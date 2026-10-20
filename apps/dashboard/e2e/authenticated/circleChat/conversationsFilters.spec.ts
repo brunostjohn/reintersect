@@ -256,7 +256,7 @@ test.describe("Circle chat Conversations filters", () => {
       exact: true,
     });
     await chooseRadio({ page: adminPage, trigger: display, name: "Table" });
-    await expect(adminPage).toHaveURL(paramIs("display", "table"));
+    await expect(adminPage).toHaveURL(paramIs("display", null));
     await expectListed({ page: adminPage, shown: [quiet], hidden: [other] });
 
     await chooseRadio({ page: adminPage, trigger: display, name: "Board" });
@@ -270,8 +270,10 @@ test.describe("Circle chat Conversations filters", () => {
     ).toHaveCount(0);
 
     await chooseRadio({ page: adminPage, trigger: display, name: "List" });
-    await expect(adminPage).toHaveURL(paramIs("display", null));
+    await expect(adminPage).toHaveURL(paramIs("display", "list"));
     await expectListed({ page: adminPage, shown: [quiet], hidden: [other] });
+    await chooseRadio({ page: adminPage, trigger: display, name: "Table" });
+    await expect(adminPage).toHaveURL(paramIs("display", null));
     await adminPage.setViewportSize({ width: 390, height: 844 });
     await expect(display).toHaveCount(0);
     await expect(conversationRow(adminPage, quiet.id)).toBeVisible();

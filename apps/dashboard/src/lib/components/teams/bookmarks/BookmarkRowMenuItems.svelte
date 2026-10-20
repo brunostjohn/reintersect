@@ -6,12 +6,17 @@
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import FolderInput from "@lucide/svelte/icons/folder-input";
+  import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash-2";
   import { m } from "@reintersect/copy/messages";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
-  import { openDeleteFolderDialog, openEditBookmarkDialog } from "./bookmarkDialogState.svelte";
+  import {
+    openDeleteFolderDialog,
+    openEditBookmarkDialog,
+    openNewFolderDialog,
+  } from "./bookmarkDialogState.svelte";
   import { childrenCount } from "./bookmarkTree";
 
   interface Props {
@@ -26,7 +31,6 @@
   const { row, teamId, canManage, state: bookmarks, folders, onMoveToFolder }: Props = $props();
 
   const isLink = $derived(row.kind === "link");
-  const showMoveToFolder = $derived(isLink && folders.length > 0);
 
   const copyLink = (href: string) => {
     void copyTextToClipboard(href).catch(() => toast.error(m.common_feedback_couldnt_copy_link()));
@@ -66,7 +70,7 @@
     <span>{m.circles_bookmarks_move_down()}</span>
   </DropdownContextMenu.Item>
 
-  {#if showMoveToFolder}
+  {#if isLink}
     <DropdownContextMenu.Sub mobileTitle={m.circles_bookmarks_move_to_folder()}>
       <DropdownContextMenu.SubTrigger>
         <FolderInput class="mr-2 size-4" />
@@ -93,6 +97,14 @@
             {/if}
           </DropdownContextMenu.Item>
         {/each}
+        <DropdownContextMenu.Separator />
+        <DropdownContextMenu.Item
+          disabled={bookmarks.atLimit}
+          onSelect={() => openNewFolderDialog({ teamId, bookmarkId: row.id })}
+        >
+          <FolderPlus class="mr-2 size-4" />
+          <span>{m.circles_bookmarks_new_folder_option()}</span>
+        </DropdownContextMenu.Item>
       </DropdownContextMenu.SubContent>
     </DropdownContextMenu.Sub>
   {/if}

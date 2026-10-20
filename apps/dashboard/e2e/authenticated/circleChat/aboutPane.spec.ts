@@ -45,7 +45,10 @@ test.describe("Circle About pane", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("Esc and the close button close About", async ({ adminPage, chatCircle }) => {
+  test("Esc closes About and the mobile drawer has a close button", async ({
+    adminPage,
+    chatCircle,
+  }) => {
     const path = circleChatViewUrl(chatCircle, "conversations");
     const toggle = aboutToggle(adminPage, chatCircle.name);
     const panel = aboutPanel(adminPage, chatCircle);
@@ -59,6 +62,7 @@ test.describe("Circle About pane", () => {
     await expect(adminPage).toHaveURL(viewUrl({ path }));
     await expect(panel).toHaveCount(0);
 
+    await adminPage.setViewportSize({ width: 390, height: 844 });
     await toggle.click();
     await expect(panel).toBeVisible();
     await panel.getByRole("button", { name: "Close About", exact: true }).click();

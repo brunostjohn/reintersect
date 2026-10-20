@@ -672,7 +672,9 @@ see
   hidden and `BookmarkChipsStrip` renders under the circle header instead: a horizontally
   scrollable row of root bookmarks as chips, with a trailing add chip for managers. A folder chip
   opens `BookmarkFolderDrawer`, a bottom drawer listing that folder's links. The circle ⋯ menu
-  carries Add bookmark and New folder for managers; it lists no bookmarks.
+  carries Add bookmark for managers; it lists no bookmarks. Bookmark row menus offer New folder
+  inside Move to folder, including when no folders exist. Creating one there moves the selected
+  bookmark into it; cancelling leaves the bookmark unchanged. The action respects the bookmark limit.
 - `/circles/[slug]/conversation/[id]` post conversation. Behind `memoryExtras` two memory surfaces
   mount here. `PostResources` (`postView/resources`) is one collapsible ledger under the agent runs
   block holding both connector resources and linked conversations. A resource row
@@ -1738,6 +1740,8 @@ them. Row counts retain their original units and are never summed into a mixed a
 Section headers place their disclosure chevron immediately after the name, with
 creation actions at the right edge.
 Creation buttons sit outside the collapse and drag targets; Agents keeps its New Agent row.
+The circle About panel uses the same header actions for bookmarks and private-circle members,
+with the existing permissions and bookmark limit.
 
 Circles and External rank unpinned rows by recent source activity, with names breaking ties.
 Circles shows up to nine unpinned rows and External up to seven; pins retain their manual order.

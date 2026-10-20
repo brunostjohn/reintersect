@@ -6,7 +6,7 @@
   const TIME_CLASS = "text-end text-[11px] tabular-nums";
 
   const MENU_BUTTON_BASE_CLASS =
-    "relative z-10 -ml-1.5 flex size-7 shrink-0 self-center justify-self-end rounded-full text-muted-foreground hover:text-foreground max-md:size-9 [@media(pointer:coarse)]:size-9";
+    "relative z-10 -ml-1.5 flex size-7 shrink-0 justify-self-end rounded-full text-muted-foreground hover:text-foreground max-md:size-11 [@media(pointer:coarse)]:size-11";
 </script>
 
 <script lang="ts">
@@ -67,15 +67,15 @@
     cn(
       TITLE_CLASS,
       titleWeight,
-      table ? "truncate" : "line-clamp-2 @[46rem]/conversation-row:line-clamp-1",
+      table ? "truncate" : "line-clamp-1 @[46rem]/conversation-row:line-clamp-1",
     ),
   );
   const menuButtonClass = $derived(
     cn(
       MENU_BUTTON_BASE_CLASS,
       table
-        ? "col-[2/3] row-[3/4] @[46rem]/conversation-row:col-[6/7] @[46rem]/conversation-row:row-[1/2]"
-        : "col-[3/4] row-[1/3] @[46rem]/conversation-row:col-[3/4] @[46rem]/conversation-row:row-[1/3]",
+        ? "col-[2/3] row-[3/4] self-center @[46rem]/conversation-row:col-[6/7] @[46rem]/conversation-row:row-[1/2]"
+        : "col-[3/4] row-[1/2] self-start @[46rem]/conversation-row:col-[3/4] @[46rem]/conversation-row:row-[1/3] @[46rem]/conversation-row:self-center",
     ),
   );
 
@@ -113,7 +113,7 @@
     class={cn(
       table
         ? "grid h-[98px] grid-cols-[minmax(0,1fr)_minmax(0,8rem)] grid-rows-[minmax(1.5rem,1fr)_minmax(1rem,1fr)_2.25rem] py-2 @[46rem]/conversation-row:h-16 @[46rem]/conversation-row:grid-cols-[minmax(0,1fr)_8rem_8rem_4.5rem_6rem_2rem] @[46rem]/conversation-row:grid-rows-1 @[46rem]/conversation-row:py-0"
-        : "grid h-[98px] grid-cols-[minmax(0,1fr)_minmax(0,8rem)_2rem] grid-rows-[minmax(0,1fr)_2.25rem] py-1 @[46rem]/conversation-row:h-20 @[46rem]/conversation-row:grid-cols-[minmax(0,1fr)_16rem_2rem] @[46rem]/conversation-row:grid-rows-2",
+        : "grid h-[104px] grid-cols-[minmax(0,1fr)_minmax(0,8rem)_2.75rem] grid-rows-[minmax(0,1fr)_2.75rem] py-1 @[46rem]/conversation-row:h-20 @[46rem]/conversation-row:grid-cols-[minmax(0,1fr)_16rem_2rem] @[46rem]/conversation-row:grid-rows-2",
       "relative items-center gap-x-3 rounded-lg pl-3 pr-1 transition-colors",
       selected ? "bg-muted/60" : "hover:bg-muted/40",
       menuShown && !selected && "bg-muted/40",
@@ -154,29 +154,31 @@
             onclick={open}
             {@attach interaction.paneIntent?.attach({ postId })}
           >
-            <span class="flex size-5 shrink-0 items-center justify-center">
+            <span class="relative flex min-w-0 flex-1 items-center">
               {#if card.unread}
-                <span class="size-1.5 rounded-full bg-brand-600 dark:bg-brand-300">
+                <span
+                  class="absolute -left-2 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand-600 dark:bg-brand-300"
+                  data-conversation-unread=""
+                >
                   <span class="sr-only">{m.circle_chat_views_conversations_unread()}</span>
                 </span>
               {/if}
+              {#if card.titleSource === "machine"}
+                <MachineText wrap={!table} class={cn(titleClass, MACHINE_TITLE_TONE)}>
+                  {card.title}
+                </MachineText>
+              {:else}
+                <span class={titleClass}>{card.title}</span>
+              {/if}
             </span>
-            {#if card.titleSource === "machine"}
-              <MachineText wrap={!table} class={cn(titleClass, MACHINE_TITLE_TONE)}>
-                {card.title}
-              </MachineText>
-            {:else}
-              <span class={titleClass}>{card.title}</span>
-            {/if}
             <ConversationPublicLinkMarker postId={card.postId} class="h-5" />
             <span class="sr-only">{statusLabel}</span>
           </a>
           {#if !table && card.whereStands}
-            <span class="flex min-w-0 items-center gap-2">
-              <span class="size-5 shrink-0" aria-hidden="true"></span>
+            <span class="flex min-w-0">
               <span
                 class={cn(
-                  "min-w-0 [&_[data-smart-line-text]]:line-clamp-1",
+                  "min-w-0 [&_[data-smart-line-text]]:line-clamp-2 @[46rem]/conversation-row:[&_[data-smart-line-text]]:line-clamp-1",
                   card.whereStandsWhy && "relative z-10",
                 )}
                 data-conversation-row-description=""
@@ -202,7 +204,7 @@
         "relative z-10 min-w-0 max-w-full @[46rem]/conversation-row:col-[2/3] @[46rem]/conversation-row:row-[1/2]",
         table
           ? "col-[1/2] row-[2/3] justify-self-start"
-          : "col-[1/2] row-[2/3] justify-self-start @[46rem]/conversation-row:justify-self-end",
+          : "col-[1/2] row-[2/3] justify-self-start max-md:min-h-11 @[46rem]/conversation-row:justify-self-end",
       )}
     />
 
@@ -223,7 +225,7 @@
         "flex min-w-0 items-center justify-end gap-2",
         table
           ? "col-[1/2] row-[3/4] @[46rem]/conversation-row:contents"
-          : "col-[2/3] row-[2/3]",
+          : "col-[2/4] row-[2/3] pr-2 @[46rem]/conversation-row:col-[2/3] @[46rem]/conversation-row:pr-0",
       )}
     >
       <ConversationPeople

@@ -24,6 +24,9 @@
 
   const openNewFolder = () => openNewFolderDialog({ teamId: STORY_BOOKMARK_TEAM_ID });
 
+  const openFolderForBookmark = () =>
+    openNewFolderDialog({ teamId: STORY_BOOKMARK_TEAM_ID, bookmarkId: STORY_BOOKMARK_LINK.id });
+
   const openEditLink = () =>
     openEditBookmarkDialog({ teamId: STORY_BOOKMARK_TEAM_ID, bookmark: STORY_BOOKMARK_LINK });
 
@@ -70,6 +73,12 @@
 
 <Story name="Add link with new folder revealed" play={revealNewFolder}>
   <CircleBookmarksPlayground state="populated" admin withFolders setup={openAdd}>
+    <CircleBookmarkDialog />
+  </CircleBookmarksPlayground>
+</Story>
+
+<Story name="New folder for existing bookmark">
+  <CircleBookmarksPlayground state="populated" admin withFolders setup={openFolderForBookmark}>
     <CircleBookmarkDialog />
   </CircleBookmarksPlayground>
 </Story>

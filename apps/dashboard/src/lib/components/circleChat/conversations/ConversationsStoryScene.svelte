@@ -13,7 +13,7 @@
     initialOpen?: string;
   }
 
-  const { initialFilters, initialDisplay = "list", initialOpen }: Props = $props();
+  const { initialFilters, initialDisplay = "table", initialOpen }: Props = $props();
 
   const VIEW_URL = new URL(`https://app.reintersect.com/circles/${STORY_TEAM.slug}/conversations`);
 

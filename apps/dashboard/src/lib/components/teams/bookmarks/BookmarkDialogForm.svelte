@@ -13,6 +13,7 @@
   import { Input, Label, Popover, ResponsiveDialog, Select, useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Match, Option } from "effect";
+  import { generateKeyBetween } from "jittered-fractional-indexing";
   import { untrack } from "svelte";
   import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -156,7 +157,22 @@
 
           bookmarks.add({ ...values, parentId, kind: "link" });
         },
-        newFolder: () => bookmarks.add({ ...values, parentId: null, kind: "folder", href: null }),
+        newFolder: ({ bookmarkId }) => {
+          const folderId = bookmarks.add({ ...values, parentId: null, kind: "folder", href: null });
+
+          if (bookmarkId) {
+            bookmarks.reorder(
+              {
+                id: bookmarkId,
+                parentId: folderId,
+                position: generateKeyBetween(null, null),
+                beforeId: null,
+                afterId: null,
+              },
+              "menu",
+            );
+          }
+        },
         edit: ({ bookmark }) => {
           bookmarks.update({ ...values, id: bookmark.id });
 

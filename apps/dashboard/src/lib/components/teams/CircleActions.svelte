@@ -4,7 +4,6 @@
   import Bookmark from "@lucide/svelte/icons/bookmark";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
-  import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
@@ -19,7 +18,7 @@
   import { FavouriteMenuItems } from "$lib/components/favourites";
   import NotificationMuteMenuItem from "$lib/components/notifications/NotificationMuteMenuItem.svelte";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
-  import { openAddBookmarkDialog, openNewFolderDialog } from "$lib/components/teams/bookmarks";
+  import { openAddBookmarkDialog } from "$lib/components/teams/bookmarks";
   import CircleAppStreamNotificationItems from "$lib/components/teams/CircleAppStreamNotificationItems.svelte";
   import CircleMembershipMenuItems from "$lib/components/teams/CircleMembershipMenuItems.svelte";
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
@@ -122,10 +121,6 @@
     <Bookmark class="mr-2 size-4" />
     <span>{m.circles_bookmarks_add()}</span>
   </DropdownContextMenu.Item>
-  <DropdownContextMenu.Item onSelect={() => openNewFolderDialog({ teamId })}>
-    <FolderPlus class="mr-2 size-4" />
-    <span>{m.circles_bookmarks_new_folder()}</span>
-  </DropdownContextMenu.Item>
 {/if}
 
 {#if canOpenSettings}
@@ -202,6 +197,7 @@
   {@const teamId = thisCircleQuery.current.id}
   <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item
+    destructive
     disabled={leavePublic.isPending}
     onSelect={() => void leavePublic.mutate({ teamId })}
   >

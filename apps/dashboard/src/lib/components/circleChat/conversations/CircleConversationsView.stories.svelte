@@ -21,6 +21,38 @@
     readonly canvasElement: HTMLElement;
   }
 
+  const rowContentFits = async ({ canvasElement }: PlayContext) => {
+    const dot = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>("[data-conversation-unread]");
+      expect(found).not.toBeNull();
+      return found;
+    });
+    const title = dot?.parentElement;
+    const row = dot?.closest<HTMLElement>("[data-conversation-row]");
+    const anchor = dot?.closest("a");
+    const status = row?.querySelector<HTMLElement>("[data-status-chip]");
+
+    if (!(dot && title && row && anchor && status))
+      throw new Error("The unread conversation row is incomplete");
+
+    const dotBounds = dot.getBoundingClientRect();
+    const titleBounds = title.getBoundingClientRect();
+    const rowBounds = row.getBoundingClientRect();
+    const statusBounds = status.getBoundingClientRect();
+
+    await expect(
+      Math.abs(dotBounds.top + dotBounds.height / 2 - titleBounds.top - titleBounds.height / 2),
+    ).toBeLessThanOrEqual(1);
+    await expect(getComputedStyle(anchor).position).toBe("static");
+    await expect(statusBounds.bottom).toBeLessThanOrEqual(rowBounds.bottom);
+    await expect(
+      statusBounds.top >= titleBounds.bottom ||
+        statusBounds.bottom <= titleBounds.top ||
+        statusBounds.left >= titleBounds.right ||
+        statusBounds.right <= titleBounds.left,
+    ).toBe(true);
+  };
+
   const expectRowActions = async (canvasElement: HTMLElement) => {
     await expect(
       await within(canvasElement.ownerDocument.body).findByText(m.common_actions_copy_link()),
@@ -171,6 +203,47 @@
         name: m.circle_chat_views_conversations_display(),
       }),
     ).toBeNull();
+    const description = canvasElement.querySelector<HTMLElement>(
+      "[data-conversation-row-description]",
+    );
+
+    if (description === null) throw new Error("The phone list has no conversation description");
+
+    const row = description.closest<HTMLElement>("[data-conversation-row]") ?? null;
+
+    if (row === null) throw new Error("The phone list has no conversation row");
+
+    const title = row.querySelector<HTMLAnchorElement>('a[data-sveltekit-preload-data="off"]');
+    const status = row.querySelector<HTMLElement>("[data-status-chip]");
+    const menu = row.querySelector<HTMLButtonElement>("[data-conversation-row-menu]");
+    const summary = description.querySelector<HTMLElement>("[data-smart-line-text]");
+    const timestamp = row.querySelector<HTMLElement>("p.text-end");
+
+    if (
+      title === null ||
+      status === null ||
+      menu === null ||
+      summary === null ||
+      timestamp === null
+    )
+      throw new Error("The phone conversation row is missing mobile list content");
+
+    const titleBounds = title.getBoundingClientRect();
+    const descriptionBounds = description.getBoundingClientRect();
+    const statusBounds = status.getBoundingClientRect();
+    const menuBounds = menu.getBoundingClientRect();
+    const timestampBounds = timestamp.getBoundingClientRect();
+
+    await expect(Math.abs(titleBounds.left - descriptionBounds.left)).toBeLessThanOrEqual(1);
+    await expect(Math.abs(titleBounds.left - statusBounds.left)).toBeLessThanOrEqual(1);
+    await expect(titleBounds.right).toBeLessThanOrEqual(menuBounds.left);
+    await expect(menuBounds.width).toBeGreaterThanOrEqual(44);
+    await expect(menuBounds.height).toBeGreaterThanOrEqual(44);
+    await expect(statusBounds.height).toBeGreaterThanOrEqual(44);
+    await expect(menuBounds.top).toBeLessThanOrEqual(titleBounds.top + 4);
+    await expect(timestampBounds.right).toBeGreaterThan(menuBounds.left + menuBounds.width / 2);
+    await expect(getComputedStyle(summary).getPropertyValue("-webkit-line-clamp")).toBe("2");
+    await rowContentFits({ canvasElement });
   };
 
   const openLongStatusMenu = async ({ canvasElement }: PlayContext) => {
@@ -222,7 +295,11 @@
 
 <Story name="All, dark" args={{ theme: "dark" }} />
 
-<Story name="List, populated" args={{ theme: "dark", initialDisplay: "list" }} />
+<Story
+  name="List, populated"
+  args={{ theme: "dark", initialDisplay: "list" }}
+  play={rowContentFits}
+/>
 
 <Story
   name="Description shows why; title opens conversation"
@@ -232,7 +309,11 @@
 
 <Story name="Board, populated" args={{ theme: "dark", initialDisplay: "board" }} />
 
-<Story name="Table, populated" args={{ theme: "dark", initialDisplay: "table" }} />
+<Story
+  name="Table, populated"
+  args={{ theme: "dark", initialDisplay: "table" }}
+  play={rowContentFits}
+/>
 
 <Story name="All, light" args={{ theme: "light" }} />
 
@@ -356,4 +437,22 @@
     filters: { status: "waiting", person: "member-kai", query: "rate" },
   }}
   play={switchesDisplayAndKeepsFilters}
+/>
+
+<Story
+  name="Table default and spaced display selector"
+  args={{ theme: "dark" }}
+  play={async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-conversations-layout="table"]')).not.toBeNull(),
+    );
+    await userEvent.click(within(canvasElement).getByRole("button", {
+      name: m.circle_chat_views_conversations_display(),
+    }));
+    const option = await within(canvasElement.ownerDocument.body).findByRole("menuitemradio", {
+      name: m.circle_chat_views_conversations_display_option({ display: "table" }),
+    });
+    await expect(option).toHaveAttribute("aria-checked", "true");
+    await expect(getComputedStyle(option).columnGap).toBe("8px");
+  }}
 />

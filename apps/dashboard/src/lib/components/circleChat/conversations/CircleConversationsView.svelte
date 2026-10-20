@@ -45,7 +45,7 @@
     teamId,
     teamSlug,
     filters,
-    display = "list",
+    display = "table",
     selectedId,
     now,
     hrefFor,

@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, waitFor, within } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import CircleAboutPanelPlayground from "./CircleAboutPanelPlayground.svelte";
 
   const { Story } = defineMeta({
@@ -16,6 +16,19 @@
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
 
+  const closesPhoneDrawer = async ({ canvasElement }: PlayContext) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const close = await body.findByRole("button", { name: m.circle_about_close() });
+    const bounds = close.getBoundingClientRect();
+
+    await expect(bounds.width).toBeGreaterThanOrEqual(44);
+    await expect(bounds.height).toBeGreaterThanOrEqual(44);
+    await userEvent.click(close);
+    await waitFor(() =>
+      expect(body.queryByRole("button", { name: m.circle_about_close() })).toBeNull(),
+    );
+  };
+
   const section = (canvasElement: HTMLElement, name: string) =>
     canvasElement.querySelector(`[data-circle-about-section="${name}"]`);
 
@@ -29,6 +42,18 @@
     await expect(
       within(canvasElement).getByRole("button", { name: m.circles_sidebar_add_member() }),
     ).toBeVisible();
+    for (const [name, label] of [
+      ["members", m.circles_sidebar_add_member()],
+      ["bookmarks", m.circles_bookmarks_add()],
+    ]) {
+      const panel = section(canvasElement, name);
+      const action = within(panel as HTMLElement).getByRole("button", { name: label });
+
+      await expect(action.closest("[data-circle-about-header]")).not.toBeNull();
+      await expect(
+        within(panel as HTMLElement).getAllByRole("button", { name: label }),
+      ).toHaveLength(1);
+    }
   };
 
   const showsEmptyAdminState = async ({ canvasElement }: PlayContext) => {
@@ -136,16 +161,19 @@
   name="Phone, dark"
   args={{ theme: "dark", placement: "drawer", connected: true }}
   globals={PHONE}
+  play={closesPhoneDrawer}
 />
 
 <Story
   name="Phone, light"
   args={{ theme: "light", placement: "drawer", state: "empty", banner: "none" }}
   globals={PHONE}
+  play={closesPhoneDrawer}
 />
 
 <Story
   name="Phone loading, dark"
   args={{ theme: "dark", placement: "drawer", state: "loading" }}
   globals={PHONE}
+  play={closesPhoneDrawer}
 />

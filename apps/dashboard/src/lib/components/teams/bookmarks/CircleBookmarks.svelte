@@ -39,6 +39,7 @@
     canManage: boolean;
     initialLoading?: boolean;
     showTitle?: boolean;
+    showAdd?: boolean;
     surface?: CircleBookmarkSurface;
     actionsVisible?: boolean;
     class?: string;
@@ -50,6 +51,7 @@
     canManage,
     initialLoading = false,
     showTitle = true,
+    showAdd = true,
     surface: bookmarkSurface = "sidebar",
     actionsVisible = false,
     class: className,
@@ -314,7 +316,7 @@
           />
         {/if}
       {/each}
-      {#if canManage}
+      {#if canManage && showAdd}
         <li class={DROP_INDICATOR_RESET_CLASS}>
           <button
             type="button"

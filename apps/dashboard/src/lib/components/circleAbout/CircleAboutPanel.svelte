@@ -1,18 +1,14 @@
 <script module lang="ts">
-  const TITLE_CLASS = "min-w-0 flex-1 truncate text-sm font-medium text-foreground";
-
   const SKELETON_ROWS = ["w-3/5", "w-2/5", "w-1/2"];
 </script>
 
 <script lang="ts">
   import type { connectIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import type { CircleAboutPlacement } from "./types";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import Settings from "@lucide/svelte/icons/settings";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { Button, cn, Drawer, Skeleton, SkeletonContext } from "@reintersect/ui";
+  import { cn, Drawer, Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import ReintersectRosterSidebar from "$lib/components/connect/roster/ReintersectRosterSidebar.svelte";
   import { isJoinedMember } from "$lib/components/teams/joinedMember";
@@ -22,8 +18,6 @@
   import AboutConnection from "./AboutConnection.svelte";
   import AboutIdentity from "./AboutIdentity.svelte";
   import AboutMembers from "./AboutMembers.svelte";
-  import { circleSettingsHref, openSettingsLink } from "./aboutLinks";
-  import { ABOUT_ROW_CLASS } from "./aboutRows";
   import CircleBannerStrip from "./CircleBannerStrip.svelte";
   import { circleCardCircle, circleMembers } from "./circleCard";
 
@@ -31,10 +25,9 @@
     slug: string;
     placement: CircleAboutPlacement;
     connection: ReturnType<typeof connectIdentity> | undefined;
-    onclose: () => void;
   }
 
-  const { slug, placement, connection, onclose }: Props = $props();
+  const { slug, placement, connection }: Props = $props();
 
   const circleState = useCircle(() => slug);
   const memberCount = useCircleMemberCount(() => slug);
@@ -51,7 +44,6 @@
     return !query.stale && (query.error || query.notFound) ? "error" : "loading";
   });
   const canManage = $derived(permissions.hasRole(["owner", "admin"]));
-  const canOpenSettings = $derived(permissions.hasRole(["owner", "admin", "member"]));
   const self = $derived.by(() => {
     const membership = permissions.member;
     const member = selfQuery.stale ? undefined : selfQuery.current;
@@ -79,41 +71,21 @@
   data-circle-about={slug}
   data-circle-about-state={status}
 >
-  <header
-    class={cn(
-      "flex h-12 shrink-0 items-center gap-1 border-b border-border/70",
-      placement === "drawer" ? "px-2" : "pl-4 pr-2",
-    )}
-  >
-    {#if placement === "drawer"}
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+  {#if placement === "drawer"}
+    <Drawer.Title class="sr-only">{title}</Drawer.Title>
+    <div class="flex shrink-0 justify-end px-2 pt-[env(safe-area-inset-top)]">
+      <Drawer.Close
+        class="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={m.circle_about_close()}
-        onclick={onclose}
-      >
-        <ChevronDown class="size-4" />
-      </Button>
-      <Drawer.Title class={TITLE_CLASS}>{m.circle_about_title()}</Drawer.Title>
-    {:else}
-      <h2 class={TITLE_CLASS}>{m.circle_about_title()}</h2>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-        aria-label={m.circle_about_close()}
-        onclick={onclose}
       >
         <X class="size-4" />
-      </Button>
-    {/if}
-  </header>
+      </Drawer.Close>
+    </div>
+  {/if}
 
   <div
     class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4"
     aria-busy={status === "loading"}
-    data-vaul-no-drag
   >
     {#if status === "ready" && circle && thisCircle}
       <div class="flex flex-col gap-6">
@@ -140,20 +112,6 @@
 
         {#if connection?.counterpart}
           <AboutConnection {connection} />
-        {/if}
-
-        {#if canOpenSettings}
-          <a
-            href={circleSettingsHref(slug)}
-            class="{ABOUT_ROW_CLASS} text-muted-foreground hover:text-foreground"
-            data-circle-about-settings=""
-            onclick={openSettingsLink}
-          >
-            <span class="flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
-              <Settings class="size-4" />
-            </span>
-            <span class="text-[13px] leading-5">{m.circles_actions_circle_settings()}</span>
-          </a>
         {/if}
       </div>
     {:else if status === "error"}

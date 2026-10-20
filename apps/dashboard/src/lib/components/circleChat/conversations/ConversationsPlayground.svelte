@@ -24,7 +24,7 @@
   const {
     state = "populated",
     filters = {},
-    initialDisplay = "list",
+    initialDisplay = "table",
     openKey,
     theme,
     count = 0,

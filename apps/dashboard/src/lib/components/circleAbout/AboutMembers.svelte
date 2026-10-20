@@ -8,8 +8,9 @@
 
 <script lang="ts">
   import type { CircleMember, CircleMemberCount } from "./types";
-  import UserPlus from "@lucide/svelte/icons/user-plus";
+  import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
+  import { Button } from "@reintersect/ui";
   import { Array } from "effect";
   import { MemberHoverCard } from "$lib/components/identity";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
@@ -54,6 +55,23 @@
   count={count?.count}
   capped={count?.capped}
 >
+  {#snippet actions()}
+    {#if canAddMembers}
+      <Button
+        variant="ghost"
+        size="icon"
+        class="size-7 text-muted-foreground hover:text-foreground"
+        aria-label={m.circles_sidebar_add_member()}
+        title={m.circles_sidebar_add_member()}
+        data-circle-about-add-member=""
+        onclick={() => openAddMembersDialog(slug)}
+        {@attach memberPrefetchIntent.attach}
+      >
+        <Plus class="size-4" aria-hidden="true" />
+      </Button>
+    {/if}
+  {/snippet}
+
   <ul class="flex flex-col" aria-label={m.circles_sidebar_members_label()}>
     {#each shown as member (member.id)}
       <li class="min-w-0">
@@ -85,20 +103,5 @@
     >
       {seeAllLabel}
     </a>
-  {/if}
-
-  {#if canAddMembers}
-    <button
-      type="button"
-      class="{ABOUT_ROW_CLASS} text-muted-foreground hover:text-foreground"
-      data-circle-about-add-member=""
-      onclick={() => openAddMembersDialog(slug)}
-      {@attach memberPrefetchIntent.attach}
-    >
-      <span class="flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
-        <UserPlus class="size-3.5" />
-      </span>
-      <span class="text-[13px] leading-5">{m.circles_sidebar_add_member()}</span>
-    </button>
   {/if}
 </AboutSection>
