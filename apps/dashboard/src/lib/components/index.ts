@@ -10,7 +10,6 @@ export { default as DesktopUpdater } from "./DesktopUpdater.svelte";
 export { default as FabiaSignature } from "./FabiaSignature.svelte";
 export { default as FeatureBase } from "./FeatureBase.svelte";
 export { default as Head } from "./Head.svelte";
-export { default as Intercom } from "./Intercom.svelte";
 export { default as Logomark } from "./Logomark.svelte";
 export { default as LogoOnly } from "./LogoOnly.svelte";
 export { default as LogoWithText } from "./LogoWithText.svelte";

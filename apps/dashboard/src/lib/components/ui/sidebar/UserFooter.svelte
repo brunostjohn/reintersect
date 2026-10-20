@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
   import BadgePlus from "@lucide/svelte/icons/badge-plus";
-  import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import ListChecks from "@lucide/svelte/icons/list-checks";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import LogOut from "@lucide/svelte/icons/log-out";
@@ -14,8 +12,6 @@
   import { mutators, queries } from "@reintersect/zero";
   import { memberPresence } from "@reintersect/zero/helpers";
   import { openChangelogPopup } from "featurebase-js";
-  import { onMount } from "svelte";
-  import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -77,35 +73,6 @@
       state: { settingsReturnMeToUrl: page.url.pathname },
     });
   };
-
-  let intercomOpen = $state(false);
-  let unreadCount = $state(0);
-  const intercomToggle = () => {
-    if (intercomOpen) {
-      hide();
-      intercomOpen = false;
-    } else {
-      show();
-      intercomOpen = true;
-    }
-  };
-
-  onMount(() => {
-    onUnreadCountChange((count: number) => {
-      if (count < 1) return;
-
-      unreadCount = count;
-      toast.info(m.sidebar_account_support_unread_toast({ count }), {
-        action: {
-          label: m.sidebar_account_support_unread_view(),
-          onClick: () => {
-            show();
-            intercomOpen = true;
-          },
-        },
-      });
-    });
-  });
 </script>
 
 {#snippet accountMenu()}
@@ -174,18 +141,6 @@
       <DropdownContextMenu.Item class="gap-2" deferSelectUntilClosed onSelect={openReferrals}>
         <Ticket />
         {m.sidebar_account_invite_another_team()}
-      </DropdownContextMenu.Item>
-      <DropdownContextMenu.Item class="gap-2" onSelect={intercomToggle}>
-        <HeartHandshake />
-        {m.sidebar_account_support()}
-
-        {#if unreadCount > 0}
-          <div
-            class="ml-auto flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-xs text-destructive-foreground"
-          >
-            <span>{unreadCount}</span>
-          </div>
-        {/if}
       </DropdownContextMenu.Item>
       <DropdownContextMenu.Item class="gap-2">
         <a

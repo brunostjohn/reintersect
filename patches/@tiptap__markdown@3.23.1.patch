@@ -1,0 +1,206 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 8c0006b214656ba94e26d59006c43b9c8d70d7d8..514c084db47da67e2f9154d9b9f120ccde6a0d02 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -125,7 +125,7 @@ var MarkdownManager = class {
+     this.codeTypes = /* @__PURE__ */ new Set();
+     this.lastParseResult = null;
+     var _a, _b, _c, _d, _e;
+-    this.markedInstance = (_a = options == null ? void 0 : options.marked) != null ? _a : _marked.marked;
++    this.markedInstance = (_a = options == null ? void 0 : options.marked) != null ? _a : new _marked.Marked();
+     this.indentStyle = (_c = (_b = options == null ? void 0 : options.indentation) == null ? void 0 : _b.style) != null ? _c : "space";
+     this.indentSize = (_e = (_d = options == null ? void 0 : options.indentation) == null ? void 0 : _d.size) != null ? _e : 2;
+     this.baseExtensions = (options == null ? void 0 : options.extensions) || [];
+@@ -203,7 +203,7 @@ var MarkdownManager = class {
+     }
+   }
+   createLexer() {
+-    return new this.markedInstance.Lexer();
++    return new this.markedInstance.Lexer(this.markedInstance.defaults);
+   }
+   createTokenizerHelpers(lexer) {
+     return {
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+index 36b3e5cd71afb2d1f1d5a1fe56e1e59eff804367..39abc8463e493b787e6d4fa486d70ee869fd4a30 100644
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -1,5 +1,5 @@
+ import { AnyExtension, JSONContent, Extension, Content, MarkdownToken } from '@tiptap/core';
+-import { marked } from 'marked';
++import { Marked, marked } from 'marked';
+ import { Fragment, Node } from '@tiptap/pm/model';
+ 
+ declare class MarkdownManager {
+@@ -32,7 +32,7 @@ declare class MarkdownManager {
+      * @param options.extensions An array of Tiptap extensions to register for markdown parsing and rendering.
+      */
+     constructor(options?: {
+-        marked?: typeof marked;
++        marked?: Marked | typeof marked;
+         markedOptions?: Parameters<typeof marked.setOptions>[0];
+         indentation?: {
+             style?: 'space' | 'tab';
+@@ -41,7 +41,7 @@ declare class MarkdownManager {
+         extensions: AnyExtension[];
+     });
+     /** Returns the underlying marked instance. */
+-    get instance(): typeof marked;
++    get instance(): Marked | typeof marked;
+     /** Returns the correct indentCharacter (space or tab) */
+     get indentCharacter(): string;
+     /** Returns the correct indentString repeated X times */
+@@ -256,7 +256,7 @@ type MarkdownExtensionOptions = {
+      * Use a custom version of `marked` for markdown parsing and serialization.
+      * If not provided, the default `marked` instance will be used.
+      */
+-    marked?: typeof marked;
++    marked?: Marked | typeof marked;
+     /**
+      * Options to pass to `marked.setOptions()`.
+      * See the [marked documentation](https://marked.js.org/using_advanced#options) for available options.
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 36b3e5cd71afb2d1f1d5a1fe56e1e59eff804367..39abc8463e493b787e6d4fa486d70ee869fd4a30 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1,5 +1,5 @@
+ import { AnyExtension, JSONContent, Extension, Content, MarkdownToken } from '@tiptap/core';
+-import { marked } from 'marked';
++import { Marked, marked } from 'marked';
+ import { Fragment, Node } from '@tiptap/pm/model';
+ 
+ declare class MarkdownManager {
+@@ -32,7 +32,7 @@ declare class MarkdownManager {
+      * @param options.extensions An array of Tiptap extensions to register for markdown parsing and rendering.
+      */
+     constructor(options?: {
+-        marked?: typeof marked;
++        marked?: Marked | typeof marked;
+         markedOptions?: Parameters<typeof marked.setOptions>[0];
+         indentation?: {
+             style?: 'space' | 'tab';
+@@ -41,7 +41,7 @@ declare class MarkdownManager {
+         extensions: AnyExtension[];
+     });
+     /** Returns the underlying marked instance. */
+-    get instance(): typeof marked;
++    get instance(): Marked | typeof marked;
+     /** Returns the correct indentCharacter (space or tab) */
+     get indentCharacter(): string;
+     /** Returns the correct indentString repeated X times */
+@@ -256,7 +256,7 @@ type MarkdownExtensionOptions = {
+      * Use a custom version of `marked` for markdown parsing and serialization.
+      * If not provided, the default `marked` instance will be used.
+      */
+-    marked?: typeof marked;
++    marked?: Marked | typeof marked;
+     /**
+      * Options to pass to `marked.setOptions()`.
+      * See the [marked documentation](https://marked.js.org/using_advanced#options) for available options.
+diff --git a/dist/index.js b/dist/index.js
+index 7c09510126e91c48b29074b1a1ab43928628c385..fae2e12679980fa3da265b2b734ef0d8d519101a 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -14,7 +14,7 @@ import {
+   getExtensionField,
+   sortExtensions
+ } from "@tiptap/core";
+-import { marked } from "marked";
++import { Marked } from "marked";
+ 
+ // src/utils.ts
+ function wrapInMarkdownBlock(prefix, content) {
+@@ -125,7 +125,7 @@ var MarkdownManager = class {
+     this.codeTypes = /* @__PURE__ */ new Set();
+     this.lastParseResult = null;
+     var _a, _b, _c, _d, _e;
+-    this.markedInstance = (_a = options == null ? void 0 : options.marked) != null ? _a : marked;
++    this.markedInstance = (_a = options == null ? void 0 : options.marked) != null ? _a : new Marked();
+     this.indentStyle = (_c = (_b = options == null ? void 0 : options.indentation) == null ? void 0 : _b.style) != null ? _c : "space";
+     this.indentSize = (_e = (_d = options == null ? void 0 : options.indentation) == null ? void 0 : _d.size) != null ? _e : 2;
+     this.baseExtensions = (options == null ? void 0 : options.extensions) || [];
+@@ -203,7 +203,7 @@ var MarkdownManager = class {
+     }
+   }
+   createLexer() {
+-    return new this.markedInstance.Lexer();
++    return new this.markedInstance.Lexer(this.markedInstance.defaults);
+   }
+   createTokenizerHelpers(lexer) {
+     return {
+diff --git a/src/Extension.ts b/src/Extension.ts
+index 14b27555331835b0d79628608b393ced15c054da..ff3327eb5c54439864d3e16cac06302d274156e8 100644
+--- a/src/Extension.ts
++++ b/src/Extension.ts
+@@ -5,7 +5,7 @@ import {
+   commands,
+   Extension,
+ } from '@tiptap/core'
+-import type { marked } from 'marked'
++import type { Marked, marked } from 'marked'
+ 
+ import MarkdownManager from './MarkdownManager.js'
+ import type { ContentType } from './types.js'
+@@ -77,7 +77,7 @@ export type MarkdownExtensionOptions = {
+    * Use a custom version of `marked` for markdown parsing and serialization.
+    * If not provided, the default `marked` instance will be used.
+    */
+-  marked?: typeof marked
++  marked?: Marked | typeof marked
+ 
+   /**
+    * Options to pass to `marked.setOptions()`.
+diff --git a/src/MarkdownManager.ts b/src/MarkdownManager.ts
+index 7591d4a9379a8bbe2ad30ea6f0850379f1e3bdf8..69868b27ebe1972f1e359e41971889171a851321 100644
+--- a/src/MarkdownManager.ts
++++ b/src/MarkdownManager.ts
+@@ -18,7 +18,7 @@ import {
+   getExtensionField,
+   sortExtensions,
+ } from '@tiptap/core'
+-import { type Lexer, type Token, type TokenizerExtension, type TokenizerThis, marked } from 'marked'
++import { type Lexer, type Token, type TokenizerExtension, type TokenizerThis, Marked, type marked } from 'marked'
+ 
+ import {
+   closeMarksBeforeNode,
+@@ -31,7 +31,7 @@ import {
+ } from './utils.js'
+ 
+ export class MarkdownManager {
+-  private markedInstance: typeof marked
++  private markedInstance: Marked | typeof marked
+   private activeParseLexer: Lexer | null = null
+   private registry: Map<string, MarkdownExtensionSpec[]>
+   private nodeTypeRegistry: Map<string, MarkdownExtensionSpec[]>
+@@ -61,12 +61,12 @@ export class MarkdownManager {
+    * @param options.extensions An array of Tiptap extensions to register for markdown parsing and rendering.
+    */
+   constructor(options?: {
+-    marked?: typeof marked
++    marked?: Marked | typeof marked
+     markedOptions?: Parameters<typeof marked.setOptions>[0]
+     indentation?: { style?: 'space' | 'tab'; size?: number }
+     extensions: AnyExtension[]
+   }) {
+-    this.markedInstance = options?.marked ?? marked
++    this.markedInstance = options?.marked ?? new Marked()
+     this.indentStyle = options?.indentation?.style ?? 'space'
+     this.indentSize = options?.indentation?.size ?? 2
+     this.baseExtensions = options?.extensions || []
+@@ -90,7 +90,7 @@ export class MarkdownManager {
+   }
+ 
+   /** Returns the underlying marked instance. */
+-  get instance(): typeof marked {
++  get instance(): Marked | typeof marked {
+     return this.markedInstance
+   }
+ 
+@@ -178,7 +178,7 @@ export class MarkdownManager {
+   }
+ 
+   private createLexer(): Lexer {
+-    return new this.markedInstance.Lexer()
++    return new this.markedInstance.Lexer(this.markedInstance.defaults)
+   }
+ 
+   private createTokenizerHelpers(lexer: Lexer): MarkdownLexerConfiguration {

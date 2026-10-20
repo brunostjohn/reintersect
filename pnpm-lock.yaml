@@ -1630,6 +1630,7 @@ patchedDependencies:
   '@reintersect/svelte-language-server@0.19.2': 3b0c3f5df61acc5a28c2cab816f7bc71c4662ab6b04c3d8c6da644bc2d824750
   '@rivetkit/framework-base': 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
   '@rocicorp/zero@1.11.0': 4f3a64d7d72981eeca7f94b07dcba8162c90f879d3a8dc6968505e97cb38f4b9
+  '@tiptap/markdown@3.23.1': 728c3474d1b27faddd130ecfdc5a78db6ede452f9a474fc9591889cdabbea130
   ai@7.0.123: 657434696e8eccba76136678a58cc88dffec4ff558e4fc5b7cfb24cd7ea3fd4b
   better-auth: 1e88d8992dca485f5eb880272443015dfa0bd5c5e35c80a53745f7b28fa8584d
   bits-ui: 63b53f34a165cc3cd097751ebe5a0fd28411f7c45481cd8ae7d07bc864c337f0
@@ -6591,7 +6592,7 @@ importers:
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(happy-dom@20.10.6)
       '@tiptap/markdown':
         specifier: 'catalog:'
-        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)
+        version: 3.23.1(patch_hash=728c3474d1b27faddd130ecfdc5a78db6ede452f9a474fc9591889cdabbea130)(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)
       '@tiptap/static-renderer':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
@@ -51079,7 +51080,7 @@ snapshots:
       '@tiptap/pm': 3.23.1
       happy-dom: 20.10.6
 
-  '@tiptap/markdown@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)':
+  '@tiptap/markdown@3.23.1(patch_hash=728c3474d1b27faddd130ecfdc5a78db6ede452f9a474fc9591889cdabbea130)(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)':
     dependencies:
       '@tiptap/core': 3.23.1(@tiptap/pm@3.23.1)
       '@tiptap/pm': 3.23.1

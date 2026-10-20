@@ -771,6 +771,7 @@ patchedDependencies:
   '@legendapp/list@3.6.0': patches/@legendapp__list@3.6.0.patch
   '@hexclave/js@1.0.130': patches/@hexclave__js@1.0.130.patch
   '@reintersect/svelte-language-server@0.19.2': patches/@reintersect__svelte-language-server@0.19.2.patch
+  '@tiptap/markdown@3.23.1': patches/@tiptap__markdown@3.23.1.patch
 publicHoistPattern:
   - '*prisma*'
   - '*@babel/*'

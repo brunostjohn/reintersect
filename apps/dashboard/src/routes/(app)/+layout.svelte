@@ -11,7 +11,6 @@
   import PendingSendProvider from "$lib/components/agents/PendingSendProvider.svelte";
   import RingHost from "$lib/components/calls/ring/RingHost.svelte";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
-  import Intercom from "$lib/components/Intercom.svelte";
   import NotificationNavigationMessageListener from "$lib/components/notifications/NotificationNavigationMessageListener.svelte";
   import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import SearchTopbarButton from "$lib/components/palette/SearchTopbarButton.svelte";
@@ -158,7 +157,6 @@
               <TipTapContextProvider>
                 <DevToolsLoader screen />
                 <TitleGuy />
-                <Intercom />
                 <FeatureBase />
                 <AppPrefetches />
                 <Tracker />
