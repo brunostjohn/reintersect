@@ -221,46 +221,49 @@ describe("sidebarPeople", () => {
     expect(ids(result.active)).toEqual(["lou"]);
   });
 
-  it("ranks unread, then waiting on you, then promises due, then recent DMs", () => {
-    const result = sidebarPeople({
-      signals: signalsOf(
-        [
-          person({ name: "recent", mineDaysAgo: 0 }),
-          person({ name: "promise" }),
-          person({ name: "waiting" }),
-          person({ name: "unread", unread: 1, theirsDaysAgo: 4 }),
-          ...quietCrowd(6),
-        ],
-        {
-          pairStates: [
-            {
-              memberAId: ME,
-              memberBId: "waiting",
-              waitingOnMemberIds: [ME],
-              waitingSince: NOW - DAY,
-              updatedAt: NOW,
-            },
+  it.each([false, true])(
+    "ranks DMs by recency without attention boosts in a large workspace: %s",
+    (largeWorkspace) => {
+      const result = sidebarPeople({
+        signals: signalsOf(
+          [
+            person({ name: "recent", mineDaysAgo: 0 }),
+            person({ name: "promise", mineDaysAgo: 12 }),
+            person({ name: "waiting", theirsDaysAgo: 10 }),
+            person({ name: "unread", unread: 1, theirsDaysAgo: 4 }),
+            ...(largeWorkspace ? quietCrowd(6) : []),
           ],
-          promises: [
-            {
-              ownerMemberId: ME,
-              text: "ship it",
-              dueAt: NOW,
-              createdAt: NOW - DAY,
-              counterparts: [{ memberId: "promise" }],
-            },
-          ],
-        },
-      ),
-      now: NOW,
-      currentPersonId: undefined,
-    });
+          {
+            pairStates: [
+              {
+                memberAId: ME,
+                memberBId: "waiting",
+                waitingOnMemberIds: [ME],
+                waitingSince: NOW - DAY,
+                updatedAt: NOW,
+              },
+            ],
+            promises: [
+              {
+                ownerMemberId: ME,
+                text: "ship it",
+                dueAt: NOW,
+                createdAt: NOW - DAY,
+                counterparts: [{ memberId: "promise" }],
+              },
+            ],
+          },
+        ),
+        now: NOW,
+        currentPersonId: undefined,
+      });
 
-    expect(result.showAll).toBe(false);
-    expect(ids(result.active)).toEqual(["unread", "waiting", "promise", "recent"]);
-  });
+      expect(result.showAll).toBe(!largeWorkspace);
+      expect(ids(result.active)).toEqual(["recent", "unread", "waiting", "promise"]);
+    },
+  );
 
-  it("caps Active and fades people untouched for 30 days", () => {
+  it("caps Active and fades people without a DM for 30 days", () => {
     const signals = signalsOf([
       ...Array.makeBy(PEOPLE_ACTIVE_LIMIT + 2, (index) =>
         person({ name: `dm${index}`, mineDaysAgo: index + 1 }),

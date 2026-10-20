@@ -48,7 +48,11 @@ export const FILL_ORDER = Order.combineAll<Signal>([
   BY_NAME,
 ]);
 
-const SHOW_ALL_ORDER = Order.combine(BY_TIER, FILL_ORDER);
+const BY_MESSAGE = Order.reverse(
+  Order.mapInput(Order.number, ({ lastMessage }: Signal) => lastMessage?.message.createdAt ?? 0),
+);
+
+const SIDEBAR_ORDER = Order.combine(BY_MESSAGE, FILL_ORDER);
 
 export const PIN_ORDER = Order.mapInput(
   Order.string,
@@ -76,7 +80,9 @@ const carryCurrent = <S extends Signal>({ listed, pool, currentPersonId }: Carry
   );
 
 const isActiveCandidate = (signal: Signal, now: number) =>
-  needsYou(signal) || !(signal.muted || isFaded(signal, now));
+  !signal.muted &&
+  signal.lastMessage !== null &&
+  now - signal.lastMessage.message.createdAt <= Duration.toMillis(PEOPLE_FADE_AFTER);
 
 interface ActiveOptions<S extends Signal> {
   readonly unpinned: ReadonlyArray<S>;
@@ -87,7 +93,7 @@ const rankedWithFill = <S extends Signal>({ unpinned, now }: ActiveOptions<S>) =
   const ranked = Array.take(
     Array.sort(
       Array.filter(unpinned, (signal) => isActiveCandidate(signal, now)),
-      ACTIVE_ORDER,
+      SIDEBAR_ORDER,
     ),
     PEOPLE_ACTIVE_LIMIT,
   );
@@ -132,7 +138,7 @@ export const sidebarPeople = <S extends Signal>({
   const pinned = Array.sort(Array.filter(signals, isPinned), PIN_ORDER);
   const unpinned = Array.filter(signals, (signal) => !isPinned(signal));
   const showAll = signals.length <= PEOPLE_SHOW_ALL_MAX;
-  const listed = showAll ? Array.sort(unpinned, SHOW_ALL_ORDER) : rankedWithFill({ unpinned, now });
+  const listed = showAll ? Array.sort(unpinned, SIDEBAR_ORDER) : rankedWithFill({ unpinned, now });
   const active = carryCurrent({ listed, pool: unpinned, currentPersonId });
 
   return {

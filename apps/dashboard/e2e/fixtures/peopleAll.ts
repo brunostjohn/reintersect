@@ -17,7 +17,7 @@ import { shortId } from "$e2e/fixtures/shortId";
 import { isolatedTest } from "$e2e/fixtures/users";
 import { createWorkspaceActors, type WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 
-export const SIDEBAR_ACTIVE_CIRCLES = 7;
+export const SIDEBAR_ACTIVE_CIRCLES = 9;
 
 const SEED_STEP = Duration.seconds(1);
 const REVEAL_TIMEOUT_MS = 30_000;

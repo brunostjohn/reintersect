@@ -216,11 +216,14 @@ export const aiQueries = {
         .limit(limit ?? SEARCH_CONVERSATIONS_DEFAULT_LIMIT),
   ),
   sidebarConversations: defineQuery(
-    Schema.Struct({}).pipe(WithPagination({ optional: true })),
-    ({ args: { limit, start, dir }, ctx }) =>
+    Schema.Struct({
+      excludedConversationIds: Schema.optional(Schema.Array(Schema.String)),
+    }).pipe(WithPagination({ optional: true })),
+    ({ args: { limit, start, dir, excludedConversationIds = [] }, ctx }) =>
       paginateOptional(
         builder.memberAgentConversationParticipant
           .where("memberId", "=", ctx.memberId)
+          .where("conversationId", "NOT IN", excludedConversationIds)
           .whereExists(
             "conversation",
             (conversation) =>

@@ -15,6 +15,7 @@ import {
   getAgentConversationOpenQueries,
   getAgentConversationRunningTasksQuery,
   getAgentConversationTasksQuery,
+  getAgentSidebarConversationsPageQuery,
   getAppConversationPageQuery,
   getCircleChatFilesPageQuery,
   getCircleChatLinksPageQuery,
@@ -357,4 +358,14 @@ describe("getCircleChatLinksPageQuery", () => {
       }),
     );
   });
+});
+
+it("forwards visible conversation exclusions before fetching sidebar overflow", () => {
+  expect(
+    getAgentSidebarConversationsPageQuery({
+      dir: "backward",
+      limit: 1,
+      excludedConversationIds: ["first", "second"],
+    }).args,
+  ).toMatchObject({ excludedConversationIds: ["first", "second"], limit: 1 });
 });

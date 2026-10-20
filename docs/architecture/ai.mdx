@@ -322,7 +322,7 @@ The column is non-null by design. `toStartRow` in `packages/zero/src/helpers/pag
 null cursor fields, so a nullable sort key would silently degrade cursor pagination to an id-only
 start row.
 
-The sidebar itself is `queries.ai.sidebarConversations`, which orders the member's
+The sidebar query is `queries.ai.sidebarConversations`, which orders the member's
 `MemberAgentConversationParticipant` rows by `lastParticipatedAt`. A conversation shared with a
 member arrives there once: `addMemberShare`'s server override seeds their participant row with
 `lastParticipatedAt` and `sharedAt` both set to the share time. `sharedAt` is what makes a
@@ -340,6 +340,11 @@ moves it until you have answered in it. A row the member created by writing carr
 `sharedAt` and keeps the old behaviour: it moves only when that member acts. So does the owner's
 row. Circle shares seed nothing, because a circle share can reach hundreds of members and the
 shared list is already where those conversations are found.
+
+These participation rules determine query candidate order. While mounted, the dashboard sidebar
+keeps existing candidates in their displayed order and prepends new candidates, so participation
+updates do not move an already visible chat. Opening an off-list chat retains one extra row at the
+top until another off-list chat replaces it or it becomes ineligible.
 
 A conversation the agent opened for itself is detected from its `agent_initiation` system event.
 `withAgentInitiation` relates that one row, filtered on

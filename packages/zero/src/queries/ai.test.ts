@@ -806,6 +806,38 @@ describe("ai seeded shared conversations", () => {
 
 describe("ai.sidebarConversations", () => {
   it.effect(
+    "finds overflow after excluding multiple already-visible conversations",
+    () =>
+      Effect.gen(function* () {
+        const ids = yield* Effect.forEach([1, 2, 3], (minute) =>
+          Effect.gen(function* () {
+            const conversationId = yield* seedConversation({
+              memberId: BRUNO_MEMBER_ID,
+              lastMessageAt: at(minute),
+            });
+
+            yield* seedParticipant({
+              conversationId,
+              memberId: BRUNO_MEMBER_ID,
+              lastParticipatedAt: at(minute),
+            });
+
+            return conversationId;
+          }),
+        );
+        const result = yield* runZQL(
+          aiQueries.sidebarConversations.fn({
+            args: { dir: "backward", limit: 1, excludedConversationIds: ids.slice(1) },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(result.map(({ conversationId }) => conversationId)).toEqual([ids[0]]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "drops archived conversations from the sidebar and suggestions but keeps them findable",
     () =>
       Effect.gen(function* () {

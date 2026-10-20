@@ -15,26 +15,26 @@
 
   const CURRENT_CONVERSATION_PAGE = {
     sveltekit_experimental: {
-      state: { page: { state: { activeAgentConversationId: "conversation-10" } } },
+      state: { page: { state: { activeAgentConversationId: "conversation-5" } } },
     },
   };
 
   const currentRows = (canvasElement: HTMLElement) =>
     canvasElement.querySelectorAll('[data-sidebar-activity^="agent:"]').length;
 
-  const current11HasNoSeeMore = async ({ canvasElement }: PlayContext) => {
+  const current6HasNoSeeMore = async ({ canvasElement }: PlayContext) => {
     const canvas = within(canvasElement);
 
-    await waitFor(() => expect(currentRows(canvasElement)).toBe(11));
+    await waitFor(() => expect(currentRows(canvasElement)).toBe(6));
     await expect(
       canvas.queryByRole("link", { name: m.sidebar_agents_see_more() }),
     ).not.toBeInTheDocument();
   };
 
-  const current12ShowsSeeMore = async ({ canvasElement }: PlayContext) => {
+  const current7ShowsSeeMore = async ({ canvasElement }: PlayContext) => {
     const canvas = within(canvasElement);
 
-    await waitFor(() => expect(currentRows(canvasElement)).toBe(11));
+    await waitFor(() => expect(currentRows(canvasElement)).toBe(6));
     await expect(canvas.getByRole("link", { name: m.sidebar_agents_see_more() })).toBeVisible();
   };
 </script>
@@ -46,13 +46,13 @@
 <Story name="Overflow" args={{ state: "overflow" }} />
 <Story
   name="Current conversation, no more"
-  args={{ state: "current11" }}
+  args={{ state: "current6" }}
   parameters={CURRENT_CONVERSATION_PAGE}
-  play={current11HasNoSeeMore}
+  play={current6HasNoSeeMore}
 />
 <Story
   name="Current conversation, more hidden"
-  args={{ state: "current12" }}
+  args={{ state: "current7" }}
   parameters={CURRENT_CONVERSATION_PAGE}
-  play={current12ShowsSeeMore}
+  play={current7ShowsSeeMore}
 />

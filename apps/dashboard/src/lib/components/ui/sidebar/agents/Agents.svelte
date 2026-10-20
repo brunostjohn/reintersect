@@ -14,6 +14,7 @@
   import { SIDEBAR_CONVERSATION_LIMIT } from "$lib/components/ui/sidebar/agents/constants";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
+  import { preserveSidebarOrder } from "$lib/components/ui/sidebar/sidebarOrder";
   import { useZeroQuery } from "$lib/components/zero";
   import { useAgentNoun, useSidebarSections } from "$lib/preferences";
   import AgentsAllPrefetch from "$lib/prefetches/AgentsAllPrefetch.svelte";
@@ -45,7 +46,28 @@
 
     return current.length > 0 ? current : lastCurrent;
   });
-  const conversations = $derived(rows.slice(0, SIDEBAR_CONVERSATION_LIMIT));
+  let carriedConversationId = $state<string>();
+  let conversationOrder = $state<ReadonlyArray<string>>([]);
+  const orderedRows = $derived(
+    preserveSidebarOrder({
+      rows: rows.filter(({ id }) => id !== carriedConversationId),
+      previousIds: conversationOrder,
+      key: ({ id }) => id,
+    }),
+  );
+
+  $effect(() => {
+    const nextOrder = orderedRows.map(({ id }) => id);
+
+    if (
+      nextOrder.some((id, index) => conversationOrder[index] !== id) ||
+      nextOrder.length !== conversationOrder.length
+    ) {
+      conversationOrder = nextOrder;
+    }
+  });
+
+  const conversations = $derived(orderedRows.slice(0, SIDEBAR_CONVERSATION_LIMIT));
 
   const activeConversationId = $derived(getActiveConversationId());
   const isActiveConversationListed = $derived(
@@ -56,30 +78,58 @@
       !sections.isCollapsed("favourites") &&
       favourites.isFavourited({ _tag: "conversation", conversationId: activeConversationId }),
   );
-  const pinnedConversationId = $derived(
-    isActiveConversationListed || isActiveConversationFavourited ? undefined : activeConversationId,
-  );
+  const pinnedConversationId = $derived.by(() => {
+    if (activeConversationId && !(isActiveConversationListed || isActiveConversationFavourited)) {
+      return activeConversationId;
+    }
+
+    if (
+      carriedConversationId &&
+      !sections.isCollapsed("favourites") &&
+      favourites.isFavourited({ _tag: "conversation", conversationId: carriedConversationId })
+    )
+      return undefined;
+
+    return carriedConversationId;
+  });
+
+  $effect(() => {
+    if (pinnedConversationId !== undefined) carriedConversationId = pinnedConversationId;
+  });
+
   const offListQuery = useZeroQuery(() =>
     pinnedConversationId === undefined
       ? undefined
       : queries.ai.conversation({ id: pinnedConversationId }),
   );
 
-  const offListConversation = $derived(
-    pinnedConversationId === undefined ? undefined : offListQuery.current,
-  );
+  const offListConversation = $derived.by(() => {
+    if (pinnedConversationId === undefined) return undefined;
+
+    const conversation = offListQuery.current;
+    if (conversation?.archivedAt != null && conversation.id !== activeConversationId)
+      return undefined;
+
+    return conversation;
+  });
   const sidebarConversations = $derived(
     offListConversation ? [offListConversation, ...conversations] : conversations,
   );
-  const hasMoreConversations = $derived(
-    rows.some(
-      ({ id }) =>
-        !(
-          sidebarConversations.some((conversation) => conversation.id === id) ||
-          (isActiveConversationFavourited && id === activeConversationId)
-        ),
-    ),
+  const overflowQuery = useZeroQuery(() =>
+    queries.ai.sidebarConversations({
+      dir: "backward",
+      limit: 1,
+      excludedConversationIds: [
+        ...sidebarConversations.map(({ id }) => id),
+        ...(sections.isCollapsed("favourites")
+          ? []
+          : favourites.rows.flatMap(({ memberAgentConversation }) =>
+              memberAgentConversation ? [memberAgentConversation.id] : [],
+            )),
+      ],
+    }),
   );
+  const hasMoreConversations = $derived((overflowQuery.current?.length ?? 0) > 0);
 </script>
 
 <SidebarSection

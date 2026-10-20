@@ -13,6 +13,7 @@
     STORY_LONG_NAMES_CIRCLE,
   } from "$lib/components/connect/connectStoryFixtures";
   import ActivityViewport from "$lib/components/ui/sidebar/ActivityViewport.svelte";
+  import { provideSidebarRankingPaused } from "$lib/components/ui/sidebar/sidebarRanking.svelte";
   import { useSidebarSections } from "$lib/preferences";
   import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
   import { provideCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
@@ -22,7 +23,7 @@
   interface Props {
     state?:
       | "populated"
-      | "exactly-five"
+      | "exactly-seven"
       | "mixed"
       | "discord"
       | "long-names"
@@ -31,6 +32,7 @@
       | "error"
       | "empty";
     admin?: boolean;
+    paused?: boolean;
     pinned?: ReadonlyArray<string>;
   }
 
@@ -54,7 +56,7 @@
     readonly detachedPeer?: StoryPeer & { readonly connection: { peers: StoryPeer[] } };
   }
 
-  const { state = "populated", admin = false, pinned = [] }: Props = $props();
+  const { state = "populated", admin = false, pinned = [], paused = false }: Props = $props();
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
   const JOINED_AT = Date.UTC(2026, 7, 3);
@@ -221,7 +223,7 @@
 
     if (state === "empty") return [];
     if (state === "long-names") return [{ ...STORY_LONG_NAMES_CIRCLE, emoji: "🤝" }];
-    if (state === "exactly-five") return [...linked, ...DETACHED_CIRCLES.slice(0, 1)];
+    if (state === "exactly-seven") return [...linked, ...DETACHED_CIRCLES.slice(0, 3)];
     if (state === "mixed" || state === "hidden-news") {
       return [...linked, ...DETACHED_CIRCLES, ...DISCORD_CIRCLES];
     }
@@ -303,6 +305,7 @@
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
 
+  provideSidebarRankingPaused(() => paused);
   setContext(AUTH_CTX_KEY, SESSION);
   setIsPhoneContext();
   provideCircleFeedPageSize();

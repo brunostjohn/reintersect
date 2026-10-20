@@ -87,3 +87,8 @@ export const resetConversationsQuery = (overrides: Partial<typeof conversationsQ
   favouritesState.conversationIds = [];
   favouritesState.favouritesCollapsed = false;
 };
+
+export const agentNavigation = $state<{
+  pathname: string;
+  activeAgentConversationId: string | undefined;
+}>({ pathname: "/agents", activeAgentConversationId: undefined });

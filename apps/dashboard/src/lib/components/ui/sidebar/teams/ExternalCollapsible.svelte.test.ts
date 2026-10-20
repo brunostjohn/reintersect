@@ -50,7 +50,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("lists the five most active external circles and links to the rest", async () => {
+test("lists the seven most active external circles and links to the rest", async () => {
   const view = await renderSection({ state: "mixed", admin: true });
 
   expect(view.getByRole("link", { name: /Rocicorp/ }).textContent).toContain("Vendor: Rocicorp");
@@ -63,7 +63,8 @@ test("lists the five most active external circles and links to the rest", async 
   expect(view.getByRole("link", { name: /Acme/ })).toBeTruthy();
   expect(view.getByRole("link", { name: /Northwind launch/ })).toBeTruthy();
   expect(view.getByRole("link", { name: /Hooli support/ })).toBeTruthy();
-  expect(view.queryByRole("link", { name: /Launch partners/ })).toBeNull();
+  expect(view.getByRole("link", { name: /Launch partners/ })).toBeTruthy();
+  expect(view.getByRole("link", { name: /Initech audit/ })).toBeTruthy();
   expect(view.queryByRole("link", { name: /Globex pilot/ })).toBeNull();
   expect(view.getByRole("link", { name: m.sidebar_circles_see_more() }).getAttribute("href")).toBe(
     "/circles/all?external=true",
@@ -71,22 +72,22 @@ test("lists the five most active external circles and links to the rest", async 
   expect(view.getByRole("button", createRow())).toBeTruthy();
 });
 
-test("shows exactly five external circles without a See more row", async () => {
-  const view = await renderSection({ state: "exactly-five", admin: false });
+test("shows exactly seven external circles without a See more row", async () => {
+  const view = await renderSection({ state: "exactly-seven", admin: false });
 
-  expect(view.getAllByRole("link")).toHaveLength(5);
+  expect(view.getAllByRole("link")).toHaveLength(7);
   expect(view.getByRole("link", { name: /Hooli support/ })).toBeTruthy();
   expect(view.queryByRole("link", { name: m.sidebar_circles_see_more() })).toBeNull();
 });
 
-test("shows external pins first in pin order without using the five active slots", async () => {
+test("shows external pins first in pin order without using the seven active slots", async () => {
   const view = await renderSection({
     state: "mixed",
     pinned: ["team-globex", "team-launch"],
   });
   const links = view.getAllByTestId("circleButton");
 
-  expect(links).toHaveLength(7);
+  expect(links).toHaveLength(9);
   expect(links[0]?.textContent).toContain("Globex pilot");
   expect(links[1]?.textContent).toContain("Launch partners");
   expect(view.getAllByLabelText(m.circles_all_pinned())).toHaveLength(2);
@@ -145,3 +146,20 @@ test.each([
     expect(view.queryByRole("button", { name: m.connect_sidebar_section_external() })).toBeNull();
   },
 );
+
+test("keeps overflow accessible when the external pool is replaced while ranking is paused", async () => {
+  const view = await renderSection({ state: "populated", admin: false });
+
+  expect(view.getAllByTestId("circleButton")).toHaveLength(4);
+  await view.rerender({ paused: true });
+  await view.rerender({ state: "discord" });
+
+  expect(view.getByRole("button", { name: m.connect_sidebar_section_external() })).toBeTruthy();
+  expect(view.queryAllByTestId("circleButton")).toHaveLength(0);
+  expect(view.getByRole("link", { name: m.sidebar_circles_see_more() })).toBeTruthy();
+
+  await view.rerender({ paused: false });
+
+  expect(view.getAllByTestId("circleButton")).toHaveLength(4);
+  expect(view.queryByRole("link", { name: m.sidebar_circles_see_more() })).toBeNull();
+});

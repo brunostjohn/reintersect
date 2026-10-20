@@ -973,7 +973,7 @@ Pins are a per-member circle list on the membership itself: `pinPosition` holds 
 pins at `CIRCLE_PIN_LIMIT` (7) independently for internal and external circles. Pin capacity, append
 positions and menu-based ordering use the target circle's group; move neighbours from the other
 group are ignored. The sidebar keeps each group's pins above its own active list, without using
-active slots: seven internal active circles and five external active circles. The current circle
+active slots: nine internal active circles and seven external active circles. The current circle
 can remain visible beyond those active limits. `circleMembership.markVisited` stamps `lastVisitedAt`, at most once per
 `CIRCLE_VISIT_THROTTLE` (15 minutes), from the circle route layout. Every `circleMembership` team id
 is a plain `Schema.String`, like the circle chat mutators, because connected circles can carry ids
@@ -1263,11 +1263,12 @@ completion state in the relational layer, so the dashboard treats every row as o
 Existing-conversation links use the shared agent intent hook; the app shell warms sidebar
 metadata and models without fanning out transcript queries.
 
-The sidebar's initial query fetches twelve conversations: ten displayed rows and two overflow
-rows, so See more remains accurate when the active conversation is carried into the sidebar.
-Its preload uses the same helper and limit. An active conversation outside the displayed ten
-uses a separate singular query; the full conversation list keeps its
-own paginated query. `ai.sidebarConversations` keeps its conversation access check parent-driven
+The sidebar's initial query fetches seven conversations and displays five, with a separate
+singular read retaining the last opened off-list conversation. Its preload uses the same helper
+and limit. See more uses a separate `ai.sidebarConversations` query with `limit: 1` and
+`excludedConversationIds` for the displayed rows and every resolved conversation shown in
+expanded Favorites. Exclusions apply before the limit, so overflow does not depend on padding the initial
+page. The full conversation list keeps its own paginated query. `ai.sidebarConversations` keeps its conversation access check parent-driven
 with `flip: false`. Its embedded conversation carries read/mute/initiation state plus at most one
 raw member grant and one raw circle grant, sufficient for the shared icon. It does not hydrate
 owner or share profiles. The full list and lazy sharing dialog retain their detailed queries.

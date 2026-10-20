@@ -10,7 +10,7 @@
   import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
   interface Props {
-    state?: "loading" | "error" | "empty" | "fits" | "overflow" | "current11" | "current12";
+    state?: "loading" | "error" | "empty" | "fits" | "overflow" | "current6" | "current7";
   }
 
   const { state = "overflow" }: Props = $props();
@@ -21,10 +21,10 @@
     loading: 0,
     error: 0,
     empty: 0,
-    fits: 10,
-    overflow: 11,
-    current11: 11,
-    current12: 12,
+    fits: 5,
+    overflow: 6,
+    current6: 6,
+    current7: 7,
   } as const;
   const QUERY_DETAILS = {
     loading: UNKNOWN,
@@ -32,8 +32,8 @@
     empty: COMPLETE,
     fits: COMPLETE,
     overflow: COMPLETE,
-    current11: COMPLETE,
-    current12: COMPLETE,
+    current6: COMPLETE,
+    current7: COMPLETE,
   } as const;
   const conversations = $derived(
     Array.from({ length: ROW_COUNTS[state] }, (_, index) => ({
@@ -65,15 +65,23 @@
   useSidebarSections().bindUser(SESSION.userId);
   setStoryZero((queryName, args) => {
     if (queryName === "ai.sidebarConversations") {
+      const { excludedConversationIds = [], limit } = args as {
+        excludedConversationIds?: string[];
+        limit?: number;
+      };
+
       return {
         current:
           state === "loading" || state === "error"
             ? undefined
-            : conversations.map((conversation) => ({
-                id: `participant-${conversation.id}`,
-                conversationId: conversation.id,
-                conversation,
-              })),
+            : conversations
+                .filter(({ id }) => !excludedConversationIds.includes(id))
+                .slice(0, limit)
+                .map((conversation) => ({
+                  id: `participant-${conversation.id}`,
+                  conversationId: conversation.id,
+                  conversation,
+                })),
         details: queryDetails,
       };
     }

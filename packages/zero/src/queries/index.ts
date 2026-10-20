@@ -315,7 +315,7 @@ export {
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 200;
 export const AGENT_CONVERSATION_MESSAGES_LIMIT = 200;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
-export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 12;
+export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 7;
 export const APP_CONVERSATIONS_PAGE_SIZE = 25;
 export const CALL_RECAP_CHAT_PAGE_SIZE = 50;
 export const CALL_RECAP_TRANSCRIPT_PAGE_SIZE = 100;
@@ -501,8 +501,14 @@ export const getAgentSidebarConversationsPageQuery = ({
   dir,
   limit,
   start,
+  excludedConversationIds,
 }: AgentSidebarConversationsPageQueryOptions): AgentSidebarConversationsPageQueryResult =>
-  queries.ai.sidebarConversations({ dir, limit, start });
+  queries.ai.sidebarConversations({
+    dir,
+    limit,
+    start,
+    ...(excludedConversationIds?.length ? { excludedConversationIds } : {}),
+  });
 
 export const getInitialAgentSidebarConversationsPageQuery =
   (): AgentSidebarConversationsPageQueryResult =>

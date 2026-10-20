@@ -9,11 +9,11 @@
 </script>
 
 <Story name="Slack, Discord, Reintersect and disconnected peers" />
-<Story name="Five external circles without See all" args={{ state: "exactly-five" }} />
+<Story name="Seven external circles without See all" args={{ state: "exactly-seven" }} />
 <Story name="Every state with the create row" args={{ state: "mixed", admin: true }} />
-<Story name="Top five, See all with hidden news" args={{ state: "hidden-news" }} />
+<Story name="Top seven, See all with hidden news" args={{ state: "hidden-news" }} />
 <Story
-  name="External pins above five active circles"
+  name="External pins above seven active circles"
   args={{ state: "mixed", pinned: ["team-globex", "team-launch"] }}
 />
 <Story

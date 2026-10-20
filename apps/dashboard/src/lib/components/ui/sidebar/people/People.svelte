@@ -4,7 +4,6 @@
   import { Sidebar } from "@reintersect/ui";
   import { memberPresence } from "@reintersect/zero/helpers";
   import { Array, Option } from "effect";
-  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -18,6 +17,11 @@
   import { usePersonSignals } from "$lib/components/peopleAll/personSignals.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
+  import { SidebarCarry } from "$lib/components/ui/sidebar/sidebarCarry.svelte";
+  import {
+    SidebarRanking,
+    useSidebarRankingPaused,
+  } from "$lib/components/ui/sidebar/sidebarRanking.svelte";
   import { PinnedRowDnd } from "$lib/dnd/pinnedRowDnd.svelte";
   import { useOrgPermissions } from "$lib/hooks";
   import PeopleAllPrefetch from "$lib/prefetches/PeopleAllPrefetch.svelte";
@@ -35,11 +39,6 @@
 
   const isAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
   const signalsById = $derived(new Map(people.signals.map((signal) => [signal.personId, signal])));
-  const rosterKey = $derived(
-    people.signals
-      .map(({ personId, pinPosition, muted }) => `${personId}:${pinPosition}:${muted}`)
-      .join("|"),
-  );
   const pinned = $derived(Array.sort(Array.filter(people.signals, isPinned), PIN_ORDER));
   const pinnedDnd = new PinnedRowDnd({
     rows: () =>
@@ -51,24 +50,30 @@
     pins: usePersonPins(),
     handle: "[data-pinned-person]",
   });
-  const ranked = $derived.by(() => {
-    void page.url.pathname;
-    void rosterKey;
-    void people.settledKey;
-
-    return untrack(() =>
-      sidebarPeople({
-        signals: people.signals,
-        now: people.now,
-        currentPersonId: people.currentPersonId,
-      }),
-    );
-  });
-  const active = $derived(
-    Array.filterMap(ranked.active, ({ personId }) =>
-      Option.fromNullable(signalsById.get(personId)),
-    ),
+  const ranked = $derived(
+    sidebarPeople({
+      signals: people.signals,
+      now: people.now,
+      currentPersonId: undefined,
+    }),
   );
+  const ranking = new SidebarRanking({
+    rows: () => ranked.active,
+    paused: useSidebarRankingPaused(),
+  });
+  const carried = new SidebarCarry({
+    rows: () =>
+      Array.filterMap(ranking.rows, ({ personId }) =>
+        Option.filter(
+          Option.fromNullable(signalsById.get(personId)),
+          (signal) => !isPinned(signal),
+        ),
+      ),
+    pool: () => people.signals.filter((signal) => !isPinned(signal)),
+    currentId: () => people.currentPersonId,
+    key: (signal) => signal.personId,
+  });
+  const active = $derived(carried.rows);
   const shownPersonIds = $derived(new Set([...pinned, ...active].map(({ personId }) => personId)));
   const hasMorePeople = $derived(
     people.signals.some(({ personId }) => !shownPersonIds.has(personId)),

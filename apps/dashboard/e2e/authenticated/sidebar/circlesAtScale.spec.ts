@@ -105,7 +105,7 @@ const chooseFromRowMenu = async ({ item, ...options }: ChooseFromRowMenuOptions)
 };
 
 test.describe("Circles at scale in the sidebar", () => {
-  test("Active keeps seven circles, See more opens the rest and marks their news", async ({
+  test("Active keeps nine circles, See more opens the rest and marks their news", async ({
     freshActors,
     freshAdminPage: page,
     scaleCircles,
@@ -128,11 +128,34 @@ test.describe("Circles at scale in the sidebar", () => {
 
     if (hidden === undefined) throw new Error("Expected a circle past the Active cap");
 
+    await Promise.all(
+      Array.map(shown, (circle, index) =>
+        createChatMessages({
+          circle,
+          messages: [
+            {
+              authorMemberId: freshActors.user.memberId,
+              text: `Recent activity ${shortId()}`,
+              sentAt: new Date(nowMs - (index + 1) * Duration.toMillis(VISIT_STEP)),
+            },
+          ],
+        }),
+      ),
+    );
+
     const [read] = await createChatMessages({
       circle: hidden,
       messages: [
-        { authorMemberId: freshActors.user.memberId, text: `Morning ${shortId()}` },
-        { authorMemberId: freshActors.user.memberId, text: `Agenda is up ${shortId()}` },
+        {
+          authorMemberId: freshActors.user.memberId,
+          text: `Morning ${shortId()}`,
+          sentAt: new Date(nowMs - (circles.length + 1) * Duration.toMillis(VISIT_STEP)),
+        },
+        {
+          authorMemberId: freshActors.user.memberId,
+          text: `Agenda is up ${shortId()}`,
+          sentAt: new Date(nowMs - circles.length * Duration.toMillis(VISIT_STEP)),
+        },
       ],
     });
 

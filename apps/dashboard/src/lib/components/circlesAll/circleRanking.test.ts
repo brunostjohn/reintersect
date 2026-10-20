@@ -222,10 +222,10 @@ describe("sidebarCircles", () => {
     expect(names(result.active)).toEqual(["a", "b"]);
   });
 
-  it("ranks waiting, then mentions, then recent visits, and caps Active", () => {
+  it("ranks by recent activity regardless of waiting, mentions, or visits", () => {
     const memberships = [
-      ...Array.makeBy(6, (index) =>
-        membership({ name: `visit-${index}`, lastVisitedAt: NOW - (index + 1) * DAY }),
+      ...Array.makeBy(10, (index) =>
+        membership({ name: `visit-${index}`, lastVisitedAt: NOW - (10 - index) * DAY }),
       ),
       membership({ name: "mentioned", lastVisitedAt: NOW - 20 * DAY }),
       membership({ name: "waiting", lastVisitedAt: NOW - 25 * DAY }),
@@ -234,20 +234,22 @@ describe("sidebarCircles", () => {
       signals: signalsOf(memberships, {
         waiting: [{ teamId: "waiting", waitingSince: NOW - DAY, card: null }],
         mentions: [{ createdAt: NOW - DAY, deleteKeys: ["team::mentioned"] }],
-      }),
+      }).map((signal, index) => ({ ...signal, lastActivityAt: NOW - index * DAY })),
       now: NOW,
       currentTeamId: undefined,
       activeHidden: false,
     });
 
     expect(names(result.active)).toEqual([
-      "waiting",
-      "mentioned",
       "visit-0",
       "visit-1",
       "visit-2",
       "visit-3",
       "visit-4",
+      "visit-5",
+      "visit-6",
+      "visit-7",
+      "visit-8",
     ]);
     expect(result.active).toHaveLength(CIRCLE_ACTIVE_LIMIT);
   });
@@ -269,7 +271,7 @@ describe("sidebarCircles", () => {
     expect(names(result.active)).toEqual(["loose"]);
   });
 
-  it("fades untouched circles, keeps muted ones out, and flags hidden news", () => {
+  it("keeps muted circles out of overflow and flags hidden activity", () => {
     const memberships = [
       ...Array.makeBy(CIRCLE_ACTIVE_LIMIT, (index) => membership({ name: `fresh-${index}` })),
       membership({ name: "stale", lastVisitedAt: NOW - 40 * DAY }),
@@ -291,7 +293,7 @@ describe("sidebarCircles", () => {
     expect(result.hiddenHasNew).toBe(true);
   });
 
-  it("lets a mention bring a faded circle back", () => {
+  it("does not promote an old circle just because it has a mention", () => {
     const memberships = [
       ...Array.makeBy(CIRCLE_ACTIVE_LIMIT, (index) => membership({ name: `fresh-${index}` })),
       membership({ name: "stale", lastVisitedAt: NOW - 40 * DAY }),
@@ -305,29 +307,29 @@ describe("sidebarCircles", () => {
       activeHidden: false,
     });
 
-    expect(names(result.active)[0]).toBe("stale");
+    expect(names(result.active)).not.toContain("stale");
   });
 
   it("carries the circle you're in, even with Active hidden", () => {
-    const memberships = Array.makeBy(8, (index) =>
+    const memberships = Array.makeBy(CIRCLE_ACTIVE_LIMIT + 1, (index) =>
       membership({ name: `circle-${index}`, lastVisitedAt: NOW - (index + 1) * DAY }),
     );
     const shown = sidebarCircles({
       signals: signalsOf(memberships),
       now: NOW,
-      currentTeamId: "circle-7",
+      currentTeamId: "circle-9",
       activeHidden: false,
     });
     const hidden = sidebarCircles({
       signals: signalsOf(memberships),
       now: NOW,
-      currentTeamId: "circle-7",
+      currentTeamId: "circle-9",
       activeHidden: true,
     });
 
-    expect(names(shown.active)[0]).toBe("circle-7");
+    expect(names(shown.active)[0]).toBe("circle-9");
     expect(shown.active).toHaveLength(CIRCLE_ACTIVE_LIMIT + 1);
-    expect(names(hidden.active)).toEqual(["circle-7"]);
+    expect(names(hidden.active)).toEqual(["circle-9"]);
   });
 
   it("leaves peeking public circles out unless they need you", () => {
@@ -403,7 +405,7 @@ describe("sidebarExternal", () => {
       }),
     );
 
-  it("keeps external pins in order outside the five active-circle limit", () => {
+  it("keeps external pins in order outside the seven active-circle limit", () => {
     const result = sidebarExternal({
       signals: [
         ...externalSignals(CIRCLE_EXTERNAL_LIMIT),
@@ -417,7 +419,15 @@ describe("sidebarExternal", () => {
     });
 
     expect(names(result.pinned)).toEqual(["first", "second"]);
-    expect(names(result.top)).toEqual(["ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
+    expect(names(result.top)).toEqual([
+      "ext-0",
+      "ext-1",
+      "ext-2",
+      "ext-3",
+      "ext-4",
+      "ext-5",
+      "ext-6",
+    ]);
     expect(result.seeAll).toBe(false);
     expect(result.hiddenHasNew).toBe(false);
   });
@@ -437,36 +447,61 @@ describe("sidebarExternal", () => {
     expect(result.seeAll).toBe(false);
   });
 
-  it("shows all five external circles without See all", () => {
+  it("shows all seven external circles without See all", () => {
     const result = sidebarExternal({
       signals: externalSignals(CIRCLE_EXTERNAL_LIMIT),
       currentTeamId: undefined,
     });
 
-    expect(names(result.top)).toEqual(["ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
+    expect(names(result.top)).toEqual([
+      "ext-0",
+      "ext-1",
+      "ext-2",
+      "ext-3",
+      "ext-4",
+      "ext-5",
+      "ext-6",
+    ]);
     expect(result.top).toHaveLength(CIRCLE_EXTERNAL_LIMIT);
     expect(result.seeAll).toBe(false);
     expect(result.hiddenHasNew).toBe(false);
   });
 
-  it("shows See all when six external circles exceed the limit", () => {
+  it("shows See all when eight external circles exceed the limit", () => {
     const result = sidebarExternal({
       signals: externalSignals(CIRCLE_EXTERNAL_LIMIT + 1),
       currentTeamId: undefined,
     });
 
-    expect(names(result.top)).toEqual(["ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
+    expect(names(result.top)).toEqual([
+      "ext-0",
+      "ext-1",
+      "ext-2",
+      "ext-3",
+      "ext-4",
+      "ext-5",
+      "ext-6",
+    ]);
     expect(result.seeAll).toBe(true);
     expect(result.hiddenHasNew).toBe(true);
   });
 
-  it("carries the current sixth circle and removes See all", () => {
+  it("carries the current eighth circle and removes See all", () => {
     const result = sidebarExternal({
       signals: externalSignals(CIRCLE_EXTERNAL_LIMIT + 1),
-      currentTeamId: "ext-5",
+      currentTeamId: "ext-7",
     });
 
-    expect(names(result.top)).toEqual(["ext-5", "ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
+    expect(names(result.top)).toEqual([
+      "ext-7",
+      "ext-0",
+      "ext-1",
+      "ext-2",
+      "ext-3",
+      "ext-4",
+      "ext-5",
+      "ext-6",
+    ]);
     expect(result.seeAll).toBe(false);
     expect(result.hiddenHasNew).toBe(false);
   });
@@ -560,7 +595,7 @@ describe("sidebarPeeks", () => {
     expect(joinedNothing(pinnedOne)).toBe(false);
   });
 
-  it("lists up to seven open circles, what needs you first, then the given order", () => {
+  it("lists up to nine open circles, what needs you first, then the given order", () => {
     const signals = signalsOf(
       Array.makeBy(CIRCLE_ACTIVE_LIMIT, (index) =>
         membership({ name: `open-${index}`, visibility: "public", joinedAt: null }),
@@ -577,6 +612,8 @@ describe("sidebarPeeks", () => {
       "open-3",
       "open-4",
       "open-5",
+      "open-7",
+      "open-8",
     ]);
   });
 
@@ -586,9 +623,9 @@ describe("sidebarPeeks", () => {
         membership({ name: `open-${index}`, visibility: "public", joinedAt: null }),
       ),
     );
-    const peeks = sidebarPeeks({ signals, currentTeamId: "open-7", order: byName });
+    const peeks = sidebarPeeks({ signals, currentTeamId: "open-9", order: byName });
 
-    expect(names(peeks)[0]).toBe("open-7");
+    expect(names(peeks)[0]).toBe("open-9");
     expect(peeks).toHaveLength(CIRCLE_ACTIVE_LIMIT + 1);
   });
 });

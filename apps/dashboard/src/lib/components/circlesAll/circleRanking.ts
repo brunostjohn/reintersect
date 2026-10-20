@@ -2,8 +2,8 @@ import type { CircleSignal } from "./circleSignals";
 import { isEveryoneCircle } from "@reintersect/effect/schema";
 import { Array, Duration, Option, Order } from "effect";
 
-export const CIRCLE_ACTIVE_LIMIT = 7;
-export const CIRCLE_EXTERNAL_LIMIT = 5;
+export const CIRCLE_ACTIVE_LIMIT = 9;
+export const CIRCLE_EXTERNAL_LIMIT = 7;
 export const CIRCLE_FADE_AFTER = Duration.days(30);
 
 type Signal = CircleSignal;
@@ -104,7 +104,6 @@ export interface SidebarCirclesOptions<S extends Signal> {
 
 export const sidebarCircles = <S extends Signal>({
   signals,
-  now,
   currentTeamId,
   activeHidden,
 }: SidebarCirclesOptions<S>) => {
@@ -113,14 +112,11 @@ export const sidebarCircles = <S extends Signal>({
   const pool = activePool(signals);
   const fits = pool.length <= CIRCLE_ACTIVE_LIMIT;
   const ranked = fits
-    ? Array.sort(pool, ACTIVE_ORDER)
+    ? Array.sort(pool, ACTIVITY_ORDER)
     : Array.take(
         Array.sort(
-          Array.filter(
-            pool,
-            (signal) => needsYou(signal) || !(signal.muted || isFaded(signal, now)),
-          ),
-          ACTIVE_ORDER,
+          Array.filter(pool, (signal) => !signal.muted),
+          ACTIVITY_ORDER,
         ),
         CIRCLE_ACTIVE_LIMIT,
       );

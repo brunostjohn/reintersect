@@ -13,6 +13,7 @@
   import { useCircleDiscover } from "$lib/components/circlesAll/circleDiscover.svelte";
   import {
     hasHiddenNews,
+    isPeekable,
     isPinned,
     joinedNothing,
     PIN_ORDER,
@@ -23,6 +24,11 @@
   import { externalFilterFrom } from "$lib/components/circlesAll/circlesAllUrl";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
+  import { SidebarCarry } from "$lib/components/ui/sidebar/sidebarCarry.svelte";
+  import {
+    SidebarRanking,
+    useSidebarRankingPaused,
+  } from "$lib/components/ui/sidebar/sidebarRanking.svelte";
   import { useZeroMutation } from "$lib/components/zero";
   import { useOrgPermissions, useUnreadCounts } from "$lib/hooks";
   import { useCircleLists } from "$lib/preferences/circleLists.svelte";
@@ -50,6 +56,7 @@
       .map(
         ({ teamId, joined, pinPosition, muted }) => `${teamId}:${joined}:${pinPosition}:${muted}`,
       )
+      .sort()
       .join("|"),
   );
   const pinned = $derived(
@@ -59,19 +66,15 @@
     ),
   );
   const pinnedDnd = new PinnedCircleDnd(() => pinned);
-  const ranked = $derived.by(() => {
-    void page.url.pathname;
-    void membershipKey;
-    void lists.activeHidden;
-
-    return untrack(() =>
+  const ranked = new SidebarRanking({
+    paused: useSidebarRankingPaused(),
+    rows: () =>
       sidebarCircles({
         signals: circles.signals,
         now: circles.now,
-        currentTeamId: circles.currentTeamId,
-        activeHidden: lists.activeHidden,
-      }),
-    );
+        currentTeamId: undefined,
+        activeHidden: false,
+      }).active,
   });
   const nothingJoined = $derived(circles.signals.length > 0 && joinedNothing(circles.signals));
   const discover = useCircleDiscover(() => ({
@@ -80,7 +83,6 @@
     enabled: nothingJoined,
   }));
   const rankedPeeks = $derived.by(() => {
-    void page.url.pathname;
     void membershipKey;
     void discover.infos.size;
 
@@ -88,7 +90,7 @@
       nothingJoined
         ? sidebarPeeks({
             signals: circles.signals,
-            currentTeamId: circles.currentTeamId,
+            currentTeamId: undefined,
             order: discover.order,
           })
         : [],
@@ -96,10 +98,31 @@
   });
   const live = (rows: ReadonlyArray<{ readonly teamId: string }>) =>
     Array.filterMap(rows, ({ teamId }) => Option.fromNullable(signalsById.get(teamId)));
-  const active = $derived(
-    Array.filter(live(ranked.active), ({ joined }) => joined || !nothingJoined),
-  );
-  const peeks = $derived(live(rankedPeeks));
+  const activeCarry = new SidebarCarry({
+    rows: () =>
+      lists.activeHidden
+        ? []
+        : Array.filter(
+            live(ranked.rows),
+            (signal) =>
+              !(isPinned(signal) || signal.team.external) && (signal.joined || !nothingJoined),
+          ),
+    pool: () =>
+      circles.signals.filter(
+        (signal) =>
+          !(signal.team.external || isPinned(signal)) && (signal.joined || !nothingJoined),
+      ),
+    currentId: () => circles.currentTeamId,
+    key: (signal) => signal.teamId,
+  });
+  const peekCarry = new SidebarCarry({
+    rows: () => live(rankedPeeks),
+    pool: () => (nothingJoined ? circles.signals.filter(isPeekable) : []),
+    currentId: () => circles.currentTeamId,
+    key: (signal) => signal.teamId,
+  });
+  const active = $derived(activeCarry.rows);
+  const peeks = $derived(peekCarry.rows);
   const shownTeamIds = $derived(
     new Set([...pinned, ...active, ...peeks].map(({ teamId }) => teamId)),
   );

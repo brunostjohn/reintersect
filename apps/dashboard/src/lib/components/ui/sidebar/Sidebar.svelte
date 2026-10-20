@@ -14,8 +14,13 @@
   import Teams from "$lib/components/ui/sidebar/teams/Teams.svelte";
   import UserFooter from "$lib/components/ui/sidebar/UserFooter.svelte";
   import { useFeatureFlag } from "$lib/hooks";
+  import { SidebarInteraction } from "./sidebarInteraction.svelte";
+  import { provideSidebarRankingPaused } from "./sidebarRanking.svelte";
 
   const sidebar = Sidebar.useSidebar();
+  const interaction = new SidebarInteraction();
+
+  provideSidebarRankingPaused(() => interaction.paused || (sidebar.isMobile && sidebar.openMobile));
 
   const agentsFlag = useFeatureFlag(
     () => "agents",
@@ -26,7 +31,11 @@
 <Sidebar.Root collapsible={sidebar.isMobile ? "offcanvas" : "none"} class={DOCKED_SIDEBAR_CLASS}>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <!-- biome-ignore lint/a11y/useKeyWithClickEvents: links inside are the keyboard path; this only observes their clicks -->
-  <div class="contents" onclick={keepCallOnLinkClick}>
+  <div
+    class="flex min-h-0 flex-1 flex-col"
+    onclick={keepCallOnLinkClick}
+    {@attach interaction.attach}
+  >
     <OrgPickerHeader />
     <ActivityViewport>
       <StaticItems />

@@ -4,10 +4,13 @@
   import { queries } from "@reintersect/zero";
   import { teamMemberReadState } from "@reintersect/zero/helpers";
   import { Array, Option } from "effect";
-  import { untrack } from "svelte";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { hasHiddenNews, sidebarExternal } from "$lib/components/circlesAll/circleRanking";
+  import {
+    hasHiddenNews,
+    isPinned,
+    sidebarExternal,
+  } from "$lib/components/circlesAll/circleRanking";
   import { useCircleSignals } from "$lib/components/circlesAll/circleSignals.svelte";
   import {
     EXTERNAL_CIRCLES_SEARCH,
@@ -16,6 +19,11 @@
   import { useConnectFlag } from "$lib/components/connect/useConnectFlag.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
+  import { SidebarCarry } from "$lib/components/ui/sidebar/sidebarCarry.svelte";
+  import {
+    SidebarRanking,
+    useSidebarRankingPaused,
+  } from "$lib/components/ui/sidebar/sidebarRanking.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions, useUnreadCounts } from "$lib/hooks";
   import CreateCircle from "./CreateCircle.svelte";
@@ -34,28 +42,38 @@
     connectFlag.flagValue === true && orgPermissions.hasRole(["admin", "owner"]),
   );
   const signalsById = $derived(new Map(circles.signals.map((signal) => [signal.teamId, signal])));
-  const externalKey = $derived(
-    circles.signals
-      .filter(({ team }) => team.external)
-      .map(({ teamId, pinPosition }) => `${teamId}:${pinPosition}`)
-      .join("|"),
-  );
-  const ranked = $derived.by(() => {
-    void page.url.pathname;
-    void externalKey;
-
-    return untrack(() =>
-      sidebarExternal({ signals: circles.signals, currentTeamId: circles.currentTeamId }),
-    );
+  const ranked = $derived(sidebarExternal({ signals: circles.signals, currentTeamId: undefined }));
+  const ordered = new SidebarRanking({
+    paused: useSidebarRankingPaused(),
+    rows: () => ranked.top,
   });
-  const pinned = $derived(
-    Array.filterMap(ranked.pinned, ({ teamId }) => Option.fromNullable(signalsById.get(teamId))),
-  );
+  const pinned = $derived(ranked.pinned);
   const pinnedDnd = new PinnedCircleDnd(() => pinned);
+  const carried = new SidebarCarry({
+    rows: () =>
+      Array.filterMap(ordered.rows, ({ teamId }) =>
+        Option.filter(
+          Option.fromNullable(signalsById.get(teamId)),
+          (signal) => signal.team.external && !isPinned(signal),
+        ),
+      ),
+    pool: () => circles.signals.filter((signal) => signal.team.external && !isPinned(signal)),
+    currentId: () => circles.currentTeamId,
+    key: (signal) => signal.teamId,
+  });
+  const top = $derived(carried.rows);
+  const seeAll = $derived(
+    circles.signals.some(
+      (signal) =>
+        signal.team.external &&
+        !isPinned(signal) &&
+        !top.some(({ teamId }) => teamId === signal.teamId),
+    ),
+  );
   const rows = $derived(
     connectedQuery.loading
       ? []
-      : Array.filterMap(ranked.top, ({ teamId }) =>
+      : Array.filterMap(top, ({ teamId }) =>
           Option.map(Option.fromNullable(signalsById.get(teamId)), (signal) => ({
             signal,
             connectPeer: connectedQuery.current?.find(({ id }) => id === teamId)?.connectPeer,
@@ -73,7 +91,7 @@
   const seeAllHref = `${allCirclesPath}${EXTERNAL_CIRCLES_SEARCH}`;
 </script>
 
-{#if pinned.length > 0 || rows.length > 0 || canCreate}
+{#if pinned.length > 0 || rows.length > 0 || seeAll || canCreate}
   <SidebarSection
     sectionKey="external"
     label={m.connect_sidebar_section_external()}
@@ -99,7 +117,7 @@
           notificationCount={counts[team.id] ?? 0}
         />
       {/each}
-      {#if ranked.seeAll}
+      {#if seeAll}
         <SidebarSeeMoreRow
           href={seeAllHref}
           label={m.sidebar_circles_see_more()}

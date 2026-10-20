@@ -1739,6 +1739,24 @@ Section headers place their disclosure chevron immediately after the name, with
 creation actions at the right edge.
 Creation buttons sit outside the collapse and drag targets; Agents keeps its New Agent row.
 
+Circles and External rank unpinned rows by recent source activity, with names breaking ties.
+Circles shows up to nine unpinned rows and External up to seven; pins retain their manual order.
+When the circle pool exceeds nine, muted circles are omitted from the automatic selection.
+Waiting states, mentions and visits do not boost the circle order. Activity updates rerank the
+list at runtime, except while the pointer or keyboard focus is inside the sidebar or the mobile
+drawer is open. Pending ordering applies when interaction ends. Badges and row data stay live.
+`SidebarCarry` retains the most recently opened off-list destination above each section's ranked
+rows, adding at most one row beyond the ranked caps of nine circles, seven external circles,
+and five people. Pins are separate from these caps. Opening another off-list destination replaces that extra row, and
+losing access removes it. Agents preserves the order of existing query candidates while mounted
+and prepends newly arriving candidates.
+People's automatic rows rank by the latest sent or received DM, without boosts for unread
+messages, waiting states, mentions or promises. Pins keep their manual order. Small workspaces
+show everyone up to eight people; larger ones show up to five recent, unmuted DM partners,
+filling to at least three using shared-circle activity and join recency. Ranking pauses while
+the pointer or keyboard focus is inside the sidebar, or its mobile drawer is open. The full
+People page retains its Needs you, Recent and Quiet grouping.
+
 Only the current circle expands its subnavigation, following the current navigation destination.
 Circle rows remain ordinary navigation links and have no expansion chevrons. Leaving a circle
 collapses it with the original 200 ms expand/collapse transition, using transform and opacity.
