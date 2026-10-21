@@ -21,6 +21,7 @@ import {
   schemasInputSchema,
   searchInputSchema,
 } from "#ai/connectedTools/toolsSchemas";
+import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import { ReadAppLog, ReadCircleChat } from "#ai/tools/circleChat/index";
 import { ExploreRelations } from "#ai/tools/exploreRelations";
 import { FindInAsset } from "#ai/tools/findInAsset";
@@ -36,6 +37,7 @@ import { ListEmojis } from "#ai/tools/listEmojis";
 import { LookupEmoji } from "#ai/tools/lookupEmoji";
 import { ReadCallChat } from "#ai/tools/readCallChat";
 import { ReadCallTranscript } from "#ai/tools/readCallTranscript";
+import { ReadCapabilityGuide } from "#ai/tools/readCapabilityGuide";
 import { ReadConversation } from "#ai/tools/readConversation";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
@@ -81,6 +83,7 @@ export const EVAL_CIRCLE_ID = "circle-eval";
 const OutcomeResult = Schema.Struct({ recorded: Schema.Boolean });
 
 const SimulatedToolkit = Toolkit.make(
+  ReadCapabilityGuide,
   SearchReintersect,
   GetCircles,
   ListCircleBookmarks,
@@ -112,6 +115,7 @@ const replaced = () => Effect.dieMessage("An eval simulator replaces this handle
 
 const SimulatedToolkitHandlers = SimulatedToolkit.toLayer(
   Effect.succeed({
+    ReadCapabilityGuide: replaced,
     SearchReintersect: replaced,
     GetCircles: replaced,
     ListCircleBookmarks: replaced,
@@ -155,6 +159,7 @@ interface DefaultReadResultOptions {
 
 const defaultReadResult = ({ input, name, args }: DefaultReadResultOptions) =>
   Match.value(name).pipe(
+    Match.when(ReadCapabilityGuide.name, () => Option.some(CAPABILITY_GUIDE)),
     Match.when(SearchReintersect.name, () => Option.some({ hasMore: false, results: [] })),
     Match.when(GetCircles.name, () =>
       Option.some({ circles: [{ id: EVAL_CIRCLE_ID, name: input.circle }] }),

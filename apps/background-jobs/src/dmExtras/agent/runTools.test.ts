@@ -7,6 +7,7 @@ import { agentChatTools, DIRECT_RUN_TOOL_NAMES } from "./runTools.ts";
 const stub = (): Tool => ({ description: "stub", inputSchema: {} as never });
 
 const CHAT_TOOLS = {
+  ReadCapabilityGuide: stub(),
   SearchReintersect: stub(),
   ReadConversation: stub(),
   ViewAsset: stub(),
@@ -69,6 +70,7 @@ describe("agentChatTools", () => {
     expect(Array.sort(Object.keys(tools), Order.string)).toStrictEqual([
       "AskMultipleChoice",
       "COMPOSIO_SEARCH_TOOLS",
+      "ReadCapabilityGuide",
       "ReadConversation",
       "ReadDirectMessages",
       "SearchMemories",

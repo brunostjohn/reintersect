@@ -5,6 +5,35 @@ description: "How AI provider configuration and summary models are represented."
 
 AI behavior is configured through backend environment variables and should be isolated behind server-side services.
 
+## Capability discovery
+
+`ai/prompts/capabilitySection.ts` supplies the short rule for explaining capabilities. Standard
+chat and Execute runs append it in `compileAgentPrompt`; Claude Code and Codex runs append it in
+`buildHarnessInstructions`. These runtime suffixes apply to both local and published base prompts,
+so this change does not require republishing PostHog prompts. Circle and direct-message `@rei`
+include the same rule in their local instruction builders.
+
+`ReadCapabilityGuide` returns the maintained reference in `ai/tools/capabilityGuide.ts`. It is
+registered in the agent-only toolkit, the harness knowledge allowlist, and the shared Circle/DM
+read toolkit. Direct-message runs retain it through their existing read allowlist. The tool has no
+service dependencies, mutations, connection requirements, or sandbox requirements; it is not
+added to the externally exported MCP toolkit. Do not put the full guide into the always-on prompt
+or rely on a sandbox file that inline `@rei` cannot read.
+
+Capability questions get concrete examples before any clarification. They do not authorize a demo,
+connection, memory write, invitation, publication, or run. Routine work skips the lookup. Optional
+suggestions must materially help, stay brief, and never repeat an ignored or declined offer. A new
+conversation does not imply a new user. Current tools, audience restrictions, permissions and
+results override the guide's general product descriptions; keep its prerequisites and limits in
+sync when changing capabilities.
+
+No new product event is emitted for reading the guide: that internal lookup does not establish that
+a member received or benefited from an explanation. Existing turn-completion analytics and tool
+traces retain their ownership. Use the Circle routing fixtures for overview, missing connection,
+routine rewrite and explicit build requests; deterministic tests cover tool availability and prompt
+assembly. Model-free fixture validation does not establish answer quality or prove that offers
+stay useful across turns; evaluate those behaviors before rollout.
+
 ## Post summary flow
 
 `postServerMutators.create` in `apps/backend/src/mutations/server/post.ts` schedules the `create-ai-summary-and-notify` background job after post creation. The job implementation is `apps/background-jobs/src/jobs/createAISummaryAndNotify.ts`.

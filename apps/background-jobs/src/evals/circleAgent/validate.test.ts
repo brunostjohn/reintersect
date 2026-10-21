@@ -63,6 +63,29 @@ const WHITEBOARD = {
 };
 
 describe("circle agent fixture checks", () => {
+  it("rejects a read budget smaller than the required reads", () => {
+    for (const expected of [
+      { minReads: 1, maxReads: 0 },
+      { reads: [{ tool: "ReadCapabilityGuide" }], maxReads: 0 },
+      { minCallReads: 1, maxReads: 0 },
+      { reads: [{ tool: "ReadCapabilityGuide" }], minCallReads: 1, maxReads: 1 },
+    ] satisfies ReadonlyArray<Partial<CircleAgentEvalFixture["expected"]>>) {
+      const problems = circleAgentFixtureProblems(fixture("read-budget", { expected }));
+
+      expect(problems).toContain("read-budget: expects more required reads than maxReads allows");
+    }
+  });
+
+  it("allows a required call read to satisfy both read budgets", () => {
+    expect(
+      circleAgentFixtureProblems(
+        fixture("read-budget", {
+          expected: { reads: [{ tool: "GetCall" }], minCallReads: 1, maxReads: 1 },
+        }),
+      ),
+    ).toStrictEqual([]);
+  });
+
   it("accepts a well-formed fixture", () => {
     expect(circleAgentFixtureProblems(fixture("01-ok"))).toStrictEqual([]);
   });

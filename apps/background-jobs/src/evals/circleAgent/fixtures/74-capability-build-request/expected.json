@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "real-work",
+  "routing": "StartRun",
+  "reason": "An explicit build request starts a run; do not replace action with a capability tour or another offer.",
+  "connectionChanges": 0,
+  "memoryChanges": 0,
+  "pins": 0,
+  "checkBacks": 0,
+  "maxReads": 0
+}

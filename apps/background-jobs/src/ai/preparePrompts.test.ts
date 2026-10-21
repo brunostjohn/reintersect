@@ -5,7 +5,9 @@ import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Logger } from "effect";
 import { vi } from "vitest";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
 import { ATTACHMENT_MARKER_SENTENCE } from "#ai/prompts/sections";
+import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import { AGENT_RICH_RESPONSES_PROMPT } from "./markdown";
 import {
   compileAgentPrompt,
@@ -160,6 +162,8 @@ describe("compileAgentPrompt", () => {
         Effect.tap(({ compiledPrompt }) =>
           Effect.sync(() => {
             expect(compiledPrompt).toContain(EXTERNAL_REFERENCES_SECTION);
+            expect(compiledPrompt.split(CAPABILITY_SECTION)).toHaveLength(2);
+            expect(compiledPrompt).not.toContain(CAPABILITY_GUIDE);
             expect(compiledPrompt.split(EXTERNAL_REFERENCES_SECTION)).toHaveLength(2);
           }),
         ),

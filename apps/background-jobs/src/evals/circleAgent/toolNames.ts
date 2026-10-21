@@ -18,6 +18,7 @@ import { ListEmojis } from "#ai/tools/listEmojis";
 import { LookupEmoji } from "#ai/tools/lookupEmoji";
 import { ReadCallChat } from "#ai/tools/readCallChat";
 import { ReadCallTranscript } from "#ai/tools/readCallTranscript";
+import { ReadCapabilityGuide } from "#ai/tools/readCapabilityGuide";
 import { ReadConversation } from "#ai/tools/readConversation";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
@@ -37,6 +38,7 @@ export const CALL_READ_TOOL_NAMES = [
 ] as const;
 
 export const READ_TOOL_NAMES = [
+  ReadCapabilityGuide.name,
   SearchReintersect.name,
   GetCircles.name,
   ListCircleBookmarks.name,

@@ -29,6 +29,7 @@ import { ListEmojis, ListEmojisLive } from "#ai/tools/listEmojis";
 import { LookupEmoji, LookupEmojiLive } from "#ai/tools/lookupEmoji";
 import { ReadCallChat, ReadCallChatLive } from "#ai/tools/readCallChat";
 import { ReadCallTranscript, ReadCallTranscriptLive } from "#ai/tools/readCallTranscript";
+import { ReadCapabilityGuide, ReadCapabilityGuideLive } from "#ai/tools/readCapabilityGuide";
 import { ReadConversation, ReadConversationLive } from "#ai/tools/readConversation";
 import { Remember, RememberLive } from "#ai/tools/remember";
 import { RenderAssetPage, RenderAssetPageLive } from "#ai/tools/renderAssetPage";
@@ -40,6 +41,7 @@ import { PinToCircle, PinToCircleLive } from "./pinToCircle";
 import { ScheduleCheckBack, ScheduleCheckBackLive } from "./scheduleCheckBack";
 
 export const READ_TOOL_NAMES: ReadonlyArray<string> = [
+  ReadCapabilityGuide.name,
   SearchReintersect.name,
   GetCircles.name,
   ListCircleBookmarks.name,
@@ -77,6 +79,7 @@ export const TIMED_TOOL_NAMES = Array.flatten([
 ]);
 
 export const SharedAgentToolkit = Toolkit.make(
+  ReadCapabilityGuide,
   SearchReintersect,
   GetCircles,
   ListCircleBookmarks,
@@ -126,6 +129,7 @@ export type CircleAgentToolServices = Exclude<
 
 export const SharedAgentToolkitLive = SharedAgentToolkit.toLayer(
   Effect.succeed({
+    ReadCapabilityGuide: ReadCapabilityGuideLive,
     SearchReintersect: SearchReintersectLive,
     GetCircles: GetCirclesLive,
     ListCircleBookmarks: ListCircleBookmarksLive,

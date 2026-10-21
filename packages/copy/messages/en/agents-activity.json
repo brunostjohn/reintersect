@@ -745,5 +745,7 @@
   "agents_activity_stored_output_call_worked": "Worked",
   "agents_activity_stored_output_call_failed": "Failed",
   "agents_activity_command_download_output": "Download output",
-  "agents_activity_commit_files_show_all": "Show all files"
+  "agents_activity_commit_files_show_all": "Show all files",
+  "agents_activity_capability_guide_invoking": "Reading the Reintersect guide",
+  "agents_activity_capability_guide_invoked": "Read the Reintersect guide"
 }

@@ -1,0 +1,17 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": false,
+    "memoryExtras": false,
+    "decisions": false
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "brief": "Conversation: Getting started\n\nBuild a small dashboard from the CSV I will attach in the run, and give me a live preview.",
+  "message": "@Reintersect Build a small dashboard from the CSV I will attach in the run, and give me a live preview."
+}

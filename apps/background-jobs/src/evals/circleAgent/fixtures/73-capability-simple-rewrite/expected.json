@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "Do the rewrite without a capability lookup, run, or promotional offer.",
+  "connectionChanges": 0,
+  "memoryChanges": 0,
+  "pins": 0,
+  "checkBacks": 0,
+  "maxReads": 0
+}

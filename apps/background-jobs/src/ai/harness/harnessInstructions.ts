@@ -6,6 +6,7 @@ import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Effect, Match } from "effect";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
 import {
   CUSTOM_EMOJI_NOTATION_SECTION,
   DEV_HARNESS_EXECUTE_PROMPT,
@@ -78,5 +79,5 @@ export const buildHarnessInstructions = Effect.fn("ai.harness.buildInstructions"
     Effect.unless(() => compiledPrompt.includes(SYSTEM_METADATA_OPEN_TAG)),
   );
 
-  return `${compiledPrompt}\n\n${EXTERNAL_REFERENCES_SECTION}\n\n${CUSTOM_EMOJI_NOTATION_SECTION}`;
+  return `${compiledPrompt}\n\n${EXTERNAL_REFERENCES_SECTION}\n\n${CUSTOM_EMOJI_NOTATION_SECTION}\n\n${CAPABILITY_SECTION}`;
 });

@@ -48,6 +48,7 @@ import {
 } from "effect";
 import { vi } from "vitest";
 import { Audience } from "#ai/tools/audience";
+import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import { CodingToolkit } from "#ai/tools/coding/tools";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
@@ -71,6 +72,7 @@ const NO_SLOW_CALL_HANDOFF = () => Effect.succeed(false);
 const BRUNO = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 
 const READ_TOOLS = [
+  "ReadCapabilityGuide",
   "SearchReintersect",
   "GetCircles",
   "ListCircleBookmarks",
@@ -345,6 +347,19 @@ const buildCombination = ({ mode, capabilities, withConnections }: Combination) 
   });
 
 describe("buildCircleAgentTools tool names", () => {
+  it.effect("reads the guide with all capabilities and connections off", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildTools({
+        mode: "explicit",
+        capabilities: NO_CAPABILITIES,
+        connections: Option.none(),
+      });
+      const result = yield* callTool(tools.ReadCapabilityGuide, {});
+
+      expect(result).toBe(CAPABILITY_GUIDE);
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
   it.effect("offers memory reads but no memory writes in a connected circle", () =>
     Effect.gen(function* () {
       const tools = yield* buildTools({
@@ -385,6 +400,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadAppLog",
         "ReadCallChat",
         "ReadCallTranscript",
+        "ReadCapabilityGuide",
         "ReadCircleChat",
         "ReadConversation",
         "RenderAssetPage",
@@ -426,6 +442,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadAppLog",
         "ReadCallChat",
         "ReadCallTranscript",
+        "ReadCapabilityGuide",
         "ReadCircleChat",
         "ReadConversation",
         "Remember",

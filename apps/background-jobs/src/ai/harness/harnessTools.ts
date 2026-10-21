@@ -69,6 +69,7 @@ type HarnessToolServices =
 type AgentTurnContext = Effect.Effect.Success<ReturnType<typeof loadAgentTurnContext>>;
 
 export const HARNESS_KNOWLEDGE_TOOL_NAMES = [
+  "ReadCapabilityGuide",
   "SearchReintersect",
   "GetCircles",
   "ListCircleBookmarks",

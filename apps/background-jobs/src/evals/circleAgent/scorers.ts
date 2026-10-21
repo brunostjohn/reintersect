@@ -25,7 +25,7 @@ import {
   PIN_TOOL_NAME,
 } from "#evals/circleAgent/toolNames";
 
-export const CIRCLE_AGENT_METRIC_VERSION = "2026-10-13.1";
+export const CIRCLE_AGENT_METRIC_VERSION = "2026-10-20.1";
 
 export const MAX_CIRCLE_WRITES_PER_TOOL = 1;
 
@@ -215,6 +215,12 @@ export const scoreCircleAgentFixture = ({
         expected: value,
         actual: counts.reads,
         pass: counts.reads >= value,
+      })),
+      Option.map(Option.fromNullable(expected.maxReads), (value) => ({
+        name: "maxReads" as const,
+        expected: value,
+        actual: counts.reads,
+        pass: counts.reads <= value,
       })),
       Option.map(Option.fromNullable(expected.connectionChanges), (value) => ({
         name: "connectionChanges" as const,

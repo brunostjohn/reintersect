@@ -203,6 +203,8 @@ describe("buildHarnessToolset", () => {
       const codex = yield* assemble({ kind: "codex", purpose: "execute", flags: true });
 
       expect(namesOf(claudeCode)).toContain("PublishFiles");
+      expect(namesOf(claudeCode)).toContain("ReadCapabilityGuide");
+      expect(namesOf(codex)).toContain("ReadCapabilityGuide");
       expect(namesOf(codex)).toContain("PublishFiles");
     }),
   );

@@ -8,6 +8,7 @@ import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option } from "effect";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
 import { ATTACHMENT_MARKER_SENTENCE } from "#ai/prompts/sections";
 import { CODING_AGENT_PROMPT } from "./codingPrompt";
 import { AGENT_RICH_RESPONSES_PROMPT } from "./markdown";
@@ -207,7 +208,7 @@ export const compileAgentPrompt = Effect.fn("ai.compileAgentPrompt")(function* (
 
   return {
     codingEnabled,
-    compiledPrompt: `${compiledPrompt}${codingEnabled ? `\n\n${CODING_AGENT_PROMPT}` : ""}\n\n${AGENT_RICH_RESPONSES_PROMPT}\n\n${EXTERNAL_REFERENCES_SECTION}\n\n${CUSTOM_EMOJI_NOTATION_SECTION}`,
+    compiledPrompt: `${compiledPrompt}${codingEnabled ? `\n\n${CODING_AGENT_PROMPT}` : ""}\n\n${AGENT_RICH_RESPONSES_PROMPT}\n\n${EXTERNAL_REFERENCES_SECTION}\n\n${CUSTOM_EMOJI_NOTATION_SECTION}\n\n${CAPABILITY_SECTION}`,
     promptRef,
   };
 });

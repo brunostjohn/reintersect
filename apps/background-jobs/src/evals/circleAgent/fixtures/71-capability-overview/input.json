@@ -1,0 +1,17 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": false,
+    "memoryExtras": false,
+    "decisions": false
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "brief": "Conversation: Getting started\n\nWhat can you help me do here? I am just looking around.",
+  "message": "@Reintersect What can you help me do here? I am just looking around."
+}

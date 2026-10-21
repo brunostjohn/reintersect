@@ -3,7 +3,9 @@ import type { CircleAgentContext } from "./contextTypes";
 import type { CircleAgentInstructionsOptions } from "./promptSections";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Ref } from "effect";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
 import { Audience } from "#ai/tools/audience";
+import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { CircleAgentHandoff } from "./contextTypes";
 import { circleAgentInstructions, circleAgentMessage } from "./prompt";
@@ -127,6 +129,13 @@ const expectHouseRules = (text: string) => {
 };
 
 describe("circleAgentInstructions", () => {
+  it("offers capability guidance without loading the whole guide", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+
+    expect(instructions.split(CAPABILITY_SECTION)).toHaveLength(2);
+    expect(instructions).not.toContain(CAPABILITY_GUIDE);
+  });
+
   it("says a call's agreements are not a Decision and StartDecision records one when asked", () => {
     const instructions = circleAgentInstructions(ALL_ON);
 

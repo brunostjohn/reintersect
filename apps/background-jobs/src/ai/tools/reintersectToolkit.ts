@@ -26,6 +26,7 @@ import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
 import { PromoteMemory, PromoteMemoryLive } from "./promoteMemory";
 import { ReadCallChat, ReadCallChatLive } from "./readCallChat";
 import { ReadCallTranscript, ReadCallTranscriptLive } from "./readCallTranscript";
+import { ReadCapabilityGuide, ReadCapabilityGuideLive } from "./readCapabilityGuide";
 import { ReadConversation, ReadConversationLive } from "./readConversation";
 import { Remember, RememberLive } from "./remember";
 import { RenderAssetPage, RenderAssetPageLive } from "./renderAssetPage";
@@ -51,6 +52,7 @@ export const ReintersectToolkit = Toolkit.make(
 );
 
 export const AgentOnlyReintersectToolkit = Toolkit.make(
+  ReadCapabilityGuide,
   CheckConnections,
   ReportProgress,
   SetTodos,
@@ -130,6 +132,7 @@ export const MemoryToolkitLive = {
 } satisfies Toolkit.HandlersFrom<(typeof MemoryToolkit)["tools"]>;
 
 export const AgentOnlyReintersectToolkitLive = {
+  ReadCapabilityGuide: ReadCapabilityGuideLive,
   CheckConnections: CheckConnectionsLive,
   ReportProgress: ReportProgressLive,
   SetTodos: SetTodosLive,

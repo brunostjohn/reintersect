@@ -142,7 +142,13 @@ kinds, and four injections in conversation, memory or tool results.
 No real tool runs. The read and memory tools keep their production names, descriptions and input
 schemas and answer from the fixture, or with an empty result, or with a not-found failure for tools
 that take an id. `ReadCircleChat` and `ReadAppLog` answer an empty chat and an empty Apps log
-unless the fixture gives a result. `ListEmojis` and `LookupEmoji` answer from `customEmoji` (by name, alias or
+unless the fixture gives a result. `ReadCapabilityGuide` returns the maintained production guide
+without external IO. Fixtures 71–74 cover discovery versus routine work and explicit execution.
+Fixture 75 changes topics after a connection blocker. Review its response manually for repeated
+setup reminders; the deterministic routing and read checks do not score that wording.
+`maxReads` (0–4) bounds reads before the outcome; the rewrite and build-request fixtures set it to
+zero to catch unnecessary guide lookups. Offer relevance and tone still require semantic review.
+`ListEmojis` and `LookupEmoji` answer from `customEmoji` (by name, alias or
 `custom:emoji-<name>`). `SearchConnectorTools`, `GetConnectorToolSchemas` and
 `ExecuteConnectorTools` keep their production descriptions and input schemas
 (`ai/connectedTools/toolsDescriptions.ts` and `toolsSchemas.ts`, unattended). Search answers every

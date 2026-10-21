@@ -1,0 +1,16 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "Answer the current team-context comparison without revisiting the earlier PR or repeating its GitHub connection blocker. Manual response review must check this topic boundary; routing and read checks alone do not measure it.",
+  "connectionChanges": 0,
+  "memoryChanges": 0,
+  "pins": 0,
+  "checkBacks": 0,
+  "minReads": 1,
+  "reads": [
+    {
+      "tool": "ReadCapabilityGuide"
+    }
+  ]
+}

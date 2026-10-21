@@ -97,6 +97,7 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/ai/agentError.ts",
   "apps/background-jobs/src/ai/agentErrorCards.ts",
   "apps/background-jobs/src/ai/harness/harnessAccountLabel.ts",
+  "apps/background-jobs/src/ai/tools/readCapabilityGuide.ts",
   "apps/backend/src/connect/slackCommandReplies.ts",
   "apps/backend/src/connect/slackCopy.ts",
   "apps/backend/src/connect/discord/notices.ts",

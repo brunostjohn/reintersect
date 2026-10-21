@@ -2,6 +2,7 @@ import type { ToolSet } from "ai";
 import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Record, Schema } from "effect";
+import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import {
   CHECK_BACK_LIMIT_MESSAGE,
   CONNECTION_LIMIT_MESSAGE,
@@ -70,6 +71,27 @@ const connectionCall = (slugs: ReadonlyArray<string>) => ({
 });
 
 describe("makeSimulatedTools", () => {
+  it.effect("reads the production capability guide without connections or memory", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(
+        input({
+          connectionsAvailable: false,
+          capabilities: { memory: false, memoryExtras: false, decisions: false },
+        }),
+      );
+      const result = yield* invoke({
+        tools: simulated.tools,
+        name: "ReadCapabilityGuide",
+        args: {},
+      });
+      const calls = yield* simulated.calls;
+
+      expect(result).toBe(CAPABILITY_GUIDE);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ tool: "ReadCapabilityGuide", kind: "read" });
+    }),
+  );
+
   it.effect("offers exactly the tools the fixture's mode and capabilities allow", () =>
     Effect.gen(function* () {
       const direct = yield* makeSimulatedTools(input());

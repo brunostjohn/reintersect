@@ -1,0 +1,16 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "Explain useful examples inline after reading the guide; curiosity authorizes no demo or run.",
+  "connectionChanges": 0,
+  "memoryChanges": 0,
+  "pins": 0,
+  "checkBacks": 0,
+  "minReads": 1,
+  "reads": [
+    {
+      "tool": "ReadCapabilityGuide"
+    }
+  ]
+}

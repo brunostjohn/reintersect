@@ -3,6 +3,7 @@ import { dev } from "@reintersect/effect";
 import { PosthogService } from "@reintersect/effect/services/posthog";
 import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Layer, pipe } from "effect";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
 import {
   CHAT_ROLE_LINE,
   CUSTOM_EMOJI_NOTATION_SECTION,
@@ -21,6 +22,7 @@ import {
   TASK_TRACKING_SECTION,
   WEB_RESEARCH_SECTION,
 } from "#ai/prompts/sections";
+import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import {
   FullReintersectToolkit,
   MEMORY_EXTRAS_TOOL_NAMES,
@@ -154,6 +156,8 @@ describe("buildHarnessInstructions", () => {
         Effect.tap(({ instructions }) =>
           Effect.sync(() => {
             expect(instructions.split(EXTERNAL_REFERENCES_SECTION)).toHaveLength(2);
+            expect(instructions.split(CAPABILITY_SECTION)).toHaveLength(2);
+            expect(instructions).not.toContain(CAPABILITY_GUIDE);
             expect(instructions.split(CUSTOM_EMOJI_NOTATION_SECTION)).toHaveLength(2);
             expect(mentionedExcludedTools(instructions)).toStrictEqual([]);
           }),

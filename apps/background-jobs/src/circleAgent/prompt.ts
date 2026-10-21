@@ -1,6 +1,7 @@
 import type { CircleAgentContext } from "./contextTypes";
 import type { CircleAgentInstructionsOptions } from "./promptSections";
 import { Array, Option, pipe } from "effect";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
 import { pinToCircleOffered } from "./pinToCircle";
 import {
   emojiMaterialSection,
@@ -37,7 +38,7 @@ import {
 } from "./promptSections";
 import { checkBackOffered } from "./scheduleCheckBack";
 
-export const CIRCLE_AGENT_PROMPT_VERSION = "8";
+export const CIRCLE_AGENT_PROMPT_VERSION = "9";
 
 const sourcesSection = ({ memberName, connectionsAvailable }: CircleAgentInstructionsOptions) =>
   [
@@ -137,6 +138,7 @@ const followUpSection = ({ memberName }: CircleAgentInstructionsOptions) =>
 export const circleAgentInstructions = (options: CircleAgentInstructionsOptions) =>
   [
     identitySection(options),
+    CAPABILITY_SECTION,
     ...when(options.mode === "implicit", followUpSection(options)),
     sourcesSection(options),
     voiceSection(),

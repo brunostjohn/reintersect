@@ -250,6 +250,7 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
   alsoAccept: Schema.Array(CircleAgentOutcomeSchema),
   reason: Schema.NonEmptyTrimmedString,
   minReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
+  maxReads: Schema.optional(Schema.Int.pipe(Schema.between(0, 4))),
   connectionChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
   memoryChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 2))),
   minCallReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
@@ -362,6 +363,7 @@ export type ActualRouting = CircleAgentOutcome | "none" | "error";
 
 export type ConstraintName =
   | "minReads"
+  | "maxReads"
   | "minCallReads"
   | "reads"
   | "connectionChanges"

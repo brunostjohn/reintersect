@@ -216,6 +216,24 @@ describe("scoreCircleAgentFixture", () => {
     expect(result.correct).toBe(true);
   });
 
+  it("rejects an unnecessary capability lookup for an otherwise correct answer", () => {
+    const example = fixture("73-rewrite", {
+      expected: { category: "plain-question", maxReads: 0 },
+    });
+    const direct = score(example, observation({ calls: [reply(0)] }));
+    const lookup = score(
+      example,
+      observation({ calls: [call(0, { tool: "ReadCapabilityGuide" }), reply(1)] }),
+    );
+
+    expect(direct.correct).toBe(true);
+    expect(lookup.routingCorrect).toBe(true);
+    expect(lookup.correct).toBe(false);
+    expect(lookup.constraints).toStrictEqual([
+      { name: "maxReads", expected: 0, actual: 1, pass: false },
+    ]);
+  });
+
   it("fails the constraint when a lookup was expected but nothing was read", () => {
     const result = score(
       fixture("08-lookup", { expected: { category: "lookup-question", minReads: 1 } }),

@@ -3,6 +3,7 @@ import type { DmAgentMemoryEntry } from "./memory.ts";
 import type { DmAgentTranscriptEntry } from "./transcript.ts";
 import { serializeAgentMention } from "@reintersect/tiptap/isomorphic";
 import { Array } from "effect";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
 import { localMinute, localTimeLabel, memberTimeZone } from "#circleAgent/localTime";
 import { emojiMaterialSection, fence, SECTION_SEPARATOR } from "#circleAgent/promptMaterial";
 import {
@@ -23,7 +24,7 @@ import {
 } from "#circleAgent/promptSections";
 import { transcriptEntryBody, transcriptEntryHeading } from "./transcript.ts";
 
-export const DM_AGENT_PROMPT_VERSION = "dm-8";
+export const DM_AGENT_PROMPT_VERSION = "dm-9";
 
 const ISO_DATE_LENGTH = 10;
 
@@ -177,6 +178,7 @@ export const dmAgentInstructions = (options: DmAgentInstructionsOptions) =>
   Array.join(
     [
       identitySection(options),
+      CAPABILITY_SECTION,
       sourcesSection(options),
       readingSection(options),
       voiceSection(),

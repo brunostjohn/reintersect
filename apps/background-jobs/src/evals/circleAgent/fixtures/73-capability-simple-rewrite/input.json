@@ -1,0 +1,17 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": false,
+    "memoryExtras": false,
+    "decisions": false
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "brief": "Conversation: Getting started\n\nMake this sentence shorter: We are currently in the process of reviewing the proposal.",
+  "message": "@Reintersect Make this sentence shorter: We are currently in the process of reviewing the proposal."
+}

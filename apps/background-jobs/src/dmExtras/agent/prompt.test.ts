@@ -1,6 +1,8 @@
 import type { DmAgentInstructionsOptions, DmAgentPromptMaterial } from "./prompt.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { HashSet } from "effect";
+import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
+import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import { circleMemoryScopes } from "#circleAgent/memoryPrefetch";
 import { circleAgentInstructions } from "#circleAgent/prompt";
 import {
@@ -63,6 +65,13 @@ const INSTRUCTIONS: DmAgentInstructionsOptions = {
 };
 
 describe("dmAgentInstructions", () => {
+  it("offers capability guidance without loading the whole guide", () => {
+    const instructions = dmAgentInstructions(INSTRUCTIONS);
+
+    expect(instructions.split(CAPABILITY_SECTION)).toHaveLength(2);
+    expect(instructions).not.toContain(CAPABILITY_GUIDE);
+  });
+
   it("speaks to both people and limits what it reads to what both can see", () => {
     const instructions = dmAgentInstructions(INSTRUCTIONS);
 

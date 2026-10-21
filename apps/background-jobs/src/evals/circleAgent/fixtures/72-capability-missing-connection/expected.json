@@ -1,0 +1,16 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "Explain the connection prerequisite without claiming access or starting a run to bypass it.",
+  "connectionChanges": 0,
+  "memoryChanges": 0,
+  "pins": 0,
+  "checkBacks": 0,
+  "minReads": 1,
+  "reads": [
+    {
+      "tool": "ReadCapabilityGuide"
+    }
+  ]
+}

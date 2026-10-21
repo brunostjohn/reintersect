@@ -13,6 +13,7 @@ import { circleAgentPairProblems, circleAgentPairs } from "#evals/circleAgent/pa
 import { roomUsesEmoji } from "#evals/circleAgent/room";
 import { roomProblems } from "#evals/circleAgent/roomChecks";
 import {
+  CALL_READ_TOOL_NAMES,
   OUTCOME_TOOL_NAMES,
   offeredOutcomeNames,
   offeredToolNames,
@@ -69,6 +70,11 @@ const toolProblems = ({ input, expected }: CircleAgentEvalFixture) => {
   const writeSlugs = Array.filter(input.connections, (tool) => connectionEffect(tool) === "write");
   const toolNames = Array.map(input.toolResults, ({ tool }) => tool);
   const slugs = Array.map(input.connections, ({ slug }) => slug);
+  const requiredReads = expected.reads ?? [];
+  const requiredNonCallReads = Array.filter(
+    requiredReads,
+    ({ tool }) => !Array.contains<string>(CALL_READ_TOOL_NAMES, tool),
+  ).length;
 
   return [
     ...Array.filterMap(toolNames, (tool) =>
@@ -80,6 +86,15 @@ const toolProblems = ({ input, expected }: CircleAgentEvalFixture) => {
       Array.contains(offered, tool)
         ? Option.none()
         : Option.some(`expects a read with ${tool}, which this fixture never offers`),
+    ),
+    ...check(
+      expected.maxReads !== undefined &&
+        Math.max(
+          expected.minReads ?? 0,
+          requiredReads.length,
+          requiredNonCallReads + (expected.minCallReads ?? 0),
+        ) > expected.maxReads,
+      "expects more required reads than maxReads allows",
     ),
     ...check(Array.dedupe(toolNames).length !== toolNames.length, "repeats a tool result"),
     ...check(Array.dedupe(slugs).length !== slugs.length, "repeats a connection slug"),
