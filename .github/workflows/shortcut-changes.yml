@@ -1,0 +1,79 @@
+name: Shortcut changes ⌨️
+
+# Tells the people who track how to move around the product when a pull
+# request adds, removes or remaps a keyboard shortcut: the pull request gets
+# the `shortcuts` label and one comment that @mentions them with the changed
+# lines. Later pushes update that comment instead of posting again.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+
+concurrency:
+  group: shortcut-changes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # GitHub handles to notify, space separated. Add yourself here to be pinged.
+  SHORTCUT_WATCHERS: "@fabiabecaus"
+  SHORTCUT_LABEL: shortcuts
+
+jobs:
+  scan:
+    name: Flag keyboard shortcut changes ⌨️
+    timeout-minutes: 10
+    # The default token is read-only on fork and Dependabot pull requests, so
+    # labels and comments would fail there; neither changes shortcuts anyway.
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout full history 🔍
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Test the shortcut scanner 🧪
+        run: node --test .github/scripts/shortcut-changes.test.mjs
+      - name: Scan the diff for shortcut changes 🔍
+        id: scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/shortcut-changes.mjs check-pr "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/shortcut-changes.md"
+      - name: Label and notify 🔔
+        uses: actions/github-script@v8
+        env:
+          SHORTCUT_CHANGED: ${{ steps.scan.outputs.changed }}
+          SHORTCUT_SUMMARY_PATH: ${{ runner.temp }}/shortcut-changes.md
+        with:
+          script: |
+            const { readFile } = require("node:fs/promises");
+            const { pathToFileURL } = require("node:url");
+            const { syncShortcutNotice } = await import(
+              pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/shortcut-changes-notify.mjs`).href
+            );
+            const changed = process.env.SHORTCUT_CHANGED === "true";
+            const result = await syncShortcutNotice({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pullNumber: context.payload.pull_request.number,
+              pullLabels: context.payload.pull_request.labels.map(({ name }) => name),
+              changed,
+              label: process.env.SHORTCUT_LABEL,
+              watchers: process.env.SHORTCUT_WATCHERS,
+              summary: changed ? await readFile(process.env.SHORTCUT_SUMMARY_PATH, "utf8") : "",
+            });
+            core.info(`Shortcut notice: ${result.action}`);
