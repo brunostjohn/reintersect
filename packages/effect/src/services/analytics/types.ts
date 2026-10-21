@@ -950,6 +950,7 @@ export interface BackendAnalyticsEventProperties {
   workspace_member_invited: {
     invitation_id: string;
     invite_kind: "new_member" | "reactivation" | "recreated_invite";
+    invitee_email: string;
     role: string;
     target_member_id?: string;
   };

@@ -12,6 +12,10 @@ import {
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { type Context, Duration, Effect, Layer } from "effect";
 import { vi } from "vitest";
+import {
+  UserAlreadyInvitedToThisOrganisationError,
+  UserIsAlreadyAMemberOfThisOrganisationError,
+} from "#errors/index";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { inviteLandingPathKey, MemberRPCLive } from "#routes/member";
 import { MemberRPC } from "#rpc";
@@ -53,19 +57,35 @@ interface InvitationUpdate {
   teamId: string;
 }
 
+interface InviteConflicts {
+  readonly deactivatedMemberIds?: Readonly<Record<string, string>>;
+  readonly pendingEmails?: readonly string[];
+}
+
 interface InviteStub {
+  readonly cancelledInvitations: string[];
+  readonly deactivatedMemberIds: Readonly<Record<string, string>>;
   readonly invitationCreates: string[];
   readonly invitationUpdates: InvitationUpdate[];
+  readonly pendingEmails: readonly string[];
   readonly reachableTeamIds: readonly string[];
   readonly redisWrites: RedisWrite[];
 }
 
-const createInviteStub = (reachableTeamIds: readonly string[] = []): InviteStub => ({
+const createInviteStub = (
+  reachableTeamIds: readonly string[] = [],
+  { deactivatedMemberIds = {}, pendingEmails = [] }: InviteConflicts = {},
+): InviteStub => ({
+  cancelledInvitations: [],
+  deactivatedMemberIds,
   invitationCreates: [],
   invitationUpdates: [],
+  pendingEmails,
   reachableTeamIds,
   redisWrites: [],
 });
+
+const pendingInvitationId = (email: string) => `inv_pending_${email}`;
 
 interface BulkInvitePayload {
   emails: readonly string[];
@@ -98,12 +118,40 @@ const infraStub = (stub: InviteStub) =>
     Layer.succeed(BetterAuth, {
       hasPermission: () => Effect.void,
       invitation: {
-        create: ({ email }: { email: string }) =>
+        cancel: ({ invitationId }: { invitationId: string }) =>
           Effect.sync(() => {
+            stub.cancelledInvitations.push(invitationId);
+          }),
+        create: ({ email }: { email: string }) =>
+          Effect.gen(function* () {
+            const isPending =
+              stub.pendingEmails.includes(email) &&
+              !stub.cancelledInvitations.includes(pendingInvitationId(email));
+
+            if (isPending) {
+              return yield* new UserAlreadyInvitedToThisOrganisationError({
+                message: "Already invited",
+              });
+            }
+
+            if (stub.deactivatedMemberIds[email]) {
+              return yield* new UserIsAlreadyAMemberOfThisOrganisationError({
+                message: "Already a member",
+              });
+            }
+
             stub.invitationCreates.push(email);
 
             return { id: `inv_${email}`, role: "member" };
           }),
+        list: () =>
+          Effect.succeed(
+            stub.pendingEmails.map((email) => ({
+              email,
+              id: pendingInvitationId(email),
+              organizationId: "org_1",
+            })),
+          ),
       },
     } as unknown as Context.Tag.Service<typeof BetterAuth>),
     Layer.succeed(RedisClientService, {
@@ -119,6 +167,13 @@ const infraStub = (stub: InviteStub) =>
       (() => Effect.void) as unknown as Context.Tag.Service<typeof BackgroundJobs>,
     ),
     Layer.succeed(PrismaService, {
+      member: {
+        findFirst: ({ where }: { where: { user: { email: string } } }) => {
+          const memberId = stub.deactivatedMemberIds[where.user.email];
+
+          return Effect.succeed(memberId ? { deactivated: true, id: memberId } : null);
+        },
+      },
       invitation: {
         update: ({ where, data }: { where: { id: string }; data: { teamId: string } }) =>
           Effect.sync(() => {
@@ -257,7 +312,11 @@ describe("invitation creation analytics", () => {
       const [event] = yield* posthog.getCapturedEvents;
       expect(event).toMatchObject({
         event: "workspace_member_invited",
-        properties: { invitation_id: response.invitations[0]?.id, invite_kind: "new_member" },
+        properties: {
+          invitation_id: response.invitations[0]?.id,
+          invite_kind: "new_member",
+          invitee_email: "invitee@example.com",
+        },
       });
       expect(event?.properties?.invitation_id).toBe("inv_invitee@example.com");
     }).pipe(
@@ -265,4 +324,61 @@ describe("invitation creation analytics", () => {
       Effect.provideService(CurrentPaid, paidOwner),
     ),
   );
+
+  it.effect("records who a resent invite went to", () => {
+    const stub = createInviteStub([], { pendingEmails: ["invitee@example.com"] });
+
+    return Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const handler = yield* MemberRPC.accessHandler("InviteMember");
+
+      yield* handler({ email: " Invitee@Example.com ", role: "member" }, {
+        headers: Headers.empty,
+      } as unknown as Headers.Headers);
+      const [event] = yield* posthog.getCapturedEvents;
+
+      expect(stub.cancelledInvitations).toEqual([pendingInvitationId("invitee@example.com")]);
+      expect(event).toMatchObject({
+        event: "workspace_member_invited",
+        properties: {
+          invitation_id: "inv_invitee@example.com",
+          invite_kind: "recreated_invite",
+          invitee_email: "invitee@example.com",
+        },
+      });
+    }).pipe(
+      Effect.provide(MemberRPCLive.pipe(Layer.provideMerge(infraStub(stub)))),
+      Effect.provideService(CurrentPaid, paidOwner),
+    );
+  });
+
+  it.effect("records who a former member was reinvited as", () => {
+    const stub = createInviteStub([], {
+      deactivatedMemberIds: { "former@example.com": "member_former" },
+    });
+
+    return Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      const handler = yield* MemberRPC.accessHandler("InviteMember");
+
+      const response = yield* handler({ email: "former@example.com", role: "admin" }, {
+        headers: Headers.empty,
+      } as unknown as Headers.Headers);
+      const [event] = yield* posthog.getCapturedEvents;
+
+      expect(event).toMatchObject({
+        event: "workspace_member_invited",
+        properties: {
+          invitation_id: response.id,
+          invite_kind: "reactivation",
+          invitee_email: "former@example.com",
+          role: "admin",
+          target_member_id: "member_former",
+        },
+      });
+    }).pipe(
+      Effect.provide(MemberRPCLive.pipe(Layer.provideMerge(infraStub(stub)))),
+      Effect.provideService(CurrentPaid, paidOwner),
+    );
+  });
 });
