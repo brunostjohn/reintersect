@@ -281,7 +281,7 @@ const pendingChain = () => chainRow({ live: true, complete: false, itemCount: 0 
 afterEach(() => cleanup());
 
 describe("ChainSegmentRow disclosure", () => {
-  it("stays open while the chain is live and closes itself once it completes", async () => {
+  it("stays collapsed by default while the chain is live and after it completes", async () => {
     const zero = createZero();
     const props = {
       conversationId: "chain-auto-close",
@@ -294,14 +294,14 @@ describe("ChainSegmentRow disclosure", () => {
     };
     const view = render(Harness, { props, context: zero.context });
 
-    expect(expanded()).toBe("true");
+    expect(expanded()).toBe("false");
 
     await view.rerender({ ...props, row: chainRow({ live: true, complete: true }) });
 
     expect(expanded()).toBe("false");
   });
 
-  it("closes on completion even after the reader reopened it mid-run", async () => {
+  it("closes on completion after the reader opens it mid-run", async () => {
     const zero = createZero();
     const live = [liveItem(0, "Reading"), liveItem(1, "Editing")];
     const props = {
@@ -312,7 +312,6 @@ describe("ChainSegmentRow disclosure", () => {
     };
     const view = render(Harness, { props, context: zero.context });
 
-    await fireEvent.click(trigger() as HTMLButtonElement);
     await fireEvent.click(trigger() as HTMLButtonElement);
 
     expect(expanded()).toBe("true");
@@ -352,7 +351,7 @@ describe("ChainSegmentRow disclosure", () => {
     expect(expanded()).toBe("true");
   });
 
-  it("keeps an explicit close of a live chain across a remount", async () => {
+  it("keeps an explicit open of a live chain across a remount", async () => {
     const zero = createZero();
     const props = {
       conversationId: "chain-live-close",
@@ -364,12 +363,12 @@ describe("ChainSegmentRow disclosure", () => {
 
     await fireEvent.click(trigger() as HTMLButtonElement);
 
-    expect(expanded()).toBe("false");
+    expect(expanded()).toBe("true");
 
     await view.rerender({ ...props, visible: false });
     await view.rerender({ ...props, visible: true });
 
-    expect(expanded()).toBe("false");
+    expect(expanded()).toBe("true");
   });
 });
 
@@ -434,7 +433,7 @@ describe("ChainSegmentRow items", () => {
     expect(steps()).toHaveLength(2);
   });
 
-  it("merges live items after the persisted ones, the live copy winning", () => {
+  it("merges live items after the persisted ones, the live copy winning", async () => {
     const zero = createZero();
 
     zero.chainItems.current = [itemRow(0, "Read"), itemRow(1, "Stale")];
@@ -452,6 +451,8 @@ describe("ChainSegmentRow items", () => {
       },
       context: zero.context,
     });
+
+    await fireEvent.click(trigger() as HTMLButtonElement);
 
     const labels = steps().map((step) => step.textContent ?? "");
 
@@ -471,6 +472,9 @@ describe("ChainSegmentRow items", () => {
       row: chainRow({ live: true, complete: false }),
     };
     const view = render(Harness, { props, context: zero.context });
+
+    await fireEvent.click(trigger() as HTMLButtonElement);
+
     const before = steps();
 
     expect(before).toHaveLength(2);
@@ -511,7 +515,7 @@ describe("ChainSegmentRow working row", () => {
     expect(shimmering()).toEqual(["Working…"]);
   });
 
-  it("hands the shimmer to the newest step once the chain has something in it", async () => {
+  it("hands the shimmer to the newest step after the reader opens the live chain", async () => {
     const props = {
       conversationId: "chain-working-handoff",
       core,
@@ -529,6 +533,11 @@ describe("ChainSegmentRow working row", () => {
       row: chainRow({ live: true, complete: false }),
     });
 
+    expect(expanded()).toBe("false");
+    expect(shimmering()).toEqual(["Working…"]);
+
+    await fireEvent.click(trigger() as HTMLButtonElement);
+
     expect(expanded()).toBe("true");
     expect(shimmering()).toHaveLength(1);
     expect(shimmering()[0]).toContain("Editing the page");
@@ -545,6 +554,7 @@ describe("ChainSegmentRow working row", () => {
       context: createZero().context,
     });
 
+    await fireEvent.click(trigger() as HTMLButtonElement);
     await fireEvent.click(trigger() as HTMLButtonElement);
 
     expect(expanded()).toBe("false");
@@ -867,6 +877,8 @@ describe("ChainSegmentRow live reasoning", () => {
       context: createZero().context,
     });
 
+    await fireEvent.click(trigger() as HTMLButtonElement);
+
     const before = grouping.calls;
 
     part.text = `${part.text} and the list that measures it`;
@@ -920,6 +932,8 @@ describe("ChainSegmentRow live reasoning", () => {
       },
       context: createZero().context,
     });
+
+    await fireEvent.click(trigger() as HTMLButtonElement);
 
     stream("**Taking ");
     stream("it ");
@@ -1133,6 +1147,8 @@ describe("ChainSegmentRow height motion", () => {
 
     expect(heightMotions()).toHaveLength(0);
 
+    await fireEvent.click(trigger() as HTMLButtonElement);
+    motions.length = 0;
     await view.rerender({ ...props, row: chainRow({ live: true, complete: true }) });
 
     expect(heightMotions().map(({ keyframes }) => keyframes.at(-1)?.height)).toEqual(["0px"]);
@@ -1214,6 +1230,8 @@ describe("ChainSegmentRow step reveal", () => {
     };
     const view = render(Harness, { props, context: createZero().context });
 
+    await fireEvent.click(trigger() as HTMLButtonElement);
+
     expect(revealed()).toEqual([]);
 
     await view.rerender({
@@ -1226,7 +1244,7 @@ describe("ChainSegmentRow step reveal", () => {
     expect(revealed()[0]).toContain("Editing the page");
   });
 
-  it("fades in the first step when a live chain opens itself", async () => {
+  it("keeps the first live step collapsed when it arrives", async () => {
     const props = {
       conversationId: "chain-reveal-first",
       core,
@@ -1241,7 +1259,8 @@ describe("ChainSegmentRow step reveal", () => {
       row: chainRow({ live: true, complete: false, itemCount: 1 }),
     });
 
-    expect(revealed()).toHaveLength(1);
+    expect(expanded()).toBe("false");
+    expect(revealed()).toEqual([]);
   });
 
   it("does not fade existing steps again when the chain is reopened", async () => {
@@ -1261,6 +1280,7 @@ describe("ChainSegmentRow step reveal", () => {
       row: chainRow({ live: true, complete: false, itemCount: 2 }),
     });
     await fireEvent.click(trigger() as HTMLButtonElement);
+    await fireEvent.click(trigger() as HTMLButtonElement);
 
     expect(steps()).toHaveLength(2);
     expect(revealed()).toEqual([]);
@@ -1279,6 +1299,8 @@ describe("ChainSegmentRow step reveal", () => {
 
     expect(expanded()).toBe("false");
     expect(steps()).toHaveLength(0);
+
+    await fireEvent.click(trigger() as HTMLButtonElement);
 
     zero.chainItems.current = [itemRow(0, "Read"), itemRow(1, "Edited")];
     zero.chainItems.details = COMPLETE;
@@ -1315,6 +1337,8 @@ describe("ChainSegmentRow step reveal", () => {
       },
       context: zero.context,
     });
+
+    await fireEvent.click(trigger() as HTMLButtonElement);
 
     expect(expanded()).toBe("true");
 
@@ -1662,7 +1686,7 @@ describe("ChainSegmentRow harness turns", () => {
     input: { file_path: "src/lib/retry.ts" },
   });
 
-  it("streams a live harness step as running", () => {
+  it("streams a live harness step as running", async () => {
     const parts = [{ type: "step-start" }, unfinishedRead];
 
     render(Harness, {
@@ -1674,6 +1698,8 @@ describe("ChainSegmentRow harness turns", () => {
       },
       context: createZero().context,
     });
+
+    await fireEvent.click(trigger() as HTMLButtonElement);
 
     expect(labels()).toStrictEqual(["Reading src/lib/retry.ts…"]);
   });

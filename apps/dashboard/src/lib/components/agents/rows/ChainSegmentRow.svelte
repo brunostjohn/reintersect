@@ -76,7 +76,7 @@
   const complete = $derived(segment.complete || patch?.complete === true);
   const chainActive = $derived(turn.chainsActive && !complete);
   const disclosure = useDisclosure(() => CHAIN_DISCLOSURE_KEY, { active: () => chainActive });
-  const wantOpen = $derived(disclosure.intent ?? chainActive);
+  const wantOpen = $derived(disclosure.intent ?? false);
   const wantPresence = createCollapsiblePresence(() => wantOpen);
 
   const queried = $derived(row.live !== true && (summary?.itemCount ?? 0) > 0);

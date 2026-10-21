@@ -52,6 +52,7 @@ test.describe("harness activity", () => {
   }) => {
     const conversationId = await startSubagentTurn(page);
     const turn = await latestTurnRows(page);
+    await openAgentChain(turn);
 
     await expect(
       chainSteps(turn).filter({ hasText: /Running a subagent to list files in the workspace/ }),

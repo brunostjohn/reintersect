@@ -1,9 +1,11 @@
 import { expect } from "@playwright/test";
 import { getConversationGenerationState, shortId } from "$e2e/fixtures";
+import { openAgentChain } from "$e2e/fixtures/agentTurns";
 import {
   AGENT_CONVERSATION_URL_PATTERN,
   agentTest,
   conversationIdFromPage,
+  latestTurnRows,
   openAgentComposer,
   pickAgentModel,
   sendAgentPrompt,
@@ -28,6 +30,7 @@ test.describe("stream resume", () => {
     await expect(adminPage).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
 
     const conversationId = conversationIdFromPage(adminPage);
+    await openAgentChain(await latestTurnRows(adminPage));
     await expect(adminPage.getByRole("button", { name: /^Taking it slow/ })).toBeVisible({
       timeout: 30_000,
     });
@@ -36,6 +39,8 @@ test.describe("stream resume", () => {
 
     await expect(adminPage.getByText(prompt)).toBeVisible({ timeout: 30_000 });
     await expect(stopGeneratingButton(adminPage)).toBeVisible({ timeout: 30_000 });
+    await openAgentChain(await latestTurnRows(adminPage));
+    await expect(adminPage.getByRole("button", { name: /^Taking it slow/ })).toBeVisible();
 
     const log = adminPage.getByRole("log");
     const lengthAfterReload = (await log.innerText()).length;
@@ -64,6 +69,7 @@ test.describe("stream resume", () => {
     await expect(adminPage).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
 
     const conversationId = conversationIdFromPage(adminPage);
+    await openAgentChain(await latestTurnRows(adminPage));
     await expect(adminPage.getByRole("button", { name: /^Taking it slow/ })).toBeVisible({
       timeout: 30_000,
     });

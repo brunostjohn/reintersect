@@ -10,8 +10,8 @@ import {
 } from "./chainDisclosure";
 
 describe("resolveOpen", () => {
-  it("opens a running chain and collapses a finished one by default", () => {
-    expect(resolveOpen(undefined, true)).toBe(true);
+  it("collapses running and finished chains by default", () => {
+    expect(resolveOpen(undefined, true)).toBe(false);
     expect(resolveOpen(undefined, false)).toBe(false);
   });
 

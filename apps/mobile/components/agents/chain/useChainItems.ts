@@ -4,6 +4,7 @@ import { queries } from "@reintersect/zero";
 import { useEffect, useRef, useState } from "react";
 import { loadedChains } from "@/components/agents/transcript/sightings";
 import { mergeChainItems, persistedChainItems } from "@/lib/agents/chainItems";
+import { connectorItemsOf, isWaitingConnectorStatus } from "@/lib/agents/connectorItems";
 
 const ITEMS_TTL = "5m";
 
@@ -30,6 +31,7 @@ const useHeldOpen = ({ wantOpen, loaded, loadedBefore }: HeldOpenOptions) => {
 interface ChainItemsOptions {
   readonly conversationId: string;
   readonly segment: TurnSegment;
+  readonly active: boolean;
   readonly wantOpen: boolean;
   readonly chainKey: string;
 }
@@ -37,6 +39,7 @@ interface ChainItemsOptions {
 export const useChainItems = ({
   conversationId,
   segment,
+  active,
   wantOpen,
   chainKey,
 }: ChainItemsOptions) => {
@@ -44,7 +47,7 @@ export const useChainItems = ({
   const [loadedBefore] = useState(() => loadedChains.has(chainKey));
   const [queried, setQueried] = useState(() => remote && loadedBefore);
 
-  if (remote && wantOpen && !queried) setQueried(true);
+  if (remote && (wantOpen || active) && !queried) setQueried(true);
 
   const [persistedRows, details] = useQuery(
     remote && queried
@@ -64,13 +67,21 @@ export const useChainItems = ({
     segment.items,
   );
   const error = details?.type === "error" ? details : undefined;
+  const needsInteraction =
+    active &&
+    items.some(({ part }) =>
+      connectorItemsOf(part).some(
+        ({ status }) => isWaitingConnectorStatus(status) || status === "connection-required",
+      ),
+    );
+  const reveal = wantOpen || needsInteraction;
   const settled = queried && details !== undefined && details.type !== "unknown";
   const loaded = !remote || settled || items.length >= segment.itemCount;
-  const open = useHeldOpen({ wantOpen, loaded, loadedBefore });
+  const open = useHeldOpen({ wantOpen: reveal, loaded, loadedBefore });
 
   useEffect(() => {
     if (remote && settled) loadedChains.mark(chainKey);
   }, [remote, settled, chainKey]);
 
-  return { items, open, loading: wantOpen && !open, error };
+  return { items, open, loading: reveal && !open, error };
 };

@@ -39,7 +39,7 @@ export const isExpired = (intent: DisclosureIntent | undefined, active: boolean)
   intent?.whileActive === true && !active;
 
 export const resolveOpen = (intent: DisclosureIntent | undefined, active: boolean) =>
-  intent === undefined || isExpired(intent, active) ? active : intent.open;
+  intent === undefined || isExpired(intent, active) ? false : intent.open;
 
 export const chainDisclosureKey = (conversationId: string, segmentKey: string) =>
   `${conversationId}/${segmentKey}`;

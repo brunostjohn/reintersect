@@ -131,6 +131,7 @@ for (const agent of HARNESSES) {
       await expect(conversationRows(page)).toHaveCount(2);
 
       const reply = await latestTurnRows(page);
+      await openAgentChain(reply);
       await expect(chainSteps(reply).filter({ hasText: "Watching " })).toBeVisible({
         timeout: 30_000,
       });

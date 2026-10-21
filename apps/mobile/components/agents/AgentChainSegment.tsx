@@ -104,6 +104,7 @@ export const AgentChainSegment = ({
   const { items, open, loading, error } = useChainItems({
     conversationId,
     segment,
+    active,
     wantOpen: disclosure.open,
     chainKey,
   });
