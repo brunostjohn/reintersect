@@ -4,7 +4,6 @@ import { PrismaService } from "@reintersect/database";
 import { ChatImportStateError } from "@reintersect/effect/errors";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Effect, Exit, Layer, Option } from "effect";
-import { vi } from "vitest";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { announceDiscordImport, skipDiscordAnnouncement } from "./announce";
 import { DiscordAnnounceChannelGoneError, DiscordAnnounceMissingAccessError } from "./errors";
@@ -18,10 +17,6 @@ import {
   seedDiscordImport,
   stubDiscord,
 } from "./testing";
-
-vi.mock("@reintersect/copy/messages", () => ({
-  m: { chat_import_discord_join_button: () => "Join on Reintersect" },
-}));
 
 const JOIN_TOKEN = "join-token-123";
 

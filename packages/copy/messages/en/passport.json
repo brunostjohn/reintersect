@@ -51,7 +51,8 @@
   "passport_focus_announcement": "{name}, {type}. {count, plural, one {{count, number} connection} other {{count, number} connections}}.",
   "passport_focus_announcement_unnamed": "{type}. {count, plural, one {{count, number} connection} other {{count, number} connections}}.",
   "passport_map_band": "{band, select, self {You} mine {Yours} circles {Your circles} other {Further out}}",
-  "passport_map_yours_count": "{count, number} of {total, number} yours",
+  "passport_map_yours_count": "{total, plural, one {{count, number} of {total, number} thing involves you} other {{count, plural, one {{count, number} of {total, number} things involves you} other {{count, number} of {total, number} things involve you}}}}",
+  "passport_map_count_short": "{count, number} of {total, number}",
   "passport_map_not_yet": "{total, plural, one {{total, number} thing} other {{total, number} things}} · not yet",
   "passport_focus_meta": "{type} in {territory} · since {date}",
   "passport_focus_connections": "{count, plural, one {{count, number} connection} other {{count, number} connections}}",
@@ -69,5 +70,5 @@
   "passport_public_decisions_shaped": "Decisions shaped",
   "passport_public_decisions_owned": "Actions owned",
   "passport_public_decisions_kept": "Promises kept",
-  "passport_public_count": "{count, number} of {total, number}"
+  "passport_public_count": "{total, plural, one {{count, number} of {total, number} thing involves {name}} other {{count, plural, one {{count, number} of {total, number} things involves {name}} other {{count, number} of {total, number} things involve {name}}}}}"
 }

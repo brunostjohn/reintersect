@@ -39,7 +39,7 @@ describe("passportVoice", () => {
     expect(PUBLIC.posterLabel("March 2025")).toBe(
       "Mira's passport: everything around them in Reintersect since March 2025",
     );
-    expect(PUBLIC.countLine({ count: 12, total: 40 })).toBe("12 of 40");
+    expect(PUBLIC.countLine({ count: 12, total: 40 })).toBe("12 of 40 things involve Mira");
   });
 
   it("never says you or your in public", () => {

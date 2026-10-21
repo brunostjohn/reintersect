@@ -19,3 +19,17 @@ Object.defineProperty(Element.prototype, "animate", {
   value: vi.fn(),
   writable: true,
 });
+
+Object.defineProperty(window, "ResizeObserver", {
+  configurable: true,
+  writable: true,
+  value: class QuietResizeObserver {
+    observe() {
+      return undefined;
+    }
+
+    disconnect() {
+      return undefined;
+    }
+  },
+});

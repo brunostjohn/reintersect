@@ -29,6 +29,7 @@ describe("ChapterTerritory", () => {
       const count = m.passport_public_count({
         count: world?.mine ?? 0,
         total: world?.total ?? 0,
+        name: "Mira",
       });
 
       for (const line of screen.getAllByText(count)) {

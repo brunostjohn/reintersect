@@ -43,6 +43,7 @@ interface LabelLayoutOptions {
   readonly slot: number;
   readonly live: number;
   readonly countLine: PassportCountLine;
+  readonly spelledOut: boolean;
 }
 
 const sideShift = (direction: number) => {
@@ -52,10 +53,13 @@ const sideShift = (direction: number) => {
   return 0.5;
 };
 
-const summaryLine = ({ territory, live, countLine }: LabelLayoutOptions) =>
-  territory.mine > 0
-    ? countLine({ count: Math.round(live), total: territory.total })
-    : m.passport_map_not_yet({ total: territory.total });
+const summaryLine = ({ territory, live, countLine, spelledOut }: LabelLayoutOptions) => {
+  if (territory.mine === 0) return m.passport_map_not_yet({ total: territory.total });
+
+  const count = { count: Math.round(live), total: territory.total };
+
+  return spelledOut ? countLine(count) : m.passport_map_count_short(count);
+};
 
 const layoutLabel = (options: LabelLayoutOptions) => {
   const { paint, territory, slot } = options;
@@ -73,7 +77,8 @@ const layoutLabel = (options: LabelLayoutOptions) => {
   const reach = RING_RADIUS * paint.scale + (ringArcWidth(share) * frame.view.z) / 2 + LABEL_GAP_PX;
   const cosine = Math.cos(territory.mid);
   const sine = Math.sin(territory.mid);
-  const x0 = Number.clamp(paint.sx(0) + cosine * reach - width * sideShift(cosine), {
+  const anchoredX0 = paint.sx(0) + cosine * reach - width * sideShift(cosine);
+  const x0 = Number.clamp(anchoredX0, {
     minimum: EDGE_MARGIN_PX,
     maximum: viewport.width - EDGE_MARGIN_PX - width,
   });
@@ -87,6 +92,7 @@ const layoutLabel = (options: LabelLayoutOptions) => {
     lineColor: yours ? theme.yoursText : theme.secondary,
     lineY: y0 + box.lineY,
     slot,
+    clamped: x0 !== anchoredX0,
     hit: { territory: territory.id, x0, y0, x1: x0 + width, y1: y0 + box.height },
   };
 };
@@ -126,13 +132,29 @@ export const drawRingLabels = (paint: MapPaint, { alpha, counts, countLine }: Ri
     paint.scene.world.territories.map((territory, slot) => ({ territory, slot })),
     PLACEMENT_ORDER,
   );
-  const placed = Array.reduce(ordered, [] as RingLabel[], (kept, { territory, slot }) => {
-    const label = layoutLabel({ paint, territory, slot, live: counts[slot], countLine });
+  const layoutAt = (slot: number, spelledOut: boolean) =>
+    layoutLabel({
+      paint,
+      territory: paint.scene.world.territories[slot],
+      slot,
+      live: counts[slot],
+      countLine,
+      spelledOut,
+    });
+  const placed = Array.reduce(ordered, [] as RingLabel[], (kept, { slot }) => {
+    const label = layoutAt(slot, false);
 
     return collides(label, kept) ? kept : [...kept, label];
   });
+  const spelled = Array.reduce(placed, placed, (current, label, at) => {
+    const wide = layoutAt(label.slot, true);
+
+    return wide.clamped || collides(wide, Array.remove(current, at))
+      ? current
+      : Array.replace(current, at, wide);
+  });
   const labels = Array.sort(
-    placed,
+    spelled,
     Order.mapInput(Order.number, (label: RingLabel) => label.slot),
   );
 

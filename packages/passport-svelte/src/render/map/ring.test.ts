@@ -401,7 +401,7 @@ describe("drawRingLabels", () => {
     expect(unnamed.length).toBeGreaterThan(named.length);
   });
 
-  it("writes just the count in public and keeps not yet for territories with none", () => {
+  it("names the sharer in public and keeps not yet for territories with none", () => {
     const territories = PUBLIC_SCENE.world.territories.map((territory, slot) =>
       slot === 0 ? { ...territory, mine: 0 } : territory,
     );
@@ -419,10 +419,33 @@ describe("drawRingLabels", () => {
     expect(first).toBe(m.passport_map_not_yet({ total: territories[0].total }).toLocaleUpperCase());
     expect(second).toBe(
       m
-        .passport_public_count({ count: territories[1].mine, total: territories[1].total })
+        .passport_public_count({
+          count: territories[1].mine,
+          total: territories[1].total,
+          name: "Mira",
+        })
         .toLocaleUpperCase(),
     );
-    expect(String(second)).not.toMatch(/YOURS/);
+    expect(String(second)).not.toMatch(/YOU/);
+  });
+
+  it("shortens a count to its numbers where the spelled-out line would not fit", () => {
+    const { paint, recording } = paintOf({
+      viewport: { width: 390, height: 700 },
+      frame: { fit: 109 },
+    });
+
+    drawRingLabels(
+      { ...paint, scale: 109 },
+      { alpha: 1, counts: settledCounts(SCENE.world), countLine: APP_VOICE.countLine },
+    );
+
+    const lines = recording.callsOf("fillText").map(({ args }) => args[0]);
+    const shortened = SCENE.world.territories.map(({ mine, total }) =>
+      m.passport_map_count_short({ count: mine, total }).toLocaleUpperCase(),
+    );
+
+    expect(lines.some((line) => shortened.includes(String(line)))).toBe(true);
   });
 
   it("returns no hits once faded out", () => {
@@ -473,13 +496,15 @@ describe("drawHud", () => {
     expect(yours.state).toMatchObject({ font: mapMono(500, 11), letterSpacing: "0.08em" });
   });
 
-  it("draws the public count without yours", () => {
+  it("draws the public count with the sharer's name instead of yours", () => {
     const { paint, recording } = paintOf();
 
     drawHud(paint, { alpha: 1, doneCount: 3, lastDayMs: 0, countLine: PUBLIC_VOICE.countLine });
 
     expect(recording.callsOf("fillText")[1].args[0]).toBe(
-      m.passport_public_count({ count: 3, total: SCENE.count - 1 }).toLocaleUpperCase(),
+      m
+        .passport_public_count({ count: 3, total: SCENE.count - 1, name: "Mira" })
+        .toLocaleUpperCase(),
     );
   });
 

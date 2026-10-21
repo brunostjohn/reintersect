@@ -30,7 +30,7 @@ const publicVoice = (name: string) =>
     decisionsShaped: m.passport_public_decisions_shaped(),
     decisionsOwned: m.passport_public_decisions_owned(),
     decisionsKept: m.passport_public_decisions_kept(),
-    countLine: (count) => m.passport_public_count(count),
+    countLine: (count) => m.passport_public_count({ ...count, name }),
   }) satisfies PassportVoice;
 
 export const passportVoice = (variant: PassportVariant, name: string) =>

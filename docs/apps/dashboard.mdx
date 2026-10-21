@@ -2464,6 +2464,13 @@ The cover is the map at rest beside the bearer's name. `PassportCover.svelte` sh
 is a 44 px brand violet pill and the screen's only purple action. The cover look hides the canvas
 readout and the name under the face, since the cover text names the bearer.
 
+- **Name fit.** The `fitWords` attachment (`stage/wordFit.ts`) keeps every word of the name on one
+  line. It measures the widest word in the heading's own font, sets `--word-fit` to the size at
+  which that word fills 98% of the column, and the heading uses the smaller of that and the clamp,
+  never below 40 px. Lines still break between words, so a first and last name stack whole. Only a
+  word too long to fit at 40 px wraps inside itself. It measures again on resize, in the next
+  animation frame, and once the Passport fonts load.
+
 - **Explore.** `stage.explore()` moves the story machine to map mode. The director tweens to the
   fit view at offset 0 over 900 ms and blends to the Explore look. When the tween settles, the
   stage hands off: `mapReady` turns true, and `MapController` resizes and enters with
@@ -2576,7 +2583,10 @@ zoom fade from the frame and draws in a fixed pass order:
 10. Focus ring.
 11. Story overlays from `look.overlays`.
 12. Face and name.
-13. Ring labels, which become the territory hit boxes.
+13. Ring labels, which become the territory hit boxes. Placement and culling use the short count
+    ("27 of 88"), so a longer line never pushes another label off the ring. Each placed label then
+    takes the spelled-out count ("27 of 88 things involve you") when that wider box needs no edge
+    clamp and collides with no other label.
 14. Readout.
 15. One ring sprite level, built if any are missing.
 
