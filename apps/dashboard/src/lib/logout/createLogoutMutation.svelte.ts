@@ -1,4 +1,5 @@
 import { m } from "@reintersect/copy/messages";
+import { dropAllDatabases } from "@reintersect/database/zero";
 import { useZero, ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { captureException } from "@sentry/sveltekit";
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
@@ -18,14 +19,9 @@ interface CreateLogoutMutationOptions {
   unregisterCurrentDevice?: () => Promise<void>;
 }
 
-interface LogoutZeroClient {
-  delete: () => Promise<{ errors: unknown[] }>;
-}
-
 interface CompleteLocalLogoutCleanupOptions {
   closeZero: (() => Promise<void>) | undefined;
   isDesktop: boolean;
-  zeroClient: LogoutZeroClient | undefined;
 }
 
 const SERVER_MUTATION_DRAIN_TIMEOUT_MS = 1500;
@@ -33,15 +29,14 @@ const SERVER_MUTATION_DRAIN_TIMEOUT_MS = 1500;
 const completeLocalLogoutCleanup = async ({
   closeZero,
   isDesktop,
-  zeroClient,
 }: CompleteLocalLogoutCleanupOptions) => {
   await closeZero?.().catch(captureException);
 
-  const { errors } = (await zeroClient?.delete().catch((databaseError) => {
+  const result = await dropAllDatabases().catch((databaseError) => {
     captureException(databaseError);
-    return { errors: [] };
-  })) ?? { errors: [] };
-  for (const error of errors) captureException(error);
+    return undefined;
+  });
+  for (const error of result?.errors ?? []) captureException(error);
 
   await clearBadge().catch(captureException);
   if (isDesktop) await app.setBadgeCount(0).catch(captureException);
@@ -80,14 +75,13 @@ export const createLogoutMutation = ({
       await queryClient
         .resetQueries({ exact: true, queryKey: ["authContext"] })
         .catch(captureException);
-      const zeroClient = zero?.current ?? undefined;
       const closeZero = zero?.close.bind(zero);
       posthog.reset();
 
       const target = typeof redirectTo === "function" ? redirectTo() : redirectTo;
       if (target) await goto(target).catch(captureException);
 
-      void completeLocalLogoutCleanup({ closeZero, isDesktop: isDesktop.current, zeroClient });
+      void completeLocalLogoutCleanup({ closeZero, isDesktop: isDesktop.current });
     },
     onSuccess: () => void toast.success(m.sidebar_chrome_signed_out()),
     onError: () => void toast.error(m.sidebar_chrome_sign_out_failed()),

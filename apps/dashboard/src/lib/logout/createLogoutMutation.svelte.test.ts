@@ -4,6 +4,7 @@ import { createLogoutMutation } from "$lib/logout/createLogoutMutation.svelte";
 const mocks = vi.hoisted(() => ({
   captureException: vi.fn(),
   clearBadge: vi.fn(() => Promise.resolve()),
+  dropAllDatabases: vi.fn(() => Promise.resolve({ dropped: [], errors: [] as unknown[] })),
   removeQueries: vi.fn(),
   resetQueries: vi.fn(() => Promise.resolve()),
   goto: vi.fn(() => Promise.resolve()),
@@ -21,7 +22,10 @@ const mocks = vi.hoisted(() => ({
     (options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number }) => Promise<void>
   >(() => Promise.resolve()),
   zeroClose: vi.fn(() => Promise.resolve()),
-  zeroDelete: vi.fn(() => Promise.resolve({ errors: [] })),
+}));
+
+vi.mock("@reintersect/database/zero", () => ({
+  dropAllDatabases: mocks.dropAllDatabases,
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
@@ -91,15 +95,14 @@ describe("createLogoutMutation", () => {
     mocks.signOut.mockResolvedValue({ data: undefined, error: null });
     mocks.useZero.mockReturnValue({
       close: mocks.zeroClose,
-      current: { delete: mocks.zeroDelete },
       waitForServerMutations: mocks.waitForServerMutations,
     });
     mocks.waitForServerMutations.mockResolvedValue(undefined);
     mocks.zeroClose.mockResolvedValue(undefined);
-    mocks.zeroDelete.mockResolvedValue({ errors: [] });
+    mocks.dropAllDatabases.mockResolvedValue({ dropped: [], errors: [] });
   });
 
-  it("purges user queries, refreshes auth, and navigates before optional local cleanup", async () => {
+  it("purges user queries and all local Zero databases after successful sign-out", async () => {
     const order: string[] = [];
     mocks.waitForServerMutations.mockImplementation(() => {
       order.push("mutations");
@@ -113,9 +116,9 @@ describe("createLogoutMutation", () => {
       order.push("unregister");
       return Promise.resolve();
     });
-    mocks.zeroDelete.mockImplementation(() => {
+    mocks.dropAllDatabases.mockImplementation(() => {
       order.push("databases");
-      return Promise.resolve({ errors: [] });
+      return Promise.resolve({ dropped: [], errors: [] });
     });
     mocks.signOut.mockImplementation(() => {
       order.push("sign-out");
@@ -212,8 +215,12 @@ describe("createLogoutMutation", () => {
 
   it("continues signing out when cleanup fails", async () => {
     const unregisterCurrentDevice = vi.fn(() => Promise.reject(new Error("unregister failed")));
+    const databaseError = new Error("database cleanup failed");
     mocks.zeroClose.mockRejectedValueOnce(new Error("zero failed"));
-    mocks.zeroDelete.mockRejectedValueOnce(new Error("database cleanup failed"));
+    mocks.dropAllDatabases.mockResolvedValueOnce({
+      dropped: [],
+      errors: [databaseError],
+    });
 
     const mutation = createLogoutMutation({
       unregisterCurrentDevice,
@@ -222,8 +229,20 @@ describe("createLogoutMutation", () => {
     await vi.waitFor(() => expect(mocks.clearBadge).toHaveBeenCalledOnce());
 
     expect(mocks.captureException).toHaveBeenCalledTimes(3);
+    expect(mocks.captureException).toHaveBeenCalledWith(databaseError);
     expect(mocks.removeQueries).toHaveBeenCalledOnce();
     expect(mocks.goto).toHaveBeenCalledWith("/auth");
+  });
+
+  it("reports a failed global Zero database purge and finishes local cleanup", async () => {
+    const databaseError = new Error("database registry unavailable");
+    mocks.dropAllDatabases.mockRejectedValueOnce(databaseError);
+
+    const mutation = createLogoutMutation();
+    await expect(mutation.mutateAsync()).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(mocks.clearBadge).toHaveBeenCalledOnce());
+
+    expect(mocks.captureException).toHaveBeenCalledWith(databaseError);
   });
 
   it("fails and keeps the user signed in when the sign-out request fails", async () => {
@@ -240,7 +259,7 @@ describe("createLogoutMutation", () => {
     });
     expect(mocks.removeQueries).not.toHaveBeenCalled();
     expect(mocks.zeroClose).not.toHaveBeenCalled();
-    expect(mocks.zeroDelete).not.toHaveBeenCalled();
+    expect(mocks.dropAllDatabases).not.toHaveBeenCalled();
     expect(mocks.goto).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledOnce();
@@ -261,7 +280,7 @@ describe("createLogoutMutation", () => {
     });
     expect(mocks.removeQueries).not.toHaveBeenCalled();
     expect(mocks.zeroClose).not.toHaveBeenCalled();
-    expect(mocks.zeroDelete).not.toHaveBeenCalled();
+    expect(mocks.dropAllDatabases).not.toHaveBeenCalled();
     expect(mocks.goto).not.toHaveBeenCalled();
   });
 
@@ -274,11 +293,12 @@ describe("createLogoutMutation", () => {
 
     expect(mocks.useZero).not.toHaveBeenCalled();
     expect(mocks.signOut).toHaveBeenCalledOnce();
+    expect(mocks.dropAllDatabases).toHaveBeenCalledOnce();
     expect(mocks.goto).toHaveBeenCalledWith("/auth");
   });
 
   it("completes navigation while IndexedDB cleanup remains blocked", async () => {
-    mocks.zeroDelete.mockImplementationOnce(() => new Promise(() => {}));
+    mocks.dropAllDatabases.mockImplementationOnce(() => new Promise(() => {}));
 
     const mutation = createLogoutMutation();
     await expect(mutation.mutateAsync()).resolves.toBeUndefined();

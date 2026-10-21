@@ -5373,6 +5373,16 @@ toggled off) falls back to the first available model and its first effort. That 
 keeps a stale id out of the trigger label, which renders empty for a model the list does not
 contain.
 
+## Zero cache cleanup on logout
+
+After a successful sign-out, `createLogoutMutation` closes the active Zero client and calls
+`dropAllDatabases()` to remove every same-origin local Zero database, including cache partitions
+from other accounts and workspace memberships previously used in that browser. This clears local
+cache data only; it does not delete server records. Logout waits up to 1.5 seconds for the active
+client's server mutations before signing out, then continues if that wait times out. A mutation
+still pending at that point can lose its local state when the databases are removed, so its changes
+may not reach the server.
+
 ## Zero mutation results
 
 `z.mutate(...)` returns `{ client, server }` promises that **resolve** with a

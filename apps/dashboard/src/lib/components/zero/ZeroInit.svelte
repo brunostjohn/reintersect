@@ -14,7 +14,10 @@
   import ZeroWakeListener from "./ZeroWakeListener.svelte";
 
   interface Props
-    extends Omit<ZeroOptions, "schema" | "server" | "mutators" | "userID" | "auth" | "context"> {
+    extends Omit<
+      ZeroOptions,
+      "schema" | "server" | "mutators" | "userID" | "storageKey" | "auth" | "context"
+    > {
     children: Snippet;
   }
 
@@ -38,6 +41,7 @@
     getTraceparent: zeroTraceparent,
     logLevel: dev ? "debug" : "error",
     userID: userId,
+    storageKey: memberId,
     kvStore: kvStore ?? "idb",
     mutators: memberId && orgId && userId ? mutators : undefined,
     context: { memberId, orgId, userId, product: getProduct() },

@@ -18,12 +18,14 @@ const { MockZero, zeroMocks } = vi.hoisted(() => {
   interface CapturedZeroOptions {
     onUpdateNeeded?: (reason: { type: string }) => void;
     onClientStateNotFound?: () => void;
+    storageKey?: string;
   }
 
   class MockZeroClient {
     static instances: MockZeroClient[] = [];
     connectCalls = 0;
     wakeUpCalls = 0;
+    closed = false;
     readonly options: CapturedZeroOptions;
     readonly #listeners = new Set<(state: ConnectionState) => void>();
     readonly connection = {
@@ -39,7 +41,10 @@ const { MockZero, zeroMocks } = vi.hoisted(() => {
       },
     };
     mutate = mocks.mutate;
-    close = mocks.close;
+    close = async () => {
+      this.closed = true;
+      await mocks.close();
+    };
     materialize = mocks.materialize;
     wakeUp = () => {
       this.wakeUpCalls += 1;
@@ -138,6 +143,59 @@ const createZ = (options: () => TestOptions) => {
   if (z === undefined || zero === undefined) throw new Error("mock zero never built");
   return { z, zero, cleanup };
 };
+
+describe("Z lifecycle", () => {
+  beforeEach(() => {
+    MockZero.instances.length = 0;
+    zeroMocks.close.mockClear();
+  });
+
+  it("closes each initial client when its owning effect is disposed", () => {
+    const first = createZ(() => testOptions("user-1"));
+    const oldClient = first.zero;
+
+    first.cleanup();
+
+    expect(oldClient.closed).toBe(true);
+    expect(zeroMocks.close).toHaveBeenCalledTimes(1);
+
+    const second = createZ(() => testOptions("user-2"));
+    expect(MockZero.instances).toHaveLength(2);
+    expect(second.z.current).toBe(second.zero);
+    expect(oldClient.closed).toBe(true);
+    expect(second.zero.closed).toBe(false);
+
+    second.cleanup();
+    expect(second.zero.closed).toBe(true);
+  });
+
+  it("closes the initial client when its owning effect is disposed before the first flush", () => {
+    const cleanup = $effect.root(() => {
+      new Z(() => testOptions("user-1"));
+    });
+    const [zero] = MockZero.instances;
+
+    if (zero === undefined) throw new Error("mock zero never built");
+
+    cleanup();
+
+    expect(zero.closed).toBe(true);
+  });
+
+  it("rebuilds when storageKey changes", () => {
+    const options = $state(testOptions("user-1", { storageKey: "workspace-1" }));
+    const { z, zero: first, cleanup } = createZ(() => options);
+
+    options.storageKey = "workspace-2";
+    flushSync();
+
+    expect(MockZero.instances).toHaveLength(2);
+    expect(z.current).toBe(MockZero.instances[1]);
+    expect(first.closed).toBe(true);
+    expect(MockZero.instances[1]?.options.storageKey).toBe("workspace-2");
+    cleanup();
+  });
+});
 
 describe("Z connection state", () => {
   it("treats local initialization as connecting", () => {
@@ -758,6 +816,33 @@ describe("Z client rotation", () => {
     expect(MockZero.instances).toHaveLength(1);
     expect(z.rotationCount).toBe(0);
     cleanup();
+  });
+
+  test("does not rotate after the owning effect is disposed", async () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.options.onClientStateNotFound?.();
+    cleanup();
+    await settleRotation();
+
+    expect(MockZero.instances).toHaveLength(1);
+    expect(zero.closed).toBe(true);
+  });
+
+  test("does not rotate after the owning effect is disposed before the first flush", async () => {
+    const cleanup = $effect.root(() => {
+      new Z(() => testOptions("user-1"));
+    });
+    const [zero] = MockZero.instances;
+
+    if (zero === undefined) throw new Error("mock zero never built");
+
+    zero.options.onClientStateNotFound?.();
+    cleanup();
+    await settleRotation();
+
+    expect(MockZero.instances).toHaveLength(1);
+    expect(zero.closed).toBe(true);
   });
 });
 

@@ -19,7 +19,7 @@ The export uses `svelte` and `import` conditions pointing at `dist/`, built with
 
 | File | Purpose |
 | --- | --- |
-| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, manages materialized views deduped by query hash, exposes the session context through the `z.context` getter (backed by `$state`), provides the raw `z.mutateRaw()` and droppable `z.tryMutate()` escape hatches, wakes runnable hidden clients through `z.wakeUp()`, snapshots mutation arguments to plain data before Zero can retain them for IndexedDB persistence, and owns the client lifecycle callbacks (see below). |
+| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, including `storageKey`, and closes its current client when the owning effect is destroyed. It manages materialized views deduped by query hash, exposes the session context through the `z.context` getter (backed by `$state`), provides the raw `z.mutateRaw()` and droppable `z.tryMutate()` escape hatches, wakes runnable hidden clients through `z.wakeUp()`, snapshots mutation arguments to plain data before Zero can retain them for IndexedDB persistence, and owns the client lifecycle callbacks (see below). |
 | `src/ZeroProvider.svelte` | Creates a `Z` instance and provides it with the application-level mutation observability reporter. The dashboard reporter records failures in Sentry; it does not show UI. |
 | `src/context.ts` | Context keys for the Zero client and mutation observability reporter. `ZERO_CONTEXT_KEY` remains a global symbol so embedded consumers (for example the tiptap slash menu, which checks it before offering `/granola`) can read the client from a forwarded context map. Tiptap node views never read it; they use data adapters. |
 | `src/query.svelte.ts` | `useZero()` (reads the client from context, throws without a provider), the `Query` class, `useZeroQuery(query, options?)` (the everyday hook), and `useZeroQueryWithContext(query, options?, zeroOverride?, contextGetter?)` (test escape hatches: `zeroOverride` swaps the client, `contextGetter` swaps the session context). The session context defaults to the resolved client's own `z.context`. Function-form queries are disabled (return `undefined`) while the context is `undefined`, giving graceful degradation when unauthenticated. |
@@ -140,6 +140,14 @@ restarts Zero's normal hidden-tab timeout; `z.wakeUp({ keepAlive: true })` keeps
 for the current hidden period instead. Browsers can freeze or discard background pages entirely,
 so callers must treat wake-up as best effort until the page resumes.
 
+`ZeroProvider` owns the client lifetime through `Z`'s `watch.pre` effect. Its first run creates the
+client, and the effect teardown closes it on unmount or before an option-driven rebuild. `Z` keeps
+the concrete client in a non-reactive lifecycle field as soon as it is built because Svelte can
+return the prior value of a pending reactive state write during effect teardown; the reactive
+client field remains the one consumers observe. The dashboard sets `storageKey` from the
+authenticated `memberId`, keeping local Zero caches separate across workspace memberships that
+share one `userID`.
+
 ## Client lifecycle callbacks
 
 Zero's defaults for `onUpdateNeeded` and `onClientStateNotFound` reload the page, which loops
@@ -175,5 +183,5 @@ always injects both callbacks:
 
 ## Consumers
 
-- `apps/dashboard` — re-exports the bindings from `$lib/components/zero` and types `Z` in `$lib/authClient.ts`. `ZeroInit.svelte` builds `ZeroOptions` (including the session `context`) from the auth context and supplies `ZeroProvider` with a Sentry-only mutation reporter. The dashboard's bound `useZeroMutation` owns user-facing error toasts.
+- `apps/dashboard` — re-exports the bindings from `$lib/components/zero` and types `Z` in `$lib/authClient.ts`. `ZeroInit.svelte` builds `ZeroOptions` (including the session `context` and a `storageKey` derived from `memberId`) from the auth context and supplies `ZeroProvider` with a Sentry-only mutation reporter. The dashboard's bound `useZeroMutation` owns user-facing error toasts.
 - `@reintersect/tiptap-svelte` — node views read the client from context (contexts are forwarded by `SvelteNodeViewRenderer`). See the [tiptap-svelte package page](/packages/tiptap-svelte#application-integration).

@@ -1,8 +1,14 @@
+import {
+  AGENT_CONVERSATIONS_PAGE_SIZE,
+  CIRCLE_FEED_PAGE_SIZE,
+  NOTIFICATIONS_PAGE_SIZE,
+} from "@reintersect/zero";
 import { AGENT_CONVERSATIONS_URL, FRENS_FEED_URL } from "$e2e/fixtures/virtualLists";
 
 export interface MigratedSurface {
   name: string;
   url: string;
+  pageSize: number;
 }
 
 /**
@@ -13,7 +19,11 @@ export interface MigratedSurface {
  * both own-scroller, end-anchored surfaces and are covered by their own specs instead.
  */
 export const MIGRATED_SURFACES: readonly MigratedSurface[] = [
-  { name: "notifications", url: "/" },
-  { name: "circle feed", url: FRENS_FEED_URL },
-  { name: "agent conversations", url: AGENT_CONVERSATIONS_URL },
+  { name: "notifications", url: "/", pageSize: NOTIFICATIONS_PAGE_SIZE },
+  { name: "circle feed", url: FRENS_FEED_URL, pageSize: CIRCLE_FEED_PAGE_SIZE },
+  {
+    name: "agent conversations",
+    url: AGENT_CONVERSATIONS_URL,
+    pageSize: AGENT_CONVERSATIONS_PAGE_SIZE,
+  },
 ];

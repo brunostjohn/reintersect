@@ -152,6 +152,7 @@ export class Z<
   },
 > {
   #zero: Zero<TSchema, MD, C> | null = $state(null);
+  #activeZero: Zero<TSchema, MD, C> | null = null;
   #connection = $state<ConnectionState>();
   #connectionOverride = $state<ConnectionState | null>(null);
   #context = $state<C | undefined>(undefined);
@@ -163,6 +164,7 @@ export class Z<
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #reconnectAttempt = 0;
   #rotationPending = false;
+  #disposed = false;
   #rotationTimes: readonly number[] = [];
   #updateNeededTerminal = false;
   #views = new SvelteMap<
@@ -195,10 +197,7 @@ export class Z<
 
   constructor(z_options: () => ZeroOptions<TSchema, MD, C>) {
     this.#rebuildFromOptions = () => this.build(z_options());
-    this.build(z_options());
 
-    // watch.pre ensures Zero rebuilds before Query effects fire,
-    // preventing queries from materializing against a stale instance.
     watch.pre(
       [
         () => z_options().userID,
@@ -207,6 +206,7 @@ export class Z<
         () => z_options().mutators,
         () => z_options().cacheURL,
         () => z_options().kvStore,
+        () => z_options().storageKey,
       ],
       () => {
         this.#rotationTimes = [];
@@ -214,8 +214,12 @@ export class Z<
         this.build(z_options());
         return () => this.close();
       },
-      { lazy: true },
     );
+
+    $effect.pre(() => () => {
+      this.#disposed = true;
+      void this.close();
+    });
   }
 
   connect() {
@@ -229,7 +233,7 @@ export class Z<
   /** Synchronous state cleanup — returns the old Zero instance for async closing. */
   #teardown(): Zero<TSchema, MD, C> | null {
     return untrack(() => {
-      const zero = this.#zero;
+      const zero = this.#activeZero;
       if (zero) {
         this.#cancelReconnect();
         this.#reconnectAttempt = 0;
@@ -240,6 +244,7 @@ export class Z<
           entry.view.destroy();
         }
         this.#views.clear();
+        this.#activeZero = null;
         this.#zero = null;
       }
       return zero;
@@ -531,6 +536,8 @@ export class Z<
   }
 
   build(z_options: ZeroOptions<TSchema, MD, C>) {
+    if (this.#disposed) return;
+
     if (dev) {
       console.debug("[zero-svelte] build", z_options);
     }
@@ -540,15 +547,17 @@ export class Z<
     void this.#teardown()?.close();
     this.#updateNeededTerminal = false;
 
-    this.#zero = new Zero<TSchema, MD, C>({
+    const zero = new Zero<TSchema, MD, C>({
       ...z_options,
       onUpdateNeeded: (reason) => this.#handleUpdateNeeded(reason, z_options.onUpdateNeeded),
       onClientStateNotFound: z_options.onClientStateNotFound ?? (() => this.#rotateClient()),
     });
+    this.#activeZero = zero;
+    this.#zero = zero;
     this.#context = z_options.context;
 
     // Subscribe to connection status changes
-    this.#connectionUnsubscribe = this.#zero.connection.state.subscribe((connection) => {
+    this.#connectionUnsubscribe = zero.connection.state.subscribe((connection) => {
       this.#connection = connection;
       this.#superviseReconnect(connection);
     });
@@ -577,11 +586,12 @@ export class Z<
   }
 
   #rotateClient() {
-    if (this.#rotationPending || !this.#recordRotation()) return;
+    if (this.#disposed || this.#rotationPending || !this.#recordRotation()) return;
 
     this.#rotationPending = true;
     queueMicrotask(() => {
       this.#rotationPending = false;
+      if (this.#disposed) return;
       this.#rebuildFromOptions();
     });
   }
