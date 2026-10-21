@@ -2,11 +2,16 @@ diff --git a/dist/esm/lib/hexclave-app/apps/implementations/client-app-impl.js b
 index 627d6eafa34e0144f3cfa2b4e786a1e86fb0f290..a0c6f6afb014aa1f8103894b4d6c0a1d65bb02c9 100644
 --- a/dist/esm/lib/hexclave-app/apps/implementations/client-app-impl.js
 +++ b/dist/esm/lib/hexclave-app/apps/implementations/client-app-impl.js
-@@ -504,25 +504,29 @@ var _HexclaveClientAppImplIncomplete = class _HexclaveClientAppImplIncomplete {
+@@ -504,25 +504,34 @@ var _HexclaveClientAppImplIncomplete = class _HexclaveClientAppImplIncomplete {
  				from: "token",
  				or: "anonymous-if-exists"
  			})) return await this._getSession();
-+			if (this.isExternalAuthApp()) return null;
++			if (this.isExternalAuthApp()) {
++				const externalTokenStore = this._tokenStoreInit;
++				if (externalTokenStore.getSessionId != null && externalTokenStore.getSessionId() == null) return null;
++				const session = await this._getSession();
++				return await session.getOrFetchLikelyValidTokens(2e4, null) == null ? null : session;
++			}
  			return (await this.getUser({ or: "anonymous" }))._internalSession;
  		};
 +		const sendWithAnalyticsSession = async (send) => {

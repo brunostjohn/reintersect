@@ -1624,7 +1624,7 @@ patchedDependencies:
   '@effect/ai@0.37.0': 5630e76cd4c89f21eb2a4f97c22630c59aa7ac4119f18ba3e00e0a32aec90349
   '@effect/experimental': 564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c
   '@egoist/tipc': bcd0d85c42de5139a6766921e4070b4325777adfea71489580c20a8826d31352
-  '@hexclave/js@1.0.130': fa2fc3e4c59fa839d2ac5a6ea9593cf996027db5aa29aa3ea3f00b953f82eac5
+  '@hexclave/js@1.0.130': 10ebda440deddcd0ff2ed5f64368ec8348cbdc3d9652bfbd499118db0844c91d
   '@legendapp/list@3.6.0': 8ab634230d92c6c360eabf74dfc1dba8614e0aa61f578b69f1ffce02398b5669
   '@reintersect/svelte-check@4.8.1': f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2
   '@reintersect/svelte-language-server@0.19.2': 3b0c3f5df61acc5a28c2cab816f7bc71c4662ab6b04c3d8c6da644bc2d824750
@@ -2553,7 +2553,7 @@ importers:
         version: 1.1.21
       '@hexclave/js':
         specifier: 'catalog:'
-        version: 1.0.130(patch_hash=fa2fc3e4c59fa839d2ac5a6ea9593cf996027db5aa29aa3ea3f00b953f82eac5)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(buffer@6.0.3)(react-dom@19.2.3(react@19.2.7))(react-hook-form@7.71.2(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
+        version: 1.0.130(patch_hash=10ebda440deddcd0ff2ed5f64368ec8348cbdc3d9652bfbd499118db0844c91d)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(buffer@6.0.3)(react-dom@19.2.3(react@19.2.7))(react-hook-form@7.71.2(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       '@reintersect/chat-import':
         specifier: workspace:*
         version: link:../../packages/chat-import
@@ -40407,7 +40407,7 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hexclave/js@1.0.130(patch_hash=fa2fc3e4c59fa839d2ac5a6ea9593cf996027db5aa29aa3ea3f00b953f82eac5)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(buffer@6.0.3)(react-dom@19.2.3(react@19.2.7))(react-hook-form@7.71.2(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)':
+  '@hexclave/js@1.0.130(patch_hash=10ebda440deddcd0ff2ed5f64368ec8348cbdc3d9652bfbd499118db0844c91d)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(buffer@6.0.3)(react-dom@19.2.3(react@19.2.7))(react-hook-form@7.71.2(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)':
     dependencies:
       '@hexclave/shared': 1.0.130(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(buffer@6.0.3)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(yup@1.7.1)
       '@hookform/resolvers': 5.2.2(react-hook-form@7.71.2(react@19.2.7))

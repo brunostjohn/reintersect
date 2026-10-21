@@ -36,6 +36,7 @@ test.describe("Circle chat views", () => {
     seeded,
   }) => {
     await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
+    await selectConversationsDisplay(adminPage, "list");
 
     const row = conversationRow(adminPage, seeded.launch.id);
     await expect(row.getByRole("link", { name: seeded.launch.title })).toBeVisible({

@@ -1339,7 +1339,10 @@ for rosters).
     which applies `redactBearerValues` and also drops the clicked element's `text` and the `text`
     and `title` parts of `elements_chain`, because Hexclave's tracker reads ancestors' full
     `textContent`. Clicks inside `ph-no-capture` are never recorded (`ignoreClickSelector`).
-    Session replay stays off: the patch scrubs events only, not replay chunks.
+    Session replay stays off: the patch scrubs events only, not replay chunks. Before an upload
+    with no cached Hexclave access token, the patch runs the Better Auth exchange (`GET /auth/token`,
+    then Hexclave's `POST /auth/external/token`); with no signed-in user it skips the batch instead
+    of creating an anonymous Hexclave user.
   - TanStack Query (`bearerQueries.ts`, `src/lib/backendClient.ts`): queries and mutations whose key
     starts with `connect`, `connect-view`, `connectInvite`, `connectJoinViewer`,
     `connectSlackChannels`, `invite`, `workspaceInvite` or `authenticatedInvite` are never written
