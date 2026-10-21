@@ -106,6 +106,14 @@
     loadedSrcset = { url: imageUrl, value: appliedSrcset };
   };
 
+  const freezeLoadedImage = (event: Event & { currentTarget: Element }) => {
+    if (destroyed || !event.currentTarget.isConnected) return;
+    const url = event.currentTarget.getAttribute("src");
+    if (url === null) return;
+
+    loadedSrcset = { url, value: event.currentTarget.getAttribute("srcset") ?? undefined };
+  };
+
   const dropSrcset = () => {
     droppedSrcsetUrl = imageUrl ?? null;
   };
@@ -231,19 +239,20 @@
       {sizes}
       alt=""
       class={cn("relative aspect-square size-full object-cover", imageClass)}
-      onload={() => {
-        if (destroyed) return;
-        serverLoadedUrl = imageUrl ?? null;
-        freezeSrcset();
+      onload={(event) => {
+        if (destroyed || !event.currentTarget.isConnected) return;
+        serverLoadedUrl = event.currentTarget.getAttribute("src");
+        freezeLoadedImage(event);
       }}
-      onerror={() => {
-        if (destroyed) return;
-        if (appliedSrcset != null) {
-          dropSrcset();
+      onerror={(event) => {
+        if (destroyed || !event.currentTarget.isConnected) return;
+        const url = event.currentTarget.getAttribute("src");
+        if (event.currentTarget.hasAttribute("srcset")) {
+          droppedSrcsetUrl = url;
           return;
         }
-        if (imageUrl) failedImageUrls.add(imageUrl);
-        serverFailedUrl = imageUrl ?? null;
+        if (url) failedImageUrls.add(url);
+        serverFailedUrl = url;
       }}
     >
   {:else if imageUrl && knownLoaded}
@@ -253,14 +262,15 @@
       {sizes}
       alt={name}
       class={cn("aspect-square size-full object-cover", imageClass)}
-      onload={freezeSrcset}
-      onerror={() => {
-        if (destroyed) return;
-        if (appliedSrcset != null) {
-          dropSrcset();
+      onload={freezeLoadedImage}
+      onerror={(event) => {
+        if (destroyed || !event.currentTarget.isConnected) return;
+        const url = event.currentTarget.getAttribute("src");
+        if (event.currentTarget.hasAttribute("srcset")) {
+          droppedSrcsetUrl = url;
           return;
         }
-        if (imageUrl) loadedImageUrls.delete(imageUrl);
+        if (url) loadedImageUrls.delete(url);
         directImageFailed = true;
       }}
     >

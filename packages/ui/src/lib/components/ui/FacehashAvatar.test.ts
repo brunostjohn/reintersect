@@ -88,6 +88,38 @@ describe("FacehashAvatar", () => {
     expect(readImageUrl).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { event: "load", serverFaces: false },
+    { event: "error", serverFaces: false },
+    { event: "load", serverFaces: true },
+    { event: "error", serverFaces: true },
+  ])(
+    "does not read parent props on $event (serverFaces: $serverFaces)",
+    async ({ event, serverFaces }) => {
+      const imageUrl = `https://cdn.test/inactive-${event}-${serverFaces}.png`;
+      if (!serverFaces) await seedLoadedUrl(imageUrl);
+      const readImageUrl = vi.fn(() => imageUrl);
+      const props = {
+        id: "inactive-avatar",
+        name: "Ada Lovelace",
+        get imageUrl() {
+          return readImageUrl();
+        },
+      };
+      const { container } = serverFaces
+        ? render(FacehashAvatarServerFaces, props)
+        : render(FacehashAvatar, props);
+      await settle();
+      const image = imageOf(container);
+
+      expect(image).not.toBeNull();
+      readImageUrl.mockClear();
+      image?.dispatchEvent(new Event(event));
+
+      expect(readImageUrl).not.toHaveBeenCalled();
+    },
+  );
+
   it("forwards srcset and sizes and probes with the smallest variant instead of the original", async () => {
     const imageUrl = "https://cdn.test/forward.png";
     const srcset = "https://cdn.test/forward-48.webp 48w, https://cdn.test/forward-96.webp 96w";
