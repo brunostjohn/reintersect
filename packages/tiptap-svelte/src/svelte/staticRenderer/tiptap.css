@@ -266,19 +266,26 @@ img.ProseMirror-separator {
   @apply list-decimal;
 }
 
-.tiptapEditor ol > li:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  ol:where(:not(.notiptap, .notiptap-subtree *))
+  > li:where(:not(.notiptap, .notiptap-subtree *)) {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   counter-increment: list-item;
 }
 
-.tiptapEditor ol > li > :where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  ol:where(:not(.notiptap, .notiptap-subtree *))
+  > li
+  > :where(:not(.notiptap, .notiptap-subtree *)) {
   grid-column: 2;
   min-width: 0;
 }
 
-.tiptapEditor ol > li:where(:not(.notiptap, .notiptap-subtree *))::before {
+.tiptapEditor
+  ol:where(:not(.notiptap, .notiptap-subtree *))
+  > li:where(:not(.notiptap, .notiptap-subtree *))::before {
   content: counter(list-item) ".";
   grid-column: 1;
   grid-row: 1;
