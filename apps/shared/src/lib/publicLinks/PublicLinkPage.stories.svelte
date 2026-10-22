@@ -19,6 +19,7 @@
     post,
     postWithoutReplies,
     longPost,
+    postWithTables,
     decision,
     longDecision,
     passport,
@@ -233,6 +234,12 @@
 <Story name="Phone 390, post" asChild globals={PHONE_390}>{@render screen(post)}</Story>
 
 <Story name="Phone 390, long post" asChild globals={PHONE_390}> {@render screen(longPost)} </Story>
+
+<Story name="Post with tables" asChild>{@render screen(postWithTables)}</Story>
+
+<Story name="Phone 390, post with tables" asChild globals={PHONE_390}>
+  {@render screen(postWithTables)}
+</Story>
 
 <Story name="Phone 390, decision" asChild globals={PHONE_390}>{@render screen(decision)}</Story>
 

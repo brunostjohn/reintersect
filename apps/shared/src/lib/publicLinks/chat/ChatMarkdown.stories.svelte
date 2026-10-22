@@ -64,6 +64,23 @@
     },
   };
 
+  const TABLE_ANSWER = [
+    "Here's where each region stands after the patch:",
+    "",
+    "| Region | Status | What changed | Owner |",
+    "| --- | --- | --- | --- |",
+    "| eu-west | Recovered | Replica lag dropped from 40s to under a second once the sweep batched its deletes. | Aaron |",
+    "| us-east | Watching | The retry ran clean, but `packages/workers/src/sweep/batchDeletes.ts` still logs a slow query on cold starts. | Priya |",
+    "| ap-south | Pending | Waiting for the next maintenance window. | Aaron |",
+    "",
+    "Two ways to keep it from coming back:",
+    "",
+    "| Option | Tradeoff |",
+    "| --- | --- |",
+    "| Batch deletes | Keeps lag flat, but a failed batch retries the whole window. |",
+    "| Throttle the sweep | Simple to ship, though the backlog grows during peak hours. |",
+  ].join("\n");
+
   const PHOTO_PERSON_ID = "actor_photo";
 
   const MENTIONS_ANSWER = [
@@ -136,8 +153,20 @@
   </ViewerStoryFrame>
 </Story>
 
-<Story name="Phone" asChild parameters={PHONE_VIEWPORT}>
+<Story name="Phone" asChild globals={PHONE_VIEWPORT}>
   <ViewerStoryFrame resources={CHAT.resources}>
     <ChatMarkdown content={STALL_ANSWER} />
+  </ViewerStoryFrame>
+</Story>
+
+<Story name="Table" asChild>
+  <ViewerStoryFrame>
+    <ChatMarkdown content={TABLE_ANSWER} />
+  </ViewerStoryFrame>
+</Story>
+
+<Story name="Table on a phone" asChild globals={PHONE_VIEWPORT}>
+  <ViewerStoryFrame>
+    <ChatMarkdown content={TABLE_ANSWER} />
   </ViewerStoryFrame>
 </Story>

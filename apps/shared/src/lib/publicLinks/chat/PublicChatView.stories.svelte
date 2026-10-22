@@ -19,7 +19,7 @@
 
   type ChatLink = Extract<PublicLinkWire, { kind: "agentChat" }>;
 
-  const { chat, longChat, multiParticipantChat } = PUBLIC_LINK_STORY_FIXTURES;
+  const { chat, chatWithTables, longChat, multiParticipantChat } = PUBLIC_LINK_STORY_FIXTURES;
 
   const TOKEN = "Ev7uQf3cWzq2LpN5sXk8Yb1TmR9aHd4GjC6oVe0iUyA";
 
@@ -245,6 +245,10 @@
 <Story name="Phone 390" asChild globals={PHONE_390}>{@render screen(chat)}</Story>
 
 <Story name="Phone 390, step runs" asChild globals={PHONE_390}>{@render screen(STEP_RUNS)}</Story>
+
+<Story name="Tables" asChild>{@render screen(chatWithTables)}</Story>
+
+<Story name="Phone 390, tables" asChild globals={PHONE_390}>{@render screen(chatWithTables)}</Story>
 
 <Story name="Phone 390, two-line title" asChild globals={PHONE_390}>
   {@render screen(PHONE_TWO_LINE_TITLE)}

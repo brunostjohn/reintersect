@@ -815,6 +815,23 @@ img.ProseMirror-separator {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 639px) {
+  .tiptapEditor .tableWrapper > table {
+    table-layout: auto;
+  }
+
+  .tiptapEditor .tableWrapper > table:has(> tbody > tr > :nth-child(4)) {
+    width: max-content;
+    min-width: 100% !important;
+  }
+
+  .tiptapEditor .tableWrapper > table > tbody > tr > :is(td, th) {
+    min-width: 6rem;
+    max-width: 16rem;
+    overflow-wrap: anywhere;
+  }
+}
+
 .tiptapEditor .tableWrapper > table > tbody > tr > th {
   font-weight: 500;
   letter-spacing: -0.01em;

@@ -17,10 +17,14 @@ export const AGENT_MARKDOWN_THEME = {
   link: { base: "font-normal" },
   table: {
     base: "border-card-foreground/15 max-w-full overflow-x-auto",
-    table: "min-w-full w-max",
+    table: "min-w-full w-full sm:w-max [&:has(th:nth-child(4))]:w-max",
   },
-  td: { base: "min-w-[12rem] max-w-[32rem] px-3 py-2 align-top break-words" },
-  th: { base: "min-w-[12rem] max-w-[32rem] px-3 py-2 align-top break-words" },
+  td: {
+    base: "min-w-[6rem] max-w-[16rem] sm:min-w-[12rem] sm:max-w-[32rem] px-3 py-2 align-top [overflow-wrap:anywhere]",
+  },
+  th: {
+    base: "min-w-[6rem] max-w-[16rem] sm:min-w-[12rem] sm:max-w-[32rem] px-3 py-2 align-top [overflow-wrap:anywhere]",
+  },
   math: { block: "max-w-full overflow-x-auto" },
   mermaid: { base: "border-card-foreground/15 min-h-0" },
 } satisfies StreamdownProps["theme"];

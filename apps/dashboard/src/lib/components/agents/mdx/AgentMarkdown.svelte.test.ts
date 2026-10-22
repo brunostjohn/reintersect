@@ -62,12 +62,17 @@ describe("AgentMarkdown tables", () => {
     expect(scroller?.classList).toContain("max-w-full");
     expect(scroller?.classList).toContain("overflow-x-auto");
     expect(table.classList).toContain("min-w-full");
-    expect(table.classList).toContain("w-max");
+    expect(table.classList).toContain("w-full");
+    expect(table.classList).toContain("sm:w-max");
+    expect(table.classList).toContain("[&:has(th:nth-child(4))]:w-max");
     expect(cells).not.toHaveLength(0);
 
     for (const cell of cells) {
-      expect(cell.classList).toContain("min-w-[12rem]");
-      expect(cell.classList).toContain("max-w-[32rem]");
+      expect(cell.classList).toContain("min-w-[6rem]");
+      expect(cell.classList).toContain("max-w-[16rem]");
+      expect(cell.classList).toContain("sm:min-w-[12rem]");
+      expect(cell.classList).toContain("sm:max-w-[32rem]");
+      expect(cell.classList).toContain("[overflow-wrap:anywhere]");
       expect(cell.classList).not.toContain("min-w-0");
     }
   });

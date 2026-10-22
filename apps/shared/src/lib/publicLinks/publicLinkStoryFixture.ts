@@ -99,6 +99,87 @@ const cited = (value: string, reply: ViewReply) => ({
 
 const listItem = (value: string) => ({ type: "listItem", content: [paragraph(text(value))] });
 
+const code = (value: string) => ({ ...text(value), marks: [{ type: "code" }] });
+
+type TableCellContent = string | ReadonlyArray<Record<string, unknown>>;
+
+const tableCell = (type: "tableHeader" | "tableCell", value: TableCellContent) => ({
+  type,
+  content: [typeof value === "string" ? paragraph(text(value)) : paragraph(...value)],
+});
+
+const tableRow = (type: "tableHeader" | "tableCell", cells: ReadonlyArray<TableCellContent>) => ({
+  type: "tableRow",
+  content: Array.map(cells, (value) => tableCell(type, value)),
+});
+
+const table = (
+  header: ReadonlyArray<string>,
+  rows: ReadonlyArray<ReadonlyArray<TableCellContent>>,
+) => ({
+  type: "table",
+  content: [
+    tableRow("tableHeader", header),
+    ...Array.map(rows, (row) => tableRow("tableCell", row)),
+  ],
+});
+
+const TABLES_POST_TITLE = "Where each replica stands before the 0.25.1 upgrade window";
+
+const TABLES_POST_CONTENT = doc(
+  paragraph(text("Quick status before Thursday. The headline numbers first:")),
+  table(
+    ["Metric", "Value"],
+    [
+      [
+        "Replica lag at peak",
+        "Dropped from 40 seconds to under a second once the sweep batched its deletes.",
+      ],
+      ["Cache size per replica", "Up 3x while the TTL stays pinned to thirty minutes."],
+    ],
+  ),
+  paragraph(text("Where each region is:")),
+  table(
+    ["Region", "Status", "What changed"],
+    [
+      [
+        "eu-west",
+        "Recovered",
+        "The flag has been on for two nights with no stall during the sweep.",
+      ],
+      ["us-east", "Watching", "The retry ran clean, but cold starts still log one slow query."],
+      ["ap-south", "Pending", "Waiting for the next maintenance window."],
+    ],
+  ),
+  paragraph(text("And the full rollout checklist:")),
+  table(
+    ["Step", "Owner", "Status", "Where", "Notes"],
+    [
+      [
+        "Turn the flag on for staging",
+        "Mara",
+        "Done",
+        [code("deploy/staging/zero.env")],
+        "Soaked for 48 hours.",
+      ],
+      [
+        "Update the rollback runbook",
+        "Aaron",
+        "In review",
+        [code("docs/runbooks/replicator-rollback.md")],
+        "Needs a second read before Thursday.",
+      ],
+      [
+        "Unpin the TTL",
+        "Dev",
+        "Blocked",
+        [code("packages/zero-cache/src/services/ttl.ts")],
+        "Only after 0.25.1 is on every replica.",
+      ],
+    ],
+  ),
+);
+
 const contextDetails = (...content: ReadonlyArray<Record<string, unknown>>) => ({
   type: "details",
   content: [
@@ -221,6 +302,23 @@ const answerTurn = (index: number, parts: ReadonlyArray<ChatPartWire>) =>
 
 const markdown = (...lines: ReadonlyArray<string>) =>
   ({ _tag: "text", markdown: Array.join(lines, "\n") }) satisfies ChatPartWire;
+
+const TABLES_ANSWER = markdown(
+  "Here's where the upgrade stands:",
+  "",
+  "| Region | Status | What changed | Owner |",
+  "| --- | --- | --- | --- |",
+  "| eu-west | Recovered | Replica lag dropped from 40s to under a second once the sweep batched its deletes. | Mara |",
+  "| us-east | Watching | The retry ran clean, but `packages/zero-cache/src/services/ttl.ts` still logs a slow query on cold starts. | Aaron |",
+  "| ap-south | Pending | Waiting for the next maintenance window. | Dev |",
+  "",
+  "Two ways to keep the stall from coming back:",
+  "",
+  "| Option | Tradeoff |",
+  "| --- | --- |",
+  "| Batch deletes | Keeps lag flat, but a failed batch retries the whole window. |",
+  "| Throttle the sweep | Simple to ship, though the backlog grows during peak hours. |",
+);
 
 const picsum = (seed: string) => `https://picsum.photos/seed/${seed}/1200/800`;
 
@@ -471,6 +569,23 @@ export const PUBLIC_LINK_STORY_FIXTURES = {
       replies: replyPage(LONG_POST_ROWS),
     },
   },
+  postWithTables: {
+    ...linkBase(TABLES_POST_TITLE),
+    link: { title: TABLES_POST_TITLE, snapshotAt: SNAPSHOT_AT, includeReplies: false },
+    kind: "post",
+    payload: {
+      conversation: {
+        ...CONVERSATION,
+        fromChat: false,
+        title: TABLES_POST_TITLE,
+        content: TABLES_POST_CONTENT,
+        fileIds: [],
+        replyCount: 0,
+        participants: [CONVERSATION.author],
+      },
+      replies: null,
+    },
+  },
   decision: {
     ...linkBase(DECISION.title),
     kind: "decision",
@@ -516,6 +631,27 @@ export const PUBLIC_LINK_STORY_FIXTURES = {
       agent: { name: "Codex", seed: "agent_codex", harness: "codex" },
       owner: MARA,
       turns: LONG_CHAT_TURNS,
+      resources: NO_RESOURCES,
+    },
+  },
+  chatWithTables: {
+    ...linkBase("Where the 0.25.1 upgrade stands"),
+    circle: null,
+    kind: "agentChat",
+    payload: {
+      agent: { name: "Claude Code", seed: "agent_claude_code", harness: "claudeCode" },
+      owner: MARA,
+      turns: [
+        promptTurn({
+          index: 0,
+          author: MARA,
+          prompt: "Give me a table of where each region stands before the upgrade window.",
+        }),
+        answerTurn(1, [
+          { _tag: "step", title: "Searched Reintersect", icon: "search", count: 2 },
+          TABLES_ANSWER,
+        ]),
+      ],
       resources: NO_RESOURCES,
     },
   },
