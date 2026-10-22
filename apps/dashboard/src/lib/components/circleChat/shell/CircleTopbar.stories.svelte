@@ -53,8 +53,20 @@
 
   const showsPhoneActions = async ({ canvasElement }: PlayContext) => {
     const canvas = within(canvasElement);
+    const title = canvas.getByRole("heading", { level: 1 }).getBoundingClientRect();
+    const provider = canvas
+      .getByRole("button", { name: "Slack · Connected" })
+      .getBoundingClientRect();
 
     await expect(canvas.getByRole("button", { name: "Slack · Connected" })).toBeVisible();
+    await expect(
+      Math.abs(title.top + title.height / 2 - provider.top - provider.height / 2),
+    ).toBeLessThan(2);
+    await expect(provider.left).toBeGreaterThanOrEqual(title.right);
+    await expect(provider.left - title.right).toBeLessThanOrEqual(8);
+    await expect(
+      getComputedStyle(canvas.getByRole("button", { name: "Slack · Connected" })).borderTopWidth,
+    ).toBe("0px");
     await expect(canvasElement.querySelector("[data-circle-bookmarks-button]")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: m.circles_actions_more() }));
     await expect(document.querySelector("[data-circle-call-menu-item]")).toBeEnabled();

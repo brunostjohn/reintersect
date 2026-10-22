@@ -93,7 +93,7 @@
     class={cn(
       CONNECT_CHIP_CLASS,
       CONNECT_CHIP_INTERACTIVE_CLASS,
-      compact && "size-8 justify-center rounded-md p-0",
+      compact && "size-8 justify-start rounded-md border-0 p-0 [&>svg]:size-4",
       className,
     )}
   >
@@ -153,7 +153,7 @@
   <span
     class={cn(
       CONNECT_CHIP_CLASS,
-      compact && "size-8 justify-center rounded-md p-0",
+      compact && "size-8 justify-start rounded-md border-0 p-0 [&>svg]:size-4",
       className,
     )}
   >

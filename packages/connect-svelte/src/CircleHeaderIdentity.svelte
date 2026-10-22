@@ -59,17 +59,21 @@
 <div
   class={cn(
     "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1 [--circle-title-size:21px] sm:flex sm:min-h-8 sm:items-center sm:gap-x-3 sm:[--circle-title-size:22px]",
+    compactConnection && "flex items-center [&_h1]:truncate",
     className,
   )}
 >
-  <span class="flex size-7 shrink-0 items-center justify-center" aria-hidden="true">
+  <span
+    class={cn("flex size-7 shrink-0 items-center justify-center", compactConnection && "size-6")}
+    aria-hidden="true"
+  >
     {#if counterpart}
       <ConnectPeerLogo
         id={counterpart.id}
         organizationId={counterpart.organizationId}
         name={counterpart.displayName}
         avatarUrl={counterpart.avatarUrl}
-        class="size-7"
+        class={compactConnection ? "size-6" : "size-7"}
         fallbackClass="text-xs"
       />
     {:else}
@@ -103,8 +107,13 @@
     <h1 class={TITLE_CLASS}>{title}</h1>
   {/if}
   {#if subtitle || counterpart || notConnected}
-    <div class="col-start-2 flex min-w-0 items-center gap-2.5">
-      {#if subtitle}
+    <div
+      class={cn(
+        "col-start-2 flex min-w-0 items-center gap-2.5",
+        compactConnection && "col-start-auto shrink-0",
+      )}
+    >
+      {#if subtitle && !compactConnection}
         <span
           class={[
             "min-w-0 shrink-[999] truncate text-[13px] leading-5 text-muted-foreground",

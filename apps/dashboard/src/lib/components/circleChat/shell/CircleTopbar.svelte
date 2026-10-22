@@ -189,7 +189,7 @@
 {#snippet aboutButton(name: string)}
   <button
     type="button"
-    class="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted/50 aria-expanded:text-foreground max-md:size-9"
+    class="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted/50 aria-expanded:text-foreground max-md:size-11"
     aria-label={m.circle_about_label({ name })}
     aria-expanded={aboutOpen}
     data-circle-about-toggle=""
