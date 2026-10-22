@@ -23,6 +23,10 @@
   --image-gallery-opening-z: 25;
 }
 
+:is(html.todesktop, body.re-in-desktop-env) {
+  --sidebar-interaction-background: hsl(var(--muted-foreground) / 0.25);
+}
+
 .tiptapEditor.editable :is(pre, .tableWrapper) {
   overscroll-behavior-x: none;
 }
