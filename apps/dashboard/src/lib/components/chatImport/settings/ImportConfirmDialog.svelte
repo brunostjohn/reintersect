@@ -18,6 +18,11 @@
     confirmLabel,
     onConfirm,
   }: Props = $props();
+
+  const confirm = () => {
+    open = false;
+    onConfirm();
+  };
 </script>
 
 <AlertDialog.Root bind:open>
@@ -28,7 +33,7 @@
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel>{keepLabel}</AlertDialog.Cancel>
-      <AlertDialog.Action class={buttonVariants({ variant: "destructive" })} onclick={onConfirm}>
+      <AlertDialog.Action class={buttonVariants({ variant: "destructive" })} onclick={confirm}>
         {confirmLabel}
       </AlertDialog.Action>
     </AlertDialog.Footer>
