@@ -1083,14 +1083,19 @@ recap that opens after waiting is counted by the existing `call_recap_opened`.
 
 ## Robots and headers
 
-Recaps and public links stay out of search engines and AI training sets:
+Recaps and public links stay out of search engines and AI training sets, while an AI assistant can
+still read a link someone pastes into it:
 
-- `robots.txt` has three groups. Link-preview agents (Slackbot, Slackbot-LinkExpanding, Twitterbot,
+- `robots.txt` has four groups. Link-preview agents (Slackbot, Slackbot-LinkExpanding, Twitterbot,
   facebookexternalhit, LinkedInBot, Discordbot, WhatsApp, TelegramBot, Iframely, Embedly) may fetch
   `/call/`, `/connect/` (the viewer pages and their `og.png` cards), the error cards under `/og/`,
   the public link pages (`/post/`, `/decision/`, `/chat/`, `/passport/`), `/embed/` and `/oembed`, and
   nothing else, so links unfurl; the pages stay out of search through `X-Robots-Tag`; iMessage previews identify as `facebookexternalhit` and
-  `Twitterbot`. Named AI crawlers are disallowed everywhere. Every other agent may fetch only
+  `Twitterbot`. AI assistants that fetch a page because a person asked them to (ChatGPT-User,
+  Claude-User, Perplexity-User, MistralAI-User) may fetch `/call/`, `/connect/` and the public link
+  pages (`/post/`, `/decision/`, `/chat/`, `/passport/`, `/message/`, `/conversation/`), get
+  `Content-Signal: search=no, ai-input=yes, ai-train=no`, and are disallowed everywhere else. Named
+  AI crawlers, the training and search bots, are disallowed everywhere. Every other agent may fetch only
   `/connect/`, gets `Content-Signal: search=no, ai-input=no, ai-train=no`, and is disallowed
   everywhere else. Call, RSVP and public link pages are named explicitly: `Disallow: /call/`,
   `Disallow: /rsvp/`, `Disallow: /post/`, `Disallow: /decision/`, `Disallow: /chat/`,

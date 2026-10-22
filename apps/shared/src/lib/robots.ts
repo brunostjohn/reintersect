@@ -25,6 +25,17 @@ const UNINDEXED_PATHS = [
   "/embed/",
 ] as const;
 
+const AI_READABLE_PATHS = [
+  "/call/",
+  "/connect/",
+  "/post/",
+  "/decision/",
+  "/chat/",
+  "/passport/",
+  "/message/",
+  "/conversation/",
+] as const;
+
 const LINK_PREVIEW_AGENTS = [
   "Slackbot",
   "Slackbot-LinkExpanding",
@@ -38,19 +49,23 @@ const LINK_PREVIEW_AGENTS = [
   "Embedly",
 ] as const;
 
+const AI_ASSISTANT_AGENTS = [
+  "ChatGPT-User",
+  "Claude-User",
+  "Perplexity-User",
+  "MistralAI-User",
+] as const;
+
 const AI_CRAWLER_AGENTS = [
   "GPTBot",
-  "ChatGPT-User",
   "OAI-SearchBot",
   "ClaudeBot",
-  "Claude-User",
   "Claude-SearchBot",
   "anthropic-ai",
   "CCBot",
   "Google-Extended",
   "Applebot-Extended",
   "PerplexityBot",
-  "Perplexity-User",
   "Bytespider",
   "meta-externalagent",
   "Amazonbot",
@@ -65,6 +80,11 @@ export const ROBOTS_TXT = `${[
   group(LINK_PREVIEW_AGENTS, [
     ...SHARED_PREVIEW_PATHS.map((path) => `Allow: ${path}`),
     "Disallow: /",
+  ]),
+  group(AI_ASSISTANT_AGENTS, [
+    ...AI_READABLE_PATHS.map((path) => `Allow: ${path}`),
+    "Disallow: /",
+    "Content-Signal: search=no, ai-input=yes, ai-train=no",
   ]),
   group(AI_CRAWLER_AGENTS, ["Disallow: /"]),
   group(

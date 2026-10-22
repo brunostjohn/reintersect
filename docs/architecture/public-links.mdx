@@ -506,8 +506,9 @@ can force a theme with `?theme=light` or `?theme=dark`, which the inline theme s
 
 **Robots.** `/post/`, `/decision/`, `/message/`, `/conversation/`, `/chat/`, `/passport/` and `/embed/` are disallowed for
 crawlers and allowed for link-preview agents (with `/oembed`), Iframely and Embedly join the
-preview agents, and every response carries `X-Robots-Tag: noindex, nofollow, noarchive`. AI crawlers stay blocked
-everywhere.
+preview agents, and every response carries `X-Robots-Tag: noindex, nofollow, noarchive`. AI assistants fetching a
+link a person pasted into them (ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User) may
+read the public link pages; AI training and search crawlers stay blocked everywhere.
 
 **Members.** The page fetches `/api/viewer/link/<token>` from the browser after hydration, so the
 ISR HTML stays shared. A member sees the workspace banner with "Open in Reintersect" instead of the

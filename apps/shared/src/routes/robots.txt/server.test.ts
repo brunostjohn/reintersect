@@ -80,14 +80,57 @@ describe("robots.txt", () => {
     ]);
   });
 
+  it("lets AI assistants read the shared pages someone pastes into them, without search or training", async () => {
+    const { groups } = await robots();
+
+    expect(groups[1]).toEqual([
+      "User-agent: ChatGPT-User",
+      "User-agent: Claude-User",
+      "User-agent: Perplexity-User",
+      "User-agent: MistralAI-User",
+      "Allow: /call/",
+      "Allow: /connect/",
+      "Allow: /post/",
+      "Allow: /decision/",
+      "Allow: /chat/",
+      "Allow: /passport/",
+      "Allow: /message/",
+      "Allow: /conversation/",
+      "Disallow: /",
+      "Content-Signal: search=no, ai-input=yes, ai-train=no",
+    ]);
+  });
+
+  it.each([
+    ["/post/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", true],
+    ["/decision/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", true],
+    ["/chat/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", true],
+    ["/passport/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", true],
+    ["/message/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", true],
+    ["/conversation/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", true],
+    ["/call/rcp4k2m9x7shared", true],
+    ["/connect/conn_1/key_1/c/post_1", true],
+    ["/connect/conn_1/key_1/c/post_1/call/call_1", true],
+    ["/rsvp/rsvp_token_1", false],
+    ["/embed/chat/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
+    ["/oembed", false],
+    ["/", false],
+  ])("lets AI assistants fetch %s: %s", async (path, allowed) => {
+    const { groups } = await robots();
+
+    expect(crawlable(groups[1] ?? [], path)).toBe(allowed);
+  });
+
   it("blocks AI crawlers everywhere", async () => {
     const { groups } = await robots();
-    const [, crawlers] = groups;
+    const [, , crawlers = []] = groups;
 
     expect(crawlers).toEqual(
       expect.arrayContaining([
         "User-agent: GPTBot",
+        "User-agent: OAI-SearchBot",
         "User-agent: ClaudeBot",
+        "User-agent: Claude-SearchBot",
         "User-agent: CCBot",
         "User-agent: Google-Extended",
         "User-agent: PerplexityBot",
@@ -100,8 +143,8 @@ describe("robots.txt", () => {
   it("lets every other robot reach only Connect views, where the noindex header keeps them out of search", async () => {
     const { groups } = await robots();
 
-    expect(groups).toHaveLength(3);
-    expect(groups[2]).toEqual([
+    expect(groups).toHaveLength(4);
+    expect(groups[3]).toEqual([
       "User-agent: *",
       "Allow: /connect/",
       "Disallow: /call/",
@@ -138,7 +181,7 @@ describe("robots.txt", () => {
   ])("lets every other robot crawl %s: %s", async (path, allowed) => {
     const { groups } = await robots();
 
-    expect(crawlable(groups[2] ?? [], path)).toBe(allowed);
+    expect(crawlable(groups[3] ?? [], path)).toBe(allowed);
   });
 
   it.each([
