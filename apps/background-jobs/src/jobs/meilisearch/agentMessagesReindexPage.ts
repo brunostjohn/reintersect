@@ -9,6 +9,7 @@ import type { UnbuildableDocument } from "./reindexPage";
 import { PrismaService } from "@reintersect/database";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX } from "@reintersect/effect/services";
 import { Array, Effect, Either, Match, Option, pipe } from "effect";
+import { REINDEX_AGENT_MESSAGES_JOB_ID } from "#jobDefinitions/meilisearch/reindexAgentMessagesInMeilisearch";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import {
   AGENT_ASSISTANT_MESSAGE_SELECT,
@@ -27,8 +28,6 @@ import {
   replyMessageDocumentId,
 } from "./postMessageDocuments";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
-
-export const REINDEX_AGENT_MESSAGES_JOB_ID = "reindex-agent-messages-in-meilisearch";
 
 const SOURCE_SEQUENCE = ["e", "p", "r"] as const;
 

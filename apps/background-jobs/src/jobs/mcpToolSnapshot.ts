@@ -7,8 +7,12 @@ import {
   syncMcpConnectorTools,
 } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Clock, Duration, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Clock, Duration, Effect, Option } from "effect";
+import {
+  McpToolSnapshotDefinition,
+  McpToolSnapshotSweepDefinition,
+} from "#jobDefinitions/mcpToolSnapshot";
+import { implementJob } from "#lib/jobs/index";
 
 const SWEEP_CONCURRENCY = 4;
 
@@ -31,17 +35,13 @@ const refreshConnector = Effect.fn("McpToolSnapshotJob.refreshConnector")(functi
   yield* syncMcpConnectorTools(connectorId);
 });
 
-export const McpToolSnapshot = createJob({
-  id: "mcp-tool-snapshot",
-  payload: Schema.Struct({ connectorId: Schema.String, memberId: Schema.optional(Schema.String) }),
+export const McpToolSnapshot = implementJob(McpToolSnapshotDefinition, {
   run: Effect.fn("McpToolSnapshotJob.run")(function* ({ connectorId, memberId }) {
     yield* refreshConnector({ connectorId, memberId: Option.fromNullable(memberId) });
   }),
 });
 
-export const McpToolSnapshotSweep = createJob({
-  id: "mcp-tool-snapshot-sweep",
-  payload: Schema.Struct({}),
+export const McpToolSnapshotSweep = implementJob(McpToolSnapshotSweepDefinition, {
   run: Effect.fn("McpToolSnapshotSweepJob.run")(function* () {
     const db = yield* PrismaService;
 

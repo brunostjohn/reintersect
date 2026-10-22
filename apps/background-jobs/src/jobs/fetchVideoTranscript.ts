@@ -1,5 +1,4 @@
 import { PrismaService } from "@reintersect/database";
-import { Cuid2Schema } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
   isRetryableMuxError,
@@ -13,11 +12,10 @@ import {
   durationBucket,
 } from "@reintersect/effect/videos";
 import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { FetchVideoTranscriptDefinition } from "#jobDefinitions/fetchVideoTranscript";
+import { implementJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { markTranscriptFailed, persistTranscript } from "#videos/transcript";
-
-const FETCH_VIDEO_TRANSCRIPT_CONCURRENCY = 2;
 
 const MUX_TRANSCRIPT_TIMEOUT = "2 minutes";
 
@@ -132,10 +130,7 @@ const fetchTranscript = Effect.fn("videos.transcript.fetch")(function* ({
     });
 });
 
-export const FetchVideoTranscript = createJob({
-  id: "fetch-video-transcript",
-  concurrency: FETCH_VIDEO_TRANSCRIPT_CONCURRENCY,
-  payload: Schema.Struct({ fileUploadId: Cuid2Schema, trackId: Schema.String }),
+export const FetchVideoTranscript = implementJob(FetchVideoTranscriptDefinition, {
   run: Effect.fn("FetchVideoTranscriptJob.run")(function* ({ fileUploadId, trackId }) {
     yield* Effect.annotateCurrentSpan({ fileUploadId });
 

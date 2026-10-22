@@ -3,17 +3,8 @@ import type { AgentStreamEnd } from "#ai/agentStream";
 import type { DeclarationSegmentResult } from "#ai/executeDeclaration";
 import type { CreateAgentOptions } from "#ai/index";
 import type { AgentTurnMemoryRecord } from "#ai/tools/conversationContext";
-import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
 import { updateConversationState } from "@reintersect/database/turnState";
-import {
-  ConversationTypeSchema,
-  Cuid2Schema,
-  ModelProviderSchema,
-  ReasoningEffort,
-  UlidSchema,
-  ValidUIMessage,
-} from "@reintersect/effect/schema";
 import {
   AiObservability,
   AnalyticsService,
@@ -34,9 +25,7 @@ import {
   Option,
   pipe,
   Ref,
-  Schema,
 } from "effect";
-import { ClientToolResultSchema } from "#ai/clientTools/index";
 import { trackGenerationHeartbeat } from "#ai/generationHeartbeat";
 import { finishMismatchedAgentTurn } from "#ai/harness/mismatchedAgentTurn";
 import { harnessTurnPrompt, runHarnessAgent } from "#ai/harness/runHarnessAgent";
@@ -77,9 +66,10 @@ import {
   settleQueuedMessageAfterFailure,
 } from "#exports/services/messageQueue";
 import { Notifications } from "#exports/services/notifications";
+import { RunGenerationDefinition } from "#jobDefinitions/runGeneration";
 import { scheduleAgentMessagesSyncForTurn } from "#jobs/meilisearch/syncAgentConversationMessagesToMeilisearch";
 import { continuationHasNewContext, skipContinuation } from "#jobs/runGenerationContinuation";
-import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { memoryEnabled } from "#memory/flag";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -88,8 +78,6 @@ import { NotificationKeys } from "#notifications/utils";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { MarketingScheduling } from "#services/marketingScheduling";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
-
-const POSTHOG_SESSION_ID_MAX_LENGTH = 128;
 
 const UNSTARTED_REPLY = { persistedParts: 0, completedAt: null } as const;
 
@@ -195,31 +183,7 @@ const releaseGenerationRow = Effect.fn("jobs.runGeneration.releaseRow")(function
     );
 });
 
-export const RunGeneration = createJob({
-  id: "run-generation",
-  ...LONG_RUNNING_JOB_STALL_OPTIONS,
-  payload: Schema.Struct({
-    memberId: Schema.String,
-    newUiMessage: Schema.optional(ValidUIMessage<AgentUIMessage>()),
-    continuationTaskIds: Schema.optional(Schema.Array(Schema.String).pipe(Schema.minItems(1))),
-    continuationRequestedAt: Schema.optional(Schema.Date),
-    initiationId: Schema.optional(Schema.String),
-    queuedMessageId: Schema.optional(Schema.String),
-    chatId: Schema.String,
-    conversationType: ConversationTypeSchema,
-    modelProvider: ModelProviderSchema,
-    modelId: Schema.String,
-    streamId: Schema.String,
-    eventId: Schema.optional(UlidSchema),
-    reasoningEffort: Schema.optional(ReasoningEffort),
-    unlockId: Schema.String,
-    assistantMessageId: Schema.optional(Cuid2Schema),
-    assistantEventId: Schema.optional(UlidSchema),
-    clientToolResult: Schema.optional(ClientToolResultSchema),
-    posthogSessionId: Schema.optional(
-      Schema.String.pipe(Schema.maxLength(POSTHOG_SESSION_ID_MAX_LENGTH)),
-    ),
-  }),
+export const RunGeneration = implementJob(RunGenerationDefinition, {
   run: Effect.fn("jobs.runGeneration")(function* ({
     memberId,
     newUiMessage,

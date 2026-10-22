@@ -1,7 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { SyncUserMembersToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncUserMembersToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { filterExcludingIds } from "./filters";
 import { loadUserMemberDocuments } from "./memberDocuments";
@@ -37,9 +38,6 @@ export const syncUserMembersToMeilisearch = Effect.fn("SyncUserMembersToMeilisea
   },
 );
 
-export const SyncUserMembersToMeilisearch = createJob({
-  id: "sync-user-members-to-meilisearch",
-  payload: Schema.Struct({ userId: Schema.String }),
+export const SyncUserMembersToMeilisearch = implementJob(SyncUserMembersToMeilisearchDefinition, {
   run: syncUserMembersToMeilisearch,
-  concurrency: 1,
 });

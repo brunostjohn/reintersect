@@ -4,23 +4,17 @@ import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, isUsableAppInstall } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Effect, Match, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Match, Option } from "effect";
+import {
+  RecordAppMemoryDefinition,
+  type RecordAppMemoryPayload,
+} from "#jobDefinitions/recordAppMemory";
+import { implementJob } from "#lib/jobs/index";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { scheduleMemoryFollowup } from "#memory/followups";
 import { mirrorMemoryText } from "#memory/mirrorText";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
-
-const RecordAppMemoryPayload = Schema.Struct({
-  installId: Schema.String,
-  nonce: Schema.String,
-  text: Schema.String,
-  circleId: Schema.optional(Schema.String),
-  aboutMemberId: Schema.optional(Schema.String),
-  source: Schema.optional(Schema.Struct({ url: Schema.String, title: Schema.String })),
-  requestedAt: Schema.DateFromNumber,
-});
 
 export type RecordAppMemoryRequest = typeof RecordAppMemoryPayload.Type;
 
@@ -216,10 +210,7 @@ export const recordAppMemory = Effect.fn("appMemories.record")(function* (
   return { status: "succeeded" as const, added: recorded.added.length };
 });
 
-export const RecordAppMemory = createJob({
-  id: "record-app-memory",
-  payload: RecordAppMemoryPayload,
-  concurrency: 4,
+export const RecordAppMemory = implementJob(RecordAppMemoryDefinition, {
   run: Effect.fn("jobs.recordAppMemory")(function* (request) {
     yield* recordAppMemory(request);
   }),

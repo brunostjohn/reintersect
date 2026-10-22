@@ -1,8 +1,6 @@
-import {
-  CallSchedulerLive,
-  DmExtrasSchedulingLive,
-  IntegrationBlockUiLive,
-} from "@reintersect/background-jobs";
+import { CallSchedulerLive } from "@reintersect/background-jobs/services/callScheduler";
+import { DmExtrasSchedulingLive } from "@reintersect/background-jobs/services/dmExtrasScheduling";
+import { IntegrationBlockUiLive } from "@reintersect/background-jobs/services/integrationBlockUi";
 import { TestLayer as BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { AppInteractiveDeliveries, IntegrationBlockAssetStore } from "@reintersect/effect/services";
 import { TestLayer } from "@reintersect/effect/test";

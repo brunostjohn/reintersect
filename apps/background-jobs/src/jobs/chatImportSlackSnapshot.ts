@@ -1,12 +1,10 @@
-import { Cause, Effect, Schema } from "effect";
+import { Cause, Effect } from "effect";
 import { failImport, failureCodeFor } from "#chatImport/runState";
 import { runChatImportSnapshot } from "#chatImport/slack/snapshot";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportSlackSnapshotDefinition } from "#jobDefinitions/chatImportSlackSnapshot";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportSlackSnapshot = createJob({
-  id: "chat-import-snapshot",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 4,
+export const ChatImportSlackSnapshot = implementJob(ChatImportSlackSnapshotDefinition, {
   run: Effect.fn("ChatImportSlackSnapshotJob.run")(function* ({ importId }) {
     yield* runChatImportSnapshot(importId);
   }),

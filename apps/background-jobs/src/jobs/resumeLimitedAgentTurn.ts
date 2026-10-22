@@ -1,3 +1,4 @@
+import type { LimitedAgentTurnResumePayload } from "#services/agentTurnResumeScheduling";
 import { createId } from "@paralleldrive/cuid2";
 import { agentConversationWritableBy, PrismaService } from "@reintersect/database";
 import {
@@ -7,8 +8,8 @@ import {
 } from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Clock, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
-import { LimitedAgentTurnResumePayload } from "#services/agentTurnResumeScheduling";
+import { ResumeLimitedAgentTurnDefinition } from "#jobDefinitions/resumeLimitedAgentTurn";
+import { implementJob } from "#lib/jobs/index";
 import { assertAgentWritesAllowed } from "#services/agentWriteGate";
 import { GenerationScheduler } from "#services/generationScheduling";
 
@@ -91,9 +92,7 @@ const loadResumableConversation = Effect.fn("jobs.resumeLimitedAgentTurn.load")(
   );
 });
 
-export const ResumeLimitedAgentTurn = createJob({
-  id: "resume-limited-agent-turn",
-  payload: LimitedAgentTurnResumePayload,
+export const ResumeLimitedAgentTurn = implementJob(ResumeLimitedAgentTurnDefinition, {
   run: Effect.fn("jobs.resumeLimitedAgentTurn")(function* (payload) {
     const redis = yield* RedisClientService;
     const generations = yield* GenerationScheduler;

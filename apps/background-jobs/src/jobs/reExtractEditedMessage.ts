@@ -1,16 +1,14 @@
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { ReExtractEditedMessageDefinition } from "#jobDefinitions/reExtractEditedMessage";
+import { implementJob } from "#lib/jobs/index";
 import { extractConversationMemoriesOnce } from "#memory/conversationExtraction";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { refreshProfilesPromptly } from "#memory/followups";
 import { SearchSyncScheduler } from "#services/searchSync";
 
-export const ReExtractEditedMessage = createJob({
-  id: "re-extract-edited-message",
-  payload: Schema.Struct({ conversationId: Schema.String, userMessageId: Schema.String }),
-  concurrency: 2,
+export const ReExtractEditedMessage = implementJob(ReExtractEditedMessageDefinition, {
   run: Effect.fn("jobs.reExtractEditedMessage")(function* ({ conversationId, userMessageId }) {
     const db = yield* PrismaService;
     const agentMemory = yield* AgentMemory;

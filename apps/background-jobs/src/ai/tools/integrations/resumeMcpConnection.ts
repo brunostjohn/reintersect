@@ -1,8 +1,9 @@
 import type { McpConnectionResumeOutcome } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Match, Option, Schema } from "effect";
+import { Effect, Match, Option } from "effect";
 import { resumeAfterConnection } from "#ai/clientTools/createConnectionResume";
-import { createJob } from "#lib/jobs/index";
+import { ResumeMcpConnectionDefinition } from "#jobDefinitions/resumeMcpConnection";
+import { implementJob } from "#lib/jobs/index";
 
 const connectionOutput = (connectorId: string, { outcome, reason }: McpConnectionResumeOutcome) =>
   Match.value(outcome).pipe(
@@ -16,16 +17,7 @@ const connectionOutput = (connectorId: string, { outcome, reason }: McpConnectio
     Match.exhaustive,
   );
 
-export const ResumeMcpConnection = createJob({
-  id: "resume-mcp-connection",
-  payload: Schema.Struct({
-    memberId: Schema.String,
-    connectorId: Schema.String,
-    conversationId: Schema.String,
-    toolCallId: Schema.String,
-    outcome: Schema.Literal("connected", "cancelled", "failed"),
-    reason: Schema.optional(Schema.String),
-  }),
+export const ResumeMcpConnection = implementJob(ResumeMcpConnectionDefinition, {
   run: Effect.fn("ResumeMcpConnectionJob.run")(function* ({
     memberId,
     connectorId,

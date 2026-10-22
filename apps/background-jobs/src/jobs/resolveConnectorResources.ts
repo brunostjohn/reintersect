@@ -8,8 +8,9 @@ import { PrismaService } from "@reintersect/database";
 import { WEB_PAGE_MAX_ATTEMPTS } from "@reintersect/effect/links";
 import { GRANOLA_SHARE_URL_PREFIX } from "@reintersect/effect/schema";
 import { RECONNECT_ONLY_PROVIDERS } from "@reintersect/effect/services";
-import { Array, Clock, Duration, Effect, HashSet, Record, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Clock, Duration, Effect, HashSet, Record } from "effect";
+import { ResolveConnectorResourcesDefinition } from "#jobDefinitions/resolveConnectorResources";
+import { implementJob } from "#lib/jobs/index";
 import {
   CONNECTOR_RESOURCE_CANDIDATE_SELECT,
   CONNECTOR_RESOURCE_RECONCILE_AFTER,
@@ -19,8 +20,6 @@ import {
   connectorResourceResolveDue,
   resolveConnectorResource,
 } from "#memory/connectorResourceResolve";
-
-const RESOLVE_CONNECTOR_RESOURCES_JOB = "resolve-connector-resources";
 
 const RESOLVE_BATCH_SIZE = 100;
 
@@ -60,10 +59,7 @@ interface ResolveRun {
   readonly refused: HashSet.HashSet<string>;
 }
 
-export const ResolveConnectorResources = createJob({
-  id: RESOLVE_CONNECTOR_RESOURCES_JOB,
-  payload: Schema.Struct({ organizationId: Schema.optional(Schema.String) }),
-  concurrency: 1,
+export const ResolveConnectorResources = implementJob(ResolveConnectorResourcesDefinition, {
   run: Effect.fn("jobs.resolveConnectorResources")(function* ({ organizationId }) {
     const db = yield* PrismaService;
 

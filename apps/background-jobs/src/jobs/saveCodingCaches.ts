@@ -4,20 +4,13 @@ import {
   conversationTurnStateSelect,
 } from "@reintersect/database/turnState";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
-import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
+import { SaveCodingCachesDefinition } from "#jobDefinitions/saveCodingCaches";
+import { implementJob } from "#lib/jobs/index";
 import { CodingWorkspace } from "#services/codingWorkspace";
 
-export const SaveCodingCaches = createJob({
-  id: "save-coding-caches",
-  ...LONG_RUNNING_JOB_STALL_OPTIONS,
-  payload: Schema.Struct({
-    conversationId: Schema.String,
-    memberId: Schema.String,
-    orgId: Schema.String,
-    userId: Schema.String,
-  }),
+export const SaveCodingCaches = implementJob(SaveCodingCachesDefinition, {
   run: Effect.fn("jobs.saveCodingCaches")(function* ({ conversationId, memberId, orgId, userId }) {
     const db = yield* PrismaService;
     const workspace = yield* CodingWorkspace;

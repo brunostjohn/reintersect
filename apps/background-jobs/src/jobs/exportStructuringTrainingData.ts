@@ -1,11 +1,9 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { runStructuringExport } from "#circleChat/export/run";
-import { createJob } from "#lib/jobs/index";
+import { ExportStructuringTrainingDataDefinition } from "#jobDefinitions/exportStructuringTrainingData";
+import { implementJob } from "#lib/jobs/index";
 
-export const ExportStructuringTrainingData = createJob({
-  id: "export-structuring-training-data",
-  payload: Schema.Struct({}),
-  concurrency: 1,
+export const ExportStructuringTrainingData = implementJob(ExportStructuringTrainingDataDefinition, {
   run: Effect.fn("ExportStructuringTrainingDataJob.run")(function* () {
     const result = yield* runStructuringExport;
 

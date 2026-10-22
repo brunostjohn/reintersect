@@ -330,19 +330,32 @@ Three auth middleware levels, each extending the previous:
 
 ### Background jobs
 
-Background jobs live in `apps/background-jobs/src/jobs/`. Define them with `createJob`:
+Each background job has a definition and a handler. The definition (id, payload schema and worker
+options) lives in `apps/background-jobs/src/jobDefinitions/` and must not import handler code, so
+schedulers can load it cheaply:
 
 ```typescript
-import { Resend } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { Schema } from "effect";
+import { defineJob } from "#lib/jobs/defineJob";
 
-export const SendMagicLinkEmail = createJob({
+export const SendMagicLinkEmailDefinition = defineJob({
   id: "send-magic-link-email",
   payload: Schema.Struct({
     email: Schema.String,
     url: Schema.String,
   }),
+});
+```
+
+The handler lives in `apps/background-jobs/src/jobs/` and implements that definition:
+
+```typescript
+import { Resend } from "@reintersect/effect/services";
+import { Effect } from "effect";
+import { SendMagicLinkEmailDefinition } from "#jobDefinitions/sendMagicLinkEmail";
+import { implementJob } from "#lib/jobs/index";
+
+export const SendMagicLinkEmail = implementJob(SendMagicLinkEmailDefinition, {
   run: Effect.fn("SendMagicLinkEmailJob.run")(function* ({ email, url }) {
     const resend = yield* Resend;
     yield* resend.emails.send({
@@ -354,6 +367,8 @@ export const SendMagicLinkEmail = createJob({
   }),
 });
 ```
+
+Register the definition in `src/jobDefinitionsList.ts` and the handler in `src/jobsList.ts`.
 
 Schedule jobs from backend code:
 

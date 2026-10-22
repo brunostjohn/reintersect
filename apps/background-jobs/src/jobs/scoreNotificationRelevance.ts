@@ -1,8 +1,9 @@
 import { PrismaService } from "@reintersect/database";
 import { NOTIFICATION_RELEVANCE_THRESHOLD } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Effect, Array as EffectArray, Option, Record, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Array as EffectArray, Option, Record } from "effect";
+import { ScoreNotificationRelevanceDefinition } from "#jobDefinitions/scoreNotificationRelevance";
+import { implementJob } from "#lib/jobs/index";
 import {
   notificationRelevanceKey,
   relevanceScoringEnabled,
@@ -15,14 +16,7 @@ const POST_SELECT = {
   team: { select: { orgId: true } },
 } as const;
 
-export const ScoreNotificationRelevance = createJob({
-  id: "score-notification-relevance",
-  payload: Schema.Struct({
-    notificationIds: Schema.Array(Schema.String),
-    postId: Schema.String,
-    replyIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
-  }),
-  concurrency: 2,
+export const ScoreNotificationRelevance = implementJob(ScoreNotificationRelevanceDefinition, {
   run: Effect.fn("jobs.scoreNotificationRelevance")(function* ({
     notificationIds,
     postId,

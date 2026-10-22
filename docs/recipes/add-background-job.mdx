@@ -27,7 +27,9 @@ Use background jobs for delayed, retryable, expensive, or fanout work.
 
 | File | Use |
 | --- | --- |
-| `apps/background-jobs/src/lib/jobs/createJob.ts` | Job factory and shared worker pattern. |
+| `apps/background-jobs/src/jobDefinitions/<job>.ts` | `defineJob`: id, payload schema and worker options. Imported by the backend, so keep it light. |
+| `apps/background-jobs/src/jobs/<job>.ts` | `implementJob(definition, { run })`: the handler. Only the worker loads it. |
+| `apps/background-jobs/src/jobDefinitionsList.ts` | Register the definition so scheduling is typed and the queue exists. |
 | `apps/background-jobs/src/jobsList.ts` | Register the job so the worker runs it. |
 | `apps/background-jobs/src/queue.ts` | Shared BullMQ queue `{reintersect-background-jobs}` and OTel setup. |
 

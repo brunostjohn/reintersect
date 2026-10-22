@@ -16,8 +16,6 @@ import {
 } from "./callTranscriptDocuments";
 import { getReindexWhere } from "./reindexPage";
 
-export const REINDEX_CALLS_JOB_ID = "reindex-calls-in-meilisearch";
-
 export const CALL_REINDEX_PAGE_SIZE = 20;
 
 const MIRROR_CURSOR_PREFIX = "mirror:";

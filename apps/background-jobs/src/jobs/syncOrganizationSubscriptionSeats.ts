@@ -2,7 +2,8 @@ import { PrismaService } from "@reintersect/database";
 import { Stripe } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
 import { currentBillableSubscriptionWhere } from "#billing/subscriptions";
-import { createJob } from "#lib/jobs/index";
+import { SyncOrganizationSubscriptionSeatsDefinition } from "#jobDefinitions/syncOrganizationSubscriptionSeats";
+import { implementJob } from "#lib/jobs/index";
 
 class MissingStripeSubscriptionItemError extends Schema.TaggedError<MissingStripeSubscriptionItemError>()(
   "MissingStripeSubscriptionItemError",
@@ -62,13 +63,12 @@ const syncOrganizationSubscriptionSeats = Effect.fn(
   yield* stripe.subscriptionItems.update(subItem.id, { quantity: membersCount });
 });
 
-export const SyncOrganizationSubscriptionSeats = createJob({
-  id: "sync-organization-subscription-seats",
-  payload: Schema.Struct({
-    orgId: Schema.String,
-  }),
-  run: Effect.fn("SyncOrganizationSubscriptionSeatsJob.run")(function* ({ orgId }) {
-    yield* Effect.annotateCurrentSpan({ orgId });
-    yield* syncOrganizationSubscriptionSeats(orgId);
-  }),
-});
+export const SyncOrganizationSubscriptionSeats = implementJob(
+  SyncOrganizationSubscriptionSeatsDefinition,
+  {
+    run: Effect.fn("SyncOrganizationSubscriptionSeatsJob.run")(function* ({ orgId }) {
+      yield* Effect.annotateCurrentSpan({ orgId });
+      yield* syncOrganizationSubscriptionSeats(orgId);
+    }),
+  },
+);

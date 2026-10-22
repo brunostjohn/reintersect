@@ -1,6 +1,7 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { SyncCircleToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncCircleToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { loadCircleDocument } from "./circleDocuments";
 
 export const syncCircleToMeilisearch = Effect.fn("SyncCircleToMeilisearchJob.run")(function* ({
@@ -54,9 +55,6 @@ export const syncCircleToMeilisearch = Effect.fn("SyncCircleToMeilisearchJob.run
   });
 });
 
-export const SyncCircleToMeilisearch = createJob({
-  id: "sync-circle-to-meilisearch",
-  payload: Schema.Struct({ teamId: Schema.String }),
+export const SyncCircleToMeilisearch = implementJob(SyncCircleToMeilisearchDefinition, {
   run: syncCircleToMeilisearch,
-  concurrency: 1,
 });

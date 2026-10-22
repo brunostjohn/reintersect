@@ -2,9 +2,10 @@ import type { Prisma } from "@reintersect/database";
 import type { WaitlistEvent } from "@reintersect/effect/workspaceAccess";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { normalizeEmailDomain, WaitlistStreamEvent } from "@reintersect/effect/workspaceAccess";
+import { normalizeEmailDomain } from "@reintersect/effect/workspaceAccess";
 import { Array, Config, Effect, Match, Option, pipe, Redacted, Schema, String } from "effect";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { PostWaitlistStreamEventDefinition } from "#jobDefinitions/postWaitlistStreamEvent";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 const WAITLIST_STREAM_URL = Config.option(Config.redacted("WAITLIST_STREAM_URL"));
 
@@ -192,9 +193,7 @@ const postStreamEvent = Effect.fn("PostWaitlistStreamEventJob.post")(function* (
   });
 });
 
-export const PostWaitlistStreamEvent = createJob({
-  id: "post-waitlist-stream-event",
-  payload: WaitlistStreamEvent,
+export const PostWaitlistStreamEvent = implementJob(PostWaitlistStreamEventDefinition, {
   run: Effect.fn("PostWaitlistStreamEventJob.run")(function* ({ waitlistId, event }) {
     const db = yield* PrismaService;
 

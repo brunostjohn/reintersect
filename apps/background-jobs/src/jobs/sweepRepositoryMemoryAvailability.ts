@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect } from "effect";
+import { SweepRepositoryMemoryAvailabilityDefinition } from "#jobDefinitions/sweepRepositoryMemoryAvailability";
+import { implementJob } from "#lib/jobs/index";
 import { scanKeyset } from "#lib/jobs/keysetScan";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
@@ -155,9 +156,7 @@ export const sweepRepositoryMemoryAvailability = Effect.fn(
   );
 });
 
-export const SweepRepositoryMemoryAvailability = createJob({
-  id: "sweep-repository-memory-availability",
-  payload: Schema.Struct({}),
-  run: sweepRepositoryMemoryAvailability,
-  concurrency: 1,
-});
+export const SweepRepositoryMemoryAvailability = implementJob(
+  SweepRepositoryMemoryAvailabilityDefinition,
+  { run: sweepRepositoryMemoryAvailability },
+);

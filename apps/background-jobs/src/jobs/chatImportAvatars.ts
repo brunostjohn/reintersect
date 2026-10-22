@@ -1,13 +1,11 @@
 import { PrismaService } from "@reintersect/database";
-import { Effect, Match, Option, Schema } from "effect";
+import { Effect, Match, Option } from "effect";
 import { importDiscordAvatars } from "#chatImport/discord/extras/avatars";
 import { importSlackAvatars } from "#chatImport/slack/avatars";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportAvatarsDefinition } from "#jobDefinitions/chatImportAvatars";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportAvatars = createJob({
-  id: "chat-import-avatars",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 2,
+export const ChatImportAvatars = implementJob(ChatImportAvatarsDefinition, {
   run: Effect.fn("ChatImportAvatarsJob.run")(function* ({ importId }) {
     const db = yield* PrismaService;
 

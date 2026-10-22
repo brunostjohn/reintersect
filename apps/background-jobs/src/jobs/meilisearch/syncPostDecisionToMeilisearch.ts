@@ -1,6 +1,7 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { SyncPostDecisionToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncPostDecisionToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { loadPostDecisionDocument } from "./decisionDocuments";
 import { filterEquals, filterExcludingIds } from "./filters";
 
@@ -28,9 +29,6 @@ export const syncPostDecisionToMeilisearch = Effect.fn("SyncPostDecisionToMeilis
   },
 );
 
-export const SyncPostDecisionToMeilisearch = createJob({
-  id: "sync-post-decision-to-meilisearch",
-  payload: Schema.Struct({ postId: Schema.String }),
+export const SyncPostDecisionToMeilisearch = implementJob(SyncPostDecisionToMeilisearchDefinition, {
   run: syncPostDecisionToMeilisearch,
-  concurrency: 1,
 });

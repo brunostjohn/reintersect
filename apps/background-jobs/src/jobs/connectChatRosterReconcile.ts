@@ -3,18 +3,16 @@ import {
   CONNECT_CHAT_PEER_KINDS,
   CONNECT_RECEIVING_PEER_STATUSES,
 } from "@reintersect/effect/schema";
-import { Clock, Duration, Effect, Schema } from "effect";
+import { Clock, Duration, Effect } from "effect";
 import { ConnectChatRosterScheduling } from "#connect/chat/rosterScheduling";
-import { createJob } from "#lib/jobs/index";
+import { ConnectChatRosterReconcileDefinition } from "#jobDefinitions/connectChatRosterReconcile";
+import { implementJob } from "#lib/jobs/index";
 
 const ROSTER_RECONCILE_KEY_BUCKET = Duration.hours(1);
 
 const ROSTER_RECONCILE_CONCURRENCY = 8;
 
-export const ConnectChatRosterReconcile = createJob({
-  id: "connect-chat-roster-reconcile",
-  payload: Schema.Struct({ unsyncedOnly: Schema.Boolean }),
-  concurrency: 1,
+export const ConnectChatRosterReconcile = implementJob(ConnectChatRosterReconcileDefinition, {
   run: Effect.fn("ConnectChatRosterReconcileJob.run")(function* ({ unsyncedOnly }) {
     const db = yield* PrismaService;
     const scheduling = yield* ConnectChatRosterScheduling;

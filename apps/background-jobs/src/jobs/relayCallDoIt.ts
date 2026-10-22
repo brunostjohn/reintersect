@@ -13,8 +13,8 @@ import { readDoIts, shareDoIt, updateDoIt } from "@reintersect/effect/calls";
 import { ExecuteSystemEventDataSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
-import { RELAY_CALL_DO_IT_JOB_ID } from "#services/callDoItScheduling";
+import { RelayCallDoItDefinition } from "#jobDefinitions/relayCallDoIt";
+import { implementJob } from "#lib/jobs/index";
 
 export const CALL_DO_IT_SUMMARY_MAX_CHARS = 280;
 
@@ -33,9 +33,7 @@ export const callDoItSummary = (parts: ReadonlyArray<TextUIPart>) =>
 const finishedAs = (hasError: boolean, summary: Option.Option<string>) =>
   hasError || Option.isNone(summary) ? ("failed" as const) : ("done" as const);
 
-export const RelayCallDoIt = createJob({
-  id: RELAY_CALL_DO_IT_JOB_ID,
-  payload: Schema.Struct({ conversationId: Schema.String, assistantMessageId: Schema.String }),
+export const RelayCallDoIt = implementJob(RelayCallDoItDefinition, {
   run: Effect.fn("jobs.relayCallDoIt")(function* ({ conversationId, assistantMessageId }) {
     const db = yield* PrismaService;
     const analytics = yield* AnalyticsService;

@@ -76,6 +76,14 @@
       "types": "./src/services/meilisearch.ts",
       "default": "./src/services/meilisearch.ts"
     },
+    "./services/connectors/resourceSignals": {
+      "types": "./src/services/connectors/resourceSignals.ts",
+      "default": "./src/services/connectors/resourceSignals.ts"
+    },
+    "./services/webReferences/types": {
+      "types": "./src/services/webReferences/types.ts",
+      "default": "./src/services/webReferences/types.ts"
+    },
     "./services": {
       "types": "./src/services/index.ts",
       "default": "./src/services/index.ts"
@@ -108,6 +116,10 @@
       "types": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts",
       "default": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts"
     },
+    "./services/appBlockUi": {
+      "types": "./src/services/apps/blocks/ui.ts",
+      "default": "./src/services/apps/blocks/ui.ts"
+    },
     "./services/appBlockErrors": {
       "types": "./src/services/apps/blocks/errors.ts",
       "default": "./src/services/apps/blocks/errors.ts"
@@ -119,6 +131,14 @@
     "./services/appInvocationErrors": {
       "types": "./src/services/apps/invocations/errors.ts",
       "default": "./src/services/apps/invocations/errors.ts"
+    },
+    "./services/appConversationSchemas": {
+      "types": "./src/services/apps/events/types.ts",
+      "default": "./src/services/apps/events/types.ts"
+    },
+    "./services/appInvocationJobIds": {
+      "types": "./src/services/apps/invocations/constants.ts",
+      "default": "./src/services/apps/invocations/constants.ts"
     },
     "./services/appRuntimeErrors": {
       "types": "./src/services/apps/runtime/errors.ts",

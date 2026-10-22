@@ -3,11 +3,9 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { Clock, Effect, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { markAgentTaskTerminal, SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
-import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
-import {
-  CodingRepositorySetupPayload,
-  CodingRuntimeScheduling,
-} from "#services/codingRuntimeScheduling";
+import { RunRepositorySetupDefinition } from "#jobDefinitions/runRepositorySetup";
+import { implementJob } from "#lib/jobs/index";
+import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { captureAgentTaskCompleted } from "#services/codingWorkspaceCacheAnalytics";
 
@@ -16,10 +14,7 @@ const REPOSITORY_UNAVAILABLE_SUMMARY =
 const SETUP_JOB_LOST_SUMMARY =
   "The setup job stopped unexpectedly. Call OpenRepository again to rerun setup.";
 
-export const RunRepositorySetup = createJob({
-  id: "run-repository-setup",
-  ...LONG_RUNNING_JOB_STALL_OPTIONS,
-  payload: CodingRepositorySetupPayload,
+export const RunRepositorySetup = implementJob(RunRepositorySetupDefinition, {
   run: Effect.fn("jobs.runRepositorySetup")(function* (payload) {
     const db = yield* PrismaService;
     const workspace = yield* CodingWorkspace;

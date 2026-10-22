@@ -9,13 +9,12 @@ import {
   openIntegrationSecrets,
 } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Clock, Duration, Effect, Option, Order, Redacted, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Clock, Duration, Effect, Option, Order, Redacted } from "effect";
+import { JOB_ID, PollGranolaNotesDefinition } from "#jobDefinitions/pollGranolaNotes";
+import { implementJob } from "#lib/jobs/index";
 import { recordConnectorAuthFailure } from "#memory/connectorAuthHealth";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { memoryExtrasOn } from "#memory/extrasFlag";
-
-const JOB_ID = "poll-granola-notes";
 
 const GRANOLA_POLL_PAGE_LIMIT = 5;
 
@@ -139,9 +138,7 @@ const pollGranolaIntegration = Effect.fn("memory.pollGranolaNotes.integration")(
   });
 });
 
-export const PollGranolaNotes = createJob({
-  id: JOB_ID,
-  payload: Schema.Struct({}),
+export const PollGranolaNotes = implementJob(PollGranolaNotesDefinition, {
   run: Effect.fn("jobs.pollGranolaNotes")(function* () {
     const db = yield* PrismaService;
 

@@ -1,11 +1,10 @@
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { ReindexCirclesInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexCirclesInMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { loadCircleDocumentsPage, loadLiveCircleDocumentIds } from "./circleDocuments";
 import { rebuildMeilisearchIndex } from "./rebuildMeilisearchIndex";
 
-export const ReindexCirclesInMeilisearch = createJob({
-  id: "reindex-circles-in-meilisearch",
-  payload: Schema.Struct({}),
+export const ReindexCirclesInMeilisearch = implementJob(ReindexCirclesInMeilisearchDefinition, {
   run: Effect.fn("ReindexCirclesInMeilisearchJob.run")(function* (_payload, _mutationId) {
     yield* rebuildMeilisearchIndex({
       indexName: "circles",
@@ -14,5 +13,4 @@ export const ReindexCirclesInMeilisearch = createJob({
       selectIndex: ({ circles }) => circles,
     });
   }),
-  concurrency: 1,
 });

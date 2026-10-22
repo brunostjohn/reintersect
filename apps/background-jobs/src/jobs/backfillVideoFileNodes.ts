@@ -1,7 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { BackfillVideoFileNodesDefinition } from "#jobDefinitions/backfillVideoFileNodes";
+import { implementJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 import {
   CONVERTIBLE_LOCATIONS,
@@ -100,13 +101,7 @@ const convertUpload = Effect.fn("jobs.backfillVideoFileNodes.upload")(function* 
   return true;
 });
 
-export const BackfillVideoFileNodes = createJob({
-  id: "backfill-video-file-nodes",
-  payload: Schema.Struct({
-    organizationId: Schema.optional(Schema.String),
-    dryRun: Schema.optionalWith(Schema.Boolean, { default: () => false }),
-  }),
-  concurrency: 1,
+export const BackfillVideoFileNodes = implementJob(BackfillVideoFileNodesDefinition, {
   run: Effect.fn("jobs.backfillVideoFileNodes")(function* ({ organizationId, dryRun }) {
     const db = yield* PrismaService;
 

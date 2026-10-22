@@ -1,15 +1,13 @@
 import { PrismaService } from "@reintersect/database";
-import { Cause, Effect, Match, Option, Schema } from "effect";
+import { Cause, Effect, Match, Option } from "effect";
 import { runDiscordExportInspect } from "#chatImport/discord/archive/inspect";
 import { failExportPart } from "#chatImport/messagesTrack";
 import { failureCodeFor } from "#chatImport/runState";
 import { runExportInspect } from "#chatImport/slack/inspect";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportExportInspectDefinition } from "#jobDefinitions/chatImportExportInspect";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportExportInspect = createJob({
-  id: "chat-import-export-inspect",
-  payload: Schema.Struct({ partId: Schema.String }),
-  concurrency: 1,
+export const ChatImportExportInspect = implementJob(ChatImportExportInspectDefinition, {
   run: Effect.fn("ChatImportExportInspectJob.run")(function* ({ partId }) {
     const db = yield* PrismaService;
 

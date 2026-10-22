@@ -2,7 +2,7 @@ import type { CodingCommandOutcome } from "@reintersect/effect/services";
 import type { MarkCodingCommandTerminalOptions } from "#exports/services/codingRuntime";
 import { type AgentCodingCommandState, PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Clock, Duration, Effect, Option, Schema } from "effect";
+import { Clock, Duration, Effect, Option } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { disableAgentTaskContinuationForCommand } from "#exports/services/agentTaskContinuations";
 import {
@@ -10,7 +10,8 @@ import {
   markCodingCommandTerminal,
 } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
-import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
+import { WatchCodingCommandDefinition } from "#jobDefinitions/watchCodingCommand";
+import { implementJob } from "#lib/jobs/index";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
@@ -85,10 +86,7 @@ const captureCommandCompleted = Effect.fn("jobs.watchCodingCommand.captureComman
   ),
 );
 
-export const WatchCodingCommand = createJob({
-  id: "watch-coding-command",
-  ...LONG_RUNNING_JOB_STALL_OPTIONS,
-  payload: Schema.Struct({ commandId: Schema.String }),
+export const WatchCodingCommand = implementJob(WatchCodingCommandDefinition, {
   run: Effect.fn("jobs.watchCodingCommand")(function* ({ commandId }) {
     const db = yield* PrismaService;
     const runtime = yield* CodingSandboxRuntime;

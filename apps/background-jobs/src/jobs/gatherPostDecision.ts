@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { decisionGatherVersion, decisionUnderFirewall } from "#decisions/firewall";
 import { gatherDecisionConversation } from "#decisions/gather";
 import { DECISION_REACTION_QUERY } from "#decisions/gatherReactions";
@@ -10,7 +10,8 @@ import {
   isCurrentDecisionCheckpoint,
   loadActiveDecisionRun,
 } from "#decisions/runState";
-import { createJob } from "#lib/jobs/index";
+import { GatherPostDecisionDefinition } from "#jobDefinitions/gatherPostDecision";
+import { implementJob } from "#lib/jobs/index";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { DecisionPipelineScheduler } from "#services/decisionPipeline";
 
@@ -142,12 +143,7 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
   });
 });
 
-export const GatherPostDecision = createJob({
-  id: "gather-post-decision",
-  payload: Schema.Struct({
-    decisionRunId: Schema.String,
-    anchorReplyId: Schema.NullOr(Schema.String),
-  }),
+export const GatherPostDecision = implementJob(GatherPostDecisionDefinition, {
   run: Effect.fn("GatherPostDecisionJob.run")(function* ({ decisionRunId, anchorReplyId }) {
     const scheduler = yield* DecisionPipelineScheduler;
 

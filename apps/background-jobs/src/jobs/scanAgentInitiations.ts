@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
-import { Array, Clock, Duration, Effect, Order, pipe, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Clock, Duration, Effect, Order, pipe } from "effect";
+import { SCAN_JOB_ID, ScanAgentInitiationsDefinition } from "#jobDefinitions/scanAgentInitiations";
+import { implementJob } from "#lib/jobs/index";
 import { scanKeyset } from "#lib/jobs/keysetScan";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import {
@@ -10,8 +11,6 @@ import {
 } from "#memory/initiations/limits";
 import { InitiationScheduling } from "#memory/initiations/scheduling";
 import { initiationCandidates } from "#memory/initiations/triggers";
-
-const SCAN_JOB_ID = "scan-agent-initiations";
 
 const SCAN_PAGE_SIZE = 500;
 
@@ -107,12 +106,7 @@ const scanWorkspace = Effect.fn("jobs.scanAgentInitiations.organization")(
     ),
 );
 
-export const ScanAgentInitiations = createJob({
-  id: SCAN_JOB_ID,
-  payload: Schema.Struct({
-    forceAllHours: Schema.optionalWith(Schema.Boolean, { default: () => false }),
-  }),
-  concurrency: 1,
+export const ScanAgentInitiations = implementJob(ScanAgentInitiationsDefinition, {
   run: Effect.fn("jobs.scanAgentInitiations")(function* ({ forceAllHours }) {
     const db = yield* PrismaService;
 

@@ -21,7 +21,11 @@ import {
 import { Cause, Clock, Effect, Match, Option, Schema } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
-import { createJob } from "#lib/jobs/index";
+import {
+  WakeCodingSandboxDefinition,
+  type WakeCodingSandboxPayload,
+} from "#jobDefinitions/wakeCodingSandbox";
+import { implementJob } from "#lib/jobs/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
 
@@ -77,13 +81,6 @@ const wakeFailureReason = (cause: Cause.Cause<unknown>): AgentCodingWakeFailureR
     Option.filter(Schema.is(WakeFailure)),
     Option.match({ onNone: () => "unexpected" as const, onSome: classifyWakeFailure }),
   );
-
-const WakeCodingSandboxPayload = Schema.Struct({
-  conversationId: Schema.String,
-  memberId: Schema.String,
-  orgId: Schema.String,
-  userId: Schema.String,
-});
 
 interface CaptureWakeFailedOptions {
   readonly payload: typeof WakeCodingSandboxPayload.Type;
@@ -144,9 +141,7 @@ const findProvisioning = Effect.fn("jobs.wakeCodingSandbox.findProvisioning")(fu
     .pipe(Effect.map(Option.fromNullable));
 });
 
-export const WakeCodingSandbox = createJob({
-  id: "wake-coding-sandbox",
-  payload: WakeCodingSandboxPayload,
+export const WakeCodingSandbox = implementJob(WakeCodingSandboxDefinition, {
   run: Effect.fn("jobs.wakeCodingSandbox")(function* (payload) {
     const redis = yield* RedisClientService;
     const workspace = yield* CodingWorkspace;

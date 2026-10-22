@@ -1,11 +1,10 @@
 import { PrismaService } from "@reintersect/database";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { RevokeWorkspacePublicLinksDefinition } from "#jobDefinitions/revokeWorkspacePublicLinks";
+import { implementJob } from "#lib/jobs/index";
 import { revokedLinksWhere, revokedRecapsWhere } from "#publicLinks/revokeScope";
 
-export const RevokeWorkspacePublicLinks = createJob({
-  id: "revoke-workspace-public-links",
-  payload: Schema.Struct({ organizationId: Schema.String, sharedBefore: Schema.Date }),
+export const RevokeWorkspacePublicLinks = implementJob(RevokeWorkspacePublicLinksDefinition, {
   run: Effect.fn("RevokeWorkspacePublicLinksJob.run")(function* (scope) {
     const db = yield* PrismaService;
 

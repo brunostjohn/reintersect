@@ -5,7 +5,7 @@ import { Effect, Option } from "effect";
 import { wakeConnectDrain } from "#services/connect/wake";
 import { RedisClientService } from "#services/redis";
 
-export const APP_ANSWER_MIRROR_RESYNC_JOB = "resync-app-answer-mirror";
+export { APP_ANSWER_MIRROR_RESYNC_JOB } from "./constants";
 
 const pendingKey = (messageId: string) => `app-answer-mirror-pending:${messageId}`;
 

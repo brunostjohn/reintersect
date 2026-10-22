@@ -1,10 +1,11 @@
 import type { ReconcileCursor, ReconcileGroup, ScheduleEntityTransformsOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { LADDER_REVISION, TRANSFORMABLE_MIME_TYPES } from "@reintersect/effect/imageVariants";
-import { Array, Effect, Number, Option, pipe, Schema } from "effect";
+import { Array, Effect, Number, Option, pipe } from "effect";
 import { knownCdnPrefixes } from "#assets/cdnPrefixes";
+import { ReconcileImageTransformsDefinition } from "#jobDefinitions/reconcileImageTransforms";
 import { enqueueCustomEmojiCaptionBackfill } from "#jobs/customEmojiCaptionBackfill";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 
 const RECONCILE_BATCH_SIZE = 500;
@@ -269,12 +270,7 @@ const drainReconcile = Effect.fn("ReconcileImageTransformsJob.drain")(function* 
   });
 });
 
-export const ReconcileImageTransforms = createJob({
-  id: "reconcile-image-transforms",
-  concurrency: 1,
-  payload: Schema.Struct({
-    drain: Schema.optionalWith(Schema.Boolean, { default: () => false }),
-  }),
+export const ReconcileImageTransforms = implementJob(ReconcileImageTransformsDefinition, {
   run: Effect.fn("ReconcileImageTransformsJob.run")(function* ({ drain }, _mutationId) {
     yield* Effect.annotateCurrentSpan({ drain });
     yield* Effect.if(drain, {

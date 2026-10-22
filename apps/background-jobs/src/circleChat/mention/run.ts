@@ -1,17 +1,11 @@
-import { Effect, Either, Schema } from "effect";
+import type { AgentMentionPayload } from "#jobDefinitions/circleChatAgentMention";
+import { Effect, Either } from "effect";
 import { schedulePlacementFollowUps } from "#circleChat/jobs/followUps";
 import { fileAgentMention } from "#circleChat/mention/file";
 import { openCircle } from "#circleChat/place/circle";
 import { CircleChatScheduling } from "#circleChat/scheduling";
 
-export const AgentMentionPayload = Schema.Struct({
-  teamId: Schema.String,
-  messageId: Schema.String,
-  triggeredByMemberId: Schema.String,
-  reason: Schema.Literal("mention", "inlineReply"),
-});
-
-export type AgentMentionPayload = typeof AgentMentionPayload.Type;
+export type { AgentMentionPayload };
 
 export const agentMentionRequestKey = (messageId: string) =>
   `circle-chat-agent-mention-${messageId}`;

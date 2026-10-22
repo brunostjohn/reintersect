@@ -1,17 +1,12 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { runStructureStep, skipFailedStructureStep } from "#chatImport/structure/step";
-import { createJob } from "#lib/jobs/index";
+import {
+  ChatImportStructureDefinition,
+  type ChatImportStructurePayload,
+} from "#jobDefinitions/chatImportStructure";
+import { implementJob } from "#lib/jobs/index";
 
-const ChatImportStructurePayload = Schema.Struct({
-  importId: Schema.String,
-  step: Schema.Number,
-  restartKey: Schema.optional(Schema.String),
-});
-
-export const ChatImportStructure = createJob({
-  id: "chat-import-structure",
-  payload: ChatImportStructurePayload,
-  concurrency: 2,
+export const ChatImportStructure = implementJob(ChatImportStructureDefinition, {
   run: Effect.fn("ChatImportStructureJob.run")(function* ({ importId, step }) {
     const outcome = yield* runStructureStep({ importId, step });
 

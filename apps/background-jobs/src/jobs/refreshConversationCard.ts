@@ -1,11 +1,8 @@
 import { releaseCardWindow, runCardRefreshJob } from "#circleChat/jobs/card";
-import { CardRefreshPayload } from "#circleChat/jobs/payloads";
-import { CARD_REFRESH_JOB } from "#circleChat/jobs/windows";
-import { createJob } from "#lib/jobs/index";
+import { RefreshConversationCardDefinition } from "#jobDefinitions/refreshConversationCard";
+import { implementJob } from "#lib/jobs/index";
 
-export const RefreshConversationCard = createJob({
-  id: CARD_REFRESH_JOB,
-  payload: CardRefreshPayload,
+export const RefreshConversationCard = implementJob(RefreshConversationCardDefinition, {
   run: runCardRefreshJob,
   onFinalFailure: releaseCardWindow,
 });

@@ -1,11 +1,9 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { leaveDiscordGuild } from "#chatImport/discord/lifecycle/leave";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportDiscordLeaveDefinition } from "#jobDefinitions/chatImportDiscordLeave";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportDiscordLeave = createJob({
-  id: "chat-import-discord-leave",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 2,
+export const ChatImportDiscordLeave = implementJob(ChatImportDiscordLeaveDefinition, {
   run: Effect.fn("ChatImportDiscordLeaveJob.run")(function* ({ importId }) {
     yield* leaveDiscordGuild({ importId });
   }),

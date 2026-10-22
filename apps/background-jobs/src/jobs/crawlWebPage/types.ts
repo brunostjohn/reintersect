@@ -1,5 +1,6 @@
 import type { WebPageFailureValue } from "@reintersect/effect/schema";
 import type {
+  FirecrawlScrape,
   LinkIconCandidate,
   WebPageContentSource,
   WebPageCrawlImage,
@@ -7,10 +8,9 @@ import type {
 } from "@reintersect/effect/services";
 import type { TransformTarget } from "#jobs/transformImage/types";
 import {
-  type FirecrawlScrape,
   WebCrawlRequesterSchema,
   WebCrawlTriggerSchema,
-} from "@reintersect/effect/services";
+} from "@reintersect/effect/services/webReferences/types";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Effect, type Either, type Option, Schema } from "effect";
 import { ConnectorScheduling } from "#memory/connectorScheduling";

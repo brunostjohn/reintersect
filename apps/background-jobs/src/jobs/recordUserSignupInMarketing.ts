@@ -1,7 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { MarketingService } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { RecordUserSignupInMarketingDefinition } from "#jobDefinitions/recordUserSignupInMarketing";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 /**
  * Creates the Loops contact at signup (before onboarding completes) and emits
@@ -10,11 +11,7 @@ import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
  * completers are never emailed. No mailing list is set here — that happens at
  * onboarding completion via `onboard-user-in-marketing`.
  */
-export const RecordUserSignupInMarketing = createJob({
-  id: "record-user-signup-in-marketing",
-  payload: Schema.Struct({
-    userId: Schema.String,
-  }),
+export const RecordUserSignupInMarketing = implementJob(RecordUserSignupInMarketingDefinition, {
   run: Effect.fn("RecordUserSignupInMarketingJob.run")(function* ({ userId }) {
     const db = yield* PrismaService;
     const marketing = yield* MarketingService;

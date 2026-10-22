@@ -9,7 +9,11 @@ import { loadPromotionCandidates, promoteThreadOrSkip } from "#chatImport/promot
 import { importAnalyticsSession, loadActiveImport } from "#chatImport/runState";
 import { ChatImportScheduling } from "#chatImport/scheduling";
 import { startStructureBackfill } from "#chatImport/structure/start";
-import { createJob } from "#lib/jobs/index";
+import {
+  PromoteChatImportThreadsDefinition,
+  type PromoteChatImportThreadsPayload,
+} from "#jobDefinitions/promoteChatImportThreads";
+import { implementJob } from "#lib/jobs/index";
 
 interface PromotedPost {
   readonly postId: string;
@@ -221,17 +225,6 @@ const completeCirclePromotion = Effect.fn("chatImport.completeCirclePromotion")(
   yield* scheduling.finalize({ importId, reason: "completed", restartKey: "promoted" });
 });
 
-const PromoteChatImportThreadsPayload = Schema.Struct({
-  importId: Schema.String,
-  teamId: Schema.String,
-  afterCreatedAt: Schema.optional(Schema.String),
-  afterId: Schema.optional(Schema.String),
-  restartKey: Schema.optional(Schema.String),
-  phase: Schema.optional(Schema.Literal("messages", "threads")),
-  threadChannelId: Schema.optional(Schema.String),
-  threadId: Schema.optional(Schema.String),
-});
-
 const POSTS_RESTART_KEY = "posts";
 
 interface ConversationChannelsOptions {
@@ -258,10 +251,7 @@ const conversationChannelIds = Effect.fn("chatImport.conversationChannelIds")(fu
   return Array.map(channels, ({ sourceChannelId }) => sourceChannelId);
 });
 
-export const PromoteChatImportThreads = createJob({
-  id: "promote-chat-import-threads",
-  payload: PromoteChatImportThreadsPayload,
-  concurrency: 2,
+export const PromoteChatImportThreads = implementJob(PromoteChatImportThreadsDefinition, {
   run: Effect.fn("PromoteChatImportThreadsJob.run")(function* ({
     importId,
     teamId,

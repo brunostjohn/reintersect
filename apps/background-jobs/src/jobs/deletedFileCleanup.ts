@@ -5,8 +5,9 @@ import { attachmentVariantPrefix, isTransformableFile } from "@reintersect/effec
 import { S3Service } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Schema } from "effect";
+import { DeletedFileCleanupDefinition } from "#jobDefinitions/deletedFileCleanup";
 import { deleteAssetPartDocuments } from "#jobs/meilisearch/assetPartDocuments";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { videoCleanupDeleters } from "./videoCleanup";
 
 const DELETION_GRACE_PERIOD = Duration.days(7);
@@ -123,9 +124,7 @@ const deleteMarkedFileSafely = Effect.fn("DeletedFileCleanupJob.deleteFileSafely
   );
 });
 
-export const DeletedFileCleanup = createJob({
-  id: "deleted-file-cleanup",
-  payload: Schema.Struct({}),
+export const DeletedFileCleanup = implementJob(DeletedFileCleanupDefinition, {
   run: Effect.fn("DeletedFileCleanupJob.run")(function* (_payload, _mutationId) {
     const db = yield* PrismaService;
     const { deleteFile } = yield* S3Service;

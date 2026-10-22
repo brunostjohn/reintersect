@@ -1,5 +1,5 @@
 import type { JobSchedulerTemplateOptions } from "bullmq";
-import type { Jobs } from "#jobsList";
+import type { JobDefinitions } from "#jobDefinitionsList";
 import { GRANOLA_POLL_INTERVAL } from "@reintersect/effect/services";
 import { Cron, DateTime, Duration, type Schema } from "effect";
 import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
@@ -94,7 +94,7 @@ const weeklyAt = ({ weekday, hour, minute, timeZone }: WeeklyAtOptions) => ({
   timeZone,
 });
 
-type CronJobEntryFor<Job extends Jobs> = Job extends Jobs
+type CronJobEntryFor<Job extends JobDefinitions> = Job extends JobDefinitions
   ? {
       readonly jobId: Job["id"];
       readonly manualRunPayload?: Schema.Schema.Type<Job["payload"]>;
@@ -110,7 +110,7 @@ type CronJobEntryFor<Job extends Jobs> = Job extends Jobs
     }
   : never;
 
-export type CronJobEntry = CronJobEntryFor<Jobs>;
+export type CronJobEntry = CronJobEntryFor<JobDefinitions>;
 
 const NIGHTLY_CRON_OPTIONS = {
   attempts: 6,

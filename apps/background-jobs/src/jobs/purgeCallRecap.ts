@@ -1,13 +1,15 @@
 import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, Option } from "effect";
 import { invalidatePublicRecaps } from "#calls/publicRecapInvalidation";
 import { CallScheduling } from "#calls/scheduling";
-import { createJob } from "#lib/jobs/index";
+import {
+  PurgeCallRecapDefinition,
+  type PurgeCallRecapPayload,
+} from "#jobDefinitions/purgeCallRecap";
+import { implementJob } from "#lib/jobs/index";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
-
-const PurgeCallRecapPayload = Schema.Struct({ callId: Schema.String });
 
 export const purgeCallRecap = Effect.fn("calls.recap.purge")(function* ({
   callId,
@@ -70,8 +72,4 @@ export const purgeCallRecap = Effect.fn("calls.recap.purge")(function* ({
   yield* Effect.annotateCurrentSpan({ "memory.retracted": retraction.retracted.length });
 });
 
-export const PurgeCallRecap = createJob({
-  id: "purge-call-recap",
-  payload: PurgeCallRecapPayload,
-  run: purgeCallRecap,
-});
+export const PurgeCallRecap = implementJob(PurgeCallRecapDefinition, { run: purgeCallRecap });

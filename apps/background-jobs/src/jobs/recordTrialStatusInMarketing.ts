@@ -1,8 +1,9 @@
 import { PrismaService } from "@reintersect/database";
 import { MarketingService } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
+import { RecordTrialStatusInMarketingDefinition } from "#jobDefinitions/recordTrialStatusInMarketing";
 import { resolveTrialPhaseEvent } from "#jobs/trialPhase";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 /**
  * Emits a trial-lifecycle event to Loops. Scheduled as a delayed job when the
@@ -10,13 +11,7 @@ import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
  * trials which have since converted or been cancelled are skipped (the Stripe
  * webhook keeps the local subscription status fresh).
  */
-export const RecordTrialStatusInMarketing = createJob({
-  id: "record-trial-status-in-marketing",
-  payload: Schema.Struct({
-    subscriptionId: Schema.String,
-    userId: Schema.String,
-    phase: Schema.Literal("endingSoon", "ended"),
-  }),
+export const RecordTrialStatusInMarketing = implementJob(RecordTrialStatusInMarketingDefinition, {
   run: Effect.fn("RecordTrialStatusInMarketingJob.run")(function* ({
     subscriptionId,
     userId,

@@ -2,7 +2,17 @@ import type {
   ConversationChangeSource,
   ConversationPhase,
 } from "@reintersect/database/generatedClient";
-import type { Option } from "effect";
+import { type Option, Schema } from "effect";
+
+export const AppConversationBaselineSchema = Schema.Struct({
+  title: Schema.String,
+  line: Schema.NullOr(Schema.String),
+  phase: Schema.String,
+  label: Schema.NullOr(Schema.String),
+  waitingOn: Schema.Array(Schema.String),
+});
+
+export type AppConversationBaseline = typeof AppConversationBaselineSchema.Type;
 
 export interface AppConversationWaitingOn {
   readonly memberId: string;

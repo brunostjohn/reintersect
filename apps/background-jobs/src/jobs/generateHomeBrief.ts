@@ -1,10 +1,9 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { generateHomeBrief, settleBriefWithTemplates } from "#home/generateBrief";
-import { createJob } from "#lib/jobs/index";
+import { GenerateHomeBriefDefinition } from "#jobDefinitions/generateHomeBrief";
+import { implementJob } from "#lib/jobs/index";
 
-export const GenerateHomeBrief = createJob({
-  id: "generate-home-brief",
-  payload: Schema.Struct({ memberId: Schema.String, windowEndedAt: Schema.Number }),
+export const GenerateHomeBrief = implementJob(GenerateHomeBriefDefinition, {
   run: Effect.fn("GenerateHomeBriefJob.run")(function* (payload) {
     yield* generateHomeBrief(payload);
   }),

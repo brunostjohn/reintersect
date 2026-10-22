@@ -1,6 +1,7 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Option } from "effect";
+import { SyncDirectMessageToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncDirectMessageToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import {
   loadDirectMessageDocument,
   loadLiveDirectMessageDocumentIds,
@@ -32,9 +33,9 @@ export const syncDirectMessageToMeilisearch = Effect.fn("SyncDirectMessageToMeil
   },
 );
 
-export const SyncDirectMessageToMeilisearch = createJob({
-  id: "sync-direct-message-to-meilisearch",
-  payload: Schema.Struct({ messageId: Schema.String }),
-  run: syncDirectMessageToMeilisearch,
-  concurrency: 1,
-});
+export const SyncDirectMessageToMeilisearch = implementJob(
+  SyncDirectMessageToMeilisearchDefinition,
+  {
+    run: syncDirectMessageToMeilisearch,
+  },
+);

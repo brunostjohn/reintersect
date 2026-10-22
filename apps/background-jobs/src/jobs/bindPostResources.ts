@@ -5,10 +5,14 @@ import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { isIntegrationProvider, reintersectPostRef } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
-import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { scheduleBoundWorkStarted } from "#circleChat/status/work";
 import { referenceContextHostKey } from "#exports/memorySync";
-import { createJob } from "#lib/jobs/index";
+import {
+  BIND_POST_RESOURCES_JOB,
+  BindPostResourcesDefinition,
+} from "#jobDefinitions/bindPostResources";
+import { implementJob } from "#lib/jobs/index";
 import { ensureConnectorResources } from "#memory/connectorResourceFetch";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { memoryExtrasOn } from "#memory/extrasFlag";
@@ -19,8 +23,6 @@ import {
   pruneReferenceContexts,
   replacePostOccurrences,
 } from "#memory/referenceOccurrences";
-
-const BIND_POST_RESOURCES_JOB = "bind-post-resources";
 
 const CANONICAL_LINK_CONCURRENCY = 2;
 
@@ -131,10 +133,7 @@ const BOUND_POST_SELECT = {
   team: { select: { orgId: true } },
 } satisfies Prisma.TeamMessageBoardPostSelect;
 
-export const BindPostResources = createJob({
-  id: BIND_POST_RESOURCES_JOB,
-  payload: Schema.Struct({ postId: Schema.String }),
-  concurrency: 4,
+export const BindPostResources = implementJob(BindPostResourcesDefinition, {
   run: Effect.fn("jobs.bindPostResources")(function* ({ postId }) {
     const db = yield* PrismaService;
     const scheduling = yield* ConnectorScheduling;

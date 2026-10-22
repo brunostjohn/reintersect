@@ -1,6 +1,7 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect } from "effect";
+import { RemoveCommentSubtreeArtifactsDefinition } from "#jobDefinitions/removeCommentSubtreeArtifacts";
+import { implementJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -23,11 +24,6 @@ export const removeCommentSubtreeArtifacts = Effect.fn("RemoveCommentSubtreeArti
   },
 );
 
-export const RemoveCommentSubtreeArtifacts = createJob({
-  id: "remove-comment-subtree-artifacts",
-  payload: Schema.Struct({
-    commentIds: Schema.Array(Schema.String),
-  }),
+export const RemoveCommentSubtreeArtifacts = implementJob(RemoveCommentSubtreeArtifactsDefinition, {
   run: removeCommentSubtreeArtifacts,
-  concurrency: 1,
 });

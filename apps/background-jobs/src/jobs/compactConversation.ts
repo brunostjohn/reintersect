@@ -1,11 +1,6 @@
 import type { LayersProvidedByMainLive } from "#layers";
 import { PrismaService } from "@reintersect/database";
 import {
-  ConversationTypeSchema,
-  ModelProviderSchema,
-  ReasoningEffort,
-} from "@reintersect/effect/schema";
-import {
   AnalyticsService,
   CurrentUser,
   RedisClientService,
@@ -22,22 +17,12 @@ import {
 import { compactHarnessConversation } from "#ai/harness/harnessCompaction";
 import { openSelectedHarnessTurn } from "#ai/harness/harnessTurnOpener";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
-import { createJob } from "#lib/jobs/index";
+import { CompactConversationDefinition } from "#jobDefinitions/compactConversation";
+import { implementJob } from "#lib/jobs/index";
 import { loadConversationPrivacy } from "#services/conversationPrivacy";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 
-export const CompactConversation = createJob({
-  id: "compact-conversation",
-  payload: Schema.Struct({
-    chatId: Schema.String,
-    memberId: Schema.String,
-    systemEventId: Schema.String,
-    conversationType: ConversationTypeSchema,
-    modelProvider: ModelProviderSchema,
-    modelId: Schema.String,
-    reasoningEffort: Schema.optional(ReasoningEffort),
-    unlockId: Schema.String,
-  }),
+export const CompactConversation = implementJob(CompactConversationDefinition, {
   run: Effect.fn("jobs.compactConversation")(function* ({
     chatId,
     memberId,

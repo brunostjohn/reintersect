@@ -1,6 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { cancelNeverJoined } from "@reintersect/effect/calls";
-import { Array, Clock, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option } from "effect";
 import { reconcileLiveCall } from "#calls/reconcile/liveCall";
 import {
   countRecentlyClosedCalls,
@@ -11,7 +11,8 @@ import {
   resumeStuckProcessing,
 } from "#calls/reconcile/sweeps";
 import { RECONCILABLE_CALL_SELECT } from "#calls/reconcile/types";
-import { createJob } from "#lib/jobs/index";
+import { ReconcileCallsDefinition } from "#jobDefinitions/reconcileCalls";
+import { implementJob } from "#lib/jobs/index";
 
 const isolated =
   (callId: string) =>
@@ -26,9 +27,7 @@ const isolated =
       Effect.orElseSucceed(() => Option.none<A>()),
     );
 
-export const ReconcileCalls = createJob({
-  id: "reconcile-calls",
-  payload: Schema.Struct({}),
+export const ReconcileCalls = implementJob(ReconcileCallsDefinition, {
   run: Effect.fn("ReconcileCallsJob.run")(function* () {
     const db = yield* PrismaService;
 

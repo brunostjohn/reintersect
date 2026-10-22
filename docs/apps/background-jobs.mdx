@@ -18,7 +18,10 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/jobsList.ts` | Registered jobs. |
 | `src/services/cronScheduler.ts` | Startup reconciliation for BullMQ job schedulers. |
 | `src/notificationsList.ts` | Registered notification handlers. |
-| `src/lib/jobs/createJob.ts` | Job definition helper. |
+| `src/lib/jobs/defineJob.ts` | Job definition: id, payload, worker options and queue client. |
+| `src/lib/jobs/implementJob.ts` | Attaches `run` and `onFinalFailure` to a definition and builds the worker layer. |
+| `src/jobDefinitions/` | One definition per job; imported by the backend and test fixtures. |
+| `src/jobDefinitionsList.ts` | Every definition; types `BackgroundJobs.scheduleJob` and builds the queue clients. |
 | `src/lib/jobs/stallOptions.ts` | Per class BullMQ lock and stall settings. |
 | `src/lib/jobs/activeJobs.ts` | Count of the jobs a worker is running, read by the drain. |
 | `src/lib/jobs/drainSignal.ts` | Process-wide drain signal that long-held jobs such as `listen-call` race against. |
@@ -112,7 +115,7 @@ process exits 0 when the drain finishes or when the cap elapses, whichever comes
 signal during the drain exits immediately. Two log lines bracket the drain, `Draining background jobs
 before shutdown` and `Drained background jobs`, both carrying the number of jobs that were running
 when the signal arrived; the second also carries how many are still running and whether the drain
-finished. That count comes from `src/lib/jobs/activeJobs.ts`, which wraps every `createJob`
+finished. That count comes from `src/lib/jobs/activeJobs.ts`, which wraps every job
 processor, so it covers job workers and not the notification worker.
 
 The first thing the signal handler does is `signalDrain()` from `src/lib/jobs/drainSignal.ts`, a
@@ -126,7 +129,7 @@ the same pid and delivers no `SIGTERM`, `SIGINT` or `SIGHUP`, so no finalizer ru
 mid-run simply loses its lock. The stall allowance, not the drain, is what makes a local restart
 survivable.
 
-`createJob` puts every job on the short stall class by default: `lockDuration: 60000`,
+`defineJob` puts every job on the short stall class by default: `lockDuration: 60000`,
 `stalledInterval: 30000`, `maxStalledCount: 3`. BullMQ's own defaults are 30000, 30000 and 1, which
 fail a short job on the second restart that catches it mid-run; three recoveries carry it through a
 normal watch loop, at the cost of waiting up to `lockDuration` plus `stalledInterval` before a lost
@@ -628,9 +631,12 @@ queue before its Redis dependency is released, including after failure or interr
 queue preserves the shared Redis connection; a close failure is logged without skipping the other
 queues' cleanup.
 
-Jobs never import `BackgroundJobs`. Its scheduling signature is derived from `jobsList.ts`, which
-includes every job, so a job file importing it makes TypeScript report a circular base expression.
-A job that enqueues other work depends instead on a narrow `Context.Tag` scheduler such as
+Code outside the worker that only schedules jobs, such as the landing app's waitlist form, imports
+`BackgroundJobs` from the `@reintersect/background-jobs/services/backgroundJobs` subpath. This avoids
+loading the root entry's services barrel and the worker handlers it imports.
+
+`BackgroundJobs` is typed and built from `jobDefinitionsList.ts`, which imports only definitions.
+Existing jobs that enqueue other work still depend on a narrow `Context.Tag` scheduler such as
 `GenerationScheduler`, `SearchSyncScheduler`, `ImageTransformScheduler`, `VideoScheduling`,
 `MemoryScheduling`, `CallScheduling`, `CallDoItScheduling`, `CircleAgentScheduling`, or
 `HarnessBackupScheduling`;
@@ -646,7 +652,11 @@ tests substitute the matching fixture from `src/testFixtures`. `CallSideEffectsL
 inside jobs. It is the only implementation: `src/exports/services` exports it with
 `CallSchedulerLive` and `CallScheduling`, and the backend provides the same layers. A failed
 enqueue there is logged and dropped because the tag has no error channel; `reconcile-calls`
-recovers stranded calls.
+recovers stranded calls. Code that needs only `CallSchedulerLive` imports it from the
+`@reintersect/background-jobs/services/callScheduler` subpath; the backend's server mutator test
+harness uses narrow service subpaths to avoid loading unrelated handlers. The
+`services/integrationBlockUi` subpath exposes the pure validation layer without app transport,
+notification, storage, or scheduler composition.
 
 ## Calls in the memory loop
 
@@ -710,9 +720,8 @@ mirrored rows), captures `agent_memory_mirrored_from_call` (with `counterpart_pr
 schedules `extract-call-memories` with the 30 second `MEMORY_EXTRACTION_DELAY_MS`, and schedules
 `write-call-debrief { callId }` through the `CallDebriefScheduling` tag
 (`src/services/callDebriefScheduling.ts`, live in `callDebriefScheduler.ts`) with the debrief's own
-options and key `call-debrief-<callId>-v<transcriptVersion>`. The mirror never imports
-`BackgroundJobs` itself: that service is built from `jobsList`, which registers the mirror job, so
-the import would be a load-time cycle.
+options and key `call-debrief-<callId>-v<transcriptVersion>`. The mirror depends on that
+narrow tag rather than on `BackgroundJobs`.
 
 `detectCounterpartKept` (`src/calls/live/kept.ts`, word handling in `keptWords.ts`) needs the kept
 phrase and then compares content words, not raw tokens: stopwords, weekdays and the kept verbs
@@ -2955,7 +2964,7 @@ check that a deployed image staged sharp correctly.
 ## Document summaries
 
 `SummarizeDocument` (`summarize-document`, payload `{ fileUploadId }`) writes the summary of a file
-that has parts. `src/jobs/summarizeDocument.ts` is the definition; the work lives in
+that has parts. `src/jobDefinitions/summarizeDocument.ts` is the definition; the work lives in
 `src/jobs/summarizeDocument/`: `run.ts` orchestrates, `upload.ts` loads the upload with its
 derivative, parts (ordered by `index`) and location, `input.ts` builds the model input, `generate.ts`
 makes the call, and `persist.ts` writes the result.
@@ -3113,7 +3122,7 @@ That paragraph describes an import in archive mode, which is what every import i
 The chat import brings a team's Slack workspace or Discord server into Reintersect. It is one
 pipeline with two providers: `ChatImport.provider` (`slack` or `discord`) picks the adapter for the
 steps that read the source, and every later step is shared. The jobs are grouped in
-`chatImportJobs` (`src/jobsList.ts`), their definitions live in `src/jobs/`, and the work lives in
+`chatImportJobs` (`src/jobsList.ts`), their definitions live in `src/jobDefinitions/`, and the work lives in
 `src/chatImport/`:
 
 | Path | Owns |
@@ -4730,7 +4739,7 @@ The registry is authoritative for the worker revision that reconciles it. During
 
 To add a scheduled job:
 
-1. Define and register the job through `src/jobsList.ts`.
+1. Define the job in `src/jobDefinitions/` and register it in `src/jobDefinitionsList.ts` and `src/jobsList.ts`.
 2. Add its schedule to `src/cronsList.ts` with a stable scheduler ID and `dailyAt` declaration.
 3. Keep the job idempotent and put retry options on the cron entry.
 4. Add registry and reconciliation tests, including stale-scheduler cleanup.
@@ -4802,7 +4811,8 @@ triggered the push. It is resolved only for members with a deliverable token.
 - `DeviceNotRegistered` ticket errors prune their tokens during the send (`prunePushTokens`).
 - Accepted tickets schedule `check-push-receipts` 15 minutes later, per Expo's guidance, through
   `PushReceiptsQueue` (`src/services/pushReceiptsQueue.ts`). The queue is its own service rather than
-  `BackgroundJobs` because `#lib/notifications` importing `#jobsList` would be circular.
+  `BackgroundJobs`; it predates the definitions registry, which removed the import cycle that
+  motivated it.
 - The job prunes tokens whose receipts report `DeviceNotRegistered`, then runs
   `pruneStalePushTokens`, which deletes tokens whose `lastRegisteredAt` is older than 60 days. The
   app re-registers its token on every signed-in start, so such a token belongs to a device that

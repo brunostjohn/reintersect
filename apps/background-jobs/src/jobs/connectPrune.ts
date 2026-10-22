@@ -1,7 +1,8 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
-import { Array, DateTime, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, DateTime, Effect, Option } from "effect";
+import { ConnectPruneDefinition } from "#jobDefinitions/connectPrune";
+import { implementJob } from "#lib/jobs/index";
 
 const FINISHED_RETENTION_DAYS = 14;
 
@@ -14,10 +15,7 @@ const PRUNE_BATCH = 5000;
 const daysBefore = (now: DateTime.Utc, days: number) =>
   DateTime.toDateUtc(DateTime.subtract(now, { days }));
 
-export const ConnectPrune = createJob({
-  id: "connect-prune",
-  payload: Schema.Struct({}),
-  concurrency: 1,
+export const ConnectPrune = implementJob(ConnectPruneDefinition, {
   run: Effect.fn("ConnectPruneJob.run")(function* () {
     const db = yield* PrismaService;
 

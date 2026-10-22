@@ -1,19 +1,19 @@
 import type { JobsOptions } from "bullmq";
 import type { Schema } from "effect";
-import type { Jobs } from "#jobsList";
+import type { JobDefinitions } from "#jobDefinitionsList";
 
-type ScheduleJobRequestFor<Job extends Jobs> = {
+type ScheduleJobRequestFor<Job extends JobDefinitions> = {
   readonly idempotencyKey?: string;
   readonly payload: Schema.Schema.Type<Job["payload"]>;
 } & JobsOptions;
 
-type ScheduleJobArgumentsFor<Job extends Jobs> = Job extends Jobs
+type ScheduleJobArgumentsFor<Job extends JobDefinitions> = Job extends JobDefinitions
   ? readonly [jobId: Job["id"], request: ScheduleJobRequestFor<Job>]
   : never;
 
-export type ScheduleJobArguments = ScheduleJobArgumentsFor<Jobs>;
+export type ScheduleJobArguments = ScheduleJobArgumentsFor<JobDefinitions>;
 
-type ScheduledJobFor<Job extends Jobs> = Job extends Jobs
+type ScheduledJobFor<Job extends JobDefinitions> = Job extends JobDefinitions
   ? {
       readonly idempotencyKey?: string;
       readonly jobId: Job["id"];
@@ -22,4 +22,4 @@ type ScheduledJobFor<Job extends Jobs> = Job extends Jobs
     }
   : never;
 
-export type ScheduledJob = ScheduledJobFor<Jobs>;
+export type ScheduledJob = ScheduledJobFor<JobDefinitions>;

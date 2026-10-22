@@ -1,13 +1,9 @@
-import {
-  APP_ANSWER_STREAM_CLOSE_JOB,
-  closeLapsedAppAnswerStream,
-} from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { closeLapsedAppAnswerStream } from "@reintersect/effect/services";
+import { Effect } from "effect";
+import { CloseAppAnswerStreamDefinition } from "#jobDefinitions/closeAppAnswerStream";
+import { implementJob } from "#lib/jobs/index";
 
-export const CloseAppAnswerStream = createJob({
-  id: APP_ANSWER_STREAM_CLOSE_JOB,
-  payload: Schema.Struct({ invocationId: Schema.String }),
+export const CloseAppAnswerStream = implementJob(CloseAppAnswerStreamDefinition, {
   run: Effect.fn("jobs.closeAppAnswerStream")(function* ({ invocationId }) {
     yield* closeLapsedAppAnswerStream(invocationId);
   }),

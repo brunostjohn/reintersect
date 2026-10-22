@@ -1,15 +1,12 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { finalizeChatImport } from "#chatImport/finalize";
-import { createJob } from "#lib/jobs/index";
+import {
+  ChatImportFinalizeDefinition,
+  type ChatImportFinalizePayload,
+} from "#jobDefinitions/chatImportFinalize";
+import { implementJob } from "#lib/jobs/index";
 
-const ChatImportFinalizePayload = Schema.Struct({
-  importId: Schema.String,
-  reason: Schema.Literal("completed", "cancelled", "idle"),
-});
-
-export const ChatImportFinalize = createJob({
-  id: "chat-import-finalize",
-  payload: ChatImportFinalizePayload,
+export const ChatImportFinalize = implementJob(ChatImportFinalizeDefinition, {
   run: Effect.fn("ChatImportFinalizeJob.run")(function* ({ importId, reason }) {
     yield* finalizeChatImport({ importId, reason });
   }),

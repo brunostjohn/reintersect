@@ -7,10 +7,11 @@ import {
   CONNECT_PEER_PAUSE,
   CONNECT_RECEIVING_PEER_STATUSES,
 } from "@reintersect/effect/schema";
-import { Array, DateTime, Effect, Option, Schema } from "effect";
+import { Array, DateTime, Effect, Option } from "effect";
 import { finalizeDiscordPeerResources } from "#connect/discord/webhook";
 import { cancelPendingDeliveries } from "#connect/lapse";
-import { createJob } from "#lib/jobs/index";
+import { ConnectGoneSweepDefinition } from "#jobDefinitions/connectGoneSweep";
+import { implementJob } from "#lib/jobs/index";
 
 const BOUND_PEER_STATUSES = Array.filter(
   [...CONNECT_RECEIVING_PEER_STATUSES, ...CONNECT_ENDED_PEER_STATUSES],
@@ -50,10 +51,7 @@ const endPeers = Effect.fn("connect.goneSweep.endPeers")(function* ({
   );
 });
 
-export const ConnectGoneSweep = createJob({
-  id: "connect-gone-sweep",
-  payload: Schema.Struct({}),
-  concurrency: 1,
+export const ConnectGoneSweep = implementJob(ConnectGoneSweepDefinition, {
   run: Effect.fn("ConnectGoneSweepJob.run")(function* () {
     const current = yield* DateTime.now;
     const now = DateTime.toDateUtc(current);

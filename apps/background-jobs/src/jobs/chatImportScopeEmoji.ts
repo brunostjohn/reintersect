@@ -1,11 +1,9 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { scopeImportedEmoji } from "#chatImport/emojiScope";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportScopeEmojiDefinition } from "#jobDefinitions/chatImportScopeEmoji";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportScopeEmoji = createJob({
-  id: "chat-import-scope-emoji",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 2,
+export const ChatImportScopeEmoji = implementJob(ChatImportScopeEmojiDefinition, {
   run: Effect.fn("ChatImportScopeEmojiJob.run")(function* ({ importId }) {
     yield* scopeImportedEmoji(importId);
   }),

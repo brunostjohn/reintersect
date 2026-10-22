@@ -1,19 +1,13 @@
 import { parseScopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect, Option, pipe, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Effect, Option, pipe } from "effect";
+import { RefreshMemoryProfileDefinition } from "#jobDefinitions/refreshMemoryProfile";
+import { implementJob } from "#lib/jobs/index";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { refreshScopeProfile } from "#memory/profile";
 import { MemoryScheduling, profileRefreshDeferralMs } from "#memory/scheduling";
 
-export const RefreshMemoryProfile = createJob({
-  id: "refresh-memory-profile",
-  payload: Schema.Struct({
-    bypassThrottle: Schema.optionalWith(Schema.Boolean, { default: () => false }),
-    organizationId: Schema.String,
-    scopeKey: Schema.String,
-  }),
-  concurrency: 4,
+export const RefreshMemoryProfile = implementJob(RefreshMemoryProfileDefinition, {
   run: Effect.fn("jobs.refreshMemoryProfile")(function* ({
     bypassThrottle,
     organizationId,

@@ -1,14 +1,13 @@
 import { PrismaService } from "@reintersect/database";
-import { Clock, Duration, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Duration, Effect } from "effect";
+import { SweepStaleQueuedMessagesDefinition } from "#jobDefinitions/sweepStaleQueuedMessages";
+import { implementJob } from "#lib/jobs/index";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 
 const SWEEP_BATCH_SIZE = 100;
 const STALE_QUEUED_CLAIM_TIMEOUT = Duration.minutes(10);
 
-export const SweepStaleQueuedMessages = createJob({
-  id: "sweep-stale-queued-messages",
-  payload: Schema.Struct({}),
+export const SweepStaleQueuedMessages = implementJob(SweepStaleQueuedMessagesDefinition, {
   run: Effect.fn("jobs.sweepStaleQueuedMessages")(function* () {
     const db = yield* PrismaService;
     const scheduling = yield* QueuedMessageScheduling;

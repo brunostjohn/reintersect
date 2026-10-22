@@ -1,8 +1,8 @@
 import type { Prisma } from "@reintersect/database";
-import type { AppConversationSnapshot } from "./types";
+import type { AppConversationBaseline, AppConversationSnapshot } from "./types";
 import { REINTERSECT_APP_CONVERSATION_FIELDS } from "@reintersect/api/apps";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Match, Option, Order, pipe, Schema, String } from "effect";
+import { Array, Effect, Match, Option, Order, pipe, String } from "effect";
 import { userDisplayName } from "#utils/userDisplayName";
 
 const SNAPSHOT_SELECT = {
@@ -31,15 +31,7 @@ const SNAPSHOT_SELECT = {
 
 type SnapshotRow = Prisma.ConversationCardGetPayload<{ select: typeof SNAPSHOT_SELECT }>;
 
-export const AppConversationBaselineSchema = Schema.Struct({
-  title: Schema.String,
-  line: Schema.NullOr(Schema.String),
-  phase: Schema.String,
-  label: Schema.NullOr(Schema.String),
-  waitingOn: Schema.Array(Schema.String),
-});
-
-export type AppConversationBaseline = typeof AppConversationBaselineSchema.Type;
+export { type AppConversationBaseline, AppConversationBaselineSchema } from "./types";
 
 export type AppConversationField = (typeof REINTERSECT_APP_CONVERSATION_FIELDS)[number];
 

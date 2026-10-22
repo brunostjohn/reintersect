@@ -1,16 +1,12 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { runDiscordHistory } from "#chatImport/discord/crawl/history";
-import { createJob } from "#lib/jobs/index";
+import {
+  ChatImportDiscordHistoryDefinition,
+  type ChatImportDiscordHistoryPayload,
+} from "#jobDefinitions/chatImportDiscordHistory";
+import { implementJob } from "#lib/jobs/index";
 
-const ChatImportDiscordHistoryPayload = Schema.Struct({
-  importId: Schema.String,
-  restartKey: Schema.optional(Schema.String),
-});
-
-export const ChatImportDiscordHistory = createJob({
-  id: "chat-import-discord-history",
-  payload: ChatImportDiscordHistoryPayload,
-  concurrency: 2,
+export const ChatImportDiscordHistory = implementJob(ChatImportDiscordHistoryDefinition, {
   run: Effect.fn("ChatImportDiscordHistoryJob.run")(function* (payload) {
     yield* runDiscordHistory(payload);
   }),

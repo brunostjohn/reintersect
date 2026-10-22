@@ -57,25 +57,37 @@
     ],
     "description": "Create a useZeroQuery hook for Zero queries"
   },
-  "Background Job": {
+  "Background Job Definition": {
     "scope": "typescript",
-    "prefix": "bgjob",
+    "prefix": "bgjobdef",
     "body": [
-      "import { Effect, Schema } from \"effect\";",
-      "import { createJob } from \"@/lib/jobs\";",
+      "import { Schema } from \"effect\";",
+      "import { defineJob } from \"#lib/jobs/defineJob\";",
       "",
-      "export const ${1:JobName} = createJob({",
+      "export const ${1:JobName}Definition = defineJob({",
       "  id: \"${2:job-id}\",",
       "  payload: Schema.Struct({",
       "    ${3:fieldName}: Schema.String,",
       "  }),",
-      "  run: Effect.fn(\"${1:JobName}Job.run\")(function* ({ ${3:fieldName} }) {",
-      "    yield* Effect.annotateCurrentSpan({ ${3:fieldName} });",
+      "});"
+    ],
+    "description": "Define a background job's id and payload in src/jobDefinitions"
+  },
+  "Background Job": {
+    "scope": "typescript",
+    "prefix": "bgjob",
+    "body": [
+      "import { Effect } from \"effect\";",
+      "import { ${1:JobName}Definition } from \"#jobDefinitions/${2:jobFile}\";",
+      "import { implementJob } from \"#lib/jobs/index\";",
+      "",
+      "export const ${1:JobName} = implementJob(${1:JobName}Definition, {",
+      "  run: Effect.fn(\"${1:JobName}Job.run\")(function* (payload) {",
       "    $0",
       "  }),",
       "});"
     ],
-    "description": "Create a background job with createJob"
+    "description": "Implement a background job handler for a definition with implementJob"
   },
   "Notification": {
     "scope": "typescript",

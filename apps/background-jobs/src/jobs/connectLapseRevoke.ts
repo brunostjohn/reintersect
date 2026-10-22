@@ -2,11 +2,12 @@ import type { Prisma } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { freezeRoster } from "@reintersect/effect/services/connect";
-import { Array, DateTime, Effect, Option, Schema } from "effect";
+import { Array, DateTime, Effect, Option } from "effect";
 import { retireOriginCallCards } from "#connect/calls/retireCards";
 import { finalizeDiscordPeerResources } from "#connect/discord/webhook";
 import { cancelPendingDeliveries } from "#connect/lapse";
-import { createJob } from "#lib/jobs/index";
+import { ConnectLapseRevokeDefinition } from "#jobDefinitions/connectLapseRevoke";
+import { implementJob } from "#lib/jobs/index";
 
 const LAPSE_REVOKE_BATCH = 500;
 
@@ -65,10 +66,7 @@ const revokeLapsedPeer = Effect.fn("connect.lapseRevoke.peer")(function* (
   return revoked;
 });
 
-export const ConnectLapseRevoke = createJob({
-  id: "connect-lapse-revoke",
-  payload: Schema.Struct({}),
-  concurrency: 1,
+export const ConnectLapseRevoke = implementJob(ConnectLapseRevokeDefinition, {
   run: Effect.fn("ConnectLapseRevokeJob.run")(function* () {
     const db = yield* PrismaService;
 

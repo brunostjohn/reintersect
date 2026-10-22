@@ -2,6 +2,8 @@ import type { AnalyticsProduct } from "@reintersect/effect/product";
 import type { TraceContext } from "@reintersect/effect/utils";
 import type { Job, WorkerOptions } from "bullmq";
 import type { Cause, Effect, Option, Runtime, Schema } from "effect";
+import type { defineJob } from "./defineJob";
+import type { JobWorkerOptions } from "./stallOptions";
 
 export interface MakeOptions<
   Id extends string,
@@ -20,6 +22,21 @@ export interface MakeOptions<
     cause: Cause.Cause<Errors>,
   ) => Effect.Effect<void, unknown, Dependencies>;
 }
+
+export type DefineJobOptions<Id extends string, Fields extends Schema.Struct.Fields> = Pick<
+  MakeOptions<Id, Fields, never, never>,
+  "id" | "payload"
+> &
+  JobWorkerOptions;
+
+export type JobDefinition<Id extends string, Fields extends Schema.Struct.Fields> = ReturnType<
+  typeof defineJob<Id, Fields>
+>;
+
+export type JobHandlers<Fields extends Schema.Struct.Fields, Errors, Dependencies> = Pick<
+  MakeOptions<string, Fields, Errors, Dependencies>,
+  "run" | "onFinalFailure"
+>;
 
 export interface WorkerData<Fields extends Schema.Struct.Fields> {
   product?: AnalyticsProduct;

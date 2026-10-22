@@ -14,11 +14,11 @@ const queues = vi.hoisted(
     ] as const,
 );
 
-vi.mock("#jobsList", async () => {
+vi.mock("#jobDefinitionsList", async () => {
   const { Effect: MockEffect } = await import("effect");
 
   return {
-    jobs: queues.map(({ client }, index) => ({
+    jobDefinitions: queues.map(({ client }, index) => ({
       id: `lifecycle-${index}`,
       client: MockEffect.suspend(client),
     })),

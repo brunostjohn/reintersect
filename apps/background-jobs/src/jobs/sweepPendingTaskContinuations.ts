@@ -1,15 +1,14 @@
 import { PrismaService } from "@reintersect/database";
-import { Clock, Duration, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Duration, Effect } from "effect";
+import { SweepPendingTaskContinuationsDefinition } from "#jobDefinitions/sweepPendingTaskContinuations";
+import { implementJob } from "#lib/jobs/index";
 import { STALE_CONTINUATION_CLAIM_TIMEOUT } from "#services/codingRuntimeContinuations";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 
 const SWEEP_BATCH_SIZE = 100;
 const PENDING_CONTINUATION_GRACE = Duration.seconds(30);
 
-export const SweepPendingTaskContinuations = createJob({
-  id: "sweep-pending-task-continuations",
-  payload: Schema.Struct({}),
+export const SweepPendingTaskContinuations = implementJob(SweepPendingTaskContinuationsDefinition, {
   run: Effect.fn("jobs.sweepPendingTaskContinuations")(function* () {
     const db = yield* PrismaService;
     const scheduling = yield* CodingRuntimeScheduling;

@@ -1,13 +1,12 @@
-import { Array, Effect, HashSet, Schema, Struct } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, HashSet, Struct } from "effect";
+import { ReindexLinksInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexLinksInMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { scheduleDueWebPageSummaries } from "#webPages/scheduleDueWebPageSummaries";
 import { isVectorEmbeddingError } from "./assetDocuments";
 import { loadLinkDocumentsPage, loadLiveLinkDocumentIds } from "./linkDocuments";
 import { rebuildMeilisearchIndex } from "./rebuildMeilisearchIndex";
 
-export const ReindexLinksInMeilisearch = createJob({
-  id: "reindex-links-in-meilisearch",
-  payload: Schema.Struct({}),
+export const ReindexLinksInMeilisearch = implementJob(ReindexLinksInMeilisearchDefinition, {
   run: Effect.fn("ReindexLinksInMeilisearchJob.run")(function* (_payload, _mutationId) {
     const liveIds = yield* Effect.cached(loadLiveLinkDocumentIds());
 
@@ -24,5 +23,4 @@ export const ReindexLinksInMeilisearch = createJob({
     });
     yield* scheduleDueWebPageSummaries;
   }),
-  concurrency: 1,
 });

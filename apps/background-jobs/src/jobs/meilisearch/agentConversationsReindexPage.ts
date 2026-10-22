@@ -1,14 +1,13 @@
 import type { UnbuildableDocument } from "./reindexPage";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Either, type Option } from "effect";
+import { REINDEX_AGENT_CONVERSATIONS_JOB_ID } from "#jobDefinitions/meilisearch/reindexAgentConversationsInMeilisearch";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import {
   AGENT_CONVERSATION_DOCUMENT_SELECT,
   buildAgentConversationDocument,
 } from "./agentConversationDocuments";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
-
-export const REINDEX_AGENT_CONVERSATIONS_JOB_ID = "reindex-agent-conversations-in-meilisearch";
 
 export const makeAgentConversationDocumentsPageLoader = Effect.fn(
   "meilisearch.agentConversationDocumentsPageLoader",

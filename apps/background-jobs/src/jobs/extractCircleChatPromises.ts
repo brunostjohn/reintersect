@@ -1,4 +1,4 @@
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect } from "effect";
 import { untilDeadline, whenWindowDue } from "#circleChat/jobs/pass";
 import { StructuringScheduling } from "#circleChat/jobs/scheduling";
 import { runCirclePromiseLane } from "#dmExtras/promises/circleChat";
@@ -7,11 +7,10 @@ import {
   CIRCLE_CHAT_PROMISES_WINDOW,
   circleChatPromisesWindowKey,
 } from "#dmExtras/promises/lane";
-import { createJob } from "#lib/jobs/index";
+import { ExtractCircleChatPromisesDefinition } from "#jobDefinitions/extractCircleChatPromises";
+import { implementJob } from "#lib/jobs/index";
 
-export const ExtractCircleChatPromises = createJob({
-  id: CIRCLE_CHAT_PROMISES_JOB,
-  payload: Schema.Struct({ teamId: Schema.String, deadlineAt: Schema.Number }),
+export const ExtractCircleChatPromises = implementJob(ExtractCircleChatPromisesDefinition, {
   run: Effect.fn("ExtractCircleChatPromisesJob.run")(function* ({ teamId, deadlineAt }) {
     const scheduling = yield* StructuringScheduling;
 

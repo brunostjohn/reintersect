@@ -1,19 +1,16 @@
 import type { CallTranscriptRow } from "./callTranscriptDocuments";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Match, Option, Schema } from "effect";
+import { Array, Effect, Match, Option } from "effect";
 import { callsEnabled } from "#calls/flag";
-import { createJob } from "#lib/jobs/index";
+import {
+  type SyncCallTranscriptPayload,
+  SyncCallTranscriptToMeilisearchDefinition,
+} from "#jobDefinitions/meilisearch/syncCallTranscriptToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { buildCallDocuments } from "./callDocuments";
 import { CALL_TRANSCRIPT_SELECT, circleCallTranscriptRow } from "./callTranscriptDocuments";
 import { filterEquals, filterExcludingIds } from "./filters";
-
-const SYNC_CALL_TRANSCRIPT_JOB_ID = "sync-call-transcript-to-meilisearch";
-
-const SyncCallTranscriptPayload = Schema.Struct({
-  callId: Schema.String,
-  transcriptVersion: Schema.Number,
-});
 
 const removeCallDocuments = Effect.fn("meilisearch.removeCallDocuments")(function* (
   callId: string,
@@ -106,9 +103,7 @@ export const syncCallTranscriptToMeilisearch = Effect.fn("SyncCallTranscriptToMe
   },
 );
 
-export const SyncCallTranscriptToMeilisearch = createJob({
-  id: SYNC_CALL_TRANSCRIPT_JOB_ID,
-  payload: SyncCallTranscriptPayload,
-  concurrency: 1,
-  run: syncCallTranscriptToMeilisearch,
-});
+export const SyncCallTranscriptToMeilisearch = implementJob(
+  SyncCallTranscriptToMeilisearchDefinition,
+  { run: syncCallTranscriptToMeilisearch },
+);

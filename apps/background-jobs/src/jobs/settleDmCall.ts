@@ -1,16 +1,12 @@
 import { PrismaService } from "@reintersect/database";
 import { claimDmRingOutcome, dmCallCalleeOf, markCallEnded } from "@reintersect/effect/calls";
-import { Clock, Effect, Match, Option, Schema } from "effect";
+import { Clock, Effect, Match, Option } from "effect";
 import { writeDmCallPhase } from "#calls/dmCallMessage";
 import { Notifications } from "#exports/services/notifications";
-import { createJob } from "#lib/jobs/index";
+import { SettleDmCallDefinition } from "#jobDefinitions/settleDmCall";
+import { implementJob } from "#lib/jobs/index";
 
-export const SettleDmCall = createJob({
-  id: "settle-dm-call",
-  payload: Schema.Struct({
-    callId: Schema.String,
-    trigger: Schema.Literal("timeout", "declined", "ended"),
-  }),
+export const SettleDmCall = implementJob(SettleDmCallDefinition, {
   run: Effect.fn("SettleDmCallJob.run")(function* ({ callId, trigger }) {
     const db = yield* PrismaService;
     const notify = yield* Notifications;

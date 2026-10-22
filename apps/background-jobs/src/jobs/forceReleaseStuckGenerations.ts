@@ -2,12 +2,13 @@ import type { RedisMutex } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { liveGenerationStateWhere, updateConversationState } from "@reintersect/database/turnState";
 import { RedisClientService } from "@reintersect/effect/services/redis";
-import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Option, pipe } from "effect";
 import { deleteStalePendingCompactions } from "#ai/compaction/index";
 import { isGenerationAlive } from "#ai/generationHeartbeat";
 import { scheduleRunAbandoned } from "#circleChat/status/runs";
 import { reclaimStaleAgentTaskContinuations } from "#exports/services/agentTaskContinuations";
-import { createJob } from "#lib/jobs/index";
+import { ForceReleaseStuckGenerationsDefinition } from "#jobDefinitions/forceReleaseStuckGenerations";
+import { implementJob } from "#lib/jobs/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { clearHarnessCredentialRules } from "#services/harnessCredentialRules";
 import { HarnessSessions } from "#services/harnessSessions";
@@ -256,9 +257,7 @@ const forceReleaseStuckGeneration = Effect.fn("jobs.forceReleaseStuckGeneration"
   yield* releaseClearedGeneration({ conversationId, mutex, streamId });
 });
 
-export const ForceReleaseStuckGenerations = createJob({
-  id: "force-release-stuck-generations",
-  payload: Schema.Struct({}),
+export const ForceReleaseStuckGenerations = implementJob(ForceReleaseStuckGenerationsDefinition, {
   run: Effect.fn("jobs.forceReleaseStuckGenerations")(function* () {
     const db = yield* PrismaService;
 

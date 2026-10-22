@@ -1,16 +1,13 @@
 import { PrismaService } from "@reintersect/database";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { RefreshReferenceContextsDefinition } from "#jobDefinitions/refreshReferenceContexts";
+import { implementJob } from "#lib/jobs/index";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { REFERENCE_RECORD_SELECT, referenceRecordRevision } from "#referenceContext/load";
 
-const REFRESH_REFERENCE_CONTEXTS_JOB = "refresh-reference-contexts";
-
 const REFERENCE_CONTEXTS_REFRESH_LIMIT = 50;
 
-export const RefreshReferenceContexts = createJob({
-  id: REFRESH_REFERENCE_CONTEXTS_JOB,
-  payload: Schema.Struct({ organizationId: Schema.String, externalRef: Schema.String }),
+export const RefreshReferenceContexts = implementJob(RefreshReferenceContextsDefinition, {
   run: Effect.fn("jobs.refreshReferenceContexts")(function* ({ externalRef, organizationId }) {
     const db = yield* PrismaService;
     const scheduling = yield* ConnectorScheduling;

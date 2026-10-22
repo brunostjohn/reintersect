@@ -1,14 +1,12 @@
 import { PrismaService } from "@reintersect/database";
-import { Effect, Match, Option, Schema } from "effect";
+import { Effect, Match, Option } from "effect";
 import { runDiscordExtras } from "#chatImport/discord/extras/extras";
 import { transitionTrack } from "#chatImport/runState";
 import { runChatImportExtras } from "#chatImport/slack/extras";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportExtrasDefinition } from "#jobDefinitions/chatImportExtras";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportExtras = createJob({
-  id: "chat-import-extras",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 2,
+export const ChatImportExtras = implementJob(ChatImportExtrasDefinition, {
   run: Effect.fn("ChatImportExtrasJob.run")(function* ({ importId }) {
     const db = yield* PrismaService;
 

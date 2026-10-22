@@ -1,12 +1,10 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { transitionTrack } from "#chatImport/runState";
 import { runActivityProbe } from "#chatImport/slack/activityProbe";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportSlackProbeActivityDefinition } from "#jobDefinitions/chatImportSlackProbeActivity";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportSlackProbeActivity = createJob({
-  id: "chat-import-probe-activity",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 2,
+export const ChatImportSlackProbeActivity = implementJob(ChatImportSlackProbeActivityDefinition, {
   run: Effect.fn("ChatImportSlackProbeActivityJob.run")(function* ({ importId }) {
     yield* runActivityProbe(importId);
   }),

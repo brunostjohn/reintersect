@@ -1,12 +1,12 @@
 import { Array, Effect, Option, pipe, Schema } from "effect";
-import { jobs } from "#jobsList";
+import { jobDefinitions } from "#jobDefinitionsList";
 
 export const encodeJobPayload = Effect.fn("jobRegistry.encodeJobPayload")(function* (
   jobId: string,
   payload: unknown,
 ) {
   const payloadSchema = yield* pipe(
-    jobs,
+    jobDefinitions,
     Array.findFirst((job) => job.id === jobId),
     Option.map((job) => job.payload as Schema.Schema<unknown, unknown>),
   );

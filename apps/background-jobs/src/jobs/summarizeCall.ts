@@ -1,7 +1,7 @@
 import { prepareCallSummaryInput } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { withAiTrace } from "@reintersect/effect/services";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect } from "effect";
 import { invalidateSharedPublicRecap } from "#calls/publicRecapInvalidation";
 import { scheduleRecapEmails } from "#calls/recapScheduling";
 import { buildCallSummaryInput } from "#calls/summaryInput";
@@ -10,7 +10,8 @@ import { summarizePreparedCall } from "#calls/summaryPipeline";
 import { recordCallSummary } from "#calls/summaryRecord";
 import { loadCallSummarySource } from "#calls/summarySource";
 import { loadPersistedTranscript } from "#calls/transcriptSnapshot";
-import { createJob } from "#lib/jobs/index";
+import { SummarizeCallDefinition } from "#jobDefinitions/summarizeCall";
+import { implementJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 const markSummaryFailed = Effect.fn("call.summary.markFailed")(function* (callId: string) {
@@ -24,10 +25,7 @@ const markSummaryFailed = Effect.fn("call.summary.markFailed")(function* (callId
   yield* invalidateSharedPublicRecap(callId).pipe(Effect.when(() => failed.count > 0));
 });
 
-export const SummarizeCall = createJob({
-  id: "summarize-call",
-  payload: Schema.Struct({ callId: Schema.String }),
-  concurrency: 2,
+export const SummarizeCall = implementJob(SummarizeCallDefinition, {
   run: Effect.fn("SummarizeCallJob.run")(function* ({ callId }) {
     const db = yield* PrismaService;
     const searchSync = yield* SearchSyncScheduler;

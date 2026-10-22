@@ -1,7 +1,7 @@
 import type { RemoteFormInput } from "@sveltejs/kit";
 import { DevTools } from "@effect/experimental";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs } from "@reintersect/background-jobs/services/backgroundJobs";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { Resend } from "@reintersect/effect/services";
 import { effectDevTools } from "@reintersect/effect/utils";

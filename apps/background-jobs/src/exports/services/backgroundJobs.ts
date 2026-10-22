@@ -7,15 +7,15 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { Clock, Effect, FiberRef, Option } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
+import { jobDefinitions } from "#jobDefinitionsList";
 import { encodeJobPayload } from "#jobRegistry";
-import { jobs } from "#jobsList";
 import { enqueueWithResilience } from "#lib/jobs/enqueueWithResilience";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
   {
     scoped: Effect.gen(function* () {
-      const queues = yield* Effect.forEach(jobs, (job) =>
+      const queues = yield* Effect.forEach(jobDefinitions, (job) =>
         Effect.acquireRelease(job.client, (queue) =>
           Effect.tryPromise(() => queue.close()).pipe(Effect.ignoreLogged),
         ).pipe(Effect.map((queue) => [job.id, queue] as const)),

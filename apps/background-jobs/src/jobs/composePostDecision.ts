@@ -25,11 +25,10 @@ import {
   recordPostResolutionActivityInTransaction,
 } from "#decisions/resolutionActivity";
 import { failDecisionRun, loadActiveDecisionRun } from "#decisions/runState";
-import { createJob } from "#lib/jobs/index";
+import { ComposePostDecisionDefinition } from "#jobDefinitions/composePostDecision";
+import { implementJob } from "#lib/jobs/index";
 
-export const ComposePostDecision = createJob({
-  id: "compose-post-decision",
-  payload: Schema.Struct({ decisionRunId: Schema.String }),
+export const ComposePostDecision = implementJob(ComposePostDecisionDefinition, {
   run: Effect.fn("ComposePostDecisionJob.run")(function* ({ decisionRunId }) {
     const db = yield* PrismaService;
 

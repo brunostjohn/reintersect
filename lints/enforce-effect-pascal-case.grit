@@ -3,7 +3,7 @@
 //   - HttpApiGroup.* (make, etc.)
 //   - Schema.Struct definitions
 //   - RpcServer.* (layerHttpRouter, etc.)
-//   - createJob, makeRpc, createNotification factories
+//   - defineJob, implementJob, makeRpc, createNotification factories
 // Only applies to exported declarations. Local variables are not checked.
 // Suppress per-line with: // biome-ignore plugin/enforce-effect-pascal-case: <reason>
 or {
@@ -32,10 +32,15 @@ or {
     $name <: not r"^[A-Z][a-zA-Z0-9]*$",
     register_diagnostic(span=$name, message="RpcServer values must be PascalCase", severity="error")
   },
-  // export const name = createJob(...)
-  `export const $name = createJob($args)` where {
+  // export const name = defineJob(...)
+  `export const $name = defineJob($args)` where {
     $name <: not r"^[A-Z][a-zA-Z0-9]*$",
-    register_diagnostic(span=$name, message="createJob values must be PascalCase", severity="error")
+    register_diagnostic(span=$name, message="defineJob values must be PascalCase", severity="error")
+  },
+  // export const name = implementJob(definition, handlers)
+  `export const $name = implementJob($definition, $handlers)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="implementJob values must be PascalCase", severity="error")
   },
   // export const name = makeRpc(...)
   `export const $name = makeRpc($args)` where {

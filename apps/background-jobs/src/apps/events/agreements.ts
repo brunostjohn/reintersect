@@ -1,10 +1,10 @@
 import type { AppConversationAgreedPayload } from "./schemas";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { EmitAppConversationAgreedEventsDefinition } from "#jobDefinitions/agreements";
+import { implementJob } from "#lib/jobs/index";
 import { chatEventAudience } from "./chatCircle";
 import { enqueueAppEvents, eventText, queueAppEvent } from "./payloads";
-import { AppConversationAgreedPayloadSchema } from "./schemas";
 
 const agreedEvents = Effect.fn("appEvents.conversationAgreedEvents")(function* ({
   teamId,
@@ -41,16 +41,17 @@ const agreedEvents = Effect.fn("appEvents.conversationAgreedEvents")(function* (
   });
 });
 
-export const EmitAppConversationAgreedEvents = createJob({
-  id: "emit-app-conversation-agreed-events",
-  payload: AppConversationAgreedPayloadSchema,
-  run: Effect.fn("EmitAppConversationAgreedEventsJob.run")(function* (payload) {
-    const db = yield* PrismaService;
+export const EmitAppConversationAgreedEvents = implementJob(
+  EmitAppConversationAgreedEventsDefinition,
+  {
+    run: Effect.fn("EmitAppConversationAgreedEventsJob.run")(function* (payload) {
+      const db = yield* PrismaService;
 
-    const events = yield* agreedEvents(payload);
+      const events = yield* agreedEvents(payload);
 
-    yield* db
-      .$transaction(enqueueAppEvents(events))
-      .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(events)));
-  }),
-});
+      yield* db
+        .$transaction(enqueueAppEvents(events))
+        .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(events)));
+    }),
+  },
+);

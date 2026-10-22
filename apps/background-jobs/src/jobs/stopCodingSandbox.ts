@@ -3,12 +3,13 @@ import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Clock, Duration, Effect, Option, Schema } from "effect";
+import { Clock, Duration, Effect, Option } from "effect";
 import { markHarnessTasksLost } from "#ai/harness/activity/index";
 import { SANDBOX_STOPPED_SUMMARY } from "#exports/services/agentTasks";
 import { CLEARED_SANDBOX_LEASES, CODING_SANDBOX_STOP_DELAY } from "#exports/services/codingRuntime";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
-import { createJob } from "#lib/jobs/index";
+import { StopCodingSandboxDefinition } from "#jobDefinitions/stopCodingSandbox";
+import { implementJob } from "#lib/jobs/index";
 import { CodingReviewSnapshots } from "#services/codingReviewSnapshots";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { HarnessSessions } from "#services/harnessSessions";
@@ -45,12 +46,7 @@ const deferCodingSandboxStop = Effect.fn("codingPreview.deferSandboxStop")(funct
   });
 });
 
-export const StopCodingSandbox = createJob({
-  id: "stop-coding-sandbox",
-  payload: Schema.Struct({
-    conversationId: Schema.String,
-    lifecycleRevision: Schema.Int,
-  }),
+export const StopCodingSandbox = implementJob(StopCodingSandboxDefinition, {
   run: Effect.fn("jobs.stopCodingSandbox")(function* ({ conversationId, lifecycleRevision }) {
     const db = yield* PrismaService;
     const redis = yield* RedisClientService;

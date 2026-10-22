@@ -1,24 +1,24 @@
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { ReindexAgentMessagesInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexAgentMessagesInMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import {
   loadLiveAgentMessageDocumentIds,
   makeAgentMessageDocumentsPageLoader,
-  REINDEX_AGENT_MESSAGES_JOB_ID,
 } from "./agentMessagesReindexPage";
 import { rebuildMeilisearchIndex } from "./rebuildMeilisearchIndex";
 
-export const ReindexAgentMessagesInMeilisearch = createJob({
-  id: REINDEX_AGENT_MESSAGES_JOB_ID,
-  payload: Schema.Struct({}),
-  run: Effect.fn("ReindexAgentMessagesInMeilisearchJob.run")(function* () {
-    const loadPage = yield* makeAgentMessageDocumentsPageLoader();
+export const ReindexAgentMessagesInMeilisearch = implementJob(
+  ReindexAgentMessagesInMeilisearchDefinition,
+  {
+    run: Effect.fn("ReindexAgentMessagesInMeilisearchJob.run")(function* () {
+      const loadPage = yield* makeAgentMessageDocumentsPageLoader();
 
-    yield* rebuildMeilisearchIndex({
-      indexName: "agentMessages",
-      loadLiveDocumentIds: loadLiveAgentMessageDocumentIds,
-      loadPage,
-      selectIndex: ({ agentMessages }) => agentMessages,
-    });
-  }),
-  concurrency: 1,
-});
+      yield* rebuildMeilisearchIndex({
+        indexName: "agentMessages",
+        loadLiveDocumentIds: loadLiveAgentMessageDocumentIds,
+        loadPage,
+        selectIndex: ({ agentMessages }) => agentMessages,
+      });
+    }),
+  },
+);

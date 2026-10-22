@@ -1,6 +1,7 @@
 import { S3Service } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Clock, Effect, Option } from "effect";
+import { ReconcileVideoAssetsDefinition } from "#jobDefinitions/reconcileVideoAssets";
+import { implementJob } from "#lib/jobs/index";
 import {
   findOrphanAgentVideos,
   findPendingRenditions,
@@ -30,10 +31,7 @@ const isolated =
       Effect.orElseSucceed(() => Option.none<A>()),
     );
 
-export const ReconcileVideoAssets = createJob({
-  id: "reconcile-video-assets",
-  concurrency: 1,
-  payload: Schema.Struct({}),
+export const ReconcileVideoAssets = implementJob(ReconcileVideoAssetsDefinition, {
   run: Effect.fn("ReconcileVideoAssetsJob.run")(function* () {
     const videos = yield* VideoScheduling;
     const s3 = yield* S3Service;

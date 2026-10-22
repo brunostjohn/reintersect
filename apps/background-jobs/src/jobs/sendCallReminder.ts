@@ -4,13 +4,14 @@ import { AnalyticsService, Resend } from "@reintersect/effect/services";
 import { dev, shareUrl } from "@reintersect/effect/utils";
 import { createCallReminderEmail } from "@reintersect/emails";
 import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Effect, Option, pipe } from "effect";
 import { CALL_EMAIL_SENDER, callJoinUrl } from "#calls/display";
 import { callLastTimeLine } from "#calls/lastTimeLine";
 import { recipientCallTime, recipientTimeZone } from "#calls/recipientTime";
 import { Notifications } from "#exports/services/notifications";
+import { SendCallReminderDefinition } from "#jobDefinitions/sendCallReminder";
 import { emailSender, emailWorkspace, renderedEmail } from "#lib/email";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 interface ReminderSubjectCall {
   readonly id: string;
@@ -79,12 +80,7 @@ const captureReminderSent = Effect.fn("SendCallReminderJob.captureSent")(functio
     });
 });
 
-export const SendCallReminder = createJob({
-  id: "send-call-reminder",
-  payload: Schema.Struct({
-    callId: Schema.String,
-    scheduledForMs: Schema.Number,
-  }),
+export const SendCallReminder = implementJob(SendCallReminderDefinition, {
   run: Effect.fn("SendCallReminderJob.run")(function* ({ callId, scheduledForMs }) {
     const db = yield* PrismaService;
     const notify = yield* Notifications;

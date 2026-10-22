@@ -1,6 +1,7 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Option } from "effect";
+import { SyncMemoryToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncMemoryToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { loadEntityDocuments, loadEntityKeysForMemory } from "./entityDocuments";
 import { loadMemoryDocument } from "./memoryDocuments";
 
@@ -42,9 +43,6 @@ export const syncMemoryToMeilisearch = Effect.fn("SyncMemoryToMeilisearchJob.run
   yield* syncEntityDocuments(memoryId);
 });
 
-export const SyncMemoryToMeilisearch = createJob({
-  id: "sync-memory-to-meilisearch",
-  payload: Schema.Struct({ memoryId: Schema.String }),
+export const SyncMemoryToMeilisearch = implementJob(SyncMemoryToMeilisearchDefinition, {
   run: syncMemoryToMeilisearch,
-  concurrency: 1,
 });

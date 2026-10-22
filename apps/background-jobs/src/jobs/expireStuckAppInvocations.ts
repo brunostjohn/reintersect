@@ -7,8 +7,9 @@ import {
   installAnalyticsKind,
   isAppPreviewTry,
 } from "@reintersect/effect/services";
-import { Clock, Duration, Effect, Match, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Duration, Effect, Match, Option } from "effect";
+import { ExpireStuckAppInvocationsDefinition } from "#jobDefinitions/expireStuckAppInvocations";
+import { implementJob } from "#lib/jobs/index";
 
 const STUCK_RUNNING_GRACE = Duration.seconds(60);
 
@@ -93,9 +94,7 @@ const expireInvocation = Effect.fn("jobs.expireStuckAppInvocations.expire")(func
   return expired;
 });
 
-export const ExpireStuckAppInvocations = createJob({
-  id: "expire-stuck-app-invocations",
-  payload: Schema.Struct({}),
+export const ExpireStuckAppInvocations = implementJob(ExpireStuckAppInvocationsDefinition, {
   run: Effect.fn("jobs.expireStuckAppInvocations")(function* () {
     const db = yield* PrismaService;
 

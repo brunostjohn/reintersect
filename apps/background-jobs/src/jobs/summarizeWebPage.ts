@@ -1,11 +1,9 @@
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
-import { SUMMARIZE_WEB_PAGE_JOB_ID } from "#services/webPageSummaryScheduling";
+import { Effect } from "effect";
+import { SummarizeWebPageDefinition } from "#jobDefinitions/summarizeWebPage";
+import { implementJob } from "#lib/jobs/index";
 import { summarizeWebPage } from "#webPages/summarizeWebPage";
 
-export const SummarizeWebPage = createJob({
-  id: SUMMARIZE_WEB_PAGE_JOB_ID,
-  payload: Schema.Struct({ webPageId: Schema.String }),
+export const SummarizeWebPage = implementJob(SummarizeWebPageDefinition, {
   run: Effect.fn("SummarizeWebPageJob.run")(function* ({ webPageId }) {
     yield* summarizeWebPage(webPageId);
   }),

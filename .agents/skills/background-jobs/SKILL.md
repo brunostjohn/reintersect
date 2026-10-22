@@ -14,11 +14,13 @@ service-backed diagnostics through `pnpm stack exec --`; do not launch a second 
 
 ## Read these sources first
 
-- `src/lib/jobs/createJob.ts` — job factory, worker stream, resource lifecycle, and defaults.
+- `src/lib/jobs/defineJob.ts` — job definition: id, payload schema, worker options, queue client.
+- `src/lib/jobs/implementJob.ts` — attaches `run` and `onFinalFailure` to a definition and builds the worker layer.
 - `src/lib/jobs/types.ts` — definition, payload, and scheduling types.
 - `src/lib/jobs/externalServiceResilience.ts` — shared external-service resilience policy.
 - `src/cronsList.ts` — declarative recurring-job registry.
-- `src/jobsList.ts` — complete registered job set.
+- `src/jobDefinitionsList.ts` — every job definition; types scheduling and builds the queue clients.
+- `src/jobsList.ts` — every implemented job; the worker consumes these.
 - `src/services/cronScheduler.ts` — startup preservation, upsert, and stale reconciliation.
 - `src/exports/services/backgroundJobs.ts` — backend scheduling capability.
 - `src/testFixtures/backgroundJobs.ts` — scheduling fixture and test layer.
@@ -27,15 +29,32 @@ Do not rely on an inventory copied into this skill when the source can answer th
 
 ## Define and register a job
 
-```ts
-import { PrismaService } from "@reintersect/database";
-import { MarketingService } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "@/lib/jobs";
+A job is two modules. The definition lives in `src/jobDefinitions/` and holds only what scheduling
+needs; the backend and every test fixture import it, so it must stay light.
 
-export const RecordUserSignupInMarketing = createJob({
+```ts
+// src/jobDefinitions/recordUserSignupInMarketing.ts
+import { Schema } from "effect";
+import { defineJob } from "#lib/jobs/defineJob";
+
+export const RecordUserSignupInMarketingDefinition = defineJob({
   id: "record-user-signup-in-marketing",
   payload: Schema.Struct({ userId: Schema.String }),
+});
+```
+
+The handler keeps the job's path in `src/jobs/` and attaches `run` to the definition. Only the
+worker loads it.
+
+```ts
+// src/jobs/recordUserSignupInMarketing.ts
+import { PrismaService } from "@reintersect/database";
+import { MarketingService } from "@reintersect/effect/services";
+import { Effect } from "effect";
+import { RecordUserSignupInMarketingDefinition } from "#jobDefinitions/recordUserSignupInMarketing";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
+
+export const RecordUserSignupInMarketing = implementJob(RecordUserSignupInMarketingDefinition, {
   run: Effect.fn("RecordUserSignupInMarketingJob.run")(function* ({ userId }) {
     const db = yield* PrismaService;
     const marketing = yield* MarketingService;
@@ -48,8 +67,12 @@ export const RecordUserSignupInMarketing = createJob({
 });
 ```
 
-Then export the definition from `src/jobs/index.ts` and add it to `src/jobsList.ts`. An unregistered
-job has no worker or typed scheduling route.
+Then add the definition to `src/jobDefinitionsList.ts`, export the job from `src/jobs/index.ts`, and
+add it to `src/jobsList.ts`. `jobDefinitionsList.test.ts` fails if the two registries disagree, if a
+job is built from a different definition object than the one scheduling uses, or if a definition
+imports handler code (`#jobs/*` other than a `types` module, `#lib/jobs/index`, the worker, or the
+AI and services barrels). Definitions may import schema and type modules, including domain ones,
+but anything they import is loaded by the backend.
 
 Rules:
 
@@ -197,11 +220,11 @@ unknown, never as a negative result. Pace third-party calls (`searchPace`), wait
 
 ## Worker lifecycle and concurrency
 
-`createJob.ts` owns `Worker` construction through an Effect stream and `Effect.acquireRelease`.
+`worker.ts` owns `Worker` construction through an Effect stream and `Effect.acquireRelease`.
 Keep acquisition, close, tracing callbacks, and interruption in that adapter. A raw Promise is
 appropriate only where BullMQ or tracing requires one; do not move job logic out of Effect.
 
-The current worker default is `concurrency: 10` in `createJob.ts`. Override it on a definition only
+The current worker default is `concurrency: 10` in `worker.ts`. Override it on a definition only
 with evidence from service limits, resource pressure, ordering, or measurements. Preserve semantic
 ordering before parallelizing nested work.
 

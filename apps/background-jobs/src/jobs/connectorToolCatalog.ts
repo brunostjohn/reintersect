@@ -3,12 +3,14 @@ import {
   syncComposioToolCatalog,
   syncMcpConnectorTools,
 } from "@reintersect/effect/services";
-import { Array, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect } from "effect";
+import {
+  SyncConnectorToolCatalogDefinition,
+  SyncMcpConnectorToolsDefinition,
+} from "#jobDefinitions/connectorToolCatalog";
+import { implementJob } from "#lib/jobs/index";
 
-export const SyncConnectorToolCatalog = createJob({
-  id: "sync-connector-tool-catalog",
-  payload: Schema.Struct({ onlyWhenEmpty: Schema.Boolean }),
+export const SyncConnectorToolCatalog = implementJob(SyncConnectorToolCatalogDefinition, {
   run: Effect.fn("SyncConnectorToolCatalogJob.run")(function* ({ onlyWhenEmpty }) {
     const composio = yield* syncComposioToolCatalog({ onlyWhenEmpty });
 
@@ -27,9 +29,7 @@ export const SyncConnectorToolCatalog = createJob({
   }),
 });
 
-export const SyncMcpConnectorTools = createJob({
-  id: "sync-mcp-connector-tools",
-  payload: Schema.Struct({ connectorId: Schema.String }),
+export const SyncMcpConnectorTools = implementJob(SyncMcpConnectorToolsDefinition, {
   run: Effect.fn("SyncMcpConnectorToolsJob.run")(function* ({ connectorId }) {
     yield* syncMcpConnectorTools(connectorId);
   }),

@@ -1,7 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Cause, Clock, Effect, Exit, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { ProcessPollClosuresDefinition } from "#jobDefinitions/processPollClosures";
+import { implementJob } from "#lib/jobs/index";
 import { deliverCreatedNotifications } from "#lib/notifications/util";
 import { PollClosedNotification } from "#notifications/pollClosed";
 
@@ -83,9 +84,7 @@ const processPoll = Effect.fn("ProcessPollClosuresJob.processPoll")(function* (p
     .pipe(Effect.when(() => result.deadlineClosure));
 });
 
-export const ProcessPollClosures = createJob({
-  id: "process-poll-closures",
-  payload: Schema.Struct({ pollId: Schema.optional(Schema.String) }),
+export const ProcessPollClosures = implementJob(ProcessPollClosuresDefinition, {
   run: Effect.fn("ProcessPollClosuresJob.run")(function* ({ pollId }) {
     const db = yield* PrismaService;
 

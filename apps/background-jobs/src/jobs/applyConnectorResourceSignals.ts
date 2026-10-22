@@ -8,16 +8,10 @@ import {
   connectorResourceRewritePrefix,
 } from "@reintersect/effect/services";
 import { Array, Clock, Effect, HashSet, Match, Option } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { ApplyConnectorResourceSignalsDefinition } from "#jobDefinitions/applyConnectorResourceSignals";
+import { implementJob } from "#lib/jobs/index";
 import { retractConnectorResourceMemories } from "#memory/connectorResources";
-import {
-  ConnectorResourceSignalsPayloadSchema,
-  ConnectorScheduling,
-} from "#memory/connectorScheduling";
-
-const APPLY_CONNECTOR_RESOURCE_SIGNALS_JOB = "apply-connector-resource-signals";
-
-const APPLY_CONNECTOR_RESOURCE_SIGNALS_CONCURRENCY = 4;
+import { ConnectorScheduling } from "#memory/connectorScheduling";
 
 export const CONNECTOR_RESOURCE_SIGNAL_ROW_CAP = 500;
 
@@ -336,10 +330,7 @@ const applySignal = ({ organizationId, signal }: ApplySignalOptions) => {
   );
 };
 
-export const ApplyConnectorResourceSignals = createJob({
-  id: APPLY_CONNECTOR_RESOURCE_SIGNALS_JOB,
-  payload: ConnectorResourceSignalsPayloadSchema,
-  concurrency: APPLY_CONNECTOR_RESOURCE_SIGNALS_CONCURRENCY,
+export const ApplyConnectorResourceSignals = implementJob(ApplyConnectorResourceSignalsDefinition, {
   run: Effect.fn("jobs.applyConnectorResourceSignals")(function* ({
     organizationId,
     provider,

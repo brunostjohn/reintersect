@@ -1,7 +1,8 @@
 import type { MemoryCall } from "#memory/callSelect";
 import { PrismaService } from "@reintersect/database";
-import { Array, Clock, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Clock, Effect, Option } from "effect";
+import { ExtractCallMemoriesDefinition, JOB_ID } from "#jobDefinitions/extractCallMemories";
+import { implementJob } from "#lib/jobs/index";
 import { CALL_SELECT, circleMemoryCall } from "#memory/callSelect";
 import { buildCallMemorySource } from "#memory/callSource";
 import { withMemoryExtractionLock } from "#memory/extractionLock";
@@ -9,8 +10,6 @@ import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { localDateFor } from "#memory/observedOn";
 import { runMemoryExtraction } from "#memory/runExtraction";
 import { MemoryScheduling } from "#memory/scheduling";
-
-const JOB_ID = "extract-call-memories";
 
 interface ExtractCallTranscriptOptions {
   readonly call: MemoryCall;
@@ -75,10 +74,7 @@ const extractCallTranscript = Effect.fn("memory.extractCallTranscript")(function
   );
 });
 
-export const ExtractCallMemories = createJob({
-  id: JOB_ID,
-  payload: Schema.Struct({ callId: Schema.String, transcriptVersion: Schema.Number }),
-  concurrency: 2,
+export const ExtractCallMemories = implementJob(ExtractCallMemoriesDefinition, {
   run: Effect.fn("jobs.extractCallMemories")(function* ({ callId, transcriptVersion }) {
     const db = yield* PrismaService;
 

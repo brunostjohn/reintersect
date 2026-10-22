@@ -1,10 +1,9 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { SummarizeDocumentDefinition } from "#jobDefinitions/summarizeDocument";
 import { summarizeDocument } from "#jobs/summarizeDocument/run";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 
-export const SummarizeDocument = createJob({
-  id: "summarize-document",
-  payload: Schema.Struct({ fileUploadId: Schema.String }),
+export const SummarizeDocument = implementJob(SummarizeDocumentDefinition, {
   run: Effect.fn("SummarizeDocumentJob.run")(function* ({ fileUploadId }) {
     yield* summarizeDocument(fileUploadId);
   }),

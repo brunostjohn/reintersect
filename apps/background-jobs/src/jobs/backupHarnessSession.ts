@@ -1,14 +1,12 @@
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option, Schema } from "effect";
-import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
+import { BackupHarnessSessionDefinition } from "#jobDefinitions/backupHarnessSession";
+import { implementJob } from "#lib/jobs/index";
 import { HarnessSessionBackup } from "#services/harnessSessionBackup";
 
 const HarnessConversationType = Schema.Literal("claudeCode", "codex");
 
-export const BackupHarnessSession = createJob({
-  id: "backup-harness-session",
-  ...LONG_RUNNING_JOB_STALL_OPTIONS,
-  payload: Schema.Struct({ conversationId: Schema.String }),
+export const BackupHarnessSession = implementJob(BackupHarnessSessionDefinition, {
   run: Effect.fn("jobs.backupHarnessSession")(function* ({ conversationId }) {
     const db = yield* PrismaService;
     const harnessBackup = yield* HarnessSessionBackup;

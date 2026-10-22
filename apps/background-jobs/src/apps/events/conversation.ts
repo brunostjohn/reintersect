@@ -6,8 +6,9 @@ import {
   loadAppCircleReach,
   recordAppCircleInvitations,
 } from "@reintersect/effect/services";
-import { Array, Effect, HashSet, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, HashSet, Option } from "effect";
+import { EmitAppConversationEventsDefinition } from "#jobDefinitions/conversation";
+import { implementJob } from "#lib/jobs/index";
 import { CREATED_VERSION } from "./constants";
 import { loadConversationSource } from "./conversationSource";
 import { mentionedAppInstallIds } from "./mentions";
@@ -145,9 +146,7 @@ const conversationEvents = Effect.fn("appEvents.conversationEvents")(function* (
   return [...created, ...mentioned];
 });
 
-export const EmitAppConversationEvents = createJob({
-  id: "emit-app-conversation-events",
-  payload: Schema.Struct({ kind: Schema.Literal("post", "reply"), id: Schema.String }),
+export const EmitAppConversationEvents = implementJob(EmitAppConversationEventsDefinition, {
   run: Effect.fn("EmitAppConversationEventsJob.run")(function* (ref) {
     const db = yield* PrismaService;
 

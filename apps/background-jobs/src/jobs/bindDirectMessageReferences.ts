@@ -1,12 +1,9 @@
-import { Effect, Schema } from "effect";
-import { DM_REFERENCES_JOB } from "#dmExtras/referenceJob";
+import { Effect } from "effect";
 import { bindDirectMessageReferences } from "#dmExtras/references";
-import { createJob } from "#lib/jobs/index";
+import { BindDirectMessageReferencesDefinition } from "#jobDefinitions/bindDirectMessageReferences";
+import { implementJob } from "#lib/jobs/index";
 
-export const BindDirectMessageReferences = createJob({
-  id: DM_REFERENCES_JOB,
-  payload: Schema.Struct({ messageId: Schema.String }),
-  concurrency: 4,
+export const BindDirectMessageReferences = implementJob(BindDirectMessageReferencesDefinition, {
   run: Effect.fn("jobs.bindDirectMessageReferences")(function* ({ messageId }) {
     yield* bindDirectMessageReferences(messageId);
   }),

@@ -1,16 +1,15 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import {
   runReplyChainClassification,
   skipReplyChainClassification,
 } from "#chatImport/replyChains/run";
-import { createJob } from "#lib/jobs/index";
+import {
+  ChatImportClassifyReplyChainsDefinition,
+  type ChatImportClassifyReplyChainsPayload,
+} from "#jobDefinitions/chatImportClassifyReplyChains";
+import { implementJob } from "#lib/jobs/index";
 
-const ChatImportClassifyReplyChainsPayload = Schema.Struct({ importId: Schema.String });
-
-export const ChatImportClassifyReplyChains = createJob({
-  id: "chat-import-classify-reply-chains",
-  payload: ChatImportClassifyReplyChainsPayload,
-  concurrency: 2,
+export const ChatImportClassifyReplyChains = implementJob(ChatImportClassifyReplyChainsDefinition, {
   run: Effect.fn("ChatImportClassifyReplyChainsJob.run")(function* ({ importId }) {
     yield* runReplyChainClassification(importId);
   }),

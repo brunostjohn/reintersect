@@ -1,5 +1,6 @@
-import { Array, Effect, type Option, Ref, Schema, Struct } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, type Option, Ref, Struct } from "effect";
+import { ReindexAssetsInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexAssetsInMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import {
   DocumentSummaryScheduler,
   type ScheduleDocumentSummaryOptions,
@@ -13,9 +14,7 @@ import {
 import { loadAssetPartDocumentsPage, loadLiveAssetPartDocumentIds } from "./assetPartDocuments";
 import { rebuildMeilisearchIndex } from "./rebuildMeilisearchIndex";
 
-export const ReindexAssetsInMeilisearch = createJob({
-  id: "reindex-assets-in-meilisearch",
-  payload: Schema.Struct({}),
+export const ReindexAssetsInMeilisearch = implementJob(ReindexAssetsInMeilisearchDefinition, {
   run: Effect.fn("ReindexAssetsInMeilisearchJob.run")(function* (_payload, _mutationId) {
     const searchSync = yield* SearchSyncScheduler;
     const summaries = yield* DocumentSummaryScheduler;
@@ -60,5 +59,4 @@ export const ReindexAssetsInMeilisearch = createJob({
       discard: true,
     });
   }),
-  concurrency: 1,
 });

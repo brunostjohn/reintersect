@@ -15,11 +15,9 @@ import { appUrl, logAndIgnoreFailure, shareUrl } from "@reintersect/effect/utils
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { isAllowedAgentHref } from "#ai/markdown/urlPolicy";
 import { agentCitedUrls } from "#exports/ai/webSearch";
-import { createJob } from "#lib/jobs/index";
-import { BIND_AGENT_MESSAGE_REFERENCES_JOB_ID } from "#services/agentReferenceScheduling";
+import { BindAgentMessageReferencesDefinition } from "#jobDefinitions/bindAgentMessageReferences";
+import { implementJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
-
-const BIND_AGENT_MESSAGE_REFERENCES_CONCURRENCY = 4;
 
 const CANDIDATE_CONCURRENCY = 2;
 
@@ -168,10 +166,7 @@ const afterAgentReferencesBound = Effect.fn("jobs.bindAgentMessageReferences.aft
   },
 );
 
-export const BindAgentMessageReferences = createJob({
-  id: BIND_AGENT_MESSAGE_REFERENCES_JOB_ID,
-  payload: Schema.Struct({ conversationId: Schema.String, assistantMessageId: Schema.String }),
-  concurrency: BIND_AGENT_MESSAGE_REFERENCES_CONCURRENCY,
+export const BindAgentMessageReferences = implementJob(BindAgentMessageReferencesDefinition, {
   run: Effect.fn("jobs.bindAgentMessageReferences")(function* ({
     assistantMessageId,
     conversationId,

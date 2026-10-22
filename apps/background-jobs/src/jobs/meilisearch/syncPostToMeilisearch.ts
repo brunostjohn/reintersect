@@ -1,12 +1,14 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import {
+  SYNC_POST_JOB_ID,
+  SyncPostToMeilisearchDefinition,
+} from "#jobDefinitions/meilisearch/syncPostToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { filterEquals } from "./filters";
 import { loadPostDocument } from "./postDocuments";
 import { loadPostMessageDocument, postMessageDocumentId } from "./postMessageDocuments";
-
-const SYNC_POST_JOB_ID = "sync-post-to-meilisearch";
 
 interface SyncPostAgentMessageOptions {
   readonly orgId: string;
@@ -82,9 +84,6 @@ export const syncPostToMeilisearch = Effect.fn("SyncPostToMeilisearchJob.run")(f
   });
 });
 
-export const SyncPostToMeilisearch = createJob({
-  id: SYNC_POST_JOB_ID,
-  payload: Schema.Struct({ postId: Schema.String }),
+export const SyncPostToMeilisearch = implementJob(SyncPostToMeilisearchDefinition, {
   run: syncPostToMeilisearch,
-  concurrency: 1,
 });

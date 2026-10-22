@@ -11,7 +11,7 @@ import { installAnalyticsKind } from "#services/apps/blocks/analytics";
 import { RedisClientService } from "#services/redis";
 import { currentDate } from "./clock";
 
-export const APP_ANSWER_STREAM_CLOSE_JOB = "close-app-answer-stream";
+export { APP_ANSWER_STREAM_CLOSE_JOB } from "./constants";
 
 const STREAM_MARKER_TTL = Duration.sum(
   REINTERSECT_APP_INVOCATION_UPDATE_WINDOW,

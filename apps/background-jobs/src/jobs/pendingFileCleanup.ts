@@ -1,7 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { PendingFileCleanupDefinition } from "#jobDefinitions/pendingFileCleanup";
+import { implementJob } from "#lib/jobs/index";
 import { makePendingFileCleanupDatabase } from "./pendingFileCleanup/database";
 import {
   currentPendingFileCleanupCutoff,
@@ -26,9 +27,7 @@ export const runPendingFileCleanup = Effect.fn("PendingFileCleanupJob.run")(func
   });
 });
 
-export const PendingFileCleanup = createJob({
-  id: "pending-file-cleanup",
-  payload: Schema.Struct({}),
+export const PendingFileCleanup = implementJob(PendingFileCleanupDefinition, {
   run: Effect.fn("PendingFileCleanupJob.worker")(function* (_payload, _mutationId) {
     yield* runPendingFileCleanup();
   }),

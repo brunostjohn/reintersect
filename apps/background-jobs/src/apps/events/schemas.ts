@@ -1,4 +1,4 @@
-import { AppConversationBaselineSchema } from "@reintersect/effect/services";
+import { AppConversationBaselineSchema } from "@reintersect/effect/services/appConversationSchemas";
 import { Schema } from "effect";
 
 export const AppMessageFiledChangeSchema = Schema.Struct({

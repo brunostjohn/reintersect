@@ -1,11 +1,10 @@
 import { PrismaService } from "@reintersect/database";
 import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Option, pipe } from "effect";
 import { captionEmojiImage } from "#assets/caption";
 import { readEmojiModelImage } from "#emoji/emojiModelImage";
-import { createJob } from "#lib/jobs/index";
-
-const CAPTION_CUSTOM_EMOJI_CONCURRENCY = 4;
+import { CaptionCustomEmojiDefinition } from "#jobDefinitions/captionCustomEmoji";
+import { implementJob } from "#lib/jobs/index";
 
 const logCaptionSkip = (customEmojiId: string, reason: string) =>
   Effect.logInfo("Skipped a custom emoji caption", { customEmojiId, reason });
@@ -20,10 +19,7 @@ const storedCaption = (caption: string) =>
     Option.getOrNull,
   );
 
-export const CaptionCustomEmoji = createJob({
-  id: "caption-custom-emoji",
-  concurrency: CAPTION_CUSTOM_EMOJI_CONCURRENCY,
-  payload: Schema.Struct({ id: Schema.String }),
+export const CaptionCustomEmoji = implementJob(CaptionCustomEmojiDefinition, {
   run: Effect.fn("CaptionCustomEmojiJob.run")(function* ({ id }) {
     const db = yield* PrismaService;
 

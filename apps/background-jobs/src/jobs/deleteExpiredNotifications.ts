@@ -1,12 +1,11 @@
 import { PrismaService } from "@reintersect/database";
-import { DateTime, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { DateTime, Effect } from "effect";
+import { DeleteExpiredNotificationsDefinition } from "#jobDefinitions/deleteExpiredNotifications";
+import { implementJob } from "#lib/jobs/index";
 
 const NOTIFICATION_RETENTION_MONTHS = 3;
 
-export const DeleteExpiredNotifications = createJob({
-  id: "delete-expired-notifications",
-  payload: Schema.Struct({}),
+export const DeleteExpiredNotifications = implementJob(DeleteExpiredNotificationsDefinition, {
   run: Effect.fn("DeleteExpiredNotificationsJob.run")(function* (_payload, _mutationId) {
     const db = yield* PrismaService;
 

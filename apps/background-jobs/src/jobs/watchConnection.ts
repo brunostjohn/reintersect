@@ -5,14 +5,14 @@ import {
   composioWorkspaceUserId,
   RedisClientService,
 } from "@reintersect/effect/services";
-import { Array, Duration, Effect, Fiber, Match, Option, Schedule, Schema } from "effect";
+import { Array, Duration, Effect, Fiber, Match, Option, Schedule } from "effect";
 import { resumeAfterConnection } from "#ai/clientTools/createConnectionResume";
-import { createJob } from "#lib/jobs/index";
+import { WatchConnectionDefinition } from "#jobDefinitions/watchConnection";
+import { implementJob } from "#lib/jobs/index";
 import { MarketingScheduling } from "#services/marketingScheduling";
 
 const POLL_INTERVAL = Duration.seconds(30);
 const WATCH_BUDGET = Duration.minutes(15);
-const WATCH_CONCURRENCY = 100;
 
 const TERMINAL_STATUSES = ["FAILED", "EXPIRED", "INACTIVE", "REVOKED"];
 
@@ -148,18 +148,7 @@ const pollOnce = Effect.fn("jobs.watchConnection.poll")(function* (options: Watc
   return Option.none<string>();
 });
 
-export const WatchConnection = createJob({
-  id: "watch-connection",
-  concurrency: WATCH_CONCURRENCY,
-  payload: Schema.Struct({
-    memberId: Schema.String,
-    chatId: Schema.String,
-    messageId: Schema.String,
-    toolCallId: Schema.String,
-    connectedAccountId: Schema.String,
-    toolkitSlug: Schema.String,
-    watchId: Schema.String,
-  }),
+export const WatchConnection = implementJob(WatchConnectionDefinition, {
   run: Effect.fn("jobs.watchConnection")(function* ({ watchId, ...options }) {
     const redis = yield* RedisClientService;
 

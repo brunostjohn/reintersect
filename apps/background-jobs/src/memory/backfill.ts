@@ -1,9 +1,13 @@
+import type {
+  MemoryBackfillPayload,
+  MemoryBackfillProgressSchema,
+} from "#jobDefinitions/backfillAgentMemory";
 import type { MemoryExtractionCounters } from "#memory/conversationExtraction";
 import type { MemoryBackfillCursor, MemoryBackfillPhase } from "#memory/scheduling";
 import { scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Match, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Match, Option, pipe } from "effect";
 import { extractConversationMemoriesOnce, NOTHING_EXTRACTED } from "#memory/conversationExtraction";
 import { MemoryScheduling } from "#memory/scheduling";
 
@@ -11,34 +15,6 @@ export const BACKFILL_CONVERSATION_PAGE = 25;
 const BACKFILL_DECISION_PAGE = 100;
 export const BACKFILL_POST_PAGE = 50;
 const BACKFILL_CONCURRENCY = 2;
-
-const MemoryBackfillCursorSchema = Schema.Struct({
-  at: Schema.String,
-  id: Schema.String,
-});
-
-const MemoryBackfillProgressSchema = Schema.Struct({
-  added: Schema.Number,
-  conversations: Schema.Number,
-  decisions: Schema.Number,
-  droppedInvalid: Schema.Number,
-  failed: Schema.Number,
-  posts: Schema.Number,
-  skippedDuplicate: Schema.Number,
-  startedAtMs: Schema.Number,
-  superseded: Schema.Number,
-});
-
-export const MemoryBackfillPayloadSchema = Schema.Struct({
-  cursor: Schema.NullOr(MemoryBackfillCursorSchema),
-  includePosts: Schema.Boolean,
-  organizationId: Schema.String,
-  phase: Schema.Literal("decisions", "conversations", "posts"),
-  progress: MemoryBackfillProgressSchema,
-  runId: Schema.String,
-});
-
-export type MemoryBackfillPayload = typeof MemoryBackfillPayloadSchema.Type;
 
 type MemoryBackfillProgressState = typeof MemoryBackfillProgressSchema.Type;
 

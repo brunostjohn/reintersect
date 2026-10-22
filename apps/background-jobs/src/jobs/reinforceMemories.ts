@@ -1,19 +1,10 @@
-import { MAX_MEMORIES_PER_USE_MARK } from "@reintersect/agent-memory";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { ReinforceMemoriesDefinition } from "#jobDefinitions/reinforceMemories";
+import { implementJob } from "#lib/jobs/index";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
-import { MemoryReinforcementReasonSchema } from "#memory/scheduling";
 import { recordMemoryUses } from "#memory/usage";
 
-export const ReinforceMemories = createJob({
-  id: "reinforce-memories",
-  payload: Schema.Struct({
-    organizationId: Schema.String,
-    memoryIds: Schema.Array(Schema.String).pipe(Schema.maxItems(MAX_MEMORIES_PER_USE_MARK)),
-    reason: MemoryReinforcementReasonSchema,
-    usedAtMillis: Schema.Number,
-  }),
-  concurrency: 4,
+export const ReinforceMemories = implementJob(ReinforceMemoriesDefinition, {
   run: Effect.fn("jobs.reinforceMemories")(function* ({
     memoryIds,
     organizationId,

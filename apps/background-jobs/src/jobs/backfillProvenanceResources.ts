@@ -5,11 +5,10 @@ import {
   connectorResourceLabel,
   connectorResourceRefDetails,
 } from "@reintersect/effect/schema";
-import { Array, Effect, Option, pipe, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Option, pipe } from "effect";
+import { BackfillProvenanceResourcesDefinition } from "#jobDefinitions/backfillProvenanceResources";
+import { implementJob } from "#lib/jobs/index";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
-
-const BACKFILL_PROVENANCE_RESOURCES_JOB = "backfill-provenance-resources";
 
 const PROVENANCE_PAGE_SIZE = 500;
 
@@ -69,10 +68,7 @@ const linkReference = Effect.fn("jobs.backfillProvenanceResources.reference")(fu
   });
 });
 
-export const BackfillProvenanceResources = createJob({
-  id: BACKFILL_PROVENANCE_RESOURCES_JOB,
-  payload: Schema.Struct({ organizationId: Schema.String }),
-  concurrency: 1,
+export const BackfillProvenanceResources = implementJob(BackfillProvenanceResourcesDefinition, {
   run: Effect.fn("jobs.backfillProvenanceResources")(function* ({ organizationId }) {
     const db = yield* PrismaService;
     const scheduling = yield* ConnectorScheduling;

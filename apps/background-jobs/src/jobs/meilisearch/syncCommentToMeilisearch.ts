@@ -1,11 +1,13 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Option } from "effect";
+import {
+  SYNC_COMMENT_JOB_ID,
+  SyncCommentToMeilisearchDefinition,
+} from "#jobDefinitions/meilisearch/syncCommentToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { loadCommentDocument, loadLiveCommentDocumentIds } from "./commentDocuments";
 import { loadReplyMessageDocument, replyMessageDocumentId } from "./postMessageDocuments";
-
-const SYNC_COMMENT_JOB_ID = "sync-comment-to-meilisearch";
 
 const deleteReplyAgentMessage = Effect.fn("SyncCommentToMeilisearchJob.deleteAgentMessage")(
   function* (commentId: string) {
@@ -73,9 +75,6 @@ export const syncCommentToMeilisearch = Effect.fn("SyncCommentToMeilisearchJob.r
   });
 });
 
-export const SyncCommentToMeilisearch = createJob({
-  id: SYNC_COMMENT_JOB_ID,
-  payload: Schema.Struct({ commentId: Schema.String }),
+export const SyncCommentToMeilisearch = implementJob(SyncCommentToMeilisearchDefinition, {
   run: syncCommentToMeilisearch,
-  concurrency: 1,
 });

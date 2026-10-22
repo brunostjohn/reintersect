@@ -2,7 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { forgetPublicRsvpToken, readPublicRsvp } from "@reintersect/effect/calls";
 import { AnalyticsService, Resend } from "@reintersect/effect/services";
 import { dev, logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Clock, Effect, Match, Option, Schema } from "effect";
+import { Clock, Effect, Match, Option } from "effect";
 import {
   CALL_INVITE_INCLUDE,
   type CallMove,
@@ -12,8 +12,9 @@ import {
   prepareCallMovedEmail,
 } from "#calls/inviteEmail";
 import { invalidatePublicRecaps } from "#calls/publicRecapInvalidation";
+import { SendCallInviteEmailDefinition } from "#jobDefinitions/sendCallInviteEmail";
 import { renderedEmail } from "#lib/email";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 interface PrepareInviteEmailWithPageOptions {
   readonly invite: LoadedCallInvite;
@@ -46,12 +47,6 @@ const prepareInviteEmailWithPage = Effect.fn("SendCallInviteEmailJob.prepareInvi
   );
 
   return email;
-});
-
-const CallMoveSchema = Schema.Struct({
-  movedByMemberId: Schema.String,
-  previousScheduledForMs: Schema.Number,
-  scheduleSequence: Schema.Number,
 });
 
 type InviteEmailKind = "invite" | "cancel" | "moved";
@@ -88,13 +83,7 @@ const inviteSkipReason = ({ invite, kind, move }: InviteSkipReasonOptions) =>
     Match.exhaustive,
   );
 
-export const SendCallInviteEmail = createJob({
-  id: "send-call-invite-email",
-  payload: Schema.Struct({
-    callInviteId: Schema.String,
-    kind: Schema.Literal("invite", "cancel", "moved"),
-    move: Schema.optional(CallMoveSchema),
-  }),
+export const SendCallInviteEmail = implementJob(SendCallInviteEmailDefinition, {
   run: Effect.fn("SendCallInviteEmailJob.run")(function* ({
     callInviteId,
     kind,

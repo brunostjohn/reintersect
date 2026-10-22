@@ -1,9 +1,10 @@
 import { PrismaService, TeamRole } from "@reintersect/database";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Effect, Option, pipe } from "effect";
 import { CALL_WITH_PUBLIC_PAGE, invalidatePublicRecaps } from "#calls/publicRecapInvalidation";
 import { recordCircleTombstones } from "#circleTimeline/tombstones";
+import { ReconcileDeactivatedMemberOwnershipDefinition } from "#jobDefinitions/reconcileDeactivatedMemberOwnership";
 import { syncCircleToMeilisearch } from "#jobs/meilisearch/syncCircleToMeilisearch";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { CreateTeamDeleteKey } from "#notifications/utils";
 
@@ -113,35 +114,32 @@ const findOwnedTeamIds = Effect.fn("ReconcileDeactivatedMemberOwnershipJob.findO
   },
 );
 
-export const ReconcileDeactivatedMemberOwnership = createJob({
-  id: "reconcile-deactivated-member-ownership",
-  payload: Schema.Struct({
-    memberId: Schema.String,
-    orgId: Schema.String,
-    teamIds: Schema.Array(Schema.String),
-  }),
-  run: Effect.fn("ReconcileDeactivatedMemberOwnershipJob.run")(function* ({
-    memberId,
-    orgId,
-    teamIds,
-  }) {
-    yield* Effect.annotateCurrentSpan({ memberId, orgId, teamIds });
+export const ReconcileDeactivatedMemberOwnership = implementJob(
+  ReconcileDeactivatedMemberOwnershipDefinition,
+  {
+    run: Effect.fn("ReconcileDeactivatedMemberOwnershipJob.run")(function* ({
+      memberId,
+      orgId,
+      teamIds,
+    }) {
+      yield* Effect.annotateCurrentSpan({ memberId, orgId, teamIds });
 
-    const discoveredTeamIds = yield* findOwnedTeamIds(memberId, orgId);
-    const initialTeamIds = pipe([...teamIds, ...discoveredTeamIds], Array.dedupe);
+      const discoveredTeamIds = yield* findOwnedTeamIds(memberId, orgId);
+      const initialTeamIds = pipe([...teamIds, ...discoveredTeamIds], Array.dedupe);
 
-    yield* Effect.forEach(
-      initialTeamIds,
-      (teamId) => reconcileCircle({ memberId, orgId, teamId }),
-      { discard: true },
-    );
+      yield* Effect.forEach(
+        initialTeamIds,
+        (teamId) => reconcileCircle({ memberId, orgId, teamId }),
+        { discard: true },
+      );
 
-    const remainingTeamIds = yield* findOwnedTeamIds(memberId, orgId);
+      const remainingTeamIds = yield* findOwnedTeamIds(memberId, orgId);
 
-    yield* Effect.forEach(
-      remainingTeamIds,
-      (teamId) => reconcileCircle({ memberId, orgId, teamId }),
-      { discard: true },
-    );
-  }),
-});
+      yield* Effect.forEach(
+        remainingTeamIds,
+        (teamId) => reconcileCircle({ memberId, orgId, teamId }),
+        { discard: true },
+      );
+    }),
+  },
+);

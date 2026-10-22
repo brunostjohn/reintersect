@@ -1,12 +1,10 @@
-import { Cause, Effect, Schema } from "effect";
+import { Cause, Effect } from "effect";
 import { runChatImportCreateCircles } from "#chatImport/createCircles";
 import { failImport, failureCodeFor } from "#chatImport/runState";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportCreateCirclesDefinition } from "#jobDefinitions/chatImportCreateCircles";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportCreateCircles = createJob({
-  id: "chat-import-create-circles",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 4,
+export const ChatImportCreateCircles = implementJob(ChatImportCreateCirclesDefinition, {
   run: Effect.fn("ChatImportCreateCirclesJob.run")(function* ({ importId }) {
     yield* runChatImportCreateCircles(importId);
   }),

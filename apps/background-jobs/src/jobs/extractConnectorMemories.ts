@@ -1,13 +1,14 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
 import type { ConnectorMemoryEvent, ConnectorMemoryJobEvent } from "@reintersect/effect/schema";
 import { FetchHttpClient } from "@effect/platform";
+import { integrationProviderOfTarget } from "@reintersect/effect/schema";
+import { Array, Clock, Effect, Match, Option } from "effect";
 import {
-  ConnectorMemoryJobEventSchema,
-  integrationProviderOfTarget,
-} from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Match, Option, Schema } from "effect";
+  ExtractConnectorMemoriesDefinition,
+  JOB_ID,
+} from "#jobDefinitions/extractConnectorMemories";
 import { connectorMemoryTargets } from "#jobs/connectorTargets";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { installingOwner } from "#memory/connectorOwner";
 import { removeConnectorResource, syncConnectorResources } from "#memory/connectorResources";
 import { connectorRevisionExtracted } from "#memory/connectorRevision";
@@ -17,8 +18,6 @@ import { memoryExtrasOn } from "#memory/extrasFlag";
 import { hydrateGranolaPointer } from "#memory/granolaNote";
 import { connectorMemoryRoute } from "#memory/model";
 import { runMemoryExtraction } from "#memory/runExtraction";
-
-const JOB_ID = "extract-connector-memories";
 
 interface ResolveConnectorJobEventOptions {
   readonly event: ConnectorMemoryJobEvent;
@@ -117,13 +116,7 @@ const extractConnectorEvent = Effect.fn("memory.extractConnectorMemories.extract
   return memoryIds;
 });
 
-export const ExtractConnectorMemories = createJob({
-  id: JOB_ID,
-  payload: Schema.Struct({
-    organizationId: Schema.String,
-    event: ConnectorMemoryJobEventSchema,
-  }),
-  concurrency: 2,
+export const ExtractConnectorMemories = implementJob(ExtractConnectorMemoriesDefinition, {
   run: Effect.fn("jobs.extractConnectorMemories")(function* ({ event, organizationId }) {
     const scheduling = yield* ConnectorScheduling;
 

@@ -1,32 +1,21 @@
 import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { connectorResourceSyncFloorMs } from "#exports/memorySync";
-import { createJob } from "#lib/jobs/index";
+import { SyncConnectorResourceDefinition } from "#jobDefinitions/syncConnectorResource";
+import { implementJob } from "#lib/jobs/index";
 import {
   CONNECTOR_RESOURCE_CANDIDATE_SELECT,
   connectorProviderCooldown,
   resolveConnectorResource,
 } from "#memory/connectorResourceResolve";
-import { ConnectorResourceSyncReasonSchema } from "#memory/connectorScheduling";
-
-const SYNC_CONNECTOR_RESOURCE_JOB = "sync-connector-resource";
-
-const SYNC_CONNECTOR_RESOURCE_CONCURRENCY = 4;
 
 const CONNECTOR_RESOURCE_SELECT = {
   ...CONNECTOR_RESOURCE_CANDIDATE_SELECT,
   syncedAt: true,
 } as const;
 
-export const SyncConnectorResource = createJob({
-  id: SYNC_CONNECTOR_RESOURCE_JOB,
-  payload: Schema.Struct({
-    organizationId: Schema.String,
-    externalRef: Schema.String,
-    reason: ConnectorResourceSyncReasonSchema,
-  }),
-  concurrency: SYNC_CONNECTOR_RESOURCE_CONCURRENCY,
+export const SyncConnectorResource = implementJob(SyncConnectorResourceDefinition, {
   run: Effect.fn("jobs.syncConnectorResource")(function* ({ externalRef, organizationId, reason }) {
     const db = yield* PrismaService;
 

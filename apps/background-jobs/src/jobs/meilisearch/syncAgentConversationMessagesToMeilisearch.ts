@@ -1,14 +1,16 @@
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Option } from "effect";
+import {
+  SYNC_AGENT_CONVERSATION_MESSAGES_JOB_ID,
+  SyncAgentConversationMessagesToMeilisearchDefinition,
+} from "#jobDefinitions/meilisearch/syncAgentConversationMessagesToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { logMemoryExtrasOff, memoryExtrasEnabled, memoryExtrasOn } from "#memory/extrasFlag";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { loadAgentConversationDocument } from "./agentConversationDocuments";
 import { loadAgentConversationMessageDocuments } from "./agentConversationMessageDocuments";
 import { filterEquals, filterExcludingIds } from "./filters";
-
-const SYNC_AGENT_CONVERSATION_MESSAGES_JOB_ID = "sync-agent-conversation-messages-to-meilisearch";
 
 export const syncAgentConversationMessagesToMeilisearch = Effect.fn(
   "SyncAgentConversationMessagesToMeilisearchJob.run",
@@ -73,9 +75,7 @@ export const scheduleAgentMessagesSyncForTurn = Effect.fn(
   yield* searchSync.scheduleAgentConversationMessagesSync(conversationId);
 });
 
-export const SyncAgentConversationMessagesToMeilisearch = createJob({
-  id: SYNC_AGENT_CONVERSATION_MESSAGES_JOB_ID,
-  payload: Schema.Struct({ conversationId: Schema.String }),
-  run: syncAgentConversationMessagesToMeilisearch,
-  concurrency: 1,
-});
+export const SyncAgentConversationMessagesToMeilisearch = implementJob(
+  SyncAgentConversationMessagesToMeilisearchDefinition,
+  { run: syncAgentConversationMessagesToMeilisearch },
+);

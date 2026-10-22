@@ -6,7 +6,7 @@ import type {
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { ConnectorMemoryEventSchema, ConnectorProviderSchema } from "@reintersect/effect/schema";
-import { ConnectorResourceSignalsSchema } from "@reintersect/effect/services";
+import { ConnectorResourceSignalsSchema } from "@reintersect/effect/services/connectors/resourceSignals";
 import { Context, Schema } from "effect";
 import { WRITE_BACK_POST_LINK_DELAY_MS } from "#exports/memorySync";
 

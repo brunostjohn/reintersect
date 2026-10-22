@@ -1,14 +1,10 @@
 import { PrismaService } from "@reintersect/database";
 import { MarketingService } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { OnboardUserInMarketingDefinition } from "#jobDefinitions/onboardUserInMarketing";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
-export const OnboardUserInMarketing = createJob({
-  id: "onboard-user-in-marketing",
-  payload: Schema.Struct({
-    userId: Schema.String,
-    source: Schema.Literal("selfOnboarded", "waitlist", "invited", "autoJoined"),
-  }),
+export const OnboardUserInMarketing = implementJob(OnboardUserInMarketingDefinition, {
   run: Effect.fn("OnboardUserInMarketingJob.run")(function* ({ userId, source }) {
     const db = yield* PrismaService;
     const marketing = yield* MarketingService;

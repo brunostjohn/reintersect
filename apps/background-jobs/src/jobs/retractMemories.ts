@@ -1,16 +1,11 @@
 import { AgentMemory } from "@reintersect/agent-memory";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { RetractMemoriesDefinition } from "#jobDefinitions/retractMemories";
+import { implementJob } from "#lib/jobs/index";
 import { refreshProfilesPromptly } from "#memory/followups";
 import { SearchSyncScheduler } from "#services/searchSync";
 
-export const RetractMemories = createJob({
-  id: "retract-memories",
-  payload: Schema.Struct({
-    organizationId: Schema.String,
-    memoryIds: Schema.Array(Schema.String),
-  }),
-  concurrency: 2,
+export const RetractMemories = implementJob(RetractMemoriesDefinition, {
   run: Effect.fn("jobs.retractMemories")(function* ({ memoryIds, organizationId }) {
     const agentMemory = yield* AgentMemory;
     const searchSync = yield* SearchSyncScheduler;

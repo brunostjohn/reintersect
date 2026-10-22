@@ -1,8 +1,9 @@
 import type { LinksIndexDocument } from "@reintersect/effect/types";
 import type { LinkSyncReference } from "#services/searchSync";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Option, Schema, Struct } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option, Struct } from "effect";
+import { SyncLinkToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncLinkToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { isVectorEmbeddingError } from "./assetDocuments";
 import { linkDocumentId, loadLinkDocument } from "./linkDocuments";
 
@@ -42,9 +43,6 @@ export const syncLinkToMeilisearch = Effect.fn("SyncLinkToMeilisearchJob.run")(f
   });
 });
 
-export const SyncLinkToMeilisearch = createJob({
-  id: "sync-link-to-meilisearch",
-  payload: Schema.Struct({ organizationId: Schema.String, externalRef: Schema.String }),
+export const SyncLinkToMeilisearch = implementJob(SyncLinkToMeilisearchDefinition, {
   run: syncLinkToMeilisearch,
-  concurrency: 2,
 });

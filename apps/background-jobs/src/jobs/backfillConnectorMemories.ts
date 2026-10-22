@@ -1,12 +1,10 @@
 import { FetchHttpClient } from "@effect/platform";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { BackfillConnectorMemoriesDefinition } from "#jobDefinitions/backfillConnectorMemories";
+import { implementJob } from "#lib/jobs/index";
 import { failConnectorImport, runConnectorBackfill } from "#memory/connectorBackfill";
 
-export const BackfillConnectorMemories = createJob({
-  id: "backfill-connector-memories",
-  payload: Schema.Struct({ importId: Schema.String }),
-  concurrency: 2,
+export const BackfillConnectorMemories = implementJob(BackfillConnectorMemoriesDefinition, {
   run: Effect.fn("jobs.backfillConnectorMemories")(function* ({ importId }) {
     yield* Effect.annotateCurrentSpan({ importId });
 

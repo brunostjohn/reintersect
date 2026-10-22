@@ -1,6 +1,7 @@
 import { MarketingService } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { RecordUserConvertedInMarketingDefinition } from "#jobDefinitions/recordUserConvertedInMarketing";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 /**
  * Fires the one-time `userConverted` signal on the workspace OWNER's Loops
@@ -9,22 +10,20 @@ import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
  * paid-state (`isPaying`/`plan`) and churn/resubscribe transitions are owned by
  * `sync-org-marketing-properties`, so this job stays a pure once-gate.
  */
-export const RecordUserConvertedInMarketing = createJob({
-  id: "record-user-converted-in-marketing",
-  payload: Schema.Struct({
-    organizationId: Schema.String,
-    plan: Schema.String,
-  }),
-  run: Effect.fn("RecordUserConvertedInMarketingJob.run")(function* ({ organizationId, plan }) {
-    const marketing = yield* MarketingService;
+export const RecordUserConvertedInMarketing = implementJob(
+  RecordUserConvertedInMarketingDefinition,
+  {
+    run: Effect.fn("RecordUserConvertedInMarketingJob.run")(function* ({ organizationId, plan }) {
+      const marketing = yield* MarketingService;
 
-    yield* Effect.annotateCurrentSpan({ organizationId, plan });
+      yield* Effect.annotateCurrentSpan({ organizationId, plan });
 
-    yield* marketing.recordConversionOnce({ organizationId, plan }).pipe(
-      withExternalServiceResilience("Failed to record user conversion in marketing", {
-        organizationId,
-        plan,
-      }),
-    );
-  }),
-});
+      yield* marketing.recordConversionOnce({ organizationId, plan }).pipe(
+        withExternalServiceResilience("Failed to record user conversion in marketing", {
+          organizationId,
+          plan,
+        }),
+      );
+    }),
+  },
+);

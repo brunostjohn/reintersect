@@ -1,8 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Option, Schema } from "effect";
-import { PROMOTION_THREADS_PER_JOB } from "#chatImport/constants";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Option } from "effect";
+import { IndexChatImportConversationsDefinition } from "#jobDefinitions/meilisearch/indexChatImportConversations";
+import { implementJob } from "#lib/jobs/index";
 import { buildCommentDocument, COMMENT_SEARCH_INCLUDE } from "./commentDocuments";
 import {
   IMPORTED_MESSAGE_SEARCH_SELECT,
@@ -80,12 +80,7 @@ export const indexChatImportConversations = Effect.fn("IndexChatImportConversati
   },
 );
 
-export const IndexChatImportConversations = createJob({
-  id: "index-chat-import-conversations",
-  payload: Schema.Struct({
-    postIds: Schema.Array(Schema.String).pipe(Schema.maxItems(PROMOTION_THREADS_PER_JOB)),
-  }),
-  concurrency: 1,
+export const IndexChatImportConversations = implementJob(IndexChatImportConversationsDefinition, {
   run: indexChatImportConversations,
   onFinalFailure: ({ postIds }: { readonly postIds: ReadonlyArray<string> }) =>
     Effect.logWarning("Imported conversation indexing exhausted its attempts", { postIds }),

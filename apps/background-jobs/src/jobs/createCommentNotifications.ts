@@ -1,20 +1,14 @@
-import { Duration, Effect, Option, Schema } from "effect";
+import { Duration, Effect, Option } from "effect";
 import { Notifications } from "#exports/services/notifications";
+import { CreateCommentNotificationsDefinition } from "#jobDefinitions/createCommentNotifications";
 import { scheduleCommentMentionNotifications } from "#jobs/mentionNotificationScheduling";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { scheduleChatInlineReply } from "#notifications/circleChat/inlineReplyScheduling";
 import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
 
 const POST_ACTIVITY_NOTIFICATION_DELAY = Duration.seconds(10);
 
-export const CreateCommentNotifications = createJob({
-  id: "create-comment-notifications",
-  payload: Schema.Struct({
-    actorId: Schema.String,
-    commentId: Schema.String,
-    mentionedMemberIds: Schema.Array(Schema.String),
-    repliesToId: Schema.optional(Schema.String),
-  }),
+export const CreateCommentNotifications = implementJob(CreateCommentNotificationsDefinition, {
   run: Effect.fn("CreateCommentNotificationsJob.run")(function* ({
     actorId,
     commentId,

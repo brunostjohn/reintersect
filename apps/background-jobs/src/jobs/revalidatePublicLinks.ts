@@ -1,8 +1,8 @@
 import { hashSecret } from "@reintersect/effect/calls";
-import { PublicLinkKindSchema } from "@reintersect/effect/types/publicLink";
 import { shareUrl } from "@reintersect/effect/utils";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { RevalidatePublicLinksDefinition } from "#jobDefinitions/revalidatePublicLinks";
+import { implementJob } from "#lib/jobs/index";
 import {
   REVALIDATE_CONCURRENCY,
   revalidateSharePage,
@@ -10,13 +10,7 @@ import {
 } from "#lib/shareAppRevalidation";
 import { publicLinkRevalidationUrls } from "#publicLinks/revalidation";
 
-export const RevalidatePublicLinks = createJob({
-  id: "revalidate-public-links",
-  payload: Schema.Struct({
-    links: Schema.NonEmptyArray(
-      Schema.Struct({ kind: PublicLinkKindSchema, token: Schema.String }),
-    ),
-  }),
+export const RevalidatePublicLinks = implementJob(RevalidatePublicLinksDefinition, {
   run: Effect.fn("RevalidatePublicLinksJob.run")(function* ({ links }) {
     const bypassToken = yield* Effect.orDie(sharedIsrBypassToken);
 

@@ -1,15 +1,9 @@
-import { Effect, Schema } from "effect";
-import { ProactiveCandidateSchema } from "#circleChat/proactive/candidate";
+import { Effect } from "effect";
 import { verifyProactiveCandidate } from "#circleChat/proactive/verify";
-import { createJob } from "#lib/jobs/index";
+import { VerifyProactiveCandidateDefinition } from "#jobDefinitions/verifyProactiveCandidate";
+import { implementJob } from "#lib/jobs/index";
 
-export const VerifyProactiveCandidate = createJob({
-  id: "verify-proactive-candidate",
-  payload: Schema.Struct({
-    teamId: Schema.String,
-    requestKey: Schema.String,
-    candidate: ProactiveCandidateSchema,
-  }),
+export const VerifyProactiveCandidate = implementJob(VerifyProactiveCandidateDefinition, {
   run: Effect.fn("VerifyProactiveCandidateJob.run")(function* (payload) {
     const result = yield* verifyProactiveCandidate(payload);
 

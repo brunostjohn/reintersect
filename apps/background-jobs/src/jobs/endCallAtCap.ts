@@ -1,21 +1,16 @@
 import { PrismaService } from "@reintersect/database";
 import { CALL_CAP_WARNING_MS, markCallEnded } from "@reintersect/effect/calls";
 import { LiveKit } from "@reintersect/effect/services";
-import { Clock, Effect, Match, Schema } from "effect";
+import { Clock, Effect, Match } from "effect";
 import { CallScheduling } from "#calls/scheduling";
-import { createJob } from "#lib/jobs/index";
+import { EndCallAtCapDefinition } from "#jobDefinitions/endCallAtCap";
+import { implementJob } from "#lib/jobs/index";
 
 const CALL_SYSTEM_TOPIC = "call.system";
 
 const CAP_WARNING_MINUTES = CALL_CAP_WARNING_MS / 60_000;
 
-export const EndCallAtCap = createJob({
-  id: "end-call-at-cap",
-  payload: Schema.Struct({
-    callId: Schema.String,
-    startedAtMs: Schema.Number,
-    phase: Schema.Literal("warn", "end"),
-  }),
+export const EndCallAtCap = implementJob(EndCallAtCapDefinition, {
   run: Effect.fn("EndCallAtCapJob.run")(function* ({ callId, startedAtMs, phase }) {
     const db = yield* PrismaService;
     const liveKit = yield* LiveKit;

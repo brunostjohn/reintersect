@@ -1,9 +1,10 @@
 import { PrismaService } from "@reintersect/database";
-import { Clock, Duration, Effect, Schema } from "effect";
+import { Clock, Duration, Effect } from "effect";
 import { callListenerLease } from "#calls/live/lease";
 import { maybeSummarizeCall } from "#calls/maybeSummarize";
 import { CallScheduling } from "#calls/scheduling";
-import { createJob } from "#lib/jobs/index";
+import { FinalizeCallDefinition } from "#jobDefinitions/finalizeCall";
+import { implementJob } from "#lib/jobs/index";
 
 export const FINALIZE_CALL_MAX_ATTEMPT = 20;
 
@@ -11,9 +12,7 @@ const FINALIZE_CALL_RETRY_DELAY = Duration.seconds(30);
 
 const FINALIZE_TIMEOUT_END_REASON = "finalize_timeout";
 
-export const FinalizeCall = createJob({
-  id: "finalize-call",
-  payload: Schema.Struct({ callId: Schema.String, attempt: Schema.Number }),
+export const FinalizeCall = implementJob(FinalizeCallDefinition, {
   run: Effect.fn("FinalizeCallJob.run")(function* ({ callId, attempt }) {
     const db = yield* PrismaService;
     const scheduling = yield* CallScheduling;

@@ -1,4 +1,4 @@
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs } from "@reintersect/background-jobs/services/backgroundJobs";
 import { PrismaService } from "@reintersect/database";
 import { Resend } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";

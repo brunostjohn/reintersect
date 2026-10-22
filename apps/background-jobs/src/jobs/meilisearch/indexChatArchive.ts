@@ -1,9 +1,10 @@
 import type { ScheduleChatArchiveIndexOptions } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Equivalence, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Equivalence, Option, pipe } from "effect";
 import { ChatImportScheduling } from "#chatImport/scheduling";
-import { createJob } from "#lib/jobs/index";
+import { IndexChatArchiveDefinition } from "#jobDefinitions/meilisearch/indexChatArchive";
+import { implementJob } from "#lib/jobs/index";
 import {
   IMPORTED_MESSAGE_SEARCH_SELECT,
   loadImportedMessageDocuments,
@@ -130,15 +131,7 @@ export const indexChatArchive = Effect.fn("IndexChatArchiveJob.run")(function* (
   );
 });
 
-export const IndexChatArchive = createJob({
-  id: "index-chat-archive",
-  payload: Schema.Struct({
-    importId: Schema.String,
-    afterCreatedAt: Schema.optional(Schema.String),
-    afterId: Schema.optional(Schema.String),
-    restartKey: Schema.optional(Schema.String),
-  }),
-  concurrency: 1,
+export const IndexChatArchive = implementJob(IndexChatArchiveDefinition, {
   run: indexChatArchive,
   onFinalFailure: ({ importId, afterId }: ScheduleChatArchiveIndexOptions) =>
     Effect.logWarning("Chat archive indexing exhausted its attempts", { importId, afterId }),

@@ -1,9 +1,10 @@
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService, S3Service } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Effect, Schema } from "effect";
+import { Array, Effect } from "effect";
+import { TeardownCodingSandboxDefinition } from "#jobDefinitions/teardownCodingSandbox";
 import { filterEquals } from "#jobs/meilisearch/filters";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { teardownCodingSandbox } from "#services/codingSandboxTeardown";
 import { deleteAssetDerivative, deleteAssetVariants } from "./deletedFileCleanup";
 
@@ -76,9 +77,7 @@ const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachme
   yield* meilisearch.waitForTask(assetPartsTask.taskUid);
 });
 
-export const TeardownCodingSandbox = createJob({
-  id: "teardown-coding-sandbox",
-  payload: Schema.Struct({ conversationId: Schema.String }),
+export const TeardownCodingSandbox = implementJob(TeardownCodingSandboxDefinition, {
   run: Effect.fn("jobs.teardownCodingSandbox")(function* ({ conversationId }) {
     yield* teardownCodingSandbox(conversationId);
     yield* deleteConversationAttachments(conversationId);

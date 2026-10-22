@@ -12,7 +12,11 @@ import { Cause, Clock, Data, Effect, Equal, Layer, Option, Schema } from "effect
 import { withAiPrivacyWhen } from "#ai/discordPrivacy";
 import { refreshChatReferenceCards } from "#connect/chat/referenceRefresh";
 import { REFERENCE_CONTEXT_POST_HOST_KEY } from "#exports/memorySync";
-import { createJob } from "#lib/jobs/index";
+import {
+  WriteReferenceContextDefinition,
+  type WriteReferenceContextPayload,
+} from "#jobDefinitions/writeReferenceContext";
+import { implementJob } from "#lib/jobs/index";
 import { REFERENCE_CONTEXT_PROMPTS } from "#referenceContext/contextualisePrompt";
 import { ReferenceContextGeneration } from "#referenceContext/generate";
 import { loadReferenceContext } from "#referenceContext/load";
@@ -22,10 +26,6 @@ import {
   referenceContextSetting,
 } from "#referenceContext/pipeline";
 import { recordReferenceContextRun } from "#referenceContext/runs";
-
-const WRITE_REFERENCE_CONTEXT_JOB = "write-reference-context";
-
-const WRITE_REFERENCE_CONTEXT_CONCURRENCY = 4;
 
 export class ReferenceContextGenerationFailedError extends Schema.TaggedError<ReferenceContextGenerationFailedError>()(
   "ReferenceContextGenerationFailedError",
@@ -81,12 +81,6 @@ const slackCardChanged = ({ after, before, webPage }: SlackCardChangeOptions) =>
   (webPage && before.status === "pending" && after.status !== "pending") ||
   !Equal.equals(shownLine(before), shownLine(after));
 
-const WriteReferenceContextPayload = Schema.Struct({
-  postId: Schema.NullOr(Schema.String),
-  commentId: Schema.NullOr(Schema.String),
-  externalRef: Schema.String,
-});
-
 type WriteReferenceContextPayloadType = typeof WriteReferenceContextPayload.Type;
 
 const payloadHostWhere = ({ commentId, externalRef, postId }: WriteReferenceContextPayloadType) =>
@@ -94,10 +88,7 @@ const payloadHostWhere = ({ commentId, externalRef, postId }: WriteReferenceCont
     ? { postId, hostKey: REFERENCE_CONTEXT_POST_HOST_KEY, externalRef }
     : { commentId, externalRef };
 
-const WriteReferenceContextJob = createJob({
-  id: WRITE_REFERENCE_CONTEXT_JOB,
-  payload: WriteReferenceContextPayload,
-  concurrency: WRITE_REFERENCE_CONTEXT_CONCURRENCY,
+const WriteReferenceContextJob = implementJob(WriteReferenceContextDefinition, {
   run: Effect.fn("jobs.writeReferenceContext")(function* ({ commentId, externalRef, postId }) {
     const db = yield* PrismaService;
     const analytics = yield* AnalyticsService;

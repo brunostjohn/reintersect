@@ -2,13 +2,14 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { withAiTrace } from "@reintersect/effect/services";
 import { actorIdentity } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { withImportAiPrivacy } from "#chatImport/aiPrivacy";
 import { validTitleDocument } from "#chatImport/promotionContent";
 import { generateVoiceTitle, voiceTitlesActive } from "#chatImport/titleVoiceModel";
 import { loadTitleVoiceInput } from "#chatImport/titleVoiceSource";
+import { SummarizeImportedPostDefinition } from "#jobDefinitions/summarizeImportedPost";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 interface VoiceTitleOptions {
@@ -49,10 +50,7 @@ const voiceTitleDocument = Effect.fn("SummarizeImportedPostJob.voiceTitle")(func
   return yield* validTitleDocument(generated.value).pipe(Effect.option);
 });
 
-export const SummarizeImportedPost = createJob({
-  id: "summarize-imported-post",
-  payload: Schema.Struct({ postId: Schema.String, userId: Schema.String }),
-  concurrency: 2,
+export const SummarizeImportedPost = implementJob(SummarizeImportedPostDefinition, {
   run: Effect.fn("SummarizeImportedPostJob.run")(function* ({ postId, userId }) {
     const db = yield* PrismaService;
     const searchSync = yield* SearchSyncScheduler;

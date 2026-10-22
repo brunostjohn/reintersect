@@ -1,13 +1,11 @@
 import { PrismaService } from "@reintersect/database";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { runFileTrickle } from "#chatImport/fileTrickle";
 import { completeFileTrickle } from "#chatImport/finalize";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportFilesDefinition } from "#jobDefinitions/chatImportFiles";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportFiles = createJob({
-  id: "chat-import-files",
-  payload: Schema.Struct({ importId: Schema.String, seq: Schema.Int }),
-  concurrency: 2,
+export const ChatImportFiles = implementJob(ChatImportFilesDefinition, {
   run: Effect.fn("ChatImportFilesJob.run")(function* ({ importId, seq }) {
     yield* runFileTrickle({ importId, seq });
   }),

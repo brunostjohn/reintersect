@@ -4,11 +4,10 @@ import type {
   IntegrationBlockRendered,
   IntegrationBlockSplitSlot,
   IntegrationBlockTree,
-  IntegrationBlockUiService,
   PrepareRenderOptions,
 } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { Array, Context, Effect, HashMap, Match, Option, Record } from "effect";
+import { Array, Effect, HashMap, Match, Option, Record } from "effect";
 import { IntegrationBlockAssetStore } from "./assets";
 import { splitAudiences } from "./audience";
 import { jsonBytes } from "./clock";
@@ -21,12 +20,10 @@ import {
   rewriteBlockImages,
   withBlockImageSizes,
 } from "./images";
+import { IntegrationBlockUi } from "./ui";
 import { actionArgsIssues } from "./values";
 
-export class IntegrationBlockUi extends Context.Tag("@reintersect/effect/IntegrationBlockUi")<
-  IntegrationBlockUi,
-  IntegrationBlockUiService
->() {}
+export { IntegrationBlockUi } from "./ui";
 
 const invalidAction = (
   reason: "missingAction" | "unknownAction" | "actionArgsTooLarge" | "actionArgsInvalid",

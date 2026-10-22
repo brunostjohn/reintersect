@@ -1,7 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect } from "effect";
+import { SyncConversationAssetsToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncConversationAssetsToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { loadLiveAssetDocumentIds } from "./assetDocuments";
 import { filterEquals, filterExcludingIds, filterExcludingValues } from "./filters";
@@ -41,9 +42,7 @@ export const syncConversationAssetsToMeilisearch = Effect.fn(
   yield* meilisearch.waitForTask(deletePartsTask.taskUid);
 });
 
-export const SyncConversationAssetsToMeilisearch = createJob({
-  id: "sync-conversation-assets-to-meilisearch",
-  payload: Schema.Struct({ conversationId: Schema.String }),
-  run: syncConversationAssetsToMeilisearch,
-  concurrency: 1,
-});
+export const SyncConversationAssetsToMeilisearch = implementJob(
+  SyncConversationAssetsToMeilisearchDefinition,
+  { run: syncConversationAssetsToMeilisearch },
+);

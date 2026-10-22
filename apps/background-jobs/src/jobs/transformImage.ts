@@ -1,30 +1,23 @@
 import { PrismaService } from "@reintersect/database";
 import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { ImageTransform, S3Service } from "@reintersect/effect/services";
-import { Effect, Match, Schema } from "effect";
+import { Effect, Match } from "effect";
 import { knownCdnPrefixes } from "#assets/cdnPrefixes";
 import { readUploadBytes } from "#assets/readUploadBytes";
+import { TransformImageDefinition } from "#jobDefinitions/transformImage";
 import { makeTransformImageDatabase } from "#jobs/transformImage/database";
 import { runTransformImage } from "#jobs/transformImage/run";
-import {
-  TransformTargetSchema,
-  transformTargetId,
-  type UploadObjectRef,
-} from "#jobs/transformImage/types";
-import { createJob } from "#lib/jobs/index";
+import { transformTargetId, type UploadObjectRef } from "#jobs/transformImage/types";
+import { implementJob } from "#lib/jobs/index";
 import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
 import { deriveEmojiColourMap } from "#services/emojiColours";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { VideoMedia } from "#services/videoMedia";
 
-const TRANSFORM_IMAGE_CONCURRENCY = 2;
 const POSTER_FRAME_MIN_MS = 1000;
 const POSTER_FRAME_POSITION = 0.1;
 
-export const TransformImage = createJob({
-  id: "transform-image",
-  concurrency: TRANSFORM_IMAGE_CONCURRENCY,
-  payload: Schema.Struct({ target: TransformTargetSchema }),
+export const TransformImage = implementJob(TransformImageDefinition, {
   run: Effect.fn("TransformImageJob.run")(function* ({ target }) {
     const db = yield* PrismaService;
     const s3 = yield* S3Service;

@@ -1,7 +1,8 @@
 import type { HostedRepositoryRecord } from "@reintersect/effect/services";
 import { HOSTED_REPOSITORY_MOVE_STALL, HostedRepositories } from "@reintersect/effect/services";
-import { Clock, Duration, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Duration, Effect } from "effect";
+import { SweepHostedRepositoriesDefinition } from "#jobDefinitions/sweepHostedRepositories";
+import { implementJob } from "#lib/jobs/index";
 
 const SWEEP_CONCURRENCY = 2;
 
@@ -16,9 +17,7 @@ const restoreStaleMove = Effect.fn("jobs.sweepHostedRepositories.restoreStaleMov
   });
 });
 
-export const SweepHostedRepositories = createJob({
-  id: "sweep-hosted-repositories",
-  payload: Schema.Struct({}),
+export const SweepHostedRepositories = implementJob(SweepHostedRepositoriesDefinition, {
   run: Effect.fn("jobs.sweepHostedRepositories")(function* () {
     const repositories = yield* HostedRepositories;
 

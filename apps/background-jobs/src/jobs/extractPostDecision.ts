@@ -18,7 +18,8 @@ import {
   isCurrentDecisionCheckpoint,
   loadActiveDecisionRun,
 } from "#decisions/runState";
-import { createJob } from "#lib/jobs/index";
+import { ExtractPostDecisionDefinition } from "#jobDefinitions/extractPostDecision";
+import { implementJob } from "#lib/jobs/index";
 import { DecisionPipelineScheduler } from "#services/decisionPipeline";
 
 interface DecisionRunCheckpoint {
@@ -139,9 +140,7 @@ const loadOrGenerateExtraction = Effect.fn("decision.loadOrGenerateExtraction")(
   return advanced ? Option.some(extraction) : Option.none();
 });
 
-export const ExtractPostDecision = createJob({
-  id: "extract-post-decision",
-  payload: Schema.Struct({ decisionRunId: Schema.String }),
+export const ExtractPostDecision = implementJob(ExtractPostDecisionDefinition, {
   run: Effect.fn("ExtractPostDecisionJob.run")(function* ({ decisionRunId }) {
     const scheduler = yield* DecisionPipelineScheduler;
 

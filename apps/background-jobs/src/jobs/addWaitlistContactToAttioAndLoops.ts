@@ -1,17 +1,17 @@
 import { MarketingService } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { AddWaitlistContactToAttioAndLoopsDefinition } from "#jobDefinitions/addWaitlistContactToAttioAndLoops";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
-export const AddWaitlistContactToAttioAndLoops = createJob({
-  id: "add-waitlist-contact-to-attio-and-loops",
-  payload: Schema.Struct({
-    email: Schema.String,
-  }),
-  run: Effect.fn("AddWaitlistContactToAttioAndLoops.run")(function* ({ email }) {
-    const marketing = yield* MarketingService;
+export const AddWaitlistContactToAttioAndLoops = implementJob(
+  AddWaitlistContactToAttioAndLoopsDefinition,
+  {
+    run: Effect.fn("AddWaitlistContactToAttioAndLoops.run")(function* ({ email }) {
+      const marketing = yield* MarketingService;
 
-    yield* marketing
-      .addToWaitlist(email)
-      .pipe(withExternalServiceResilience("Failed to add waitlist contact to marketing", {}));
-  }),
-});
+      yield* marketing
+        .addToWaitlist(email)
+        .pipe(withExternalServiceResilience("Failed to add waitlist contact to marketing", {}));
+    }),
+  },
+);

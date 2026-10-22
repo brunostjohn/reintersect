@@ -1,14 +1,7 @@
-import { ConnectChatProviderSchema } from "@reintersect/effect/schema";
-import { Schema } from "effect";
 import { adoptImportedActorsForChatPeer } from "#connect/chat/adopt";
-import { createJob } from "#lib/jobs/index";
+import { ConnectAdoptImportedActorsDefinition } from "#jobDefinitions/connectAdoptImportedActors";
+import { implementJob } from "#lib/jobs/index";
 
-export const ConnectAdoptImportedActors = createJob({
-  id: "connect-adopt-imported-actors",
-  payload: Schema.Struct({
-    peerId: Schema.String,
-    provider: ConnectChatProviderSchema,
-    sourceWorkspaceId: Schema.String,
-  }),
+export const ConnectAdoptImportedActors = implementJob(ConnectAdoptImportedActorsDefinition, {
   run: adoptImportedActorsForChatPeer,
 });

@@ -1,13 +1,10 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { RecomputeTopCommentersDefinition } from "#jobDefinitions/recomputeTopCommenters";
+import { implementJob } from "#lib/jobs/index";
 
-export const RecomputeTopCommenters = createJob({
-  id: "recompute-top-commenters",
-  payload: Schema.Struct({
-    postId: Schema.String,
-  }),
+export const RecomputeTopCommenters = implementJob(RecomputeTopCommentersDefinition, {
   run: Effect.fn("RecomputeTopCommentersJob.run")(function* ({ postId }, _mutationId) {
     yield* Effect.annotateCurrentSpan({ postId });
     yield* Effect.log(`Recomputing top commenters for post ${postId}`);

@@ -1,25 +1,18 @@
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { actorIdentity } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { Notifications } from "#exports/services/notifications";
+import { CreateAISummaryAndNotifyDefinition } from "#jobDefinitions/createAISummaryAndNotify";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
 import { schedulePostMentionNotifications } from "#jobs/mentionNotificationScheduling";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { memoryEnabled } from "#memory/flag";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
-export const CreateAISummaryAndNotify = createJob({
-  id: "create-ai-summary-and-notify",
-  payload: Schema.Struct({
-    teamId: Schema.String,
-    postId: Schema.String,
-    userId: Schema.String,
-    orgId: Schema.String,
-    mentionedMemberIds: Schema.Array(Schema.String),
-  }),
+export const CreateAISummaryAndNotify = implementJob(CreateAISummaryAndNotifyDefinition, {
   run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({
     mentionedMemberIds,
     orgId,

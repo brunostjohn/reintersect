@@ -1,11 +1,10 @@
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { ReindexMemoriesInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexMemoriesInMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { loadLiveMemoryDocumentIds, loadMemoryDocumentsPage } from "./memoryDocuments";
 import { rebuildMeilisearchIndex } from "./rebuildMeilisearchIndex";
 
-export const ReindexMemoriesInMeilisearch = createJob({
-  id: "reindex-memories-in-meilisearch",
-  payload: Schema.Struct({}),
+export const ReindexMemoriesInMeilisearch = implementJob(ReindexMemoriesInMeilisearchDefinition, {
   run: Effect.fn("ReindexMemoriesInMeilisearchJob.run")(function* (_payload, _mutationId) {
     yield* rebuildMeilisearchIndex({
       indexName: "memories",
@@ -14,5 +13,4 @@ export const ReindexMemoriesInMeilisearch = createJob({
       selectIndex: ({ memories }) => memories,
     });
   }),
-  concurrency: 1,
 });

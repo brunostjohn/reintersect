@@ -1,14 +1,10 @@
 import { PrismaService } from "@reintersect/database";
-import { Effect, Match, Option, Schema } from "effect";
+import { Effect, Match, Option } from "effect";
 import { Notifications } from "#exports/services/notifications";
-import { createJob } from "#lib/jobs/index";
+import { ConnectCallMirrorNotifyDefinition } from "#jobDefinitions/connectCallMirrorNotify";
+import { implementJob } from "#lib/jobs/index";
 
-export const ConnectCallMirrorNotify = createJob({
-  id: "connect-call-mirror-notify",
-  payload: Schema.Struct({
-    mirrorId: Schema.String,
-    notification: Schema.Literal("started", "summaryReady"),
-  }),
+export const ConnectCallMirrorNotify = implementJob(ConnectCallMirrorNotifyDefinition, {
   run: Effect.fn("ConnectCallMirrorNotifyJob.run")(function* ({ mirrorId, notification }) {
     const db = yield* PrismaService;
     const notify = yield* Notifications;

@@ -4,7 +4,7 @@ import { Array, Clock, Cron, Effect, HashSet, Layer, Option, pipe } from "effect
 import { type CronJobEntry, crons } from "#cronsList";
 import { AddJobError, CronSchedulerError } from "#exports/errors/index";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
-import { type JobIds, jobs } from "#jobsList";
+import { type JobDefinitionIds, jobDefinitions } from "#jobDefinitionsList";
 
 interface SchedulerFailureOptions {
   readonly error: unknown;
@@ -15,7 +15,7 @@ interface SchedulerFailureOptions {
 
 interface ReconcileQueueOptions {
   readonly entries: ReadonlyArray<CronJobEntry>;
-  readonly jobId: JobIds;
+  readonly jobId: JobDefinitionIds;
 }
 
 interface SchedulerEntryOptions {
@@ -208,7 +208,9 @@ const reconcileQueue = Effect.fn("cronScheduler.reconcileQueue")(function* ({
 
 export const reconcileCronSchedulers = Effect.fn("cronScheduler.reconcile")(
   (entries: ReadonlyArray<CronJobEntry>) =>
-    Effect.forEach(jobs, ({ id }) => reconcileQueue({ entries, jobId: id }), { discard: true }),
+    Effect.forEach(jobDefinitions, ({ id }) => reconcileQueue({ entries, jobId: id }), {
+      discard: true,
+    }),
 );
 
 export const CronSchedulerLive = Layer.effectDiscard(reconcileCronSchedulers(crons));

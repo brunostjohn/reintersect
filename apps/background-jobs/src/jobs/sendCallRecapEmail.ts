@@ -2,15 +2,16 @@ import { PrismaService } from "@reintersect/database";
 import { CALL_RECAP_TTL, forgetPublicRecapToken, warmPublicRecap } from "@reintersect/effect/calls";
 import { Resend } from "@reintersect/effect/services";
 import { dev, logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Clock, Duration, Effect, Option, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Option } from "effect";
 import {
   CALL_RECAP_INVITE_INCLUDE,
   type LoadedRecapInvite,
   prepareCallRecapEmail,
 } from "#calls/recapEmail";
 import { CallScheduling } from "#calls/scheduling";
+import { SendCallRecapEmailDefinition } from "#jobDefinitions/sendCallRecapEmail";
 import { renderedEmail } from "#lib/email";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 const RECAP_EXPIRY_REVALIDATION_MARGIN = Duration.minutes(1);
 
@@ -31,9 +32,7 @@ const recapSkipReason = ({ invite, recapEmailsToGuests, manual }: RecapSkipReaso
   return Option.none();
 };
 
-export const SendCallRecapEmail = createJob({
-  id: "send-call-recap-email",
-  payload: Schema.Struct({ callInviteId: Schema.String, sentById: Schema.optional(Schema.String) }),
+export const SendCallRecapEmail = implementJob(SendCallRecapEmailDefinition, {
   run: Effect.fn("SendCallRecapEmailJob.run")(function* ({ callInviteId, sentById }) {
     const db = yield* PrismaService;
 

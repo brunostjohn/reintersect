@@ -1,10 +1,9 @@
 import { Effect } from "effect";
-import { AgentMentionPayload, runAgentMention } from "#circleChat/mention/run";
-import { createJob } from "#lib/jobs/index";
+import { runAgentMention } from "#circleChat/mention/run";
+import { CircleChatAgentMentionDefinition } from "#jobDefinitions/circleChatAgentMention";
+import { implementJob } from "#lib/jobs/index";
 
-export const CircleChatAgentMention = createJob({
-  id: "circle-chat-agent-mention",
-  payload: AgentMentionPayload,
+export const CircleChatAgentMention = implementJob(CircleChatAgentMentionDefinition, {
   run: Effect.fn("jobs.circleChatAgentMention")(function* (payload) {
     yield* runAgentMention(payload);
   }),

@@ -2,9 +2,10 @@ import { PrismaService } from "@reintersect/database";
 import { Resend } from "@reintersect/effect/services";
 import { appUrl, dev, shareUrl } from "@reintersect/effect/utils";
 import { createOrgInviteEmail } from "@reintersect/emails";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
+import { SendOrgInviteEmailDefinition } from "#jobDefinitions/sendOrgInviteEmail";
 import { emailImageUrl, emailSender, renderedEmail } from "#lib/email";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 const EMAIL_USER_SELECT = {
   name: true,
@@ -46,16 +47,7 @@ const inviteFaces = Effect.fn("SendOrgInviteEmailJob.faces")(function* ({
   return { logoUrl: Option.getOrNull(Option.flatten(logoUrl)), sender };
 });
 
-export const SendOrgInviteEmail = createJob({
-  id: "send-org-invite-email",
-  payload: Schema.Struct({
-    email: Schema.String,
-    inviterName: Schema.String,
-    organizationName: Schema.String,
-    id: Schema.String,
-    organizationId: Schema.optional(Schema.String),
-    inviterMemberId: Schema.optional(Schema.String),
-  }),
+export const SendOrgInviteEmail = implementJob(SendOrgInviteEmailDefinition, {
   run: Effect.fn("SendOrgInviteEmailJob.run")(function* ({
     email,
     inviterName,

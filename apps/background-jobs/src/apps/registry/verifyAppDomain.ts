@@ -1,10 +1,9 @@
 import { AppDomainPendingError, verifyAppDomain } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { VerifyAppDomainDefinition } from "#jobDefinitions/verifyAppDomain";
+import { implementJob } from "#lib/jobs/index";
 
-export const VerifyAppDomain = createJob({
-  id: "verify-app-domain",
-  payload: Schema.Struct({ domainId: Schema.String }),
+export const VerifyAppDomain = implementJob(VerifyAppDomainDefinition, {
   run: Effect.fn("VerifyAppDomainJob.run")(function* ({ domainId }) {
     const checked = yield* verifyAppDomain(domainId);
     const pending = Option.exists(checked, ({ verifiedAt }) => verifiedAt === null);

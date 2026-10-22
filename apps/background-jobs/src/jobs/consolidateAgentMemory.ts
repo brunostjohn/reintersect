@@ -1,6 +1,10 @@
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Effect } from "effect";
+import {
+  ConsolidateAgentMemoryDefinition,
+  type ConsolidateAgentMemoryPayload,
+} from "#jobDefinitions/consolidateAgentMemory";
+import { implementJob } from "#lib/jobs/index";
 import { scanKeyset } from "#lib/jobs/keysetScan";
 import { consolidateOrganization } from "#memory/consolidation/run";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
@@ -32,12 +36,6 @@ const consolidateWorkspace = Effect.fn("jobs.consolidateAgentMemory.organization
       ),
     ),
 );
-
-const ConsolidateAgentMemoryPayload = Schema.Struct({
-  organizationId: Schema.optional(Schema.String),
-});
-
-type ConsolidateAgentMemoryPayload = typeof ConsolidateAgentMemoryPayload.Type;
 
 export const consolidateAgentMemory = Effect.fn("ConsolidateAgentMemoryJob.run")(function* ({
   organizationId: workspaceId,
@@ -73,9 +71,6 @@ export const consolidateAgentMemory = Effect.fn("ConsolidateAgentMemoryJob.run")
   );
 });
 
-export const ConsolidateAgentMemory = createJob({
-  id: "consolidate-agent-memory",
-  payload: ConsolidateAgentMemoryPayload,
+export const ConsolidateAgentMemory = implementJob(ConsolidateAgentMemoryDefinition, {
   run: consolidateAgentMemory,
-  concurrency: 1,
 });

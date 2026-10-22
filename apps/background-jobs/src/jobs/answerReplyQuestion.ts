@@ -6,16 +6,18 @@ import { PrismaService } from "@reintersect/database";
 import { questionText } from "@reintersect/effect/questionGrammar";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, HashSet, Option, pipe, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, HashSet, Option, pipe } from "effect";
+import {
+  ANSWER_REPLY_QUESTION_JOB,
+  AnswerReplyQuestionDefinition,
+} from "#jobDefinitions/answerReplyQuestion";
+import { implementJob } from "#lib/jobs/index";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
 import { loadReplyHintContext } from "#memory/replyHintContext";
 import { buildReplyHint, REPLY_HINT_MODEL } from "#memory/replyHints";
 import { retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { connectedCircleIds } from "#services/connectedCircles";
-
-const ANSWER_REPLY_QUESTION_JOB = "answer-reply-question";
 
 const REPLY_HINT_MEMORY_LIMIT = 8;
 
@@ -31,10 +33,7 @@ const HINT_REPLY_SELECT = {
   post: { select: { team: HINT_CIRCLE_SELECT } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
-export const AnswerReplyQuestion = createJob({
-  id: ANSWER_REPLY_QUESTION_JOB,
-  payload: Schema.Struct({ replyId: Schema.String }),
-  concurrency: 2,
+export const AnswerReplyQuestion = implementJob(AnswerReplyQuestionDefinition, {
   run: Effect.fn("jobs.answerReplyQuestion")(function* ({ replyId }) {
     const db = yield* PrismaService;
     const analytics = yield* AnalyticsService;

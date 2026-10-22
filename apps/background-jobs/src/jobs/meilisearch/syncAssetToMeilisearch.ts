@@ -1,7 +1,8 @@
 import type { AssetsIndexDocument } from "@reintersect/effect/types";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Array, Effect, Option, Schema, Struct } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Effect, Option, Struct } from "effect";
+import { SyncAssetToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncAssetToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { isVectorEmbeddingError, loadAssetDocument } from "./assetDocuments";
 import {
   buildAssetPartDocuments,
@@ -66,9 +67,6 @@ export const syncAssetToMeilisearch = Effect.fn("SyncAssetToMeilisearchJob.run")
   });
 });
 
-export const SyncAssetToMeilisearch = createJob({
-  id: "sync-asset-to-meilisearch",
-  payload: Schema.Struct({ fileUploadId: Schema.String }),
+export const SyncAssetToMeilisearch = implementJob(SyncAssetToMeilisearchDefinition, {
   run: syncAssetToMeilisearch,
-  concurrency: 2,
 });

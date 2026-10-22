@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Effect, Layer, Schema } from "effect";
 import { afterEach, vi } from "vitest";
-import { createJob } from "./createJob";
+import { defineJob } from "./defineJob";
+import { implementJob } from "./implementJob";
 import { LONG_RUNNING_JOB_STALL_OPTIONS, SHORT_JOB_STALL_OPTIONS } from "./stallOptions";
 
 const bullmqMocks = vi.hoisted(() => {
@@ -24,24 +25,23 @@ const REDIS_TEST_LAYER = Layer.succeed(RedisClientService, {
 } as unknown as RedisClientService);
 
 const TEST_PAYLOAD_SCHEMA = Schema.Struct({ value: Schema.String });
-const TEST_RUN = Effect.fn("test.createJob.run")(() => Effect.void);
+const TEST_RUN = Effect.fn("test.implementJob.run")(() => Effect.void);
 
 afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("createJob", () => {
+describe("defineJob and implementJob", () => {
   it("puts a job on the short stall class by default", () => {
-    const job = createJob({ id: "short-job", payload: TEST_PAYLOAD_SCHEMA, run: TEST_RUN });
+    const job = defineJob({ id: "short-job", payload: TEST_PAYLOAD_SCHEMA });
 
     expect(job.workerOptions).toMatchObject(SHORT_JOB_STALL_OPTIONS);
   });
 
   it("lets a job replace the short stall class", () => {
-    const job = createJob({
+    const job = defineJob({
       id: "long-job",
       payload: TEST_PAYLOAD_SCHEMA,
-      run: TEST_RUN,
       ...LONG_RUNNING_JOB_STALL_OPTIONS,
     });
 
@@ -49,10 +49,9 @@ describe("createJob", () => {
   });
 
   it("keeps the options a job already passed", () => {
-    const job = createJob({
+    const job = defineJob({
       id: "concurrent-job",
       payload: TEST_PAYLOAD_SCHEMA,
-      run: TEST_RUN,
       concurrency: 4,
     });
 
@@ -61,12 +60,12 @@ describe("createJob", () => {
 
   it.effect("builds the BullMQ worker with the resolved stall options", () =>
     Effect.gen(function* () {
-      const job = createJob({
+      const definition = defineJob({
         id: "layer-job",
         payload: TEST_PAYLOAD_SCHEMA,
-        run: TEST_RUN,
         ...LONG_RUNNING_JOB_STALL_OPTIONS,
       });
+      const job = implementJob(definition, { run: TEST_RUN });
 
       yield* Layer.build(job.layer).pipe(Effect.provide(REDIS_TEST_LAYER), Effect.scoped);
 

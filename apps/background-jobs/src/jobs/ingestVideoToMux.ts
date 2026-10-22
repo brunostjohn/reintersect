@@ -1,14 +1,9 @@
-import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { IngestVideoToMuxDefinition } from "#jobDefinitions/ingestVideoToMux";
+import { implementJob } from "#lib/jobs/index";
 import { ingestAgentVideo, markIngestErrored } from "#videos/ingest";
 
-const INGEST_VIDEO_CONCURRENCY = 2;
-
-export const IngestVideoToMux = createJob({
-  id: "ingest-video-to-mux",
-  concurrency: INGEST_VIDEO_CONCURRENCY,
-  payload: Schema.Struct({ fileUploadId: Cuid2Schema }),
+export const IngestVideoToMux = implementJob(IngestVideoToMuxDefinition, {
   run: Effect.fn("IngestVideoToMuxJob.run")(function* ({ fileUploadId }) {
     yield* Effect.annotateCurrentSpan({ fileUploadId });
 

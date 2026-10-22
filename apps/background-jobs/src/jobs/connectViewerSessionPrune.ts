@@ -1,12 +1,10 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { Clock, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Effect } from "effect";
+import { ConnectViewerSessionPruneDefinition } from "#jobDefinitions/connectViewerSessionPrune";
+import { implementJob } from "#lib/jobs/index";
 
-export const ConnectViewerSessionPrune = createJob({
-  id: "connect-viewer-session-prune",
-  payload: Schema.Struct({}),
-  concurrency: 1,
+export const ConnectViewerSessionPrune = implementJob(ConnectViewerSessionPruneDefinition, {
   run: Effect.fn("ConnectViewerSessionPruneJob.run")(function* () {
     const db = yield* PrismaService;
 

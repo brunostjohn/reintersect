@@ -10,8 +10,6 @@ import {
   AppTokenIssuer,
   IntegrationBlockAssetStoreLive,
   IntegrationBlockImageTransforms,
-  IntegrationBlockRenderInvalidError,
-  IntegrationBlockUi,
   IntegrationReferenceBlockInvalidError,
   IntegrationReferenceBlocks,
   LinkFetcher,
@@ -21,7 +19,6 @@ import {
   S3Service,
 } from "@reintersect/effect/services";
 import {
-  BLOCK_UI_LIMITS,
   blockUiText,
   collectActionRefs,
   validateBlockUiDocument,
@@ -31,6 +28,7 @@ import { IntegrationBlockNotifierLayer } from "#apps/notifier";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { ImageTransformSchedulerLive } from "#services/imageTransformScheduler";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
+import { IntegrationBlockUiLive } from "./integrationBlockUi";
 
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 
@@ -41,18 +39,7 @@ const AppTransportDependencies = Layer.mergeAll(
   AppHostedRoutesLive.pipe(Layer.provide(PrismaLayer)),
 );
 
-export const IntegrationBlockUiLive = Layer.succeed(IntegrationBlockUi, {
-  validate: (json, { stored }) =>
-    validateBlockUiDocument(json, { stored }).pipe(
-      Effect.mapError(
-        ({ reason, path, message }) =>
-          new IntegrationBlockRenderInvalidError({ reason, path, message }),
-      ),
-    ),
-  actionRefs: collectActionRefs,
-  text: (tree) => blockUiText(tree),
-  actionArgsMaxBytes: BLOCK_UI_LIMITS.actionArgsBytes,
-});
+export { IntegrationBlockUiLive } from "./integrationBlockUi";
 
 const IntegrationBlockImageTransformsLive: Layer.Layer<
   IntegrationBlockImageTransforms,

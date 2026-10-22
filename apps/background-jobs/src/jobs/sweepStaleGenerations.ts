@@ -1,15 +1,14 @@
 import { PrismaService } from "@reintersect/database";
 import { liveGenerationStateWhere } from "@reintersect/database/turnState";
-import { Clock, Duration, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Duration, Effect } from "effect";
+import { SweepStaleGenerationsDefinition } from "#jobDefinitions/sweepStaleGenerations";
+import { implementJob } from "#lib/jobs/index";
 import { reapDeadRun } from "#services/queuedRunReaping";
 
 const SWEEP_BATCH_SIZE = 100;
 const STALE_GENERATION_TIMEOUT = Duration.minutes(10);
 
-export const SweepStaleGenerations = createJob({
-  id: "sweep-stale-generations",
-  payload: Schema.Struct({}),
+export const SweepStaleGenerations = implementJob(SweepStaleGenerationsDefinition, {
   run: Effect.fn("jobs.sweepStaleGenerations")(function* () {
     const db = yield* PrismaService;
 

@@ -1,11 +1,9 @@
-import { Effect, Schema } from "effect";
-import { CALL_PROMISES_JOB } from "#dmExtras/constants";
+import { Effect } from "effect";
 import { extractCallPromises } from "#dmExtras/promises/call";
-import { createJob } from "#lib/jobs/index";
+import { ExtractCallPromisesDefinition } from "#jobDefinitions/extractCallPromises";
+import { implementJob } from "#lib/jobs/index";
 
-export const ExtractCallPromises = createJob({
-  id: CALL_PROMISES_JOB,
-  payload: Schema.Struct({ callId: Schema.String, transcriptVersion: Schema.Number }),
+export const ExtractCallPromises = implementJob(ExtractCallPromisesDefinition, {
   run: Effect.fn("ExtractCallPromisesJob.run")(function* (payload) {
     yield* extractCallPromises(payload);
   }),

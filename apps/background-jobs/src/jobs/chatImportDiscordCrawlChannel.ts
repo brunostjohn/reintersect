@@ -1,21 +1,13 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { runDiscordCrawlChannel } from "#chatImport/discord/crawl/channel";
 import { finishDiscordChannel } from "#chatImport/discord/crawl/finish";
-import { createJob } from "#lib/jobs/index";
+import {
+  ChatImportDiscordCrawlChannelDefinition,
+  type ChatImportDiscordCrawlChannelPayload,
+} from "#jobDefinitions/chatImportDiscordCrawlChannel";
+import { implementJob } from "#lib/jobs/index";
 
-const ChatImportDiscordCrawlChannelPayload = Schema.Struct({
-  importId: Schema.String,
-  channelId: Schema.String,
-  phase: Schema.Literal("messages", "threads"),
-  before: Schema.optional(Schema.String),
-  threadCursor: Schema.optional(Schema.String),
-  restartKey: Schema.optional(Schema.String),
-});
-
-export const ChatImportDiscordCrawlChannel = createJob({
-  id: "chat-import-discord-crawl-channel",
-  payload: ChatImportDiscordCrawlChannelPayload,
-  concurrency: 4,
+export const ChatImportDiscordCrawlChannel = implementJob(ChatImportDiscordCrawlChannelDefinition, {
   run: Effect.fn("ChatImportDiscordCrawlChannelJob.run")(function* (cursor) {
     yield* runDiscordCrawlChannel(cursor);
   }),

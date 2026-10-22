@@ -1,7 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { MarketingService } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { SyncOrgMarketingPropertiesDefinition } from "#jobDefinitions/syncOrgMarketingProperties";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 /**
  * Reconciles the workspace owner's Loops contact with the org's current paid
@@ -9,11 +10,7 @@ import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
  * on conversions, plan changes, cancellations, and resubscriptions. The actual
  * paid/churn/resubscribe decision is idempotent and lives in MarketingService.
  */
-export const SyncOrgMarketingProperties = createJob({
-  id: "sync-org-marketing-properties",
-  payload: Schema.Struct({
-    organizationId: Schema.String,
-  }),
+export const SyncOrgMarketingProperties = implementJob(SyncOrgMarketingPropertiesDefinition, {
   run: Effect.fn("SyncOrgMarketingPropertiesJob.run")(function* ({ organizationId }) {
     const db = yield* PrismaService;
     const marketing = yield* MarketingService;

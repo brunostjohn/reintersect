@@ -11,17 +11,16 @@ import { linkHostname, webPageFreshness } from "@reintersect/effect/links";
 import { WebPages, webPageContentHash } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Effect, Either, Option } from "effect";
+import { CrawlWebPageDefinition } from "#jobDefinitions/crawlWebPage";
 import { captureWebReferenceResolved } from "#jobs/crawlWebPage/analytics";
 import { readPageBody } from "#jobs/crawlWebPage/body";
 import { resolveFavicon } from "#jobs/crawlWebPage/favicon";
 import { storeWebPageImage } from "#jobs/crawlWebPage/image";
 import { crawlFailureOf, fetchPageSource } from "#jobs/crawlWebPage/metadata";
-import { afterFanOut, CRAWL_WEB_PAGE_JOB_ID, CrawlWebPagePayload } from "#jobs/crawlWebPage/types";
-import { createJob } from "#lib/jobs/index";
+import { afterFanOut } from "#jobs/crawlWebPage/types";
+import { implementJob } from "#lib/jobs/index";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 import { refreshWebPageDerivatives } from "#webPages/refreshWebPageDerivatives";
-
-const CRAWL_WEB_PAGE_CONCURRENCY = 4;
 
 const REUSABLE_FRESHNESS: ReadonlyArray<string> = ["fresh", "terminal", "exhausted"];
 
@@ -151,10 +150,7 @@ const crawlPage = Effect.fn("jobs.crawlWebPage.crawl")(function* (page: WebPageR
   });
 });
 
-export const CrawlWebPage = createJob({
-  id: CRAWL_WEB_PAGE_JOB_ID,
-  payload: CrawlWebPagePayload,
-  concurrency: CRAWL_WEB_PAGE_CONCURRENCY,
+export const CrawlWebPage = implementJob(CrawlWebPageDefinition, {
   run: Effect.fn("jobs.crawlWebPage")(function* (payload) {
     const webPages = yield* WebPages;
 

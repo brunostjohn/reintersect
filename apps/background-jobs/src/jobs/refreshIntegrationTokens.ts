@@ -5,9 +5,10 @@ import {
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Clock, Duration, Effect, Either, Option, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Either, Option } from "effect";
 import { Notifications } from "#exports/services/notifications";
-import { createJob } from "#lib/jobs/index";
+import { RefreshIntegrationTokensDefinition } from "#jobDefinitions/refreshIntegrationTokens";
+import { implementJob } from "#lib/jobs/index";
 import { clearReconnectedIntegrations } from "#notifications/integrationActivity";
 
 const TOKENLESS_PROVIDER = IntegrationProvider.Granola;
@@ -56,9 +57,7 @@ const noticeLostWorkspaceAccess = Effect.fn("RefreshIntegrationTokensJob.noticeL
   },
 );
 
-export const RefreshIntegrationTokens = createJob({
-  id: "refresh-integration-tokens",
-  payload: Schema.Struct({}),
+export const RefreshIntegrationTokens = implementJob(RefreshIntegrationTokensDefinition, {
   run: Effect.fn("RefreshIntegrationTokensJob.run")(function* (_payload, _mutationId) {
     const db = yield* PrismaService;
     const integrations = yield* Integrations;

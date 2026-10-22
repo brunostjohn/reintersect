@@ -1,16 +1,12 @@
 import { Resend } from "@reintersect/effect/services";
 import { dev, shareUrl } from "@reintersect/effect/utils";
 import { createLoginCodeEmail } from "@reintersect/emails";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { SendVerificationOTPDefinition } from "#jobDefinitions/sendVerificationOTP";
 import { renderedEmail } from "#lib/email";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
-export const SendVerificationOTP = createJob({
-  id: "send-verification-otp",
-  payload: Schema.Struct({
-    email: Schema.String,
-    otp: Schema.String,
-  }),
+export const SendVerificationOTP = implementJob(SendVerificationOTPDefinition, {
   run: Effect.fn("SendVerificationOTPJob.run")(function* ({ email, otp }) {
     const resend = yield* Resend;
 

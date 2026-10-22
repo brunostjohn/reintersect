@@ -2,7 +2,7 @@ import type { Job, Queue } from "bullmq";
 import type { ScheduledJob, ScheduleJobArguments } from "#exports/services/jobScheduling";
 import { Context, Effect, Layer, Option } from "effect";
 import { GetQueueError } from "#exports/errors/index";
-import { BackgroundJobs } from "#exports/services/index";
+import { BackgroundJobs } from "#exports/services/backgroundJobs";
 
 export class BackgroundJobsTest extends Context.Tag(
   "@reintersect/effect/testFixtures/backgroundJobs",

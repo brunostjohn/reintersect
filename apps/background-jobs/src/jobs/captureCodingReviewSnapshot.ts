@@ -1,10 +1,9 @@
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { CaptureCodingReviewSnapshotDefinition } from "#jobDefinitions/captureCodingReviewSnapshot";
+import { implementJob } from "#lib/jobs/index";
 import { CodingReviewSnapshots } from "#services/codingReviewSnapshots";
 
-export const CaptureCodingReviewSnapshot = createJob({
-  id: "capture-coding-review-snapshot",
-  payload: Schema.Struct({ conversationId: Schema.String }),
+export const CaptureCodingReviewSnapshot = implementJob(CaptureCodingReviewSnapshotDefinition, {
   run: Effect.fn("jobs.captureCodingReviewSnapshot")(function* ({ conversationId }) {
     const snapshots = yield* CodingReviewSnapshots;
 

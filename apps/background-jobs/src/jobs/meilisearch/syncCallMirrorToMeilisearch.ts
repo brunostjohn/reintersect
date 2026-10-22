@@ -1,15 +1,15 @@
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { callMirrorDocumentId } from "@reintersect/effect/types";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { callsEnabled } from "#calls/flag";
-import { createJob } from "#lib/jobs/index";
+import {
+  type SyncCallMirrorPayload,
+  SyncCallMirrorToMeilisearchDefinition,
+} from "#jobDefinitions/meilisearch/syncCallMirrorToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { buildCallMirrorDocument, CALL_MIRROR_DOCUMENT_SELECT } from "./callMirrorDocuments";
 import { INDEXABLE_CALL_WHERE } from "./callTranscriptDocuments";
-
-export const SYNC_CALL_MIRROR_JOB_ID = "sync-call-mirror-to-meilisearch";
-
-const SyncCallMirrorPayload = Schema.Struct({ mirrorId: Schema.String });
 
 export const syncCallMirrorToMeilisearch = Effect.fn("SyncCallMirrorToMeilisearchJob.run")(
   function* ({ mirrorId }: typeof SyncCallMirrorPayload.Type) {
@@ -48,9 +48,6 @@ export const syncCallMirrorToMeilisearch = Effect.fn("SyncCallMirrorToMeilisearc
   },
 );
 
-export const SyncCallMirrorToMeilisearch = createJob({
-  id: SYNC_CALL_MIRROR_JOB_ID,
-  payload: SyncCallMirrorPayload,
-  concurrency: 1,
+export const SyncCallMirrorToMeilisearch = implementJob(SyncCallMirrorToMeilisearchDefinition, {
   run: syncCallMirrorToMeilisearch,
 });

@@ -1,4 +1,4 @@
-import type { MemoryBackfillPayload } from "#memory/backfill";
+import type { MemoryBackfillPayload } from "#jobDefinitions/backfillAgentMemory";
 import type { ExtractConversationMemoriesOptions } from "#memory/conversationExtraction";
 import type { ScheduleBackfillOptions } from "#memory/scheduling";
 import { OpenRouterClient } from "@effect/ai-openrouter";

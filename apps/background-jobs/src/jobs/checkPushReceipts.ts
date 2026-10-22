@@ -1,19 +1,10 @@
 import { Expo } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect } from "effect";
+import { CheckPushReceiptsDefinition } from "#jobDefinitions/checkPushReceipts";
+import { implementJob } from "#lib/jobs/index";
 import { prunePushTokens, pruneStalePushTokens } from "#lib/notifications/expoPush";
-import { CHECK_PUSH_RECEIPTS_JOB_ID } from "#services/pushReceiptsQueue";
 
-export const CheckPushReceipts = createJob({
-  id: CHECK_PUSH_RECEIPTS_JOB_ID,
-  payload: Schema.Struct({
-    receipts: Schema.Array(
-      Schema.Struct({
-        receiptId: Schema.String,
-        expoPushToken: Schema.String,
-      }),
-    ),
-  }),
+export const CheckPushReceipts = implementJob(CheckPushReceiptsDefinition, {
   run: Effect.fn("CheckPushReceipts.run")(function* ({ receipts }) {
     const expo = yield* Expo;
 

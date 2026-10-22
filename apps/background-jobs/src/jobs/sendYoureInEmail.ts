@@ -3,9 +3,10 @@ import { Resend } from "@reintersect/effect/services";
 import { dev, shareUrl } from "@reintersect/effect/utils";
 import { signInLink } from "@reintersect/effect/workspaceAccess";
 import { createYoureInEmail } from "@reintersect/emails";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option } from "effect";
+import { SendYoureInEmailDefinition } from "#jobDefinitions/sendYoureInEmail";
 import { emailSender, renderedEmail } from "#lib/email";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 import { WaitlistStreamScheduling } from "#services/waitlistStreamScheduling";
 
 const SENDER_USER_SELECT = {
@@ -34,12 +35,7 @@ const youreInSender = Effect.fn("SendYoureInEmailJob.sender")(function* (
   );
 });
 
-export const SendYoureInEmail = createJob({
-  id: "send-youre-in-email",
-  payload: Schema.Struct({
-    email: Schema.String,
-    senderEmail: Schema.optional(Schema.String),
-  }),
+export const SendYoureInEmail = implementJob(SendYoureInEmailDefinition, {
   run: Effect.fn("SendYoureInEmailJob.run")(function* ({ email, senderEmail }) {
     if (dev) {
       yield* Effect.logDebug("Skipping You're in email delivery in local development");

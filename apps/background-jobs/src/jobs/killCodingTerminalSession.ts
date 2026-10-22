@@ -1,15 +1,11 @@
 import { PrismaService } from "@reintersect/database";
 import { terminalTmuxSession } from "@reintersect/effect/codingTerminal";
 import { VercelSandbox } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { KillCodingTerminalSessionDefinition } from "#jobDefinitions/killCodingTerminalSession";
+import { implementJob } from "#lib/jobs/index";
 
-export const KillCodingTerminalSession = createJob({
-  id: "kill-coding-terminal-session",
-  payload: Schema.Struct({
-    conversationId: Schema.String,
-    tabId: Schema.String,
-  }),
+export const KillCodingTerminalSession = implementJob(KillCodingTerminalSessionDefinition, {
   run: Effect.fn("jobs.killCodingTerminalSession")(function* ({ conversationId, tabId }) {
     const db = yield* PrismaService;
     const vercel = yield* VercelSandbox;

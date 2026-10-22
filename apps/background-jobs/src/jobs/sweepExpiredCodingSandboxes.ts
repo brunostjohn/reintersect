@@ -1,14 +1,13 @@
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Clock, Effect } from "effect";
+import { SweepExpiredCodingSandboxesDefinition } from "#jobDefinitions/sweepExpiredCodingSandboxes";
+import { implementJob } from "#lib/jobs/index";
 import { CODING_SANDBOX_IMAGE } from "#services/codingSandboxImage";
 import { teardownCodingSandbox } from "#services/codingSandboxTeardown";
 
 const SWEEP_BATCH_SIZE = 50;
 
-export const SweepExpiredCodingSandboxes = createJob({
-  id: "sweep-expired-coding-sandboxes",
-  payload: Schema.Struct({}),
+export const SweepExpiredCodingSandboxes = implementJob(SweepExpiredCodingSandboxesDefinition, {
   run: Effect.fn("jobs.sweepExpiredCodingSandboxes")(function* () {
     const db = yield* PrismaService;
 

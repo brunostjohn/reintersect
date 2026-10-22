@@ -5,8 +5,12 @@ import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { integrationProviderOfTarget } from "@reintersect/effect/schema";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
-import { Array, Duration, Effect, Match, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Array, Duration, Effect, Match, Option } from "effect";
+import {
+  JOB_ID,
+  WriteBackConnectorContextDefinition,
+} from "#jobDefinitions/writeBackConnectorContext";
+import { implementJob } from "#lib/jobs/index";
 import { installingOwner } from "#memory/connectorOwner";
 import {
   connectorResourceGone,
@@ -14,7 +18,6 @@ import {
   connectorResourceState,
   upsertConnectorResource,
 } from "#memory/connectorResources";
-import { WriteBackTriggerSchema } from "#memory/connectorScheduling";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { renderWriteBackComment, writeBackContentHash } from "#memory/writeBackComment";
 import { writeBackContext } from "#memory/writeBackContext";
@@ -24,7 +27,6 @@ import { writeBackMentions } from "#memory/writeBackMentions";
 import { editWriteBackComment, postWriteBackComment } from "#memory/writeBackProvider";
 import { writeBackResourceEvent } from "#memory/writeBackResource";
 
-const JOB_ID = "write-back-connector-context";
 const MUTEX_WAIT = Duration.seconds(20);
 const FINISHED_STATES = ["closed", "merged"];
 
@@ -271,14 +273,7 @@ const writeBackEvent = Effect.fn("memory.writeBack.event")(function* ({
   });
 });
 
-export const WriteBackConnectorContext = createJob({
-  id: JOB_ID,
-  payload: Schema.Struct({
-    organizationId: Schema.String,
-    trigger: WriteBackTriggerSchema,
-    memoryIds: Schema.Array(Schema.String),
-  }),
-  concurrency: 2,
+export const WriteBackConnectorContext = implementJob(WriteBackConnectorContextDefinition, {
   run: Effect.fn("jobs.writeBackConnectorContext")(function* ({
     memoryIds,
     organizationId,

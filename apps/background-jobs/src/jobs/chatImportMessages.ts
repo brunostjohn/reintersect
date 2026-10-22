@@ -1,13 +1,11 @@
-import { Cause, Effect, Schema } from "effect";
+import { Cause, Effect } from "effect";
 import { runChatImportMessages } from "#chatImport/messages";
 import { failExportPart } from "#chatImport/messagesTrack";
 import { failureCodeFor } from "#chatImport/runState";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportMessagesDefinition } from "#jobDefinitions/chatImportMessages";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportMessages = createJob({
-  id: "chat-import-messages",
-  payload: Schema.Struct({ partId: Schema.String }),
-  concurrency: 1,
+export const ChatImportMessages = implementJob(ChatImportMessagesDefinition, {
   run: Effect.fn("ChatImportMessagesJob.run")(function* ({ partId }) {
     yield* runChatImportMessages(partId);
   }),

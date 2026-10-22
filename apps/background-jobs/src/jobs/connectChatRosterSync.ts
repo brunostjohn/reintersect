@@ -1,13 +1,9 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { syncChatRoster } from "#connect/chat/roster";
-import { createJob } from "#lib/jobs/index";
+import { ConnectChatRosterSyncDefinition } from "#jobDefinitions/connectChatRosterSync";
+import { implementJob } from "#lib/jobs/index";
 
-export const ConnectChatRosterSync = createJob({
-  id: "connect-chat-roster-sync",
-  payload: Schema.Struct({
-    peerId: Schema.String,
-    externalUserIds: Schema.optional(Schema.Array(Schema.String)),
-  }),
+export const ConnectChatRosterSync = implementJob(ConnectChatRosterSyncDefinition, {
   run: Effect.fn("ConnectChatRosterSyncJob.run")(function* ({ peerId, externalUserIds }) {
     const outcome = yield* syncChatRoster({
       peerId,

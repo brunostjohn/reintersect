@@ -1,16 +1,12 @@
 import { Resend } from "@reintersect/effect/services";
 import { shareUrl } from "@reintersect/effect/utils";
 import { createMagicLinkEmail } from "@reintersect/emails";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { SendMagicLinkEmailDefinition } from "#jobDefinitions/sendMagicLinkEmail";
 import { renderedEmail } from "#lib/email";
-import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
+import { implementJob, withExternalServiceResilience } from "#lib/jobs/index";
 
-export const SendMagicLinkEmail = createJob({
-  id: "send-magic-link-email",
-  payload: Schema.Struct({
-    email: Schema.String,
-    url: Schema.String,
-  }),
+export const SendMagicLinkEmail = implementJob(SendMagicLinkEmailDefinition, {
   run: Effect.fn("SendMagicLinkEmailJob.run")(function* ({ email, url }) {
     const resend = yield* Resend;
 

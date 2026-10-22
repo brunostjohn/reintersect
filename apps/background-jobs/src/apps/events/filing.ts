@@ -3,10 +3,10 @@ import type { EventInstall } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { surfaceTitle } from "@reintersect/zero/mutations";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { EmitAppMessageFiledEventsDefinition } from "#jobDefinitions/filing";
+import { implementJob } from "#lib/jobs/index";
 import { chatEventAudience } from "./chatCircle";
 import { enqueueAppEvents, eventTitle, queueAppEvent } from "./payloads";
-import { AppMessageFiledPayloadSchema } from "./schemas";
 
 const conversationTitles = Effect.fn("appEvents.conversationTitles")(function* (
   postIds: ReadonlyArray<string>,
@@ -84,9 +84,7 @@ const filedEvents = Effect.fn("appEvents.filedEvents")(function* ({
   return Array.flatten(queued);
 });
 
-export const EmitAppMessageFiledEvents = createJob({
-  id: "emit-app-message-filed-events",
-  payload: AppMessageFiledPayloadSchema,
+export const EmitAppMessageFiledEvents = implementJob(EmitAppMessageFiledEventsDefinition, {
   run: Effect.fn("EmitAppMessageFiledEventsJob.run")(function* (payload) {
     const db = yield* PrismaService;
 

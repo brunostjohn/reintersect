@@ -1,6 +1,7 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
-import { createJob } from "#lib/jobs/index";
+import { Effect, Option } from "effect";
+import { SyncAppObjectToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncAppObjectToMeilisearch";
+import { implementJob } from "#lib/jobs/index";
 import { loadAppObjectDocument } from "./appObjectDocuments";
 
 export const syncAppObjectToMeilisearch = Effect.fn("SyncAppObjectToMeilisearchJob.run")(
@@ -17,9 +18,6 @@ export const syncAppObjectToMeilisearch = Effect.fn("SyncAppObjectToMeilisearchJ
   },
 );
 
-export const SyncAppObjectToMeilisearch = createJob({
-  id: "sync-app-object-to-meilisearch",
-  payload: Schema.Struct({ objectId: Schema.String }),
+export const SyncAppObjectToMeilisearch = implementJob(SyncAppObjectToMeilisearchDefinition, {
   run: syncAppObjectToMeilisearch,
-  concurrency: 4,
 });

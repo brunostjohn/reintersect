@@ -1,12 +1,10 @@
 import { PrismaService } from "@reintersect/database";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { BackfillScheduling } from "#backfills/central/scheduling";
-import { createJob } from "#lib/jobs/index";
+import { RecoverBackfillsDefinition } from "#jobDefinitions/recoverBackfills";
+import { implementJob } from "#lib/jobs/index";
 
-export const RecoverBackfills = createJob({
-  id: "recover-backfills",
-  payload: Schema.Struct({}),
-  concurrency: 1,
+export const RecoverBackfills = implementJob(RecoverBackfillsDefinition, {
   run: Effect.fn("jobs.recoverBackfills")(function* () {
     const db = yield* PrismaService;
     const scheduling = yield* BackfillScheduling;

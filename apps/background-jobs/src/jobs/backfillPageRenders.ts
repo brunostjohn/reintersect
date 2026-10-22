@@ -3,10 +3,11 @@ import type { PageRenderBackfillFile } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { hasRenderedPages, RENDERED_PAGES_MAX } from "@reintersect/effect/imageVariants";
 import { filePreviewKind } from "@reintersect/effect/types";
-import { Array, Effect, Number, Option, Schema } from "effect";
+import { Array, Effect, Number, Option } from "effect";
 import { DERIVATION_MAX_BYTES } from "#assets/limits";
+import { BackfillPageRendersDefinition } from "#jobDefinitions/backfillPageRenders";
 import { TRANSFORMABLE_UPLOAD_WHERE } from "#jobs/reconcileImageTransforms";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { PageRender } from "#services/pageRender";
 import { PageRenderBackfillScheduler } from "#services/pageRenderBackfillScheduling";
 
@@ -88,12 +89,7 @@ const renderFilePages = Effect.fn("BackfillPageRendersJob.file")(function* (
   );
 });
 
-export const BackfillPageRenders = createJob({
-  id: "backfill-page-renders",
-  concurrency: 1,
-  payload: Schema.Struct({
-    after: Schema.optional(Schema.Struct({ createdAt: Schema.Date, id: Schema.String })),
-  }),
+export const BackfillPageRenders = implementJob(BackfillPageRendersDefinition, {
   run: Effect.fn("BackfillPageRendersJob.run")(function* ({ after }, _mutationId) {
     const db = yield* PrismaService;
     const scheduler = yield* PageRenderBackfillScheduler;

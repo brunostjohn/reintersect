@@ -1,12 +1,14 @@
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, Option } from "effect";
+import {
+  BACKFILL_POST_BINDINGS_JOB,
+  BackfillPostBindingsDefinition,
+} from "#jobDefinitions/backfillPostBindings";
 import { BindPostResources } from "#jobs/bindPostResources";
-import { createJob } from "#lib/jobs/index";
+import { implementJob } from "#lib/jobs/index";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { bindDerivedPostLinks } from "#memory/postLinkDerived";
 import { bindPostLinks, loadPostLinkSource } from "#memory/postLinks";
-
-const BACKFILL_POST_BINDINGS_JOB = "backfill-post-bindings";
 
 const POST_PAGE_SIZE = 200;
 
@@ -42,10 +44,7 @@ const bindPost = Effect.fn("jobs.backfillPostBindings.post")(function* ({
   );
 });
 
-export const BackfillPostBindings = createJob({
-  id: BACKFILL_POST_BINDINGS_JOB,
-  payload: Schema.Struct({ organizationId: Schema.String }),
-  concurrency: 1,
+export const BackfillPostBindings = implementJob(BackfillPostBindingsDefinition, {
   run: Effect.fn("jobs.backfillPostBindings")(function* ({ organizationId }) {
     const db = yield* PrismaService;
 

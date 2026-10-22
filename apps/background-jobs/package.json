@@ -62,6 +62,22 @@
       "types": "./src/ai/tools/integrations/schemas.ts",
       "default": "./src/ai/tools/integrations/schemas.ts"
     },
+    "./services/callScheduler": {
+      "types": "./src/exports/services/callScheduler.ts",
+      "default": "./src/exports/services/callScheduler.ts"
+    },
+    "./services/backgroundJobs": {
+      "types": "./src/exports/services/backgroundJobs.ts",
+      "default": "./src/exports/services/backgroundJobs.ts"
+    },
+    "./services/dmExtrasScheduling": {
+      "types": "./src/dmExtras/schedulingLive.ts",
+      "default": "./src/dmExtras/schedulingLive.ts"
+    },
+    "./services/integrationBlockUi": {
+      "types": "./src/apps/integrationBlockUi.ts",
+      "default": "./src/apps/integrationBlockUi.ts"
+    },
     "./meilisearchDocuments": {
       "types": "./src/exports/meilisearchDocuments.ts",
       "default": "./src/exports/meilisearchDocuments.ts"

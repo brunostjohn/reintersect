@@ -1,12 +1,10 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { runCircleProposal } from "#chatImport/proposal";
 import { transitionTrack } from "#chatImport/runState";
-import { createJob } from "#lib/jobs/index";
+import { ChatImportProposeCirclesDefinition } from "#jobDefinitions/chatImportProposeCircles";
+import { implementJob } from "#lib/jobs/index";
 
-export const ChatImportProposeCircles = createJob({
-  id: "chat-import-propose-circles",
-  payload: Schema.Struct({ importId: Schema.String, request: Schema.Int }),
-  concurrency: 4,
+export const ChatImportProposeCircles = implementJob(ChatImportProposeCirclesDefinition, {
   run: Effect.fn("ChatImportProposeCirclesJob.run")(function* ({ importId, request }) {
     yield* runCircleProposal({ importId, request });
   }),
