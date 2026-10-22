@@ -168,6 +168,16 @@ const seedChat = Effect.gen(function* () {
       mention("person", FABIA_MEMBER_ID, "Fabia"),
       { type: "text", text: " about " },
       mention("post", createId(), "Secret pricing plan"),
+      { type: "text", text: " and " },
+      {
+        type: "externalReference",
+        attrs: {
+          provider: "github",
+          identifier: "acme/repo#123",
+          url: "https://github.com/acme/repo/pull/123",
+          title: "Cap the memory window",
+        },
+      },
     ),
   });
 
@@ -250,7 +260,15 @@ describe("buildChatSnapshot", () => {
         expect(content).toContain("a conversation");
         expect(content).not.toContain("Secret pricing plan");
         expect(content).not.toContain('"mention"');
+        expect(content).toContain('"externalReference"');
+        expect(content).toContain("https://github.com/acme/repo/pull/123");
       }
+
+      expect(payload.resources.references["github:acme/repo#123"]).toMatchObject({
+        provider: "github",
+        kind: "pull_request",
+        url: "https://github.com/acme/repo/pull/123",
+      });
 
       expect(answer).toMatchObject({
         _tag: "assistant",

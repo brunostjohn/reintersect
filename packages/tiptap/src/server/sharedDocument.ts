@@ -15,10 +15,12 @@ import {
   textNode,
   textParagraphNode,
 } from "#isomorphic/index.ts";
-import { keptNode, labelText, NEUTRAL_LABELS, nonEmptyLabel } from "./sharedNodes.ts";
+import { keptNode, labelText, linkText, NEUTRAL_LABELS, nonEmptyLabel } from "./sharedNodes.ts";
 import { quotedCallId, quoteSource, sanitizeQuote } from "./sharedQuotes.ts";
 import {
   embedReferenceBlock,
+  externalReferenceChip,
+  publicTarget,
   referenceInline,
   reintersectReferenceId,
   viewerReference,
@@ -28,6 +30,7 @@ const TABLE_CELL_ATTRS: ReadonlyArray<string> = ["colspan", "rowspan", "colwidth
 
 interface DeliveryOptions {
   readonly keepNodes: false;
+  readonly keepExternalReferences: boolean;
   readonly scope: SharedDocumentScope;
 }
 
@@ -93,6 +96,20 @@ export const referencedDecisionIds = (documents: ReadonlyArray<JSONContent>) =>
     ),
   );
 
+const referencedAgentId = (node: JSONContent) =>
+  Option.orElse(
+    pipe(
+      Option.liftPredicate(node, ({ type }) => type === "mention"),
+      Option.flatMap(({ attrs }) => mentionAttrsOption(attrs)),
+      Option.filter((attrs) => attrs.itemType === "agentConversation"),
+      Option.map(({ id }) => id),
+    ),
+    () => reintersectReferenceId(node, "agent"),
+  );
+
+export const referencedAgentIds = (documents: ReadonlyArray<JSONContent>) =>
+  Array.dedupe(Array.filterMap(Array.flatMap(documents, documentNodes), referencedAgentId));
+
 export const referencedMessageIds = (documents: ReadonlyArray<JSONContent>) =>
   Array.dedupe(
     Array.filterMap(Array.flatMap(documents, documentNodes), (node) =>
@@ -129,6 +146,31 @@ const mentionLabel = ({ attrs, scope }: ScopedMentionOptions) =>
     Match.exhaustive,
   );
 
+const publicMentionKey = (attrs: MentionAttrs) =>
+  Match.value(attrs.itemType).pipe(
+    Match.withReturnType<Option.Option<string>>(),
+    Match.when("post", () => Option.some(`post:${attrs.id}`)),
+    Match.when("agentConversation", () => Option.some(`agent:${attrs.id}`)),
+    Match.orElse(() => Option.none()),
+  );
+
+interface PublicMentionOptions extends ScopedMentionOptions {
+  readonly marks: JSONContent["marks"];
+}
+
+const publicMention = ({ attrs, scope, marks }: PublicMentionOptions) =>
+  pipe(
+    publicMentionKey(attrs),
+    Option.flatMap((key) => publicTarget({ scope, key })),
+    Option.map(({ url, title }) =>
+      linkText({
+        label: Option.getOrElse(nonEmptyLabel(attrs.text), () => title),
+        href: url,
+        marks,
+      }),
+    ),
+  );
+
 const keepsMention = ({ attrs, scope }: ScopedMentionOptions) =>
   Match.value(attrs.itemType).pipe(
     Match.when("person", () => Option.isSome(nonEmptyLabel(attrs.text))),
@@ -137,8 +179,11 @@ const keepsMention = ({ attrs, scope }: ScopedMentionOptions) =>
     Match.orElse(() => false),
   );
 
-const keptReference = (options: SanitizeOptions, node: JSONContent) =>
-  options.keepNodes ? viewerReference({ node, scope: options.scope }) : Option.none();
+const keptReference = (options: SanitizeOptions, node: JSONContent) => {
+  if (options.keepNodes) return viewerReference({ node, scope: options.scope });
+
+  return options.keepExternalReferences ? externalReferenceChip(node) : Option.none();
+};
 
 const mirroredBlock = (scope: SharedDocumentScope, node: JSONContent) =>
   pipe(
@@ -199,12 +244,14 @@ const sanitizeNode =
               return [{ ...keptNode(node), attrs: { ...node.attrs, id: mapped.value } }];
             }
 
-            return keepNodes && keepsMention({ attrs, scope })
-              ? [keptNode(node)]
-              : Option.match(mentionLabel({ attrs, scope }), {
-                  onNone: () => [],
-                  onSome: (label) => labelText(label, node.marks),
-                });
+            if (keepNodes && keepsMention({ attrs, scope })) return [keptNode(node)];
+
+            return Option.getOrElse(publicMention({ attrs, scope, marks: node.marks }), () =>
+              Option.match(mentionLabel({ attrs, scope }), {
+                onNone: () => [],
+                onSome: (label) => labelText(label, node.marks),
+              }),
+            );
           },
         }),
       ),
@@ -255,7 +302,10 @@ const sanitizeDocument = (options: SanitizeOptions, document: JSONContent) =>
   Option.getOrElse(Array.head(sanitizeNode(options)(document)), () => documentNode());
 
 export const sanitizeSharedDocument = (scope: SharedDocumentScope, document: JSONContent) =>
-  sanitizeDocument({ scope, keepNodes: false }, document);
+  sanitizeDocument({ scope, keepNodes: false, keepExternalReferences: false }, document);
+
+export const sanitizeSharedPrompt = (scope: SharedDocumentScope, document: JSONContent) =>
+  sanitizeDocument({ scope, keepNodes: false, keepExternalReferences: true }, document);
 
 export const sanitizeViewerDocument = (scope: ViewerDocumentScope, document: JSONContent) =>
   sanitizeDocument({ scope, keepNodes: true }, document);

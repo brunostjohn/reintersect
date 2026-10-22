@@ -10,6 +10,7 @@ import type { ViewContext } from "./viewContext";
 import { PrismaService } from "@reintersect/database";
 import {
   quotedVideoIds,
+  referencedAgentIds,
   referencedCallIds,
   referencedConversationIds,
   referencedDecisionIds,
@@ -20,6 +21,7 @@ import { DbError } from "#errors/index";
 import { findViewCallRefs } from "./viewCallRefs";
 import { loadVisibleFiles } from "./viewFiles";
 import { loadViewMessageRefs } from "./viewMessageRefs";
+import { loadViewPublicTargets } from "./viewPublicTargets";
 import { visibleCommentWhere, visibleDecisionWhere, visiblePostsWhere } from "./viewVisibility";
 
 const scopeFailure = () => new DbError({ message: "Failed to check the shared references" });
@@ -68,7 +70,8 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
       Array.isNonEmptyReadonlyArray(videoIds) ||
       Array.isNonEmptyReadonlyArray(callIds) ||
       Array.isNonEmptyReadonlyArray(decisionIds) ||
-      Array.isNonEmptyReadonlyArray(messageIds)
+      Array.isNonEmptyReadonlyArray(messageIds) ||
+      Array.isNonEmptyReadonlyArray(referencedAgentIds(documents))
     )
   ) {
     return {
@@ -81,7 +84,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
     } satisfies ViewerDocumentScope;
   }
 
-  const [posts, replies, videos, callRefs, decisions, messages] = yield* Effect.all(
+  const [posts, replies, videos, callRefs, decisions, messages, publicLinks] = yield* Effect.all(
     [
       db.teamMessageBoardPost
         .findMany({
@@ -108,8 +111,9 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
         })
         .pipe(Effect.mapError(scopeFailure)),
       loadViewMessageRefs({ context, messageIds }),
+      loadViewPublicTargets({ orgId, documents }),
     ],
-    { concurrency: 5 },
+    { concurrency: 6 },
   );
 
   const refsById = HashMap.fromIterable(
@@ -140,6 +144,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
       ),
     ),
     messages,
+    publicLinks,
     conversationUrl,
   } satisfies ViewerDocumentScope;
 });

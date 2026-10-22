@@ -812,7 +812,7 @@ describe("public links in a composer with chips only", () => {
   });
 
   it.each([
-    ["a chat link", `https://shared.reintersect.com/chat/${token}`],
+    ["a chat message link", `https://shared.reintersect.com/message/${token}`],
     ["an embed link", `https://shared.reintersect.com/embed/post/${token}`],
   ])("leaves %s to the default paste", (_case, link) => {
     const { adapter } = publicLinkAdapter();

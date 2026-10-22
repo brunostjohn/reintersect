@@ -17,6 +17,7 @@ import { loadViewMentions } from "./viewMentions";
 import { collectViewNodes, customEmojiIdsOf } from "./viewNodes";
 import { loadViewQuotes } from "./viewQuotes";
 import { reactionCustomEmojiIds, textReactionGroups } from "./viewReactions";
+import { loadViewRecords } from "./viewRecords";
 import { viewReferences } from "./viewReferences";
 import { loadViewReferenceWhy } from "./viewWhy";
 
@@ -64,7 +65,7 @@ export const loadViewResources = Effect.fn("connect.view.resources")(function* (
       String.startsWith("video/")(file.mimeType),
     );
 
-  const [videos, customEmoji, mentions, quotes, calls, previews, why, integrationBlocks] =
+  const [videos, customEmoji, mentions, quotes, calls, previews, records, why, integrationBlocks] =
     yield* Effect.all(
       [
         loadViewVideoResources({
@@ -86,6 +87,7 @@ export const loadViewResources = Effect.fn("connect.view.resources")(function* (
         loadViewQuotes({ context, quotes: nodes.quotes, videos: visible }),
         loadViewCalls({ context, callIds: [...callIds, ...referencedCallIds(documents)] }),
         loadViewLinkPreviews({ context, items }),
+        loadViewRecords({ orgId: circle.orgId, references: nodes.references }),
         loadViewReferenceWhy({ context, items }),
         loadViewIntegrationBlocks({ context, items }),
       ],
@@ -108,7 +110,7 @@ export const loadViewResources = Effect.fn("connect.view.resources")(function* (
     customEmoji,
     mentions,
     quotes,
-    references: viewReferences({ references: nodes.references, previews }),
+    references: viewReferences({ references: nodes.references, previews, records }),
     referenceWhy: why,
     decisions: Record.fromEntries(
       Array.map(decisions, ({ id, resource }) => [id, resource] as const),

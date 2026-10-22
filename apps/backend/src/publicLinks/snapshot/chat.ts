@@ -13,7 +13,8 @@ import {
 } from "@reintersect/effect/services";
 import { PublicChatPayloadSchema } from "@reintersect/effect/types";
 import { ActorAvatar, actorIdentity } from "@reintersect/effect/utils";
-import { sanitizeSharedDocument } from "@reintersect/tiptap/server";
+import { documentNode } from "@reintersect/tiptap/isomorphic";
+import { sanitizeSharedPrompt } from "@reintersect/tiptap/server";
 import {
   Array,
   DateTime,
@@ -27,6 +28,10 @@ import {
   Record,
   Schema,
 } from "effect";
+import { collectViewNodes } from "#connect/viewNodes";
+import { loadViewPublicTargets } from "#connect/viewPublicTargets";
+import { loadViewRecords } from "#connect/viewRecords";
+import { viewReferences } from "#connect/viewReferences";
 import { DbError } from "#errors/index";
 import {
   loadChatCustomEmoji,
@@ -266,13 +271,28 @@ export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function
   const previews = Array.flatMap(entries, (entry) =>
     entry._tag === "assistant" ? Array.map(entry.message.items, ({ preview }) => preview) : [],
   );
+  const promptSources = Array.flatMap(entries, (entry) =>
+    entry._tag === "user" ? [[entry.id, entry.message.content] as const] : [],
+  );
+  const publicLinks = yield* loadViewPublicTargets({
+    orgId,
+    documents: Array.map(promptSources, ([, content]) => content),
+  });
+  const prompts = HashMap.fromIterable(
+    Array.map(
+      promptSources,
+      ([id, content]) =>
+        [id, sanitizeSharedPrompt({ ...EMPTY_SCOPE, publicLinks }, content)] as const,
+    ),
+  );
+  const promptReferences = collectViewNodes([...HashMap.values(prompts)]).references;
   const taskDescriptions = HashMap.fromIterable(
     Array.filterMap(conversation.tasks, ({ toolCallId, description }) =>
       Option.map(Option.fromNullable(toolCallId), (id) => [id, description] as const),
     ),
   );
 
-  const [chatFiles, mentions, customEmoji, toolkitNames, owner] = yield* Effect.all(
+  const [chatFiles, mentions, customEmoji, toolkitNames, owner, records] = yield* Effect.all(
     [
       loadChatFiles({
         conversationId,
@@ -283,8 +303,9 @@ export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function
       loadChatCustomEmoji({ orgId, names: Array.flatMap(markdown, markdownEmojiNames) }),
       loadToolkitNames(previews),
       toChatAuthor({ member: conversation.member, workspaceName }),
+      loadViewRecords({ orgId, references: promptReferences }),
     ],
-    { concurrency: 5 },
+    { concurrency: 6 },
   );
 
   const turns = yield* Effect.forEach(entries, (entry) =>
@@ -297,7 +318,7 @@ export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function
             id,
             createdAt: DateTime.unsafeMake(message.createdAt),
             author,
-            content: sanitizeSharedDocument(EMPTY_SCOPE, message.content),
+            content: Option.getOrElse(HashMap.get(prompts, id), () => documentNode()),
             fileIds: Array.filterMap(message.attachments, ({ fileUploadId }) =>
               Option.liftPredicate(fileUploadId, (fileId) => Record.has(chatFiles.files, fileId)),
             ),
@@ -321,7 +342,11 @@ export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function
     customEmoji,
     mentions,
     quotes: {},
-    references: {},
+    references: viewReferences({
+      references: promptReferences,
+      previews: HashMap.empty(),
+      records,
+    }),
     referenceWhy: {},
     decisions: {},
     textReactions: {},

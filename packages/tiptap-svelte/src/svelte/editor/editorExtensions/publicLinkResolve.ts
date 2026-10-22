@@ -8,7 +8,7 @@ import { resolveCallUrl } from "./callReferenceResolve";
 export const isResolvablePublicLinkUrl = (url: string, shareOrigins: ReadonlyArray<string>) => {
   const kind = parsePublicLinkUrl(url, { extraOrigins: shareOrigins })?.kind;
 
-  return kind === "post" || kind === "decision";
+  return kind === "post" || kind === "decision" || kind === "agentChat";
 };
 
 export const isPublicLinkUrl = (adapter: ExternalReferenceAdapter | undefined, url: string) =>

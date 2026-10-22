@@ -7,7 +7,7 @@ import {
 import { parseEmbedUrl } from "@reintersect/effect/schema/embeds";
 import { Array, HashMap, HashSet, Match, Option, pipe, Schema } from "effect";
 import { ExternalReferenceAttrsSchema, paragraphNode, textNode } from "#isomorphic/index.ts";
-import { keptNode, labelText, NEUTRAL_LABELS, nonEmptyLabel } from "./sharedNodes.ts";
+import { keptNode, labelText, linkText, NEUTRAL_LABELS, nonEmptyLabel } from "./sharedNodes.ts";
 
 const REFERENCE_NODE_TYPES: ReadonlyArray<string | undefined> = [
   "externalReference",
@@ -87,6 +87,14 @@ export const embedReferenceBlock = (node: JSONContent) =>
     })),
   );
 
+export const externalReferenceChip = (node: JSONContent) =>
+  pipe(
+    Option.liftPredicate(node, ({ type }) => type === "externalReference"),
+    Option.flatMap(externalReferenceAttrs),
+    Option.filter(({ provider }) => provider !== "reintersect"),
+    Option.map(() => keptNode(node)),
+  );
+
 const externalLink = (node: JSONContent) =>
   Option.match(externalReferenceAttrs(node), {
     onNone: () => [],
@@ -103,12 +111,35 @@ export interface ScopedNodeOptions {
   readonly scope: SharedDocumentScope;
 }
 
+export interface PublicTargetOptions {
+  readonly scope: SharedDocumentScope;
+  readonly key: string;
+}
+
+export const publicTarget = ({ scope, key }: PublicTargetOptions) =>
+  Option.flatMap(Option.fromNullable(scope.publicLinks), HashMap.get(key));
+
+interface ReintersectInlineOptions extends ScopedReferenceOptions {
+  readonly marks: JSONContent["marks"];
+}
+
+const reintersectInline = ({ attrs, scope, marks }: ReintersectInlineOptions) =>
+  Option.match(publicTarget({ scope, key: attrs.identifier }), {
+    onNone: () => labelText(reintersectLabel({ attrs, scope }), marks),
+    onSome: ({ url, title }) =>
+      linkText({
+        label: Option.getOrElse(nonEmptyLabel(attrs.title), () => title),
+        href: url,
+        marks,
+      }),
+  });
+
 export const referenceInline = ({ node, scope }: ScopedNodeOptions) =>
   Option.match(referenceAttrs(node), {
     onNone: () => [],
     onSome: (attrs) =>
       attrs.provider === "reintersect"
-        ? labelText(reintersectLabel({ attrs, scope }), node.marks)
+        ? reintersectInline({ attrs, scope, marks: node.marks })
         : externalLink(node),
   });
 

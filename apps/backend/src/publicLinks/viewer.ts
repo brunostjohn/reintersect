@@ -13,6 +13,7 @@ import {
   agentConversationPath,
   chatMessagePath,
   conversationPath,
+  formatDecisionPermalinkHash,
   getOpenInWorkspacePermalink,
 } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
@@ -29,9 +30,18 @@ const SOURCE_CIRCLE_SELECT = { slug: true, name: true, emoji: true } satisfies P
 
 const READABLE_SOURCE_SELECT = {
   agentConversationId: true,
+  decisionId: true,
   post: { select: { id: true, mergedIntoPostId: true, team: { select: SOURCE_CIRCLE_SELECT } } },
   message: { select: { id: true, team: { select: SOURCE_CIRCLE_SELECT } } },
 } satisfies Prisma.PublicLinkSelect;
+
+interface DecisionHashOptions {
+  readonly kind: PublicLinkKind;
+  readonly decisionId: string | null;
+}
+
+const decisionHash = ({ kind, decisionId }: DecisionHashOptions) =>
+  kind === "decision" && decisionId !== null ? formatDecisionPermalinkHash(decisionId) : "";
 
 interface InAppTargetOptions {
   readonly kind: PublicLinkKind;
@@ -42,7 +52,7 @@ interface InAppTargetOptions {
 const inAppTarget = ({ kind, title, source }: InAppTargetOptions) =>
   Option.fromNullable(source.post).pipe(
     Option.map((post) => ({
-      path: `${conversationPath({ postId: post.mergedIntoPostId ?? post.id, teamSlug: post.team.slug })}${kind === "decision" ? "#decision" : ""}`,
+      path: `${conversationPath({ postId: post.mergedIntoPostId ?? post.id, teamSlug: post.team.slug })}${decisionHash({ kind, decisionId: source.decisionId })}`,
       circle: { name: post.team.name, emoji: post.team.emoji },
     })),
     Option.orElse(() =>

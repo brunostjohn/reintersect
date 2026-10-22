@@ -16,7 +16,7 @@ const LIVE_CIRCLE_SELECT = {
   connectPeer: { select: { id: true } },
 } satisfies Prisma.TeamSelect;
 
-const LIVE_LINK_SELECT = {
+export const LIVE_LINK_SELECT = {
   id: true,
   kind: true,
   token: true,
@@ -176,6 +176,17 @@ const sharerCanRead = (link: LiveLink) =>
     Match.when("chatMessage", () => sharerCanReadMessage(link)),
     Match.exhaustive,
   );
+
+export const isLiveReferenceTarget = (link: LiveLink) =>
+  Effect.if(link.organization.publicLinksEnabled && !link.createdBy.deactivated, {
+    onTrue: () =>
+      Match.value(link.kind).pipe(
+        Match.when("agentChat", () => Effect.succeed(ownerCanReadChat(link))),
+        Match.whenOr("post", "decision", "chatConversation", () => sharerCanReadSharedPost(link)),
+        Match.orElse(() => Effect.succeed(false)),
+      ),
+    onFalse: () => Effect.succeed(false),
+  });
 
 export const resolveLiveLink = Effect.fn("publicLinks.resolveLiveLink")(function* (token: string) {
   const db = yield* PrismaService;

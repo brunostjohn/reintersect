@@ -17,11 +17,13 @@ import { loadViewLinkPreviews } from "#connect/viewLinks";
 import { loadViewMentions } from "#connect/viewMentions";
 import { loadViewMessageRefs } from "#connect/viewMessageRefs";
 import { collectViewNodes } from "#connect/viewNodes";
+import { loadViewPublicTargets } from "#connect/viewPublicTargets";
 import {
   reactionCustomEmojiIds,
   textReactionGroups,
   wholeItemReactions,
 } from "#connect/viewReactions";
+import { loadViewRecords } from "#connect/viewRecords";
 import { viewReferences } from "#connect/viewReferences";
 import { optionalDateTime, toViewAuthor } from "#connect/viewSummary";
 import { loadViewReferenceWhy } from "#connect/viewWhy";
@@ -102,17 +104,21 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
     ...Array.flatMap(rows, messageFiles),
   ];
   const videoIds = HashSet.fromIterable(videoFileIds(owned));
-  const messageRefs = yield* loadViewMessageRefs({
-    context,
-    messageIds: Array.filter(
-      referencedMessageIds([
-        ...Array.map([...rows, ...quoted], ({ content }) => content),
-        ...Option.toArray(Option.map(opening, ({ content }) => content)),
-        ...Option.toArray(Option.map(decision, ({ document }) => document)),
-      ]),
-      (id) => HashSet.has(pageIds, id),
-    ),
-  });
+  const sources = [
+    ...Array.map([...rows, ...quoted], ({ content }) => content),
+    ...Option.toArray(Option.map(opening, ({ content }) => content)),
+    ...Option.toArray(Option.map(decision, ({ document }) => document)),
+  ];
+  const [messageRefs, publicLinks] = yield* Effect.all(
+    [
+      loadViewMessageRefs({
+        context,
+        messageIds: Array.filter(referencedMessageIds(sources), (id) => HashSet.has(pageIds, id)),
+      }),
+      loadViewPublicTargets({ orgId: context.circle.orgId, documents: sources }),
+    ],
+    { concurrency: 2 },
+  );
   const scope = {
     teamId: context.circle.id,
     sharedIds: HashSet.fromIterable([
@@ -136,6 +142,7 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
     ),
     conversationUrl: context.links.conversationUrl,
     messages: messageRefs,
+    publicLinks,
   } satisfies ViewerDocumentScope;
 
   const bodyOf = (content: JSONContent) =>
@@ -161,7 +168,7 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
   const nodes = collectViewNodes(documents);
   const reactions = Array.flatMap(rows, (row) => row.reactions);
 
-  const [fileResources, customEmoji, mentions, previews, referenceWhy] = yield* Effect.all(
+  const [fileResources, customEmoji, mentions, previews, records, referenceWhy] = yield* Effect.all(
     [
       loadChatFileResources({
         context,
@@ -181,9 +188,10 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
         mentions: Array.filter(nodes.mentions, ({ itemType }) => itemType !== "post"),
       }),
       loadViewLinkPreviews({ context, items }),
+      loadViewRecords({ orgId: context.circle.orgId, references: nodes.references }),
       loadViewReferenceWhy({ context, items }),
     ],
-    { concurrency: 5 },
+    { concurrency: 6 },
   );
 
   const authorOf = (author: ActorIdentityRow) => toViewAuthor({ author, context });
@@ -221,7 +229,7 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
       bodyFor,
       authorOf,
     }),
-    references: viewReferences({ references: nodes.references, previews }),
+    references: viewReferences({ references: nodes.references, previews, records }),
     referenceWhy,
     decisions: Record.fromEntries(
       Option.toArray(

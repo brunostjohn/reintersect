@@ -34,7 +34,13 @@ import {
   postMentionData,
   quoteOf,
 } from "./viewerNodeData";
-import { linkImageUrl, screenStudioUrl, webPageOf, webPageRow } from "./viewerReferenceData";
+import {
+  connectorRecordRow,
+  linkImageUrl,
+  screenStudioUrl,
+  webPageOf,
+  webPageRow,
+} from "./viewerReferenceData";
 
 export const provideViewerData = (store: ViewerContentStore) => {
   const circleLink = () => ({ circle: store.circle, homeHref: store.homeHref });
@@ -113,8 +119,11 @@ export const provideViewerData = (store: ViewerContentStore) => {
     scope: undefined,
     useConnectorResource: (args) =>
       fromTanstackQuery(
-        store.lookup((resources) => webPageOf(resources, args())),
-        { transformData: webPageRow },
+        store.lookup((resources) => {
+          const page = webPageOf(resources, args());
+
+          return page === undefined ? connectorRecordRow(resources, args()) : webPageRow(page);
+        }),
       ),
     imageUrls: {
       linkImage: ({ imageKey, width, format }) =>

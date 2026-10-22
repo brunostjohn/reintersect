@@ -2,6 +2,8 @@ import { expect } from "@playwright/test";
 import { createCircle, findMemberRow, shortId, test } from "$e2e/fixtures";
 import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 
+const COLD_CONTEXT_STARTUP = { timeout: 30_000 };
+
 test.describe("Circle settings routes", () => {
   for (const external of [false, true]) {
     test(`normal members can read the directory (external: ${external})`, async ({
@@ -228,9 +230,9 @@ test.describe("Circle settings routes", () => {
     try {
       await touchPage.goto(`/settings/circle/${circle.slug}`, { waitUntil: "load" });
       await waitForAppStartup(touchPage);
-      await expect(
-        touchPage.getByRole("heading", { name: circle.name, exact: true }),
-      ).toBeVisible();
+      await expect(touchPage.getByRole("heading", { name: circle.name, exact: true })).toBeVisible(
+        COLD_CONTEXT_STARTUP,
+      );
       await expect(touchPage.getByRole("heading", { name: "Danger zone" })).toBeVisible();
 
       const mainContent = touchPage.locator("#main-content");

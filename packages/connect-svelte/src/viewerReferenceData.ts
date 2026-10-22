@@ -8,11 +8,12 @@ import type {
 import type { ViewReference, ViewResources, ViewWebPreview } from "./types";
 import { linkHostname } from "@reintersect/effect/links";
 import { snapshotOfReferenceDetails } from "@reintersect/effect/schema/connectorResourceProjection";
-import { Match, Option, pipe, Record, String } from "effect";
+import { ExternalReferenceDetails } from "@reintersect/effect/schema/externalReferences";
+import { Array, Match, Option, pipe, Record, Schema, String } from "effect";
 import { resolveBackendUrl } from "./backendUrl";
 import { assetVariantUrl } from "./viewerNodeData";
 
-const CRAWLED_PREVIEW_SYNCED_AT = 0;
+const SNAPSHOT_SYNCED_AT = 0;
 
 export interface ViewerWebPage {
   readonly externalRef: string;
@@ -79,9 +80,46 @@ export const webPageRow = (page: ViewerWebPage) =>
     externalRef: page.externalRef,
     externalCreatedAt: null,
     externalUpdatedAt: null,
-    syncedAt: CRAWLED_PREVIEW_SYNCED_AT,
+    syncedAt: SNAPSHOT_SYNCED_AT,
     goneAt: null,
   }) satisfies ConnectorResourceRow;
+
+const timeOf = (date: Date | null) => (date === null ? null : date.getTime());
+
+export const connectorRecordRow = (
+  resources: ViewResources,
+  lookup: ConnectorResourceLookup | undefined,
+) =>
+  pipe(
+    Option.fromNullable(lookup),
+    Option.flatMap(({ provider, externalRef }) =>
+      pipe(
+        Array.findFirst(Record.values(resources.references), (reference) =>
+          Option.filter(
+            Option.fromNullable(reference.record),
+            (record) => record.externalRef === externalRef,
+          ),
+        ),
+        Option.flatMap(({ details }) =>
+          Schema.decodeUnknownOption(ExternalReferenceDetails)(details),
+        ),
+        Option.map((details) => {
+          const snapshot = snapshotOfReferenceDetails(details);
+
+          return {
+            ...snapshot,
+            provider,
+            externalRef,
+            externalCreatedAt: timeOf(snapshot.externalCreatedAt),
+            externalUpdatedAt: timeOf(snapshot.externalUpdatedAt),
+            syncedAt: SNAPSHOT_SYNCED_AT,
+            goneAt: null,
+          } satisfies ConnectorResourceRow;
+        }),
+      ),
+    ),
+    Option.getOrUndefined,
+  );
 
 export interface ViewerLinkImageOptions {
   readonly backendUrl: string;

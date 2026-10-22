@@ -25,12 +25,18 @@ export interface SharedCallTarget {
   readonly title: string | null;
 }
 
+export interface SharedPublicTarget {
+  readonly url: string;
+  readonly title: string;
+}
+
 export interface SharedDocumentScope {
   readonly teamId: string | null;
   readonly sharedIds: HashSet.HashSet<string>;
   readonly personMentionIds?: HashMap.HashMap<string, string>;
   readonly calls: HashMap.HashMap<string, SharedCallTarget>;
   readonly blockMirrors?: HashMap.HashMap<string, string>;
+  readonly publicLinks?: HashMap.HashMap<string, SharedPublicTarget>;
 }
 
 export interface ViewerCallTarget extends SharedCallTarget {

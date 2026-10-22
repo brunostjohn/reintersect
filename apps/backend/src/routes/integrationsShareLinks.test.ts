@@ -14,9 +14,11 @@ const SESSION = { memberId: "member_1", orgId: "org_1", userId: "user_1" };
 const CONVERSATION_PATH = "/circles/acme/conversation/post_1";
 
 interface PublicLinkFixture {
-  readonly kind: "post" | "decision" | "agentChat";
+  readonly kind: "post" | "decision" | "agentChat" | "chatMessage";
   readonly organizationId: string;
   readonly currentDecisionId: string | null;
+  readonly decisionId?: string;
+  readonly agentConversationId?: string;
 }
 
 interface PublicLinkLookup {
@@ -44,6 +46,13 @@ const POST_LINK: PublicLinkFixture = {
   currentDecisionId: "decision_2",
 };
 
+const AGENT_CHAT_LINK: PublicLinkFixture = {
+  kind: "agentChat",
+  organizationId: "org_1",
+  currentDecisionId: null,
+  agentConversationId: "agent_1",
+};
+
 const detailsOf = (
   target: ExternalReferenceTarget,
   access: "full" | "restricted",
@@ -57,6 +66,17 @@ const detailsOf = (
   };
 
   if (access === "restricted") return { ...base, kind: "post", access };
+  if (target.provider === "reintersect" && target.kind === "agent") {
+    return {
+      ...base,
+      kind: "agent",
+      access,
+      summary: null,
+      lastActivityAt: null,
+      ownerMemberId: "member_1",
+      messageCount: 4,
+    };
+  }
   if (target.provider === "reintersect" && target.kind === "decision") {
     return {
       ...base,
@@ -107,11 +127,16 @@ const withLink = ({ link, recorded, access = "full" }: WithLinkOptions) =>
             return Effect.succeed(
               matches
                 ? {
-                    post: {
-                      id: "post_1",
-                      currentDecisionId: link.currentDecisionId,
-                      team: { slug: "acme" },
-                    },
+                    decisionId: link.decisionId ?? null,
+                    agentConversationId: link.agentConversationId ?? null,
+                    post:
+                      link.kind === "agentChat"
+                        ? null
+                        : {
+                            id: "post_1",
+                            currentDecisionId: link.currentDecisionId,
+                            team: { slug: "acme" },
+                          },
                   }
                 : null,
             );
@@ -194,6 +219,40 @@ describe("integrations.resolvePublicLinkShare", () => {
     }).pipe(withLink({ link: { ...POST_LINK, kind: "decision" }, recorded }));
   });
 
+  it.effect("answers the decision that was shared even after the conversation moved on", () => {
+    const recorded = recorder();
+
+    return Effect.gen(function* () {
+      const details = yield* resolvePublicLinkShare({
+        session: SESSION,
+        url: `https://shared.reintersect.com/decision/${TOKEN}`,
+      });
+
+      expect(details).toMatchObject({ kind: "decision", identifier: "decision_1" });
+      expect(recorded.targets[0]?.url?.endsWith(`${CONVERSATION_PATH}#decision-decision_1`)).toBe(
+        true,
+      );
+    }).pipe(
+      withLink({ link: { ...POST_LINK, kind: "decision", decisionId: "decision_1" }, recorded }),
+    );
+  });
+
+  it.effect("answers the agent chat a chat link shares", () => {
+    const recorded = recorder();
+
+    return Effect.gen(function* () {
+      const details = yield* resolvePublicLinkShare({
+        session: SESSION,
+        url: `https://shared.reintersect.com/chat/${TOKEN}`,
+      });
+
+      expect(details).toMatchObject({ kind: "agent", access: "full", identifier: "agent_1" });
+      expect(recorded.targets[0]).toMatchObject({ provider: "reintersect", kind: "agent" });
+      expect(recorded.targets[0]?.url?.endsWith("/agents/agent_1")).toBe(true);
+      expect(JSON.stringify(details)).not.toContain(TOKEN);
+    }).pipe(withLink({ link: AGENT_CHAT_LINK, recorded }));
+  });
+
   it.effect("refuses another workspace's link before reading any reference", () => {
     const recorded = recorder();
 
@@ -205,16 +264,16 @@ describe("integrations.resolvePublicLinkShare", () => {
     }).pipe(withLink({ link: { ...POST_LINK, organizationId: "org_2" }, recorded }));
   });
 
-  it.effect("leaves a chat link plain without looking it up", () => {
+  it.effect("leaves a chat message link plain without looking it up", () => {
     const recorded = recorder();
 
     return Effect.gen(function* () {
-      expect(yield* failureOf(`https://shared.reintersect.com/chat/${TOKEN}`)).toBeInstanceOf(
+      expect(yield* failureOf(`https://shared.reintersect.com/message/${TOKEN}`)).toBeInstanceOf(
         ExternalReferenceNotFound,
       );
       expect(recorded.lookups).toStrictEqual([]);
       expect(recorded.targets).toStrictEqual([]);
-    }).pipe(withLink({ link: { ...POST_LINK, kind: "agentChat" }, recorded }));
+    }).pipe(withLink({ link: { ...POST_LINK, kind: "chatMessage" }, recorded }));
   });
 
   it.effect("refuses a link whose segment does not match the stored kind", () => {

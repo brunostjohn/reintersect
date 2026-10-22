@@ -34,6 +34,19 @@ export const labelText = (label: string, marks: Marks) => [
   textNode(label, withoutProvenance(marks)),
 ];
 
+export interface LinkTextOptions {
+  readonly label: string;
+  readonly href: string;
+  readonly marks: Marks;
+}
+
+export const linkText = ({ label, href, marks }: LinkTextOptions) => [
+  textNode(label, [
+    ...Array.filter(withoutProvenance(marks) ?? [], ({ type }) => type !== "link"),
+    { type: "link", attrs: { href } },
+  ]),
+];
+
 export const quoteBlock = (content: ReadonlyArray<JSONContent>) => ({
   type: "blockquote",
   content: Array.fromIterable(content),

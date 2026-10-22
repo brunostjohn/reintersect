@@ -7,6 +7,22 @@ const SHARE = "https://shared.reintersect.com";
 const LOCAL_SHARE = "http://localhost:5175";
 const POST_URL = "https://app.reintersect.com/circles/eng/conversation/post_1";
 
+const AGENT_URL = "https://app.reintersect.com/agents/agent_1";
+
+const fullAgent = {
+  provider: "reintersect" as const,
+  kind: "agent" as const,
+  access: "full" as const,
+  identifier: "agent_1",
+  url: AGENT_URL,
+  title: "Pricing research",
+  description: null,
+  summary: null,
+  lastActivityAt: null,
+  ownerMemberId: "member_1",
+  messageCount: 4,
+};
+
 const fullPost = {
   provider: "reintersect" as const,
   kind: "post" as const,
@@ -40,6 +56,7 @@ describe("isResolvablePublicLinkUrl", () => {
   it.each([
     `${SHARE}/post/${TOKEN}`,
     `${SHARE}/decision/${TOKEN}`,
+    `${SHARE}/chat/${TOKEN}`,
     `${SHARE}/post/${TOKEN}/`,
     `${SHARE}/post/${TOKEN}?utm_source=slack`,
     `${LOCAL_SHARE}/decision/${TOKEN}`,
@@ -48,7 +65,7 @@ describe("isResolvablePublicLinkUrl", () => {
   });
 
   it.each([
-    ["a chat link", `${SHARE}/chat/${TOKEN}`],
+    ["a chat message link", `${SHARE}/message/${TOKEN}`],
     ["an embed", `${SHARE}/embed/post/${TOKEN}`],
     ["a preview image", `${SHARE}/post/${TOKEN}/og.png`],
     ["a file", `${SHARE}/public-links/${TOKEN}/files/file_1`],
@@ -90,6 +107,19 @@ describe("resolvePastedLink", () => {
     );
   });
 
+  it("answers the chip of the agent chat a chat link names", async () => {
+    const adapter = adapterWith({
+      resolvePublicLinkShare: vi.fn(() => Promise.resolve(fullAgent)),
+    });
+
+    await expect(resolvePastedLink(adapter, `${SHARE}/chat/${TOKEN}`)).resolves.toMatchObject({
+      provider: "reintersect",
+      identifier: "agent:agent_1",
+      url: AGENT_URL,
+      title: "Pricing research",
+    });
+  });
+
   it("answers nothing when the link is not one the member can open", async () => {
     const adapter = adapterWith({
       resolvePublicLinkShare: vi.fn(() => Promise.reject(new Error("not found"))),
@@ -98,13 +128,13 @@ describe("resolvePastedLink", () => {
     await expect(resolvePastedLink(adapter, `${SHARE}/decision/${TOKEN}`)).resolves.toBeUndefined();
   });
 
-  it("leaves a chat link and a recap share link to the call lookup", async () => {
+  it("leaves a chat message link and a recap share link to the call lookup", async () => {
     const adapter = adapterWith({
       resolvePublicLinkShare: vi.fn(() => Promise.resolve(fullPost)),
       resolveCallShare: vi.fn(() => Promise.reject(new Error("not found"))),
     });
 
-    await expect(resolvePastedLink(adapter, `${SHARE}/chat/${TOKEN}`)).resolves.toBeUndefined();
+    await expect(resolvePastedLink(adapter, `${SHARE}/message/${TOKEN}`)).resolves.toBeUndefined();
     await expect(resolvePastedLink(adapter, `${SHARE}/call/${TOKEN}`)).resolves.toBeUndefined();
     expect(adapter.resolvePublicLinkShare).not.toHaveBeenCalled();
     expect(adapter.resolveCallShare).toHaveBeenCalledExactlyOnceWith(`${SHARE}/call/${TOKEN}`);

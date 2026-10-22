@@ -1,6 +1,7 @@
 export type {
   SharedCallTarget,
   SharedDocumentScope,
+  SharedPublicTarget,
   ViewerCallTarget,
   ViewerDecisionTarget,
   ViewerDocumentScope,

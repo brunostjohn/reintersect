@@ -1,5 +1,6 @@
 import type { ConnectViewWebPreview } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
+import type { ViewRecord } from "./viewRecords";
 import {
   connectViewReferenceKey,
   parseExternalReferenceUrl,
@@ -29,9 +30,10 @@ const referenceKind = ({ identifier, provider, url }: ExternalReferenceAttrs) =>
 export interface ViewReferencesOptions {
   readonly references: ReadonlyArray<ExternalReferenceAttrs>;
   readonly previews: HashMap.HashMap<string, ConnectViewWebPreview>;
+  readonly records: HashMap.HashMap<string, ViewRecord>;
 }
 
-export const viewReferences = ({ references, previews }: ViewReferencesOptions) =>
+export const viewReferences = ({ references, previews, records }: ViewReferencesOptions) =>
   Record.fromEntries(
     Array.filterMap(references, (attrs) =>
       Option.map(referenceKind(attrs), (kind) => {
@@ -48,6 +50,10 @@ export const viewReferences = ({ references, previews }: ViewReferencesOptions) 
             ...Option.match(HashMap.get(previews, key), {
               onNone: () => ({}),
               onSome: (preview) => ({ preview }),
+            }),
+            ...Option.match(HashMap.get(records, key), {
+              onNone: () => ({}),
+              onSome: (record) => ({ record }),
             }),
           },
         ] as const;

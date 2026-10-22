@@ -8,11 +8,13 @@ import {
 } from "#isomorphic/index.ts";
 import {
   quotedVideoIds,
+  referencedAgentIds,
   referencedCallIds,
   referencedConversationIds,
   referencedDecisionIds,
   referencedMessageIds,
   sanitizeSharedDocument,
+  sanitizeSharedPrompt,
   sanitizeViewerDocument,
 } from "./sharedDocument.ts";
 
@@ -1084,5 +1086,124 @@ describe("referencedDecisionIds", () => {
         doc(decisionReference(null), paragraph(callReference)),
       ]),
     ).toEqual([DECISION_ID]);
+  });
+});
+
+describe("sanitizeSharedPrompt", () => {
+  it("keeps external chips as nodes and relabels everything else like delivery", () => {
+    const sanitized = sanitizeSharedPrompt(
+      scope,
+      doc(
+        paragraph(
+          mention({ itemType: "person", id: "member_fabia", text: "Fabia" }),
+          text(" review "),
+          { ...githubReference("externalReference"), marks: [PROVENANCE] },
+          text(" for "),
+          reintersectReference("decision:dec_1", "Buy Acme"),
+        ),
+        githubReference("referenceBlock"),
+      ),
+    );
+
+    expect(sanitized).toStrictEqual(
+      doc(
+        paragraph(
+          text("@Fabia"),
+          text(" review "),
+          { ...githubReference("externalReference"), marks: [] },
+          text(" for "),
+          text("a decision"),
+        ),
+        paragraph(
+          text("Cap the memory window", [
+            { type: "link", attrs: { href: "https://github.com/acme/repo/pull/123" } },
+          ]),
+        ),
+      ),
+    );
+    expect(JSON.stringify(sanitized)).not.toContain("secret-board");
+  });
+});
+
+describe("references to things with their own public link", () => {
+  const DECISION_LINK = "https://shared.reintersect.com/decision/token_decision";
+  const AGENT_LINK = "https://shared.reintersect.com/chat/token_agent";
+  const POST_LINK = "https://shared.reintersect.com/post/token_post";
+
+  const publicLinks = HashMap.make(
+    ["decision:dec_1", { url: DECISION_LINK, title: "Buy Acme" }],
+    ["agent:agent_1", { url: AGENT_LINK, title: "Pricing research" }],
+    ["post:post_other", { url: POST_LINK, title: "Acquisition shortlist" }],
+  );
+
+  const agentReference = (type: "externalReference" | "referenceBlock"): JSONContent => ({
+    type,
+    attrs: {
+      provider: "reintersect",
+      identifier: "agent:agent_1",
+      url: "https://app.reintersect.com/agents/agent_1",
+      title: null,
+    },
+  });
+
+  const linked = (label: string, href: string) => text(label, [{ type: "link", attrs: { href } }]);
+
+  const document = doc(
+    paragraph(
+      reintersectReference("decision:dec_1", "Buy Acme for parts"),
+      text(" "),
+      agentReference("externalReference"),
+      text(" "),
+      mention({ itemType: "agentConversation", id: "agent_1", text: "" }),
+      text(" "),
+      mention({ itemType: "post", id: "post_other", text: "Shortlist" }),
+      text(" "),
+      reintersectReference("decision:dec_private", "Fire the vendor"),
+    ),
+    agentReference("referenceBlock"),
+  );
+
+  const expected = doc(
+    paragraph(
+      linked("Buy Acme for parts", DECISION_LINK),
+      text(" "),
+      linked("Pricing research", AGENT_LINK),
+      text(" "),
+      linked("Pricing research", AGENT_LINK),
+      text(" "),
+      linked("Shortlist", POST_LINK),
+      text(" "),
+      text("a decision"),
+    ),
+    paragraph(linked("Pricing research", AGENT_LINK)),
+  );
+
+  it("links them to their public page in delivery and keeps the rest neutral", () => {
+    expect(sanitizeSharedDocument({ ...scope, publicLinks }, document)).toStrictEqual(expected);
+  });
+
+  it("links them to their public page on a viewer page that cannot show them", () => {
+    expect(sanitizeViewerDocument({ ...viewerScope, publicLinks }, document)).toStrictEqual(
+      expected,
+    );
+  });
+
+  it("replaces the link a reference sat inside rather than stacking a second one", () => {
+    const inLink = {
+      ...reintersectReference("decision:dec_1", "Buy Acme"),
+      marks: [{ type: "link", attrs: { href: "https://example.com" } }, { type: "bold" }],
+    };
+
+    expect(sanitizeSharedDocument({ ...scope, publicLinks }, doc(paragraph(inLink)))).toStrictEqual(
+      doc(
+        paragraph(
+          text("Buy Acme", [{ type: "bold" }, { type: "link", attrs: { href: DECISION_LINK } }]),
+        ),
+      ),
+    );
+  });
+
+  it("collects the agent chats a document mentions or references, once", () => {
+    expect(referencedAgentIds([document])).toEqual(["agent_1"]);
   });
 });

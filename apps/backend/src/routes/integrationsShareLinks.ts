@@ -1,17 +1,19 @@
 import type { ActivitySession } from "@reintersect/database";
+import type { Prisma } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
 import { verifyRecapToken } from "@reintersect/effect/calls";
 import {
   ExternalReferenceNotFound,
   ExternalReferenceUnavailable,
   formatDecisionPermalinkHash,
+  getAgentConversationPermalink,
   getCallRecapPermalink,
   getConversationPermalink,
   parsePublicLinkUrl,
   parsePublicRecapUrl,
 } from "@reintersect/effect/schema";
 import { appUrl, shareUrl } from "@reintersect/effect/utils";
-import { Clock, Effect, Match, Option } from "effect";
+import { Clock, Effect, Match, Option, Schema } from "effect";
 import { resolveAndPersist } from "./integrationsReferences";
 
 const unreadableShareLink = () =>
@@ -109,6 +111,14 @@ const SHARED_POST_SELECT = {
   team: { select: { slug: true } },
 } as const;
 
+const SHARED_LINK_SELECT = {
+  decisionId: true,
+  agentConversationId: true,
+  post: { select: SHARED_POST_SELECT },
+} satisfies Prisma.PublicLinkSelect;
+
+const ResolvableKind = Schema.Literal("post", "decision", "agentChat", "chatConversation");
+
 export interface ResolvePublicLinkShareOptions {
   readonly session: ActivitySession;
   readonly url: string;
@@ -118,64 +128,82 @@ export const resolvePublicLinkShare = Effect.fn("integrations.resolvePublicLinkS
   function* ({ session, url }: ResolvePublicLinkShareOptions) {
     const db = yield* PrismaService;
 
-    const link = yield* Option.match(
+    const { kind, token } = yield* Option.match(
       Option.fromNullable(parsePublicLinkUrl(url, { extraOrigins: [shareUrl] })),
       { onNone: () => Effect.fail(unreadablePublicLink()), onSome: Effect.succeed },
     );
-    if (link.kind === "agentChat" || link.kind === "passport" || link.kind === "chatMessage") {
-      return yield* unreadablePublicLink();
-    }
 
-    const post = yield* db.publicLink
+    if (!Schema.is(ResolvableKind)(kind)) return yield* unreadablePublicLink();
+
+    const shared = yield* db.publicLink
       .findFirst({
-        where: { token: link.token, kind: link.kind, organizationId: session.orgId },
-        select: { post: { select: SHARED_POST_SELECT } },
+        where: { token, kind, organizationId: session.orgId },
+        select: SHARED_LINK_SELECT,
       })
       .pipe(
         Effect.flatMap((row) =>
-          Option.match(Option.fromNullable(row?.post), {
+          Option.match(Option.fromNullable(row), {
             onNone: () => Effect.fail(unreadablePublicLink()),
             onSome: Effect.succeed,
           }),
         ),
       );
-
-    yield* Effect.annotateCurrentSpan("post.id", post.id);
-
-    const conversationUrl = getConversationPermalink({
-      origin: appUrl,
-      postId: post.id,
-      teamSlug: post.team.slug,
-    });
-    const target = yield* Match.value(link.kind).pipe(
+    const sharedPost = Option.fromNullable(shared.post);
+    const conversationUrl = Option.map(sharedPost, (post) =>
+      getConversationPermalink({ origin: appUrl, postId: post.id, teamSlug: post.team.slug }),
+    );
+    const target = yield* Match.value(kind).pipe(
       Match.whenOr("post", "chatConversation", () =>
-        Effect.succeed({
-          provider: "reintersect" as const,
-          kind: "post" as const,
-          identifier: post.id,
-          url: conversationUrl,
-        }),
+        Option.all({ post: sharedPost, postUrl: conversationUrl }).pipe(
+          Option.map(({ post, postUrl }) => ({
+            provider: "reintersect" as const,
+            kind: "post" as const,
+            identifier: post.id,
+            url: postUrl,
+          })),
+        ),
       ),
       Match.when("decision", () =>
-        Option.match(Option.fromNullable(post.currentDecisionId), {
-          onNone: () => Effect.fail(unreadablePublicLink()),
-          onSome: (decisionId) =>
-            Effect.succeed({
-              provider: "reintersect" as const,
-              kind: "decision" as const,
-              identifier: decisionId,
-              postId: post.id,
-              url: `${conversationUrl}${formatDecisionPermalinkHash(decisionId)}`,
-            }),
-        }),
+        Option.all({
+          post: sharedPost,
+          postUrl: conversationUrl,
+          decisionId: Option.orElse(Option.fromNullable(shared.decisionId), () =>
+            Option.flatMap(sharedPost, ({ currentDecisionId }) =>
+              Option.fromNullable(currentDecisionId),
+            ),
+          ),
+        }).pipe(
+          Option.map(({ post, postUrl, decisionId }) => ({
+            provider: "reintersect" as const,
+            kind: "decision" as const,
+            identifier: decisionId,
+            postId: post.id,
+            url: `${postUrl}${formatDecisionPermalinkHash(decisionId)}`,
+          })),
+        ),
+      ),
+      Match.when("agentChat", () =>
+        Option.map(Option.fromNullable(shared.agentConversationId), (conversationId) => ({
+          provider: "reintersect" as const,
+          kind: "agent" as const,
+          identifier: conversationId,
+          url: getAgentConversationPermalink({ origin: appUrl, conversationId }),
+        })),
       ),
       Match.exhaustive,
+      Option.match({
+        onNone: () => Effect.fail(unreadablePublicLink()),
+        onSome: Effect.succeed,
+      }),
     );
+
+    yield* Effect.annotateCurrentSpan("reference.kind", target.kind);
+
     const { details } = yield* resolveAndPersist({ session, target, trigger: "hover" });
 
     if (
       details.provider !== "reintersect" ||
-      (details.kind !== "post" && details.kind !== "decision") ||
+      (details.kind !== "post" && details.kind !== "decision" && details.kind !== "agent") ||
       details.access !== "full"
     ) {
       return yield* unreadablePublicLink();

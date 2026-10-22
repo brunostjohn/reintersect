@@ -154,7 +154,7 @@ describe("parseReferencePaste", () => {
   });
 
   it.each([
-    ["a public chat link", `https://shared.reintersect.com/chat/${PUBLIC_TOKEN}`],
+    ["a public chat message link", `https://shared.reintersect.com/message/${PUBLIC_TOKEN}`],
     ["a public link embed", `https://shared.reintersect.com/embed/post/${PUBLIC_TOKEN}`],
     ["a public link preview image", `${PUBLIC_POST_URL}/og.png`],
   ])("leaves %s a plain link", (_case, url) => {

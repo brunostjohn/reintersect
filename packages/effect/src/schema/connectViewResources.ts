@@ -134,6 +134,18 @@ const ConnectViewReferenceSchema = Schema.Struct({
     description:
       "The crawled title, site name and preview image of a web link or embed on this page, once its crawl is ready",
   }),
+  record: Schema.optional(
+    Schema.Struct({
+      externalRef: Schema.String,
+      details: Schema.Record({ key: Schema.String, value: Schema.Unknown }).annotations({
+        description:
+          "The public subset of the GitHub or Linear reference details, decoded by the viewer so a stored snapshot outlives later schema changes",
+      }),
+    }),
+  ).annotations({
+    description:
+      "The synced GitHub or Linear record behind the reference, so the viewer can draw its chip and block; absent when the record is restricted, gone or not synced yet",
+  }),
 });
 
 const ConnectViewDecisionResourceSchema = Schema.Struct({

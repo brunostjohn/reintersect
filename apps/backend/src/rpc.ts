@@ -51,6 +51,7 @@ import {
   ModelDetails,
   ModelProviderSchema,
   NotificationStreamEventSchema,
+  ReintersectAgentReferenceDetails,
   ReintersectCallReferenceDetails,
   ReintersectDecisionReferenceDetails,
   ReintersectPostReferenceDetails,
@@ -640,7 +641,11 @@ export class IntegrationsRPC extends RpcGroup.make(
     payload: Schema.Struct({
       url: Schema.String.pipe(Schema.maxLength(2048)),
     }),
-    success: Schema.Union(ReintersectPostReferenceDetails, ReintersectDecisionReferenceDetails),
+    success: Schema.Union(
+      ReintersectPostReferenceDetails,
+      ReintersectDecisionReferenceDetails,
+      ReintersectAgentReferenceDetails,
+    ),
     error: ExternalReferenceError,
   }).middleware(OrgRpcMiddleware),
   Rpc.make("RefreshExternalReference", {

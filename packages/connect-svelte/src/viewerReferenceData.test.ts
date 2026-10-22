@@ -2,7 +2,10 @@ import type { ViewResources } from "./types";
 import { externalRefOfTarget } from "@reintersect/effect/schema/connectorReferences";
 import { referenceDetailsOfRecord } from "@reintersect/effect/schema/connectorResourceProjection";
 import { connectViewReferenceKey } from "@reintersect/effect/schema/connectView";
-import { parseWebReferenceUrl } from "@reintersect/effect/schema/externalReferences";
+import {
+  parseExternalReferenceUrl,
+  parseWebReferenceUrl,
+} from "@reintersect/effect/schema/externalReferences";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -11,7 +14,13 @@ import {
   PREVIEW_RESOURCES,
   SCREEN_STUDIO_SHARE_ID,
 } from "./viewerContentFixtures";
-import { linkImageUrl, screenStudioUrl, webPageOf, webPageRow } from "./viewerReferenceData";
+import {
+  connectorRecordRow,
+  linkImageUrl,
+  screenStudioUrl,
+  webPageOf,
+  webPageRow,
+} from "./viewerReferenceData";
 
 const BACKEND_URL = "https://api.test";
 
@@ -81,6 +90,122 @@ describe("webPageRow", () => {
       image: { key: CRAWLED_PREVIEW.image.url, width: 1200, height: 630 },
       favicon: null,
     });
+  });
+});
+
+const PULL_REQUEST = {
+  provider: "github",
+  kind: "pull_request",
+  owner: "acme",
+  repo: "repo",
+  identifier: "acme/repo#12",
+  url: "https://github.com/acme/repo/pull/12",
+  title: "Cap the memory window",
+  description: "The extraction window now stops at 60000 characters.",
+  number: 12,
+  state: "merged",
+  draft: false,
+  author: "brunostjohn",
+  baseBranch: "dev",
+  headBranch: "memory-window",
+  additions: 30,
+  deletions: 2,
+  changedFiles: 3,
+  checks: null,
+  updatedAt: "2026-09-21T00:00:00Z",
+  createdAt: "2026-09-20T00:00:00Z",
+  mergedAt: "2026-09-21T00:00:00Z",
+  closedAt: "2026-09-21T00:00:00Z",
+  labels: [],
+  requestedReviewers: [],
+  reviewDecision: null,
+  reviewers: [],
+  mergeableState: null,
+  milestone: null,
+  headSha: null,
+  commentCount: 0,
+  authorAvatarUrl: null,
+} as const;
+
+const githubLookup = () => {
+  const target = parseExternalReferenceUrl(PULL_REQUEST.url);
+  if (target === undefined) throw new Error("not a GitHub link");
+
+  return { provider: "Github" as const, externalRef: externalRefOfTarget(target), url: "" };
+};
+
+const recordResources = (lookup: ReturnType<typeof githubLookup>) =>
+  ({
+    ...PREVIEW_RESOURCES,
+    references: {
+      [connectViewReferenceKey(PULL_REQUEST)]: {
+        provider: "github",
+        kind: "pull_request",
+        title: PULL_REQUEST.title,
+        url: PULL_REQUEST.url,
+        identifier: PULL_REQUEST.identifier,
+        record: { externalRef: lookup.externalRef, details: PULL_REQUEST },
+      },
+    },
+  }) satisfies ViewResources;
+
+describe("connectorRecordRow", () => {
+  it("reads a snapshotted GitHub record back as the pull request the block draws", () => {
+    const lookup = githubLookup();
+    const row = connectorRecordRow(recordResources(lookup), lookup);
+    if (row === undefined) throw new Error("no record row");
+
+    const details = referenceDetailsOfRecord({
+      ...row,
+      externalCreatedAt: null,
+      externalUpdatedAt: null,
+      syncedAt: new Date(row.syncedAt),
+    });
+
+    expect(row).toMatchObject({
+      provider: "Github",
+      externalRef: lookup.externalRef,
+      goneAt: null,
+    });
+    expect(Option.getOrUndefined(details)).toMatchObject({
+      provider: "github",
+      kind: "pull_request",
+      number: 12,
+      state: "merged",
+      title: PULL_REQUEST.title,
+    });
+  });
+
+  it("settles nothing for a reference the page carries no record for", () => {
+    const lookup = githubLookup();
+
+    expect(connectorRecordRow(PREVIEW_RESOURCES, lookup)).toBeUndefined();
+    expect(
+      connectorRecordRow(recordResources(lookup), {
+        ...lookup,
+        externalRef: "github:pr:acme/repo#13",
+      }),
+    ).toBeUndefined();
+    expect(connectorRecordRow(recordResources(lookup), undefined)).toBeUndefined();
+  });
+
+  it("drops a stored record whose details no longer decode instead of failing the page", () => {
+    const lookup = githubLookup();
+    const resources = recordResources(lookup);
+    const reference = resources.references[connectViewReferenceKey(PULL_REQUEST)];
+    if (reference === undefined) throw new Error("no reference");
+
+    const stale = {
+      ...resources,
+      references: {
+        [connectViewReferenceKey(PULL_REQUEST)]: {
+          ...reference,
+          record: { externalRef: lookup.externalRef, details: { provider: "github" } },
+        },
+      },
+    } satisfies ViewResources;
+
+    expect(connectorRecordRow(stale, lookup)).toBeUndefined();
   });
 });
 
