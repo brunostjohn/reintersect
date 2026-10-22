@@ -44,7 +44,7 @@ const LABEL_TRACKING = "0.08em";
 
 const LABEL_FONT = mapMono(500, 10.5);
 
-const LAYERS = ["yours", "soft", "grey"] as const satisfies readonly (keyof MapTheme)[];
+const LAYERS = ["yours", "soft"] as const satisfies readonly (keyof MapTheme)[];
 
 const weekly = (series: Float32Array, index: number) =>
   series[index] - (index > 0 ? series[index - 1] : 0);
@@ -53,16 +53,15 @@ const decisionWeeks = (count: number, series: SceneDecisionSeries) =>
   Array.from({ length: count }, (_, index) => {
     const shaped = weekly(series.shaped, index);
     const owned = weekly(series.owned, index);
-    const kept = weekly(series.kept, index);
     const angle = -Math.PI / 2 + ((index + 0.5) / count) * TAU;
 
     return {
       index,
       cos: Math.cos(angle),
       sin: Math.sin(angle),
-      total: shaped + owned + kept,
-      counts: [shaped, owned, kept],
-      starts: [0, shaped, shaped + owned],
+      total: shaped + owned,
+      counts: [shaped, owned],
+      starts: [0, shaped],
     };
   });
 

@@ -96,11 +96,9 @@ const STORY_SCENE: PassportScene = {
     decisions: {
       shaped: 3,
       owned: 3,
-      kept: 1,
       weekly: {
         shaped: cumulative([2, 0, 1, 0]),
         owned: cumulative([1, 0, 0, 2]),
-        kept: cumulative([0, 0, 1, 0]),
       },
     },
   },
@@ -349,11 +347,11 @@ describe("decisions overlay", () => {
     ];
   };
 
-  it("stacks shaped, owned and kept per week clockwise from the top over a 0.5 veil", () => {
+  it("stacks shaped and owned per week clockwise from the top over a 0.5 veil", () => {
     const { recording } = run({
       overlays: [{ kind: "decisions", alpha: 1, elapsedMs: SETTLED_MS }],
     });
-    const [yours, soft, grey, stub, stub2] = strokedPaths(recording);
+    const [yours, soft, stub, stub2] = strokedPaths(recording);
     const r0 = RING_RADIUS * FIT + 10;
     const unit = 10;
     const barWidth = ((TAU * r0) / 4) * 0.5;
@@ -366,8 +364,6 @@ describe("decisions overlay", () => {
       ...ray(0, r0 + 2 * unit, r0 + 3 * unit - 1),
       ...ray(3, r0, r0 + 2 * unit - 1),
     ]);
-    expect(grey.state.strokeStyle).toBe(THEME.grey);
-    expect(grey.calls).toEqual(ray(2, r0 + unit, r0 + 2 * unit - 1));
     expect(stub.state).toMatchObject({ strokeStyle: THEME.faint, lineWidth: 1.5 });
     expect(stub.calls).toEqual(ray(1, r0, r0 + 3));
     expect(stub2).toBeUndefined();

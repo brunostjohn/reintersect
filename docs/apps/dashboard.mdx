@@ -2429,8 +2429,8 @@ path cut out where it needs one. `curve` in the same file draws the growing link
   the chosen territories. A 1.5 px violet bracket arc sits 7 px outside each chosen ring arc and
   sweeps along it over 1100 ms from `territoryAppearMs(rank)`.
 - **Decisions** (`render/map/decisionsOverlay.ts`). The veil is 0.5. One radial stacked bar per
-  week stands 10 px outside the ring, starting at the top and running clockwise: shaped in `yours`,
-  owned in `soft`, kept in `grey`. An empty week gets a 1.5 px `faint` stub. The bars grow in a
+  week stands 10 px outside the ring, starting at the top and running clockwise: shaped in `yours`
+  and owned in `soft`. An empty week gets a 1.5 px `faint` stub. The bars grow in a
   sweep from `DECISIONS_SWEEP_FROM_MS` over `DECISIONS_SWEEP_MS`. The first week's month and year,
   uppercase in 10.5 px mono, sit above the top bar.
 
@@ -2464,12 +2464,12 @@ The cover is the map at rest beside the bearer's name. `PassportCover.svelte` sh
 is a 44 px brand violet pill and the screen's only purple action. The cover look hides the canvas
 readout and the name under the face, since the cover text names the bearer.
 
-- **Name fit.** The `fitWords` attachment (`stage/wordFit.ts`) keeps every word of the name on one
-  line. It measures the widest word in the heading's own font, sets `--word-fit` to the size at
-  which that word fills 98% of the column, and the heading uses the smaller of that and the clamp,
-  never below 40 px. Lines still break between words, so a first and last name stack whole. Only a
-  word too long to fit at 40 px wraps inside itself. It measures again on resize, in the next
-  animation frame, and once the Passport fonts load.
+- **Name fit.** The whole name stays on one line (`white-space: nowrap`), never breaking inside a
+  word or between words. The `fitLine` attachment (`stage/lineFit.ts`) measures the full name in the
+  heading's own font, sets `--line-fit` to the size at which it fills 98% of the column, and the
+  heading uses the smaller of that and the clamp, with no floor, so a long name shrinks until it
+  fits. The heading is `min-width: 0` so the unbroken name never widens the cover's grid column. It
+  measures again on resize, in the next animation frame, and once the Passport fonts load.
 
 - **Explore.** `stage.explore()` moves the story machine to map mode. The director tweens to the
   fit view at offset 0 over 900 ms and blends to the Explore look. When the tween settles, the

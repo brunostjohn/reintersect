@@ -47,7 +47,6 @@ const accumulate = (values: Float32Array) => {
 export const decisionSeries = (weeks: Float64Array, weekly: ReadonlyArray<PassportWeek>) => {
   const shaped = new Float32Array(weeks.length);
   const owned = new Float32Array(weeks.length);
-  const kept = new Float32Array(weeks.length);
   const last = weeks.length - 1;
 
   for (const week of weekly) {
@@ -56,10 +55,9 @@ export const decisionSeries = (weeks: Float64Array, weekly: ReadonlyArray<Passpo
 
     shaped[index] += week.shaped;
     owned[index] += week.owned;
-    kept[index] += week.kept;
   }
 
-  return { shaped: accumulate(shaped), owned: accumulate(owned), kept: accumulate(kept) };
+  return { shaped: accumulate(shaped), owned: accumulate(owned) };
 };
 
 export const readoutAt = (scene: PassportScene, timeMs: number) => ({

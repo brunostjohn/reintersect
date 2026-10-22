@@ -11,7 +11,7 @@ Experience. Full-bleed `/passport`: a tap-through story, a cover, and a pan/zoom
 
 ## Audience and job
 
-A member opens their own passport from the avatar menu, or as the payoff after a Slack or Discord import. Success is the feeling that Reintersect knows their work and that this map is theirs alone. The proof is real names, people, decisions and kept promises.
+A member opens their own passport from the avatar menu, or as the payoff after a Slack or Discord import. Success is the feeling that Reintersect knows their work and that this map is theirs alone. The proof is real names, people, decisions and the actions they own.
 
 ## Direction contract
 

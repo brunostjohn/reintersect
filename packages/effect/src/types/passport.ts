@@ -86,7 +86,6 @@ export const PassportWeekSchema = Schema.Struct({
   weekStart: Schema.Int,
   shaped: Schema.Int,
   owned: Schema.Int,
-  kept: Schema.Int,
 });
 
 export type PassportWeek = typeof PassportWeekSchema.Type;
@@ -94,7 +93,6 @@ export type PassportWeek = typeof PassportWeekSchema.Type;
 export const PassportDecisionsSchema = Schema.Struct({
   shaped: Schema.Int,
   owned: Schema.Int,
-  kept: Schema.Int,
   weekly: Schema.Array(PassportWeekSchema),
 });
 

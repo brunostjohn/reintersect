@@ -1,4 +1,4 @@
-import type { DecisionParticipantRole, Prisma } from "@reintersect/database/generatedClient";
+import type { DecisionParticipantRole } from "@reintersect/database/generatedClient";
 import type { PassportSubject } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
@@ -95,30 +95,6 @@ const seedParticipatedDecision = Effect.fn("test.passport.seedParticipatedDecisi
   );
 });
 
-type SeedCommitmentOptions = Pick<
-  Prisma.AgentMemoryUncheckedCreateInput,
-  "scopeKind" | "scopeKey" | "memberId" | "teamId" | "aboutMemberId" | "keptAt" | "forgottenAt"
->;
-
-const seedCommitment = Effect.fn("test.passport.seedCommitment")(function* (
-  options: SeedCommitmentOptions,
-) {
-  const db = yield* PrismaService;
-
-  const id = createId();
-
-  yield* db.agentMemory.create({
-    data: {
-      id,
-      organizationId: REINTERSECT_ORG_ID,
-      kind: "commitment",
-      text: "Send the launch notes",
-      contentHash: id,
-      ...options,
-    },
-  });
-});
-
 const circleIdsFor = Effect.fn("test.passport.circleIdsFor")(function* (subject: PassportSubject) {
   const db = yield* PrismaService;
 
@@ -126,8 +102,6 @@ const circleIdsFor = Effect.fn("test.passport.circleIdsFor")(function* (subject:
 
   return Array.map(teams, ({ id }) => id);
 });
-
-const WORKSPACE_SCOPE_KEY = `workspace:${REINTERSECT_ORG_ID}`;
 
 describe("passport decision events", () => {
   it.effect(
@@ -184,91 +158,6 @@ describe("passport decision events", () => {
           at("2026-09-15T10:00:00.000Z"),
         ]);
         expect(events.owned).toStrictEqual([at("2026-09-08T10:00:00.000Z")]);
-        expect(events.kept).toStrictEqual([]);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
-  );
-
-  it.effect(
-    "collects kept promises about the bearer that the bearer can read",
-    Effect.fn(
-      function* () {
-        const bearer = yield* seedPerson("Bea Bearer");
-        const peer = yield* seedPerson("Pia Peer");
-        const active = yield* seedCircle([
-          { memberId: bearer.memberId },
-          { memberId: peer.memberId },
-        ]);
-        const left = yield* seedCircle([
-          { memberId: bearer.memberId, disabled: true },
-          { memberId: peer.memberId },
-        ]);
-        const keptAt = (day: number) => new Date(Date.UTC(2026, 8, day, 12));
-
-        yield* seedCommitment({
-          scopeKind: "workspace",
-          scopeKey: WORKSPACE_SCOPE_KEY,
-          aboutMemberId: bearer.memberId,
-          keptAt: keptAt(1),
-        });
-        yield* seedCommitment({
-          scopeKind: "circle",
-          scopeKey: `circle:${active}`,
-          teamId: active,
-          aboutMemberId: bearer.memberId,
-          keptAt: keptAt(2),
-        });
-        yield* seedCommitment({
-          scopeKind: "member",
-          scopeKey: `member:${bearer.memberId}`,
-          memberId: bearer.memberId,
-          aboutMemberId: bearer.memberId,
-          keptAt: keptAt(3),
-        });
-        yield* seedCommitment({
-          scopeKind: "workspace",
-          scopeKey: WORKSPACE_SCOPE_KEY,
-          aboutMemberId: peer.memberId,
-          keptAt: keptAt(4),
-        });
-        yield* seedCommitment({
-          scopeKind: "member",
-          scopeKey: `member:${peer.memberId}`,
-          memberId: peer.memberId,
-          aboutMemberId: bearer.memberId,
-          keptAt: keptAt(5),
-        });
-        yield* seedCommitment({
-          scopeKind: "circle",
-          scopeKey: `circle:${left}`,
-          teamId: left,
-          aboutMemberId: bearer.memberId,
-          keptAt: keptAt(6),
-        });
-        yield* seedCommitment({
-          scopeKind: "workspace",
-          scopeKey: WORKSPACE_SCOPE_KEY,
-          aboutMemberId: bearer.memberId,
-          keptAt: keptAt(7),
-          forgottenAt: keptAt(8),
-        });
-        yield* seedCommitment({
-          scopeKind: "workspace",
-          scopeKey: WORKSPACE_SCOPE_KEY,
-          aboutMemberId: bearer.memberId,
-          keptAt: null,
-        });
-
-        const circleIds = yield* circleIdsFor(bearer);
-        const events = yield* decisionEvents({ subject: bearer, circleIds });
-
-        expect(Array.sort(events.kept, Order.number)).toStrictEqual([
-          keptAt(1).getTime(),
-          keptAt(2).getTime(),
-          keptAt(3).getTime(),
-        ]);
-        expect(events.shaped).toStrictEqual([]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -278,29 +167,10 @@ describe("passport decision events", () => {
 describe("passport decisions chapter", () => {
   const range = { startAt: at("2026-09-16T12:00:00.000Z"), endAt: at("2026-10-07T09:00:00.000Z") };
 
-  it("drops the chapter when nothing was shaped or kept", () => {
-    expect(
-      Option.isNone(decisionsChapter({ events: { shaped: [], owned: [], kept: [] }, ...range })),
-    ).toBe(true);
-  });
-
-  it("keeps the chapter for kept promises alone", () => {
-    const chapter = decisionsChapter({
-      events: { shaped: [], owned: [], kept: [at("2026-09-30T08:00:00.000Z")] },
-      ...range,
-    });
-
-    expect(Option.getOrNull(chapter)).toStrictEqual({
-      shaped: 0,
-      owned: 0,
-      kept: 1,
-      weekly: [
-        { weekStart: at("2026-09-14T00:00:00.000Z"), shaped: 0, owned: 0, kept: 0 },
-        { weekStart: at("2026-09-21T00:00:00.000Z"), shaped: 0, owned: 0, kept: 0 },
-        { weekStart: at("2026-09-28T00:00:00.000Z"), shaped: 0, owned: 0, kept: 1 },
-        { weekStart: at("2026-10-05T00:00:00.000Z"), shaped: 0, owned: 0, kept: 0 },
-      ],
-    });
+  it("drops the chapter when nothing was shaped", () => {
+    expect(Option.isNone(decisionsChapter({ events: { shaped: [], owned: [] }, ...range }))).toBe(
+      true,
+    );
   });
 
   it("buckets events into dense Monday weeks with early events in the first week", () => {
@@ -313,7 +183,6 @@ describe("passport decisions chapter", () => {
           at("2026-10-06T09:00:00.000Z"),
         ],
         owned: [at("2026-09-22T09:00:00.000Z")],
-        kept: [at("2026-09-29T09:00:00.000Z"), at("2026-10-07T08:00:00.000Z")],
       },
       ...range,
     });
@@ -321,12 +190,11 @@ describe("passport decisions chapter", () => {
     expect(Option.getOrNull(chapter)).toStrictEqual({
       shaped: 4,
       owned: 1,
-      kept: 2,
       weekly: [
-        { weekStart: at("2026-09-14T00:00:00.000Z"), shaped: 1, owned: 0, kept: 0 },
-        { weekStart: at("2026-09-21T00:00:00.000Z"), shaped: 2, owned: 1, kept: 0 },
-        { weekStart: at("2026-09-28T00:00:00.000Z"), shaped: 0, owned: 0, kept: 1 },
-        { weekStart: at("2026-10-05T00:00:00.000Z"), shaped: 1, owned: 0, kept: 1 },
+        { weekStart: at("2026-09-14T00:00:00.000Z"), shaped: 1, owned: 0 },
+        { weekStart: at("2026-09-21T00:00:00.000Z"), shaped: 2, owned: 1 },
+        { weekStart: at("2026-09-28T00:00:00.000Z"), shaped: 0, owned: 0 },
+        { weekStart: at("2026-10-05T00:00:00.000Z"), shaped: 1, owned: 0 },
       ],
     });
   });

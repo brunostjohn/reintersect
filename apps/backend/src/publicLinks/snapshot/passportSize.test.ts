@@ -108,12 +108,10 @@ const worstCasePassport = {
     decisions: {
       shaped: 9999,
       owned: 9999,
-      kept: 9999,
       weekly: Array.makeBy(5 * 53, (week) => ({
         weekStart: SEEN_AT - week * WEEK_MS,
         shaped: 99,
         owned: 99,
-        kept: 99,
       })),
     },
   },

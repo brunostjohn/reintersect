@@ -70,7 +70,6 @@ export type PassportPersonDraft = Omit<PassportPerson, "node">;
 export interface PassportDecisionEvents {
   readonly shaped: ReadonlyArray<number>;
   readonly owned: ReadonlyArray<number>;
-  readonly kept: ReadonlyArray<number>;
 }
 
 export interface RelaxationLimits {

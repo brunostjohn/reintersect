@@ -25,12 +25,6 @@
       label: voice.decisionsOwned,
       swatch: "var(--passport-soft)",
     },
-    {
-      key: "kept",
-      value: chapter.kept,
-      label: voice.decisionsKept,
-      swatch: "var(--passport-grey)",
-    },
   ]);
 </script>
 

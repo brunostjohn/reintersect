@@ -55,7 +55,6 @@ const toSceneChapters = ({ passport, weeks, resolveAvatar }: SceneChaptersOption
     Option.map((decisions) => ({
       shaped: decisions.shaped,
       owned: decisions.owned,
-      kept: decisions.kept,
       weekly: decisionSeries(weeks, decisions.weekly),
     })),
     Option.getOrNull,

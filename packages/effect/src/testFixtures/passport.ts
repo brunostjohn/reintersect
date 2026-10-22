@@ -154,6 +154,6 @@ export const passportShareFixture = ({
         },
       ],
       territory: [0, 1],
-      decisions: { shaped: 2, owned: 1, kept: 1, weekly: [] },
+      decisions: { shaped: 2, owned: 1, weekly: [] },
     },
   }) satisfies Passport;

@@ -3,7 +3,7 @@
   import type { PassportScene } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { formatMonthYear } from "#model/format.ts";
-  import { fitWords } from "#stage/wordFit.ts";
+  import { fitLine } from "#stage/lineFit.ts";
   import ReadoutStrip from "#story/ReadoutStrip.svelte";
   import { PANEL_IN_MS, PANEL_OUT_MS, PANEL_RISE_PX } from "#story/timing.ts";
 
@@ -39,8 +39,8 @@
   {@attach panel}
 >
   <h1
-    class="name font-bold leading-[0.88] tracking-[-0.045em] [overflow-wrap:anywhere]"
-    {@attach fitWords(scene.bearer.name)}
+    class="name min-w-0 whitespace-nowrap font-bold leading-[0.88] tracking-[-0.045em]"
+    {@attach fitLine(scene.bearer.name)}
   >
     {scene.bearer.name}
   </h1>
@@ -62,7 +62,7 @@
 
 <style>
   .name {
-    font-size: max(40px, min(clamp(72px, 9cqw, 136px), var(--word-fit, 136px)));
+    font-size: min(clamp(72px, 9cqw, 136px), var(--line-fit, 136px));
   }
 
   .cover {

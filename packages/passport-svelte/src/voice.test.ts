@@ -18,7 +18,6 @@ const linesOf = (voice: PassportVoice) => [
   voice.territoryNumeral,
   voice.decisionsShaped,
   voice.decisionsOwned,
-  voice.decisionsKept,
   voice.countLine({ count: 12, total: 40 }),
 ];
 
@@ -34,7 +33,6 @@ describe("passportVoice", () => {
       territoryNumeral: "Things in Mira's territory",
       decisionsShaped: "Decisions shaped",
       decisionsOwned: "Actions owned",
-      decisionsKept: "Promises kept",
     });
     expect(PUBLIC.posterLabel("March 2025")).toBe(
       "Mira's passport: everything around them in Reintersect since March 2025",
@@ -58,7 +56,6 @@ describe("passportVoice", () => {
       m.passport_chapter_territory_numeral(),
       m.passport_decisions_shaped(),
       m.passport_decisions_owned(),
-      m.passport_decisions_kept(),
       m.passport_map_yours_count({ count: 12, total: 40 }),
     ]);
   });

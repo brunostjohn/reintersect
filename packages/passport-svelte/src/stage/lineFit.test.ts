@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fitWords } from "./wordFit";
+import { fitLine } from "./lineFit";
 
 const CHAR_PX = 55;
 
@@ -50,7 +50,7 @@ const heading = () => {
   return element;
 };
 
-const fitOf = (element: HTMLElement) => element.style.getPropertyValue("--word-fit");
+const fitOf = (element: HTMLElement) => element.style.getPropertyValue("--line-fit");
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -58,13 +58,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("fitWords", () => {
-  it("caps the size so the widest word fits on one line", () => {
+describe("fitLine", () => {
+  it("caps the size so the whole name, spaces included, fits on one line", () => {
     const element = heading();
 
-    fitWords("Aman Ganapathy")(element);
+    fitLine("Bruno St John")(element);
 
-    expect(fitOf(element)).toBe("79px");
+    expect(fitOf(element)).toBe("54px");
     expect(element.childElementCount).toBe(0);
   });
 
@@ -72,24 +72,24 @@ describe("fitWords", () => {
     const element = heading();
 
     STAGE.width = 0;
-    fitWords("Aman Ganapathy")(element);
+    fitLine("Aman Ganapathy")(element);
 
     expect(fitOf(element)).toBe("");
   });
 
   it("fits again when the heading resizes and stops once detached", () => {
     const element = heading();
-    const detach = fitWords("Aman Ganapathy")(element);
+    const detach = fitLine("Aman Ganapathy")(element);
 
     STAGE.width = 600;
     STAGE.resize();
 
-    expect(fitOf(element)).toBe("118px");
+    expect(fitOf(element)).toBe("76px");
 
     detach();
     STAGE.width = 300;
     STAGE.resize();
 
-    expect(fitOf(element)).toBe("118px");
+    expect(fitOf(element)).toBe("76px");
   });
 });

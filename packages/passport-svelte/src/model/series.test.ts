@@ -69,14 +69,13 @@ describe("series", () => {
   it("makes decision weeks cumulative and clamps weeks outside the timeline", () => {
     const weeks = weeksBetween(MONDAY, MONDAY + 2 * WEEK_MS);
     const series = decisionSeries(weeks, [
-      { weekStart: MONDAY - WEEK_MS, shaped: 1, owned: 0, kept: 0 },
-      { weekStart: MONDAY + WEEK_MS, shaped: 2, owned: 1, kept: 1 },
-      { weekStart: MONDAY + 4 * WEEK_MS, shaped: 0, owned: 3, kept: 0 },
+      { weekStart: MONDAY - WEEK_MS, shaped: 1, owned: 0 },
+      { weekStart: MONDAY + WEEK_MS, shaped: 2, owned: 1 },
+      { weekStart: MONDAY + 4 * WEEK_MS, shaped: 0, owned: 3 },
     ]);
 
     expect([...series.shaped]).toEqual([1, 3, 3]);
     expect([...series.owned]).toEqual([0, 1, 4]);
-    expect([...series.kept]).toEqual([0, 1, 1]);
   });
 });
 

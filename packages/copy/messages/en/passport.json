@@ -31,10 +31,9 @@
   "passport_person_messages": "{count, plural, one {{count, number} direct message} other {{count, number} direct messages}}",
   "passport_chapter_territory_title": "Your territory",
   "passport_chapter_territory_numeral": "Things in your territory",
-  "passport_chapter_decisions_title": "Decisions and kept promises",
+  "passport_chapter_decisions_title": "Decisions and actions",
   "passport_decisions_shaped": "Decisions you shaped",
   "passport_decisions_owned": "Actions you owned",
-  "passport_decisions_kept": "Promises you kept",
   "passport_poster_label": "Your passport: everything around you in Reintersect since {date}",
   "passport_cover_explore": "Explore",
   "passport_share": "Share",
@@ -69,6 +68,5 @@
   "passport_public_territory_numeral": "Things in {name}'s territory",
   "passport_public_decisions_shaped": "Decisions shaped",
   "passport_public_decisions_owned": "Actions owned",
-  "passport_public_decisions_kept": "Promises kept",
   "passport_public_count": "{total, plural, one {{count, number} of {total, number} thing involves {name}} other {{count, plural, one {{count, number} of {total, number} things involves {name}} other {{count, number} of {total, number} things involve {name}}}}}"
 }

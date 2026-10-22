@@ -30,7 +30,7 @@ imports `$lib` or anything else app-specific. Internal imports use the `#*` subp
 | `terrain/` | The height field, contours, peaks and growth |
 | `geometry/` | Viewport types and spatial keyboard navigation |
 | `story/` | The story machine and controller, segments, input, timing, and the chapter panels |
-| `stage/` | `PassportStageController`, the story director and camera, cues, the panel tracker, the cover name's `fitWords` attachment, and the story helpers |
+| `stage/` | `PassportStageController`, the story director and camera, cues, the panel tracker, the cover name's `fitLine` attachment, and the story helpers |
 | `map/` | `MapController`, focus, gestures, view state, the focus card and the map controls |
 | `fixtures/` | The seeded payload builders behind `./fixtures` |
 | `voice.ts` | `passportVoice(variant, name)`: every string that names the reader in the app and the sharer in public |
@@ -105,8 +105,8 @@ with `variant="public"` and the snapshot's `showPeople`.
   time-lapse, people and territory titles, the territory numeral label, the decision stat labels
   and the count line. The app voice is the original second-person copy. The public voice uses the
   `passport_public_*` keys, which name the sharer by first name ("Mira's people", "From Mira's first
-  day") and never say "you" or "your". The decision stats become "Decisions shaped", "Actions owned"
-  and "Promises kept". The ring, HUD and territory count line names the sharer instead of "you"
+  day") and never say "you" or "your". The decision stats become "Decisions shaped" and "Actions
+  owned". The ring, HUD and territory count line names the sharer instead of "you"
   ("12 of 40 things involve Mira"); "not yet" stays as it is. Where a ring label has no room for
   the spelled-out line, both variants fall back to the bare count ("12 of 40",
   `passport_map_count_short`). The canvas receives only the count line, through `countLine` on

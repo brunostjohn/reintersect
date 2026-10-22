@@ -980,10 +980,10 @@ and `territory` are non-empty when present.
 - `territory` holds up to three cluster ids with positive affinity: the first always, the others
   only at an affinity of 0.12 or more.
 - `decisions` (`decisions.ts`): `shaped` counts the bearer's participations in current decisions on
-  posts in their circles, `owned` those as `action_owner`, and `kept` the current, readable
-  commitments about them with a `keptAt`. `weekly` is a dense, non-cumulative series of Monday
-  00:00 UTC weeks from `startAt` to `endAt`, timed by the decision's `createdAt` and the
-  commitment's `keptAt`; an event outside the range counts in the first or last week.
+  posts in their circles and `owned` those as `action_owner`; the chapter is null when nothing was
+  shaped. `weekly` is a dense, non-cumulative series of Monday 00:00 UTC weeks from `startAt` to
+  `endAt`, timed by the decision's `createdAt`; an event outside the range counts in the first or
+  last week.
 
 ## Integration webhooks
 

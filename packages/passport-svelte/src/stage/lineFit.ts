@@ -1,28 +1,24 @@
 import { waitForPassportFonts } from "#render/fonts.ts";
 
-const WORD_FIT_PROPERTY = "--word-fit";
+const LINE_FIT_PROPERTY = "--line-fit";
 
 const FIT_SLACK = 0.98;
 
-const widestWordPx = (element: HTMLElement, words: readonly string[]) => {
+const lineWidthPx = (element: HTMLElement, text: string) => {
   const probe = element.ownerDocument.createElement("span");
 
-  probe.style.cssText = "position: absolute; visibility: hidden; white-space: pre";
+  probe.style.cssText = "position: absolute; visibility: hidden; white-space: nowrap";
+  probe.textContent = text;
   element.append(probe);
 
-  const widths = words.map((word) => {
-    probe.textContent = word;
-
-    return probe.getBoundingClientRect().width;
-  });
+  const { width } = probe.getBoundingClientRect();
 
   probe.remove();
 
-  return Math.max(0, ...widths);
+  return width;
 };
 
-export const fitWords = (text: string) => (element: HTMLElement) => {
-  const words = text.split(/\s+/).filter((word) => word.length > 0);
+export const fitLine = (text: string) => (element: HTMLElement) => {
   const slot = { frame: 0, live: true };
 
   const measure = () => {
@@ -30,15 +26,15 @@ export const fitWords = (text: string) => (element: HTMLElement) => {
 
     if (!slot.live || available === 0) return;
 
-    const widest = widestWordPx(element, words);
+    const width = lineWidthPx(element, text);
     const fontPx = Number.parseFloat(getComputedStyle(element).fontSize);
 
-    if (widest === 0 || !Number.isFinite(fontPx)) return;
+    if (width === 0 || !Number.isFinite(fontPx)) return;
 
-    const fitted = `${Math.floor((available * FIT_SLACK * fontPx) / widest)}px`;
+    const fitted = `${Math.floor((available * FIT_SLACK * fontPx) / width)}px`;
 
-    if (element.style.getPropertyValue(WORD_FIT_PROPERTY) !== fitted) {
-      element.style.setProperty(WORD_FIT_PROPERTY, fitted);
+    if (element.style.getPropertyValue(LINE_FIT_PROPERTY) !== fitted) {
+      element.style.setProperty(LINE_FIT_PROPERTY, fitted);
     }
   };
 

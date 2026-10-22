@@ -13,7 +13,6 @@ const appVoice = () =>
     territoryNumeral: m.passport_chapter_territory_numeral(),
     decisionsShaped: m.passport_decisions_shaped(),
     decisionsOwned: m.passport_decisions_owned(),
-    decisionsKept: m.passport_decisions_kept(),
     countLine: (count) => m.passport_map_yours_count(count),
   }) satisfies PassportVoice;
 
@@ -29,7 +28,6 @@ const publicVoice = (name: string) =>
     territoryNumeral: m.passport_public_territory_numeral({ name }),
     decisionsShaped: m.passport_public_decisions_shaped(),
     decisionsOwned: m.passport_public_decisions_owned(),
-    decisionsKept: m.passport_public_decisions_kept(),
     countLine: (count) => m.passport_public_count({ ...count, name }),
   }) satisfies PassportVoice;
 

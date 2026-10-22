@@ -1,9 +1,5 @@
 import type { PassportDecisionEvents, PassportSubject } from "./types";
-import {
-  AGENT_MEMORY_CURRENT_WHERE,
-  agentMemoryAccessibleBy,
-  PrismaService,
-} from "@reintersect/database";
+import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Number, Option, pipe, Record } from "effect";
 import { weekStartOf, weekStarts } from "./weeks";
 
@@ -18,37 +14,18 @@ export const decisionEvents = Effect.fn("passport.decisionEvents")(function* ({
 }: DecisionEventsOptions) {
   const db = yield* PrismaService;
 
-  const [participations, commitments] = yield* Effect.all(
-    [
-      db.teamMessageBoardPostDecisionParticipant.findMany({
-        where: {
-          memberId: subject.memberId,
-          decision: {
-            currentForPost: { isNot: null },
-            post: { teamId: { in: [...circleIds] } },
-          },
-        },
-        select: { role: true, decision: { select: { createdAt: true } } },
-      }),
-      db.agentMemory.findMany({
-        where: {
-          ...AGENT_MEMORY_CURRENT_WHERE,
-          organizationId: subject.orgId,
-          kind: "commitment",
-          keptAt: { not: null },
-          aboutMemberId: subject.memberId,
-          AND: [agentMemoryAccessibleBy(subject)],
-        },
-        select: { keptAt: true },
-      }),
-    ],
-    { concurrency: 2 },
-  );
-
-  yield* Effect.annotateCurrentSpan({
-    "passport.decisions.shaped": participations.length,
-    "passport.decisions.kept": commitments.length,
+  const participations = yield* db.teamMessageBoardPostDecisionParticipant.findMany({
+    where: {
+      memberId: subject.memberId,
+      decision: {
+        currentForPost: { isNot: null },
+        post: { teamId: { in: [...circleIds] } },
+      },
+    },
+    select: { role: true, decision: { select: { createdAt: true } } },
   });
+
+  yield* Effect.annotateCurrentSpan({ "passport.decisions.shaped": participations.length });
 
   return {
     shaped: Array.map(participations, ({ decision }) => decision.createdAt.getTime()),
@@ -56,9 +33,6 @@ export const decisionEvents = Effect.fn("passport.decisionEvents")(function* ({
       participations,
       Array.filter(({ role }) => role === "action_owner"),
       Array.map(({ decision }) => decision.createdAt.getTime()),
-    ),
-    kept: Array.filterMap(commitments, ({ keptAt }) =>
-      Option.map(Option.fromNullable(keptAt), (at) => at.getTime()),
     ),
   } satisfies PassportDecisionEvents;
 });
@@ -89,13 +63,11 @@ const weeklyDecisions = ({ events, startAt, endAt }: DecisionsChapterOptions) =>
   const bounds = { minimum: Array.headNonEmpty(weeks), maximum: Array.lastNonEmpty(weeks) };
   const shaped = countByWeek(events.shaped, bounds);
   const owned = countByWeek(events.owned, bounds);
-  const kept = countByWeek(events.kept, bounds);
 
   return Array.map(weeks, (weekStart) => ({
     weekStart,
     shaped: countAt(shaped, weekStart),
     owned: countAt(owned, weekStart),
-    kept: countAt(kept, weekStart),
   }));
 };
 
@@ -104,8 +76,7 @@ export const decisionsChapter = (options: DecisionsChapterOptions) =>
     Option.some({
       shaped: options.events.shaped.length,
       owned: options.events.owned.length,
-      kept: options.events.kept.length,
     }),
-    Option.filter(({ shaped, kept }) => shaped > 0 || kept > 0),
+    Option.filter(({ shaped }) => shaped > 0),
     Option.map((totals) => ({ ...totals, weekly: weeklyDecisions(options) })),
   );

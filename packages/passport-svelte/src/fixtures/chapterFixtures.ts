@@ -109,7 +109,7 @@ const decisionsChapter = ({ options, random, joinedAt, startAt, endAt }: Chapter
     const shaped = active ? random.int(4) : 0;
     const owned = active ? random.int(3) : 0;
 
-    return { weekStart, shaped, owned, kept: Math.min(owned, random.int(3)) };
+    return { weekStart, shaped, owned };
   });
   const total = (pick: (week: (typeof weekly)[number]) => number) =>
     weekly.reduce((sum, week) => sum + pick(week), 0);
@@ -117,7 +117,6 @@ const decisionsChapter = ({ options, random, joinedAt, startAt, endAt }: Chapter
   return {
     shaped: total((week) => week.shaped),
     owned: total((week) => week.owned),
-    kept: total((week) => week.kept),
     weekly,
   };
 };

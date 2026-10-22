@@ -114,10 +114,9 @@ const passport = {
     decisions: {
       shaped: 3,
       owned: 1,
-      kept: 2,
       weekly: [
-        { weekStart: Date.UTC(2025, 11, 1), shaped: 1, owned: 0, kept: 1 },
-        { weekStart: Date.UTC(2025, 11, 8), shaped: 2, owned: 1, kept: 1 },
+        { weekStart: Date.UTC(2025, 11, 1), shaped: 1, owned: 0 },
+        { weekStart: Date.UTC(2025, 11, 8), shaped: 2, owned: 1 },
       ],
     },
   },

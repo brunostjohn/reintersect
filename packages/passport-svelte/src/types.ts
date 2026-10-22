@@ -28,7 +28,6 @@ export interface PassportVoice {
   readonly territoryNumeral: string;
   readonly decisionsShaped: string;
   readonly decisionsOwned: string;
-  readonly decisionsKept: string;
   readonly countLine: PassportCountLine;
 }
 
@@ -139,13 +138,11 @@ export interface SceneTerritoryChapter {
 export interface SceneDecisionSeries {
   readonly shaped: Float32Array;
   readonly owned: Float32Array;
-  readonly kept: Float32Array;
 }
 
 export interface SceneDecisionsChapter {
   readonly shaped: number;
   readonly owned: number;
-  readonly kept: number;
   readonly weekly: SceneDecisionSeries;
 }
 

@@ -134,11 +134,10 @@ const MINI: Passport = {
     decisions: {
       shaped: 3,
       owned: 2,
-      kept: 1,
       weekly: [
-        { weekStart: WEEK_ONE, shaped: 1, owned: 2, kept: 0 },
-        { weekStart: WEEK_ONE + 7 * 86_400_000, shaped: 0, owned: 0, kept: 1 },
-        { weekStart: WEEK_ONE + 14 * 86_400_000, shaped: 2, owned: 0, kept: 0 },
+        { weekStart: WEEK_ONE, shaped: 1, owned: 2 },
+        { weekStart: WEEK_ONE + 7 * 86_400_000, shaped: 0, owned: 0 },
+        { weekStart: WEEK_ONE + 14 * 86_400_000, shaped: 2, owned: 0 },
       ],
     },
   },
@@ -175,7 +174,7 @@ describe("toScene", () => {
     expect([...scene.weeks].map((week) => new Date(week).getUTCDay())).toEqual([1, 1, 1]);
     expect(scene.chapters.territory).toEqual({ ids: [1] });
     expect([...(scene.chapters.decisions?.weekly.shaped ?? [])]).toEqual([1, 1, 3]);
-    expect([...(scene.chapters.decisions?.weekly.kept ?? [])]).toEqual([0, 1, 1]);
+    expect([...(scene.chapters.decisions?.weekly.owned ?? [])]).toEqual([2, 2, 2]);
   });
 
   it("keeps avatar images as urls without a srcset by default", () => {
@@ -306,8 +305,8 @@ describe("toScene with fixtures", () => {
         passport.chapters.people?.length ?? 0,
       );
       expect(fixtureScene.chapters.territory?.ids ?? null).toEqual(passport.chapters.territory);
-      expect(fixtureScene.chapters.decisions?.weekly.kept.at(-1) ?? 0).toBe(
-        passport.chapters.decisions?.kept ?? 0,
+      expect(fixtureScene.chapters.decisions?.weekly.owned.at(-1) ?? 0).toBe(
+        passport.chapters.decisions?.owned ?? 0,
       );
     },
   );
