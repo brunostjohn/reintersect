@@ -7,16 +7,13 @@
 
   const FACE_SIZE = 56;
 
-  const TITLE = { leading: 1.03, tracking: -0.032 } as const;
+  const TITLE = { leading: 1.03 } as const;
 
   interface Props {
     card: PublicLinkOgConversationCard;
   }
 
   const { card }: Props = $props();
-
-  const titleWrap = $derived(card.title.balance ? "balance" : "wrap");
-  const titleLines = $derived(card.stands === null ? 3 : 2);
 </script>
 
 <div
@@ -35,7 +32,7 @@
       </div>
     </div>
     <div
-      style="display: block; width: 100%; margin-top: 22px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * TITLE.tracking}px; text-wrap: {titleWrap}; line-clamp: {titleLines};"
+      style="display: block; width: {card.title.width}px; margin-top: 22px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * card.title.tracking}px; line-clamp: {card.title.lines};"
     >
       {card.title.text}
     </div>

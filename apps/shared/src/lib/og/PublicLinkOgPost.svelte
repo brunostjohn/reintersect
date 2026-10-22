@@ -13,7 +13,7 @@
 
   const FACE_SIZE = 56;
 
-  const TITLE = { leading: 1.02, tracking: -0.032, lines: 3 } as const;
+  const TITLE = { leading: 1.02 } as const;
 
   const NEUTRAL = "#fafafa";
 
@@ -22,8 +22,6 @@
   }
 
   const { card }: Props = $props();
-
-  const titleWrap = $derived(card.title.balance ? "balance" : "wrap");
 </script>
 
 <div
@@ -61,7 +59,7 @@
   {/if}
   <div style="display: flex; flex-grow: 1; align-items: center; padding: 28px 0;">
     <div
-      style="display: block; width: 100%; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * TITLE.tracking}px; text-wrap: {titleWrap}; line-clamp: {TITLE.lines};"
+      style="display: block; width: {card.title.width}px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * card.title.tracking}px; line-clamp: {card.title.lines};"
     >
       {card.title.text}
     </div>

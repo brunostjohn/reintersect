@@ -8,8 +8,10 @@ import { Array, Effect } from "effect";
 import { render } from "svelte/server";
 import { paletteColor } from "$lib/initials";
 import { PUBLIC_LINK_STORY_FIXTURES } from "$lib/publicLinks/publicLinkStoryFixture";
+import { GEIST_TEXT_MEASURE } from "./ogTextMeasureFixture";
 import PublicLinkOgCardView from "./PublicLinkOgCard.svelte";
 import { publicLinkOgCard } from "./publicLinkCard";
+import { OG_TEXT_WIDTH } from "./publicLinkOgText";
 import { renderOgImage } from "./renderOgImage";
 
 const {
@@ -33,7 +35,7 @@ const PHOTO = "data:image/jpeg;base64,/9j/";
 
 const ACCENT = "#f2c44a";
 
-const PLAIN = { images: new Map<string, string>(), emojiAccent: null };
+const PLAIN = { images: new Map<string, string>(), emojiAccent: null, measure: GEIST_TEXT_MEASURE };
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -66,7 +68,7 @@ describe("publicLinkOgCard", () => {
       kind: "post",
       header: { tile: { key: "org_acme", logo: null, initial: "A" }, label: "Acme" },
       circle: { name: "Rocicorp", emoji: "🤝", accent: ACCENT },
-      title: { text: post.link.title, size: 88, balance: true },
+      title: { text: post.link.title, size: 88, lines: 2 },
       people: { label: "2 replies" },
     });
     expect(faceKeys(card)).toEqual([
@@ -82,14 +84,28 @@ describe("publicLinkOgCard", () => {
     expect(faceKeys(card)).toEqual([["actor_aaron", "facehash"]]);
   });
 
-  it("sets a long title smaller, unbalanced, and caps the faces at five", () => {
+  it("sets a long title at its smallest size across the full width, and caps the faces at five", () => {
     const card = publicLinkOgCard(longPost, PLAIN);
 
     expect(card).toMatchObject({
       kind: "post",
-      title: { text: longPost.link.title, size: 66, balance: false },
+      title: { text: longPost.link.title, size: 58, lines: 3, width: OG_TEXT_WIDTH },
     });
     expect(card.people.faces).toHaveLength(5);
+  });
+
+  it("steps a title down a size rather than wrapping it onto a third line", () => {
+    const title = "Acme - the shared planning tool for the post-launch team.";
+    const card = publicLinkOgCard({ ...post, link: { ...post.link, title } }, PLAIN);
+
+    expect(card).toMatchObject({
+      kind: "post",
+      title: {
+        text: "Acme\u00a0- the shared planning tool for the post-launch team.",
+        size: 76,
+        lines: 2,
+      },
+    });
   });
 
   it("drops a blank circle emoji and keeps the circle name neutral without an accent", () => {
@@ -105,7 +121,7 @@ describe("publicLinkOgCard", () => {
       kind: "decision",
       header: { label: "Acme · 🤝 Rocicorp" },
       stamp: "Decision",
-      title: { text: decision.link.title, size: 76, balance: true },
+      title: { text: decision.link.title, size: 76, lines: 2 },
       summary: decision.payload.decision.summary,
       people: { label: "Decided Sep 27" },
     });
@@ -202,6 +218,7 @@ describe("publicLinkOgCard", () => {
         [AVATAR_URL, PHOTO],
       ]),
       emojiAccent: null,
+      measure: GEIST_TEXT_MEASURE,
     });
 
     expect(card.header.tile.logo).toBe(LOGO);
@@ -221,7 +238,7 @@ describe("publicLinkOgCard", () => {
       kind: "passport",
       header: { tile: { key: "org_acme" }, label: "Acme" },
       stamp: "Passport",
-      title: { text: "Ada Lovelace", size: 96, balance: true },
+      title: { text: "Ada Lovelace", size: 96, lines: 3 },
       counts: [
         { key: "circles", value: circles.toLocaleString("en-US"), label: "circles" },
         { key: "people", value: people.toLocaleString("en-US"), label: "people" },
@@ -238,6 +255,7 @@ describe("publicLinkOgCard", () => {
     const card = publicLinkOgCard(link, {
       images: new Map([[AVATAR_URL, PHOTO]]),
       emojiAccent: null,
+      measure: GEIST_TEXT_MEASURE,
     });
 
     expect(card.people.faces).toMatchObject([{ kind: "photo", src: PHOTO }]);

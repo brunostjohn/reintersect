@@ -12,34 +12,51 @@ import { Array, Match, Number, Option } from "effect";
 import { paletteColor } from "$lib/initials";
 import { publicLinkExcerpt } from "$lib/publicLinks/summary";
 import { connectCardFace, connectCardTile } from "./connectCardParts";
-import { passportOgMap } from "./passportOgMap";
+import { PASSPORT_OG_COLUMN_WIDTH, passportOgMap } from "./passportOgMap";
 import { chatConversationOgCard, chatMessageOgCard } from "./publicChatCard";
 import { publicLinkOgPeople } from "./publicLinkOgPeople";
-import { nonEmpty, ogTitle, type TitleScale, workspaceWithCircle } from "./publicLinkOgText";
+import {
+  nonEmpty,
+  OG_TEXT_WIDTH,
+  ogTitle,
+  type TitleScale,
+  workspaceWithCircle,
+} from "./publicLinkOgText";
 
 const POST_TITLE_SCALE: TitleScale = {
+  width: OG_TEXT_WIDTH,
+  weight: 600,
+  tracking: -0.032,
   steps: [
-    { characters: 28, size: 104 },
-    { characters: 52, size: 88 },
-    { characters: 80, size: 76 },
+    { size: 104, lines: 1 },
+    { size: 88, lines: 2 },
+    { size: 76, lines: 2 },
+    { size: 66, lines: 3 },
+    { size: 58, lines: 3 },
   ],
-  floor: 66,
 };
 
 const DECISION_TITLE_SCALE: TitleScale = {
+  width: OG_TEXT_WIDTH,
+  weight: 600,
+  tracking: -0.03,
   steps: [
-    { characters: 48, size: 76 },
-    { characters: 96, size: 60 },
+    { size: 76, lines: 2 },
+    { size: 64, lines: 2 },
+    { size: 56, lines: 3 },
+    { size: 50, lines: 3 },
   ],
-  floor: 52,
 };
 
 const NAME_TITLE_SCALE: TitleScale = {
+  width: PASSPORT_OG_COLUMN_WIDTH,
+  weight: 600,
+  tracking: -0.035,
   steps: [
-    { characters: 16, size: 96 },
-    { characters: 28, size: 80 },
+    { size: 96, lines: 3 },
+    { size: 80, lines: 3 },
+    { size: 64, lines: 3 },
   ],
-  floor: 64,
 };
 
 const DECIDED_DATE = new Intl.DateTimeFormat("en-US", {
@@ -87,7 +104,7 @@ const workspaceTile = ({ workspace }: PublicLinkEncoded, images: ConnectCardImag
 
 export const publicLinkOgCard = (
   link: PublicLinkEncoded,
-  { images, emojiAccent }: PublicLinkOgInputs,
+  { images, emojiAccent, measure }: PublicLinkOgInputs,
 ) => {
   const tile = workspaceTile(link, images);
   const faces = Array.map(publicLinkOgPeople(link), connectCardFace(images));
@@ -104,7 +121,7 @@ export const publicLinkOgCard = (
             accent: emojiAccent,
           })),
         ),
-        title: ogTitle(link.link.title, POST_TITLE_SCALE),
+        title: ogTitle(link.link.title, { scale: POST_TITLE_SCALE, measure }),
         people: {
           faces,
           label:
@@ -117,7 +134,7 @@ export const publicLinkOgCard = (
         kind: "decision",
         header: { tile, label: workspaceWithCircle(link) },
         stamp: m.public_links_viewer_og_decision(),
-        title: ogTitle(link.link.title, DECISION_TITLE_SCALE),
+        title: ogTitle(link.link.title, { scale: DECISION_TITLE_SCALE, measure }),
         summary: nonEmpty(decision.summary),
         people: {
           faces,
@@ -147,14 +164,15 @@ export const publicLinkOgCard = (
         kind: "passport",
         header: { tile, label: link.workspace.name },
         stamp: m.public_links_viewer_og_passport(),
-        title: ogTitle(sharer.name, NAME_TITLE_SCALE),
+        title: ogTitle(sharer.name, { scale: NAME_TITLE_SCALE, measure }),
         counts: passportCounts(passport.readout),
         map: passportOgMap(passport),
         people: { faces, label: null },
       }),
-      chatMessage: (message): PublicLinkOgCard => chatMessageOgCard({ link: message, tile, faces }),
+      chatMessage: (message): PublicLinkOgCard =>
+        chatMessageOgCard({ link: message, tile, faces, measure }),
       chatConversation: (conversation): PublicLinkOgCard =>
-        chatConversationOgCard({ link: conversation, tile, faces }),
+        chatConversationOgCard({ link: conversation, tile, faces, measure }),
     }),
   );
 };

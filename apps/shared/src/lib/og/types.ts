@@ -81,3 +81,5 @@ export interface AppleEmojiFont {
   readonly ppem: number;
   readonly image: (grapheme: string) => Option.Option<Uint8Array>;
 }
+
+export type OgTextMeasure = (text: string, weight: number) => number;

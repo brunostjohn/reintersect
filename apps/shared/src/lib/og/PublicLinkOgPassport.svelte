@@ -3,11 +3,9 @@
   import OgFace from "./OgFace.svelte";
   import OgWordmark from "./OgWordmark.svelte";
   import PublicLinkOgHeader from "./PublicLinkOgHeader.svelte";
-  import { PASSPORT_OG_MAP_SIZE } from "./passportOgMap";
+  import { PASSPORT_OG_COLUMN_WIDTH, PASSPORT_OG_MAP_SIZE } from "./passportOgMap";
 
   const YOURS = "#9068f7";
-
-  const COLUMN_WIDTH = 540;
 
   const MAP = { left: 640, top: 40 } as const;
 
@@ -15,25 +13,23 @@
 
   const FACE_OFFSET = (PASSPORT_OG_MAP_SIZE - FACE_SIZE) / 2;
 
-  const TITLE = { leading: 1, tracking: -0.035, lines: 3 } as const;
+  const TITLE = { leading: 1 } as const;
 
   interface Props {
     card: PublicLinkOgPassportCard;
   }
 
   const { card }: Props = $props();
-
-  const titleWrap = $derived(card.title.balance ? "balance" : "wrap");
 </script>
 
 <div
   style="display: flex; position: relative; flex-direction: column; width: 1200px; height: 630px; padding: 56px 72px; background-color: #09090b; color: #fafafa; font-family: Geist;"
 >
-  <div style="display: flex; width: {COLUMN_WIDTH}px;">
+  <div style="display: flex; width: {PASSPORT_OG_COLUMN_WIDTH}px;">
     <PublicLinkOgHeader header={card.header} />
   </div>
   <div
-    style="display: flex; width: {COLUMN_WIDTH}px; flex-grow: 1; flex-direction: column; justify-content: center;"
+    style="display: flex; width: {PASSPORT_OG_COLUMN_WIDTH}px; flex-grow: 1; flex-direction: column; justify-content: center;"
   >
     <div
       style="display: flex; font-size: 24px; font-weight: 600; line-height: 1; letter-spacing: 3px; text-transform: uppercase; color: {YOURS};"
@@ -41,7 +37,7 @@
       {card.stamp}
     </div>
     <div
-      style="display: block; margin-top: 20px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * TITLE.tracking}px; text-wrap: {titleWrap}; line-clamp: {TITLE.lines};"
+      style="display: block; width: {card.title.width}px; margin-top: 20px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * card.title.tracking}px; line-clamp: {card.title.lines};"
     >
       {card.title.text}
     </div>

@@ -10,6 +10,7 @@
   import { expect } from "storybook/test";
   import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from "$lib/constants";
   import { PUBLIC_LINK_STORY_FIXTURES } from "$lib/publicLinks/publicLinkStoryFixture";
+  import { GEIST_TEXT_MEASURE } from "./ogTextMeasureFixture";
   import PublicLinkOgCard from "./PublicLinkOgCard.svelte";
   import { publicLinkOgCard } from "./publicLinkCard";
 
@@ -37,7 +38,11 @@
   });
 
   const cardOf = (link: PassportLink) =>
-    publicLinkOgCard(withPhoto(link), { images: new Map([[PHOTO, PHOTO]]), emojiAccent: null });
+    publicLinkOgCard(withPhoto(link), {
+      images: new Map([[PHOTO, PHOTO]]),
+      emojiAccent: null,
+      measure: GEIST_TEXT_MEASURE,
+    });
 
   const { Story } = defineMeta({
     title: "Share/Public link OG card",

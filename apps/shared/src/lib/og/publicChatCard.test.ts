@@ -6,6 +6,7 @@ import { m } from "@reintersect/copy/messages";
 import { Array, Effect } from "effect";
 import { render } from "svelte/server";
 import { PUBLIC_CHAT_STORY_FIXTURES } from "$lib/publicLinks/publicChatStoryFixture";
+import { GEIST_TEXT_MEASURE } from "./ogTextMeasureFixture";
 import PublicLinkOgCardView from "./PublicLinkOgCard.svelte";
 import { publicLinkOgCard } from "./publicLinkCard";
 import { renderOgImage } from "./renderOgImage";
@@ -24,7 +25,7 @@ const {
 
 const { card } = conversation.payload;
 
-const PLAIN = { images: new Map<string, string>(), emojiAccent: null };
+const PLAIN = { images: new Map<string, string>(), emojiAccent: null, measure: GEIST_TEXT_MEASURE };
 
 const HEADER_LABEL = "Acme · 🚀 Product";
 
@@ -60,7 +61,7 @@ describe("public chat message card", () => {
       text: {
         text: "Shipping Thursday works. I'll have the pricing copy in by Wednesday.",
         size: 56,
-        balance: true,
+        lines: 3,
       },
       context: m.public_links_viewer_message_in({ title: card.title }),
       people: { label: message.payload.message.author.name },
@@ -86,7 +87,7 @@ describe("public chat conversation card", () => {
       kind: "chatConversation",
       header: { label: HEADER_LABEL },
       status: { phase: "agreed", label: "Agreed", tone: "#34d399" },
-      title: { text: card.title, size: 96, balance: true },
+      title: { text: card.title, size: 96, lines: 1 },
       stands: card.whereStands,
       people: { label: "7 messages" },
     });
@@ -112,7 +113,7 @@ describe("public chat outcome card", () => {
       kind: "chatOutcome",
       header: { label: HEADER_LABEL },
       status: { phase: "agreed", label: "Agreed" },
-      title: { text: card.title, size: 72, balance: true },
+      title: { text: card.title, size: 72, lines: 2 },
       line: {
         agreed: true,
         label: m.public_links_viewer_og_agreed(),

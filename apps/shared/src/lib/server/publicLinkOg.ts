@@ -14,7 +14,7 @@ import { renderOgImage } from "$lib/og/renderOgImage";
 import { loadConnectOgImages } from "./connectOgImages";
 import { emptyOgResponse } from "./facesOg";
 import { loadOgEmojiFont } from "./ogEmoji";
-import { loadOgFonts } from "./ogFonts";
+import { loadOgFonts, loadOgTextMeasure } from "./ogFonts";
 import { readSharedPublicLink } from "./publicLinkApi";
 
 const postCircleEmoji = (link: PublicLinkEncoded) =>
@@ -25,6 +25,7 @@ const postCircleEmoji = (link: PublicLinkEncoded) =>
 export const publicLinkOgResponse = Effect.fn("shared.publicLink.og")(
   function* ({ segment, token }: PublicLinkRoute) {
     const fonts = yield* loadOgFonts;
+    const measure = yield* loadOgTextMeasure;
     const emojiFont = yield* loadOgEmojiFont;
     const loadAdditionalAsset = yield* makeOgAssetLoader;
 
@@ -43,7 +44,7 @@ export const publicLinkOgResponse = Effect.fn("shared.publicLink.og")(
     );
 
     const { body } = render(PublicLinkOgCard, {
-      props: { card: publicLinkOgCard(link, { images, emojiAccent: accent }) },
+      props: { card: publicLinkOgCard(link, { images, emojiAccent: accent, measure }) },
     });
     const png = yield* renderOgImage({
       html: body,

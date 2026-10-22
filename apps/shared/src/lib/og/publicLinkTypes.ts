@@ -1,7 +1,7 @@
 import type { PublicChatTurnSchema, PublicLinkEncoded } from "@reintersect/effect/types/publicLink";
 import type { PublicChatPhase } from "$lib/publicLinks/conversation/statusText";
 import type { ConnectCardImages, ConnectCardTile } from "./connectTypes";
-import type { RecapCardFace } from "./types";
+import type { OgTextMeasure, RecapCardFace } from "./types";
 
 export type PublicLinkOfKind<Kind extends PublicLinkEncoded["kind"]> = Extract<
   PublicLinkEncoded,
@@ -15,6 +15,7 @@ export type PublicChatPromptWire = Extract<PublicChatTurnWire, { readonly _tag: 
 export interface PublicLinkOgInputs {
   readonly images: ConnectCardImages;
   readonly emojiAccent: string | null;
+  readonly measure: OgTextMeasure;
 }
 
 export interface PublicLinkOgHeader {
@@ -31,7 +32,9 @@ export interface PublicLinkOgCircle {
 export interface PublicLinkOgTitle {
   readonly text: string;
   readonly size: number;
-  readonly balance: boolean;
+  readonly tracking: number;
+  readonly width: number;
+  readonly lines: number;
 }
 
 export interface PublicLinkOgPeople {

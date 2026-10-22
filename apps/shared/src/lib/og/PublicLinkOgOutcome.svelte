@@ -13,7 +13,7 @@
 
   const FACE_SIZE = 52;
 
-  const TITLE = { leading: 1.05, tracking: -0.03, lines: 2 } as const;
+  const TITLE = { leading: 1.05 } as const;
 
   interface Props {
     card: PublicLinkOgOutcomeCard;
@@ -21,7 +21,6 @@
 
   const { card }: Props = $props();
 
-  const titleWrap = $derived(card.title.balance ? "balance" : "wrap");
   const lineTone = $derived(card.line?.agreed ? card.status.tone : MUTED);
 </script>
 
@@ -45,7 +44,7 @@
     style="display: flex; flex-grow: 1; flex-direction: column; justify-content: center; padding: 24px 0;"
   >
     <div
-      style="display: block; width: 100%; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * TITLE.tracking}px; text-wrap: {titleWrap}; line-clamp: {TITLE.lines};"
+      style="display: block; width: {card.title.width}px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * card.title.tracking}px; line-clamp: {card.title.lines};"
     >
       {card.title.text}
     </div>

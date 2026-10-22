@@ -7,6 +7,7 @@ import geistLatinExtMedium from "@fontsource/geist/files/geist-latin-ext-500-nor
 import geistLatinExtSemibold from "@fontsource/geist/files/geist-latin-ext-600-normal.woff?url";
 import { Effect } from "effect";
 import { read } from "$app/server";
+import { ogTextMeasure } from "$lib/og/ogTextMeasure";
 
 const OG_FONT_FAMILY = "Geist";
 
@@ -26,4 +27,8 @@ const readFont = ({ url, weight }: (typeof OG_FONT_FILES)[number]) =>
 
 export const loadOgFonts = Effect.runSync(
   Effect.cached(Effect.forEach(OG_FONT_FILES, readFont, { concurrency: "unbounded" })),
+);
+
+export const loadOgTextMeasure = Effect.runSync(
+  Effect.cached(Effect.map(loadOgFonts, ogTextMeasure)),
 );

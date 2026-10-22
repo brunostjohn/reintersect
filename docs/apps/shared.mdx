@@ -954,7 +954,7 @@ unavailable states (`PublicLinkStateView`) use `/og/link-unavailable.png`.
 **The card.** `/[kind]/[token]/og.png` (`publicLinkOgResponse`) draws `PublicLinkOgCard`
 (built by `publicLinkOgCard` in `src/lib/og/publicLinkCard.ts`), one hero per kind on the zinc
 ground with identity at the top, people at the bottom left and the wordmark at the bottom right. A
-post leads with its circle emoji and circle name above a title stepped by length, with the reply
+post leads with its circle emoji and circle name above a fitted title, with the reply
 faces and count; a decision carries a tilted "Decision" stamp with the gavel, the title and the
 summary as a pull-quote, with the cited people's faces (`publicLinkOgPeople`); a chat shows the first
 prompt as a bubble with the prompters' faces, a large Blobatar, the harness or agent name and an
@@ -964,6 +964,18 @@ real map on the right. Each card takes one accent from its identity: a post's is
 sampled from its emoji (`emojiAccent`, lightened to 4.5:1 on the ground, none for grey emoji). A
 missing link answers an empty 404 and an unavailable one an empty 503. An avatar the renderer
 cannot decode (WebP) falls back to its facehash.
+
+**Title fitting.** Satori 0.32's `text-wrap: balance` bisects the box between half and full width
+while comparing heights that `line-clamp` has already capped, so a title that reaches its clamp
+collapses to half the card and ends in an ellipsis. The cards never ask Satori to balance.
+`ogTitle` (`src/lib/og/publicLinkOgText.ts`) measures the title with the card's own Geist fonts
+(`ogTextMeasure`, parsed once per instance by `loadOgTextMeasure`), walks the card's `TitleScale`
+from its largest size down to the first whose wrap fits that step's line budget, then narrows the box
+to the narrowest width that keeps the same line count, plus a tenth of an em of slack. The card draws
+the title at that width with the step's `line-clamp` as a backstop, so only a title too long for the
+smallest step is clamped, across the full width. A spaced dash joins the word before it with a
+no-break space so it never opens a line. Tests and stories measure with `GEIST_TEXT_MEASURE`
+(`src/lib/og/ogTextMeasureFixture.ts`).
 
 The passport map is drawn on the server, with no canvas. `passportOgMap`
 (`src/lib/og/passportOgMap.ts`) runs the package's `toScene` over the snapshot and writes a 500px

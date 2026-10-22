@@ -6,7 +6,7 @@
 
   const FACE_SIZE = 104;
 
-  const TEXT = { leading: 1.16, tracking: -0.022, lines: 4 } as const;
+  const TEXT = { leading: 1.16 } as const;
 
   interface Props {
     card: PublicLinkOgMessageCard;
@@ -14,7 +14,6 @@
 
   const { card }: Props = $props();
 
-  const textWrap = $derived(card.text.balance ? "balance" : "wrap");
   const [face] = $derived(card.people.faces);
 </script>
 
@@ -39,7 +38,7 @@
           {card.people.label}
         </div>
         <div
-          style="display: block; margin-top: 14px; font-size: {card.text.size}px; font-weight: 500; line-height: {TEXT.leading}; letter-spacing: {card.text.size * TEXT.tracking}px; text-wrap: {textWrap}; line-clamp: {TEXT.lines};"
+          style="display: block; width: {card.text.width}px; margin-top: 14px; font-size: {card.text.size}px; font-weight: 500; line-height: {TEXT.leading}; letter-spacing: {card.text.size * card.text.tracking}px; line-clamp: {card.text.lines};"
         >
           {card.text.text}
         </div>

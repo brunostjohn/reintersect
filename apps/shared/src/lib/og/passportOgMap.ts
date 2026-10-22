@@ -6,6 +6,8 @@ import { Array, Encoding, Option } from "effect";
 
 export const PASSPORT_OG_MAP_SIZE = 500;
 
+export const PASSPORT_OG_COLUMN_WIDTH = 540;
+
 const CENTRE = PASSPORT_OG_MAP_SIZE / 2;
 
 const WORLD_SCALE = 212;
