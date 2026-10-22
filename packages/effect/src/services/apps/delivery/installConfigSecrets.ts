@@ -34,6 +34,11 @@ const DeliveryDataWithConfigSchema = Schema.Struct(
   Schema.Record({ key: Schema.String, value: Schema.Unknown }),
 );
 
+const StoredDeliveryPayloadWithConfigSchema = Schema.Struct(
+  { config: ReintersectAppJsonObjectSchema },
+  Schema.Record({ key: Schema.String, value: ReintersectJsonValueSchema }),
+);
+
 const decodeOpenedValue = Schema.decode(Schema.parseJson(ReintersectJsonValueSchema));
 
 const binding = (installId: string, key: string) =>
@@ -93,3 +98,49 @@ export const openDeliveryDataSecrets = Effect.fn("appInstallConfig.openDeliveryD
       ),
   });
 });
+
+export const resealInstallConfigSecrets = Effect.fn("appInstallConfig.resealSecrets")(function* ({
+  installId,
+  config,
+}: OpenInstallConfigSecretsOptions) {
+  const encryption = yield* AppSecretsEncryption;
+
+  const resealed = yield* Effect.forEach(Record.toEntries(config), ([key, value]) =>
+    Option.match(Option.liftPredicate(value, isSealedInstallConfigValue), {
+      onNone: () => Effect.succeed(Option.none<[string, ReintersectJsonValue]>()),
+      onSome: ({ $sealed }) =>
+        encryption
+          .reseal({ ...binding(installId, key), envelope: $sealed })
+          .pipe(
+            Effect.map(
+              Option.map((envelope): [string, ReintersectJsonValue] => [
+                key,
+                { $sealed: envelope },
+              ]),
+            ),
+          ),
+    }),
+  );
+
+  return Option.map(
+    Option.liftPredicate(Array.getSomes(resealed), Array.isNonEmptyArray),
+    (entries) => ({ ...config, ...Record.fromEntries(entries) }) satisfies ReintersectAppJsonObject,
+  );
+});
+
+export const resealDeliveryDataSecrets = Effect.fn("appInstallConfig.resealDeliveryData")(
+  function* ({ installId, data }: OpenDeliveryDataSecretsOptions) {
+    return yield* Option.match(
+      Schema.decodeUnknownOption(StoredDeliveryPayloadWithConfigSchema)(data),
+      {
+        onNone: () => Effect.succeed(Option.none<ReintersectAppJsonObject>()),
+        onSome: (payload) =>
+          resealInstallConfigSecrets({ installId, config: payload.config }).pipe(
+            Effect.map(
+              Option.map((config) => ({ ...payload, config }) satisfies ReintersectAppJsonObject),
+            ),
+          ),
+      },
+    );
+  },
+);

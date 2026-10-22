@@ -73,6 +73,21 @@ export interface McpConnectionKey {
   readonly memberId: string;
 }
 
+export interface ResealMcpConnectionCredentialOptions extends McpConnectionKey {
+  readonly envelope: string;
+}
+
+export interface ResealMcpConnectorClientSecretOptions {
+  readonly connectorId: string;
+  readonly envelope: string;
+}
+
+export interface ResealMcpRegistrationClientSecretOptions {
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly envelope: string;
+}
+
 export interface McpAccessToken {
   readonly connectionId: string;
   readonly token: Redacted.Redacted<string>;

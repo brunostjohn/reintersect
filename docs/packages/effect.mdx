@@ -658,7 +658,8 @@ the worker per job. See [Apps platform](/architecture/apps-platform) for how the
 `AppSecretsEncryption` (`services/agentEnvironmentEncryption/appSecrets.ts`) seals every app secret as an AES-256-GCM
 envelope with `APP_SECRETS_ENCRYPTION_KEY` and a per-purpose AAD (`[purpose-v1, ...subject]`). It fails with the
 `SecretEnvelope*Error` leaves from `envelope.ts`; `AgentEnvironmentEncryption` maps the same envelope failures back to
-its own `AgentEnvironment*Error` tags.
+its own `AgentEnvironment*Error` tags. Both services open envelopes with a key ring so either key can
+be rotated without downtime; see [Encryption key rotation](#encryption-key-rotation).
 Install config fields marked `writeOnly` or `format: "password"` are stored as `{ "$sealed": … }`
 and opened only by the delivery transport.
 
@@ -680,6 +681,59 @@ parsed as JSON, deep-equals it (`Utils.structuralRegion` with `Equal.equals`). T
 neutralized as the six characters `\u001E`, since `neutralizeSystemMetadataSentinel` can't be undone
 safely. The server `utils` barrel also holds `readCappedBody` (bounded stream reads for
 runtime callbacks, delivery responses and link fetches), `constantTimeEquals` and `canonicalBase64`.
+
+### Encryption key rotation
+
+`AgentEnvironmentEncryption` (`AGENT_ENV_VARIABLE_ENCRYPTION_KEY`) and `AppSecretsEncryption`
+(`APP_SECRETS_ENCRYPTION_KEY`) each read a key ring (`SecretEnvelopeKeyRing` in `types.ts`) through
+`configuredKeyRing` in `envelope.ts`: the
+current key from `<NAME>`, required as before, and optional previous keys from `<NAME>_PREVIOUS`, a
+comma-separated list of canonical base64 32-byte keys. Whitespace around entries and empty entries
+are ignored; any other malformed entry fails service construction with a configuration error that
+names `<NAME>_PREVIOUS` and never the value. Sealing always uses the current key, and the envelope
+stays `{ v: 1, iv, tag, ciphertext }`, so rows written before the ring keep opening. Opening tries
+the current key, then each previous key in order. When none authenticates the envelope the caller
+gets the same authentication error as before; a malformed envelope keeps its decryption error.
+
+`decryptValue` returns `{ value, sealedWithCurrent }`. The public methods keep their signatures and
+add reseal operations that return `Option.some(envelope)`, sealed with the current key, only when a
+previous key was needed, and `Option.none()` when the current key already opens it:
+`AgentEnvironmentEncryption.reseal`, `resealCommandEnvironment`, `resealChatImportToken`,
+`resealChatImportBotToken`, `resealSlackConnectBotToken` and `resealDiscordConnectWebhookToken`;
+`AppSecretsEncryption.reseal`; and the owner helpers that hold each AAD, `resealAppSigningKey`,
+`resealAppEnvVar`, `resealInstallConfigSecrets`, `resealDeliveryDataSecrets`,
+`resealIntegrationSecrets` (legacy plaintext columns are left as they are),
+`resealMcpConnectionCredential`, `resealMcpConnectorClientSecret` and
+`resealMcpRegistrationClientSecret`. The MCP connector and registration client secret bindings live
+in `services/mcp/oauth/secretBindings.ts`, which seal, open and reseal share. A new sealed column
+needs a reseal helper beside its seal and open, and a table in the
+[`encryption-key-rotation` backfill](/reference/backfill-central#encryption-key-rotation).
+
+To rotate `<NAME>`, change the variables in two phases so that every replica can open every
+envelope at each point of the rollout. Each change goes to Infisical and to the Railway shared
+variables, which apply to both Backend and Worker.
+
+1. Confirm that a build containing the key ring is live on both the backend and the worker before
+   touching any variable. A replica older than the key ring ignores `<NAME>_PREVIOUS`.
+2. Generate a new key (`openssl rand -base64 32`).
+3. Phase A: set `<NAME>_PREVIOUS` to the new key and leave `<NAME>` on the old key. Redeploy the
+   backend and the worker. Nothing is sealed with the new key yet, but once every replica runs this
+   ring, every replica can open an envelope sealed with it.
+4. Phase B: set `<NAME>` to the new key and `<NAME>_PREVIOUS` to the old key. Redeploy the backend
+   and the worker. While this rolls out, replicas still on phase A seal with the old key and phase B
+   replicas seal with the new one; each can open the other's envelopes.
+5. Once every phase B replica is running, preview `encryption-key-rotation` in Backfill Central for
+   all workspaces, then execute it.
+6. Execute it again until every table reports `already_complete`, which means no stored row still
+   needs the old key. Resolve any `unreadable_envelope` failure first. Start the final run at least
+   10 minutes after the last phase B replica started: a Slack import OAuth handoff sealed by a phase
+   A replica waits in Redis for up to 10 minutes and is then copied verbatim into
+   `ChatImportPrivate`, behind a run that has already passed that row.
+7. Remove `<NAME>_PREVIOUS` from Infisical and Railway, and redeploy the backend and the worker.
+
+Rotation protects stored ciphertext from a leaked key; it doesn't revoke the secrets inside it. If
+the database itself could have been read alongside the key, rotate the affected tokens with each
+provider as well.
 
 ### Testing app services
 
@@ -3750,9 +3804,14 @@ per-environment project's trigger webhook subscription at that environment's
 `/integrations/composio/webhook` endpoint; it logs only the subscription's non-secret fields,
 never the signing secret.
 
-Tokens are stored as plaintext columns, matching `OpenAICodexAuth`, `AnthropicClaudeCodeAuth`, and
-Better Auth's `account`. Confidentiality comes from `Redacted` in logs and from keeping the satellite
-tables off Zero, not from ciphertext. Encrypting them should be one change covering all four tables.
+Tokens in `GithubIntegrationAuth`, `LinearIntegrationAuth` and the workspace integration auth
+tables are sealed with `AppSecretsEncryption` through `sealIntegrationSecrets` (purpose
+`integration-credential`, bound to tier, owner, provider and field) and opened with
+`openIntegrationSecrets`. A column written before sealing landed can still hold plaintext: the read
+path passes it through and annotates the span, and `apps/background-jobs/src/backfills/integrationSecretsCli.ts --apply`
+seals it. `OpenAICodexAuth`, `AnthropicClaudeCodeAuth` and Better Auth's `account` still store
+plaintext tokens; their confidentiality comes from `Redacted` in logs and from keeping the tables off
+Zero.
 
 ### Workspace integrations
 

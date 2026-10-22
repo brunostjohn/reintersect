@@ -131,6 +131,36 @@ describe("install config secrets", () => {
     }).pipe(Effect.provide(InstallTestLayer)),
   );
 
+  it.effect("refuses to replace saved settings it cannot open", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { app } = yield* seedInstallableApp({ manifest: { installConfig } });
+      const approve = yield* approveInstall;
+      const link = installLink(app.clientId);
+      const first = yield* approve(
+        { ...link, config: { channel: "#deploys", apiToken: API_TOKEN, password: PASSWORD } },
+        Headers.empty,
+      );
+      const unreadable = { channel: "#deploys", apiToken: { $sealed: "not-an-envelope" } };
+
+      yield* db.appInstallConfig.update({
+        where: { installId: first.installId },
+        data: { settings: unreadable },
+      });
+
+      const error = yield* approve({ ...link, config: { channel: "#ops" } }, Headers.empty).pipe(
+        Effect.flip,
+      );
+      const stored = yield* db.appInstallConfig.findUniqueOrThrow({
+        where: { installId: first.installId },
+      });
+
+      expect(error._tag).toBe("DbError");
+      expect(stored.settings).toStrictEqual(unreadable);
+    }).pipe(Effect.provide(InstallTestLayer)),
+  );
+
   it.effect("seals secret values at rest and in the stored app.installed payload", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;

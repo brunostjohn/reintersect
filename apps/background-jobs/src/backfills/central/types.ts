@@ -1,4 +1,14 @@
-import { Schema } from "effect";
+import type {
+  AgentEnvironmentAuthenticationError,
+  AgentEnvironmentDecryptionError,
+  AgentEnvironmentEncryptionError,
+} from "@reintersect/effect/schema";
+import type {
+  SecretEnvelopeAuthenticationError,
+  SecretEnvelopeDecryptionError,
+  SecretEnvelopeEncryptionError,
+} from "@reintersect/effect/services";
+import { type Effect, type Option, Schema } from "effect";
 
 export type BackfillJsonValue =
   | string
@@ -121,3 +131,50 @@ export class BackfillQueueUnavailable extends Schema.TaggedError<BackfillQueueUn
   "BackfillQueueUnavailable",
   {},
 ) {}
+
+export type BackfillWorkspaceFilter = { readonly in: Array<string> } | undefined;
+
+export type SealedRowResult = "resealed" | "raced" | "current" | "unreadable" | "unscoped";
+
+export interface SealedRowsPage {
+  readonly workspaces: BackfillWorkspaceFilter;
+  readonly after: string | null;
+}
+
+export interface SealedRowsTally {
+  readonly resealed: number;
+  readonly raced: number;
+  readonly current: number;
+  readonly unreadable: number;
+}
+
+export interface SealedRowsStep {
+  readonly tally: SealedRowsTally;
+  readonly after: string | null;
+  readonly full: boolean;
+}
+
+export type SealedTableKey = "AGENT_ENV_VARIABLE_ENCRYPTION_KEY" | "APP_SECRETS_ENCRYPTION_KEY";
+
+export interface SealedTable<E = unknown, R = unknown> {
+  readonly table: string;
+  readonly key: SealedTableKey;
+  readonly global: boolean;
+  readonly count: (workspaces: BackfillWorkspaceFilter) => Effect.Effect<number, E, R>;
+  readonly step: (page: SealedRowsPage) => Effect.Effect<SealedRowsStep, E, R>;
+}
+
+export type AgentResealError =
+  | AgentEnvironmentDecryptionError
+  | AgentEnvironmentAuthenticationError
+  | AgentEnvironmentEncryptionError;
+
+export type AppResealError =
+  | SecretEnvelopeDecryptionError
+  | SecretEnvelopeAuthenticationError
+  | SecretEnvelopeEncryptionError;
+
+export interface SealedRowOptions<Patch, E, R, WE, WR> {
+  readonly reseal: Effect.Effect<Option.Option<Patch>, E, R>;
+  readonly write: (patch: Patch) => Effect.Effect<{ readonly count: number }, WE, WR>;
+}

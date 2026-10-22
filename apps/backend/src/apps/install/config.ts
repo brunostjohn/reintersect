@@ -205,10 +205,9 @@ export const mergeStoredInstallConfig = Effect.fn("apps.install.mergeStoredConfi
     onSome: (id) =>
       loadInstallSettings(id).pipe(
         Effect.flatMap((settings) => openInstallConfigSecrets({ installId: id, config: settings })),
-        Effect.catchTag("AppInstallConfigUnreadableError", () =>
-          Effect.logWarning("Saved install settings are unreadable; replacing them", {
-            installId: id,
-          }).pipe(Effect.as(EMPTY_CONFIG)),
+        Effect.catchTag(
+          "AppInstallConfigUnreadableError",
+          dbFailure("Saved install settings could not be opened"),
         ),
       ),
   });

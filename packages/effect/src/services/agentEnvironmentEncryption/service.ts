@@ -8,7 +8,7 @@ import {
 } from "#schema/agentEnvironmentVariables";
 import {
   aad,
-  configuredKey,
+  configuredKeyRing,
   decryptValue,
   encryptValue,
 } from "#services/agentEnvironmentEncryption/envelope";
@@ -69,11 +69,32 @@ interface DecryptDiscordConnectWebhookTokenOptions {
   readonly envelope: string;
 }
 
+const variableAad = (options: VariableCryptoOptions) => [
+  "agent-environment-variable-v1",
+  options.variableId,
+  options.scope.type,
+  options.scope.id,
+  options.key,
+];
+
+const commandEnvironmentAad = (commandId: string) => ["agent-command-environment-v1", commandId];
+
+const chatImportTokenAad = (importId: string) => ["slack-import-token-v1", importId];
+
+const chatImportBotTokenAad = (importId: string) => ["slack-import-bot-v1", importId];
+
+const slackConnectBotTokenAad = (installationId: string) => [
+  "slack-connect-bot-v1",
+  installationId,
+];
+
+const discordConnectWebhookTokenAad = (peerId: string) => ["discord-connect-webhook-v1", peerId];
+
 export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentEncryption>()(
   "@reintersect/effect/AgentEnvironmentEncryption",
   {
     effect: Effect.gen(function* () {
-      const key = yield* configuredKey("AGENT_ENV_VARIABLE_ENCRYPTION_KEY").pipe(
+      const ring = yield* configuredKeyRing("AGENT_ENV_VARIABLE_ENCRYPTION_KEY").pipe(
         Effect.catchTag(
           "SecretEnvelopeConfigurationError",
           ({ message }) => new AgentEnvironmentEncryptionConfigurationError({ message }),
@@ -81,14 +102,14 @@ export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentE
       );
 
       const encrypt = (parts: ReadonlyArray<string>, value: string) =>
-        encryptValue({ key, aad: aad(parts), value }).pipe(
+        encryptValue({ key: ring.current, aad: aad(parts), value }).pipe(
           Effect.catchTag(
             "SecretEnvelopeEncryptionError",
             ({ message }) => new AgentEnvironmentEncryptionError({ message }),
           ),
         );
-      const decrypt = (parts: ReadonlyArray<string>, envelope: string) =>
-        decryptValue({ key, aad: aad(parts), envelope }).pipe(
+      const open = (parts: ReadonlyArray<string>, envelope: string) =>
+        decryptValue({ ring, aad: aad(parts), envelope }).pipe(
           Effect.catchTags({
             SecretEnvelopeDecryptionError: ({ message }) =>
               new AgentEnvironmentDecryptionError({ message }),
@@ -96,25 +117,24 @@ export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentE
               new AgentEnvironmentAuthenticationError({ message }),
           }),
         );
-      const variableAad = (options: VariableCryptoOptions) => [
-        "agent-environment-variable-v1",
-        options.variableId,
-        options.scope.type,
-        options.scope.id,
-        options.key,
-      ];
+      const decrypt = (parts: ReadonlyArray<string>, envelope: string) =>
+        open(parts, envelope).pipe(Effect.map(({ value }) => value));
+      const reseal = (parts: ReadonlyArray<string>, envelope: string) =>
+        open(parts, envelope).pipe(
+          Effect.flatMap(({ value, sealedWithCurrent }) =>
+            encrypt(parts, value).pipe(Effect.unless(() => sealedWithCurrent)),
+          ),
+        );
 
       return {
         encrypt: (options: EncryptVariableOptions) => encrypt(variableAad(options), options.value),
         decrypt: (options: DecryptVariableOptions) =>
           decrypt(variableAad(options), options.envelope).pipe(Effect.map(Redacted.make)),
+        reseal: (options: DecryptVariableOptions) => reseal(variableAad(options), options.envelope),
         encryptCommandEnvironment: (options: EncryptCommandEnvironmentOptions) =>
-          encrypt(
-            ["agent-command-environment-v1", options.commandId],
-            JSON.stringify(options.values),
-          ),
+          encrypt(commandEnvironmentAad(options.commandId), JSON.stringify(options.values)),
         decryptCommandEnvironment: (options: DecryptCommandEnvironmentOptions) =>
-          decrypt(["agent-command-environment-v1", options.commandId], options.envelope).pipe(
+          decrypt(commandEnvironmentAad(options.commandId), options.envelope).pipe(
             Effect.flatMap((value) =>
               Schema.decodeUnknown(Schema.parseJson(CommandEnvironmentSchema))(value).pipe(
                 Effect.mapError(
@@ -127,30 +147,40 @@ export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentE
             ),
             Effect.map(Redacted.make),
           ),
+        resealCommandEnvironment: (options: DecryptCommandEnvironmentOptions) =>
+          reseal(commandEnvironmentAad(options.commandId), options.envelope),
         encryptChatImportToken: (options: EncryptChatImportTokenOptions) =>
-          encrypt(["slack-import-token-v1", options.importId], Redacted.value(options.token)),
+          encrypt(chatImportTokenAad(options.importId), Redacted.value(options.token)),
         decryptChatImportToken: (options: DecryptChatImportTokenOptions) =>
-          decrypt(["slack-import-token-v1", options.importId], options.envelope).pipe(
+          decrypt(chatImportTokenAad(options.importId), options.envelope).pipe(
             Effect.map(Redacted.make),
           ),
+        resealChatImportToken: (options: DecryptChatImportTokenOptions) =>
+          reseal(chatImportTokenAad(options.importId), options.envelope),
         encryptChatImportBotToken: (options: EncryptChatImportTokenOptions) =>
-          encrypt(["slack-import-bot-v1", options.importId], Redacted.value(options.token)),
+          encrypt(chatImportBotTokenAad(options.importId), Redacted.value(options.token)),
         decryptChatImportBotToken: (options: DecryptChatImportTokenOptions) =>
-          decrypt(["slack-import-bot-v1", options.importId], options.envelope).pipe(
+          decrypt(chatImportBotTokenAad(options.importId), options.envelope).pipe(
             Effect.map(Redacted.make),
           ),
+        resealChatImportBotToken: (options: DecryptChatImportTokenOptions) =>
+          reseal(chatImportBotTokenAad(options.importId), options.envelope),
         encryptSlackConnectBotToken: (options: EncryptSlackConnectBotTokenOptions) =>
-          encrypt(["slack-connect-bot-v1", options.installationId], Redacted.value(options.token)),
+          encrypt(slackConnectBotTokenAad(options.installationId), Redacted.value(options.token)),
         decryptSlackConnectBotToken: (options: DecryptSlackConnectBotTokenOptions) =>
-          decrypt(["slack-connect-bot-v1", options.installationId], options.envelope).pipe(
+          decrypt(slackConnectBotTokenAad(options.installationId), options.envelope).pipe(
             Effect.map(Redacted.make),
           ),
+        resealSlackConnectBotToken: (options: DecryptSlackConnectBotTokenOptions) =>
+          reseal(slackConnectBotTokenAad(options.installationId), options.envelope),
         encryptDiscordConnectWebhookToken: (options: EncryptDiscordConnectWebhookTokenOptions) =>
-          encrypt(["discord-connect-webhook-v1", options.peerId], Redacted.value(options.token)),
+          encrypt(discordConnectWebhookTokenAad(options.peerId), Redacted.value(options.token)),
         decryptDiscordConnectWebhookToken: (options: DecryptDiscordConnectWebhookTokenOptions) =>
-          decrypt(["discord-connect-webhook-v1", options.peerId], options.envelope).pipe(
+          decrypt(discordConnectWebhookTokenAad(options.peerId), options.envelope).pipe(
             Effect.map(Redacted.make),
           ),
+        resealDiscordConnectWebhookToken: (options: DecryptDiscordConnectWebhookTokenOptions) =>
+          reseal(discordConnectWebhookTokenAad(options.peerId), options.envelope),
       };
     }),
   },

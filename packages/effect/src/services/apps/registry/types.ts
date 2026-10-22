@@ -33,6 +33,11 @@ export interface SealAppSigningKeyOptions {
   readonly secret: Redacted.Redacted<string>;
 }
 
+export interface ResealAppSigningKeyOptions {
+  readonly appId: string;
+  readonly envelope: string;
+}
+
 export interface AppSigningKeyEnvelopes {
   readonly appId: string;
   readonly signingKeyEnvelope: string;

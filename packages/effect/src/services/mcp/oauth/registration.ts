@@ -13,6 +13,7 @@ import { McpOAuthRegistrationError, McpOAuthStorageError } from "./errors";
 import { registrationLockKey, withMcpOAuthLock } from "./lock";
 import { McpClientRefSchema } from "./schemas";
 import { callOAuthSdk } from "./sdk";
+import { registrationClientSecretBinding } from "./secretBindings";
 
 const DYNAMIC_AUTH_METHODS = ["client_secret_basic", "client_secret_post", "none"];
 
@@ -88,8 +89,7 @@ const registerDynamicClient = Effect.fn("mcpOAuth.registerDynamicClient")(functi
     Option.fromNullable(registered.client_secret),
     (secret) =>
       secrets.seal({
-        purpose: "mcp-registration-client-secret",
-        subject: [server.issuer, registered.client_id],
+        ...registrationClientSecretBinding(server.issuer, registered.client_id),
         value: Redacted.make(secret),
       }),
   ).pipe(Effect.mapError(() => new McpOAuthStorageError({ store: "Encryption" })));

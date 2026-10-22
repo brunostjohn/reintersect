@@ -71,7 +71,10 @@ block host CHECKs and the partial unique index of one live workspace install per
    `ApproveAppDirectInstall`): the same consent screen, checks and `app_installed` capture, with no
    redirect URI, authorization code or PKCE. A self-hosted app installed this way never receives a
    code; it learns the install id from each delivery's `install.id`, starting with `app.installed`
-   when it subscribes.
+   when it subscribes. Approving again, reconsent and publish request approval keep saved fields the
+   admin leaves out (`mergeStoredInstallConfig`); saved settings that can't be opened, such as on a
+   replica without the right `APP_SECRETS_ENCRYPTION_KEY`, fail the request with `DbError` and are
+   never replaced.
 5. **Run.** Members insert blocks, paste links, run slash commands and message actions in circle chat,
    DMs and boards, and mention the app; agents use its tools. Commands and message actions are
    [invocations](/architecture/app-commands): answered publicly as the app's message, privately to the

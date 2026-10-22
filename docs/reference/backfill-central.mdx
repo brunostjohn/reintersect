@@ -36,6 +36,7 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `team-head` | Every circle created by the cutoff has a head row. | 4 |
 | `team-member-read-state` | Every circle membership created by the cutoff has a read state row. | 4 |
 | `member-presence` | Every member created by the cutoff with a status, override or call stamp has a presence row. | 4 |
+| `encryption-key-rotation` | Every stored secret in the table opens with the current key. | 4 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`, and `circle-chat-unfiled-memory`, which takes
@@ -424,6 +425,73 @@ The side tables, the ensure statement and the legacy columns are described in
 [Database: Turn state, post counts and app stream activity](/packages/database#turn-state-post-counts-and-app-stream-activity),
 and the rollout order in
 [Deployment](/operations/deployment#turn-state-post-counts-and-app-stream-activity).
+
+### Encryption key rotation
+
+`encryption-key-rotation` rewrites stored secrets that still open only with a key in
+`AGENT_ENV_VARIABLE_ENCRYPTION_KEY_PREVIOUS` or `APP_SECRETS_ENCRYPTION_KEY_PREVIOUS`, sealing them
+with the current key so the previous key can be removed. Run it as steps 5 and 6 of
+[Encryption key rotation](/packages/effect#encryption-key-rotation), once every backend and worker
+replica runs phase B of the two-phase rollout; until it has run, removing the previous key makes
+those secrets unreadable.
+
+A record is one table rather than a workspace, because one table holds rows of every workspace and
+`McpClientRegistration` belongs to none. Discovery returns all 17 tables in one page, each with
+`attributes.key`, the variable that seals it, and `attributes.rows`, the rows it reads in the run's
+scope. A workspace run reads each table through the row's workspace relation and skips
+`McpClientRegistration` as `global_table`. Processing reads up to 100 rows by primary key after the
+checkpoint, opens each envelope with the key ring and the AAD its owning code uses (through the
+reseal helpers in [Encryption key rotation](/packages/effect#encryption-key-rotation)), and writes
+back only rows that needed a previous key. A full page returns `pending` with
+`{ runId, after, resealed, raced, current, unreadable }`; the last page returns `succeeded` with
+those counts as metrics, or `already_complete` when no row needed a previous key and none lost a
+race. A checkpoint from another run is ignored, so a `retry_failed` run rescans the table from its
+first row with zeroed counts. Pause and cancel take effect only after the tables already in progress
+finish their last page, so with up to four tables in flight a pause can wait on the largest table.
+
+| Table | Key | AAD |
+| --- | --- | --- |
+| `AgentEnvironmentVariableSecret.encryptedValue` | `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | `agent-environment-variable-v1`, variable id, scope type, scope id, key |
+| `MemberAgentConversationCodingCommandEnvironment.encryptedEnvironment` | `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | `agent-command-environment-v1`, command id |
+| `ChatImportPrivate.tokenEnvelope`, `.botTokenEnvelope` | `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | `slack-import-token-v1` or `slack-import-bot-v1`, import id |
+| `ConnectChatInstallationSecret.tokenEnvelope` | `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | `slack-connect-bot-v1`, installation id |
+| `ConnectChatPeerSecret.webhookTokenEnvelope` | `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | `discord-connect-webhook-v1`, peer id |
+| `AppSecret.signingKeyEnvelope`, `.previousSigningKeyEnvelope` | `APP_SECRETS_ENCRYPTION_KEY` | `app-signing-key-v1`, app id |
+| `AppEnvVar.valueEnvelope` | `APP_SECRETS_ENCRYPTION_KEY` | `app-env-var-v1`, app id, environment, key |
+| `AppInstallConfig.settings` (`$sealed` values) | `APP_SECRETS_ENCRYPTION_KEY` | `app-install-config-v1`, install id, field |
+| `AppDelivery.payload` (`config.$sealed` values of lifecycle deliveries) | `APP_SECRETS_ENCRYPTION_KEY` | `app-install-config-v1`, install id, field |
+| `McpConnectorSecret.staticClientSecretEnvelope` | `APP_SECRETS_ENCRYPTION_KEY` | `mcp-connector-client-secret-v1`, connector id |
+| `McpConnectionSecret.credentialEnvelope` | `APP_SECRETS_ENCRYPTION_KEY` | `mcp-connection-credential-v1`, connector id, member id |
+| `McpClientRegistration.clientSecretEnvelope` | `APP_SECRETS_ENCRYPTION_KEY` | `mcp-registration-client-secret-v1`, issuer, client id |
+| `WorkspaceGithubIntegrationAuth`, `WorkspaceLinearIntegrationAuth`, `WorkspaceGranolaIntegrationAuth` tokens | `APP_SECRETS_ENCRYPTION_KEY` | `integration-credential-v1`, `workspace`, workspace id, provider, field |
+| `GithubIntegrationAuth`, `LinearIntegrationAuth` tokens | `APP_SECRETS_ENCRYPTION_KEY` | `integration-credential-v1`, `member`, member id, provider, field |
+
+Each write is a guarded update that changes an envelope column only while it still holds the value
+that was read; `AppInstallConfig` and `AppDelivery`, whose envelopes sit inside JSON, guard on
+`updatedAt` instead. A row that changed in between counts as `raced` and is left for the next run:
+an envelope the app rewrote is already sealed with the current key, but a delivery attempt that only
+touched `updatedAt` leaves the old one in place. `rotatedAt` columns are left alone. Legacy
+plaintext integration columns are not envelopes and are left as they are. A row that no configured
+key opens is never written: it counts as `unreadable`, logs a warning with its table and row id, and
+the record fails with `unreadable_envelope` once the rest of the table is done. An agent
+environment variable with neither a member nor a workspace owner counts the same way and logs that
+it has no owner scope. A previous app signing key whose `previousSigningKeyExpiresAt` has passed is
+ignored at runtime, so when no configured key opens it the column is left alone instead of failing
+the table. Fix the key configuration, then use `retry_failed` or start a new execution run; either
+rescans the table from the start.
+
+The cutoff isn't used: a row written after the deploy already opens with the current key and counts
+as `current`. Every row is read again on each run, so an execution run that reports
+`already_complete` for every table is the check before removing `<NAME>_PREVIOUS`; a table that
+reports `raced` needs another run. The CLI device login keeps its sealed API key only in Redis, for
+10 minutes; it is never rewritten, and the key ring opens it until it expires. The Slack import
+OAuth handoff also waits in Redis for up to 10 minutes, but completing the import copies its
+envelopes verbatim into `ChatImportPrivate` (`apps/backend/src/chatImport/slack/oauthSession.ts`,
+then the upsert in `apps/backend/src/chatImport/slack/oauth.ts`). A handoff sealed with the old key
+can therefore land in the table after a run has passed that row, which is why the final run starts
+at least 10 minutes after the last phase B replica started. Targets, checkpoints, metrics and logs hold
+table names, row ids and counts only, never a key, an envelope or a plaintext value. It's invisible
+to people and adds no product event.
 
 ## Scope and preview
 

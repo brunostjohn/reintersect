@@ -12,26 +12,26 @@ const appSecretBinding = (
   field: IntegrationSecretField,
 ) => ({ purpose: "integration-credential" as const, subject: [tier, ownerId, provider, field] });
 
-interface TransformFieldOptions<F extends IntegrationSecretField> {
+interface TransformFieldOptions<F extends IntegrationSecretField, E, R> {
   readonly field: F;
   readonly value: string | null | undefined;
-  readonly transform: (field: F, value: string) => Effect.Effect<string>;
+  readonly transform: (field: F, value: string) => Effect.Effect<string, E, R>;
 }
 
-const transformField = <F extends IntegrationSecretField>({
+const transformField = <F extends IntegrationSecretField, E, R>({
   field,
   value,
   transform,
-}: TransformFieldOptions<F>) =>
+}: TransformFieldOptions<F, E, R>) =>
   Option.match(Option.fromNullable(value), {
     onNone: () => Effect.succeed({}),
     onSome: (present) =>
       transform(field, present).pipe(Effect.map((next) => Record.singleton(field, next))),
   });
 
-const transformColumns = <S extends IntegrationSecretColumns>(
+const transformColumns = <S extends IntegrationSecretColumns, E, R>(
   columns: S,
-  transform: (field: IntegrationSecretField, value: string) => Effect.Effect<string>,
+  transform: (field: IntegrationSecretField, value: string) => Effect.Effect<string, E, R>,
 ) =>
   Effect.all([
     transformField({ field: "accessToken", value: columns.accessToken, transform }),
@@ -73,5 +73,27 @@ export const openIntegrationSecrets = Effect.fn("integrationSecrets.open")(funct
       : Effect.annotateCurrentSpan("integrationSecrets.legacyPlaintext", field).pipe(
           Effect.as(stored),
         ),
+  );
+});
+
+export const resealIntegrationSecrets = Effect.fn("integrationSecrets.reseal")(function* <
+  S extends IntegrationSecretColumns,
+>(binding: IntegrationSecretBinding, columns: S) {
+  const encryption = yield* AppSecretsEncryption;
+
+  const resealed = yield* transformColumns(columns, (field, stored) =>
+    isSealedSecret(stored)
+      ? encryption
+          .reseal({ ...appSecretBinding(binding, field), envelope: stored })
+          .pipe(Effect.map(Option.getOrElse(() => stored)))
+      : Effect.succeed(stored),
+  );
+
+  return Option.liftPredicate(
+    resealed,
+    (next) =>
+      next.accessToken !== columns.accessToken ||
+      next.refreshToken !== columns.refreshToken ||
+      next.webhookSecret !== columns.webhookSecret,
   );
 });

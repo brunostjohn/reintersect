@@ -50,7 +50,9 @@ them. Everything is behind the `integrations` PostHog flag.
   ES256 JWTs from `AppTokenIssuer`. Hosted apps never see the client secret or an install token; the
   gateway injects credentials for the API host only, after checking install, app and version.
 - **Secrets.** Seal every app secret with `AppSecretsEncryption` and a per-purpose AAD. Never log
-  tokens, secrets, env values, delivery bodies or signed URLs; annotate spans with ids only.
+  tokens, secrets, env values, delivery bodies or signed URLs; annotate spans with ids only. A new
+  sealed column needs a reseal helper beside its seal and open and a table in the
+  `encryption-key-rotation` backfill, or the next key rotation strands it.
 - **Block trees.** Validate app output with `validateBlockUiDocument` (structure rules, limits,
   reserved nodes) before storing. Audience parts move into slots and are filtered per viewer on the
   server; projections for agents, notifications and search skip them. Images are rehosted.

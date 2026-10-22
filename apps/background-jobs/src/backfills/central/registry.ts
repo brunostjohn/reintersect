@@ -8,6 +8,7 @@ import { CircleChatSurfacesBackfill } from "./circleChatSurfaces";
 import { CircleLinkLatestSharesBackfill } from "./circleLinkLatestShares";
 import { ConnectCircleKindAlignBackfill } from "./connectCircleKindAlign";
 import { DmUploadLinksBackfill } from "./dmUploadLinks";
+import { EncryptionKeyRotationBackfill } from "./encryptionKeyRotation";
 import { EveryoneCirclesBackfill } from "./everyoneCircles";
 import {
   FailedVideoIngestsBackfill,
@@ -48,6 +49,7 @@ export const BACKFILLS = [
   TeamHeadBackfill,
   TeamMemberReadStateBackfill,
   MemberPresenceBackfill,
+  EncryptionKeyRotationBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

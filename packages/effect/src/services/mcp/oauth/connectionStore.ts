@@ -1,5 +1,5 @@
 import type { McpOAuthCredential } from "./schemas";
-import type { McpConnectionKey } from "./types";
+import type { McpConnectionKey, ResealMcpConnectionCredentialOptions } from "./types";
 import { checkResourceAllowed, resourceUrlFromServerUrl } from "@modelcontextprotocol/client";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option, Redacted, Schema } from "effect";
@@ -56,6 +56,15 @@ const openCredential = Effect.fn("mcpOAuth.openCredential")(function* (
     Effect.flatMap((opened) => Schema.decode(McpOAuthCredentialJson)(Redacted.value(opened))),
     Effect.option,
   );
+});
+
+export const resealMcpConnectionCredential = Effect.fn("mcpOAuth.resealCredential")(function* ({
+  envelope,
+  ...key
+}: ResealMcpConnectionCredentialOptions) {
+  const secrets = yield* AppSecretsEncryption;
+
+  return yield* secrets.reseal({ ...credentialBinding(key), envelope });
 });
 
 export const loadConnectionCredential = Effect.fn("mcpOAuth.loadConnectionCredential")(function* (

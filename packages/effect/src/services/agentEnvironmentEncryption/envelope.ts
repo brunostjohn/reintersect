@@ -1,5 +1,6 @@
+import type { SecretEnvelopeKeyRing } from "#services/agentEnvironmentEncryption/types";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { Config, Effect, Either, Option, Redacted, Schema } from "effect";
+import { Array, Config, Effect, Either, Option, pipe, Redacted, Schema, String } from "effect";
 import {
   SecretEnvelopeAuthenticationError,
   SecretEnvelopeConfigurationError,
@@ -28,7 +29,7 @@ interface EncryptValueOptions {
 }
 
 interface DecryptValueOptions {
-  readonly key: Buffer;
+  readonly ring: SecretEnvelopeKeyRing;
   readonly aad: Buffer;
   readonly envelope: string;
 }
@@ -49,7 +50,7 @@ const parseKey = (name: string, encoded: string) =>
     ),
   );
 
-export const configuredKey = Effect.fn("agentEnvironmentEncryption.configuredKey")(function* (
+const configuredKey = Effect.fn("agentEnvironmentEncryption.configuredKey")(function* (
   name: string,
 ) {
   const configured = yield* Config.redacted(name).pipe(
@@ -60,6 +61,39 @@ export const configuredKey = Effect.fn("agentEnvironmentEncryption.configuredKey
 
   return yield* parseKey(name, Redacted.value(configured));
 });
+
+const previousKeys = Effect.fn("agentEnvironmentEncryption.previousKeys")(function* (name: string) {
+  const configured = yield* Config.redacted(name).pipe(
+    Config.option,
+    Effect.mapError(
+      () => new SecretEnvelopeConfigurationError({ message: `${name} could not be read.` }),
+    ),
+  );
+  const entries = pipe(
+    Option.match(configured, { onNone: () => "", onSome: Redacted.value }),
+    String.split(","),
+    Array.map(String.trim),
+    Array.filter(String.isNonEmpty),
+  );
+
+  return yield* Effect.forEach(entries, (entry) => parseKey(name, entry)).pipe(
+    Effect.mapError(
+      () =>
+        new SecretEnvelopeConfigurationError({
+          message: `${name} must be a comma-separated list of canonical base64 keys of 32 bytes.`,
+        }),
+    ),
+  );
+});
+
+export const configuredKeyRing = Effect.fn("agentEnvironmentEncryption.configuredKeyRing")(
+  function* (name: string) {
+    const current = yield* configuredKey(name);
+    const previous = yield* previousKeys(`${name}_PREVIOUS`);
+
+    return { current, previous } satisfies SecretEnvelopeKeyRing;
+  },
+);
 
 export const encryptValue = Effect.fn("agentEnvironmentEncryption.encryptValue")(function* (
   options: EncryptValueOptions,
@@ -91,14 +125,9 @@ export const decryptValue = Effect.fn("agentEnvironmentEncryption.decryptValue")
       () => new SecretEnvelopeDecryptionError({ message: "The encrypted value is invalid." }),
     ),
   );
-
-  return yield* Effect.try({
-    try: () => {
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        options.key,
-        Buffer.from(envelope.iv, "base64url"),
-      );
+  const openWith = (key: Buffer) =>
+    Either.try(() => {
+      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64url"));
       decipher.setAAD(options.aad);
       decipher.setAuthTag(Buffer.from(envelope.tag, "base64url"));
 
@@ -106,10 +135,21 @@ export const decryptValue = Effect.fn("agentEnvironmentEncryption.decryptValue")
         decipher.update(Buffer.from(envelope.ciphertext, "base64url")),
         decipher.final(),
       ]).toString("utf8");
-    },
-    catch: () =>
-      new SecretEnvelopeAuthenticationError({
-        message: "The encrypted value could not be authenticated.",
-      }),
+    }).pipe(Either.getRight);
+  const opened = pipe(
+    [options.ring.current, ...options.ring.previous],
+    Array.findFirst((key, index) =>
+      Option.map(openWith(key), (value) => ({ value, sealedWithCurrent: index === 0 })),
+    ),
+  );
+
+  return yield* Option.match(opened, {
+    onNone: () =>
+      Effect.fail(
+        new SecretEnvelopeAuthenticationError({
+          message: "The encrypted value could not be authenticated.",
+        }),
+      ),
+    onSome: Effect.succeed,
   });
 });

@@ -1,5 +1,9 @@
 import type { AddClientAuthentication } from "@modelcontextprotocol/client";
 import type { McpAuthorizationTarget } from "./schemas";
+import type {
+  ResealMcpConnectorClientSecretOptions,
+  ResealMcpRegistrationClientSecretOptions,
+} from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Match, Option, Redacted } from "effect";
 import { AppSecretsEncryption } from "#services/agentEnvironmentEncryption/appSecrets";
@@ -8,6 +12,7 @@ import { McpOAuthClient } from "./clientIdentity";
 import { databaseUnavailable } from "./connectionStore";
 import { MCP_OAUTH_CLIENT_ASSERTION_TYPE } from "./constants";
 import { registrationFailed } from "./registration";
+import { connectorClientSecretBinding, registrationClientSecretBinding } from "./secretBindings";
 
 const openedSecret = (secret: Option.Option<Redacted.Redacted<string>>) =>
   Option.getOrUndefined(Option.map(secret, Redacted.value));
@@ -39,8 +44,7 @@ const staticAuthentication = Effect.fn("mcpOAuth.staticAuthentication")(function
     .pipe(Effect.mapError(databaseUnavailable));
   const secret = yield* Effect.transposeMapOption(
     Option.fromNullable(stored?.staticClientSecretEnvelope),
-    (envelope) =>
-      secrets.open({ purpose: "mcp-connector-client-secret", subject: [connectorId], envelope }),
+    (envelope) => secrets.open({ ...connectorClientSecretBinding(connectorId), envelope }),
   ).pipe(Effect.mapError(() => registrationFailed("Unreadable")));
 
   return {
@@ -67,12 +71,7 @@ const dynamicAuthentication = Effect.fn("mcpOAuth.dynamicAuthentication")(functi
 
   const secret = yield* Effect.transposeMapOption(
     Option.fromNullable(registration.clientSecretEnvelope),
-    (envelope) =>
-      secrets.open({
-        purpose: "mcp-registration-client-secret",
-        subject: [issuer, clientId],
-        envelope,
-      }),
+    (envelope) => secrets.open({ ...registrationClientSecretBinding(issuer, clientId), envelope }),
   ).pipe(Effect.mapError(() => registrationFailed("Unreadable")));
 
   return {
@@ -115,3 +114,19 @@ export const forgetRejectedRegistration = Effect.fn("mcpOAuth.forgetRejectedRegi
       .pipe(logAndIgnoreFailure({ label: "mcpOAuth.forgetRejectedRegistration" }));
   },
 );
+
+export const resealMcpConnectorClientSecret = Effect.fn("mcpOAuth.resealConnectorClientSecret")(
+  function* ({ connectorId, envelope }: ResealMcpConnectorClientSecretOptions) {
+    const secrets = yield* AppSecretsEncryption;
+
+    return yield* secrets.reseal({ ...connectorClientSecretBinding(connectorId), envelope });
+  },
+);
+
+export const resealMcpRegistrationClientSecret = Effect.fn(
+  "mcpOAuth.resealRegistrationClientSecret",
+)(function* ({ issuer, clientId, envelope }: ResealMcpRegistrationClientSecretOptions) {
+  const secrets = yield* AppSecretsEncryption;
+
+  return yield* secrets.reseal({ ...registrationClientSecretBinding(issuer, clientId), envelope });
+});

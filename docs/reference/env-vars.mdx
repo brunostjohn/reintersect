@@ -81,7 +81,8 @@ names the share app's origin: every service derives it (see `shareUrl` below and
 | `VERCEL_TEAM_ID` | Vercel team that owns the coding sandboxes. |
 | `VERCEL_SANDBOX_PROJECT_ID` | Vercel project the coding sandboxes are created under. |
 | `CODING_SANDBOX_IMAGE` | Required on the worker. Full Vercel Container Registry reference of the prebaked sandbox image (`vcr.vercel.com/<team>/<project>/reintersect-sandbox:<tag>`). The worker refuses to create a sandbox without it and never falls back to the stock base image. The `Sandbox image 📦` workflow writes it to Infisical, upserts the shared Railway variable of the same name in the target environment, and redeploys the worker; see [Sandbox image](/operations/sandbox-image). |
-| `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | Canonical base64 for 32 bytes; encrypts stored agent environment variable values (AES-256-GCM). Rotating or losing it makes every stored value undecryptable, so treat it as unrotatable without a re-encryption migration. |
+| `AGENT_ENV_VARIABLE_ENCRYPTION_KEY` | Canonical base64 for 32 bytes; the current key that seals stored agent environment variables, coding command environments, chat import tokens, Slack Connect bot tokens and Discord Connect webhook tokens (AES-256-GCM). Losing it makes every stored value undecryptable. Rotate it only through [Encryption key rotation](/packages/effect#encryption-key-rotation). |
+| `AGENT_ENV_VARIABLE_ENCRYPTION_KEY_PREVIOUS` | Optional, backend and worker. Comma-separated canonical base64 32-byte keys that open envelopes but never seal them. Set it only during the two-phase rotation in [Encryption key rotation](/packages/effect#encryption-key-rotation): it holds the new key in phase A and the old key in phase B, and is removed once the `encryption-key-rotation` backfill reports `already_complete` for every table. |
 | `STRIPE_SECRET_KEY_V2` | Stripe secret key. |
 | `STRIPE_WEBHOOK_SECRET_V2` | Stripe webhook signing secret. |
 | `INTERCOM_API_SECRET` | Intercom API secret. |
@@ -317,7 +318,8 @@ both need the signing and encryption keys, since either may deliver, seal or ope
 
 | Variable | Use |
 | --- | --- |
-| `APP_SECRETS_ENCRYPTION_KEY` | Canonical base64 for 32 bytes. `AppSecretsEncryption` seals app signing secrets, env vars, install config secrets, MCP tokens and connector tokens as AES-256-GCM envelopes with it. |
+| `APP_SECRETS_ENCRYPTION_KEY` | Canonical base64 for 32 bytes. `AppSecretsEncryption` seals app signing secrets, env vars, install config secrets, MCP tokens and connector tokens as AES-256-GCM envelopes with it. Rotate it only through [Encryption key rotation](/packages/effect#encryption-key-rotation). |
+| `APP_SECRETS_ENCRYPTION_KEY_PREVIOUS` | Optional, backend and worker. Comma-separated canonical base64 32-byte keys that open envelopes but never seal them. Set it only during the two-phase rotation in [Encryption key rotation](/packages/effect#encryption-key-rotation): it holds the new key in phase A and the old key in phase B, and is removed once the `encryption-key-rotation` backfill reports `already_complete` for every table. |
 | `REINTERSECT_APP_JWT_PRIVATE_KEY` | An ES256 private JWK (`kty: "EC"`, `crv: "P-256"`, `alg: "ES256"`, `use: "sig"`, `kid`). Signs install, interaction and call tokens; its public half is served at `/.well-known/reintersect/jwks.json`. |
 | `APP_DISPATCH_HMAC_KEY` | Canonical base64 for 32 bytes. Signs dispatch requests to the hosted app runtime. The same value is a wrangler secret on both runtime Workers. |
 | `APP_RUNTIME_CALLBACK_KEY` | Canonical base64 for 32 bytes. Verifies the runtime's callbacks (egress credentials, inbound targets, logs). The same value is a wrangler secret on both runtime Workers. |

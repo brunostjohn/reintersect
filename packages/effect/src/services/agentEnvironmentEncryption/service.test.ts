@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Redacted } from "effect";
+import { ConfigProvider, Effect, Option, Redacted } from "effect";
 import { AgentEnvironmentEncryption } from "./service";
 
 const key = Buffer.alloc(32, 7).toString("base64");
+const previousKey = Buffer.alloc(32, 8).toString("base64");
+const retiredKey = Buffer.alloc(32, 9).toString("base64");
+const strayKey = Buffer.alloc(32, 10).toString("base64");
 const withEncryptionKey = <A, E, R>(effect: Effect.Effect<A, E, R>, encryptionKey: string) =>
   effect.pipe(
     Effect.provide(AgentEnvironmentEncryption.Default),
@@ -11,6 +14,30 @@ const withEncryptionKey = <A, E, R>(effect: Effect.Effect<A, E, R>, encryptionKe
     ),
   );
 const withEncryption = <A, E, R>(effect: Effect.Effect<A, E, R>) => withEncryptionKey(effect, key);
+const withKeyRing = <A, E, R>(effect: Effect.Effect<A, E, R>, previous: string) =>
+  effect.pipe(
+    Effect.provide(AgentEnvironmentEncryption.Default),
+    Effect.withConfigProvider(
+      ConfigProvider.fromMap(
+        new Map([
+          ["AGENT_ENV_VARIABLE_ENCRYPTION_KEY", key],
+          ["AGENT_ENV_VARIABLE_ENCRYPTION_KEY_PREVIOUS", previous],
+        ]),
+      ),
+    ),
+  );
+const VARIABLE = {
+  variableId: "variable-1",
+  scope: { type: "organization" as const, id: "org-1" },
+  key: "API_TOKEN",
+};
+const sealVariableWith = (encryptionKey: string) =>
+  withEncryptionKey(
+    Effect.flatMap(AgentEnvironmentEncryption, (encryption) =>
+      encryption.encrypt({ ...VARIABLE, value: "secret-value" }),
+    ),
+    encryptionKey,
+  );
 
 describe("AgentEnvironmentEncryption", () => {
   it.effect("round trips a variable value and binds its metadata", () =>
@@ -220,6 +247,143 @@ describe("AgentEnvironmentEncryption", () => {
 
       expect(configurationError._tag).toBe("AgentEnvironmentEncryptionConfigurationError");
       expect(decryptionError._tag).toBe("AgentEnvironmentDecryptionError");
+    }),
+  );
+});
+
+describe("AgentEnvironmentEncryption key ring", () => {
+  it.effect("opens a value sealed with a previous key and reseals it under the current key", () =>
+    Effect.gen(function* () {
+      const envelope = yield* sealVariableWith(previousKey);
+
+      const ring = yield* withKeyRing(
+        Effect.gen(function* () {
+          const encryption = yield* AgentEnvironmentEncryption;
+
+          const opened = yield* encryption.decrypt({ ...VARIABLE, envelope });
+          const resealed = yield* encryption.reseal({ ...VARIABLE, envelope });
+
+          return { opened, resealed };
+        }),
+        ` ${retiredKey} ,, ${previousKey} ,`,
+      );
+      const rotated = Option.getOrThrow(ring.resealed);
+      const currentOnly = yield* withEncryption(
+        Effect.gen(function* () {
+          const encryption = yield* AgentEnvironmentEncryption;
+
+          const reopened = yield* encryption.decrypt({ ...VARIABLE, envelope: rotated });
+          const stale = yield* encryption.decrypt({ ...VARIABLE, envelope }).pipe(Effect.flip);
+
+          return { reopened, stale };
+        }),
+      );
+
+      expect(Redacted.value(ring.opened)).toBe("secret-value");
+      expect(Redacted.value(currentOnly.reopened)).toBe("secret-value");
+      expect(currentOnly.stale._tag).toBe("AgentEnvironmentAuthenticationError");
+      expect(Object.keys(JSON.parse(rotated))).toEqual(["v", "iv", "tag", "ciphertext"]);
+    }),
+  );
+
+  it.effect("leaves an envelope the current key opens alone", () =>
+    Effect.gen(function* () {
+      const envelope = yield* sealVariableWith(key);
+
+      const resealed = yield* withKeyRing(
+        Effect.flatMap(AgentEnvironmentEncryption, (encryption) =>
+          encryption.reseal({ ...VARIABLE, envelope }),
+        ),
+        previousKey,
+      );
+
+      expect(Option.isNone(resealed)).toBe(true);
+    }),
+  );
+
+  it.effect("binds a resealed envelope to the same purpose and subject", () =>
+    Effect.gen(function* () {
+      const envelope = yield* withEncryptionKey(
+        Effect.flatMap(AgentEnvironmentEncryption, (encryption) =>
+          encryption.encryptDiscordConnectWebhookToken({
+            peerId: "peer-1",
+            token: Redacted.make("webhook-secret"),
+          }),
+        ),
+        previousKey,
+      );
+
+      const resealed = yield* withKeyRing(
+        Effect.flatMap(AgentEnvironmentEncryption, (encryption) =>
+          encryption.resealDiscordConnectWebhookToken({ peerId: "peer-1", envelope }),
+        ),
+        previousKey,
+      );
+      const rotated = Option.getOrThrow(resealed);
+      const results = yield* withEncryption(
+        Effect.gen(function* () {
+          const encryption = yield* AgentEnvironmentEncryption;
+
+          const token = yield* encryption.decryptDiscordConnectWebhookToken({
+            peerId: "peer-1",
+            envelope: rotated,
+          });
+          const wrongPeer = yield* encryption
+            .decryptDiscordConnectWebhookToken({ peerId: "peer-2", envelope: rotated })
+            .pipe(Effect.flip);
+
+          return { token, wrongPeer };
+        }),
+      );
+
+      expect(Redacted.value(results.token)).toBe("webhook-secret");
+      expect(results.wrongPeer._tag).toBe("AgentEnvironmentAuthenticationError");
+    }),
+  );
+
+  it.effect("keeps the authentication error when no configured key opens the envelope", () =>
+    Effect.gen(function* () {
+      const envelope = yield* sealVariableWith(strayKey);
+
+      const errors = yield* withKeyRing(
+        Effect.gen(function* () {
+          const encryption = yield* AgentEnvironmentEncryption;
+
+          const decrypt = yield* encryption.decrypt({ ...VARIABLE, envelope }).pipe(Effect.flip);
+          const reseal = yield* encryption.reseal({ ...VARIABLE, envelope }).pipe(Effect.flip);
+          const malformed = yield* encryption
+            .reseal({ ...VARIABLE, envelope: "not-an-envelope" })
+            .pipe(Effect.flip);
+
+          return { decrypt, reseal, malformed };
+        }),
+        previousKey,
+      );
+
+      expect(errors.decrypt._tag).toBe("AgentEnvironmentAuthenticationError");
+      expect(errors.reseal._tag).toBe("AgentEnvironmentAuthenticationError");
+      expect(errors.malformed._tag).toBe("AgentEnvironmentDecryptionError");
+    }),
+  );
+
+  it.effect("rejects a malformed previous key without echoing it", () =>
+    Effect.gen(function* () {
+      const shortKey = Buffer.alloc(16, 3).toString("base64");
+
+      const malformed = yield* withKeyRing(
+        Effect.asVoid(AgentEnvironmentEncryption),
+        `${previousKey},not-a-key`,
+      ).pipe(Effect.flip);
+      const short = yield* withKeyRing(Effect.asVoid(AgentEnvironmentEncryption), shortKey).pipe(
+        Effect.flip,
+      );
+
+      expect(malformed._tag).toBe("AgentEnvironmentEncryptionConfigurationError");
+      expect(malformed.message).toContain("AGENT_ENV_VARIABLE_ENCRYPTION_KEY_PREVIOUS");
+      expect(malformed.message).not.toContain("not-a-key");
+      expect(malformed.message).not.toContain(previousKey);
+      expect(short._tag).toBe("AgentEnvironmentEncryptionConfigurationError");
+      expect(short.message).not.toContain(shortKey);
     }),
   );
 });

@@ -22,3 +22,8 @@ export interface SealAppSecretOptions extends AppSecretBinding {
 export interface OpenAppSecretOptions extends AppSecretBinding {
   readonly envelope: string;
 }
+
+export interface SecretEnvelopeKeyRing {
+  readonly current: Buffer;
+  readonly previous: ReadonlyArray<Buffer>;
+}

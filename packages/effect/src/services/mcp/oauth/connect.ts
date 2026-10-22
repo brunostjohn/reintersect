@@ -15,6 +15,7 @@ import { discoverAuthorization } from "./discovery";
 import { McpOAuthEgress } from "./egress";
 import { McpOAuthStorageError } from "./errors";
 import { registrationModeOf } from "./registration";
+import { connectorClientSecretBinding } from "./secretBindings";
 
 type McpConnectContext =
   | PrismaService
@@ -53,11 +54,7 @@ export class McpConnect extends Effect.Service<McpConnect>()("@reintersect/effec
       sealStaticClientSecret: Effect.fn("McpConnect.sealStaticClientSecret")(
         ({ connectorId, clientSecret }: SealStaticClientSecretOptions) =>
           secrets
-            .seal({
-              purpose: "mcp-connector-client-secret",
-              subject: [connectorId],
-              value: clientSecret,
-            })
+            .seal({ ...connectorClientSecretBinding(connectorId), value: clientSecret })
             .pipe(Effect.mapError(() => new McpOAuthStorageError({ store: "Encryption" }))),
       ),
     };

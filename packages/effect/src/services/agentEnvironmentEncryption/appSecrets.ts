@@ -6,7 +6,7 @@ import type {
 import { Effect, Redacted } from "effect";
 import {
   aad,
-  configuredKey,
+  configuredKeyRing,
   decryptValue,
   encryptValue,
 } from "#services/agentEnvironmentEncryption/envelope";
@@ -17,14 +17,27 @@ export class AppSecretsEncryption extends Effect.Service<AppSecretsEncryption>()
   "@reintersect/effect/AppSecretsEncryption",
   {
     effect: Effect.gen(function* () {
-      const key = yield* configuredKey("APP_SECRETS_ENCRYPTION_KEY");
+      const ring = yield* configuredKeyRing("APP_SECRETS_ENCRYPTION_KEY");
+
+      const open = (options: OpenAppSecretOptions) =>
+        decryptValue({ ring, aad: bindingAad(options), envelope: options.envelope });
 
       return {
         seal: (options: SealAppSecretOptions) =>
-          encryptValue({ key, aad: bindingAad(options), value: Redacted.value(options.value) }),
+          encryptValue({
+            key: ring.current,
+            aad: bindingAad(options),
+            value: Redacted.value(options.value),
+          }),
         open: (options: OpenAppSecretOptions) =>
-          decryptValue({ key, aad: bindingAad(options), envelope: options.envelope }).pipe(
-            Effect.map(Redacted.make),
+          open(options).pipe(Effect.map(({ value }) => Redacted.make(value))),
+        reseal: (options: OpenAppSecretOptions) =>
+          open(options).pipe(
+            Effect.flatMap(({ value, sealedWithCurrent }) =>
+              encryptValue({ key: ring.current, aad: bindingAad(options), value }).pipe(
+                Effect.unless(() => sealedWithCurrent),
+              ),
+            ),
           ),
       };
     }),

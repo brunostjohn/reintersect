@@ -5,8 +5,10 @@ import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import {
+  AgentEnvironmentEncryption,
   AiObservabilityDisabled,
   AnalyticsService,
+  AppSecretsEncryption,
   PosthogService,
   WebPages,
 } from "@reintersect/effect/services";
@@ -49,6 +51,8 @@ const dependencies = Layer.mergeAll(
   RedisTestLayer,
   Layer.succeed(AgentMemory, {} as never),
   Layer.succeed(AnalyticsService, {} as never),
+  Layer.succeed(AgentEnvironmentEncryption, {} as never),
+  Layer.succeed(AppSecretsEncryption, {} as never),
   Layer.succeed(PosthogService, {} as never),
   Layer.succeed(WebPages, {} as never),
   Layer.succeed(MemoryScheduling, {} as never),

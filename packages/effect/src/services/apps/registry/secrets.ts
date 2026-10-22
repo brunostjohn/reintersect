@@ -2,6 +2,7 @@ import type {
   AppEnvVarBindingOptions,
   AppSigningKeyEnvelopes,
   OpenAppEnvVarOptions,
+  ResealAppSigningKeyOptions,
   SealAppEnvVarOptions,
   SealAppSigningKeyOptions,
 } from "./types";
@@ -25,6 +26,15 @@ export const sealAppSigningKey = Effect.fn("appRegistry.sealSigningKey")(functio
   const encryption = yield* AppSecretsEncryption;
 
   return yield* encryption.seal({ ...signingKeyBinding(appId), value: secret });
+});
+
+export const resealAppSigningKey = Effect.fn("appRegistry.resealSigningKey")(function* ({
+  appId,
+  envelope,
+}: ResealAppSigningKeyOptions) {
+  const encryption = yield* AppSecretsEncryption;
+
+  return yield* encryption.reseal({ ...signingKeyBinding(appId), envelope });
 });
 
 export const openAppSigningSecrets = Effect.fn("appRegistry.openSigningSecrets")(function* ({
@@ -67,4 +77,13 @@ export const openAppEnvVar = Effect.fn("appRegistry.openEnvVar")(function* ({
   const encryption = yield* AppSecretsEncryption;
 
   return yield* encryption.open({ ...envVarBinding(binding), envelope });
+});
+
+export const resealAppEnvVar = Effect.fn("appRegistry.resealEnvVar")(function* ({
+  envelope,
+  ...binding
+}: OpenAppEnvVarOptions) {
+  const encryption = yield* AppSecretsEncryption;
+
+  return yield* encryption.reseal({ ...envVarBinding(binding), envelope });
 });
