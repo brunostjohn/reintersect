@@ -1,10 +1,6 @@
 <script lang="ts">
-  import {
-    META_CHIP_LABEL_CLASS,
-    META_CHIP_SIZE_CLASS,
-    type MetaChipSize,
-    QUALIFIER_CHIP_CLASS,
-  } from "@reintersect/connect-svelte/metaChip";
+  import type { MetaChipSize } from "@reintersect/connect-svelte/metaChip";
+  import Bot from "@lucide/svelte/icons/bot";
   import { cn } from "@reintersect/ui/utils";
   import { useAgentNoun } from "$lib/preferences";
 
@@ -16,8 +12,18 @@
   const { size = "inline", class: className }: Props = $props();
 
   const agentNoun = useAgentNoun();
+
+  const ICON_SIZE_CLASS = {
+    inline: "size-3.5",
+    row: "size-4",
+  } satisfies Record<MetaChipSize, string>;
 </script>
 
-<span class={cn(QUALIFIER_CHIP_CLASS, META_CHIP_SIZE_CLASS[size], className)}>
-  <span class={META_CHIP_LABEL_CLASS}>{agentNoun.title}</span>
+<span
+  role="img"
+  aria-label={agentNoun.title}
+  title={agentNoun.title}
+  class={cn("inline-flex shrink-0 text-muted-foreground", ICON_SIZE_CLASS[size], className)}
+>
+  <Bot class="size-full" aria-hidden="true" />
 </span>

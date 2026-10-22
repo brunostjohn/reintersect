@@ -362,7 +362,7 @@ test("an agent reply shows the mark avatar and the agent chip and offers no edit
   try {
     expect(target.querySelector('svg[viewBox="0 0 342 369"]')).not.toBeNull();
     expect(target.textContent).toContain(m.common_labels_reintersect());
-    expect(target.textContent).toContain("Clanker");
+    expect(target.querySelector('[role="img"][aria-label="Clanker"]')).not.toBeNull();
     expect(editAction(target)).toBeNull();
   } finally {
     await dispose();

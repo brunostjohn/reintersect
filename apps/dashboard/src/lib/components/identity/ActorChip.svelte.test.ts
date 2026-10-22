@@ -38,10 +38,10 @@ describe("ActorChip", () => {
     expect(container.textContent?.trim()).toBe(m.circles_apps_app_chip());
   });
 
-  it("renders the agent chip with the member's noun for an agent", () => {
-    const { container } = render(ActorChip, { identity: AGENT });
+  it("renders the agent bot icon labelled with the member's noun for an agent", () => {
+    const { getByRole } = render(ActorChip, { identity: AGENT });
 
-    expect(container.textContent?.trim()).toBe(useAgentNoun().title);
+    expect(getByRole("img", { name: useAgentNoun().title })).toBeTruthy();
   });
 
   it("renders nothing for a member", () => {

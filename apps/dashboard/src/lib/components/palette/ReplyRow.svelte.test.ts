@@ -73,7 +73,7 @@ describe("ReplyRow", () => {
     const agent = render(ReplyRowHarness, { result: AGENT_REPLY });
 
     expect(agent.container.textContent).toContain("Reintersect");
-    expect(agent.container.textContent).toContain(useAgentNoun().title);
+    expect(agent.getByRole("img", { name: useAgentNoun().title })).toBeTruthy();
     expect(agent.container.textContent).not.toContain(m.circles_apps_app_chip());
 
     cleanup();
