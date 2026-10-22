@@ -31,12 +31,6 @@ export const connectGateCard = (gate: ConnectViewGate, images: ConnectCardImages
     dots: markDots([]),
   }) satisfies ConnectCard;
 
-const slackFact = (paths: ConnectOpenInvite["paths"]) =>
-  Option.map(
-    Option.liftPredicate(paths, (available) => Array.contains(available, "slack")),
-    () => connectFact(m.connect_og_works_with_slack()),
-  );
-
 export const connectInviteCard = (invite: ConnectOpenInvite, images: ConnectCardImages) =>
   ({
     header: {
@@ -55,6 +49,6 @@ export const connectInviteCard = (invite: ConnectOpenInvite, images: ConnectCard
       onNone: () => m.connect_og_invited_by_workspace({ workspace: invite.hostWorkspaceName }),
       onSome: ({ name }) => m.connect_og_invited_by({ inviter: name }),
     }),
-    facts: Option.toArray(slackFact(invite.paths)),
+    facts: [],
     dots: markDots(Array.map(connectInvitePeople(invite), connectCardFace(images))),
   }) satisfies ConnectCard;

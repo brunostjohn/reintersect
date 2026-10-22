@@ -362,7 +362,7 @@ footer, and the Reintersect mark bleeding off the right edge with people in its 
 | Route | Card |
 | --- | --- |
 | `/connect/[connectionId=connectId]/[key=connectKey]/og.png`, `.../c/[postId=connectPostId]/og.png` and `.../c/[postId=connectPostId]/call/[callId=connectPostId]/og.png` | The gate card, the same for every viewer page (`connectViewOgResponse`): the host workspace's logo as a rounded square with a Slack or Discord badge, "Shared by {host} on Reintersect", "Sign in with Slack to view" or "Sign in with Discord to view" (`connect_og_gate_*`), and "Archived" once the connection ended. It is drawn from `GET /connect/view/:connectionId/:key/gate?purpose=og` alone, so it never shows the circle, a conversation, a call or a person, and a link pasted anywhere reveals nothing behind the sign-in. A rotated or unknown key draws the "This link doesn't work" state card. |
-| `/connect/join/[token=connectInviteToken]/og.png` | The invite: the host logo and name, the circle's emoji and name, "{inviter} invited you to connect with this circle" (the workspace when the inviter is gone), "Works with Slack" when the Slack path is open, and the inviter's face in the heart of the mark. |
+| `/connect/join/[token=connectInviteToken]/og.png` | The invite: the host logo and name, the circle's emoji and name, "{inviter} invited you to connect with this circle" (the workspace when the inviter is gone), and the inviter's face in the heart of the mark. |
 
 - **Data.** The viewer cards read only the gate (`readConnectViewGate` in
   `src/lib/server/connectViewer/`), and the invite card `GET /connect/invite/:token`

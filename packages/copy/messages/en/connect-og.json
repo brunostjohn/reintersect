@@ -4,7 +4,6 @@
   "connect_og_archived": "Archived",
   "connect_og_invited_by": "{inviter} invited you to connect with this circle",
   "connect_og_invited_by_workspace": "{workspace} invited you to connect with this circle",
-  "connect_og_works_with_slack": "Works with Slack",
   "connect_og_link_invalid_title": "This link doesn't work",
   "connect_og_conversation_missing_title": "This conversation isn't shared here",
   "connect_og_conversation_missing_detail": "It may have been deleted.",

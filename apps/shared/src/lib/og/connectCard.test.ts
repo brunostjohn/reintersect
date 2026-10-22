@@ -74,18 +74,15 @@ describe("connectInviteCard", () => {
       header: { tiles: [{ key: "org_acme", logo: HOST_LOGO }], label: "Acme" },
       title: "🤝 Rocicorp",
       body: "Mara Quinn invited you to connect with this circle",
-      facts: [{ text: "Works with Slack", accent: false }],
+      facts: [],
     });
     expect(facesOf(card)).toEqual([["centre", "actor_mara", "photo", true]]);
   });
 
   it("speaks for the workspace when the inviter is gone", () => {
-    const card = connectInviteCard(
-      { ...openInvite, invitedBy: null, paths: ["reintersect"] },
-      NO_IMAGES,
-    );
+    const card = connectInviteCard({ ...openInvite, invitedBy: null }, NO_IMAGES);
 
-    expect(card).toMatchObject({ body: "Acme invited you to connect with this circle", facts: [] });
+    expect(card).toMatchObject({ body: "Acme invited you to connect with this circle" });
     expect(facesOf(card)).toEqual([]);
   });
 });
