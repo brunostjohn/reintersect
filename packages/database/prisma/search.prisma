@@ -23,7 +23,6 @@ model SearchQuery {
 
   @@index([memberId, createdAt(sort: Desc)])
   @@index([memberId, surface, createdAt(sort: Desc)])
-  @@index([query])
   @@index([createdAt])
   @@index([updatedAt])
   @@index([query, createdAt])

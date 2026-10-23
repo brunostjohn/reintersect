@@ -77,7 +77,6 @@ model MemberFavourite {
   @@unique([ownerId, memberAgentConversationId])
   @@unique([ownerId, personId])
   @@unique([ownerId, teamId])
-  @@index([ownerId])
   @@index([ownerId, position])
   @@index([personId])
   @@index([teamId])

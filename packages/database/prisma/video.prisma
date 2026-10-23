@@ -71,7 +71,6 @@ model VideoMomentReaction {
   createdAt    DateTime     @default(now())
 
   @@unique([fileUploadId, memberId, emoji, timeMs])
-  @@index([fileUploadId])
   @@index([orgId])
   @@index([memberId])
 }

@@ -377,7 +377,6 @@ model TeamMessageBoardPostSubscriber {
 
   @@unique([postId, teamMemberId])
   @@index([lastSeenReplyId])
-  @@index([teamMemberId])
   @@index([teamMemberId, hasUnreadActivity])
 }
 

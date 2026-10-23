@@ -1,5 +1,5 @@
 model ThirdPartyModelAuth {
-  id                                   String                    @id @unique @default(cuid())
+  id                                   String                    @id @default(cuid())
   userId                               String
   user                                 User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
   provider                             ModelProvider             @default(OpenAICodex)
@@ -36,7 +36,6 @@ model ThirdPartyModelAuth {
   metadata                             Json?
 
   @@unique([userId, provider, providerAccountId])
-  @@index([userId, provider])
 }
 
 enum ModelProvider {
@@ -90,7 +89,7 @@ model ModelLimitSchedule {
 }
 
 model OpenAICodexAuth {
-  id           String              @id @unique @default(cuid())
+  id           String              @id @default(cuid())
   auth         ThirdPartyModelAuth @relation(fields: [authId], references: [id], onDelete: Cascade)
   authId       String              @unique
   accessToken  String
@@ -111,7 +110,7 @@ model OpenAICodexAuth {
 }
 
 model AnthropicClaudeCodeAuth {
-  id           String              @id @unique @default(cuid())
+  id           String              @id @default(cuid())
   auth         ThirdPartyModelAuth @relation(fields: [authId], references: [id], onDelete: Cascade)
   authId       String              @unique
   accessToken  String

@@ -77,7 +77,6 @@ model MemberAgentConversation {
   publicLink                    PublicLink?
   toolApprovals                 AgentToolApproval[]
 
-  @@index([memberId])
   @@index([parentId])
   @@index([memberId, createdAt])
   @@index([memberId, lastMessageAt])
@@ -467,7 +466,6 @@ model MemberAgentConversationCodingCommandOutputChunk {
   createdAt DateTime                             @default(now())
 
   @@unique([commandId, cursor], map: "CodingCommandOutputChunk_commandId_cursor_key")
-  @@index([commandId, createdAt], map: "CodingCommandOutputChunk_commandId_createdAt_idx")
 }
 
 model MemberAgentConversationTaskOutputChunk {
@@ -538,7 +536,6 @@ model MemberAgentConversationParticipant {
 
   @@unique([memberId, conversationId])
   @@index([memberId, lastParticipatedAt(sort: Desc), id], map: "AgentConversationParticipant_memberId_lastParticipatedAt_idx")
-  @@index([conversationId])
   @@index([conversationId, sharedAt])
   @@index([conversationId, sharedReplyAt])
 }
@@ -781,8 +778,6 @@ model MemberAgentConversationAttachment {
 
   @@unique([userMessageId, position])
   @@unique([assistantMessageId, position])
-  @@index([userMessageId])
-  @@index([assistantMessageId])
 }
 
 model MemberAgentConversationMessageFeedback {

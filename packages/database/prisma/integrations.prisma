@@ -1,5 +1,5 @@
 model IntegrationConnection {
-  id                         String                 @id @unique @default(cuid())
+  id                         String                 @id @default(cuid())
   memberId                   String
   member                     Member                 @relation(fields: [memberId], references: [id], onDelete: Cascade)
   provider                   IntegrationProvider
@@ -26,7 +26,7 @@ enum IntegrationProvider {
 }
 
 model WorkspaceIntegration {
-  id                         String                           @id @unique @default(cuid())
+  id                         String                           @id @default(cuid())
   organizationId             String
   organization               Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   provider                   IntegrationProvider
@@ -58,7 +58,7 @@ enum WorkspaceIntegrationStatus {
 }
 
 model WorkspaceGithubIntegrationAuth {
-  id             String               @id @unique @default(cuid())
+  id             String               @id @default(cuid())
   integration    WorkspaceIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   integrationId  String               @unique
   installationId String
@@ -75,7 +75,7 @@ model WorkspaceGithubIntegrationAuth {
 }
 
 model WorkspaceLinearIntegrationAuth {
-  id            String               @id @unique @default(cuid())
+  id            String               @id @default(cuid())
   integration   WorkspaceIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   integrationId String               @unique
   accessToken   String
@@ -92,7 +92,7 @@ model WorkspaceLinearIntegrationAuth {
 }
 
 model WorkspaceGranolaIntegrationAuth {
-  id             String               @id @unique @default(cuid())
+  id             String               @id @default(cuid())
   integration    WorkspaceIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   integrationId  String               @unique
   accessToken    String
@@ -106,7 +106,7 @@ model WorkspaceGranolaIntegrationAuth {
 }
 
 model GithubIntegrationAuth {
-  id                    String                @id @unique @default(cuid())
+  id                    String                @id @default(cuid())
   connection            IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   connectionId          String                @unique
   accessToken           String
@@ -126,7 +126,7 @@ model GithubIntegrationAuth {
 }
 
 model LinearIntegrationAuth {
-  id           String                @id @unique @default(cuid())
+  id           String                @id @default(cuid())
   connection   IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   connectionId String                @unique
   accessToken  String

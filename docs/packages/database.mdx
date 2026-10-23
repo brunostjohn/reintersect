@@ -5,6 +5,24 @@ description: "Reference for @reintersect/database exports, Prisma schema, genera
 
 `packages/database` owns the database schema, migrations, generated clients, and database-facing exports.
 
+## Audited index removal
+
+`20261217130000_remove_audited_redundant_indexes` removes 21 indexes checked against
+Postgres usage, Zero replica usage, and application query patterns: ten duplicate unique
+indexes on primary-key IDs, ten redundant nonunique prefix indexes, and the command-output
+`(commandId, createdAt)` index. Command-output readers use the retained unique
+`(commandId, cursor)` index. AgentMemory indexes are unchanged.
+
+The migration retains primary keys, foreign keys, and all replacement indexes. Each index
+drop has its own explicit transaction in the same file, so waiting on one table does not
+retain locks on previously processed tables. No migration-specific lock timeout is set.
+If a later drop fails, earlier drops remain committed; finish the remaining drops before
+marking the migration applied with `prisma migrate resolve --applied`.
+Ordinary drops preserve the existing Zero-compatible index removal workflow.
+Recheck replacement indexes in Postgres and Zero before rollout and
+representative query plans afterward. Zero read counters alone do not cover Postgres worker
+queries or foreign-key cleanup; an unused-index recommendation is insufficient evidence to drop it.
+
 ## Zero version
 
 The workspace pins `@rocicorp/zero` and the local/E2E zero-cache images to `1.11.0`.

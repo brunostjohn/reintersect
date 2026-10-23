@@ -257,7 +257,6 @@ model CallChatReaction {
 
   @@unique([messageId, participantId, emoji])
   @@index([callId])
-  @@index([messageId])
   @@index([participantId])
 }
 
