@@ -1,5 +1,6 @@
-import type { PrismaConnectionError } from "@reintersect/database";
+import type { PrismaError } from "@reintersect/database/effect";
 import type { MeilisearchError, S3Error } from "@reintersect/effect/errors";
+import type { ParseError } from "effect/ParseResult";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import type { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
 import type { SearchSyncScheduler } from "#services/searchSync";
@@ -43,7 +44,7 @@ interface IndexRebuild {
   readonly index: string;
   readonly run: Effect.Effect<
     void,
-    AddJobError | GetQueueError | MeilisearchError | PrismaConnectionError | S3Error,
+    AddJobError | GetQueueError | MeilisearchError | ParseError | PrismaError | S3Error,
     | DocumentSummaryScheduler
     | MeilisearchService
     | PosthogService

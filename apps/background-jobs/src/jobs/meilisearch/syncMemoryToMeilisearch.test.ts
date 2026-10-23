@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { MeilisearchService } from "@reintersect/effect/services";
 import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
+import { loadEntityDocumentRows } from "./entityDocumentRows";
 import { syncMemoryToMeilisearch } from "./syncMemoryToMeilisearch";
 
 const CREATED_AT = new Date("2026-09-10T08:00:00.000Z");
@@ -48,6 +50,17 @@ const ENTITY_ROW = {
 
 const makePrismaLayer = (memory: unknown, entities: ReadonlyArray<unknown> = []) =>
   Layer.succeed(PrismaService, {
+    $queryRaw: vi.fn(() =>
+      Effect.succeed(
+        entities.map(() => ({
+          ...ENTITY_ROW,
+          scopeKind: "circle",
+          text: MEMORY_ROW.text,
+          memoryCount: 1,
+          updatedAt: UPDATED_AT.getTime() / 1000,
+        })),
+      ),
+    ),
     agentMemory: { findUnique: vi.fn(() => Effect.succeed(memory)) },
     agentMemoryEntity: { findMany: vi.fn(() => Effect.succeed(entities)) },
     agentMemoryEntityAlias: { findMany: vi.fn(() => Effect.succeed([])) },
@@ -55,6 +68,37 @@ const makePrismaLayer = (memory: unknown, entities: ReadonlyArray<unknown> = [])
   } as never);
 
 const MissingRowsLayer = makePrismaLayer(null);
+
+it.effect("rejects malformed entity summaries through the typed error channel", () =>
+  Effect.gen(function* () {
+    const error = yield* loadEntityDocumentRows([
+      { organizationId: "org-1", scopeKey: "circle:circle-1", normalizedName: "design" },
+    ]).pipe(Effect.flip);
+
+    expect(error._tag).toBe("ParseError");
+  }).pipe(
+    Effect.provide(
+      Layer.succeed(PrismaService, {
+        $queryRaw: () => Effect.succeed([{}]),
+      } as never),
+    ),
+  ),
+);
+
+it.effect("rejects malformed indexed memory metadata before writing search documents", () =>
+  Effect.gen(function* () {
+    const search = yield* MeilisearchTest;
+
+    yield* search.setSearchResponses([[{ orgId: "org-1", entities: ["design"] }]]);
+    const error = yield* syncMemoryToMeilisearch({ memoryId: "memory-1" }).pipe(Effect.flip);
+
+    expect(error._tag).toBe("ParseError");
+    expect((yield* search.getMemories).added).toEqual([]);
+    expect((yield* search.getMemories).deleted).toEqual([]);
+    expect((yield* search.getEntities).added).toEqual([]);
+    expect((yield* search.getEntities).deleted).toEqual([]);
+  }).pipe(Effect.provide(Layer.mergeAll(MissingRowsLayer, MeilisearchTestLayer))),
+);
 
 describe("syncMemoryToMeilisearch", () => {
   it.effect("indexes a stored memory", () =>
@@ -137,3 +181,48 @@ describe("syncMemoryToMeilisearch", () => {
     ),
   );
 });
+
+it.effect(
+  "retains the previous indexed memory until entity updates finish so retries can clean old keys",
+  () =>
+    Effect.gen(function* () {
+      const search = yield* MeilisearchTest;
+      const service = yield* MeilisearchService;
+
+      yield* search.setSearchResponses([
+        [{ orgId: "org-1", scopeKey: "circle:old", entities: ["design"] }],
+      ]);
+      const failed = yield* syncMemoryToMeilisearch({ memoryId: "memory-1" }).pipe(
+        Effect.provideService(
+          MeilisearchService,
+          MeilisearchService.make({
+            ...service,
+            waitForTask: () => Effect.die("entity indexing failed"),
+          }),
+        ),
+        Effect.exit,
+      );
+      expect(failed._tag).toBe("Failure");
+      expect((yield* search.getMemories).added).toEqual([]);
+      expect((yield* search.getMemories).deleted).toEqual([]);
+      yield* syncMemoryToMeilisearch({ memoryId: "memory-1" });
+      expect((yield* search.getMemories).added).toHaveLength(1);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(makePrismaLayer(MEMORY_ROW, [ENTITY_ROW]), MeilisearchTestLayer),
+      ),
+    ),
+);
+
+it.effect("repairs an older indexed memory without entity metadata", () =>
+  Effect.gen(function* () {
+    const search = yield* MeilisearchTest;
+
+    yield* search.setSearchResponses([[{ orgId: "org-1", scopeKey: "circle:circle-1" }]]);
+    yield* syncMemoryToMeilisearch({ memoryId: "memory-1" });
+    expect((yield* search.getEntities).added).toHaveLength(1);
+    expect((yield* search.getMemories).added).toHaveLength(1);
+  }).pipe(
+    Effect.provide(Layer.mergeAll(makePrismaLayer(MEMORY_ROW, [ENTITY_ROW]), MeilisearchTestLayer)),
+  ),
+);

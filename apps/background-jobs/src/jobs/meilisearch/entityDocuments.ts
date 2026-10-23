@@ -1,8 +1,7 @@
-import type { AgentMemoryScopeKind, Prisma } from "@reintersect/database";
 import type { EntitiesIndexDocument } from "@reintersect/effect/types";
-import { MEMORY_SALIENCE_RANK } from "@reintersect/agent-memory/schema";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { Array, Effect, HashMap, Option, Order, pipe, Record } from "effect";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { loadEntityDocumentRows } from "./entityDocumentRows";
 import { REINDEX_PAGE_SIZE } from "./reindexPage";
 
 const ENTITY_ID_SEPARATOR = String.fromCharCode(31);
@@ -34,77 +33,6 @@ export const decodeEntityDocumentId = (id: string) => {
     : Option.none<EntityDocumentKey>();
 };
 
-const ENTITY_ROW_SELECT = {
-  organizationId: true,
-  scopeKey: true,
-  name: true,
-  normalizedName: true,
-  type: true,
-  memberId: true,
-  createdAt: true,
-  memory: { select: { scopeKind: true, text: true, salience: true, updatedAt: true } },
-} satisfies Prisma.AgentMemoryEntitySelect;
-
-type EntityRow = Prisma.AgentMemoryEntityGetPayload<{ select: typeof ENTITY_ROW_SELECT }>;
-
-const epochSeconds = (value: Date) => Math.floor(value.getTime() / 1000);
-
-const scopeKindOf = (kind: AgentMemoryScopeKind): EntitiesIndexDocument["scopeKind"] =>
-  Array.contains(ENTITY_SCOPE_KINDS, kind) ? kind : "workspace";
-
-const byNewest = Order.mapInput(Order.reverse(Order.Date), (row: EntityRow) => row.createdAt);
-
-const byGloss = Order.combine(
-  Order.mapInput(Order.number, (row: EntityRow) => MEMORY_SALIENCE_RANK[row.memory.salience]),
-  Order.mapInput(Order.reverse(Order.Date), (row: EntityRow) => row.memory.updatedAt),
-);
-
-interface EntityDocumentInput {
-  readonly key: EntityDocumentKey;
-  readonly rows: Array.NonEmptyReadonlyArray<EntityRow>;
-  readonly aliases: ReadonlyArray<string>;
-  readonly neighbours: ReadonlyArray<string>;
-}
-
-const documentOf = ({
-  key,
-  rows,
-  aliases,
-  neighbours,
-}: EntityDocumentInput): EntitiesIndexDocument => {
-  const newest = Array.headNonEmpty(Array.sort(rows, byNewest));
-  const type = pipe(
-    Array.groupBy(rows, (row) => row.type),
-    Record.toEntries,
-    Array.sortWith(([, group]) => group.length, Order.reverse(Order.number)),
-    Array.head,
-    Option.map(([value]) => value),
-    Option.getOrElse(() => newest.type),
-  );
-  const gloss = Array.headNonEmpty(Array.sort(rows, byGloss)).memory.text;
-  const memberId = pipe(
-    Array.findFirst(rows, (row) => row.memberId !== null),
-    Option.flatMap((row) => Option.fromNullable(row.memberId)),
-    Option.getOrNull,
-  );
-
-  return {
-    id: entityDocumentId(key),
-    orgId: key.organizationId,
-    scopeKey: key.scopeKey,
-    scopeKind: scopeKindOf(newest.memory.scopeKind),
-    name: newest.name,
-    normalizedName: key.normalizedName,
-    type,
-    memberId,
-    aliases,
-    neighbours,
-    gloss: gloss.slice(0, ENTITY_GLOSS_MAX_CHARS),
-    memoryCount: rows.length,
-    updatedAt: Math.max(...Array.map(rows, (row) => epochSeconds(row.memory.updatedAt))),
-  };
-};
-
 export interface EntityDocumentsResult {
   readonly documents: ReadonlyArray<EntitiesIndexDocument>;
   readonly deadIds: ReadonlyArray<string>;
@@ -119,17 +47,7 @@ export const loadEntityDocuments = Effect.fn("meilisearch.loadEntityDocuments")(
 
   if (keys.length === 0) return NO_ENTITY_DOCUMENTS;
 
-  const rows = yield* db.agentMemoryEntity.findMany({
-    where: {
-      OR: Array.map(keys, ({ organizationId, scopeKey, normalizedName }) => ({
-        organizationId,
-        scopeKey,
-        normalizedName,
-      })),
-      memory: AGENT_MEMORY_CURRENT_WHERE,
-    },
-    select: ENTITY_ROW_SELECT,
-  });
+  const rows = yield* loadEntityDocumentRows(keys);
   const aliasRows = yield* db.agentMemoryEntityAlias.findMany({
     where: {
       OR: Array.map(keys, ({ organizationId, scopeKey, normalizedName }) => ({
@@ -147,15 +65,7 @@ export const loadEntityDocuments = Effect.fn("meilisearch.loadEntityDocuments")(
     orderBy: { createdAt: "asc" },
   });
   const grouped = HashMap.fromIterable(
-    Record.toEntries(
-      Array.groupBy(rows, (row) =>
-        entityDocumentId({
-          organizationId: row.organizationId,
-          scopeKey: row.scopeKey,
-          normalizedName: row.normalizedName,
-        }),
-      ),
-    ),
+    Array.map(rows, (row) => [entityDocumentId(row), row] as const),
   );
   const relationRows = yield* db.agentMemoryRelation.findMany({
     where: {
@@ -215,13 +125,26 @@ export const loadEntityDocuments = Effect.fn("meilisearch.loadEntityDocuments")(
     documents: Array.filterMap(keys, (key) => {
       const id = entityDocumentId(key);
 
-      return Option.map(HashMap.get(grouped, id), (group) =>
-        documentOf({
-          key,
-          rows: group,
-          aliases: aliasesOf(id),
-          neighbours: neighboursOf(id, key.normalizedName),
-        }),
+      return Option.map(
+        HashMap.get(grouped, id),
+        (group) =>
+          ({
+            id,
+            orgId: key.organizationId,
+            scopeKey: key.scopeKey,
+            normalizedName: key.normalizedName,
+            scopeKind: Array.contains(ENTITY_SCOPE_KINDS, group.scopeKind)
+              ? group.scopeKind
+              : "workspace",
+            name: group.name,
+            type: group.type,
+            memberId: group.memberId,
+            gloss: group.text.slice(0, ENTITY_GLOSS_MAX_CHARS),
+            memoryCount: group.memoryCount,
+            updatedAt: group.updatedAt,
+            aliases: aliasesOf(id),
+            neighbours: neighboursOf(id, key.normalizedName),
+          }) satisfies EntitiesIndexDocument,
       );
     }),
     deadIds: Array.filterMap(keys, (key) => {
@@ -276,9 +199,20 @@ export const loadEntityDocumentsPage = Effect.fn("meilisearch.loadEntityDocument
 
 export const loadLiveEntityDocumentIds = Effect.fn("meilisearch.loadLiveEntityDocumentIds")(
   function* (documentIds: ReadonlyArray<string>) {
-    const keys = Array.filterMap(documentIds, decodeEntityDocumentId);
-    const { documents } = yield* loadEntityDocuments(keys);
+    const db = yield* PrismaService;
 
-    return Array.map(documents, ({ id }) => id);
+    const keys = Array.filterMap(documentIds, decodeEntityDocumentId);
+
+    if (keys.length === 0) return [];
+
+    const rows = yield* db.agentMemoryEntity.groupBy({
+      by: ["organizationId", "scopeKey", "normalizedName"],
+      where: { OR: keys, memory: AGENT_MEMORY_CURRENT_WHERE },
+    });
+    const live = HashMap.fromIterable(
+      Array.map(rows, (row) => [entityDocumentId(row), true] as const),
+    );
+
+    return Array.filter(documentIds, (id) => HashMap.has(live, id));
   },
 );

@@ -6,8 +6,10 @@ import {
   REINTERSECT_ORG_ID,
   REINTERSECT_WORKSPACE_MEMORY_ID,
 } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Option } from "effect";
+import { loadEntityDocumentRows } from "./entityDocumentRows";
 import {
   decodeEntityDocumentId,
   entityDocumentId,
@@ -170,3 +172,107 @@ describe("loadEntityDocuments", () => {
     { timeout: 60_000 },
   );
 });
+
+describe("entity summary aggregation", () => {
+  it.effect(
+    "keeps exact counts and representative values without hydrating all memory texts",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const template = yield* db.agentMemory.findUniqueOrThrow({
+          where: { id: REINTERSECT_WORKSPACE_MEMORY_ID },
+        });
+        const copies = Array.from({ length: 300 }, (_, index) => ({
+          ...template,
+          id: `summary-${index}`,
+          contentHash: `summary-${index}`,
+          text: index === 1 ? "🦊".repeat(300) : `detail ${index}`,
+          salience: index === 1 ? ("core" as const) : ("detail" as const),
+          updatedAt: new Date(1_700_000_000_000 + index * 1000),
+          createdAt: new Date(1_700_000_000_000 + index * 1000),
+        }));
+        yield* db.agentMemory.createMany({ data: copies });
+        yield* db.agentMemoryEntity.createMany({
+          data: copies.map((memory, index) => ({
+            id: `entity-${index}`,
+            organizationId: ZERO.organizationId,
+            scopeKey: ZERO.scopeKey,
+            memoryId: memory.id,
+            name: index === 299 ? "ZERO" : "Zero",
+            normalizedName: "zero",
+            type: index === 299 ? ("product" as const) : ("system" as const),
+            memberId: index === 1 ? BRUNO_MEMBER_ID : null,
+            createdAt: memory.createdAt,
+          })),
+        });
+        yield* seedEntity(BRUNO_MEMORY_ID, MEMBER_SCOPE_KEY, "Zero", "person");
+        const { documents } = yield* loadEntityDocuments([ZERO]);
+        expect(documents).toHaveLength(1);
+        expect(documents[0]).toMatchObject({
+          memoryCount: 300,
+          name: "ZERO",
+          type: "system",
+          memberId: BRUNO_MEMBER_ID,
+          gloss: "🦊".repeat(200),
+          updatedAt: 1_700_000_299,
+        });
+        yield* db.agentMemory.update({
+          where: { id: "summary-1" },
+          data: { forgottenAt: new Date() },
+        });
+        yield* db.agentMemory.update({
+          where: { id: "summary-299" },
+          data: { supersededAt: new Date() },
+        });
+        yield* db.agentMemory.update({
+          where: { id: "summary-298" },
+          data: { retiredAt: new Date() },
+        });
+        const refreshed = yield* loadEntityDocuments([ZERO]);
+        expect(refreshed.documents[0]).toMatchObject({
+          memoryCount: 297,
+          name: "Zero",
+          type: "system",
+          memberId: null,
+          gloss: "detail 297",
+          updatedAt: 1_700_000_297,
+        });
+        yield* db.agentMemory.updateMany({
+          where: { id: { in: copies.map(({ id }) => id) } },
+          data: { forgottenAt: new Date() },
+        });
+        expect(yield* loadEntityDocuments([ZERO])).toEqual({
+          documents: [],
+          deadIds: [entityDocumentId(ZERO)],
+        });
+        expect(yield* loadLiveEntityDocumentIds([entityDocumentId(ZERO)])).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+it.effect(
+  "summarizes 32,000 mentions into one database result row",
+  () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* db.$executeRaw(Prisma.sql`
+      INSERT INTO "AgentMemory" (id, "organizationId", "scopeKind", "scopeKey", kind, text, "contentHash", "updatedAt")
+      SELECT 'large-memory-' || n, ${ZERO.organizationId}, 'workspace', ${ZERO.scopeKey}, 'knowledge',
+        repeat('large memory text ', 30), 'large-hash-' || n, timestamp '2026-01-01'
+      FROM generate_series(1, 32000) AS n
+    `);
+      yield* db.$executeRaw(Prisma.sql`
+      INSERT INTO "AgentMemoryEntity" (id, "organizationId", "scopeKey", "memoryId", name, "normalizedName", type)
+      SELECT 'large-entity-' || n, ${ZERO.organizationId}, ${ZERO.scopeKey}, 'large-memory-' || n,
+        'Zero', 'zero', 'system' FROM generate_series(1, 32000) AS n
+    `);
+      yield* db.$executeRaw(Prisma.sql`ANALYZE "AgentMemory", "AgentMemoryEntity"`);
+      const rows = yield* loadEntityDocumentRows([ZERO]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.memoryCount).toBe(32_000);
+      expect(JSON.stringify(rows).length).toBeLessThan(1500);
+    }).pipe(Effect.provide(testLayer)),
+  { timeout: 60_000 },
+);
