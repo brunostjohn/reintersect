@@ -838,7 +838,7 @@ describe("ConnectionsRPC error mapping", () => {
 
 describe("ConnectionsRPC catalogue", () => {
   it.effect(
-    "offers any auth scheme Composio can collect, but hides toolkits that need no connecting",
+    "offers connectable toolkits while keeping only the branded OAuth Vercel entry",
     Effect.fn(function* () {
       const items = [
         {
@@ -854,6 +854,9 @@ describe("ConnectionsRPC catalogue", () => {
           composio_managed_auth_schemes: ["API_KEY"],
         },
         { slug: "weather", name: "Weather", meta: { logo: "l", description: "d" }, no_auth: true },
+        { slug: "vercel", name: "Vercel", meta: {} },
+        { slug: "VERCEL_AI_GATEWAY", name: "Vercel AI Gateway", meta: {} },
+        { slug: "vercel_mcp", name: "Vercel MCP", meta: {} },
       ];
 
       const result = yield* runHandler(
@@ -868,7 +871,7 @@ describe("ConnectionsRPC catalogue", () => {
           )({}),
       ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)));
 
-      expect(result.items.map(({ slug }) => slug)).toEqual(["gmail", "stripe"]);
+      expect(result.items.map(({ slug }) => slug)).toEqual(["gmail", "stripe", "vercel"]);
       expect(result.nextCursor).toBeNull();
     }),
   );

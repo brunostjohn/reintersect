@@ -57,7 +57,9 @@ interface ListToolkitPageOptions {
   readonly limit?: number;
 }
 
-const needsConnecting = (toolkit: { no_auth?: boolean }) => toolkit.no_auth !== true;
+const isBrowsableToolkit = (toolkit: { slug: string; no_auth?: boolean }) =>
+  toolkit.no_auth !== true &&
+  !["vercel_mcp", "vercel_ai_gateway"].includes(toolkit.slug.toLowerCase());
 
 const toToolkitSummary = (toolkit: {
   slug: string;
@@ -89,7 +91,7 @@ export const listToolkitPage = Effect.fn("connections.listToolkitPage")(function
       ),
     );
 
-  const connectable = Array.filter(response.items, needsConnecting);
+  const connectable = Array.filter(response.items, isBrowsableToolkit);
 
   yield* Effect.annotateCurrentSpan({
     "toolkits.returned": response.items.length,
