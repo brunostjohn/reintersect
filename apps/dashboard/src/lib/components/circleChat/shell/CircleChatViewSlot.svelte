@@ -13,6 +13,7 @@
   import CircleChatList, {
     JUMP_BUTTON_CLASS,
   } from "$lib/components/circleChat/chat/CircleChatList.svelte";
+  import CircleRecentConversations from "$lib/components/circleChat/chat/CircleRecentConversations.svelte";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import CircleChatComposer from "$lib/components/circleChat/composer/CircleChatComposer.svelte";
   import { provideConversationCorrections } from "$lib/components/circleChat/corrections/corrections.svelte";
@@ -50,12 +51,18 @@
 
 {#if interaction.teamId}
   <section
-    class="relative isolate flex h-full min-h-0 w-full flex-col"
+    class="@container/chat-rail relative isolate flex h-full min-h-0 w-full flex-col"
     data-circle-chat-view="chat"
   >
     <LoopStrip teamId={interaction.teamId} />
 
-    <div class="relative min-h-0 flex-1">
+    <div class="relative min-h-0 flex-1 @[40rem]/chat-rail:pl-12 [@media(pointer:coarse)]:pl-0">
+      <div
+        class="absolute left-0 z-30 hidden -translate-y-1/2 @[40rem]/chat-rail:block [@media(pointer:coarse)]:hidden"
+        style:top={`calc((100% - ${composerHeight + JUMP_BAND_PX}px) / 2)`}
+      >
+        <CircleRecentConversations teamId={interaction.teamId} teamSlug={interaction.teamSlug} />
+      </div>
       <CircleChatList
         bind:this={list}
         teamId={interaction.teamId}
@@ -70,7 +77,7 @@
       />
 
       <div
-        class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col"
+        class="pointer-events-none absolute inset-x-0 bottom-0 z-20 @[40rem]/chat-rail:left-12 [@media(pointer:coarse)]:left-0 flex flex-col"
         data-circle-chat-composer-overlay=""
       >
         <div class="flex shrink-0 items-center justify-center" style:height="{JUMP_BAND_PX}px">

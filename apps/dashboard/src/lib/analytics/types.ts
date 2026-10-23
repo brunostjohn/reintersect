@@ -450,6 +450,7 @@ export interface FrontendAnalyticsEventProperties {
       | "reply_line"
       | "message_action"
       | "conversations_list"
+      | "recent_rail"
       | "pane_link"
       | "proactive"
       | "agreed_nudge"
