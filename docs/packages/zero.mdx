@@ -1727,9 +1727,13 @@ agent tool.
 
 ### Connector links and post resources
 
-`queries.integrations.circleLinks({ teamId })` and `workspaceLinks({})` return the link rows of the
-active workspace, and `providerCircleLinks({ provider })` returns every circle link of one provider
-with its circle. The mutators `linkCircle`, `unlinkCircle`, `linkWorkspace`, `unlinkWorkspace` and
+`queries.integrations.workspaceLinks({})` returns the workspace link rows of the active workspace.
+`circleLinks({ teamId })` gates on `hasAccessToTeam`, so it answers only for a circle the caller is
+in, and `providerCircleLinks({ provider })` returns the circle links of one provider whose circle
+the caller is in. A workspace owner or admin also receives the links of circles they are not in,
+because the Granola picker and the unlink mutators act on them, but the related `team` is filtered
+to the caller's own membership (`isTeamMember`), so a private circle's name never reaches them. The
+mutators `linkCircle`, `unlinkCircle`, `linkWorkspace`, `unlinkWorkspace` and
 `setCommentBack` require an owner or admin (`requireAdministeredCircle` for a circle,
 `requireWorkspaceAdmin` for the workspace), insert only when the provider and `externalId` pair is
 absent, and set `commentBack: true` on insert because Zero inserts do not take Prisma defaults.
