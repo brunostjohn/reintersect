@@ -30,7 +30,11 @@ import {
 import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "#env";
-import { IS_DEPLOYED_ENVIRONMENT, IS_TEST_ENVIRONMENT } from "#instrumentEnvironment";
+import {
+  IS_DEPLOYED_ENVIRONMENT,
+  IS_TEST_ENVIRONMENT,
+  SENTRY_ENVIRONMENT,
+} from "#instrumentEnvironment";
 import { posthog } from "#posthog";
 
 declare const COMMIT_SHORT_SHA: string;
@@ -92,10 +96,7 @@ const sentryOptions: Sentry.NodeOptions = IS_TEST_ENVIRONMENT
         postgresIntegration(),
         effectIntegration,
       ],
-      environment:
-        process.env.APP_ENV === "production" || process.env.APP_STAGE === "production"
-          ? "production"
-          : "development",
+      environment: SENTRY_ENVIRONMENT,
       release: typeof COMMIT_SHORT_SHA !== "undefined" ? COMMIT_SHORT_SHA : "unspecified",
       onFatalError: (error) => {
         console.error(error, "A Sentry error occurred");

@@ -189,6 +189,20 @@ Infisical: the Reintersect Dev survey under `dev` and `staging`, the Reintersect
 
 Backend-style apps initialize Sentry and OTel before other imports. They skip or reduce setup under `VITEST` and `IN_PLAYWRIGHT`.
 
+Both deployed worker environments use the `background-tasks` project. Set the worker service's
+`SENTRY_DSN` to that project's DSN and `SENTRY_PROJECT_ID` to its project ID in each Railway
+environment; these must not inherit the backend project's values. The DSN controls routing,
+while the project ID is metadata for the PostHog integration.
+
+Worker Sentry environment labels use `APP_STAGE` when set, otherwise `APP_ENV`: `production`
+reports as production and other stages report as development. Deployed worker images retain
+`APP_ENV=production` in both stages because application dev mode also suppresses email delivery
+and changes origins and storage namespaces. Use `APP_STAGE` to distinguish telemetry labels
+without changing that runtime behavior.
+Before disabling an old project's cron monitors, verify real scheduled check-ins in the worker
+project for the corresponding environment. Disabled monitors retain history without counting
+toward Sentry's monitor quota.
+
 ## Required env vars
 
 | Variable | Use |

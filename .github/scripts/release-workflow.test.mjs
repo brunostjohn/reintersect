@@ -43,6 +43,42 @@ const assertOrdered = (source, values) => {
   );
 };
 
+test("worker telemetry distinguishes stages without changing application dev mode", async () => {
+  const workflow = await readWorkflow();
+  const worker = jobSection(workflow, "prepare-worker");
+  assert.doesNotMatch(worker, /APP_ENV=/u);
+  const dockerfile = await readFile(
+    new URL("../../apps/background-jobs/Dockerfile", import.meta.url),
+    "utf8",
+  );
+  assert.match(dockerfile, /ARG APP_ENV=production\nENV APP_ENV=\$\{APP_ENV\}/u);
+
+  const environmentModule = new URL(
+    "../../apps/background-jobs/src/instrumentEnvironment.ts",
+    import.meta.url,
+  ).href;
+  for (const [stage, appEnv, expected] of [
+    ["dev", "production", "development"],
+    ["staging", "production", "development"],
+    ["local-dev", "production", "development"],
+    ["production", "development", "production"],
+    [undefined, "production", "production"],
+    [undefined, "development", "development"],
+  ]) {
+    const { stdout } = await execute(
+      process.execPath,
+      [
+        "--experimental-strip-types",
+        "--input-type=module",
+        "--eval",
+        `import { SENTRY_ENVIRONMENT } from ${JSON.stringify(environmentModule)}; process.stdout.write(SENTRY_ENVIRONMENT);`,
+      ],
+      { env: { ...process.env, APP_STAGE: stage, APP_ENV: appEnv } },
+    );
+    assert.equal(stdout, expected, `APP_STAGE=${stage}, APP_ENV=${appEnv}`);
+  }
+});
+
 test("all runtime preparation completes before migration or activation", async () => {
   const workflow = await readWorkflow();
   const migration = jobSection(workflow, "migrate-monorepo");
