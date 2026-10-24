@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Array, Effect, Redacted } from "effect";
 import {
   listMergedPullRequestsSince,
+  listPullRequestReviewComments,
   listPullRequestReviews,
 } from "#services/workspaceIntegrations/adapters/github/pullRequests";
 import {
@@ -180,4 +181,114 @@ describe("listPullRequestReviews", () => {
       ),
     );
   });
+});
+
+const reviewComment = (overrides: Record<string, unknown>) => ({
+  id: 901,
+  body: "Guard the empty window here.",
+  path: "apps/background-jobs/src/memory/connectorSource.ts",
+  line: 42,
+  created_at: "2026-09-17T09:31:00Z",
+  user: { login: "fabia", type: "User" },
+  pull_request_review_id: 77,
+  ...overrides,
+});
+
+describe("listPullRequestReviewComments", () => {
+  it.effect("reads one page of the inline comments of one review", () => {
+    const sent: Array<RecordedHttpRequest> = [];
+
+    return Effect.gen(function* () {
+      const result = yield* listPullRequestReviewComments({
+        installationToken: INSTALLATION_TOKEN,
+        fullName: "reintersect/reintersect",
+        number: 12,
+        reviewId: 77,
+        page: 1,
+      });
+
+      expect(result.comments).toStrictEqual([
+        {
+          id: 901,
+          body: "Guard the empty window here.",
+          path: "apps/background-jobs/src/memory/connectorSource.ts",
+          line: 42,
+          created_at: "2026-09-17T09:31:00Z",
+          user: { login: "fabia", type: "User" },
+        },
+        {
+          id: 902,
+          body: "Rename this file.",
+          path: "apps/background-jobs/src/memory/connectorSource.ts",
+          line: null,
+          created_at: "2026-09-17T09:32:00Z",
+          user: { login: "fabia", type: "User" },
+        },
+      ]);
+      expect(result.exhausted).toBe(true);
+      expect(sent[0]?.method).toBe("GET");
+      expect(sent[0]?.url).toBe(
+        "https://api.github.com/repos/reintersect/reintersect/pulls/12/reviews/77/comments",
+      );
+      expect(query(sent[0])).toBe("per_page=100&page=1");
+      expect(sent[0]?.authorization).toBe("Bearer ghs_installation_token");
+    }).pipe(
+      Effect.provide(
+        recordingHttpClient({
+          sent,
+          reply: () =>
+            jsonResponse([
+              reviewComment({}),
+              reviewComment({
+                id: 902,
+                body: "Rename this file.",
+                line: null,
+                created_at: "2026-09-17T09:32:00Z",
+              }),
+            ]),
+        }),
+      ),
+    );
+  });
+
+  it.effect("leaves a full page unexhausted", () =>
+    Effect.gen(function* () {
+      const result = yield* listPullRequestReviewComments({
+        installationToken: INSTALLATION_TOKEN,
+        fullName: "reintersect/reintersect",
+        number: 12,
+        reviewId: 77,
+        page: 2,
+      });
+
+      expect(result.comments).toHaveLength(100);
+      expect(result.exhausted).toBe(false);
+    }).pipe(
+      Effect.provide(
+        recordingHttpClient({
+          sent: [],
+          reply: () => jsonResponse(Array.makeBy(100, (index) => reviewComment({ id: index + 1 }))),
+        }),
+      ),
+    ),
+  );
+
+  it.effect("fails without echoing the installation token", () =>
+    Effect.gen(function* () {
+      const error = yield* listPullRequestReviewComments({
+        installationToken: INSTALLATION_TOKEN,
+        fullName: "reintersect/reintersect",
+        number: 12,
+        reviewId: 77,
+        page: 1,
+      }).pipe(Effect.flip);
+
+      expect(error.cause._tag).toBe("IntegrationFailedToExecuteRequestCause");
+      expect(JSON.stringify(error)).not.toContain("ghs_installation_token");
+    }).pipe(
+      Effect.provide(
+        recordingHttpClient({ sent: [], reply: () => jsonResponse({ message: "Not Found" }, 404) }),
+      ),
+    ),
+  );
 });

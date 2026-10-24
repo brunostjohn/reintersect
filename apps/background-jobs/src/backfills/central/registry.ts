@@ -11,6 +11,7 @@ import { ConversationEngagementBackfill } from "./conversationEngagement";
 import { DmUploadLinksBackfill } from "./dmUploadLinks";
 import { EncryptionKeyRotationBackfill } from "./encryptionKeyRotation";
 import { EveryoneCirclesBackfill } from "./everyoneCircles";
+import { GithubMachineMemoriesBackfill } from "./githubMachineMemories";
 import {
   FailedVideoIngestsBackfill,
   ImageTransformBackfill,
@@ -60,6 +61,7 @@ export const BACKFILLS = [
   PostReplyHintSourcesBackfill,
   ConversationEngagementBackfill,
   QuietSweepRestoreBackfill,
+  GithubMachineMemoriesBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

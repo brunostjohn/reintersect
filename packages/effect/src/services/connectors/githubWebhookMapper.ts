@@ -120,14 +120,14 @@ const githubIssueComment = (comment: GithubComment) => {
   });
 };
 
-interface GithubReviewCommentOptions {
+export interface GithubReviewCommentOptions {
   readonly body: string;
   readonly createdAt: string;
   readonly id: string;
   readonly user: GithubUser | null | undefined;
 }
 
-const githubReviewComment = ({ body, createdAt, id, user }: GithubReviewCommentOptions) =>
+export const githubReviewComment = ({ body, createdAt, id, user }: GithubReviewCommentOptions) =>
   connectorComment({
     author: connectorAuthor(user),
     body,
@@ -264,14 +264,17 @@ const mapPullRequestReview = (payload: unknown) =>
 
       return Option.some({
         ...base,
-        comments: [
-          githubReviewComment({
-            body: body.length > 0 ? body : `Review state: ${review.state}`,
-            createdAt: review.submitted_at ?? pullRequest.updated_at,
-            id: String(review.id),
-            user: review.user,
-          }),
-        ],
+        comments:
+          body.length > 0
+            ? [
+                githubReviewComment({
+                  body,
+                  createdAt: review.submitted_at ?? pullRequest.updated_at,
+                  id: String(review.id),
+                  user: review.user,
+                }),
+              ]
+            : [],
       });
     },
   );
@@ -287,7 +290,10 @@ const mapIssueComment = (payload: unknown) =>
 
 const mapPullRequestReviewComment = (payload: unknown) =>
   Option.flatMap(
-    decodePullRequestReviewCommentEvent(payload),
+    Option.filter(
+      decodePullRequestReviewCommentEvent(payload),
+      ({ action }) => action === "edited",
+    ),
     ({ action, comment, pull_request: pullRequest, repository }) =>
       Option.map(commentEventId(action, comment), (eventId) =>
         pullRequestCommentEvent({ comment, eventId, pullRequest, repository }),

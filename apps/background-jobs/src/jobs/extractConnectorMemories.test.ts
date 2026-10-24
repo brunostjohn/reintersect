@@ -30,6 +30,7 @@ import { vi } from "vitest";
 import { ExtractConnectorMemories } from "#jobs/extractConnectorMemories";
 import { ConnectorSchedulerLive } from "#memory/connectorScheduler";
 import { MemoryScheduling } from "#memory/scheduling";
+import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import {
@@ -87,7 +88,7 @@ vi.mock("#memory/model", async (importOriginal) => {
     fallbackReason: undefined,
   };
 
-  const memory = (text: string, scope: unknown) => ({
+  const memory = (text: string, scope: unknown, messageHandle: string) => ({
     text,
     kind: "knowledge",
     scope,
@@ -95,33 +96,42 @@ vi.mock("#memory/model", async (importOriginal) => {
     validUntil: null,
     operation: "add",
     supersedes: null,
-    sources: [{ messageHandle: "s1", quote: null }],
+    sources: [{ messageHandle, quote: null }],
     salience: "detail",
     entities: [],
     relations: [],
   });
 
-  const extracted = (modelInput: {
+  interface MockModelInput {
     circles: ReadonlyArray<unknown>;
     repositories: ReadonlyArray<unknown>;
-  }) => {
+    newMessages: ReadonlyArray<{ context: boolean; handle: string }>;
+  }
+
+  const extracted = (modelInput: MockModelInput) => {
+    const cited = modelInput.newMessages.filter(({ context }) => !context).at(-1)?.handle ?? "s1";
+
     if (modelInput.repositories.length > 0) {
-      return memory("Reintersect caps the memory extraction window at 60000 characters.", {
-        kind: "repository",
-        repositoryHandle: "r1",
-      });
+      return memory(
+        "Reintersect caps the memory extraction window at 60000 characters.",
+        { kind: "repository", repositoryHandle: "r1" },
+        cited,
+      );
     }
 
     if (modelInput.circles.length > 0) {
-      return memory("Reintersect links one Linear team to one circle.", {
-        kind: "circle",
-        circleHandle: "c1",
-      });
+      return memory(
+        "Reintersect links one Linear team to one circle.",
+        { kind: "circle", circleHandle: "c1" },
+        cited,
+      );
     }
 
-    return memory("Reintersect links one Linear team to the whole workspace.", {
-      kind: "workspace",
-    });
+    return memory(
+      "Reintersect links one Linear team to the whole workspace.",
+      { kind: "workspace" },
+      cited,
+    );
   };
 
   return {
@@ -130,7 +140,7 @@ vi.mock("#memory/model", async (importOriginal) => {
       modelInput,
       route,
     }: {
-      modelInput: { circles: ReadonlyArray<unknown>; repositories: ReadonlyArray<unknown> };
+      modelInput: MockModelInput;
       route: { readonly model?: string };
     }) =>
       EffectRuntime.sync(() => ({
@@ -202,6 +212,9 @@ const StubsLayer = Layer.mergeAll(
     scheduleCallMirror: () => Effect.void,
     scheduleChatImportMemory: () => Effect.void,
   }),
+  Layer.succeed(GithubCoding, {
+    sandboxCredential: () => Effect.succeedNone,
+  } as never),
   MemoryRepositoryAccessAllowAll,
   AiObservabilityDisabled,
   OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
@@ -249,6 +262,47 @@ const commentedPullRequestEvent: ConnectorMemoryEvent = {
   ],
   reintersectLinks: [COMMENT_LINK],
 };
+
+const botComment = {
+  author: { login: "graphite-app[bot]" },
+  body: "This stack of pull requests is managed by Graphite.",
+  createdAt: "2026-09-16T14:30:00.000Z",
+  bot: true,
+  botName: "graphite-app",
+};
+
+const humanComment = {
+  author: { login: "fabia" },
+  body: "The window cap holds on the biggest circle we have.",
+  createdAt: "2026-09-16T14:45:00.000Z",
+};
+
+const botCommentEvent: ConnectorMemoryEvent = {
+  ...commentedPullRequestEvent,
+  eventId: "comment:556",
+  comments: [botComment],
+  reintersectLinks: [],
+};
+
+const mixedCommentEvent: ConnectorMemoryEvent = {
+  ...botCommentEvent,
+  eventId: "comment:557",
+  comments: [botComment, humanComment],
+};
+
+const blankCommentEvent: ConnectorMemoryEvent = {
+  ...botCommentEvent,
+  eventId: "comment:558",
+  comments: [{ ...humanComment, body: "   " }],
+};
+
+const writeBackJobs = Effect.fn("test.writeBackJobs")(function* () {
+  const scheduled = yield* BackgroundJobsTest;
+
+  const jobs = yield* scheduled.getScheduledJobs;
+
+  return jobs.filter(({ jobId }) => jobId === "write-back-connector-context");
+});
 
 const notePointer: GranolaNotePointer = {
   _tag: "granolaNotePointer",
@@ -808,6 +862,95 @@ describe("ExtractConnectorMemories", () => {
           ),
         ).toHaveLength(firstExtractions);
         expect(syncedMemoryIds).toHaveLength(firstSynced);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips a pull request comment a bot or app wrote without extracting or writing back",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const logs: CapturedLog[] = [];
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* ExtractConnectorMemories.run(
+          { organizationId: REINTERSECT_ORG_ID, event: botCommentEvent },
+          Option.none(),
+        ).pipe(Effect.provide(captureLogs(logs)));
+
+        const extracted = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "agent_memory_extracted",
+        );
+
+        expect(
+          yield* db.connectorResource.findMany({
+            where: { externalRef: pullRequestEvent.externalRef },
+          }),
+        ).toMatchObject([{ title: pullRequestEvent.title }]);
+        expect(yield* db.agentMemory.count({ where: { text: REPOSITORY_MEMORY } })).toBe(0);
+        expect(extracted).toHaveLength(0);
+        expect(yield* writeBackJobs()).toHaveLength(0);
+        expect(logs.map(({ message }) => String(message)).join("\n")).toContain(
+          "Skipped a connector event written by a bot or app",
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts a comment event a person took part in beside a bot",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* ExtractConnectorMemories.run(
+          { organizationId: REINTERSECT_ORG_ID, event: mixedCommentEvent },
+          Option.none(),
+        );
+
+        const memories = yield* db.agentMemory.findMany({
+          where: { text: REPOSITORY_MEMORY },
+          include: { provenance: true },
+        });
+
+        expect(memories).toHaveLength(1);
+        expect(memories[0]?.provenance).toEqual([
+          expect.objectContaining({
+            sourceKey: "connector:github:pr:reintersect/reintersect#12:comment:557",
+          }),
+        ]);
+        expect(yield* writeBackJobs()).toHaveLength(1);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "does nothing for a comment event whose only text is the background description",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* ExtractConnectorMemories.run(
+          { organizationId: REINTERSECT_ORG_ID, event: blankCommentEvent },
+          Option.none(),
+        );
+
+        const extracted = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "agent_memory_extracted",
+        );
+
+        expect(yield* db.agentMemory.count({ where: { text: REPOSITORY_MEMORY } })).toBe(0);
+        expect(extracted).toHaveLength(0);
+        expect(yield* writeBackJobs()).toHaveLength(0);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

@@ -10,6 +10,8 @@ const GITHUB_PULL_REQUEST_PAGE_SIZE = 50;
 
 const GITHUB_REVIEW_PAGE_SIZE = 100;
 
+const GITHUB_REVIEW_COMMENT_PAGE_SIZE = 100;
+
 const GithubHistoryUserSchema = Schema.Struct({
   login: Schema.String,
   type: Schema.optional(Schema.NullOr(Schema.String)),
@@ -48,7 +50,18 @@ const GithubHistoryReviewSchema = Schema.Struct({
   user: Schema.optional(Schema.NullOr(GithubHistoryUserSchema)),
 });
 
+const GithubInlineReviewCommentSchema = Schema.Struct({
+  id: Schema.Number,
+  body: Schema.String,
+  path: Schema.String,
+  line: Schema.optional(Schema.NullOr(Schema.Number)),
+  created_at: Schema.String,
+  user: Schema.optional(Schema.NullOr(GithubHistoryUserSchema)),
+});
+
 type GithubHistoryPullRequest = typeof GithubHistoryPullRequestSchema.Type;
+
+export type GithubInlineReviewComment = typeof GithubInlineReviewCommentSchema.Type;
 
 type Conforms<Actual, Expected> = Actual extends Expected
   ? true
@@ -145,4 +158,43 @@ export const listPullRequestReviews = Effect.fn(
       Effect.andThen(HttpClientResponse.schemaBodyJson(Schema.Array(GithubHistoryReviewSchema))),
       wrapRequestEffectErrors,
     );
+});
+
+export interface ListPullRequestReviewCommentsOptions {
+  readonly installationToken: Redacted.Redacted<string>;
+  readonly fullName: string;
+  readonly number: number;
+  readonly reviewId: number;
+  readonly page: number;
+}
+
+export const listPullRequestReviewComments = Effect.fn(
+  "workspaceIntegrations.githubApp.listPullRequestReviewComments",
+)(function* ({
+  installationToken,
+  fullName,
+  number,
+  reviewId,
+  page,
+}: ListPullRequestReviewCommentsOptions) {
+  const client = yield* HttpClient.HttpClient;
+
+  const request = HttpClientRequest.get(
+    `${GITHUB_API_BASE}/repos/${fullName}/pulls/${number}/reviews/${reviewId}/comments`,
+  ).pipe(
+    HttpClientRequest.setUrlParams({ per_page: GITHUB_REVIEW_COMMENT_PAGE_SIZE, page }),
+    HttpClientRequest.setHeaders(installationHeaders(installationToken)),
+  );
+
+  const comments = yield* client
+    .execute(request)
+    .pipe(
+      Effect.andThen(HttpClientResponse.filterStatusOk),
+      Effect.andThen(
+        HttpClientResponse.schemaBodyJson(Schema.Array(GithubInlineReviewCommentSchema)),
+      ),
+      wrapRequestEffectErrors,
+    );
+
+  return { comments, exhausted: comments.length < GITHUB_REVIEW_COMMENT_PAGE_SIZE };
 });

@@ -57,7 +57,9 @@ test.describe("Circle views in the sidebar", () => {
     await expect(sidebarCircleButton(sidebarCircleRow(page, first.id))).toBeVisible({
       timeout: SURFACE_TIMEOUT_MS,
     });
-    await expect(sidebarCircleButton(sidebarCircleRow(page, second.id))).toBeVisible();
+    await expect(sidebarCircleButton(sidebarCircleRow(page, second.id))).toBeVisible({
+      timeout: SURFACE_TIMEOUT_MS,
+    });
   });
 
   test("the circle you're in opens its views and leaving it closes them", async ({

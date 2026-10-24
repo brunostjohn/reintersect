@@ -136,7 +136,7 @@ describe("mapGithubConnectorEvent", () => {
     ]);
   });
 
-  it("states the review outcome when the reviewer left no words", () => {
+  it("carries no text of its own for a review the reviewer left no words on", () => {
     const mapped = Option.getOrThrow(
       mapGithubConnectorEvent({
         event: "pull_request_review",
@@ -144,7 +144,7 @@ describe("mapGithubConnectorEvent", () => {
           action: "submitted",
           review: {
             id: 100,
-            body: null,
+            body: "  ",
             state: "approved",
             submitted_at: "2026-09-17T11:30:00Z",
             user: { login: "fabia" },
@@ -155,7 +155,54 @@ describe("mapGithubConnectorEvent", () => {
       }),
     );
 
-    expect(mapped.comments[0]?.body).toBe("Review state: approved");
+    expect(mapped.eventId).toBe("review:100");
+    expect(mapped.action).toBe("review_submitted");
+    expect(mapped.comments).toStrictEqual([]);
+  });
+
+  it("marks a review a bot account submitted as a bot review", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request_review",
+        payload: {
+          action: "submitted",
+          review: {
+            id: 102,
+            body: "Found two potential issues.",
+            state: "commented",
+            submitted_at: "2026-09-17T11:45:00Z",
+            user: { login: "sentry[bot]", type: "Bot" },
+          },
+          pull_request: pullRequest,
+          repository,
+        },
+      }),
+    );
+
+    expect(mapped.comments[0]).toMatchObject({ bot: true, botName: "sentry[bot]", id: "102" });
+  });
+
+  it("keeps a person whose login ends in Bot free of bot markers", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request_review",
+        payload: {
+          action: "submitted",
+          review: {
+            id: 103,
+            body: "Move the retry into the adapter.",
+            state: "changes_requested",
+            submitted_at: "2026-09-17T11:50:00Z",
+            user: { login: "Heal-Bot", type: "User" },
+          },
+          pull_request: pullRequest,
+          repository,
+        },
+      }),
+    );
+
+    expect(mapped.comments[0]?.bot).toBeUndefined();
+    expect(mapped.comments[0]?.botName).toBeUndefined();
   });
 
   it("collects the Reintersect links of the pull request body and the review body", () => {
@@ -248,8 +295,8 @@ describe("mapGithubConnectorEvent", () => {
     expect(mapped.reintersectLinks).toStrictEqual([decisionLink]);
   });
 
-  it("maps an inline review comment onto its pull request", () => {
-    const mapped = Option.getOrThrow(
+  it("leaves a created inline review comment to arrive with its review", () => {
+    expect(
       mapGithubConnectorEvent({
         event: "pull_request_review_comment",
         payload: {
@@ -259,9 +306,28 @@ describe("mapGithubConnectorEvent", () => {
           repository,
         },
       }),
+    ).toStrictEqual(Option.none());
+  });
+
+  it("maps an edited inline review comment onto its pull request", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request_review_comment",
+        payload: {
+          action: "edited",
+          comment: {
+            ...comment,
+            id: 556,
+            body: "This line never reaches the mapper.",
+            updated_at: "2026-09-17T14:00:00Z",
+          },
+          pull_request: pullRequest,
+          repository,
+        },
+      }),
     );
 
-    expect(mapped.eventId).toBe("comment:556");
+    expect(mapped.eventId).toBe("comment:556:edited:2026-09-17T14:00:00Z");
     expect(mapped.action).toBe("commented");
     expect(mapped.comments).toStrictEqual([
       {

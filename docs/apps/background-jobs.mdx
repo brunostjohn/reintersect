@@ -4921,6 +4921,43 @@ triggered the push. It is resolved only for members with a deliverable token.
   lives in this job to stay off the send path, and it only runs while pushes are being sent, which
   is when stale tokens matter.
 
+## Connector event extraction
+
+`extract-connector-memories { organizationId, event }` syncs the record an event describes, returns
+on `closed`, and then decides whether the event has anything new to learn from. Two exported
+predicates in `memory/connectorSource.ts` make that call. `connectorCommentEvent` is true for the
+`commented` and `review_submitted` actions, the events where a comment or a review arrived on an
+item the extractor has already seen. `connectorEventMachineWritten` is true for such an event when
+it carries at least one comment and every comment has `bot: true`, the flag the GitHub and Linear
+webhook mappers set for a bot account or a comment posted through an app
+(`performed_via_github_app`, a Linear bot or application actor). The job then logs
+`Skipped a connector event written by a bot or app` with the reference, event id, provider and
+workspace, and neither extracts nor schedules a write-back. The rule reads authors only: a comment
+without `bot: true` always extracts, so a person whose login merely looks like a bot keeps
+extracting. Imported history (`imported`) and Granola notes are never skipped this way, because
+their body is the first and only time the extractor sees that text. Comments with `bot: true` never become
+messages on any event, so an imported pull request keeps its description and its human reviews but
+not the reviews a bot or app wrote.
+
+On a comment event, `buildConnectorMemorySource` renders the title and description as `s1` with
+`context: true` and each comment as a normal message. The extraction prompt reads the description
+as background, grounding drops a memory whose only support is a context message, and the dedup facts
+and the gate leave it out, so only the new comment can produce memories and the description is not
+re-mined on every comment. Every other action keeps the head as a normal message. Context entries
+still count toward the 60,000 character window and the head comes first, so a description long
+enough to fill the window pushes the comment out and the event is skipped.
+
+Before that check, a GitHub `review_submitted` event goes through `withGithubReviewComments`
+(`memory/githubReviewComments.ts`), which fetches the review's inline comments with the
+repository's installation token and appends each one, prefixed with its file path and line, so a
+review extracts once instead of once per inline comment. It reads at most three pages of 100 and
+fails soft: no credential or a failed request leaves the event as it was. The bot check runs on the
+enriched event, so a bot review whose inline comments are all bot-written is skipped too.
+
+A window whose messages are all `context: true` (a blank comment, or nothing but the description)
+does nothing: no extraction runs and no write-back is scheduled. An event with no memory scope is
+logged and still schedules its write-back, as before.
+
 ## Connector history import
 
 `backfill-connector-memories { importId }` imports a linked connector's history. It guards the

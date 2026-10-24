@@ -1046,7 +1046,9 @@ delivery through `mapGithubConnectorEvent` or `mapLinearConnectorEvent` (`packag
 `services/connectors`), resolves the owning workspace from the GitHub installation id or the Linear
 `organizationId`, and enqueues `extract-connector-memories { organizationId, event }` with the
 deduplication key `connector:<externalRef>:<eventId>`. Only an opened, merged or closed pull request, a
-submitted review, a created or updated Linear issue, and a created Linear comment map to anything;
+submitted review, an edited inline review comment, a created or updated Linear issue, and a created
+Linear comment map to anything (a created inline review comment arrives with its review, whose
+inline comments the worker fetches);
 everything else returns `Option.none` and queues nothing. The scheduling effect swallows its own
 failures, so a queue outage logs a warning and the webhook still answers accepted, which is what
 keeps Linear from disabling the endpoint after three failed deliveries. Composio trigger

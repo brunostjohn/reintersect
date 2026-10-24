@@ -11,7 +11,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
-import { buildConnectorMemorySource } from "#memory/connectorSource";
+import { buildConnectorMemorySource, connectorEventMachineWritten } from "#memory/connectorSource";
 import {
   githubPullRequestEvent,
   linearIssueEvent as issueEvent,
@@ -50,6 +50,20 @@ const pullRequestEvent: ConnectorMemoryEvent = {
   ],
 };
 
+const commentEvent: ConnectorMemoryEvent = {
+  ...pullRequestEvent,
+  eventId: "comment:555",
+  action: "commented",
+};
+
+const botComment = {
+  author: { login: "graphite-app[bot]" },
+  body: "This stack of pull requests is managed by Graphite.",
+  createdAt: "2026-09-16T12:30:00.000Z",
+  bot: true,
+  botName: "graphite-app",
+};
+
 const REPOSITORY_TARGET: ConnectorMemoryTarget = {
   kind: "repository",
   repositoryId: "123456789",
@@ -86,6 +100,72 @@ describe("buildConnectorMemorySource", () => {
         expect(built.source.repositories.map(({ handle }) => handle)).toStrictEqual(["r1"]);
         expect(built.source.circles).toStrictEqual([]);
         expect(Option.getOrNull(built.owner)?.memberId).toBe(BRUNO_MEMBER_ID);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the pull request description as background when a comment arrives",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build(commentEvent, REPOSITORY_TARGET);
+
+        expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([true, false]);
+        expect(built.source.newMessages[0]?.text).toContain("Cap the memory window");
+        expect(built.source.newMessages[1]?.text).toContain("Confirmed the cap holds");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts the description of an opened pull request",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build(
+          { ...githubPullRequestEvent, eventId: "opened", action: "opened" },
+          REPOSITORY_TARGET,
+        );
+
+        expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([false]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts an imported pull request's description beside its reviews",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build(
+          { ...pullRequestEvent, eventId: "backfill:2026-09-16T13:00:00.000Z", action: "imported" },
+          REPOSITORY_TARGET,
+        );
+
+        expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([
+          false,
+          false,
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves bot and app reviews out of an imported pull request",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build(
+          {
+            ...pullRequestEvent,
+            eventId: "backfill:2026-09-16T13:00:00.000Z",
+            action: "imported",
+            comments: [botComment, ...pullRequestEvent.comments],
+          },
+          REPOSITORY_TARGET,
+        );
+
+        expect(built.source.newMessages).toHaveLength(1 + pullRequestEvent.comments.length);
+        expect(built.source.newMessages.some(({ text }) => text.includes(botComment.body))).toBe(
+          false,
+        );
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
@@ -155,4 +235,39 @@ describe("buildConnectorMemorySource", () => {
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
+});
+
+describe("connectorEventMachineWritten", () => {
+  it("flags a comment event whose every comment a bot or app wrote", () => {
+    expect(connectorEventMachineWritten({ ...commentEvent, comments: [botComment] })).toBe(true);
+    expect(
+      connectorEventMachineWritten({
+        ...commentEvent,
+        action: "review_submitted",
+        eventId: "review:7",
+        comments: [botComment, { ...botComment, botName: "sentry" }],
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps a comment event any person wrote", () => {
+    expect(connectorEventMachineWritten(commentEvent)).toBe(false);
+    expect(
+      connectorEventMachineWritten({
+        ...commentEvent,
+        comments: [botComment, ...commentEvent.comments],
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps events that carry no comment or are not comment events", () => {
+    expect(connectorEventMachineWritten({ ...commentEvent, comments: [] })).toBe(false);
+    expect(
+      connectorEventMachineWritten({
+        ...pullRequestEvent,
+        action: "imported",
+        comments: [botComment],
+      }),
+    ).toBe(false);
+  });
 });

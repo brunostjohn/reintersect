@@ -1530,7 +1530,8 @@ team a row with Linear's own color and icon and a switch. Connector extraction r
 `AI_MEMORY_CONNECTOR_EXTRACTION_MODEL` (default `openai/gpt-6-luna:floor`) through OpenRouter
 (`connectorMemoryRoute` in `memory/model.ts`); conversations and posts keep the default route.
 `buildConnectorMemorySource` renders the title and body as `s1` and each comment as its own message
-with its own date, maps a GitHub login or a Linear email onto the member who connected that account,
+with its own date (on a `commented` or `review_submitted` event `s1` is `context: true`, so only the
+new comment or review can support a memory), maps a GitHub login or a Linear email onto the member who connected that account,
 and prefixes `Author: <name>` on a message whose author is nobody in the workspace. The mode is
 `personalExtraction: false, sourceKind: "connector"`, the prompt carries the connector source block,
 and the source declares no member scope at all, so nothing from a connected tool can land in a

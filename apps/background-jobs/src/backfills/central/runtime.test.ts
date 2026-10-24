@@ -1,5 +1,5 @@
 import { OpenRouterClient } from "@effect/ai-openrouter";
-import { KeyValueStore } from "@effect/platform";
+import { HttpClient, KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
@@ -62,6 +62,7 @@ const dependencies = Layer.mergeAll(
   Layer.succeed(PageRender, {} as never),
   Layer.succeed(BackgroundJobs, {} as never),
   Layer.succeed(KeyValueStore.KeyValueStore, {} as never),
+  Layer.succeed(HttpClient.HttpClient, {} as never),
   Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
   Layer.succeed(BackfillScheduling, { schedule: () => Effect.void }),
   AiObservabilityDisabled,

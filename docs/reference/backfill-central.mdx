@@ -42,10 +42,12 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `post-reply-hint-sources` | Every answered reply hint that cites a message that still exists has a source row for it. | 4 |
 | `conversation-engagement` | Every conversation in the circle created by the cutoff stores whether it is engaged, worked out from its whole history. | 4 |
 | `quiet-sweep-restore` | No conversation in the circle is Quiet because the sweep moved it from Done or Decided. | 4 |
+| `github-machine-memories` | No current memory from the pull request rests only on comments or reviews a bot or app wrote. | 1 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
-`overrideFeatureGates` booleans default to `false`, and `circle-chat-unfiled-memory`, which takes
-the same `overrideFeatureGates`. The override applies only to the run's feature
+`overrideFeatureGates` booleans default to `false`, `circle-chat-unfiled-memory`, which takes
+the same `overrideFeatureGates`, and `github-machine-memories`, whose `dryRun` boolean defaults to
+`true`. The override applies only to the run's feature
 gates. Source deletion, privacy, forgetting, repository access, and domain eligibility protections
 still apply. Search indexing, memory profiles, and video transcripts follow their ordinary worker
 lifecycle after primary completion.
@@ -81,6 +83,133 @@ small talk memory can't run in (for example `flag_off`, `connected` or `memory_o
 with that reason. Metrics are `windows`, `messages` and `added`. A rerun reads the same history
 again, and dedup keeps the memories it already wrote. It adds no product events: extraction
 captures its usual `agent_memory_extracted` with trigger `backfill`.
+
+### Machine-written GitHub memories
+
+Until 2026-10-24, connector extraction mined every GitHub comment and review event, so sticky bot
+comments, Graphite stack and merge notices, and approval-only reviews became memories.
+GitHub history imports (`backfill-connector-memories`) did the same with bot reviews: an imported
+merged pull request was one event (`backfill:<merged_at or updated_at>`, action `imported`) whose
+messages included sentry[bot] and github-actions reviews beside the description, so an imported
+memory can rest only on bot review text. `github-machine-memories` retracts the memories whose
+only evidence is a comment or review a bot or app wrote, including comments the bot has since
+deleted and imported memories quoted only from bot reviews. It keeps memories from people's
+comments and reviews, including those from accounts whose login ends in "Bot" but whose GitHub
+type is `User`.
+
+A record is one pull request: a GitHub `ConnectorResource` with a `github:pr:` ref, created by the
+cutoff. Discovery lists the pull requests with at least one current memory, created by the
+cutoff, whose every provenance row is a GitHub pull request comment, review or import event. It
+makes no GitHub request.
+
+Processing reads the pull request's current memories, created by the cutoff, in pages of 200 by
+id, through the provenance rows' `externalRef`, so a row that lost its resource link is still
+read. Only a memory whose every provenance row is a connector row with a `github:pr:` ref and an
+event id of `comment:<id>`, `comment:<id>:edited:<time>`, `review:<id>` or `backfill:<time>` can be
+retracted, and each row is judged by its own rule; the rest (a pull request event such as
+`opened`, `edited:*`, `merged` or `closed`, or any other source kind) are counted as `ineligible`
+and kept.
+
+GitHub authorship comes from three listings of the pull request, 100 a page and at most 10 pages
+each: `GET /repos/{fullName}/issues/{number}/comments`, `GET /repos/{fullName}/pulls/{number}/comments`
+and `GET /repos/{fullName}/pulls/{number}/reviews`. A comment id is looked up in both comment
+listings and a review id in the review listing. Each comment or review behind those rows gets one
+verdict:
+
+- **machine**: it is listed and its author's `type` is `Bot`, or, for a comment, its
+  `performed_via_github_app` is set.
+- **human**: it is listed and neither holds. A review row whose provenance has an
+  `authorMemberId` is human without any request, because a review is judged by its author's type
+  alone and members are people. A comment row is not, because an app such as Graphite posts
+  comments under a person's account.
+- **deleted**: the listings that could hold it all finished within their page bound and it is in
+  none of them. Listings that answer prove the pull request is still readable. Bots often delete or
+  rewrite their comments.
+- **unknown**: a listing failed (404, 403 or any other error), so every source on that pull request
+  is unknown, or a listing hit its 10-page bound before the source turned up.
+
+An import row (`backfill:<time>`) has no comment id, so it is judged by quote attribution against
+the review bodies from the reviews listing and the pull request's current title and body, with the
+quote grounding normalisation (`groundQuote`):
+
+- **human**: its quote appears in the title, the body or a person's review.
+- **machine**: its quote appears in at least one bot review (author `type` `Bot`) and nowhere above.
+- **unknown**: the quote is null, appears nowhere, or a listing or the pull request read failed.
+  An import memory without a quote is therefore always kept.
+
+A memory's import rows on one pull request roll up to one import verdict, human first, then
+unknown, then machine.
+
+A memory is then judged once, in this order, and retracted only on the first three paths:
+
+| Path | When |
+| --- | --- |
+| `machine` | Every source is machine-written. |
+| `machine_deleted_named` | No source is human or unknown, at least one is deleted, and the memory text or one of its provenance quotes names a bot or app: a token ending in `[bot]`, or a whole-word, case-insensitive match for one of `GITHUB_MACHINE_AUTHOR_NAMES` (Graphite Automations and the app slugs graphite-app, github-actions, socket-security, blacksmith-sh, coderabbitai). Bare product names such as Sentry, Vercel or Graphite are not a signal, because people write them too. |
+| `machine_deleted_redescribed` | As above with no name, the memory has at least one quote, and every quote appears verbatim, under the quote grounding normalisation (`groundQuote`), in the current title or body of its row's pull request. Such a memory re-mined the description on a comment event. |
+| `deleted_unknown` | A deleted source with neither signal. Kept. |
+| `unknown` | Any unknown source. Kept. |
+| `human` | Any human source. Kept, even when another source is deleted and named. |
+
+The pull request itself (`GET /repos/{fullName}/pulls/{number}`) is read at most once per page:
+when the page has import rows to attribute, or when a memory reaches the redescribed check.
+Review bodies stay in memory for the page and are never cached or checkpointed. All requests use the read-only installation token from
+`GithubCoding.sandboxCredential` and the `commentAuthors.ts` GitHub adapter, and run one at a time.
+
+Each pull request's listings are cached in the worker's key-value store as ids marked `machine` or
+`human`, with each listing's completeness and the time it was listed, never comment text, under
+`github-machine-memories::<organizationId>::<externalRef>` for 14 days. A record reads the cache
+before listing and makes no listing request on a hit. Authorship never changes and deletion is
+one-way, so a cached map stays valid, except for a source created after it was listed: a cached
+map that lacks one of the record's sources from a memory created after the listing is ignored and
+the pull request is listed again. A failed listing is not cached, and a cache read or write failure
+is logged and falls back to listing. Bot names for the `bot:<name>` metrics come only from a fresh
+listing.
+
+The same entry stores each import memory's verdict for that pull request under `importVerdicts`, as
+`machine`, `human` or `unknown` keyed by memory id, because review bodies are not cached. A cached
+entry is used only when it holds a verdict for every import memory on the page, so a real run after
+the dry run settles import memories with no listing and no pull request read. Import verdicts are
+cached only when the pull request read succeeded.
+
+Before its first GitHub request, a record reads `GET /rate_limit`, which costs nothing against the
+budget. When `resources.core.remaining` is under the floor, the larger of 1,000 and 20% of
+`resources.core.limit`, the record fails as `github_budget_reserved` before any other request, and
+the same happens mid-record when a listing response's `x-ratelimit-remaining` drops under the
+floor. A 429 or secondary rate limit response retries with jittered backoff, up to 4 times, and a
+record still rate limited after that fails as `github_rate_limited`. Either way its checkpoint is
+kept, what it already retracted stays retracted, and `retry_failed` resumes it once the budget has
+recovered. A record whose budget can't be read fails after the runner's retries. A workspace
+without a usable GitHub credential is skipped as `github_unavailable`, and a pull request that is
+gone or outside the scope as `missing_or_out_of_scope`.
+
+Retraction goes through `AgentMemory.retractMemories`, which records the existing
+`source_removed` reason, then schedules a search sync for each retracted memory and a prompt
+profile refresh for the touched scopes. Enqueue failures are logged and don't fail the record.
+
+`dryRun` defaults to `true`: the run does every listing and reports, but retracts nothing. Metrics
+per pull request are `scanned` (current memories from the pull request), `ineligible`, one count
+per path above, `import_machine`, `import_human` and `import_unknown` (memories with at least one
+import row, by the rollup of those rows on every pull request they cite; a row nothing judged
+counts as unknown), `retractable`, `retracted` (0 in a dry run), `kept`, `requests` (GitHub
+requests made, without `/rate_limit`), `cachedPullRequest` (1 when every listing the record needed
+came from the cache), `pullRequestsCached`, `pullRequestsListed`, `pullRequestsFetched` (pull
+request reads for import attribution or the redescribed check), `memberShortCircuited` (review
+sources settled by `authorMemberId`), and `bot:<name>` for the 5 bot logins or app slugs behind the
+most machine-written sources (for an import row, the bot whose review held the quote).
+
+The GitHub cost is about 3 listing requests per uncached pull request, more for one with over 100
+comments or reviews, plus one pull request read when the page has import rows or a deleted source
+needs the redescribed check. Imports add no request type: they use the reviews listing and the
+same pull request read.
+Central preview runs discovery only, makes no GitHub request, and reports the number of candidate
+pull requests, so multiply that by about 4 to estimate the dry run's requests. Run the dry run
+first: it warms the cache, so the real run within 14 days makes almost no listing requests and
+mostly spends pull request reads. Those requests share the installation's hourly budget with coding
+agents, context comments and pull request sync, so run both at a quiet time with `itemsPerMinute`
+at about 5 (concurrency is capped at 1). The run makes no model calls. A rerun lists the kept
+memories' pull requests again unless they are cached, and never touches retracted memories. It adds
+no product event: this is internal memory quality.
 
 ### Agent transcripts
 

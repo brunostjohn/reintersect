@@ -13,8 +13,13 @@ import { installingOwner } from "#memory/connectorOwner";
 import { removeConnectorResource, syncConnectorResources } from "#memory/connectorResources";
 import { connectorRevisionExtracted } from "#memory/connectorRevision";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
-import { buildConnectorMemorySource, connectorTargetScope } from "#memory/connectorSource";
+import {
+  buildConnectorMemorySource,
+  connectorEventMachineWritten,
+  connectorTargetScope,
+} from "#memory/connectorSource";
 import { memoryExtrasOn } from "#memory/extrasFlag";
+import { withGithubReviewComments } from "#memory/githubReviewComments";
 import { hydrateGranolaPointer } from "#memory/granolaNote";
 import { connectorMemoryRoute } from "#memory/model";
 import { runMemoryExtraction } from "#memory/runExtraction";
@@ -57,7 +62,7 @@ const extractConnectorEvent = Effect.fn("memory.extractConnectorMemories.extract
       provider: event.provider,
     });
 
-    return Array.empty<string>();
+    return Option.some(Array.empty<string>());
   }
 
   const { targets, workspaceLinked } = resolved.value;
@@ -83,7 +88,8 @@ const extractConnectorEvent = Effect.fn("memory.extractConnectorMemories.extract
     target,
   });
 
-  if (Array.isEmptyReadonlyArray(built.source.newMessages)) return Array.empty<string>();
+  if (Array.every(built.source.newMessages, ({ context }) => context))
+    return Option.none<ReadonlyArray<string>>();
 
   const owner = yield* Option.match(built.owner, {
     onSome: Effect.succeedSome,
@@ -113,7 +119,7 @@ const extractConnectorEvent = Effect.fn("memory.extractConnectorMemories.extract
     source: built.source,
   });
 
-  return memoryIds;
+  return Option.some(memoryIds);
 });
 
 export const ExtractConnectorMemories = implementJob(ExtractConnectorMemoriesDefinition, {
@@ -152,15 +158,30 @@ export const ExtractConnectorMemories = implementJob(ExtractConnectorMemoriesDef
         provider: connectorEvent.provider,
       });
 
-    const memoryIds = yield* extractConnectorEvent({
-      connectorResourceId,
+    const enriched = yield* withGithubReviewComments({
       event: connectorEvent,
+      organizationId,
+    }).pipe(Effect.provide(FetchHttpClient.layer));
+
+    if (connectorEventMachineWritten(enriched))
+      return yield* Effect.logInfo("Skipped a connector event written by a bot or app", {
+        eventId: enriched.eventId,
+        externalRef: enriched.externalRef,
+        organizationId,
+        provider: enriched.provider,
+      });
+
+    const extractedIds = yield* extractConnectorEvent({
+      connectorResourceId,
+      event: enriched,
       organizationId,
     });
 
+    if (Option.isNone(extractedIds)) return;
+
     yield* scheduling.scheduleConnectorWriteBack({
-      event: connectorEvent,
-      memoryIds,
+      event: enriched,
+      memoryIds: extractedIds.value,
       organizationId,
     });
   }),

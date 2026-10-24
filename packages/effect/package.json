@@ -120,6 +120,10 @@
       "types": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts",
       "default": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts"
     },
+    "./services/githubCommentAuthors": {
+      "types": "./src/services/workspaceIntegrations/adapters/github/commentAuthors.ts",
+      "default": "./src/services/workspaceIntegrations/adapters/github/commentAuthors.ts"
+    },
     "./services/appBlockUi": {
       "types": "./src/services/apps/blocks/ui.ts",
       "default": "./src/services/apps/blocks/ui.ts"

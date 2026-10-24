@@ -979,11 +979,20 @@ are the coalesced speaker turns.
 ### Connector events, links and reply hints
 
 `services/connectors/githubWebhookMapper.ts` turns four GitHub deliveries into connector events:
-`pull_request` (opened, closed, merged), `pull_request_review`, `issue_comment` on a pull request
-conversation, and `pull_request_review_comment`; a comment on a plain issue and a deleted comment
-map to none. A created comment is `comment:<id>`, an edited one `comment:<id>:edited:<updated_at>`,
-so a link added to a comment after the fact still arrives as a fresh event, and comment links are
-read from the comment body only. `linearWebhookMapper.ts` does the same for Linear comments:
+`pull_request` (opened, closed, merged), a submitted `pull_request_review`, `issue_comment` on a
+pull request conversation, and an edited `pull_request_review_comment`; a comment on a plain issue
+and a deleted comment map to none. A created inline review comment also maps to none, because it
+arrives with its review: GitHub fires `submitted` for every review, a lone single comment included,
+and the worker's `withGithubReviewComments`
+(`apps/background-jobs/src/memory/githubReviewComments.ts`) reads the review's inline comments
+through `listPullRequestReviewComments` and appends them, each prefixed with its file path and
+line, so a review extracts once. A review with an empty body maps with no comments rather than a
+placeholder, so an approval carries no text of its own. A review is a bot review when its author's
+`type` is `Bot`; GitHub's review payloads carry no `performed_via_github_app`. The mapper exports `githubReviewComment`, the builder that keeps
+`bot` and `botName` on each review and inline comment. A created comment is `comment:<id>`, an
+edited one `comment:<id>:edited:<updated_at>`, so a link added to a comment after the fact still
+arrives as a fresh event, and comment links are read from the comment body only.
+`linearWebhookMapper.ts` does the same for Linear comments:
 `create` and `update` both map to a commented event (`comment:<id>` and
 `comment:<id>:updated:<updatedAt>`), `remove` maps to none. The job deduplication id and the
 write-back key both include the event id, so an edit is a new job while the write-back comment row
@@ -3946,8 +3955,9 @@ and write, Issues read and write, Metadata read, Pull requests read and write, a
 read: the full token needs all of them, and a narrowed request may only ask for a subset of that
 grant. Requesting a permission beyond it returns 422, and the sandbox then runs without a
 credential. The function is exported at `@reintersect/effect/services/githubApp`, beside
-`@reintersect/effect/services/githubRepositories` and `@reintersect/effect/services/githubPullRequests`
-(the merged pull request history reader), because the services barrel does not re-export the GitHub
+`@reintersect/effect/services/githubRepositories`, `@reintersect/effect/services/githubPullRequests`
+(the merged pull request history reader) and `@reintersect/effect/services/githubCommentAuthors`
+(pull request comment, review comment and review author listings, the installation's rate limit and a pull request's title and body), because the services barrel does not re-export the GitHub
 adapter internals.
 
 Differences from the member tier that are not obvious from the code:
@@ -3988,7 +3998,10 @@ Differences from the member tier that are not obvious from the code:
   `{ issues, pageInfo }`; `adapters/github/pullRequests.ts` walks
   `GET /repos/{fullName}/pulls?state=closed&sort=updated`, keeps the pull requests merged inside the
   window and flags a page `exhausted` once it is short or its newest update predates the window, with
-  `listPullRequestReviews` for each merged pull request. `services/connectors/{linearHistoryMapper,
+  `listPullRequestReviews` for each merged pull request. `listPullRequestReviewComments` reads one
+  page (one hundred) of a review's inline comments from
+  `GET /repos/{fullName}/pulls/{number}/reviews/{reviewId}/comments` and flags it `exhausted` when
+  it is short; the worker stops after three pages. `services/connectors/{linearHistoryMapper,
   githubHistoryMapper}.ts` turn those rows into `ConnectorMemoryEvent`s with `action: "imported"` and
   `eventId: backfill:<updatedAt or mergedAt>`, shaped like the webhook events but dropping bodiless
   reviews.

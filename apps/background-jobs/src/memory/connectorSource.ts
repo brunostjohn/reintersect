@@ -42,9 +42,20 @@ export type ConnectorMemoryTarget =
 interface ConnectorEntry {
   readonly author: ConnectorAuthor;
   readonly authorMemberId: string | null;
+  readonly context: boolean;
   readonly observedOn: string;
   readonly text: string;
 }
+
+const COMMENT_EVENT_ACTIONS = ["commented", "review_submitted"];
+
+export const connectorCommentEvent = (event: ConnectorMemoryEvent) =>
+  Array.contains(COMMENT_EVENT_ACTIONS, event.action);
+
+export const connectorEventMachineWritten = (event: ConnectorMemoryEvent) =>
+  connectorCommentEvent(event) &&
+  Array.isNonEmptyReadonlyArray(event.comments) &&
+  Array.every(event.comments, ({ bot }) => bot === true);
 
 const safeText = (text: string) =>
   neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
@@ -145,12 +156,14 @@ export const buildConnectorMemorySource = Effect.fn("memory.connectorSource")(fu
       return {
         author: event.author,
         authorMemberId,
+        context: connectorCommentEvent(event),
         observedOn: event.createdAt,
         text: attributedText(event.author, authorMemberId, value),
       };
     }),
   );
-  const commentEntries = Array.filterMap(event.comments, (comment) =>
+  const humanComments = Array.filter(event.comments, (comment) => comment.bot !== true);
+  const commentEntries = Array.filterMap(humanComments, (comment) =>
     pipe(
       safeText(comment.body),
       Option.liftPredicate((value) => value.length > 0),
@@ -160,6 +173,7 @@ export const buildConnectorMemorySource = Effect.fn("memory.connectorSource")(fu
         return {
           author: comment.author,
           authorMemberId,
+          context: false,
           observedOn: comment.createdAt,
           text: attributedText(comment.author, authorMemberId, value),
         };
@@ -188,7 +202,7 @@ export const buildConnectorMemorySource = Effect.fn("memory.connectorSource")(fu
   });
   const groups = yield* agentMemory.findDedupCandidates({
     facts: memoryDedupFacts(
-      entries.map(({ text }) => ({ context: false, role: "person" as const, text })),
+      entries.map(({ context, text }) => ({ context, role: "person" as const, text })),
       readScopes,
     ),
     organizationId,
@@ -257,7 +271,7 @@ export const buildConnectorMemorySource = Effect.fn("memory.connectorSource")(fu
         from: handleOf(entry.authorMemberId),
         role: "person",
         observedOn: entry.observedOn,
-        context: false,
+        context: entry.context,
         evidenceFor: null,
         repositoryHandle: null,
         text: entry.text,
