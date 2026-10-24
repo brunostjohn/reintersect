@@ -62,9 +62,22 @@ export const makeOrgAndMemberResolver = ({ db, kv, redis }: OrgAndMemberResolver
         (originalError) => new DbError({ message: "Failed to get org cached", originalError }),
       ),
     );
+    const ownCached = Option.filter(
+      orgCached,
+      (cached) =>
+        cached.user.id === user.id &&
+        cached.member.userId === user.id &&
+        cached.org.id === organizationId &&
+        cached.member.organizationId === organizationId,
+    );
 
-    if (Option.isSome(orgCached)) {
-      return orgCached.value;
+    yield* Effect.logError("Ignored a cached organization that belongs to another member", {
+      organizationId,
+      userId: user.id,
+    }).pipe(Effect.when(() => Option.isSome(orgCached) && Option.isNone(ownCached)));
+
+    if (Option.isSome(ownCached)) {
+      return ownCached.value;
     }
 
     const prepared = yield* Effect.cached(

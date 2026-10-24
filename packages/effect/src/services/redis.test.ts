@@ -75,65 +75,27 @@ describe("RedisClientService.set", () => {
     ),
   );
 
-  it.effect("sets Bun Redis keys with EX seconds when expire is provided", () => {
+  it.effect("keeps every command on ioredis when running under Bun", () => {
     Object.defineProperty(process.versions, "bun", {
       configurable: true,
       value: "1.0.0",
     });
 
     return redisTest(
-      Effect.fn("redis.test.setBunWithExpiry")(function* (redis) {
-        yield* redis.set("cache-key", "cache-value", { expire: Duration.seconds(30) });
-
-        expect(getBunRedis()?.set).toHaveBeenCalledExactlyOnceWith(
-          "cache-key",
-          "cache-value",
-          "EX",
-          30,
-        );
-        expect(getRedis()?.set).not.toHaveBeenCalled();
-      }),
-    );
-  });
-
-  it.effect("sets Bun Redis keys without expiration arguments", () => {
-    Object.defineProperty(process.versions, "bun", {
-      configurable: true,
-      value: "1.0.0",
-    });
-
-    return redisTest(
-      Effect.fn("redis.test.setBunWithoutExpiry")(function* (redis) {
-        yield* redis.set("cache-key", "cache-value");
-
-        expect(getBunRedis()?.set).toHaveBeenCalledExactlyOnceWith("cache-key", "cache-value");
-        expect(getBunRedis()?.get).not.toHaveBeenCalled();
-        expect(getRedis()?.set).not.toHaveBeenCalled();
-      }),
-    );
-  });
-
-  it.effect("sets Bun Redis keys with EX seconds when expire and get are provided", () => {
-    Object.defineProperty(process.versions, "bun", {
-      configurable: true,
-      value: "1.0.0",
-    });
-
-    return redisTest(
-      Effect.fn("redis.test.setBunWithExpiryAndGet")(function* (redis) {
+      Effect.fn("redis.test.setUnderBun")(function* (redis) {
         const result = yield* redis.set("cache-key", "cache-value", {
           expire: Duration.seconds(30),
           get: true,
         });
 
-        expect(getBunRedis()?.set).toHaveBeenCalledExactlyOnceWith(
+        expect(getRedis()?.set).toHaveBeenCalledExactlyOnceWith(
           "cache-key",
           "cache-value",
           "EX",
           30,
         );
-        expect(getBunRedis()?.get).toHaveBeenCalledExactlyOnceWith("cache-key");
-        expect(getRedis()?.set).not.toHaveBeenCalled();
+        expect(getRedis()?.get).toHaveBeenCalledExactlyOnceWith("cache-key");
+        expect(getBunRedis()).toBeUndefined();
         expect(result).toBe("cached-value");
       }),
     );

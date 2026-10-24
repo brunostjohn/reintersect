@@ -160,4 +160,28 @@ describe("OrgMiddlewareImpl", () => {
       expect(execute).toHaveBeenCalledTimes(2);
     }, Effect.provide(TestLayer)),
   );
+
+  it.effect(
+    "ignores a cached organization that belongs to another member",
+    Effect.fn(function* () {
+      const execute = vi.fn(() => Effect.succeed({ ...org, members: [member] }));
+      const redis = yield* RedisClientService;
+
+      yield* redis.set(
+        makeRedisKeyValueStoreKey(orgAndMemberCacheKey(org.id, user.id)),
+        JSON.stringify({ org, member: secondMember, session: secondSession, user: secondUser }),
+      );
+      const cache = yield* makeOrgAndMemberCache.pipe(
+        Effect.provideService(Drizzle, createDb(execute)),
+      );
+
+      const found = yield* OrgMiddlewareImpl(authMiddlewareOf({ session, user }), (key) =>
+        cache.get(key),
+      )();
+
+      expect(found.member.id).toBe(member.id);
+      expect(found.user.id).toBe(user.id);
+      expect(execute).toHaveBeenCalledTimes(1);
+    }, Effect.provide(TestLayer)),
+  );
 });

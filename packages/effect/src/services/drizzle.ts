@@ -14,6 +14,7 @@ import {
 import { Config, Context, Redacted } from "effect";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import Redis from "ioredis";
 import { types } from "pg";
 
 export const DrizzleClientLive: Layer.Layer<
@@ -46,14 +47,20 @@ export class Drizzle extends Context.Tag("@reintersect/effect/services/drizzle")
   DrizzleService
 >() {}
 
-export const DrizzleLive = Layer.effect(
+export const DrizzleLive = Layer.scoped(
   Drizzle,
   Effect.gen(function* () {
     const redisUrl = yield* Config.redacted("REDIS_URL");
-    const { RedisClient } = yield* Effect.promise(() => import("bun"));
-    const redis = new RedisClient(Redacted.value(redisUrl));
 
-    const cache = bunRedisCache({ redis, global: true });
+    const redis = yield* Effect.acquireRelease(
+      Effect.sync(() => new Redis(Redacted.value(redisUrl), { maxRetriesPerRequest: null })),
+      (client) => Effect.tryPromise(() => client.quit()).pipe(Effect.ignore),
+    );
+
+    const cache = bunRedisCache({
+      redis: { send: (command, args) => redis.call(command, [...args]) },
+      global: true,
+    });
 
     return yield* PgDrizzle.make<typeof schema, typeof relations>({ relations }).pipe(
       Effect.provide(EffectLogger.layer),
