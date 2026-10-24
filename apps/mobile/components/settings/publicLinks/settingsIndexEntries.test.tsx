@@ -54,6 +54,7 @@ jest.mock("@/hooks/useSignOut", () => ({
   useSignOut: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 jest.mock("@/lib/confirm", () => ({ confirmDestructive: jest.fn() }));
+jest.mock("@/lib/prefetch/usePrefetch", () => ({ usePrefetchIntent: () => jest.fn() }));
 jest.mock("@/hooks/publicLinks/usePublicLinksFlag", () => ({ usePublicLinksFlag: () => mockFlag }));
 
 const groupLinks = (section: string) =>

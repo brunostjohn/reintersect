@@ -1,16 +1,26 @@
+import type { LedgerCircleWriteKind } from "./ledgerTypes";
 import type { MemoryChangeKind, ReplyActionState } from "./replyTypes";
 import type { LoadTurnReportOptions } from "./turnOutcomeTypes";
 import type { CircleAgentActionRecord } from "./turnTypes";
 import { scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, Match, Option } from "effect";
+import { STEER_FAILED_LINE, STEER_UNCONFIRMED_LINE } from "./copy";
 import { INTEGRATION_LEDGER_TOOLKIT, integrationBlockReportEntry } from "./integrationBlocks";
 import { ReplyFooterEntry } from "./replyTypes";
 import {
   CHECK_BACK_FAILED_LINE,
   CHECK_BACK_UNCONFIRMED_LINE,
+  NOTE_FAILED_LINE,
+  NOTE_UNCONFIRMED_LINE,
   PIN_FAILED_LINE,
   PIN_UNCONFIRMED_LINE,
+  ROUTINE_FAILED_LINE,
+  ROUTINE_UNCONFIRMED_LINE,
+  STATUS_FAILED_LINE,
+  STATUS_UNCONFIRMED_LINE,
+  WATCH_FAILED_LINE,
+  WATCH_UNCONFIRMED_LINE,
 } from "./reportCopy";
 
 export const MEMORY_TEXT_TIMEOUT = Duration.seconds(2);
@@ -56,19 +66,29 @@ const memoryFact = Effect.fn("circleAgent.turnReport.memoryFact")(function* ({
 
 const line = (text: string): ReplyFooterEntry => ReplyFooterEntry.line({ text });
 
-const pinEntry = (status: CircleAgentActionRecord["status"]) =>
-  Match.value(status).pipe(
-    Match.when("succeeded", () => Option.none<ReplyFooterEntry>()),
-    Match.when("failed", () => Option.some(line(PIN_FAILED_LINE))),
-    Match.when("started", () => Option.some(line(PIN_UNCONFIRMED_LINE))),
-    Match.exhaustive,
-  );
+interface WriteStatusLines {
+  readonly failed: string;
+  readonly unconfirmed: string;
+}
 
-const checkBackEntry = (status: CircleAgentActionRecord["status"]) =>
+const CIRCLE_WRITE_LINES = {
+  bookmark: { failed: PIN_FAILED_LINE, unconfirmed: PIN_UNCONFIRMED_LINE },
+  checkBack: { failed: CHECK_BACK_FAILED_LINE, unconfirmed: CHECK_BACK_UNCONFIRMED_LINE },
+  note: { failed: NOTE_FAILED_LINE, unconfirmed: NOTE_UNCONFIRMED_LINE },
+  routine: { failed: ROUTINE_FAILED_LINE, unconfirmed: ROUTINE_UNCONFIRMED_LINE },
+  watch: { failed: WATCH_FAILED_LINE, unconfirmed: WATCH_UNCONFIRMED_LINE },
+  steer: { failed: STEER_FAILED_LINE, unconfirmed: STEER_UNCONFIRMED_LINE },
+  status: { failed: STATUS_FAILED_LINE, unconfirmed: STATUS_UNCONFIRMED_LINE },
+} as const satisfies Record<LedgerCircleWriteKind, WriteStatusLines>;
+
+const circleWriteEntry = (
+  status: CircleAgentActionRecord["status"],
+  { failed, unconfirmed }: WriteStatusLines,
+) =>
   Match.value(status).pipe(
     Match.when("succeeded", () => Option.none<ReplyFooterEntry>()),
-    Match.when("failed", () => Option.some(line(CHECK_BACK_FAILED_LINE))),
-    Match.when("started", () => Option.some(line(CHECK_BACK_UNCONFIRMED_LINE))),
+    Match.when("failed", () => Option.some(line(failed))),
+    Match.when("started", () => Option.some(line(unconfirmed))),
     Match.exhaustive,
   );
 
@@ -134,9 +154,14 @@ export const loadTurnReport = Effect.fn("circleAgent.loadTurnReport")(function* 
           ),
         ),
       ),
-      Match.when("bookmark", () => Effect.succeed(pinEntry(action.status))),
-      Match.when("checkBack", () => Effect.succeed(checkBackEntry(action.status))),
-      Match.orElse((kind) => Effect.map(memoryEntry(action, kind), Option.some)),
+      Match.whenOr("bookmark", "checkBack", "note", "routine", "watch", "steer", "status", (kind) =>
+        Effect.succeed(circleWriteEntry(action.status, CIRCLE_WRITE_LINES[kind])),
+      ),
+      Match.when("dmRead", () => Effect.succeed(Option.none<ReplyFooterEntry>())),
+      Match.whenOr("remember", "forget", (kind) =>
+        Effect.map(memoryEntry(action, kind), Option.some),
+      ),
+      Match.exhaustive,
     );
 
   return yield* Effect.forEach(

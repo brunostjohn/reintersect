@@ -1,181 +1,84 @@
 import type { AiGenerationError } from "@reintersect/effect/errors";
-import type { StopCondition, ToolSet } from "ai";
-import type { GenerationObservability } from "#ai/generationObservability";
 import type { MemorySubscriptionFallbackReason } from "#memory/types";
 import type {
-  CircleAgentLoopLabel,
+  CircleAgentLoopProgress,
   CircleAgentLoopResult,
   CircleAgentModelRoute,
   RunCircleAgentLoopOptions,
   RunCircleAgentOutcomeLoopOptions,
 } from "./loopTypes";
-import { ModelProvider } from "@reintersect/database";
-import { classifyGenerationCause, streamText } from "@reintersect/effect/ai";
-import { UserModelCredentials } from "@reintersect/effect/services";
-import { isStepCount } from "ai";
-import { Array, Clock, Effect, Either, HashSet, Match, Option, Ref, Schema, Stream } from "effect";
-import { routeAgentInstructions } from "#ai/agentInstructions";
-import { failOnProviderErrorParts } from "#ai/agentStream";
-import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
-import { createFixtureAdapter } from "#ai/fixtureModel";
-import { subscriptionAdapter } from "#ai/subscription/adapter";
+import { classifyGenerationCause } from "@reintersect/effect/ai";
+import { Clock, Effect, Either, Match, Option, pipe, Ref, Schema } from "effect";
 import { withSubscriptionFailure } from "#memory/subscriptionExtraction";
-import { CIRCLE_AGENT_ANSWER_FROM_STEP, CIRCLE_AGENT_MAX_STEPS } from "./bounds";
-import { CircleAgentModelFailedError, CircleAgentModelUnavailableError } from "./loopTypes";
-import { circleAgentModelGap, routeAcceptsImages } from "./model";
-import { CIRCLE_AGENT_PROMPT_VERSION } from "./prompt";
-
-const CIRCLE_AGENT_LOOP_LABEL = {
-  spanName: "circle_agent_turn",
-  feature: "circle-agent",
-  prompt: { name: "circle-agent", version: CIRCLE_AGENT_PROMPT_VERSION },
-} satisfies CircleAgentLoopLabel;
-
-const loopObservability = ({ spanName, feature, prompt }: CircleAgentLoopLabel) =>
-  ({
-    spanName,
-    prompt,
-    properties: { feature, max_steps: CIRCLE_AGENT_MAX_STEPS },
-  }) satisfies GenerationObservability;
-
-const CODEX_LOOP_PROVIDER_OPTIONS = { openai: { strictJsonSchema: false, store: false } };
+import { CIRCLE_AGENT_MAX_STEPS } from "./bounds";
+import { endedWithoutTool, streamCircleAgentLoop } from "./loopStream";
+import {
+  CircleAgentModelFailedError,
+  CircleAgentModelUnavailableError,
+  CircleAgentPoolAccountFailedError,
+  CircleAgentPoolAccountFailureReason,
+} from "./loopTypes";
+import { circleAgentModelGap } from "./model";
 
 const LOOP_START_MESSAGE = "The circle agent model could not start";
 
-interface LoopProgress {
-  readonly steps: number;
-  readonly toolCalls: number;
-  readonly stopCalled: boolean;
-}
-
-const INITIAL_PROGRESS: LoopProgress = { steps: 0, toolCalls: 0, stopCalled: false };
-
-interface StreamLoopOptions extends RunCircleAgentLoopOptions {
-  readonly progress: Ref.Ref<LoopProgress>;
-}
-
-const isRecordedOutcome = Schema.is(Schema.Struct({ recorded: Schema.Literal(true) }));
-
-interface ToolResultLike {
-  readonly toolName: string;
-  readonly output: unknown;
-}
-
-const recordsOutcome =
-  (stopTools: HashSet.HashSet<string>) =>
-  ({ toolName, output }: ToolResultLike) =>
-    HashSet.has(stopTools, toolName) && isRecordedOutcome(output);
-
-const outcomeRecorded =
-  (stopTools: HashSet.HashSet<string>): StopCondition<ToolSet> =>
-  ({ steps }) =>
-    Array.some(steps, ({ toolResults }) => Array.some(toolResults, recordsOutcome(stopTools)));
-
-const userContent = ({ route, message, images }: RunCircleAgentLoopOptions) => [
-  { type: "text" as const, text: message },
-  ...(routeAcceptsImages(route)
-    ? Array.map(images, ({ image, mediaType }) => ({
-        type: "file" as const,
-        data: image,
-        mediaType,
-      }))
-    : []),
-];
-
-const streamLoop = Effect.fn("circleAgent.loop.stream")(function* (options: StreamLoopOptions) {
-  const { route, instructions, tools, stopToolNames, progress } = options;
-  const routed = routeAgentInstructions(route.modelProvider, instructions);
-  const stopTools = HashSet.fromIterable(stopToolNames);
-  const observability = loopObservability(options.label ?? CIRCLE_AGENT_LOOP_LABEL);
-
-  const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
-
-  const settings = yield* Effect.if(
-    fixtureModels && UserModelCredentials.isFixtureModelId(route.model.id),
-    {
-      onTrue: () =>
-        Effect.succeed({
-          model: createFixtureAdapter()(route.model.id),
-          providerOptions: undefined,
-        }),
-      onFalse: () =>
-        subscriptionAdapter({
-          instructions: routed.codexAdapter,
-          model: route.model,
-          modelProvider: route.modelProvider,
-          reasoningEffort: route.reasoningEffort,
-          userId: route.userId,
-        }),
-    },
-  );
-  const integrations = yield* agentTelemetryIntegrations({
-    ...observability,
-    modelProvider: route.modelProvider,
-    modelParameters: { reasoning_effort: route.reasoningEffort },
-  });
-
-  const { fullStream } = yield* streamText({
-    ...settings,
-    instructions: routed.stream,
-    messages: [{ role: "user", content: userContent(options) }],
-    maxRetries: 0,
-    providerOptions:
-      route.modelProvider === ModelProvider.OpenAICodex
-        ? { ...settings.providerOptions, ...CODEX_LOOP_PROVIDER_OPTIONS }
-        : settings.providerOptions,
-    tools,
-    toolChoice: "required",
-    toolOrder: [],
-    prepareStep: ({ stepNumber }) =>
-      stepNumber >= CIRCLE_AGENT_ANSWER_FROM_STEP ? { activeTools: [...stopToolNames] } : {},
-    stopWhen: [outcomeRecorded(stopTools), isStepCount(CIRCLE_AGENT_MAX_STEPS)],
-    telemetry: {
-      isEnabled: true,
-      functionId: observability.spanName,
-      recordInputs: false,
-      recordOutputs: false,
-      integrations,
-    },
-  });
-
-  yield* Stream.runForEach(failOnProviderErrorParts(fullStream), (part) =>
-    Match.value(part).pipe(
-      Match.when({ type: "finish-step" }, () =>
-        Ref.update(progress, (current) => ({ ...current, steps: current.steps + 1 })),
-      ),
-      Match.when({ type: "tool-call" }, () =>
-        Ref.update(progress, (current) => ({ ...current, toolCalls: current.toolCalls + 1 })),
-      ),
-      Match.when({ type: "tool-result" }, (result) =>
-        Ref.update(progress, (current) => ({
-          ...current,
-          stopCalled: current.stopCalled || recordsOutcome(stopTools)(result),
-        })),
-      ),
-      Match.orElse(() => Effect.void),
-    ),
-  );
-});
+const INITIAL_PROGRESS: CircleAgentLoopProgress = {
+  steps: 0,
+  toolCalls: 0,
+  stepToolCalls: 0,
+  stopCalled: false,
+  nudged: false,
+};
 
 interface ModelFailureOptions {
   readonly reason: MemorySubscriptionFallbackReason;
   readonly route: CircleAgentModelRoute;
-  readonly progress: LoopProgress;
+  readonly progress: CircleAgentLoopProgress;
 }
 
-const modelFailure = Effect.fn("circleAgent.loop.failure")(function* ({
-  reason,
-  route,
-  progress: { steps, toolCalls },
-}: ModelFailureOptions) {
+const poolAccountFailure = Option.liftPredicate(Schema.is(CircleAgentPoolAccountFailureReason));
+
+const poolModelFailure = ({ reason, route, progress: { steps, toolCalls } }: ModelFailureOptions) =>
+  pipe(
+    Option.all({ reason: poolAccountFailure(reason), accountId: route.accountId }),
+    Option.filter(() => toolCalls === 0),
+    Option.match({
+      onSome: ({ reason: failed, accountId }) =>
+        Effect.fail(
+          new CircleAgentPoolAccountFailedError({
+            reason: failed,
+            provider: route.modelProvider,
+            accountId,
+            steps,
+          }),
+        ),
+      onNone: () =>
+        Effect.fail(
+          new CircleAgentModelFailedError({
+            reason: "model_failed",
+            provider: route.modelProvider,
+            steps,
+            toolCalls,
+          }),
+        ),
+    }),
+  );
+
+const modelFailure = Effect.fn("circleAgent.loop.failure")(function* (
+  options: ModelFailureOptions,
+) {
+  const { reason, route, progress } = options;
+
   yield* Effect.annotateCurrentSpan({ "circle_agent.loop.failure_reason": reason });
+
+  if (route.modelOwner !== "member") return yield* poolModelFailure(options);
 
   if (reason === "credentials_rejected") {
     return yield* new CircleAgentModelUnavailableError({ reason: "stale" });
   }
 
   const gap = yield* circleAgentModelGap({
-    userId: route.userId,
+    owner: route.owner,
     provider: route.modelProvider,
   }).pipe(
     Effect.catchTag("PrismaConnectionError", () =>
@@ -190,15 +93,15 @@ const modelFailure = Effect.fn("circleAgent.loop.failure")(function* ({
   return yield* new CircleAgentModelFailedError({
     reason: "model_failed",
     provider: route.modelProvider,
-    steps,
-    toolCalls,
+    steps: progress.steps,
+    toolCalls: progress.toolCalls,
   });
 });
 
 interface FailureAfterToolsOptions {
   readonly error: AiGenerationError;
   readonly route: CircleAgentModelRoute;
-  readonly progress: LoopProgress;
+  readonly progress: CircleAgentLoopProgress;
 }
 
 const failureAfterTools = Effect.fn("circleAgent.loop.failureAfterTools")(function* ({
@@ -230,6 +133,25 @@ const failureAfterTools = Effect.fn("circleAgent.loop.failureAfterTools")(functi
   });
 });
 
+interface UnansweredOptions {
+  readonly route: CircleAgentModelRoute;
+  readonly progress: CircleAgentLoopProgress;
+}
+
+const unanswered = Effect.fn("circleAgent.loop.unanswered")(function* ({
+  route,
+  progress,
+}: UnansweredOptions) {
+  yield* Effect.logWarning("The circle agent model ended a step without calling a tool", {
+    provider: route.modelProvider,
+    steps: progress.steps,
+    toolCalls: progress.toolCalls,
+    nudged: progress.nudged,
+  });
+
+  return yield* modelFailure({ reason: "unclassified", route, progress });
+});
+
 export const runCircleAgentLoop = Effect.fn("circleAgent.loop")(function* (
   options: RunCircleAgentLoopOptions,
 ) {
@@ -238,7 +160,7 @@ export const runCircleAgentLoop = Effect.fn("circleAgent.loop")(function* (
 
   const toolCallsSoFar = Effect.map(Ref.get(progress), (current) => current.toolCalls);
 
-  yield* streamLoop({ ...options, progress }).pipe(
+  yield* streamCircleAgentLoop({ ...options, progress }).pipe(
     Effect.scoped,
     Effect.as(Option.none<AiGenerationError>()),
     Effect.catchTag("AiGenerationError", (error) =>
@@ -268,16 +190,20 @@ export const runCircleAgentLoop = Effect.fn("circleAgent.loop")(function* (
     ),
   );
 
-  const { steps, toolCalls, stopCalled } = yield* Ref.get(progress);
+  const ended = yield* Ref.get(progress);
+  const { steps, toolCalls, stopCalled, nudged } = ended;
   const exhausted = !stopCalled && steps >= CIRCLE_AGENT_MAX_STEPS;
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.loop.steps": steps,
     "circle_agent.loop.tool_calls": toolCalls,
     "circle_agent.loop.exhausted": exhausted,
+    "circle_agent.loop.nudged": nudged,
     "circle_agent.loop.model_provider": route.modelProvider,
     "circle_agent.loop.model": route.model.id,
   });
+
+  if (endedWithoutTool(ended)) return yield* unanswered({ route, progress: ended });
 
   return {
     steps,
@@ -288,13 +214,22 @@ export const runCircleAgentLoop = Effect.fn("circleAgent.loop")(function* (
 });
 
 const failedLoop = (
-  error: CircleAgentModelFailedError | CircleAgentModelUnavailableError,
+  error:
+    | CircleAgentModelFailedError
+    | CircleAgentModelUnavailableError
+    | CircleAgentPoolAccountFailedError,
   route: CircleAgentModelRoute,
 ): CircleAgentLoopResult =>
   Match.value(error).pipe(
     Match.tag("CircleAgentModelFailedError", ({ provider, steps, toolCalls }) => ({
       steps,
       toolCalls,
+      exhausted: false,
+      modelProvider: provider,
+    })),
+    Match.tag("CircleAgentPoolAccountFailedError", ({ provider, steps }) => ({
+      steps,
+      toolCalls: 0,
       exhausted: false,
       modelProvider: provider,
     })),

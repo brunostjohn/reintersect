@@ -1,6 +1,13 @@
-import type { ActionTarget, FinishedActionOutcome } from "./ledgerTypes";
+import type { ToolCallOutcome } from "./ledgerRun";
+import type {
+  ActionTarget,
+  ClassifiedConnectionItem,
+  FinishedActionOutcome,
+  LedgerMemoryKind,
+  StartedConnectionItem,
+} from "./ledgerTypes";
 import type { CircleAgentFailureCategory } from "./turnTypes";
-import { Array, Cause, Match, Option, Predicate, pipe, Schema } from "effect";
+import { Array, Cause, Either, Match, Option, Predicate, pipe, Schema } from "effect";
 
 const READ_SLUG_PATTERN = /_(GET|LIST|SEARCH|FETCH|FIND|READ|RETRIEVE|QUERY)(_|$)/;
 
@@ -228,3 +235,38 @@ export const memoryFailureCategory = (error: unknown) =>
   INTERNAL_TOOL_FAILURE_PATTERN.test(errorText(error))
     ? ("unknown" as const)
     : ("rejected" as const);
+
+const ForgetMemoryId = Schema.Struct({
+  memoryId: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256)),
+});
+
+export const forgottenMemoryId = (kind: LedgerMemoryKind, params: unknown) =>
+  kind === "forget"
+    ? Option.map(Schema.decodeUnknownOption(ForgetMemoryId)(params), ({ memoryId }) => memoryId)
+    : Option.none();
+
+const unresolvedOutcome = (item: ClassifiedConnectionItem, outcome: FinishedActionOutcome) =>
+  item.effect === "write" ? Option.none() : Option.some(outcome);
+
+export const connectionOutcomes = (
+  started: ReadonlyArray<StartedConnectionItem>,
+  outcome: ToolCallOutcome,
+) =>
+  Either.match(outcome, {
+    onRight: (result) =>
+      Array.map(multiExecuteOutcomes(result, started), ({ item, outcome: finished }) => ({
+        item,
+        outcome: Option.orElse(finished, () => unresolvedOutcome(item, failedOutcome("unknown"))),
+      })),
+    onLeft: (error) =>
+      Array.map(started, (item) => ({
+        item,
+        outcome: Match.value(error).pipe(
+          Match.tagsExhaustive({
+            TimeoutException: () => unresolvedOutcome(item, failedOutcome("timeout")),
+            LedgerToolCallError: ({ cause }) =>
+              Option.some(failedOutcome(failureCategoryOf(cause))),
+          }),
+        ),
+      })),
+  });

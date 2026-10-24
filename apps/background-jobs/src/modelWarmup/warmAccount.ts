@@ -9,7 +9,7 @@ import type {
   WarmupVerdict,
 } from "./types";
 import { ModelProvider, PrismaService } from "@reintersect/database";
-import { UserModelCredentialsProvider } from "@reintersect/effect/services";
+import { CredentialOwner, UserModelCredentialsProvider } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Match, Option, pipe, Schedule } from "effect";
 import { observedAccount, preSendOutcome } from "./classify";
 import { failureOutcome, isTransientFailure } from "./failure";
@@ -52,7 +52,7 @@ const freshCodexState = Effect.fn("modelWarmup.freshCodexState")(function* ({
     }).pipe(Effect.as(Option.none()));
   const usage = yield* umc
     .fetchAccountUsage({
-      userId: account.userId,
+      owner: CredentialOwner.User({ userId: account.userId }),
       credentialsType: account.provider,
       accountId: account.id,
     })
@@ -68,7 +68,7 @@ const freshCodexState = Effect.fn("modelWarmup.freshCodexState")(function* ({
   yield* Effect.transposeMapOption(usage, (snapshot) =>
     umc
       .recordUsage({
-        userId: account.userId,
+        owner: CredentialOwner.User({ userId: account.userId }),
         accountId: account.id,
         usage: snapshot,
         clearsLimit: false,
@@ -163,7 +163,6 @@ export const warmAccount = Effect.fn("modelWarmup.warmAccount")(function* ({
       where: { id: authId, userId },
       select: {
         id: true,
-        userId: true,
         provider: true,
         warmupDayLocal: true,
         refreshFailedAt: true,
@@ -199,8 +198,8 @@ export const warmAccount = Effect.fn("modelWarmup.warmAccount")(function* ({
     });
   }
 
-  const account = due.value;
-  const ref = { id: account.id, userId: account.userId, provider: account.provider };
+  const account = { ...due.value, userId };
+  const ref = { id: account.id, userId, provider: account.provider };
   const record = ({ at, verdict }: WarmupAttempt) =>
     recordWarmupOutcome({
       account: ref,
@@ -238,7 +237,7 @@ export const recordWarmupFailure = Effect.fn("modelWarmup.recordFailure")(functi
 
   const found = yield* db.thirdPartyModelAuth.findFirst({
     where: { id: authId, userId },
-    select: { id: true, userId: true, provider: true },
+    select: { id: true, provider: true },
   });
   const at = yield* Clock.currentTimeMillis;
 
@@ -246,7 +245,7 @@ export const recordWarmupFailure = Effect.fn("modelWarmup.recordFailure")(functi
     onNone: () => Effect.void,
     onSome: (account) =>
       recordWarmupOutcome({
-        account,
+        account: { ...account, userId },
         dayLocal,
         plannedAt,
         outcome: "Failed",

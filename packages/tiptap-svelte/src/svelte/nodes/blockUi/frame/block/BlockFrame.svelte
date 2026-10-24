@@ -28,6 +28,9 @@
 
   const frame = useBlockUiFrame();
 
+  const attributed = $derived(!frame.bare && frame.attribution?.system !== true);
+  const inactive = $derived(frame.bare ? undefined : frame.inactive);
+
   const hover = new HoverEngagement(() => onEngage?.());
 
   const engageOnKeyboardFocus = (event: FocusEvent) => {
@@ -59,7 +62,7 @@
   >
     {@render children?.()}
   </div>
-  {#if footer || !frame.bare}
+  {#if footer || attributed || inactive}
     <footer
       class={[
         "flex min-w-0 flex-col gap-2 border-t",
@@ -69,11 +72,11 @@
       ]}
     >
       {@render footer?.()}
-      {#if !frame.bare}
+      {#if attributed}
         <BlockAttribution />
-        {#if frame.inactive}
-          <IntegrationBlockInactive reason={frame.inactive} app={frame.attribution?.name} />
-        {/if}
+      {/if}
+      {#if inactive}
+        <IntegrationBlockInactive reason={inactive} app={frame.attribution?.name} />
       {/if}
     </footer>
   {/if}

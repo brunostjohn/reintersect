@@ -1,5 +1,7 @@
 import type { EventMessage } from "posthog-node";
 import type {
+  AgentAnalyticsSession,
+  AgentAnalyticsSubject,
   AnalyticsEventProperties,
   AnalyticsSession,
   AnalyticsSubject,
@@ -12,6 +14,7 @@ import type {
   IdentifyCall,
   ZeroMutationCtxLike,
 } from "./types";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/database/circleAgent";
 import { Effect, FiberRef } from "effect";
 import { CurrentProduct } from "#product";
 import { PosthogService } from "#services/posthog/index";
@@ -142,8 +145,14 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
         };
       };
 
+      const forAgent = ({ orgId, circleId }: AgentAnalyticsSubject): AgentAnalyticsSession => ({
+        capture: forSubject({ circleId, orgId, personless: true, userId: CIRCLE_AGENT_ACTOR_ID })
+          .capture,
+      });
+
       return {
         capture,
+        forAgent,
         forSubject,
         groupIdentify,
         identify,

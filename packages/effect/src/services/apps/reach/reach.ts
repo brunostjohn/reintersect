@@ -10,7 +10,12 @@ import { Array, Effect, HashSet, Option } from "effect";
 import { APP_CIRCLE_INVITATION } from "./constants";
 import { appMayNotify, appReachesCircle } from "./policy";
 
-const REACH_INSTALL_SELECT = { id: true, kind: true, memberId: true } as const;
+const REACH_INSTALL_SELECT = {
+  id: true,
+  kind: true,
+  memberId: true,
+  app: { select: { system: true } },
+} as const;
 
 const installsOfKind = (installs: ReadonlyArray<AppReachInstall>, kind: AppReachInstall["kind"]) =>
   Array.filter(installs, (install) => install.kind === kind);
@@ -78,7 +83,10 @@ export const loadAppReachInstall = Effect.fn("appReach.loadInstall")(function* (
     select: REACH_INSTALL_SELECT,
   });
 
-  return Option.fromNullable(install);
+  return Option.map(Option.fromNullable(install), ({ app, ...reacher }) => ({
+    ...reacher,
+    system: app.system,
+  }));
 });
 
 export const appInstallReachesCircle = Effect.fn("appReach.installReachesCircle")(function* ({

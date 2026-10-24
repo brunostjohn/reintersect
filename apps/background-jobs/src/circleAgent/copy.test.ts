@@ -11,6 +11,7 @@ import {
   forgotLine,
   memoryChangeFailedLine,
   noModelReply,
+  privateReplyPointerLine,
   rememberedLine,
   staleModelReply,
   toolkitDisplayName,
@@ -144,6 +145,16 @@ describe("memory lines", () => {
   });
 });
 
+describe("private reply pointer", () => {
+  it("tells the circle the answer went to the asker, mentioning them", () => {
+    expect(privateReplyPointerLine(member)).toEqual([
+      text("I sent you what I found, "),
+      personMention,
+      text("."),
+    ]);
+  });
+});
+
 describe("toolkitDisplayName", () => {
   it.each([
     ["linear", "Linear"],
@@ -169,6 +180,7 @@ const FIXED_LINES = Array.filterMap(Object.entries(copy), ([name, value]) =>
 const RENDERED_LINES = [
   inlineText(noModelReply(member)),
   inlineText(staleModelReply(member)),
+  inlineText(privateReplyPointerLine(member)),
   actionSucceededLine("Linear"),
   actionUnknownLine("Linear"),
   ...Array.map(

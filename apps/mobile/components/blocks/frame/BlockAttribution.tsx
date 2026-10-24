@@ -46,6 +46,9 @@ export const BlockAttribution = ({
 }: BlockAttributionProps) => {
   const openLink = useBlockOpenLink();
   const { reveal, onLongPress } = useLabelReveal();
+
+  if (attribution?.system === true) return null;
+
   const href = attribution?.href;
   const mark = (
     <>

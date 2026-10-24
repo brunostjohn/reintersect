@@ -5,7 +5,8 @@ import type {
   ImportedMessageKind,
   ImportedMessageProvider,
 } from "@reintersect/effect/types";
-import { Schema } from "effect";
+import type { Effect } from "effect";
+import { Context, Schema } from "effect";
 
 export const ReintersectSearchKind = Schema.Literal(
   "appObject",
@@ -32,15 +33,35 @@ export class InvalidReintersectSearchCursorError extends Schema.TaggedError<Inva
 export interface ReintersectSearchInput {
   readonly circleIds?: ReadonlyArray<string>;
   readonly cursor?: string;
+  readonly includeDirectMessages?: boolean;
   readonly kinds?: ReadonlyArray<ReintersectSearchKind>;
   readonly limit?: number;
   readonly query: string;
 }
 
+export type DirectMessagePair = readonly [string, string];
+
+export class DirectMessageReadUnrecordedError extends Schema.TaggedError<DirectMessageReadUnrecordedError>()(
+  "DirectMessageReadUnrecordedError",
+  { message: Schema.String },
+) {}
+
+export interface DirectMessageReachValue {
+  readonly askerMemberId: string;
+  readonly recordPairs: (
+    pairs: ReadonlyArray<DirectMessagePair>,
+  ) => Effect.Effect<void, DirectMessageReadUnrecordedError>;
+}
+
+export class DirectMessageReach extends Context.Tag(
+  "@reintersect/background-jobs/ReintersectSearch/DirectMessageReach",
+)<DirectMessageReach, DirectMessageReachValue>() {}
+
 export interface ReintersectSearchSubject {
   readonly memberId: string;
   readonly orgId: string;
   readonly userId: string;
+  readonly grantCircleId?: string;
 }
 
 export interface ReintersectSearchCircleContext {

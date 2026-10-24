@@ -11,7 +11,7 @@ import { Array, Record, Ref, Runtime } from "effect";
 import { insertModelOutput, insertToolDefinition } from "#ai/tools/integrations/insertTools";
 import { insertToolKey } from "#ai/tools/integrations/toolKeys";
 import { INSERT_LIMIT_OUTPUT } from "#circleAgent/integrationBlocks";
-import { MAX_CONNECTION_WRITES } from "#circleAgent/ledgerTools";
+import { circleAgentModeTraits } from "#circleAgent/modes";
 import { appendCall } from "#evals/circleAgent/simulatorState";
 
 const EVAL_INSERT_HOST: IntegrationInsertHost = {
@@ -37,14 +37,15 @@ const insertedOutput = (integration: CircleAgentEvalIntegrationBlock): Integrati
 interface SimulateBlockInsertOptions {
   readonly integration: CircleAgentEvalIntegrationBlock;
   readonly name: string;
+  readonly limit: number;
   readonly state: Ref.Ref<SimulatorState>;
 }
 
 const simulateBlockInsert =
-  ({ integration, name, state }: SimulateBlockInsertOptions) =>
+  ({ integration, name, limit, state }: SimulateBlockInsertOptions) =>
   (args: unknown) =>
     Ref.modify(state, (current): readonly [IntegrationInsertOutput, SimulatorState] => {
-      const allowed = current.connectionWrites + 1 <= MAX_CONNECTION_WRITES;
+      const allowed = current.connectionWrites + 1 <= limit;
       const recorded = appendCall(current, {
         tool: name,
         kind: "connectionExecute",
@@ -71,8 +72,10 @@ export const simulatedInsertTools = ({
   input,
   state,
   runtime,
-}: SimulatedInsertToolsOptions): ToolSet =>
-  Record.fromEntries(
+}: SimulatedInsertToolsOptions): ToolSet => {
+  const limit = circleAgentModeTraits(input.mode).connectionWriteLimit;
+
+  return Record.fromEntries(
     Array.map(input.integrations, (integration) => {
       const name = insertToolKey({ slug: integration.slug, blockType: integration.type });
       const { description, inputSchema } = insertToolDefinition({
@@ -87,9 +90,13 @@ export const simulatedInsertTools = ({
           description,
           inputSchema: jsonSchema(inputSchema as JSONSchema7),
           execute: (args: unknown) =>
-            Runtime.runPromise(runtime, simulateBlockInsert({ integration, name, state })(args)),
+            Runtime.runPromise(
+              runtime,
+              simulateBlockInsert({ integration, name, limit, state })(args),
+            ),
           toModelOutput: insertModelOutput(EVAL_INSERT_HOST),
         }),
       ] as const;
     }),
   );
+};

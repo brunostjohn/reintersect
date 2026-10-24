@@ -190,6 +190,7 @@ export interface SeedViewBlockMirrorOptions {
   readonly teamId: string;
   readonly postId: string;
   readonly tree: object;
+  readonly appSystem?: boolean;
 }
 
 export const seedViewBlockMirror = Effect.fn("test.seedViewBlockMirror")(function* ({
@@ -197,6 +198,7 @@ export const seedViewBlockMirror = Effect.fn("test.seedViewBlockMirror")(functio
   teamId,
   postId,
   tree,
+  appSystem = false,
 }: SeedViewBlockMirrorOptions) {
   const db = yield* PrismaService;
 
@@ -213,6 +215,7 @@ export const seedViewBlockMirror = Effect.fn("test.seedViewBlockMirror")(functio
       appId: "app_rocicorp_deploys",
       appName: "Rocicorp Deploys",
       appIconKey: "apps/rocicorp.png",
+      appSystem,
       originWorkspaceName: "Rocicorp",
       blockType: "go-no-go",
       title: "Go or no go",

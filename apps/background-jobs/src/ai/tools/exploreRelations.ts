@@ -2,7 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { CurrentUser } from "@reintersect/effect/services";
+import { CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { Array, Effect, Ref, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
@@ -78,7 +78,7 @@ export const ExploreRelationsLive = Effect.fn("ai.ExploreRelationsLive")(functio
       entity,
       limit: limit ?? DEFAULT_LIMIT,
       scopes,
-      subject: { memberId: user.memberId, orgId: user.orgId, userId: user.userId },
+      subject: currentUserSubject(user),
     }),
   );
   const relations = Array.filter(walked, (relation) => audience.allows(relation.scope));

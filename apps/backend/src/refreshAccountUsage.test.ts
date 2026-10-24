@@ -1,7 +1,7 @@
 import { Headers, KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { type ModelAccountKind, ModelProvider } from "@reintersect/database";
+import { type ModelAccountKind, ModelProvider, PrismaService } from "@reintersect/database";
 import {
   UserModelCredentialsAdapterError,
   UserModelCredentialsAdapterFailedToExecuteRequestCause,
@@ -67,13 +67,15 @@ interface AccountOptions {
 }
 
 interface RecordedUsage {
-  readonly userId: string;
+  readonly owner: UserModelCredentials.CredentialOwner;
   readonly accountId: string;
   readonly clearsLimit: boolean;
   readonly throttled: boolean;
 }
 
 const NOW = new Date("2026-09-30T12:00:00.000Z");
+
+const MEMBER = UserModelCredentials.CredentialOwner.User({ userId: "user" });
 
 const USAGE = {
   session: Option.some({ usedPercent: 42, resetsAt: Option.none<Date>() }),
@@ -131,8 +133,8 @@ const credentialsLayer = (overrides: Partial<CredentialsService>) =>
 
 const recordInto =
   (recorded: Ref.Ref<readonly RecordedUsage[]>) =>
-  ({ userId, accountId, clearsLimit, throttled }: RecordedUsage) =>
-    Ref.update(recorded, Array.append({ userId, accountId, clearsLimit, throttled }));
+  ({ owner, accountId, clearsLimit, throttled }: RecordedUsage) =>
+    Ref.update(recorded, Array.append({ owner, accountId, clearsLimit, throttled }));
 
 const byAccountId = (recorded: readonly RecordedUsage[]) =>
   Array.sortWith(recorded, ({ accountId }) => accountId, Order.string);
@@ -189,8 +191,8 @@ describe("refreshAccountUsage", () => {
           "codex-unreported",
         ]);
         expect(byAccountId(yield* Ref.get(recorded))).toEqual([
-          { userId: "user", accountId: "claude-unobserved", clearsLimit: false, throttled: true },
-          { userId: "user", accountId: "codex-stale", clearsLimit: false, throttled: true },
+          { owner: MEMBER, accountId: "claude-unobserved", clearsLimit: false, throttled: true },
+          { owner: MEMBER, accountId: "codex-stale", clearsLimit: false, throttled: true },
         ]);
       }),
   );
@@ -350,6 +352,7 @@ const dependencies = Layer.mergeAll(
   Layer.succeed(ProductUsage, { recordFromHeaders: () => Effect.void } as never),
   Layer.succeed(Composio, {} as never),
   Layer.succeed(Drizzle, {} as never),
+  Layer.succeed(PrismaService, {} as never),
 );
 
 const withHandlers = (overrides: Partial<CredentialsService>) =>
@@ -391,7 +394,7 @@ describe("ModelRPC account usage and connect analytics", () => {
       );
 
       expect(result).toEqual({ refreshed: 2 });
-      expect(Array.map(yield* Ref.get(recorded), ({ userId }) => userId)).toEqual(["user", "user"]);
+      expect(Array.map(yield* Ref.get(recorded), ({ owner }) => owner)).toEqual([MEMBER, MEMBER]);
     }).pipe(
       Effect.provideService(CurrentPaid, identity),
       Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
@@ -402,7 +405,10 @@ describe("ModelRPC account usage and connect analytics", () => {
     Effect.gen(function* () {
       const handler = yield* ModelRPC.accessHandler("CompleteOauth");
 
-      yield* handler({ provider: "AnthropicClaudeCode", grant: "code#state" }, Headers.empty);
+      yield* handler(
+        { provider: "AnthropicClaudeCode", grant: "code#state", owner: "personal" },
+        Headers.empty,
+      );
 
       expect(yield* connectedProperties).toMatchObject([
         { flow_kind: "Paste", is_additional_account: true, account_count: 2 },
@@ -422,7 +428,7 @@ describe("ModelRPC account usage and connect analytics", () => {
     Effect.gen(function* () {
       const handler = yield* ModelRPC.accessHandler("PollDeviceAuth");
 
-      yield* handler({ provider: "AnthropicClaudeCode" }, Headers.empty);
+      yield* handler({ provider: "AnthropicClaudeCode", owner: "personal" }, Headers.empty);
 
       expect(yield* connectedProperties).toMatchObject([
         { flow_kind: "Device", is_additional_account: false, account_count: 2 },
@@ -446,7 +452,10 @@ describe("ModelRPC account usage and connect analytics", () => {
     Effect.gen(function* () {
       const handler = yield* ModelRPC.accessHandler("PollDeviceAuth");
 
-      const progress = yield* handler({ provider: "OpenAICodex" }, Headers.empty);
+      const progress = yield* handler(
+        { provider: "OpenAICodex", owner: "personal" },
+        Headers.empty,
+      );
 
       expect(progress._tag).toBe("Authorized");
       expect(yield* connectedProperties).toMatchObject([

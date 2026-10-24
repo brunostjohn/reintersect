@@ -531,7 +531,7 @@ describe("ViewAsset", () => {
 
         expect(result).toMatchObject({
           delivery: "unsupported",
-          note: "This video is still processing. Try ViewAsset again in a minute.",
+          note: `This video is still processing. If the answer depends on what's in it, call WaitForVideo with asset id ${video.id} to wait for it.`,
         });
         expect(result.video).toStrictEqual({
           status: "processing",

@@ -36,7 +36,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/videos` | Video ingest, transcript persistence, the `VideoScheduling` tag, and the `reconcile-video-assets` helpers. |
 | `src/circleAgent` | Reintersect's turn inside circle conversations: turn state and action ledger, context, prompt, tools, loop, reply writes, typing, and the `CircleAgentScheduling` tag. See [Circle agent](/architecture/circle-agent). |
 | `src/ai/transcript` | The per-turn transcript writer: `writer.ts` (`makeTranscriptWriter`), `stepRows.ts` (incremental step rows over a frozen prefix cache), `diffRows.ts` (the fingerprint diff), `writeDiff.ts` (`writeTranscriptDiff`, the one-transaction write), `storedRows.ts` (`loadAssistantTranscriptRows` and the stored fingerprints), the tier-row insert helper `createTranscriptRows`, and `stampStreamCursors`. See [Agent transcript writer](#agent-transcript-writer). |
-| `src/ai/runAgent.ts`, `agentToolsets.ts`, `agentModelStream.ts`, `agentReplyTurn.ts`, `types.ts` | The Reintersect agent's turn. `runAgent` loads the turn, builds the runtimes, and owns the reply stream and its settlement; `makeAgentToolsets` assembles the toolkits, the Composio, coding, and execute tools, and the `toModelOutput` overrides (`ViewAsset`, `RenderAssetPage`, `LookupEmoji`, `ReadFile`, `BrowserScreenshot`); `openAgentModelStream` opens one `streamText` attempt with its step preparation, steer injection, and telemetry; `replyAgentTurn` runs `runAgentStream` over those attempts, marks a failed account, sends the execute declaration nudge, and checks that touched repositories were published. `types.ts` holds the shared `AgentTurn` shape. |
+| `src/ai/runAgent.ts`, `agentToolsets.ts`, `agentModelStream.ts`, `agentReplyTurn.ts`, `types.ts` | The Reintersect agent's turn. `runAgent` loads the turn, builds the runtimes, and owns the reply stream and its settlement; `makeAgentToolsets` assembles the toolkits, the Composio, coding, and execute tools, and the `toModelOutput` overrides (`ViewAsset`, `WaitForVideo`, `RenderAssetPage`, `LookupEmoji`, `ReadFile`, `BrowserScreenshot`); `openAgentModelStream` opens one `streamText` attempt with its step preparation, steer injection, and telemetry; `replyAgentTurn` runs `runAgentStream` over those attempts, marks a failed account, sends the execute declaration nudge, and checks that touched repositories were published. `types.ts` holds the shared `AgentTurn` shape. |
 | `src/ai/agentTurnContext.ts` | The turn's loaded context, including `openComposioTools`, which opens the member's personal and the workspace's Composio tool-router sessions. |
 | `src/jobs/forceReleaseStuckGenerations.ts`, `stuckGenerationResume.ts`, `stuckGenerationSignals.ts` | The stuck-generation sweep (the lock decision and the cleanup), the one-time resume of a dead turn, and the dead-turn event and silent-turn warning. See [Generation heartbeat and recovery](#generation-heartbeat-and-recovery). |
 | `src/ai/tools/audience.ts` | `Audience` and the `ToolAudience` context reference that limits the read and memory tools to a circle audience. |
@@ -266,7 +266,21 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `CheckPushReceipts` (`check-push-receipts`, payload `{ receipts }`): verifies Expo receipts 15
   minutes after a send and sweeps stale push tokens. Described under
   [Receipts and token pruning](#receipts-and-token-pruning).
+- `CircleAgentAmbient` (`circle-agent-ambient`, payload `{ teamId, deadlineAt }`, 3 attempts from
+  2 s): the circle agent's ambient lane once a chat circle's ambient window is due. Jev reads at
+  most two conversations and the pass may schedule an unprompted turn. See
+  [Circle agent turns](#circle-agent-turns).
+- `CircleAgentRoutineRun` (`circle-agent-routine-run`, payload `{ routineId, plannedAt }`): one
+  routine run, queued by the routine sweep.
 - `CircleAgentTurn`
+- `CircleAgentVideoWait` (`circle-agent-video-wait`): comes back to a video a circle turn waited
+  on. See [Circle agent turns](#circle-agent-turns).
+- `CircleAgentUnpromptedTurn` (`circle-agent-unprompted-turn`, payload `{ organizationId,
+  circleId, sourceKey, anchor, origin, connectionMemberId }`, 2 attempts from 5 s): a turn no
+  person started (proactive, overlap, routine or watch). Its final failure completes the turn as
+  `failed`.
+- `CircleAgentWatchFire` (`circle-agent-watch-fire`, payload `{ watchId, hitIds }`): starts a
+  watch turn for new matches.
 - `BindAgentMessageReferences`
 - `CompactConversation`
 - `ConnectAdoptImportedActors` (`connect-adopt-imported-actors`, payload
@@ -322,6 +336,8 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `DeletedFileCleanup`
 - `DeleteExpiredMessageBoardActivity`
 - `DeleteExpiredNotifications`
+- `DmAgentVideoWait` (`dm-agent-video-wait`): the direct message counterpart of
+  `CircleAgentVideoWait`.
 - `DrainQueuedMessages`
 - `EndCallAtCap` (`end-call-at-cap`, payload `{ callId, startedAtMs, phase: "warn" | "end" }`):
   enforces the four-hour call cap. `markCallLive` schedules the `warn` phase through
@@ -336,6 +352,9 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `ExtractPostDecision`
 - `ExtractPostMemories`
 - `FetchVideoTranscript`
+- `FindConversationOverlap` (`find-conversation-overlap`, payload `{ teamId, postId }`, 2 attempts
+  from 5 s): the overlap lane, 2 minutes after a card describe refresh, once per post per 30
+  minutes.
 - `FinalizeCall` (`finalize-call`, payload `{ callId, attempt }`): after a call ends, waits for the
   live listener to let go. While the `calls:listener:<callId>` lease is held it reschedules itself
   every 30 seconds (key `finalize:<callId>:<attempt>:<processingAttempt>`). At attempt 20, or as
@@ -475,6 +494,8 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   notifies the organiser once about an overdue counterpart promise. Described under
   [Calls in the memory loop](#calls-in-the-memory-loop).
 - `ScoreNotificationRelevance`
+- `ScoreProactiveOutcomes` (`score-proactive-outcomes`, payload `{}`, concurrency 1, hourly at
+  :30): scores proactive notes 1 hour to 3 days old as acted, replied, dismissed or ignored.
 - `SendCallInviteEmail`: emails a guest invite or cancellation with an `invite.ics` calendar
   attachment, storing only the SHA-256 hash of the invite token and skipping delivered invites. The
   Going, Maybe and Can't buttons link to the share app's `/rsvp/<token>?choice=…`. Before sending an
@@ -536,7 +557,14 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   memory summary model.
 - `SummarizeDocument`
 - `SweepChatStructuring` (`sweep-chat-structuring`, payload `{}`, concurrency 1, every 5 minutes):
-  restarts stalled circle chat place and card windows and moves idle conversations to Quiet.
+  restarts stalled circle chat place and card windows, moves idle conversations to Quiet, and
+  queues the circle agent's `stuck` and `unanswered` proactive candidates.
+- `SweepCircleAgentNotes` (`sweep-circle-agent-notes`, payload `{}`, concurrency 1, every 10
+  minutes): deletes expired notepad notes and done notes after 14 days.
+- `SweepCircleAgentRoutines` (`sweep-circle-agent-routines`, payload `{}`, concurrency 1, every
+  minute): claims due routines and queues `circle-agent-routine-run`.
+- `SweepCircleAgentWatches` (`sweep-circle-agent-watches`, payload `{}`, concurrency 1, every 5
+  minutes): searches public circles for each active watch and queues `circle-agent-watch-fire`.
 - `SweepExpiredCodingSandboxes`
 - `SweepHostedRepositories` (`sweep-hosted-repositories`, payload `{}`, hourly at minute 50):
   restores moves stuck for an hour and deletes a moved code.storage copy seven days after the move.
@@ -548,6 +576,15 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `SweepRepositoryMemoryAvailability`
 - `SweepStaleGenerations`
 - `SweepStaleQueuedMessages`
+- `SweepWorkspaceModelPools` (`sweep-workspace-model-pools`, payload `{}`, concurrency 1, every
+  5 minutes, also in `localDevelopmentCrons`): pages through workspaces with a workspace-owned
+  model account or a shared one, calls `refreshWorkspacePoolStatus` for each, and queues
+  `workspace-model-account-lapsed` for every pool account whose refresh failed in the last two
+  days. A workspace-owned account notifies the workspace's owners and admins; a shared one notifies
+  only its sharer, and a deactivated sharer is skipped. Rows are keyed `pool-{authId}-{day}` (the
+  UTC day of `refreshFailedAt`), the queue key adds the workspace, and the notification's
+  `afterCreate` records `workspace_model_account_lapsed` only when rows were inserted, so each lapse
+  notifies and counts once. The kind has no Activity item. Logic lives in `src/modelPool/`.
 - `SyncAssetToMeilisearch`
 - `SyncCallTranscriptToMeilisearch` (`sync-call-transcript-to-meilisearch`, payload
   `{ callId, transcriptVersion }`, concurrency 1): indexes an ended call, its summary items,
@@ -566,6 +603,8 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `SyncUserMembersToMeilisearch`
 - `TeardownCodingSandbox`
 - `TransformImage`
+- `VerifyProactiveCandidate` (`verify-proactive-candidate`, payload `{ teamId, requestKey,
+  candidate }`): bridges a sweep candidate into the circle agent's detection core.
 - `WakeCodingSandbox`
 - `WarmModelAccount` (`warm-model-account`, payload `{ authId, userId, dayLocal, plannedAt }`,
   concurrency 4, always on): sends one model window warm-up on one account. See
@@ -986,10 +1025,12 @@ a circle conversation. The backend schedules it after a member's post or reply t
 with the key `circle-agent-post-{postId}` or `circle-agent-reply-{replyId}` and 2 attempts. It sits
 outside the memory and decision job groups, so the default dev worker consumes it.
 `runCircleAgentTurn` (`src/circleAgent/turn.ts`) claims a `CircleAgentTurn` row on that key, takes a
-per-thread Redis lock, shows Reintersect in the typing row, runs a bounded tool loop on the asking
-member's own model (8 steps and 20 seconds per read or ledger-wrapped tool, with no time limit on
-the model, the loop, or the job), and ends with exactly one outcome: a reply, a reaction, a run, a decision, a move
-into a chat, a pointer to that chat, or nothing. A connected app call that runs past its 20 seconds
+per-thread Redis lock, shows Reintersect in the typing row, runs a bounded tool loop pool first
+(a workspace subscription when one has headroom, else the asking member's own; 20 steps, outcome
+tools only from step 16, and 20 seconds per read or ledger-wrapped tool, with no time limit on the
+model, the loop, or the job), and ends with exactly one outcome: a reply, a reaction, a run, a
+decision, a move into a chat, a pointer to that chat, or nothing. A reply built from a direct
+message with someone outside the circle goes to the asker privately. A connected app call that runs past its 20 seconds
 continues in a run instead of failing (see
 [Circle agent: slow connected apps](/architecture/circle-agent#slow-connected-apps)). A follow-up
 is superseded only by a newer turn from the same member in the same thread; follow-ups from
@@ -1014,6 +1055,41 @@ queues this job with a BullMQ `delay` until `dueAt` (key = the row id,
 `CircleAgentCheckBackSchedulerLive`). On fire, `runCircleAgentCheckBack` (`src/circleAgent/checkBack.ts`)
 skips unless the row is pending and the promise reply still exists, runs a `checkBack` turn on the
 asker's model (reply or stay quiet), and marks the row done.
+
+`CircleAgentVideoWait` (`circle-agent-video-wait`, `src/jobs/circleAgentVideoWait.ts`) comes back
+to a video a prompted circle turn was still waiting on. `WaitForVideo` queues it 30 seconds out
+when its inline wait ends `still_processing` (key `{turnId}-{assetId}`, then `-{attempt}` per hop,
+`scheduleVideoWait` on `CircleAgentCheckBackSchedulerLive`). `runCircleAgentVideoWait`
+(`src/circleAgent/videoWait.ts`) re-reads the `VideoAsset` row every 30 seconds (jittered) for up
+to 60 attempts. Once processing settles and the waiting turn has completed, it creates a check back
+due now on the same thread through `createCheckBack` (`src/circleAgent/scheduleCheckBack.ts`),
+skipping it when a pending one for that promise and asset id already exists, so
+`circle-agent-check-back` runs the ordinary check back turn. The check back's `about` names the
+video's title and asset id (`videoReadyAbout`). After 60 attempts it logs and stops.
+
+`DmAgentVideoWait` (`dm-agent-video-wait`, `src/jobs/dmAgentVideoWait.ts`) is the direct message
+counterpart. `WaitForVideo` in a DM turn queues it through `DmAgentVideoWaitScheduling`
+(`src/dmExtras/agent/videoWaitScheduler.ts`, the same key and hop scheme). `runDmAgentVideoWait`
+(`src/dmExtras/agent/videoWait.ts`) waits for the video to settle and the waiting `DmAgentTurn` to
+complete, re-checks the pair with `openPair`, then runs a new DM agent turn on the original request
+through `runTriggeredDmAgentTurn` (`src/dmExtras/agent/turn.ts`) with source key
+`dm-agent-video:{turnId}:{assetId}`, so a redelivered hop never answers twice. Its final failure
+marks that come back turn failed.
+
+`CircleAgentUnpromptedTurn` (`circle-agent-unprompted-turn`, `src/jobs/circleAgentUnpromptedTurn.ts`)
+runs a turn no person started: a proactive chime-in, an overlap's shared conversation, a routine or
+a watch. Its payload carries the anchor (`Thread`, `NewMessage` or `Overlap`) and the `origin`; it
+reads as the agent reader on the workspace pool, never types, writes only through system mutators,
+and is keyed `circle-agent-{kind}-{sourceKey}` with 2 attempts. The lanes that schedule it are
+`CircleAgentAmbient` (`circle-agent-ambient`, the per-circle Jev window), the structuring sweep's
+`verify-proactive-candidate` bridge, `FindConversationOverlap` (`find-conversation-overlap`), and
+the routine and watch jobs: the `sweep-circle-agent-routines` cron (every minute) queues
+`circle-agent-routine-run`, and the `sweep-circle-agent-watches` cron (every 5 minutes) queues
+`circle-agent-watch-fire`. `sweep-circle-agent-notes` (every 10 minutes) prunes the notepad, and
+`score-proactive-outcomes` (hourly at :30) scores what was posted. The kill switch
+`CIRCLE_AGENT_PROACTIVE=false` stops every lane that speaks. Keys, payloads, the spend caps and the
+environment are in `src/circleChat/JOBS.md`; the design is in
+[Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns).
 
 Two helpers support the chat a long thread moves into: `src/circleAgent/chatRequest.ts` picks the
 request's files the asker can open and projects the request for the chat, and
@@ -1799,8 +1875,12 @@ mapping and the state lines without a model and grades the context lines against
 
 ## External reference transport
 
-`agentDocToMarkdown` preserves validated inline reference identity as an input-only
-`ExternalReference` token with provider, display identifier, canonical URL, and optional escaped title.
+`agentDocToMarkdown`, which still renders agent conversations, preserves validated inline reference
+identity as an input-only `ExternalReference` token with provider, display identifier, canonical
+URL, and optional escaped title. Circle, DM and read-tool paths render references through
+`renderAgentDocument` as `<Reference … />` with the live title and status, or `access="none"`
+when the audience can't read the record (see
+[Circle agent: Seeing everything](/architecture/circle-agent#seeing-everything)).
 Quote nodes render as captioned blockquotes whose every line starts with `>`; a quoted post also
 carries a `<Mention type="conversation">` token for its source, while quoted replies keep the caption
 only.
@@ -4645,7 +4725,7 @@ candidate set, the backoff and the gone, lost-access and terminal-state rules.
 `frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
 `sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
 `sweep-pending-task-continuations-frequent`, `force-release-stuck-generations-frequent` and
-`expire-stuck-app-invocations-frequent` every minute, `reconcile-video-assets-frequent` every two minutes, `connect-conversion-transitions-hourly` at five to every hour, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. The per-minute entries are user visible when they miss a tick: a conversation whose task
+`expire-stuck-app-invocations-frequent` every minute, `reconcile-video-assets-frequent` every two minutes, `connect-conversion-transitions-hourly` at five to every hour, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. The circle agent adds `sweep-circle-agent-routines-minutely` (every minute), `sweep-circle-agent-watches-frequent` and `sweep-workspace-model-pools-frequent` (every 5 minutes), `sweep-circle-agent-notes-frequent` (every 10 minutes) and `score-proactive-outcomes-hourly` (at :30 every hour, Pacific), all also in `localDevelopmentCrons`. The per-minute entries are user visible when they miss a tick: a conversation whose task
 finished stays silent until the first runs, a conversation whose worker died keeps spinning
 until the second does, and an app command whose backend restarted stays "thinking" until the third
 does.
@@ -4736,7 +4816,7 @@ Nightly reindexes get six total attempts with one-minute exponential backoff and
 
 Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued Voyage embedding work substantially longer than the one-minute incremental-write default.
 
-Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, `force-release-stuck-generations`, and `expire-stuck-app-invocations`) plus `resolve-connector-resources`, `reconcile-video-assets`, `process-poll-closures`, and `sweep-model-limit-schedules`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, `force-release-stuck-generations`, and `expire-stuck-app-invocations`) plus `resolve-connector-resources`, `reconcile-video-assets`, `process-poll-closures`, `sweep-model-limit-schedules`, and `sweep-workspace-model-pools`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
 
 To run a deployed cron once without waiting for its tick, use the dashboard devtools Crons panel instead of editing the registry. It lists `scheduledCrons` and enqueues a job under the entry's scheduler id with the template's payload and options but without the `cron` check-in block, so the run does the work and leaves the Sentry monitor untouched. See [Crons devtools](/architecture/frontend#crons-devtools).
 
@@ -5337,7 +5417,9 @@ entrypoints the dashboard imports at runtime:
   `subscriptionRoutingEnabled` and the `MemoryModelRoute` type for the backend's search answer, plus
   `CONNECTOR_IMPORT_JOB_OPTIONS` and `connectorImportKey` so the backend enqueues the first
   connector import page with the same retry policy and idempotency key family the worker uses for
-  every later page.
+  every later page, and `replyHintKey`, the `answer-reply-question` idempotency key the backend
+  schedules with and a proactive circle agent turn rebuilds to see whether a hint is still being
+  generated.
 - `@reintersect/background-jobs/modelContracts`: the prompt builders and answer schemas of the
   structured chat tasks (assign, the card tasks, the direct conversation Agreed prompt, promises
   and the promise re-read, the proactive and periodic tasks, the Home brief)
@@ -5502,7 +5584,6 @@ commit). See [Hosted repositories](/architecture/hosted-repositories#agent-tools
 - Vitest runs two global setups: the Zero PGlite snapshot (`packages/zero/src/__test__/dbSetup.ts`) for DB-backed tests such as the agent-tool authorization suite, and the Redis fixture. Worker tests use isolated forks with local concurrency capped at 40% of logical CPUs.
 - Notification-only tests import `#testFixtures/notifications` directly. The aggregate worker fixture also imports the background-job scheduler and its job registry. The notification fixture must not import the aggregate services barrel.
 - `notifications/circleChat/inlineReplyScheduling.ts` owns inline-reply enqueueing separately from the renderer in `inlineReply.ts`. Comment-notification jobs use the scheduling module so they do not load notification rendering and its message catalog. `jobs/createCommentNotifications.imports.test.ts` guards both this boundary and the absence of the job registry from the notification fixture.
-
 
 ## Agent write pause prerequisite
 

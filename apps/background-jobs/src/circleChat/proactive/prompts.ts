@@ -1,5 +1,4 @@
 import type {
-  AnswerableInput,
   ChatMessage,
   People,
   ReopensInput,
@@ -12,8 +11,6 @@ import { instructedPromptParts, joinPromptParts } from "#circleChat/prompts/cach
 export const STRUCTURING_REOPENS_PROMPT_VERSION = "2026-10-10.1";
 
 export const STRUCTURING_SAME_TOPIC_PROMPT_VERSION = "2026-10-10.1";
-
-export const STRUCTURING_ANSWERABLE_PROMPT_VERSION = "2026-10-10.1";
 
 export const ReopensAnswerSchema = Schema.Struct({
   relation: Schema.Literal("reopens", "contradicts", "consistent", "unrelated").annotations({
@@ -28,18 +25,6 @@ export const SameTopicAnswerSchema = Schema.Struct({
     description: "Whether the two conversations are about the same thing",
   }),
   confidence: Schema.Number.annotations({ description: "How sure you are, from 0 to 1" }),
-});
-
-export const AnswerableAnswerSchema = Schema.Struct({
-  answerable: Schema.Boolean.annotations({
-    description: "Whether the knowledge answers the question directly",
-  }),
-  answer: Schema.String.annotations({
-    description: "The answer in one or two plain sentences, or empty",
-  }),
-  citations: Schema.Array(
-    Schema.String.annotations({ description: "A knowledge id from the list" }),
-  ).annotations({ description: "The knowledge ids the answer uses" }),
 });
 
 const messageLine = (people: People, message: ChatMessage) =>
@@ -91,24 +76,3 @@ export const sameTopicPromptParts = ({ input, people, at }: SameTopicPromptOptio
 
 export const sameTopicPrompt = (options: SameTopicPromptOptions) =>
   joinPromptParts(sameTopicPromptParts(options));
-
-export const answerablePromptParts = (input: AnswerableInput, people: People) =>
-  instructedPromptParts({
-    instructions: [
-      "Someone asked a question in a team chat and nobody has answered it yet.",
-      "Using only the knowledge below, decide whether you can answer it.",
-      "answerable is true only when the knowledge answers the question directly and is still current.",
-      "answer is one or two plain sentences with no dashes; leave it empty when answerable is false. citations lists the knowledge ids you used.",
-      "When unsure, answerable is false.",
-    ],
-    body: [
-      "Knowledge:",
-      ...Array.map(input.knowledge, ({ id, kind, text }) => `[${id}] (${kind}) ${text}`),
-      "",
-      "Question:",
-      messageLine(people, input.question),
-    ],
-  });
-
-export const answerablePrompt = (input: AnswerableInput, people: People) =>
-  joinPromptParts(answerablePromptParts(input, people));

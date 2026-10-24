@@ -1,13 +1,16 @@
 ---
 title: "Circle agent"
-description: "How Reintersect answers inside circle conversations: the trigger, the turn, voice, emoji, reactions, mentions, pins, check backs, the chat handoff, repeat safety, privacy, tools, writes, and how to operate it."
+description: "How Reintersect answers and speaks up inside circles: the eight triggers, the turn, workspace subscriptions, proactive lanes, the notepad, routines and watches, guarded DMs, videos, voice, repeat safety, privacy, tools, writes, and how to operate it."
 ---
 
 A member writes `@Reintersect` in a circle conversation and gets a normal reply back, in place,
-from an agent named Reintersect. In code the feature is the "circle agent" (`circleAgent/`,
-`CircleAgentTurn`); everything a person reads says "Reintersect".
+from an agent named Reintersect. Reintersect also speaks up on its own: it chimes into a chat
+conversation when it has something nobody there has said, opens a shared conversation when two
+public circles are working on the same thing, and posts the routines and watches people set up. In
+code the feature is the "circle agent" (`circleAgent/`, `CircleAgentTurn`); everything a person
+reads says "Reintersect".
 
-The backend detects. The worker decides and writes.
+The backend detects mentions. The worker detects everything else, decides and writes.
 
 ```mermaid
 flowchart LR
@@ -18,26 +21,56 @@ flowchart LR
   Job --> Claim[Claim turn row] --> Lock[Thread lock] --> Moved{Thread moved to a chat?}
   Moved -->|yes| Pointer[Pointer line or nothing]
   Moved -->|no| Loop[Bounded model loop]
+  Ambient[Ambient window, Jev] --> Detect[Detection, CircleTaskLog row]
+  Sweep[Structuring sweep] --> Detect
+  Overlap[find-conversation-overlap] --> Unprompted
+  Detect --> Unprompted[circle-agent-unprompted-turn job]
+  Routine[Routine or watch fires] --> Unprompted
+  Unprompted --> Loop
   Loop --> Outcome{Outcome tool}
-  Outcome --> Answer[Agent reply]
+  Outcome --> Answer[Agent reply, or a private DM to the asker]
   Outcome --> React[Reaction on the message]
   Outcome --> Chat[Shared chat + chat block]
   Outcome --> Run[Execute run + run block]
   Outcome --> Decision[Decision run + decision block]
+  Outcome --> Note[Proactive note or new chat message]
+  Outcome --> Shared[Shared conversation across two circles]
   Outcome --> Quiet[Nothing]
 ```
+
+A turn has one of eight triggers. Four answer a person and four come from Reintersect itself:
+
+| Trigger | Starts when | Section |
+| --- | --- | --- |
+| `explicit` | A post, reply or chat message mentions Reintersect or replies inline to it | [The trigger](#the-trigger) |
+| `implicit` | A follow-up in a thread that belongs to Reintersect | [The trigger](#the-trigger) |
+| `checkBack` | A check back Reintersect promised comes due, or a video it waited on is ready | [Check back](#check-back), [Videos](#videos) |
+| `runReport` | An execute run started from a conversation ends | [Run reports](#run-reports) |
+| `proactive` | The ambient lane or the sweep finds something worth saying in a conversation | [Proactive turns](#proactive-turns) |
+| `overlap` | The overlap lane finds the same work live in two public circles | [Proactive turns](#proactive-turns) |
+| `routine` | A routine someone set up is due | [Routines and watches](#routines-and-watches) |
+| `watch` | A watch someone set up matches a conversation | [Routines and watches](#routines-and-watches) |
+
+The first three are person-triggered: the asking member is the requester, and the turn runs with
+their access. The other four are unprompted: they have no requester, read as the agent reader (see
+[Data and identity](#data-and-identity)), never write outside the notepad and never type.
 
 ## What it does
 
 Reintersect answers only in circle conversations: the opening post and its replies. It never
-answers in direct messages or agent conversations. Each turn ends in one of these outcomes:
+answers in direct messages or agent conversations. A person-triggered turn ends in one of these
+outcomes:
 
-- **A short answer** of about two to five sentences. It may include one small action on the
-  asking member's connected accounts (for example filing one Linear issue) or a change to the
-  circle's memory, and the reply states what changed.
+- **An answer**, as short as the answer allows, with no sentence count. It may include up to three
+  changes in the asking member's connected accounts (for example filing a Linear issue) and up to
+  three changes to the circle's memory, and the reply states what changed. When the turn read a
+  direct message with someone outside the circle, the answer goes to the asker privately instead
+  (see [Guarded DMs](#guarded-dms)).
 - **A run.** For real work it starts the existing execute run with a brief, owned by the asking
   member on their connections, and the reply holds one line plus a live run block. The block
-  updates in place when the run ends. No second reply follows.
+  updates in place when the run ends, and a short report follows in the thread (see
+  [Run reports](#run-reports)). While the run works, what people say in the conversation can reach
+  it (see [Steering runs](#steering-runs)).
 - **A decision.** Asked to decide or resolve, it starts the existing decision pipeline with the
   asking member as the author. The reply holds only a live decision block, which shows drafting
   and then becomes the decision card in place.
@@ -50,8 +83,15 @@ answers in direct messages or agent conversations. Each turn ends in one of thes
 - **Nothing**, for a follow-up that was plainly meant for a teammate.
 
 Inside an answer it can mention circle members (they get a notification), pin a link to the
-circle's bookmarks when the asker is a circle owner or admin, and promise to check back later,
-which runs a delayed turn that nudges the thread or stays quiet.
+circle's bookmarks when the asker is a circle owner or admin, promise to check back later, which
+runs a delayed turn that nudges the thread or stays quiet, write to its [notepad](#notepad), set
+up [routines and watches](#routines-and-watches), and change a conversation's status when asked,
+which files the request and the reply into that conversation when it's another one (see
+[Conversation status](#conversation-status)).
+
+An unprompted turn ends in a reply (a └ proactive note under the message, or a new chat message
+for a routine or watch), a shared conversation (overlap only), or nothing. It never starts a run,
+a chat, a decision or a call; see [Proactive turns](#proactive-turns).
 
 **Thread rule.** A thread belongs to Reintersect when its top-level reply mentions it or was
 written by it. In its own thread every member reply triggers it; elsewhere it needs a mention. A
@@ -69,14 +109,20 @@ that adds the mention starts a turn like a new message, answered inline to the e
 edit that keeps or removes a mention starts nothing, and a message never wakes it twice (see
 [Edits](#edits)). Classic posts keep their threads.
 
-**Model.** It runs on the asking member's own connected model, picked by the workspace and member
-settings described in [Model setting](#model-setting). With no model connected, a direct mention
-gets a fixed reply asking them to connect one, and a follow-up without a mention gets nothing.
+**Model.** Every circle turn runs pool first: on one of the workspace's own Claude or ChatGPT
+subscriptions when one has headroom, and on the asking member's own subscription only when none
+does (see [Model setting](#model-setting) and
+[Workspace subscriptions and sharing](#workspace-subscriptions-and-sharing)). With nothing usable, a
+direct mention gets a fixed reply: that the workspace needs a subscription an admin can add, or,
+when the member's own sign-in lapsed, that they should sign in again. A follow-up gets nothing, and
+an unprompted turn ends as `no_model` and posts nothing.
 
-**Presence.** Before resolving its model or loading context, Reintersect joins the existing typing
-row for the scope, listed last
+**Presence.** Before resolving its model or loading context, a person-triggered turn joins the
+existing typing row for the scope, listed last
 ("Maya and Reintersect are typing…"), and it leaves the row when the turn ends, including when it
-stays quiet.
+stays quiet. A chat message that wakes it shows Reintersect typing in the circle chat as soon as
+the backend accepts it, before the message is filed; the turn takes over that same entry (see
+"Typing entry" under Context). Unprompted turns never type.
 
 **The mention.** Typing `@rei` puts Reintersect first in the suggestion list, and typing exactly
 `@reintersect` then a space converts to the mention without picking it. This works the same in the
@@ -94,11 +140,34 @@ whose connection is live, because a chat message mirrors to the Slack or Discord
 server rule is under [Privacy](#privacy).
 
 **Deleting.** The triggering member, circle owners and admins can delete a Reintersect reply.
-Nobody can edit one. Deleting a reply never stops its run or removes its decision.
+Nobody can edit one. Deleting a reply never stops its run or removes its decision. Circle admins
+can delete an unprompted reply, and anyone can dismiss a proactive note.
 
 ## The trigger
 
-The trigger lives in `apps/backend/src/circleAgent/`:
+This section covers the person triggers (`explicit`, `implicit`), which the backend detects. The
+check back trigger is under [Check back](#check-back), and the four unprompted triggers start in
+the worker (see [Proactive turns](#proactive-turns) and [Routines and watches](#routines-and-watches)).
+`circleAgentModeTraits` (`circleAgent/modes.ts`) maps each of the seven to what its turn may do:
+
+| Trigger | Outcomes | Mention cap | Connections | Writes | DM reach | Typing | Citation required |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `explicit` | `Reply`, `React`, `StartChat`, `StartRun`, `StartDecision`, `ScheduleCall` | None | Read and write (3 writes) | Memory, bookmark, check back, note, routine, watch, steer, status | Yes | Yes | No |
+| `implicit` | As `explicit`, plus `StayQuiet` | None | Read and write (3 writes) | As `explicit` | No | Yes | No |
+| `checkBack` | `Reply`, `StayQuiet` | None | None | Note | No | Yes | No |
+| `runReport` | `Reply` | 1 (`RUN_REPORT_MENTION_CAP`), the starter, added by code | Read only (0 writes) | Note | No | Yes | No |
+| `proactive` | `Reply`, `StayQuiet` | 2 (`UNPROMPTED_MENTION_CAP`) | Read only (0 writes) | Note | No | No | No |
+| `overlap` | `OpenSharedConversation`, `StayQuiet` | 3 (`OVERLAP_MENTION_CAP`), drivers only | Read only | Note | No | No | Yes |
+| `routine` | `Reply`, `StayQuiet` | 2 | Read only | Note | No | No | No |
+| `watch` | `Reply`, `StayQuiet` | 2 | Read only | Note | No | No | Yes |
+
+The match is exhaustive, so a new trigger fails to compile until it is given traits. The
+`dmReach` trait is true for every person trigger, but `dmReachOffered` (and the prompt's DM
+section) also require `explicit`, so only a mention reaches DMs. Unprompted turns also skip
+`loadIntegrationAgentTools` (`integrationTools: false`). The tools that follow
+from these traits are in [Tools](#tools).
+
+The person triggers live in `apps/backend/src/circleAgent/`:
 
 - `trigger.ts`: `circleAgentTrigger(source)` is a pure function that returns `None` or
   `{ mode, repliesToId }`. `circleAgentEditTrigger({ source, previousContent })` runs it only when
@@ -224,8 +293,10 @@ A mention that isn't an inline reply to a filed message waits for the circle's p
 it, polling every 250 ms for up to `MentionPlacementWait` (15 seconds; place passes landed p50 5.9 s
 and p95 12.7 s in prod). It doesn't wait when `STRUCTURING_VISIBILITY` is `shadow`, since placement
 applies nothing then. Filing first used to start a new conversation for nearly every mention and
-left the model's choice stale. While the job waits and enqueues the turn, Reintersect shows as typing
-in the circle stream (`withAgentTyping`, circle scope). The job then files the message in this order:
+left the model's choice stale. Reintersect shows as typing in the circle stream from the moment the
+backend accepts the mention, and the job holds that entry through the wait and the filing until it
+hands off to the turn (`typingUntilHandOff`, see "Typing entry" under [Context](#context)). The job
+then files the message in this order:
 
 1. If a placement pass already filed it, it keeps that conversation.
 2. An inline reply joins its parent's conversation.
@@ -252,12 +323,17 @@ at the top of the conversation and renders with the same `ChatReplyLine` as a pe
 in the stream and the pane. `circleAgentMutators.postReply` checks that the target is a message in
 the same circle, and fails like a lost conversation when it isn't. Anything else keeps the board
 placement under `turn.threadRootId`: replies in a posts circle or a board thread, and check backs,
-whose source is Reintersect's own promise reply.
+whose source is Reintersect's own promise reply. When the turn changed another conversation's
+status, the request is moved there first and the reply follows it (see
+[Conversation status](#conversation-status)).
 
 The turn row is unchanged. Its `threadRootId` still keys the thread lock, the context, the handoff
-check and check backs. In a chat each trigger is its own thread root, because chat messages never
-have a thread root and the `circle-agent-reply-{messageId}` key collapses repeats, so moving the
-written reply to the top level never hides it from a later turn's handoff check.
+check and check backs, except that a turn that filed its request into another conversation replays
+its context there and repoints its check backs there (see
+[Conversation status](#conversation-status)). In a chat each trigger is its own thread root,
+because chat messages never have a thread root and the `circle-agent-reply-{messageId}` key
+collapses repeats, so moving the written reply to the top level never hides it from a later turn's
+handoff check.
 
 The answer reaches the asker through `chat-inline-reply`, which `create-comment-notifications`
 schedules for any reply with a `replyToMessageId`. Mention notifications never reach the member who
@@ -289,8 +365,9 @@ runs this sequence:
    after the step 5 checks it ends as `ThreadBusy`, a mention gets the fixed failure reply, a
    follow-up or check back posts nothing, and the turn completes `failed` with
    `failure_reason: "thread_busy"`. A queued turn shows no
-   typing, because the typing row starts only when the model runs (step 8). Two quick replies in
-   one thread therefore run in the order they were asked.
+   typing of its own, because the turn's typing starts only when the model runs (step 8); a chat
+   mention's early entry from the backend and the mention job lapses after `TYPING_TTL` while the
+   turn waits. Two quick replies in one thread therefore run in the order they were asked.
 4. Re-read the status under the lock. `completed` ends the job.
 5. Choose the path (`chooseTurnPath` in `turn.ts`): a turn already `acting` with a stored `plan`
    replays that plan without calling the model; a turn `acting` without a plan is recovered from
@@ -298,7 +375,8 @@ runs this sequence:
    is superseded and does nothing when the same member has a newer turn in the same thread
    (`hasNewerTurnInThread`, newest by claim time). Follow-ups from different members are never
    superseded; the thread lock runs them in order. Otherwise the model runs.
-6. Resolve the model (`model.ts`), then `loadCircleAgentContext` (`context.ts`) loads everything
+6. Resolve the model pool first (`resolveCircleAgentModel`, `model.ts`; see
+   [Model setting](#model-setting)), then `loadCircleAgentContext` (`context.ts`) loads everything
    the turn reads; see [Context](#context). A lost member, post, source or check back ends the turn
    as `failed` with `access_lost`.
 7. A thread already moved into a chat settles here with no model call and no typing row (see
@@ -317,17 +395,22 @@ small loaders so each can be tested alone:
 
 | Field | Loader | What it holds |
 | --- | --- | --- |
-| `member` | `context.ts` | Id, user, name and `timeZone` (from `Member.timeZone`, UTC when unset or invalid) |
-| `source` | `contextSource.ts` | The request reply (or the post), as markdown from `agentDocToMarkdown`; the memory prefetch query stays plain text |
-| `thread` | `transcript.ts`, `threadReactions.ts` | Root plus the 20 newest replies, each cut at 1500 characters, with its reactions aggregated by emoji and the names of who reacted (Reintersect's own as "Reintersect (you)") |
+| `speaker` | `context.ts` | The asking member on a person-triggered turn: id, user, name and `timeZone` (from `Member.timeZone`, UTC when unset or invalid). `None` on an unprompted turn |
+| `reader` | `context.ts`, `unpromptedContext.ts` | Who the reads run as: the asking member, or the agent reader on an unprompted turn (see [Data and identity](#data-and-identity)) |
+| `unprompted` | `unpromptedContext.ts`, `unpromptedOrigin.ts` | On an unprompted turn, why it is speaking: the detection brief, the citations it must link, and the only people it may mention |
+| `source` | `contextSource.ts`, `context.ts` | The request reply (or the post), rendered by `loadAgentMessages` (see [Seeing everything](#seeing-everything)); the memory prefetch query stays plain text |
+| `thread` | `transcript.ts`, `threadReactions.ts` | Root plus the 20 newest replies through `loadAgentMessages` (`AGENT_MESSAGE_BUDGETS.thread`, 1,500 characters each), each with its header, reactions with the names of who reacted (Reintersect's own as "Reintersect (you)") and its `↳` notes |
+| `notepad` | `notepad/load.ts` | The circle's notes and workspace notes, instructions apart, plus the circle's routines and watches (see [Notepad](#notepad)) |
 | `memories` | `memoryPrefetch.ts` | Up to 6 facts from the circle and workspace scopes and, in a circle that is neither connected nor external, the workspace's other public circles that remember something (`publicCircleMemoryScopes`, at most 100), read own first (`retrieveCircleFirst`: public facts fill empty slots, or 2 of the 6 when the circle and workspace fill them). The prompt heads them "Background from memory everyone in this circle can read" |
 | `capabilities` | `capabilities.ts` | Memory, memory extras and decisions flags, plus `pin` (the asker is a circle owner or admin) |
 | `emoji` | `emojiContext.ts` | `cap` (2 when the room uses emoji, else 0), `usable` (workspace plus this circle's custom emoji, the ones seen in the thread first) and a `legend` for the custom emoji named in the material |
 | `roster` | `roster.ts` | Active circle members, the asker and thread people first, capped at 60 with an overflow count |
 | `handoff` | `handoffGate.ts` | `None`, `Ready` or `Moved { chatId }`, from the full thread |
 | `threadBrief` | `threadBrief.ts` | The thread as text for a chat's hidden brief, newest kept within 12,000 characters |
-| `requestImages` | `requestImages.ts` | Up to 4 photos from the request, read at model size, skipped when the model takes no images or one cannot be read |
+| `requestImages` | `requestImages.ts` | Up to 6 photos a turn, newest first: the request's (embedded and tray), then the thread's, then the chat window's. Each is read at model size once, checked against the turn's audience, and skipped when the model takes no images, it is not a raster image, or it cannot be seen or read. Check back turns load them too |
 | `checkBack` | `contextSource.ts` | On a check back turn, the promise: id, what to check, when promised and when due |
+| `run` | `runReport/context.ts` | On a run report turn, the run: task, brief, how it ended, its final message, its changes and what it waits on |
+| `liveRun` | `circleChat/runSteer/liveRuns.ts` | On a mention or follow-up, the newest execute run still working on this conversation, which offers `SteerRun` |
 | `agentReply` | `context.ts` | The pre-allocated reply id and the thread root it goes under |
 | `asOf` | `context.ts` | The time the context was read |
 
@@ -336,29 +419,58 @@ emoji node, a unicode emoji or a `:shortcode:`, or when a person reacted in the 
 (`roomUsesEmoji`). Reintersect's own replies and reactions never count, so it cannot talk itself
 into emoji. Emoji loading is best effort: a failure logs and continues with no emoji.
 
-**Typing entry.** `withAgentTyping` adds `CIRCLE_AGENT_ACTOR_ID` to the scope's Redis typing set
-with the turn id as its connection id, announces once on the workspace activity channel, refreshes
-silently every 3 seconds against the 10 second `TYPING_TTL`, and removes the entry with an
-announcement when the effect ends, including on failure and interruption. The scope is `post` for a
-top-level answer and `reply` with the thread root otherwise. When the turn's source message is in a
-circle chat (it has a `CircleStreamEntry`, looked up in `turnAnswer.ts`), `agentTypingScopes` adds
-the `circle` scope of that team first. The main chat stream and the conversation pane both read that
-scope, so one entry covers both, and nothing is published to a Connect peer. Every scope is written,
-refreshed and cleared together, one Redis transaction per step. A DM turn types on the pair's
-`message` scope through `withDirectAgentTyping`.
+**Typing entry.** The backend and the worker share the writes in
+`@reintersect/effect/services/agentTyping`. `holdAgentTyping` adds `CIRCLE_AGENT_ACTOR_ID` to every
+scope's Redis typing set and announces each scope once on the workspace activity channel,
+`refreshAgentTyping` moves the entry forward silently, and `dropAgentTyping` removes it with an
+announcement. Every scope is written, refreshed and cleared together, one Redis transaction per
+step with a 2 second timeout; a failed or slow write logs a warning and never fails its caller. The
+entry's connection id is the turn's source message (`agentTypingConnectionId`: the `sourceReplyId`,
+or the turn id when there is none), so every stage of a chat mention is one Redis member. Turns that
+share a source message (a retried turn, or check backs on one promise reply) never type at once,
+because the thread lock runs them one at a time.
+
+`withAgentTyping` holds the entry when the turn's model work starts, refreshes it every 3 seconds
+against the 10 second `TYPING_TTL`, and drops it when the effect ends, including on failure and
+interruption. The scope is `post` for a top-level answer and `reply` with the thread root otherwise.
+When the turn's source message is in a circle chat (it has a `CircleStreamEntry`, looked up in
+`turnAnswer.ts`), `agentTypingScopes` adds the `circle` scope of that team first. The main chat
+stream and the conversation pane both read that scope, so one entry covers both, and nothing is
+published to a Connect peer. A DM turn types on the pair's `message` scope through
+`withDirectAgentTyping`, under its turn id.
+
+A chat message that wakes Reintersect (a mention, or an inline reply to its answer) shows it typing
+from the moment the backend accepts it. After commit, once `scheduleChatAgentTurn` has queued the
+`circle-chat-agent-mention` job (unfiled) or the turn itself (filed), it holds `chatMentionTyping`:
+the `circle` scope under the message id. The mention job holds the same entry on the 3 second
+heartbeat while it files the message (`typingUntilHandOff` in `typing.ts`). When it schedules the
+turn it refreshes the entry once and leaves it, and the turn's `withAgentTyping` writes the same
+member, so the row never drops between stages and the turn's drop clears it. When the job ends
+without a turn (the message or the member is gone, the circle isn't open for chat, or filing placed
+nothing) it drops the entry at once. A failed attempt leaves the entry, so a retry within the TTL
+keeps the row up and a later one shows it again, and `onFinalFailure` (`clearAgentMentionTyping`)
+drops it when the retries run out. Anything else, such as a turn that settles without the model or
+waits on a busy thread, ends at `TYPING_TTL`, and open clients drop it at the broker's next refresh
+of the scope (at most 15 seconds later).
 
 **Limits.**
 
 | Limit | Value | Where |
 | --- | --- | --- |
-| Model steps | 8 | `CIRCLE_AGENT_MAX_STEPS`, `bounds.ts` |
-| Outcome tools only | From step 5 (0-based) on, the loop offers only the outcome tools, so a turn that keeps searching must answer with what it has | `CIRCLE_AGENT_ANSWER_FROM_STEP`, `bounds.ts`, `prepareStep` in `loop.ts` |
+| Model steps | 20 | `CIRCLE_AGENT_MAX_STEPS`, `bounds.ts` |
+| Outcome tools only | From step 16 (0-based) on, the loop offers only the outcome tools, so a turn that keeps searching must answer with what it has | `CIRCLE_AGENT_ANSWER_FROM_STEP`, `bounds.ts`, `prepareStep` in `loopStream.ts` |
+| Tool choice and the nudge | Claude 5.5 models reject forced tool use while thinking, so the loop sends `toolChoice: "auto"` to them (`honoursRequiredToolChoice`, the same rule `@ai-sdk/anthropic` applies) and `"required"` to every other route. When a pass ends with no outcome and its last step called no tool, one continuation runs on the same conversation with a short nudge to call Reply or StayQuiet (only the tools the turn offers), offering only the outcome tools and counting toward the 20 steps; nothing from the first pass runs again. A second text-only ending fails the turn as before. The span carries `circle_agent.loop.nudged` | `loopStream.ts`, `loop.ts`, `@reintersect/effect/ai` |
+| Reads | No cap on how many reads a turn makes; only the step cap bounds them | `bounds.ts` |
 | Loop time | None: the loop ends on an outcome tool or the step cap | `runCircleAgentLoop`, `loop.ts` |
-| One tool call | 20 s for every read tool and every ledger-wrapped tool; outcome tools are not timed. A connected app call past it continues in a run instead of failing (see [Slow connected apps](#slow-connected-apps)) | `TOOL_TIMEOUT`, `ledgerTools.ts`, applied in `toolkit.ts` and `withActionLedger` |
+| One tool call | 20 s for every read tool and every ledger-wrapped tool; outcome tools are not timed. `WaitForVideo` waits up to 60 s and is exempt (`UNTIMED_READ_TOOL_NAMES`, `toolkitTools.ts`). A connected app call past it continues in a run instead of failing (see [Slow connected apps](#slow-connected-apps)) | `TOOL_TIMEOUT`, `ledgerRun.ts`, applied in `toolkit.ts` and `withActionLedger` |
+| Connection writes | 3 per turn; 0 on unprompted and check back turns | `MAX_CONNECTION_WRITES`, `ledgerLimits.ts`, `connectionWriteLimit` in `modes.ts` |
+| Memory writes | 3 per turn | `MAX_MEMORY_WRITES`, `ledgerLimits.ts` |
+| Circle writes | Pins 3, check backs 1, notes 3, routines 2, watches 2, steers 1, status changes 3 per turn | `MAX_CIRCLE_WRITES`, `writeLedger.ts` |
+| Move to a chat | A reply of 10 or more prose sentences in a thread ready to move (see [Handoff to a chat](#handoff-to-a-chat)) | `LONG_REPLY_MIN_SENTENCES`, `longReply.ts` |
 | Loading connections | 4 s, then continue without them | `CONNECTIONS_LOAD_TIMEOUT`, `connections.ts` |
 | Memory prefetch | 3 s, then continue without it | `CIRCLE_AGENT_MEMORY_TIMEOUT`, `memoryPrefetch.ts` |
 | Check back lead | 10 minutes to 30 days | `CHECK_BACK_MIN_LEAD`, `CHECK_BACK_MAX_LEAD`, `checkBackTypes.ts` |
-| Request photos | 4 | `CIRCLE_AGENT_REQUEST_IMAGE_LIMIT`, `requestImages.ts` |
+| Turn photos | 6 | `TURN_IMAGE_BUDGET`, `requestImages.ts` |
 | Roster | 60 people | `CIRCLE_AGENT_ROSTER_LIMIT`, `roster.ts` |
 | Emoji palette in the prompt | 40 | `CIRCLE_AGENT_EMOJI_PALETTE_LIMIT`, `emojiContext.ts` |
 | Whole job | None: a turn runs until the model finishes | `runCircleAgentTurn`, `turn.ts` |
@@ -381,9 +493,12 @@ than the model.
 
 | Situation | Direct mention (`explicit`) | Follow-up (`implicit`) |
 | --- | --- | --- |
-| No model connected, or sign-in lapsed | Fixed reply asking to connect or sign in again (`no_model`) | Nothing (`no_model`) |
+| No usable pool account and no subscription of the member's own (`pool_unavailable`) | Fixed reply that the workspace needs a subscription an admin can add (`POOL_UNAVAILABLE_REPLY`, outcome `no_model`) | Nothing (`no_model`) |
+| No usable pool account and the member's own sign-in lapsed (`stale`) | Fixed reply asking them to sign in again (`no_model`) | Nothing (`no_model`) |
 | Model error, nothing changed yet | Fixed failure reply (`failed`) | Nothing (`failed`) |
-| Budget runs out or no outcome chosen, nothing changed | Hands off to a run with the request as the brief (`handoff`) | Nothing (`quiet`) |
+| A pool account fails (usage limit, rejected credentials, billing) before any tool call | Retries once on the next pool account, else the member's own subscription | Same |
+| Budget runs out or no outcome chosen, nothing changed | Hands off to a run with the request as the brief (`handoff`); with no usable personal subscription, the fixed failure reply instead, because a run needs one | Nothing (`quiet`) |
+| A run the model chose finds no model or credentials for the member | Fixed reply asking them to connect a model (`no_model`) | Same |
 | Budget runs out after a change | Reply built from the ledger, saying it ran out of time (`report`) | Same |
 | A connected app call runs past 20 s while a run is offered | Starts a run that picks up the call (`run`), see [Slow connected apps](#slow-connected-apps) | Same |
 | Model error after a change | Reply built from the ledger (`report`) | Same |
@@ -393,7 +508,9 @@ than the model.
 | Access lost while writing | Nothing (`failed`, `access_lost`) | Same |
 
 The fixed text lives in `circleAgent/copy.ts`, which is server-written product copy and follows the
-copy rules.
+copy rules. The ending helpers (`planForEnding`, `endingFromPlan`) live in `turnEndings.ts`, shared
+by person-triggered and unprompted turns. An unprompted turn has no fixed replies: every failure,
+including `no_model`, posts nothing.
 
 ## Repeat safety
 
@@ -425,25 +542,38 @@ tools use, telling the model to answer from what it has or try a narrower read.
 `persistPlan` (`turnState.ts`) before the first outcome write. One guarded update, allowed only
 while the status is `pending` or `acting`, stores the encoded plan in `CircleAgentTurn.plan` and
 sets the status to `acting`. `CircleAgentPlanSchema` is `answer { message }`, `react { key }`,
-`chat { message }`, `run { acknowledgement, brief }`, `decision`, `pointer { chatId }` or
+`chat { message }`, `run { acknowledgement, brief }`, `decision`, `pointer { chatId }`,
 `call { message, call }`, where `call` is the staged call with its pre-generated call and
-participant ids. A stored plan that no longer decodes is a defect,
+participant ids, or `open { title, opener }` for an overlap turn's shared conversation. A stored
+plan that no longer decodes is a defect,
 not a handled failure. The handoff run started when the budget runs out stores no plan; this is a
 known gap, accepted.
 
 A retried job that finds its turn `acting` never re-enters the loop. With a plan it takes the
 `ReplayPlan` path: `endingFromPlan` rebuilds the chosen ending and the same writes run again on the
 pre-allocated ids, so whatever already landed is found and skipped. Without a plan it takes the
-`Recovered` path and posts a reply built from the ledger only. Per turn, the ledger admits at most one connection write
-(`MAX_CONNECTION_WRITES`) and two memory writes (`MAX_MEMORY_WRITES`, counting only `remember` and
-`forget` rows); a call past a cap is refused with a message telling the model to start a run
-instead, and nothing runs.
+`Recovered` path and posts a reply built from the ledger only. Per turn, the ledger admits at most
+three connection writes (`MAX_CONNECTION_WRITES`, `ledgerLimits.ts`; the mode's
+`connectionWriteLimit` makes it 0 on unprompted and check back turns) and three memory writes
+(`MAX_MEMORY_WRITES`, counting only `remember` and `forget` rows); a call past a cap is refused with
+a message telling the model to start a run instead, and nothing runs. At a limit of 0 the refusal
+is `READ_ONLY_REFUSAL_MESSAGE` ("This tool can change data, and Reintersect only reads when it
+speaks up on its own.").
 
-**Circle writes.** `PinToCircle` and `ScheduleCheckBack` go through a second ledger,
-`makeCircleAgentWriteLedger` (`writeLedger.ts`), provided to the tools as `CircleAgentWriteLedger`
-(`ledgerTypes.ts`). The tool validates its input first, then asks the ledger to admit a `bookmark`
-or `checkBack` row (one of each per turn, `MAX_CIRCLE_WRITES`), writes, and finishes the row. A
-time or address that fails validation never takes the turn's one attempt.
+**Circle writes.** `PinToCircle`, `ScheduleCheckBack`, `SteerRun`, `SetConversationStatus` and
+the notepad tools (`NoteWrite`, `NoteUpdate`, `NoteDone`, `CreateRoutine`, `CancelRoutine`,
+`CreateWatch`, `CancelWatch`) go through a second ledger, `makeCircleAgentWriteLedger`
+(`writeLedger.ts`), provided to the tools as `CircleAgentWriteLedger` (`ledgerTypes.ts`). The tool
+validates its input first, then asks the ledger to admit a `bookmark`, `checkBack`, `note`,
+`routine`, `watch`, `steer` or `status` row (`MAX_CIRCLE_WRITES`: 3, 1, 3, 2, 2, 1 and 3 per turn),
+writes, and finishes the row. A time or address that fails validation
+never takes one of the turn's attempts. A new check back replaces the thread's pending one, so a
+thread holds one at a time.
+
+**DM reads.** A `ReadMyDirectMessages` call, or a `SearchReintersect` call with
+`includeDirectMessages`, writes a `dmRead` ledger row with the participant ids of every direct
+conversation it read (`CircleAgentAction.participantMemberIds`). The delivery and taint rules read
+those rows; see [Guarded DMs](#guarded-dms).
 
 ### Slow connected apps
 
@@ -481,7 +611,23 @@ the outcome tools and circle writes stay untimed.
 ## Privacy
 
 For Reintersect's own content (conversations, files and memory) it may use only what every member
-of the circle can see.
+of the circle can see. Two widenings are deliberate and guarded: connected accounts ("The one
+exception" below) and, on a turn started by a mention, the asker's own direct messages (see
+[Guarded DMs](#guarded-dms)).
+
+**Unprompted turns read as the agent reader.** A turn with no requester never borrows a member's
+access. It reads as `circleAgentReader({ orgId, grantCircleId? })`
+(`@reintersect/database/circleAgent`), whose `teamAccessibleBy` branch is
+`circleAgentReaderCircleWhere` (`accessPolicies.ts`): the workspace's public, non-external chat
+circles that aren't connected (no Connect peer row of their own, or one that is neither `active`
+nor `paused`), plus the one private circle the turn is granted (`grantCircleId`, set only when
+the turn's own circle is private). `loadUnpromptedContext` (`unpromptedContext.ts`) derives the
+audience's `allowedCircleIds` from that predicate, capped at 200 (`CIRCLE_AUDIENCE_LIMIT`), never
+from `loadCircleAudience`, because file access (`assets/accessibleAsset.ts`) trusts
+`allowedCircleIds` alone. So a private circle reads itself plus public circles, and a public
+circle never reads a private one. Every key that depends on a member (personal memory, DMs, agent
+chats, read markers) finds nothing for the reader and fails closed. The turn refuses to start in an
+external or connected circle.
 
 **The circle audience.** `loadCircleAudience({ circleId, orgId })` (`circleAgent/circleAudience.ts`)
 returns the circle itself plus every circle in the workspace whose active members include all of
@@ -542,6 +688,19 @@ workspace's Composio session only (`buildWorkspaceComposioTools`, `ai/dualCompos
 and `loadIntegrationAgentTools` runs with `personalConnections: false`, which leaves out every MCP
 connector tool (each one runs on the member's own MCP connection). App tools from workspace
 installs stay.
+
+**Connections on unprompted turns are read-only.** `loadUnpromptedConnections({ organizationId,
+connectionMemberId })` (`circleAgent/connections.ts`) loads the workspace's connections
+(`WorkspaceIntegrations.ensureFreshForOrg`) plus, for `connectionMemberId` (the author of the
+message a triage chime-in answers), only the personal toolkits that member opted into with a
+`MemberProactiveReadGrant` row (keys: a lowercase Composio toolkit slug, `github` or `linear` for
+an integration, an `McpConnector.id` for MCP). The search actor carries `readOnly: true` and that
+`personalAllowlist`, and read-only holds three ways: search returns only read-only tools
+(`readOnlyAllows`, with the pinned web tools kept through `KNOWN_READ_ONLY_TOOL_SLUGS`),
+`executeItem.ts` refuses any write item with `READ_ONLY_REFUSAL_MESSAGE` (an unknown slug or an
+unavailable catalog counts as a write), and the ledger's connection write limit is 0.
+`loadIntegrationAgentTools` is never called for an unprompted turn. Members manage their grants
+with the proactive-read switch on each connection row (`proactiveRead.set`).
 
 **Connected circles.** A circle shared through [Connect](/architecture/connect) holds content from
 another organisation, so a turn there reads less, and what it reads holds only what the other
@@ -604,25 +763,35 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 
 | Toolkit | Tools | Offered when |
 | --- | --- | --- |
-| Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `ListEmojis`, `LookupEmoji` | Always |
+| Read | `ReadCapabilityGuide`, `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `RenderAssetPage`, `ListEmojis`, `LookupEmoji` | Always |
+| Videos | `WaitForVideo` (`CircleWaitForVideo`, at most 60 s, untimed) | Always; only person-triggered turns schedule a come back (see [Videos](#videos)) |
 | Memory read | `SearchMemories`, `ExploreRelations`, plus `FindPeople` with memory extras | Memory flag on |
-| Memory write | `Remember`, `Forget` | Memory flag on, not on a check back, not in a connected circle |
+| Memory write | `Remember`, `Forget` | Memory flag on, mentions and follow-ups, not in a connected circle |
 | Calls | `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` (timed reads) | Always |
-| Calls | `ScheduleCall` (stages only) | Not on a check back |
-| Connections | `SearchConnectorTools`, `GetConnectorToolSchemas` and `ExecuteConnectorTools`, GitHub mutations blocked | Connections loaded, not on a check back |
-| Circle writes | `PinToCircle` | The asker is a circle owner or admin, not on a check back |
-| Circle writes | `ScheduleCheckBack` | Not on a check back |
-| Outcome | `Reply`, `React`, `StartChat` (in a thread that has not moved), `StartRun`, `StartDecision` (decisions flag on), `StayQuiet` (follow-ups) | Mentions and follow-ups |
-| Outcome | `Reply`, `StayQuiet` | Check backs |
+| Calls | `ScheduleCall` (stages only) | Mentions and follow-ups |
+| Connections | `SearchConnectorTools`, `GetConnectorToolSchemas` and `ExecuteConnectorTools`, GitHub mutations blocked | Connections loaded, not on a check back; read-only on unprompted turns |
+| Direct messages | `ReadMyDirectMessages`, and a `SearchReintersect` that takes `includeDirectMessages` | Mentions only (not follow-ups), outside external and connected circles (see [Guarded DMs](#guarded-dms)) |
+| Circle writes | `PinToCircle` | The asker is a circle owner or admin, mentions and follow-ups |
+| Circle writes | `ScheduleCheckBack` | Mentions and follow-ups |
+| Circle writes | `SetConversationStatus` | Mentions and follow-ups in a chat circle, outside external and connected circles (see [Conversation status](#conversation-status)) |
+| Notepad | `NoteWrite`, `NoteUpdate`, `NoteDone` | Every turn (see [Notepad](#notepad)) |
+| Notepad | `CreateRoutine`, `CancelRoutine`, `CreateWatch`, `CancelWatch` | Mentions and follow-ups, outside external and connected circles |
+| Outcome | `Reply`, `React`, `StartChat` (in a thread that has not moved), `StartRun`, `StartDecision` (decisions flag on), `StayQuiet` (follow-ups). `StartRun` and `StartChat` need the member's own usable subscription, because runs and chats never use the pool | Mentions and follow-ups |
+| Outcome | `Reply`, `StayQuiet` | Check backs, proactive, routine and watch turns |
+| Outcome | `OpenSharedConversation`, `StayQuiet` | Overlap turns |
 
-Left out on purpose: `GetRecentActivity`, `SearchConversations` and `PromoteMemory` reach member-private data; `RenderAssetPage` is too slow; and every coding, todo and
-task tool belongs in a run.
+Left out on purpose: `GetRecentActivity`, `SearchConversations` and `PromoteMemory` reach
+member-private data, and every coding, todo and task tool belongs in a run. Unprompted turns get
+no app tools from installs (`loadIntegrationAgentTools` is skipped).
 
 The outcome tools (declared in `circleAgent/outcomeToolkit.ts`, handled in `outcomeTools.ts`) only
 record the model's choice: `Reply { message }`
 (1 to 2000 characters), `React { emoji }`, `StartChat { message }`,
-`StartRun { acknowledgement, brief, agent? }` (up to 200 and 4000), and the argument-free
-`StartDecision` and `StayQuiet`. Nothing is posted or started until the loop ends.
+`StartRun { acknowledgement, brief, agent? }` (up to 200 and 4000; for work of more than three
+changes), `OpenSharedConversation { title, opener }`, and the argument-free `StartDecision` and
+`StayQuiet`. Nothing is posted or started until the loop ends. On overlap and watch turns
+(`citationRequired`), a `Reply` or opener that links none of the detection's sources is refused
+once (`citationGuard.ts`); a second miss ends the turn quietly.
 
 `StartRun`'s optional `agent` is `claudeCode` or `codex`, set only when the member explicitly asks
 for Claude Code or Codex to do the work; without it Reintersect runs as before. A named run never
@@ -656,9 +825,10 @@ eval:
 - **Limit handoff.** The connection and memory ledgers call `onLimitReached` when they refuse a
   write for going past the per-turn limit (`ledgerTools.ts`). From then on `Reply` is refused with
   feedback telling the model to call `StartRun` with what it already changed and what is left; the
-  draft is kept, so a model that never starts the run still posts its answer. The prompt no longer
-  states the memory limit, so a request for three memories tries the third, hits the limit and hands
-  the rest to a run. Check back turns, which offer no run, are unaffected.
+  draft is kept, so a model that never starts the run still posts its answer. A request for four
+  memories or four app changes tries the fourth, hits the limit and hands the rest to a run (the
+  eval's `76-four-changes` and `77-remember-four-facts`). Check back and unprompted turns, which
+  offer no run, are unaffected.
 - **No reaction to a question.** When the triggering message contains a question mark
   (`requestAsks`), `React` is refused with feedback to answer with `Reply`.
 
@@ -666,8 +836,14 @@ eval:
 the conversation memory context (with `emojiCircleIds` set to this circle), an asset context whose
 `inputModalities` come from the route's model, the turn scope (`CircleAgentToolTurn`) and the write
 ledger provided. It sets `toModelOutput` on `ViewAsset` (`viewAssetModelOutput`, with the circle
-audience) and `LookupEmoji` (`lookupEmojiModelOutput`), as `ai/agentToolsets.ts` does, so a model that
-takes images receives the pixels. It merges the connection, call and outcome tools, filters the
+audience), `RenderAssetPage` and `LookupEmoji` (`lookupEmojiModelOutput`), as `ai/agentToolsets.ts`
+does, so a model that takes images receives the pixels. `ReadCircleChat`, `ReadConversation` and, in
+a DM, `ReadDirectMessages` get the same wrapper with `nativeImagesModelOutput` (`ReadMyDirectMessages`
+has its own, which checks images against the pair's audience): up to 4 raster images
+from the page the tool returned, newest first (`<Image assetId>` tags in the text, then image
+attachments), each checked against the tool's audience, follow the JSON as native image parts with
+`attachedImages` listing their ids. They are part of that tool result only, so the model sees them
+for that turn. It merges the connection, call and outcome tools, filters the
 result through an allow-list computed from the capabilities and mode (outcome tools must also be on
 the closed list `CIRCLE_AGENT_OUTCOME_TOOL_NAMES`), times the reads (`toolTimeout.ts`), and then
 wraps it with the ledger. The final filter is what guarantees no tool outside the list reaches the model.
@@ -679,38 +855,84 @@ unchanged.
 
 ## Prompt
 
-`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"8"`: `"5"` added reading the circle
-chat and the Apps log, `"6"` heads the prefetched memory "Background from memory everyone in
-this circle can read", since it can come from the workspace's public circles, `"7"` explains
-the `↳` lines Reintersect surfaced under messages, and `"8"` says a connected app call past 20
-seconds continues in a run, so the model calls `StartRun` next) builds the instructions from
-`promptSections.ts` and the message from `promptMaterial.ts`.
+`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"16"`) assembles the instructions and the
+message. The sections live in `promptSections.ts`, the unprompted modes in `promptModes.ts`, the
+notepad, steering and DM sections in `promptNotepad.ts`, the material grammar and the video rules in
+`promptGrammar.ts`, the visual reply rules in `promptVisual.ts`, the origin material in
+`promptOrigin.ts` and the message material in `promptMaterial.ts`. Every limit the prompt states is
+read from the constant the code enforces (`CIRCLE_AGENT_MAX_STEPS`, `CIRCLE_AGENT_ANSWER_FROM_STEP`,
+`MAX_CIRCLE_WRITES`). The DM agent's prompt is versioned apart as `DM_AGENT_PROMPT_VERSION`
+(`"dm-11"`, `dmExtras/agent/prompt.ts`).
 
-- **Instructions** take `{ mode, memberName, circleName, capabilities, connectionsAvailable,
-  emojiCap, outcomeToolNames }`. They carry the shared voice rules (`VOICE_RULES_SECTION`,
-  `apps/background-jobs/src/voice/`) plus its own sentence case, the emoji rule (at most `emojiCap`
-  per reply, a fitting custom emoji preferred, never as bullets or decoration, or "no emoji" when
-  the cap is 0), citations (a call cites like a conversation or a decision), reading calls
-  (`GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat`, quoting only the transcript),
-  reading the chat (`ReadCircleChat` from `lastRead` to catch someone up, from `latest` for what
-  was just said, around a message a search found, citing message links) and the Apps log
-  (`ReadAppLog`),
-  scheduling with `ScheduleCall` (not on a check back; confirm in a `Reply` when the day, time or
-  invitees are unclear), mentions (the roster tag, at most 3, never the asker), attachment tags,
-  and a section for each offered outcome and write: `React` (a follow-up that only thanks or praises
-  it, pure thanks on a mention, never instead of an answer; teammate talk stays quiet), `StartChat` (when asked), run, decision (what a call agreed is not a Decision), memory,
-  `PinToCircle` (only when offered) and `ScheduleCheckBack` (the reply must say when). The inline
-  versus run rule is unchanged; with connections offered, the run section adds that a slow
-  connected app call continues in a run (`SLOW_APP_RULE`). A check back turn is told to nudge with `Reply` if something is
-  still open, mentioning whoever owes the answer, or call `StayQuiet`.
+- **Instructions** take `{ mode, traits, speaker, circleName, capabilities, connectionsAvailable,
+  emojiCap, outcomeToolNames }`. `speaker` is the asking member, or `None` on an unprompted turn,
+  which takes `unpromptedInstructions` (`promptModes.ts`) instead, and `traits` comes from
+  `circleAgentModeTraits`. A person-triggered turn gets these sections, in this order, among the
+  shared ones listed after them:
+  - **Identity and judgment** (`identitySection`). Reintersect is a senior teammate who has read
+    every public circle and knows its decisions, calls and people. The section says every member of
+    the circle reads the reply, who addressed it (a mention, a follow-up in its thread or a check
+    back that came due) and the mode's judgment rule (`judgmentRule`).
+  - The capability guide section (`CAPABILITY_SECTION`), then `followUpSection` on a follow-up.
+  - **Sources** (`sourcesSection`). It sees only the Reintersect content every member of the
+    circle can see and takes a refusal as final. The section also says whether the member's
+    connected apps are there to read.
+  - **Private answers** (`dmReachSection`, on a mention only). How to read the asker's own direct
+    messages, that an `outsideCircle` conversation sends the whole reply to the asker privately, and
+    that every other outcome and write is then refused.
+  - **Answer.** Lead with what matters, as short as the answer allows, with no sentence count, in
+    the first person, in markdown, without headings or a sign-off.
+  - **Tag grammar and videos** (`materialGrammarSection`, `videoSection`). The renderer's message
+    headers and tags (see [Seeing everything](#seeing-everything)), the visual reply tags (see
+    [Visual replies](#visual-replies)), and that a `<Video status="processing">` tag means call
+    `WaitForVideo` and follow its `note`; request keyframes arrive unlabeled after request images,
+    at most 2 per video.
+  - **Grounding and limits** (`actionSection`). The connection target rules when it can write to
+    connected apps, then `groundingRules`: read until more reading wouldn't change the answer (the
+    turn has 20 steps and only the ending tools after step 16), say what was checked when nothing
+    turns up, and never say something was done unless a tool result shows it. Then the per-turn
+    action limits.
+  - **Steering** (`steeringSection`). Notes in the `instructions` tag are the one exception to
+    treating material as information: standing requests from people in this circle that never
+    override privacy, tools or limits.
+
+  `unpromptedInstructions` keeps the identity (addressed as "Nobody asked you"), grounding, voice,
+  answer, emoji, citation, visual reply, reading, mention, grammar, video, notepad, untrusted and
+  steering sections, drops the request-driven ones (follow-up, DMs, run, decision, memory, pin,
+  check back, scheduling), and adds its mode's section: proactive (speak only to add something
+  nobody here has said, with a source, and never repeat what the `<hint>` already said), overlap,
+  routine (do the brief, or `StayQuiet` when there's nothing new) or watch. Its answer rule adds that a message posted on its own says why it is
+  speaking, gives the fact with a link to its source and names who should look.
+
+  Both carry the shared voice rules (`VOICE_RULES_SECTION`, `apps/background-jobs/src/voice/`)
+  plus its own sentence case, the emoji rule (at most `emojiCap` per reply, a fitting custom emoji
+  preferred, never as bullets or decoration, or "no emoji" when the cap is 0), citations (a call
+  cites like a conversation or a decision), reading calls and the chat and the Apps log, mentions
+  (the roster tag, at most 3 on a person-triggered turn and the mode's cap otherwise, never the
+  asker) and the notepad tools. A person-triggered turn adds scheduling with `ScheduleCall`
+  (confirm in a `Reply` when the day, time or invitees are unclear) and a section for each offered
+  outcome and write: `React`, `StartChat` (when asked), run, decision (what a call agreed is not a
+  Decision), memory, `PinToCircle`, `ScheduleCheckBack` (the reply must say when) and, when
+  offered, `SetConversationStatus` (only when asked, one short sentence on which conversation now
+  has which status and never where the request went, ask which one when a name matches several,
+  and for another circle's conversation reply that it lives there and to ask there). With
+  connections offered, the run section adds that a slow connected app call continues in a run
+  (`SLOW_APP_RULE`). A check back turn is told to nudge with `Reply` if something is still open,
+  mentioning whoever owes the answer, or call `StayQuiet`.
 - **The message** holds, in order: the current time in the member's time zone with the weekday
   (`localTime.ts`), the conversation brief, the thread with reactions, memory, "People in this
   circle" (each name with its `<Mention type="person" id="…" />` tag, the asker flagged), the emoji
   section (the palette of up to 40 usable custom emoji with meanings when the room uses emoji, and
-  the legend), and the request. On a check back the request is the promise: what it said it would
-  check and the promise reply. Every material section sits in its own tag (`conversation`,
-  `thread`, `memory`, `people`, `emoji`, `request`), and a tag written inside material is
-  neutralised.
+  the legend), the circle's own statuses with their ids when `SetConversationStatus` is offered and
+  the circle has any, the notepad (`## Instructions` and `## Notepad`, from `notepadSections`), and the
+  request. On a check back the request is the promise: what it said it would check and the promise
+  reply. An unprompted turn has no request: everything is material, including why it is speaking
+  (`reason`, the detection brief with its sources and the people it may mention), the two sides of
+  an `overlap`, or the `routine` or `watch` brief (`originSections`, `promptOrigin.ts`), and on a
+  proactive turn the reply hint already shown under the question (`hintSection`). Every material
+  section sits in its own tag (`CIRCLE_AGENT_MATERIAL_TAGS`: `conversation`, `thread`, `memory`,
+  `people`, `emoji`, `notes`, `instructions`, `reason`, `overlap`, `routine`, `watch`, `hint`,
+  `run`, `statuses`, `request`), and `fence` neutralises any of those tags written inside material.
 - **Surfaced notes.** Under each reply in the brief, each chat message in its stream window and
   each thread reply, a `↳` line carries what Reintersect surfaced under that message, so people
   can ask "is that hint right?": an answered `PostReplyHint` with its memory and Decision ids, why
@@ -743,11 +965,27 @@ supersession and the timeline row are reused, not copied.
 - `startDecision` reuses the run with the pre-allocated id or an active run on the post, and
   otherwise calls `decision.decide` with no anchor and no note.
 
+Unprompted turns run with no member context, so they write through system mutators, never with
+a fallback to the workspace owner (`unpromptedWrites.ts`):
+
+- `circleAgentSystemMutators.postUnpromptedChatMessage` writes a routine or watch post as a new
+  unfiled chat message by `CIRCLE_AGENT_ACTOR_ID` in a chat circle. It skips the send override's
+  after-commit work, so the worker advances the place, batch and small talk windows itself
+  (`scheduleStructuring`, `unpromptedCommit.ts`) and schedules the reply follow-ups.
+- `circleChatSystemMutators.postProactive` writes a proactive chime-in as a └ note
+  (`ProactiveMessage` plus its chat message) through the shared `insertProactiveNote`, now with
+  `anchorMessageId`, `turnId` and `mentionedMemberIds`.
+- `circleChatSystemMutators.openSharedConversation` (`system.overlap.ts`) opens an overlap turn's
+  shared conversation; see [Proactive turns](#proactive-turns).
+
 A mutator cannot return a value, so the worker learns the result by reading rows by their
-pre-allocated ids.
+pre-allocated ids. Unprompted ids come from `unpromptedTurnIds` and `sharedConversationIds`.
 
 **Writes** (`circleAgent/writes.ts`, `runWrite.ts`):
 
+- `postAnswer` (`answerDelivery.ts`) guards every post that carries the agent's own Markdown: it
+  resolves the delivery first and posts publicly through `postAgentReply`, or privately (see
+  [Guarded DMs](#guarded-dms)). Fixed-copy notices go straight to `postAgentReply`.
 - `postAgentReply` upserts the global agent `Actor` (`ensureAgentActor`, `actor.ts`), places the
   reply (see [Where the answer lands](#where-the-answer-lands)), runs `postReply` with the member's
   context, then schedules search sync and reply notifications with
@@ -788,6 +1026,10 @@ pre-allocated ids.
   (`pinReference.ts`, best effort) and captures `circle_bookmark_added` with
   `origin: "circle_agent"`. The mutator still refuses anyone who is not an owner or admin, and
   addresses that fail `TeamBookmarkHrefSchema` never reach it.
+- `SetConversationStatus` (`conversationStatus/tool.ts`) runs `circleChat.setStatus` through
+  `ServerZero` as the asker, and `fileStatusRequest` (`conversationStatus/filing.ts`) runs
+  `circleChat.moveMessages` the same way (`moveRequest`, `conversationStatus/move.ts`); both
+  repeat the backend overrides' side effects (see [Conversation status](#conversation-status)).
 - `ScheduleCheckBack` (`scheduleCheckBack.ts`) writes a `CircleAgentCheckBack` row with the turn's
   `agentReplyId` as `promiseReplyId`, schedules the delayed job, and only then cancels any older
   pending check back in the same thread, so a failed schedule never loses the older one. A check
@@ -822,6 +1064,63 @@ one adds nothing, because the model's reply already says it and a second line on
 check back prompt makes the reply name the time. A run reply is a line then the run block. A decision
 reply is only the decision block, so nothing in it goes stale.
 
+If the reply document fails comment validation, the fallback keeps the footer and every block
+(agent blocks, app-inserted blocks and the agent block) and flattens the rest of the body to plain
+paragraphs, so no inserted block row is left without a host.
+
+### Visual replies
+
+`circleAgent/visualReply/` compiles tags in the model's markdown before conversion
+(`compileReplyMarkdown`, called from `agentReplyDocument` next to `markMentionTags`). Each tag is
+replaced by a private placeholder paragraph, the markdown is converted and voiced, and the
+placeholders are swapped for the compiled nodes, so voicing never touches quoted words.
+
+| Tag | Becomes |
+| --- | --- |
+| `<Card href="permalink" />` | A `referenceBlock` for a decision, conversation, call or shared agent chat the reply's audience can read; anything else stays a normal link. At most 3 per message. |
+| `<Quote call="id" segment="s12" />`, `segments="s3-s5"` | A native call quote (`makeCallQuoteNode`) whose words, speakers and start come from the stored transcript segments (up to 60). Unknown or unreadable quotes are dropped. |
+| `<Quote message="id" />` | A reply quote (or a post quote) the audience can read. |
+| `<Chart>`, `<Stats>`, `<Facts>`, `<Callout>`, `<Steps>`, `<Items>` | One display-only Block UI tree each, validated with `validateBlockUiDocument` and stored by `insertAgentBlock` under the workspace's system app. At most 2 per message; an invalid or extra tag becomes its text projection. |
+
+The audience for cards and quotes is the reader (the asker) bounded by the circle's audience, the
+same rule as the turn's context (`circleReplyAudience`: the circle alone when connected, otherwise
+`loadCircleAudience`); it is loaded only when the message has a card or quote. Blocks are inserted
+after the document validates (`placeAgentBlocks`) and attach through
+`attachReplyIntegrationBlocks` like app blocks; a failed insert posts the projection instead. When
+the worker runtime lacks `IntegrationBlockUi` or `IntegrationBlockAssetStore` (DM replies, scripts,
+unit tests), blocks post as their projection. Agent blocks are not connection writes. DM agent
+turns pass no audience, so cards stay links, quotes drop and blocks post as text.
+
+A circle answer delivered privately (see [Guarded DMs](#guarded-dms)) never inserts a block. The
+delivery is resolved before anything is compiled. `postPrivately` (`answerDelivery.ts`) compiles
+the answer's document with `plainReplyRoom`, which drops the room's visuals, so
+`agentReplyDocument` places no block rows; that document only becomes the plain-text body of the
+asker's notification, and the circle itself gets just the pointer line. What the asker reads is
+separate agent-chat markdown from `privateReplyMessage` (`dmReach/privateMessage.ts`):
+
+- a `<Card>` the audience can read becomes a conversation `<Mention>` chip (a conversation or an
+  agent chat) or a titled link (a call or a Decision), and any other card its bare href;
+- a `<Quote>` becomes a blockquote with its speaker and time;
+- the block tags become agent-chat components or markdown (`blockTagMarkdown`): `<Stats>`,
+  `<Callout>` and `<Steps>` stay components, a one-series `<Chart>` in numbers or percents stays a
+  chart and any other becomes a table, `<Facts>` becomes a table and `<Items>` a list;
+- a person `<Mention>` stays a chip only for a roster member other than the asker, and otherwise
+  becomes the name; circle and conversation mentions stay chips;
+- an `<Image>` or `<Video>` is rewritten to an agent-chat tag by `assetId` (an image may also use
+  an `https` `src`), and dropped without one;
+- any other tag is dropped, and the ledger footer is rendered as lines (`footerMarkdown`).
+
+`guardVisualReply` (`visualReply/guards.ts`) refuses a Reply once when the message has no prose
+sentence before its first card, quote or block, or exceeds the card or block limit, and shares the
+voice check's single rewrite: after any refusal the next Reply is accepted as is. The same guard
+runs on an overlap opener. `compileVisualReply({ markdown, audience, roster, organizationId })`
+returns `{ document, pendingBlocks }` without any turn object, and `placeAgentBlocks` inserts
+them. Unprompted posts build their document through the same `agentReplyDocument`
+(`unpromptedDocument`, `unpromptedCommit.ts`), and `scheduleUnpromptedFollowUps` attaches the
+blocks to the proactive note, chat message or opener after commit, so no block row is left
+unattached. A proactive note renders its full document and blocks under the └ hook on web and
+mobile (`ProactiveAnnotation`).
+
 ## Voice
 
 One shared module (`apps/background-jobs/src/voice/`) holds the rules and the checker used by the
@@ -839,10 +1138,12 @@ runs on the finished document, so a dash never reaches the thread.
 - **Reactions.** The transcript lists who reacted to each reply, so "Theo reacted 👍" counts as an
   answer. Agent reactions never count in decisions or memory and send no notification
   (`decisions/gatherReactions.ts` and `memory/postReactions.ts` read only member reactions).
-- **Attachments.** `agentDocToMarkdown` writes `<Image assetId title />` and
-  `<FileDownload attachmentId label />`, so photos and files anywhere in the thread are visible by
-  id and open through `ViewAsset`. Photos in the request itself are attached to the loop's user
-  message as image parts when the route's model lists `image` in its input modalities.
+- **Attachments.** The renderer writes `<Image assetId … />`, `<Video … />` and
+  `<FileDownload … />` with the file's summary (see [Seeing everything](#seeing-everything)), so
+  photos, videos and files anywhere in the thread are visible by id and open through `ViewAsset`.
+  Up to 6 photos from the request, the thread and the chat window (`requestImages`) are attached to
+  the loop's user message as image parts when the route's model lists `image` in its input
+  modalities.
 - **Roster.** "People in this circle" feeds mentions.
 
 ## Mentions and pins
@@ -850,10 +1151,110 @@ runs on the finished document, so a dash never reaches the thread.
 A mention in a reply is a normal person mention node. `postAgentReply` schedules
 `create-comment-notifications` with the mentioned member ids (capped at `MAX_MENTION_RECIPIENTS`),
 and the notification reads "Reintersect mentioned you" with the asker as context. The
-`circle_agent_turn_completed` event counts them in `mention_count`.
+`circle_agent_turn_completed` event counts them in `mention_count`. An unprompted post may
+mention only the people its detection named (`limitPersonMentions` with the detection's
+`candidateMemberIds`), up to the mode's cap; anyone else becomes their name.
 
 Pinning is offered only when `capabilities.pin` is true, so the existing bookmark permission is
 unchanged.
+
+## Conversation status
+
+When someone asks ("mark this done", "move @Pricing to Doing"), Reintersect changes a
+conversation's status with `SetConversationStatus` (`circleAgent/conversationStatus/`), the same
+way the person would with the status picker.
+
+**When it's offered.** `conversationStatusOffer` (`offer.ts`, computed in `runCircleAgentModel`
+like `steerRunOffer`) needs the mode's `status` write (`explicit` and `implicit` only; check backs,
+run reports and every unprompted mode never get it), a circle that is neither external nor
+connected (the notepad's flags), and `openCircle(..., { work: "local" })` to say the circle is an
+open chat circle, since only chat conversations have a `ConversationCard`. The DM agent never has
+it. The offer carries the circle's active custom statuses (`CircleStatus` with `state: "active"`,
+by position), which reach the model as the `<statuses>` material, each label through
+`promptContextValue`.
+
+**Parameters.** `conversation` is optional and defaults to the conversation the request is in;
+the model takes another conversation's id from a `<Mention type="conversation" id="…" />` tag (a
+`post` mention) or a pasted link's `<Reference kind="post" identifier="post:…" />` chip in the
+request, both rendered with the id by the shared renderer (`requestedConversationId`, `targetId.ts`,
+strips the `post:` prefix), or from `SearchReintersect` or `GetConversations`. `status` is a loop
+phase or a custom status id.
+
+**Validation, before the ledger.** The target must be a `ConversationCard` whose post isn't
+merged, in a circle the asker can see (`teamAccessibleBy`). A card in this circle passes. A card in
+another circle the turn's audience includes (`allowedCircleIds`, so every member of this circle
+can see it) is refused with `otherCircleMessage`, which names the circle and tells the model to
+say to ask there; anything else is "not found", so a private circle is never named. The status set
+mirrors the picker's `statusMenuGroups` (`choices.ts`): every `LOOP_PHASES` phase, with `decided`
+only when the conversation has a Decision, plus the active custom statuses mapped to their phase.
+An unknown status is refused with the full list of choices. None of these refusals takes one of
+the turn's 3 attempts.
+
+**The write.** After the ledger admits a `status` row, the tool runs `circleChat.setStatus`
+through `ServerZero.runMutator` with the asker's context, so `lockWritableCircle` checks their
+write access and the change records `source: "person"`, `cause: "person"`, `actorMemberId` and a
+`status_override` correction, with every status rule (engagement, the Doing expiry) applied by
+`recordPhaseChange` unchanged. Running the client mutator skips the backend override, so the tool
+repeats its side effects: `withAppCardEvents` for app conversation events,
+`scheduleStatusChangeNotifications`, and `circle_chat_correction_made` with
+`kind: "status_override"` and `origin: "circle_agent"`. The outcome is read back from the `ConversationStatusChange` row by its
+pre-generated id, so a failure after commit still reports the change. The row is finished with
+`targetRef` set to the conversation id. A write that didn't land finishes the row `failed` with the
+category `writeStatus` (`write.ts`) returns: `rejected` for an invalid argument or a missing row
+(`NoSuchElementException`, which tells the model it couldn't change the status right now rather
+than asking which conversation, because the ledger slot is already spent), `no_permission` for a
+read-only circle, and `unknown` for an internal error or a change that was never recorded.
+
+**The note.** The tool's result carries a `note` for the reply, and none of them lets the model say
+where the request went, because filing happens after the reply is chosen and can still not happen:
+`STATUS_HERE_NOTE` when it changed this conversation, `STATUS_ELSEWHERE_NOTE` ("may be filed into
+the first other conversation you changed, or stay here") when it changed another one and the
+request can move, and `STATUS_STAYS_NOTE` when it can't. The offer sets
+`ConversationStatusTurn.requestMovable` to false when the request is the opening post (no
+`sourceReplyId`) or already has thread replies (`requestHasThreadReplies`, `filing.ts`). The tool
+description and the prompt's status section say the same.
+
+**Filing the request.** When a turn changed another conversation's status, the request and the
+reply are filed there. `carryOut` (`turnAnswer.ts`) calls `CircleAgentWrites.fileRequest`
+(`fileStatusRequest`, `filing.ts`) after persisting the plan and before any outcome write:
+
+1. Take the first succeeded `status` row, in ledger order, whose `targetRef` isn't the turn's
+   `postId`. None, or no `sourceReplyId` (a mention in an opening post), and nothing moves.
+2. Read the request message in this circle. When it already sits in the target (a replayed turn),
+   skip the move.
+3. Otherwise leave it where it is when it has thread replies from anyone, because `moveMessages`
+   moves a thread root with its whole thread and only the request and its reply may move, or when
+   this turn's reply already posted (a retry after a move that failed), so a request is never split
+   from its reply. The status still changed, and the reply posts in the current conversation.
+4. Otherwise run `circleChat.moveMessages` as the asker, exactly as a person's move: a thread
+   reply detaches and becomes an inline reply to its old parent, and an inline reply keeps its
+   reply line. The move records a `move` correction with `filing: "corrected"`, so placement never
+   moves it back. The worker repeats the override's follow-ups through `StructuringScheduling`
+   (card refresh, comment and post search sync, resource and link binding, memory extraction for
+   both conversations) and `scheduleAppMessageFiled`, and captures
+   `circle_chat_correction_made { kind: "move", origin: "circle_agent" }`. Public link revalidation
+   is backend-only and is not repeated.
+5. When the request sits in the target (moved now or already there), repoint this turn's pending
+   check backs (`promiseReplyId` is the turn's `agentReplyId`) to the target, with the request as
+   their thread root, so a check back promised in the same turn fires where its promise posts.
+   `ScheduleCheckBack` writes the row during the model loop, so it exists by then, and a replay
+   repoints again.
+6. Carry out the turn with `postId` set to the target and `threadRootId` set to the request, so
+   `agentReplyPlacement` answers inline when the request is a chat message and under it otherwise.
+   Runs, decisions and chats the turn starts go to the target too.
+
+A failed move logs and leaves the turn as it was, so the reply posts where the request is. A move
+of a mention composes with the mention job: the job files the mention (waiting up to 15 s for the
+place pass) before the turn starts, and the turn moves it afterwards as a person-style correction.
+
+**Retries.** The turn job has 2 attempts, and the move commits before the reply posts. A retry
+finds the turn `acting` with its plan and replays it through `answerSettled` (`turnAnswer.ts`),
+which first calls `filedPlacement` (`filing.ts`): the same first other succeeded `status` row, when
+the request message now sits in that conversation. Context then loads with the turn placed there,
+so the source lookup (`{ id: sourceReplyId, postId }`) finds the moved request instead of ending
+the turn as `access_lost`, and `carryOut`'s filing takes the already-there branch and posts the
+reply in the target. Nothing new is stored on the turn row: the ledger and the request's placement
+are the record.
 
 ## Check back
 
@@ -879,13 +1280,15 @@ sequenceDiagram
   with the row id as the idempotency key and 3 attempts. A scheduling failure cancels the row.
   The row's thread root is the turn's thread root, or the promise reply itself when the promise is
   a top-level answer, so the check back reads and nudges the thread people reply in, and a new
-  check back in that thread cancels the older pending one.
+  check back in that thread cancels the older pending one. When the turn files its request into
+  another conversation, the row moves with it (see [Conversation status](#conversation-status)).
   The turn captures `circle_agent_check_back_scheduled { lead_minutes }`.
 - **Firing.** `jobs/circleAgentCheckBack.ts` runs `runCircleAgentCheckBack` (`checkBack.ts`). It
   does nothing unless the row is still `pending`, and it cancels the row when the promise reply is
   gone (the turn that promised never posted, or someone deleted it). Otherwise it runs
-  `runCircleAgentCheckBackTurn` (`turn.ts`), a turn with trigger `checkBack` on the requester's
-  model, whose source is the promise reply. The context then reads the promise as the request.
+  `runCircleAgentCheckBackTurn` (`turn.ts`), a turn with trigger `checkBack`, pool first like any
+  circle turn, whose source is the promise reply. The context then reads the promise as the request.
+  A video come back is an ordinary check back whose `about` names the video (see [Videos](#videos)).
   The job marks the row `done` with `firedAt` and captures
   `circle_agent_check_back_fired { nudged }`, where `nudged` means the turn posted a reply.
 
@@ -894,7 +1297,7 @@ sequenceDiagram
 - **The gate** (`handoffGate.ts`, no model call) reads the whole thread with two small queries
   (every reply's id and time, and the full content of Reintersect's own replies), never the
   truncated transcript. `Moved { chatId }` when one of its replies holds an agent block of kind
-  `chat` whose conversation still exists and is not deleted; otherwise `Ready` when its last two long replies (more than 3 sentences, `isLongReply`)
+  `chat` whose conversation still exists and is not deleted; otherwise `Ready` when its last two long replies (10 or more prose sentences, `isLongReply`; table rows, block tags, quotes and list items don't count)
   have at most 3 other replies between them and at most 3 between the newer one and the request;
   otherwise `None`. A top-level mention with no thread is always `None`.
 - **Conversion.** With the gate `Ready`, a long `Reply` is recorded as `StartChat` instead, and
@@ -916,50 +1319,937 @@ sequenceDiagram
   `pointer` (`CHAT_POINTER_LINE` plus the same chat block), both before the model and outside the
   typing row.
 
+## Videos
+
+`WaitForVideo` waits for a video that is still processing and then shows it the way `ViewAsset`
+does: the timestamped transcript plus up to six keyframes as native images. The tool, its bounds
+and the readiness rules are in [Video: Agent surfaces](/architecture/video#agent-surfaces); this
+section covers what the circle agent adds.
+
+- **Seeing.** The renderer's `<Video assetId title duration status transcript />` tag carries the
+  processing state, so the model knows a video is still processing before it calls anything. A
+  ready video in the request adds up to 2 keyframes (`REQUEST_VIDEO_KEYFRAMES`) to the turn's
+  6 image budget, after the request's own photos.
+- **Waiting inline.** A circle turn waits at most 60 seconds (`CircleWaitForVideo`,
+  `videoWaitTool.ts`), outside the 20 second read timeout.
+- **Coming back in a circle.** When a person-triggered turn still gets `still_processing`, the tool
+  enqueues `circle-agent-video-wait` (30 seconds apart, up to 60 attempts) and tells the model to
+  say it will come back. Once the video settles and the waiting turn has completed, the job creates
+  a check back due now on the same thread through `createCheckBack`, whose `about` names the video
+  (`videoReadyAbout`), so the ordinary `checkBack` turn looks at it. Unprompted turns never enqueue
+  one.
+- **Coming back in a DM.** A DM turn enqueues `dm-agent-video-wait` on the same schedule and later
+  runs a new DM turn on the original request (`runTriggeredDmAgentTurn`), keyed
+  `dm-agent-video:{turnId}:{assetId}` so each video comes back once.
+
+## Seeing everything
+
+Every path that shows the agent a message renders it the same way, as people see it rendered.
+
+**One renderer.** `renderAgentDocument(doc, { lookups, maxChars })` (`@reintersect/tiptap/server`,
+`src/server/agentRender/`) is pure. It writes markdown headings, code fences with their language,
+`>` quotes, `[label](href)` links, inline code and tables, and one tag vocabulary for everything
+else: `<Reference … />` (live title and status, or `access="none"` with no title when the audience
+can't read it), `<AppBlock …>` (the block's live text and status), `<AgentBlock … />` (title,
+status and result line), `<Poll>` (options with counts and voters), `<FileDownload …>` (name, mime
+type, size, page count and the derivative summary), `<Image … />`, `<Video … />`, `<AssetRef … />`
+and `<Quote …>` with the source author and message id. Live data comes through injected lookups;
+when a lookup has nothing, the stored attributes render with `stale="true"`. A `maxChars` budget
+cuts at a block boundary and never drops an asset, poll, block or reference tag.
+
+**One loader.** `loadAgentMessages({ rows, audience, viewer, budget })`
+(`apps/background-jobs/src/ai/agentMessages/`) batch-loads what the renderer needs for a page of
+messages: tray attachments with their summaries, reactions with names and highlight anchors,
+reply-target excerpts (only when visible), `editedAt`, the `↳` surfaced notes, poll results, live
+app block texts inside the untrusted fence, reference titles and status (only through the
+audience's readable circles), agent run, decision and chat status, and call cards. Each message
+gets the same header on every path: `### Author (kind) at ISO [edited] (id, in reply to …)`, then
+the body, a `Reactions:` line and the `↳` lines.
+
+| Path | Per message | Count |
+| --- | --- | --- |
+| Thread | 1,500 characters | 20 |
+| Chat window | 1,200 characters | 15 |
+| `ReadCircleChat` | 1,200 characters | |
+| `ReadConversation` | 4,000 characters | |
+| `ReadAppLog` | 400 characters | |
+| DM | 2,000 characters | 30 |
+| Search excerpt | 600 characters | |
+| Reply hint | 700 characters | |
+| Reply excerpt | 160 characters | |
+| Live app blocks | | 20 |
+
+The budgets are `AGENT_MESSAGE_BUDGETS` (`ai/agentMessages/budgets.ts`). The circle request,
+thread and window, the DM context and transcript, `ReadCircleChat`, `ReadConversation`,
+`ReadAppLog`, the Execute brief and stream window, reply hints, `ReferenceContext` transcripts,
+the unprompted anchor and the DM reach reader all load through it. The chat and run handoff
+projection (`chatContent.ts`) renders through `renderAgentDocument` directly, so quotes, tables and
+polls reach a handed-off chat as text. The Home brief keeps its own user-facing summary.
+
+**Search markers.** Comments, agent messages, direct messages and agent conversations index asset
+markers in a separate `assetText` attribute, which search and watches search on but nobody sees.
+
+**Native images.** `ReadCircleChat`, `ReadConversation`, `ReadDirectMessages` and
+`ReadMyDirectMessages` attach up to 4 raster images from the page they return
+(`TOOL_PAGE_IMAGE_LIMIT`), checked against the tool's audience. A circle or DM turn fills its 6
+image budget (`TURN_IMAGE_BUDGET`) newest first from the request, then the thread, then the chat
+window, and check back turns load them too.
+
+## Guarded DMs
+
+When someone mentions Reintersect in a circle, it can read the asker's own direct messages, and
+what it learns there reaches the circle only when everyone in that DM is a joined member of the
+circle. Otherwise the answer goes to the asker privately.
+
+**Reading.** `dmReachOffered` (`circleAgent/dmReach/offer.ts`) is true only on `explicit` turns
+outside external and connected circles, and the prompt's DM section (`dmReachShown`, `prompt.ts`)
+follows the same rule. Follow-ups in its thread, check backs and unprompted turns never get DM
+tools, and the agent reader has no DM access, so those fail closed. The toolkit then adds:
+
+- `ReadMyDirectMessages` (`dmReach/tool.ts`), the DM reader over the asker's own pairs (at most 30
+  messages a call), with its own image output checked against the pair's audience. Each
+  conversation it returns carries an `outsideCircle` flag, and its `note` says that files and
+  videos from a DM can't be opened in the turn with `ViewAsset` or `WaitForVideo`, so the model
+  describes them from their names and summaries.
+- A `SearchReintersect` variant (`dmReach/search.ts`) with an `includeDirectMessages` parameter
+  that the model sets only when the question is about something said privately. It limits DM hits
+  to the asker's pairs, and an ordinary search never returns a DM hit.
+
+Every DM read writes a `dmRead` ledger row with the participant ids of each DM it read.
+
+**Delivering.** `resolveReplyDelivery({ turnId, circleId, askerMemberId })` (`dmReach/delivery.ts`)
+reads those rows. With no DM read, the delivery is `Public`. Once the turn has read any DM, it is
+`Public` only when every participant, the asker included, has a non-disabled membership with
+`joinedAt` set (peeking doesn't count) and an active member; otherwise
+`Private { outsideMemberIds }`. A peeking asker who read a DM therefore gets a private answer. In a public
+circle that is the common case for a DM-sourced answer, and it is intended.
+
+`postAnswer` (`answerDelivery.ts`) applies it to every post that carries the agent's own Markdown,
+and resolves the delivery before it builds any document. A private delivery runs `postPrivately`:
+the answer's document is compiled with no visuals, so no block row is inserted, and serves only as
+the notification body. The answer the asker reads is agent-chat markdown from
+`privateReplyMessage`, which renders cards, quotes, charts, stats, facts, callouts, steps, items,
+mentions, images and the ledger footer the way agent chat shows them (see
+[Visual replies](#visual-replies)). `deliverPrivately` (`dmReach/privateReply.ts`) stores that
+markdown as the assistant message of a new Reintersect agent chat with the asker, opened through
+`MemberAgentInitiation` with trigger
+`circle_private_reply` (subject `circle_private_reply:{turnId}`) and exempt from the once-a-day cap,
+and the circle gets a pointer line ("I sent you what I found, @asker.") that leaves the asker out of
+mention notifications, since the agent-chat notification already reaches them. A retried turn finds
+the conversation through that initiation row, opens nothing new and queues the notification again
+under the same key (the conversation id), so a notification the first attempt lost still goes out.
+If private delivery fails, the circle gets the fixed failure reply
+(`failed`, `write_failed`), the answer is never posted publicly, and nothing was inserted that could
+be orphaned. A long reply that would move to a chat is answered privately in the thread instead.
+Fixed-copy notices stay public. The turn captures
+`circle_agent_reply_delivered_privately { reason: "dm_participants" }`.
+
+**The taint rule.** Once a turn has read a DM with someone outside the circle, nothing it does may
+carry that content anywhere circle-visible. One gate in the ledger (`dmTaint.ts`,
+`makeDmTaintGate`, checked by `gateLedgerCall`) refuses `StartRun`, `StartChat`,
+`StartDecision`, `ScheduleCall`, `Remember` and `Forget`, the notepad tools, `CreateRoutine`,
+`CreateWatch`, `PinToCircle`, `ScheduleCheckBack`, app block actions and connection writes, with
+`dmTaintRefusal`, which tells the model it read a private conversation with someone outside the
+circle, so anything it does now stays private, and to reply to the asker instead. Connection reads
+still run, but a slow one is no longer handed off to a run. Only `Reply` (delivered privately),
+`React` and `StayQuiet` remain.
+
 ## Model setting
 
-The workspace picks one model and effort per provider and which provider wins when a member has
-both; a member can override with an exact model and effort (`CircleAgentWorkspaceModel`,
-`Organization.circleAgentProvider`, `CircleAgentMemberModel`). `resolveCircleAgentModel`
-(`model.ts`) tries the member override, then the workspace model for the winning provider, then
-the other provider's, skipping any the member cannot use, and falls back to the member's own
-subscription route in winning provider order. The span attribute `circle_agent.model.source`
-records which one won. Runs and handoff chats keep `initiationModel`.
+Every circle turn runs on `claude-opus-5-5` or `gpt-6.1-sol` at `medium` effort
+(`CIRCLE_AGENT_MODEL_PREFERENCE` and `CIRCLE_AGENT_REASONING_EFFORT`, `modelPreference.ts`), unless
+a setting picks another model or an effort the model supports. `pickCircleAgentModel` takes the
+configured model, then the first preferred model the account lists (`listedAs`), then any listed
+model that isn't the provider's cheap one, so a wrong preferred id never stops a turn. The
+dashboard and mobile settings preselect `medium` too (`PREFERRED_EFFORT`).
+
+The workspace picks one model and effort per provider and which provider goes first
+(`CircleAgentWorkspaceModel`, `Organization.circleAgentProvider`); a member can override with an
+exact model and effort (`CircleAgentMemberModel`). `resolveCircleAgentModel({ organizationId,
+requester, pool })` (`model.ts`) returns `{ primary, fallback, poolFallbackReason }`:
+
+1. With `pool: "first"`, `firstPoolRoute` (`poolRoute.ts`) goes through the providers in order,
+   the workspace's provider first. For each it asks `selectPoolAccounts` for the ranked candidates
+   and makes two passes over them, each account's model listing cached for the turn: first the
+   first account that lists the workspace's configured model, then the first account on which
+   `pickCircleAgentModel` finds a default. The account found is pinned for the turn.
+2. `memberRoute` (`memberRoute.ts`) tries the member override, then the workspace models in
+   provider order, then the preference, on the requester's own subscription. A member override
+   applies only here.
+3. With neither, `CircleAgentModelUnavailableError`. With no requester the reason is
+   `pool_unavailable`. With a requester it is `stale` when every one of their own accounts lapsed
+   its sign-in, and otherwise `pool_unavailable` on a pool-first turn (the member has nothing of
+   their own either, so the workspace needs a subscription) or `none` on a `skip` turn.
+
+When the pool wins, the member route stays as `fallback`. When the pool had nothing,
+`poolFallbackReason` says why: `pool_empty`, `pool_limited` or `pool_lapsed`. A pinned pool account
+that fails with a usage limit, rejected credentials or billing before any tool call raises
+`CircleAgentPoolAccountFailedError`, and `modelLoopTurn` (`turnSteps.ts`) retries once through
+`nextCircleAgentRoute`: the next pool account, else the fallback. Analytics report the owner of the
+route that ran, and a retried turn reports `pool_failed` as its pool fallback reason. The
+span attributes `circle_agent.model.source`, `.owner` and
+`.pool_fallback_reason` record the route.
+
+| Turn | Pool | Without a usable pool account |
+| --- | --- | --- |
+| Person-triggered circle turns | `first` | The asker's own subscription |
+| Unprompted turns | `first`, no requester | Ends as `no_model`, posts nothing |
+| DM turns (`dmExtras/agent/turn.ts`) | `skip` | The member's own subscription, as before |
+| Runs and handoff chats | Never | `initiationModel` on the member's subscription |
+
+The backend's `circleAgentModel.ts` override validates a workspace model against the pool's
+models (`validatePoolModelSelection`) when the pool has accounts for that provider.
 
 A fixture model id resolves only where fixture models are on (`AGENT_FIXTURE_MODELS` with a local
-dev stage or `IN_PLAYWRIGHT`): `candidateRoute` then takes the listed fixture for that provider
+dev stage or `IN_PLAYWRIGHT`): `memberRoute` then takes the listed fixture for that provider
 without listing credentials, and the loop streams it through `createFixtureAdapter` instead of the
 subscription adapter. `fixture:circle-reply` (`ai/fixtureCircleReply.ts`) calls one read tool and
 then `Reply`, so e2e runs the real loop, tools and reply writer with no provider call. Everywhere
-else a fixture id is skipped as before.
+else a fixture id is skipped.
+
+## Workspace subscriptions and sharing
+
+The workspace owns a pool of Claude and ChatGPT subscriptions, and every circle turn spends the
+pool before anyone's own account. Admins add subscriptions the workspace owns, and any member can
+share one of their personal ones into the pool.
+
+**Ownership.** `ThirdPartyModelAuth` belongs to a `CredentialOwner`: `User { userId }` or
+`Workspace { organizationId }`, exactly one of the two columns set
+(`ThirdPartyModelAuth_owner_check`). A workspace-owned account survives the admin who added it
+leaving; `connectedByMemberId` only records who did. Every credential query spreads
+`credentialOwnerWhere(owner)`, so personal paths (account lists, personal rotation, warm-ups,
+disconnect) never see a workspace row. The service side is in
+[Model provider credentials](/packages/effect#model-provider-credentials) and
+[Workspace model pool](/packages/effect#workspace-model-pool).
+
+**Adding and sharing.**
+
+- An admin connects a workspace account through the usual connect flow with `owner: "workspace"`
+  (`BeginOauth`, `PollDeviceAuth` and `CompleteOauth` in `apps/backend/src/rpc.ts`). The flow needs
+  `requireAdminOrOwner` and skips the personal refresh and activation. At most 10 workspace-owned
+  accounts (`WORKSPACE_MODEL_ACCOUNT_LIMIT`, else `WorkspaceModelAccountLimitError`). An account a
+  member already connected personally is refused with `ModelAccountConnectedPersonallyError
+  { memberName }` (`Already connected by {name}. Ask them to share it.`).
+- A member shares one of their own accounts with `modelPool.share({ authId, reservePercent })`, a
+  `WorkspaceModelShare` row keyed `[organizationId, authId]`. `reservePercent` (25, 50 or 75,
+  default 50) is how much of the 5-hour and weekly windows they keep: workspace turns stop using
+  the account once its usage passes `100 - reservePercent`. The account stays in its owner's
+  personal pool too.
+- `modelPool.setReserve`, `modelPool.unshare` (the sharer or an admin) and
+  `modelPool.removeWorkspaceAccount` (admins) change the pool. Each has a backend override that
+  refreshes the pool status and captures its event after commit.
+
+**Choosing an account.** `selectPoolAccounts({ organizationId, provider, family, exclude })`
+returns a ranked list: the usable workspace-owned accounts by headroom, then the usable shared
+accounts whose usage is still under `100 - reservePercent`, by headroom. It never spends paid
+overage on a shared account. `poolRoute` takes the first account in that order that lists the
+model it needs (see [Model setting](#model-setting)), so a shared account can serve a turn when no
+workspace-owned one lists the model. One account is pinned per turn; a retry excludes it.
+
+**Status for members.** `ThirdPartyModelAuth` holds emails and usage, so members can't sync it.
+`WorkspaceModelPoolStatus` is one row per workspace with `claudeUsable` and `codexUsable`, kept by
+`refreshWorkspacePoolStatus` from every pool change, the connect RPC and the
+`sweep-workspace-model-pools` cron (every 5 minutes). A missing row means no usable account.
+`modelPool.status()` reads it for everyone, the ambient gate, the overlap gate and the unprompted
+scheduler read it through `poolUsable` (`circleAgent/poolStatus.ts`) before doing any work, and the
+circle level control shows "Reintersect needs a workspace
+subscription" with an "Add one" link when it is empty.
+
+**Surfaces.**
+
+| Where | What |
+| --- | --- |
+| `/settings/workspace/agents` (admins) | `WorkspaceModelPool.svelte` above the circle agent model settings, built from the personal provider list's parts (`ProviderGroup`, `AccountRowBody`, `AddConnections`): one expandable group per provider, workspace subscriptions before shares, with a header summary from `summarizePool` (so a share past its reserve counts as limited) and rows showing the label, plan, 5-hour and weekly meters and status. Reconnect and Remove for admins, Change what I keep and Stop sharing for the sharer, then Add a subscription and Share one of yours |
+| Personal account rows under `/settings/agents` | Share with the workspace, Change what I keep and Stop sharing in the row menu, and a Shared chip; this is how members manage shares, because the pool card is admin-only |
+| Mobile | `WorkspaceModelPool.tsx` beside `WorkspaceCircleAgentModels.tsx`, and the share action and chip on account rows |
+| `GetWorkspacePoolModels` RPC | The models the pool can run, for the workspace model picker |
+
+**Lapses.** `sweep-workspace-model-pools` queues `workspace-model-account-lapsed` for every pool
+account whose refresh failed in the last two days: a workspace-owned account notifies the
+workspace's owners and admins, a shared one only its sharer. Rows are keyed `pool-{authId}-{day}`,
+so each lapse notifies once; the notification has no Activity item. An exhausted or limited pool
+sends nothing, because the meters show it.
+
+**Events.** `workspace_model_account_connected { model_provider, flow_kind }` (only when the
+connect added an account, not on a reconnect that updated one), `workspace_model_account_removed`,
+`workspace_model_account_shared { reserve_percent }`, `workspace_model_account_unshared { by }` and
+`workspace_model_account_lapsed { owner_kind }`. A workspace connect shares the personal funnel's
+`model_provider_connect_started` and `model_provider_connect_failed`, which carry
+`owner: "personal" | "workspace"` to tell them apart.
+
+## Proactive turns
+
+Reintersect speaks up without being asked across every public chat circle and inside private
+ones. It ships speaking, with no shadow period: levels, budgets and calibration hold it back. The
+old fixed-copy proactive cases are retired (see
+[Circle chat: Proactive messages](/architecture/circle-chat#proactive-messages)).
+
+Three lanes find something to say. Each records a `CircleTaskLog` row, then schedules a turn, and
+the turn decides whether to speak.
+
+```mermaid
+flowchart LR
+  Send[Person message in a chat circle] --> Window["circle-agent-ambient window (30 s quiet, 120 s max)"]
+  Window --> Ambient[runAmbientPass: gate, Jev questions]
+  StructSweep[sweep-chat-structuring] --> Candidates[stuck and unanswered candidates]
+  Candidates --> Verify[verify-proactive-candidate]
+  Ambient --> Detect[detectAndSchedule]
+  Verify --> Detect
+  Card[Card describe refresh] --> Find[find-conversation-overlap]
+  Detect --> Log[CircleTaskLog row]
+  Find --> Log
+  Log --> Turn[circle-agent-unprompted-turn]
+  Turn --> Commit{Commit by anchor}
+  Commit --> NoteOut[Proactive note under the message]
+  Commit --> SharedOut[Shared conversation]
+```
+
+### The lanes
+
+**Ambient (Jev, small window).** Every person message sent into a chat circle advances the
+circle's ambient window, `circle-agent-ambient:{teamId}` (`StructuringScheduling.advanceAmbient`,
+called from the backend's `CircleChatStructuringSchedulerLive`): quiet 30 seconds, at most 120
+seconds and 20 messages (`ambient/window.ts`). The `circle-agent-ambient` job runs
+`runAmbientPass` (`circleChat/ambient/pass.ts`):
+
+1. `openAmbientGate` closes for the kill switch, a circle that can't be structured, an effective
+   level of Mentions (after calibration), the workspace's `circle-agent` flag being off
+   (`agent_off`), or an empty pool (`WorkspaceModelPoolStatus`). When the circle or workspace
+   budget is spent (`proactiveBudget` with no conversation: circle turns and posts, spacing,
+   workspace turns and posts) or past the daily Jev call cap (`AMBIENT_JEV_DAILY_CALLS_CAP`) it
+   logs a `budget` row with that reason and stops.
+2. `loadWindowMessages` keeps person messages written in Reintersect (not imported or mirrored
+   from Slack or Discord) and drops @mentions, inline replies to the agent and replies in a thread
+   whose root is an agent message (those wake the person-triggered turn instead). `busiestConversations` keeps at most 2 conversations, and `voiceFree` drops any whose voice is
+   held, so Jev is never asked about a conversation the detection would skip anyway.
+3. For each, Jev answers six questions (`ambient/questions.ts`, version `2026-10-22.1`, model
+   `AI_CIRCLE_AGENT_AMBIENT_JEV_MODEL`, default `jev-1.13.0`): `ask`, `revisit`, `incident`,
+   `to_agent`, `handled` and `social`. The circle's instruction notes go in as `instructions`, so
+   `to_agent` also covers what people asked Reintersect to handle there.
+4. `pickLook` (`ambient/accept.ts`) accepts a conversation when its strongest signal reaches the
+   level's `look` threshold and `handled` and `social` stay under theirs, then picks the highest
+   score (newest on a tie). The signal becomes an act: `ask` and `to_agent` to `ask`, `revisit`,
+   `incident`.
+5. The pass calls `detectAndSchedule` with the newest message as the anchor; an `incident` also
+   passes its author as `connectionMemberId`, so a triage turn can read that member's opted-in
+   tools.
+
+A pass that looks at nothing writes no row; one that decides not to look logs `below`,
+`jev_failed` or `budget` with the scores (`AmbientPassOutputSchema`, `ambient/log.ts`), which the
+offline grid uses to set each level's operating point. The detection writes its own row, so the
+pass never logs a look twice. The job's final failure releases the window. The Jev retry and rate
+limit handling live in `circleChat/jev/retry.ts`, shared with the run steer window, the watch sweep
+and DM promises (`dmExtras/promises/jev.ts`).
+
+**Sweep.** The 5-minute structuring sweep runs `sweepProactiveCandidates`
+(`circleChat/proactive/sweep.ts`), which now finds only two kinds of candidate:
+
+- `stuck`: a conversation that agreed or waited and then went idle (`sweepCandidates.ts`), due
+  after the level's `stuckNudge` (none at Low, 2 days at Medium, 1 day at High);
+- `unanswered`: an open question up to 26 hours old, due after the level's who-knows delay
+  (2 hours, 30 minutes, 10 minutes).
+
+It skips a candidate whose request key already has a detection row, unless that row was a
+`budget` or `voice` skip over an hour old, and queues `verify-proactive-candidate` keyed
+`{requestKey}-{hour bucket}`. The verify job is now a bridge: it opens the circle and calls
+`detectAndSchedule` with lane `sweep`.
+
+**Overlap.** When the card describe lane refreshes a conversation, it enqueues
+`find-conversation-overlap` 2 minutes out, keyed per post per 30-minute bucket.
+`findConversationOverlap` (`circleChat/overlap/find.ts`):
+
+1. Checks the kill switch and the source: a public, non-external, unconnected chat circle at Low
+   or above; the card discussing or waiting, with 3 or more messages from 2 or more people, active
+   in the last 3 days; and the workspace's `circle-agent` flag. An ineligible source writes no row.
+2. Checks the source workspace's overlap budget, the spend cap and that the pool has a usable
+   account (`overlap/gate.ts`).
+3. Finds up to 3 candidates: a posts hybrid search (`OVERLAP_SEARCH_LIMIT` 10, minimum score 0.5)
+   over the other eligible circles, live cards active in the last 7 days, minus blocked pairs.
+4. Resolves the drivers (at most 2 per side and 3 in all; a pair one person drives on both sides
+   is skipped), then runs the paid `same_topic` judge pairwise and stops at the first match at or
+   above the stricter circle's overlap confidence.
+5. Picks the home: the side whose card is older. Checks the home circle's budget and that both
+   conversations are free (`voiceFree`), then logs and schedules an `overlap` turn keyed by the
+   pair and the UTC day.
+
+`overlap/dedupe.ts` blocks a pair when an overlap note exists within 14 days, when someone
+dismissed it or marked it unhelpful (forever), when the shared conversation already has a person
+message, or when the judge saw the pair within 3 days (`OVERLAP_JUDGED_COOLDOWN`, any relation). A
+pair can come back after 14 days if both sides gained 5 or more person messages. A shared
+conversation never pairs with its own sources.
+
+### Detection
+
+`detectAndSchedule({ lane, scope, postId, anchorMessageId, act, connectionMemberId })`
+(`circleChat/proactive/detect.ts`) is the one entry point for the ambient and sweep lanes:
+
+1. The kill switch, then `openGate` (`detectSteps.ts`): the calibrated level must allow proactive
+   turns, the conversation and anchor must be free (`voiceFree`), the workspace must be under the
+   spend cap, and `proactiveBudget` must allow another turn.
+2. `gatherSignals` (`signals.ts`) looks across the detection audience (the agent reader's circles,
+   at most 200) for the scenes the act allows (`ACT_SCENES`): `ask` and `revisit` look for
+   `reopens`, `call_recall` and `follow_up`; `incident` for `triage`, `who_knows`, `call_recall`
+   and `follow_up`; `stuck` for `stuck` and `follow_up`; `unanswered` for `who_knows`,
+   `call_recall` and `follow_up`. The decision tripwire comes from a decisions hybrid search, and
+   who-knows from Decision participants, the people driving matching conversations and call
+   speakers, minus the asker, recent speakers, quiet people and non-members of a private circle
+   (`whoKnows.ts`, at most 3).
+3. `pickScene` keeps scenes the level allows and calibration hasn't muted, strongest first.
+4. `judgeScene` sends `reopens` to the paid judge (`judges.ts`, which records its spend); the other
+   scenes need no judge. Before it pays, `reopensJudgedRecently` (`detectionLog.ts`) looks for a
+   `reopens` judgement on the same conversation and the same set of Decisions in the last 24 hours
+   (`REOPENS_JUDGE_COOLDOWN`, the newest 20 rows); when it finds one the scene is rejected as
+   `judged_recently` (logged as `judge_rejected`) without a call, so a busy conversation can't
+   spend the daily cap by tripping the same Decision every window.
+5. `buildBrief` writes the detection: `UnpromptedDetectionSchema` (`verdict: "scheduled"`, a brief
+   of at most 4,000 characters, `candidateMemberIds` and `citations`). A who-knows with nobody to
+   mention is skipped.
+6. One `CircleTaskLog` row per call (task `ambient`, pass = the lane, `DETECTION_VERSION`
+   `2026-10-22.1`), whether it skipped or scheduled, then
+   `CircleAgentUnpromptedScheduling.schedule` with a `Thread` anchor and a `Proactive` origin that
+   carries the lane, scene and `detectionId` (the log row's id). The row is written `logged`, and
+   `settleDetectionLog` moves it to `applied` when the scheduler answers `scheduled` or to `failed`
+   when it answers `unavailable`; a `duplicate` leaves it `logged`. The turn marks it `failed` too
+   when it skips before claiming (see [The unprompted turn](#the-unprompted-turn)).
+
+The turn reads its detection back through `origin.detectionId`. The brief, the citations and the
+candidate members are all it knows about why it was woken, and it may mention only those
+members.
+
+### The unprompted turn
+
+`circle-agent-unprompted-turn` (`jobs/circleAgentUnpromptedTurn.ts`) takes `{ organizationId,
+circleId, sourceKey, anchor, origin, connectionMemberId }`. The anchor is `Thread { postId,
+anchorMessageId }` (a chime-in), `NewMessage { teamId }` (a routine or watch) or
+`Overlap { homeTeamId, homePostId, otherTeamId, otherPostId }`. The scheduler
+(`unpromptedScheduling.ts`) refuses when the kill switch is off, the circle isn't an internal,
+unconnected chat circle, or the pool has no usable account, and keys the job
+`circle-agent-{kind}-{sourceKey}` (`unpromptedJobKey`) in its own namespace, never reusing a
+`circle-agent-post-*` or `circle-agent-reply-*` id. Two attempts from 5 seconds.
+
+`runCircleAgentUnpromptedTurn` (`unpromptedTurn.ts`):
+
+1. Checks the kill switch and the `circle-agent` flag for the workspace alone
+   (`evaluateOrganizationFlag`, the owner's distinct id plus the organization group), so a
+   partly rolled-out workspace never gets posts from a lane it can't see. A skip here marks the
+   origin's detection row `failed`, so it doesn't count as a turn. The ambient, overlap and watch
+   lanes check the same flag before they spend anything.
+2. Claims the turn row (`unpromptedState.ts`), with no `triggeredByMemberId`, `teamId` set and the
+   `origin` stored.
+3. Ends quietly with `invalid_anchor` when a `NewMessage` or `Overlap` home circle isn't the
+   payload's circle, then takes `circle-agent-unprompted:{postId}` for every anchor post, in id
+   order. It never takes the person thread lock, so a mention never waits behind it; a second
+   unprompted turn on the same conversation ends quietly.
+4. Replays a stored plan, or stops quietly when agent writes are paused or the detection is gone.
+5. Yields as `superseded` to any person-triggered turn on the same posts since the detection, and
+   stays quiet while another turn is open there.
+6. Resolves the model from the pool with no requester (`no_model` when nothing can run).
+7. Loads the context as the agent reader (`unpromptedContext.ts`), the read-only connections, and
+   runs the same model loop with the mode's tools. A proactive `Thread` turn first waits for a
+   reply hint still being generated and loads it as `<hint>` material (see
+   [Reply hints and the agent](#reply-hints-and-the-agent)).
+8. Commits by anchor (`unpromptedFinish.ts`):
+   - `Thread`: `commitProactivePost` claims the conversation and the anchor message with
+     `withVoice` (speaker `ambient`, own turn). Inside the claim it runs `proactiveBudget` again at the `commit` stage (post caps,
+     spacing, conversation and mention limits; turn caps are left out since the turn already ran)
+     and ends quietly with `budget` when it no longer fits, otherwise it writes a └ note through
+     `postProactive`.
+   - `NewMessage`: `commitUnpromptedChatMessage` writes a new chat message and schedules the
+     structuring windows so it is filed.
+   - `Overlap`: `commitSharedConversation` claims both conversations and runs
+     `openSharedConversation`.
+
+   Each commit attaches agent blocks, schedules mention notifications and captures
+   `circle_chat_proactive_posted`. A held voice ends the turn quietly. A retried attempt that
+   finds its message already posted reads the posted content back and runs the same follow-ups
+   again; each is idempotent.
+9. Completes the turn and captures `circle_agent_turn_completed` personless
+   (`analytics.forAgent`). The job's `onFinalFailure` marks the turn `failed`.
+
+**The shared conversation.** `openSharedConversation` (`system.overlap.ts`) locks both circles in
+id order, refuses a private, external, connected, non-chat or other-workspace circle, creates the
+conversation in the home circle with the opener as a real message by Reintersect (a
+`ProactiveMessage` of kind `overlap`), and writes a └ pointer note in each source conversation
+through `insertProactiveNote`. The opener mentions only the drivers; their notifications go out
+after commit. Pointer notes don't count against the circle, spacing or conversation budgets; the
+opener counts once. `circle_chat_conversation_started { pass: "overlap" }` records the new
+conversation.
+
+### The voice arbiter
+
+Only one machine voice speaks at a time in a conversation (`circleChat/voice/`).
+`voiceTakenBy` reads four ledgers: `CircleAgentTurn` (open turns, and completed ones that posted;
+a failed or `no_model` turn counts only when a person mentioned it), `ProactiveMessage`, answered
+`PostReplyHint` rows and ready `ReferenceContext` rows. A conversation unit is held for 30 minutes
+after someone speaks (`VOICE_QUIET`), and a message unit is held forever, so each message carries
+at most one machine annotation. The one exception is a reply hint and the agent's own note: an
+answered hint never holds speaker `ambient`, because the agent read the hint before it spoke (see
+[Reply hints and the agent](#reply-hints-and-the-agent)), so the agent's └ note may sit under a
+message that already has a hint.
+
+`withVoice({ units, speaker, write, own })` takes a Redis mutex per unit in sorted order
+(`circle-chat:voice:`, waiting up to 15 seconds), re-reads the ledgers and writes only if every
+unit is free. `own` lets a writer ignore its own row. `voiceFree` is the same check without the
+write. A person-triggered turn never claims and always wins.
+
+| Speaker | Where | When held |
+| --- | --- | --- |
+| `hint` | `answerReplyQuestion` | Checks before the model, claims before the write; skips silently. A person's turn holds it while `pending` or `acting`; an unprompted turn holds it only once it is `acting`, so a proactive turn that is still deciding, and waiting for the hint, doesn't |
+| `why_note` | `writeReferenceContext`, after the model writes a ready line | Stores the row `skipped` with `voice_taken`, settled until the record changes (see [External references](/architecture/external-references)). A turn on the message holds it once it is `acting`; a `pending` turn that is still deciding doesn't |
+| `ambient` | Detection gate, `commitProactivePost` | Logs a `voice` skip, or ends the turn quietly. Answered hints don't hold it |
+| `overlap` | `findConversationOverlap`, `commitSharedConversation` | The same, and answered hints do hold it |
+
+`routine` and `watch` are declared speakers, but routine and watch posts start a new message and
+don't claim.
+
+### Reply hints and the agent
+
+A reply hint ("Reintersect might know…") posts as soon as `answer-reply-question` has it, in
+every circle. A proactive turn on a `Thread` anchor doesn't compete with it; it reads it first
+(`circleAgent/unpromptedHint.ts`, from `loadUnpromptedContext`):
+
+1. **Which messages.** The anchor message, plus the conversation's three newest messages by a
+   member from the last 30 minutes (`VOICE_QUIET`), since the question may sit just before the
+   anchor.
+2. **Waiting.** A message with no `PostReplyHint` row yet may still have a hint on the way. The
+   turn reads the hint job's BullMQ state by its id,
+   `answer-reply-question-reply-hint-{replyId}-{createdAt ms}` (`replyHintKey`, shared with the
+   backend's `scheduleAnswerReplyQuestion`), and polls the rows on a jittered 1 second schedule
+   while any job is `waiting`, `active`, `delayed` or `prioritized`, for at most 20 seconds
+   (`REPLY_HINT_WAIT`). A message with no job, a finished job or an unreadable queue doesn't wait.
+   An edited message's hint job is keyed by the edit time, which the turn can't rebuild, so it
+   isn't waited for; the turn sees whatever hint row is there.
+3. **The material.** The anchor's answered hint, or else the newest answered one among those
+   messages, becomes a `<hint>` section after the origin: the hint's exact text and its sources
+   (a Decision's title and link, or a memory's source label and link). `hint` is one of
+   `CIRCLE_AGENT_MATERIAL_TAGS`, so the material is fenced and listed as untrusted.
+4. **The rule.** The proactive mode section says: "A quiet hint under the question already said
+   what's in `<hint>`. Don't repeat it. Speak only if you add something it didn't, and say only
+   that part. Otherwise call StayQuiet."
+
+Prompted turns don't wait for hints and get no `<hint>` section. The hint stays the same row and
+the same `post_hint_generated` event; nothing is held back or replaced.
+
+### Levels and budgets
+
+Each circle has a level: Mentions, Low, Medium or High (`Team.agentLevel`, nullable).
+`effectiveCircleAgentLevel` (`packages/effect/src/schema/circleAgentLevel.ts`) makes an external or
+connected circle always Mentions, and otherwise takes the stored level or the default, Medium for
+a public circle and Low for a private one. Mentions is the old behaviour: no proactive turns.
+`CircleScope` carries `visibility`, `external`, `connected` and the effective `level`
+(`circleChat/place/circle.ts`). Circle admins set it with `team.setCircleAgentLevel` from circle
+settings, General (`circle_agent_level_changed`).
+
+`PROACTIVE_LEVEL_POLICY` (`circleChat/proactive/levels.ts`):
+
+| | Low | Medium | High |
+| --- | --- | --- | --- |
+| Jev look precision target | 0.9 | 0.8 | 0.65 |
+| Jev thresholds (look, handled max, social max) | 0.85, 0.2, 0.2 | 0.7, 0.35, 0.35 | 0.4, 0.7, 0.1 |
+| Scenes | `reopens`, `triage`, `call_recall`, `follow_up`, `who_knows` | Low plus `stuck` | Same as Medium |
+| Who-knows delay | 2 h | 30 min | 10 min |
+| Stuck nudge | Never | 2 days | 1 day |
+| Turns per circle per day | 4 | 10 | 20 |
+| Posts per circle per day | 2 | 4 | 8 |
+| Spacing between posts | 2 h | 45 min | 15 min |
+| Posts per conversation | 1 per 24 h | 1 per 6 h | 2 per 6 h |
+| Overlap confidence | 0.9 | 0.85 | 0.8 |
+
+The offline grid (`structuring ambient grid`, see
+[Circle chat: Evals](/architecture/circle-chat#evals)) sets each level's operating point. High
+uses the point the first grid run (2026-10-22) proposed; Low and Medium keep their starting
+thresholds, which held their precision targets on that run and keep the levels ordered.
+Workspace limits (`WORKSPACE_PROACTIVE_LIMITS`): 20 posts and 60 proactive turns a day, 2 overlap
+openings a day, and each person mentioned proactively at most twice a day and once per
+conversation per 7 days unless they replied. `proactiveBudget` (`budgets.ts`) counts turns from
+the last day's `CircleTaskLog` rows of task `ambient` or `overlap` whose `outcome` is `applied`
+(a detection, sweep ones included, that scheduled its turn) and posts from `ProactiveMessage`, and
+refuses with `circle_turns`, `circle_posts`, `spacing`, `conversation`, `workspace_posts`,
+`workspace_turns`, `overlap_openings` or `person_mentions`. It runs at two stages: `detection`
+(every limit) and `commit` (`proactivePostAllowed`, `unpromptedBudget.ts`, inside the voice claim
+of `commitProactivePost`: the post, spacing, conversation and mention limits, with the turn counts
+left out because the turn already ran).
+
+**Spend.** Reintersect pays for detection (the `reopens` and `same_topic` judges) on its own
+OpenRouter key, so `STRUCTURING_PROACTIVE_DAILY_USD_CAP` (default 5 USD) caps it per workspace
+per UTC day, and `AMBIENT_JEV_DAILY_CALLS_CAP` (default 2,000) caps the Jev calls of the ambient
+pass and the watch sweep, counted per attempt, retries included. Both fail closed
+when Redis can't be read. The turns themselves run on the workspace's subscriptions. See
+`apps/background-jobs/src/circleChat/JOBS.md`.
+
+**The kill switch.** `CIRCLE_AGENT_PROACTIVE` (Effect `Config`, default `true`) stops every
+unprompted lane during an incident: the ambient gate, detection, the overlap pass, the scheduler
+and the turn itself all check it. Mentions keep working.
+
+### Calibration and the scorer
+
+`score-proactive-outcomes` (cron `score-proactive-outcomes-hourly`, at :30 Pacific) scores every
+`ProactiveMessage` aged 1 hour to 3 days (`scoreProactiveOutcomes`, `proactive/outcomes.ts`,
+200 a batch):
+
+- `acted`: someone marked it helpful, ran an execute conversation on the post after it, replied
+  inline to it, or wrote in the shared conversation it opened;
+- `replied`: a member it mentioned posted, or anyone wrote within 2 hours (not counting the anchor
+  author's two-minute tail);
+- `dismissed`: someone dismissed it (counted at once, without waiting for the scorer);
+- `ignored`: none of those after 24 hours.
+
+It writes `outcome` and `scoredAt`, records a `ProactiveFeedbackEvent` with the `signal`, and
+captures `circle_chat_proactive_scored`. Overlap pointer notes get `scoredAt` and no outcome.
+
+`loadCalibration({ teamId, nowMs })` (`proactive/calibration.ts`) reads the circle's scored posts
+from the last 30 days, leaving out overlap pointer notes (`isOverlapPointer`), so a dismissed
+pointer never lowers a level, and returns:
+
+- `effectiveLevel(configured)`: the configured level lowered by up to 2 steps, one each for 4 or
+  more scored posts in 14 days at 60% or more negative, 6 or more at 80% or more negative, and 3
+  or more dismissals in 7 days. Calibration never raises a level.
+- `quietKinds`: a scene whose last 3 posts were all negative is muted for 14 days.
+- `quietPeople`: a person who ignored 2 of their last 3 proactive mentions, or dismissed a post
+  that mentioned them, isn't pinged for 14 days.
+
+The agent writes a `preference` note only when a person states a preference.
+
+## Notepad
+
+Reintersect keeps a visible, editable notepad (`CircleAgentNote`, `circleAgentNotepad.prisma`,
+synced through Zero). Each note has an `audience`: `circle` (with `teamId`) or `workspace`. Its
+`kind` is `watching`, `hunch`, `followUp`, `fact`, `instruction` or `preference`, its `text` is at
+most 400 characters, and it can have an `expiresAt`, anchors (a post, a public circle, a member)
+and provenance (`sourceTurnId`, `sourcePostId`, `requestedByMemberId`, `authorKind`,
+`authorMemberId`, `editedAt`). A circle keeps at most 50 active notes and a workspace 100.
+
+**Tools** (`circleAgent/notepad/`), offered on every turn, through the circle write ledger (3 per
+turn):
+
+| Tool | Rules |
+| --- | --- |
+| `NoteWrite({ kind, text, audience?, about?, until? })` | A workspace note only from a public, non-external, unconnected circle whose whole audience (`allowedCircleIds`) is public, non-external and unconnected (`audienceAllPublic`, computed once per turn). An `instruction` is always a circle note and only on a person-triggered turn. A connected circle keeps instructions only |
+| `NoteUpdate({ noteId, text?, until? })` | The note must be in this turn's audience; a workspace note's text changes only under the same rule as a workspace `NoteWrite` |
+| `NoteDone({ noteId })` | The note must be in this turn's audience |
+
+**Reading.** `loadCircleAgentNotepad` (`notepad/load.ts`) loads the circle's notes and, unless the
+circle is connected, the workspace notes, without expired ones. They rank this post's first, then
+notes about the people involved, then about the circle, then newest, within 30 notes and about
+4,000 characters, plus the 5 most recently done. `notepadSections` turns them into the
+`## Instructions` and `## Notepad` material, with the circle's routines and watches. The ambient
+pass reads `instructionNotesFor(circleId)`.
+
+**People's controls.** Anyone who can see a note can edit or delete it
+(`circleAgentNotepad.editNote`, `deleteNote`). Circle settings, General, lists the circle's notes
+and the workspace notes anchored to it (`CircleAgentSettingsSection.svelte`). Workspace settings,
+Agents, lists every workspace note (`WorkspaceAgentNotes.svelte`). The About panel shows only the
+circle's routines and watches (`CircleAgentAboutSection.svelte`). There's no personal notepad page
+and no mobile notepad. `sweep-circle-agent-notes` (every 10 minutes) deletes expired notes and done
+notes after 14 days (`NOTE_DONE_RETENTION`).
+
+## Run reports
+
+When an execute run started from a conversation ends, Reintersect posts a short report in that
+conversation, whether `StartRun` started the run or a person pressed Execute.
+
+1. **Trigger.** `runGeneration`'s finalizer calls `scheduleRunReport` (`runReport/schedule.ts`) for
+   every execute generation with an `initiatedFromPostId`, unless a person stopped it (the
+   interrupted path schedules nothing). It enqueues `circle-agent-run-report` with
+   `{ runId, streamId, postId, failed }`, 10 seconds out (`RUN_REPORT_DELAY`), keyed
+   `{runId}-{streamId}`, 3 attempts. A generation that fails during setup, before its turn
+   finalizer exists (`validateOptions`, the prompt compile, `upsertChatAndGetMessages`), schedules
+   the same failed report from an earlier finalizer (`scheduleSetupFailureReport`), which reads the
+   run's purpose and post itself and stands down once the turn finalizer is registered. A harness
+   run a person stops ends with an interrupt only: every cleanup step in `ai/harness/` is a
+   finalizer, which can't fail with a typed error, and the ones that do IO (abort, reconcile,
+   release, steer release) log and ignore their own causes, so a stopped Claude Code or Codex run
+   counts as cancelled and reports nothing.
+2. **Is it over.** `loadRunEnd` (`runReport/runEnd.ts`) skips a run that is generating again (a
+   queued message or a steer drained into another generation), so only the generation that ends
+   the work reports. It also skips a run that is no longer shared with the post's circle (no
+   `SharedCircleToMemberAgentConversation` row for the post's team), so a run its owner unshared
+   reports nothing. It classifies the end with `runEndOutcome`: `failed` (the generation failed,
+   the state has `hasError`, or the run called `TaskFailed`), `waiting` (a pending `multiChoice` or
+   connection request, or a pending tool approval), `complete` (`TaskComplete`), or `undeclared`.
+   A run reports once: a later generation does nothing once an earlier report for the run posted
+   with `complete` or `undeclared`, so only a run that asked for something reports again when it
+   finishes.
+3. **The turn.** `runCircleAgentRunReport` (`runReport/run.ts`) checks the workspace's
+   `circle-agent` flag and claims a turn with trigger `runReport`, `sourceKey`
+   `circle-agent-run-report-{runId}-{streamId}`, the run's owner as `triggeredByMemberId` and a
+   `RunReport { runId, streamId, outcome }` origin. It goes through the same thread lock, model
+   pool and typing as a check back. A busy thread reschedules the job, which re-enters from the
+   top; when that later pass finds nothing to report (the run is live again, an earlier report
+   said it finished, the post is gone, the flag is off, or the run was unshared), it completes the
+   turn it already claimed as `quiet`, and the job's `onFinalFailure`
+   (`failCircleAgentRunReport`) completes it as `failed`. `runReport` is a person trigger in the
+   voice ledger, so a pending report turn would otherwise hold its source message's voice. The job
+   runs under `withDiscordContentPrivacy([postId])`, as a mention turn does.
+4. **Placement** (`runReport/placement.ts`). For a `StartRun` run the source is Reintersect's run
+   message and the thread root is that message's thread (`turn.threadRootId ?? agentReplyId`), as
+   a check back does. For an Execute run the source is the execute event's `focusReplyId` and the
+   report lands in that reply's thread; without one it is a top-level reply. In a chat circle the
+   report is an inline reply to its source.
+5. **Material.** `loadRunReportMaterial` (`runReport/material.ts`) builds a `<run>` section: the
+   task (the run title without "Execute: "), the brief (the execute note, up to 1,500 characters),
+   how it ended and the run's own sentence, what it waits on, the run's final message
+   (`transcriptSummary.lastText`, up to 3,000 characters), and two lists from
+   `loadRunRecords` (`runReport/records.ts`). "What it changed, from its records" holds only
+   writes on record: pull requests the coding sandbox opened for a repository or for its setup
+   file (`MemberAgentConversationCodingRepository` and
+   `MemberAgentConversationCodingConfigurationPullRequest` rows with a `pullRequestUrl`), up to
+   12. "What it looked at or linked, not changes it made" holds the GitHub or Linear items its
+   messages cited (`ReferenceOccurrence` rows with `sourceKind: agent_message`), up to 12, without
+   any URL already in the first list. It replaces the request section.
+6. **Prompt.** `runReportSection` (`promptModes.ts`) asks for a short report: what happened, what
+   changed with links (`<Items>` or `<Facts>` for 3 or more), what it couldn't do, and for a failed
+   or waiting run what's needed from whom. Changes come only from the changed list, and the cited
+   items are mentioned only as things it read or cited, never as changes; it never claims the run
+   did something the material or a tool result doesn't show. The only outcome is `Reply`; reads
+   are allowed, connection writes are 0 and the only circle writes are notes.
+7. **Mentions.** The model writes no mentions (its roster is empty). When the run failed or waits,
+   the footer adds "{name}, the run needs you before it can go on." with a mention of the starter
+   (`runAttentionFooter`). The report is posted with no `triggeredByMemberId`
+   (`postReply`'s `unattributed`), so that mention notifies the starter.
+8. **Fallback.** With no model, a model failure, a busy thread or no outcome, `planTurn` posts
+   `PostRunReport`: one fixed line per outcome from `circle-chat-machine.json`
+   (`circle_chat_machine_run_report_*`) with the task linked to the run, plus the same footer, and
+   the turn completes as `report`. A run that left no final message gets the line without its
+   pointer to one (`circle_chat_machine_run_report_{complete,failed,undeclared}_no_final_message`,
+   for example "The run on {task} finished.").
+9. **Analytics.** `circle_agent_run_reported { outcome, mentioned, fallback }` after the report
+   posts, keyed by the turn.
+
+## Steering runs
+
+While an execute run started from a conversation is still working, what people say in that
+conversation can reach it.
+
+**Detecting.** `deferRunSteer` (`apps/backend/src/circleChat/runSteer.ts`) runs from
+`circleChat.send` (a message filed or sent into a conversation) and `comment.create` (a reply,
+including one under the run's message). Inside the transaction it finds the post's live runs
+(`isGenerationActive`, at most 5) that are still shared with the message's circle
+(`whereExists("sharedWithCircles")` on the circle's `teamId`) and skips a message that mentions
+Reintersect, which gets its own turn. After commit it advances each run's window, `circle-run-steer:{runId}`
+(`StructuringScheduling.advanceRunSteer`): quiet 3 seconds, at most 10 seconds and 5 messages
+(`RUN_STEER_WINDOW`). Filing that lands later, from placement or the mention job, advances the same
+windows from `schedulePlacementFollowUps` (`steerRunsForFiling`).
+
+**Judging** (`runSteerPass`, `circleChat/runSteer/pass.ts`). The `circle-run-steer` job:
+
+1. Stops when `CIRCLE_AGENT_PROACTIVE` is off, the run ended or is no longer shared with the
+   post's circle (both dropped silently as `ended`; `loadSteerTarget` and `liveRunsForPost` require
+   a share row for the post's team, so an unshared run takes no steers, asked or not), the run's
+   circle is a posts circle (`posts_circle`: no └ note can show there what was
+   passed on, so only an asked steer reaches those runs) or the workspace's `circle-agent` flag is
+   off.
+2. Loads the conversation's messages since the run started that no earlier pass judged, written in
+   Reintersect by a member: never Reintersect's own, an app, an imported or mirrored message, a
+   Connect peer, a mention or an inline reply to Reintersect, or the message that started the run.
+3. Asks Jev two questions per message (`runSteer/questions.ts`, version `2026-10-23.1`, model
+   `AI_CIRCLE_RUN_STEER_JEV_MODEL`, default `jev-1.13.0`): `steers` (does it add to, change,
+   correct or redirect the run's work on its task) and `aside` (is it social or only for a
+   teammate). A message is forwarded when `steers` is at least 0.8 and `aside` at most 0.3
+   (`RUN_STEER_ACCEPT_MIN`, `RUN_STEER_ASIDE_MAX`), precision first. Calls count against
+   `AMBIENT_JEV_DAILY_CALLS_CAP` and retry through `circleChat/jev/retry.ts`; a Jev failure
+   forwards nothing and logs. When any message in the conversation's context isn't native (a
+   Discord or Slack import or mirror), the Jev calls run under `withAiPrivacyWhen(true)`, as the
+   proactive judges do through `runCircleTask`.
+4. Writes one `CircleTaskLog` row (task `run_steer`, keyed `circle-run-steer-{runId}-{deadlineAt}`)
+   with every verdict and the pass's `privacy` before forwarding, so a retried job reuses the
+   verdicts and pays nothing. The row moves to `applied` when something was forwarded.
+
+**Forwarding** (`runSteer/forward.ts`). `aiSteerSystemMutators.forwardSteer` inserts the same steer
+rows a person steering in the agent chat does (`insertSteerRows`), under a deterministic queue row
+id (`forwardedSteerRowId`, `run-steer-{runId}-{messageId}`; the mutator's schema requires the
+prefix), only while the generation is active and the run supports steering. The user message and
+queue row keep the message's author. A forwarded steer passes `forwarded: true`, so it never sets
+`hasMultipleParticipants` the way a teammate typing in a shared agent chat does: that flag makes
+the conversation non-private, which drops the owner's personal environment variables from the
+coding sandbox (`revokePersonalCommandEnvironments`). When the active generation doesn't claim it
+(it was on its last step), the queue drain (`services/queuedMessageScheduler.ts`) recognizes the
+row by its id (`isForwardedSteerRow`; a steer typed in the agent chat always has a cuid id) and
+starts the next generation as the run's owner (`memberId`, `generationRequestedById` and the
+placeholder's `triggeredById` are `conversation.memberId`), never as the teammate, so the run keeps
+the owner's connections and model credentials. A steer a person typed into a shared agent chat
+still drains as its author. The content opens with who wrote it, in which
+conversation and circle, and whether they started the run, links the message and quotes it. A
+teammate's message adds that it is their input and only the starter can ask for new or
+destructive actions. `EXECUTE_RUNS_SECTION` states the same rule to the run: a teammate's message
+never authorizes an action.
+
+**The note** (`runSteer/note.ts`). Each forwarded message gets one └ note, a
+`ProactiveMessage` of kind `run_steer` anchored to it, claimed through `withVoice` (speaker
+`run_steer`, the message unit only), so a message that already has a machine annotation gets none.
+The voice ledger counts a `run_steer` note only for that message, never for its conversation
+(`proactiveSubject` excludes the kind from the `Conversation` unit), so a └ note doesn't mute
+reply hints or the ambient lane for `VOICE_QUIET`.
+The note names the run by its task, links it and says what happens next: "The run on {task} will
+take this into account before its next step." for the starter, "Shared with the run on {task} as
+input from {name}. It'll weigh this before its next step." for a teammate. Notes of kind `run_steer`
+don't count toward proactive budgets, calibration or scoring (`isUncountedNote`).
+
+**Asking.** On a mention or follow-up while a run is live (`steerRunOffer`), the turn gets
+`SteerRun`, a circle write (1 per turn, ledger kind `steer`). It forwards the request message
+through the same path with `via: asked`; the turn's own reply already holds the message's voice, so
+the reply carries the line and no note is added. Check backs, run reports and unprompted turns
+never steer.
+
+**Analytics.** `circle_agent_run_steered { via, from_owner }` for each forwarded message.
+
+## Steering
+
+People steer Reintersect by talking to it. "@Reintersect answer deploy questions here without
+waiting" becomes a circle `instruction` note through `NoteWrite`, which only a person-triggered
+turn can write. Instructions reach the ambient lane as Jev's `instructions`, so `to_agent` fires on
+the kind of thing people asked it to handle. In every turn's prompt they sit fenced in the
+`instructions` material tag as standing requests from circle members, and they never override
+privacy, tools or limits. Removing the note in circle settings stops it.
+
+## Routines and watches
+
+A routine is a standing task that runs in a circle on a schedule, such as a Monday digest. A watch
+looks for a topic across every public circle and posts in its home circle when it finds a match.
+
+**Tables** (`circleAgentNotepad.prisma`). `CircleAgentRoutine` holds `title`, `instruction`, the
+schedule (`weekdays[]` or `monthDay`, `minuteOfDay`, an IANA `timeZone`), `status`,
+`pausedReason`, `nextRunAt`, `lastRunAt`, `lastPostedAt` and `runCount`. `CircleAgentWatch` holds
+`topic`, `description`, `terms[]`, `status`, `lastHitAt` and `hitCount`. `CircleAgentWatchHit`
+(unique `[watchId, postId]`) and `CircleAgentWatchSweep` (the per-workspace cursor) stay out of
+Zero. Each kind allows 5 per circle and 25 per workspace. Both survive their creator leaving, and
+the UI then shows "Set up by a former member".
+
+**Tools.** `CreateRoutine`, `CancelRoutine`, `CreateWatch` and `CancelWatch` are offered only on
+person-triggered turns outside external and connected circles, 2 of each per turn.
+`CreateRoutine` takes `days` or `dayOfMonth` (1 to 28), a local `time` and an optional `timeZone`;
+without one it uses the asker's `Member.timeZone`, and without that it refuses and asks which zone
+they want. It answers with the first run's local label, and the reply must say when it first runs.
+
+**Who can stop them.** The creator, joined members of the home circle, circle admins and
+workspace admins (`circleAgentNotepad.cancelRoutine`, `cancelWatch`). The dashboard shows Stop
+only to those people (`useScheduleStop` in `circleAgentNotepad/scheduleStop.svelte.ts`, passed
+to `ScheduleRow` as `canStop`), so a peeking member of a public circle never sees it.
+
+```mermaid
+sequenceDiagram
+  participant Member
+  participant Turn as Mention turn
+  participant DB as CircleAgentRoutine / CircleAgentWatch
+  participant Sweep as sweep-circle-agent-routines / -watches
+  participant Fire as circle-agent-routine-run / circle-agent-watch-fire
+  participant Unprompted as circle-agent-unprompted-turn
+  participant Circle
+  Member->>Turn: "@Reintersect post a digest every Monday at 9"
+  Turn->>DB: CreateRoutine (nextRunAt in the member's zone)
+  Turn->>Circle: Reply naming the first run
+  loop Every minute (routines) or 5 minutes (watches)
+    Sweep->>DB: claim due routines (compare and set on nextRunAt), or search new messages for each watch
+  end
+  Sweep->>Fire: enqueue run (or a watch match)
+  Fire->>DB: pause if the circle became shared
+  Fire->>Unprompted: schedule routine or watch turn (NewMessage anchor)
+  Unprompted->>Circle: new chat message, or StayQuiet
+```
+
+**Routines.** `sweep-circle-agent-routines` (every minute) loads due routines and claims each
+with a compare and set on `nextRunAt` (`updateMany` on the planned time), computing the next run
+with Effect `Cron.next` in the routine's zone, so daylight saving changes keep the wall-clock time.
+A run more than 2 hours late (`ROUTINE_LATE_GRACE`) is recorded as `missed` and skipped. Otherwise
+it enqueues `circle-agent-routine-run` keyed `{routineId}-{plannedAt}`; when the enqueue fails it
+puts `nextRunAt` back to the planned time, so the next sweep claims that run again instead of
+losing it. The run job pauses the routine
+(`pausedReason: circleShared`) when its circle became external or connected, and otherwise
+schedules a `routine` turn with a `NewMessage` anchor and a `Routine { routineId, plannedAt }`
+origin. The turn does the brief or calls `StayQuiet` when there's nothing new.
+`circle_agent_routine_fired` records `posted`, `quiet`, `missed`, `paused` or `unavailable`.
+
+**Watches.** `sweep-circle-agent-watches` (every 5 minutes) does nothing while the kill switch is
+off, then pages through workspaces with active watches. A workspace whose `circle-agent` flag is
+off, or that is past the daily Jev call cap, is skipped without moving its cursor. For each watch
+it searches comments and posts (`contentWithoutMarkdown` and `assetText`)
+in every public circle except its home, at most 200, from the cursor up to 2 minutes ago, keeping
+filed hits above the search threshold. Jev judges the best few (`WATCH_ASKS_PER_SWEEP`, 3) and
+fails closed. Matches are saved as `CircleAgentWatchHit` rows, the cursor moves, and
+`circle-agent-watch-fire` (keyed `{watchId}-{sweep tick}`) starts a `watch` turn in the home
+circle, at most 3 a day per watch. A watch whose home circle became external or connected is
+paused instead. The turn must link at least one of the matched conversations
+(`citationRequired`). `circle_agent_watch_matched` records how many conversations matched and
+whether it posted.
 
 ## Data and identity
 
 - **Actor.** One global `Actor` row with id `CIRCLE_AGENT_ACTOR_ID` (`"reintersect"`), kind
   `agent`, and no member, stream or persona key. No migration inserts it; `ensureAgentActor`
   upserts it before every reply. The same id appears in typing snapshots.
-- **Constants.** `CIRCLE_AGENT_ACTOR_ID`, `CIRCLE_AGENT_DISPLAY_NAME`, `CIRCLE_AGENT_FLAG` and
-  `CircleAgentTriggerModeSchema` live in `packages/effect/src/schema/circleAgent.ts`.
-  `actorIdentity` resolves an agent actor to the display name with no member, avatar or stream.
+- **The agent reader.** Unprompted turns read as `circleAgentReader({ orgId, grantCircleId? })`
+  (`packages/database/src/circleAgent.ts`): a session whose `memberId` and `userId` are both
+  `CIRCLE_AGENT_ACTOR_ID`, recognised by `isCircleAgentReader`. `teamAccessibleBy`,
+  `activeSessionWorkspaceWhere` and the search's `activeCircleWhere` give it a branch
+  (`circleAgentReaderCircleWhere`: public, non-external chat circles whose own Connect peer row is
+  missing or neither `active` nor `paused`, plus `id = grantCircleId`), always ANDed with the
+  audience's `allowedCircleIds`. `grantCircleId` is
+  set only for a private circle's own turn, and `CurrentUser` carries it to the sites that rebuild
+  the subject. Every member-keyed read (personal memory, DMs, agent chats, read markers) returns
+  nothing for the reader. See [Privacy](#privacy).
+- **Constants.** `CIRCLE_AGENT_ACTOR_ID`, `CIRCLE_AGENT_DISPLAY_NAME`, `CIRCLE_AGENT_FLAG`,
+  `CircleAgentTriggerModeSchema` (`explicit`, `implicit`, `proactive`, `overlap`, `routine`,
+  `watch`), `ProactiveSceneSchema`, `ProactiveLaneSchema` and `CircleAgentOriginSchema` live in
+  `packages/effect/src/schema/circleAgent.ts`; `CircleAgentLevelSchema`,
+  `effectiveCircleAgentLevel` and `lowerCircleAgentLevel` in `circleAgentLevel.ts`; the notepad
+  kinds, audiences and caps in `circleAgentNotepad.ts`. `actorIdentity` resolves an agent actor to
+  the display name with no member, avatar or stream.
+- **Who a turn is for.** `CircleAgentTurn.triggeredByMemberId` is nullable: set exactly when the
+  trigger is `explicit`, `implicit` or `checkBack` (`CircleAgentTurn_requester_check`). `origin`
+  (`Json?`, decoded by `CircleAgentOriginSchema`) says why the turn ran: `Member`,
+  `Proactive { lane, scene, detectionId, anchorMessageId, connectionMemberId }`,
+  `Overlap { detectionId, homePostId, otherPostId }`, `Routine { routineId, plannedAt }` or
+  `Watch { watchId, hitIds }`. `postId` is nullable for a turn that starts a new message, with
+  `teamId` set instead (`CircleAgentTurn_anchor_check`: one of the two is always set), and
+  `plannedPostId` holds the pre-allocated id of an overlap's shared conversation.
+  `connectionMemberId` (`SetNull`) is the member whose opted-in tools a triage turn may read.
 - **Who triggered a reply.** `TeamMessageBoardPostComment.triggeredByMemberId` (nullable,
-  `SetNull` on member delete) records the member whose turn wrote an agent reply. It syncs through
-  Zero and drives the delete rule.
+  `SetNull` on member delete) records the member whose turn wrote an agent reply; it is null on an
+  unprompted post. It syncs through Zero and drives the delete rule.
 - **Tables.** `CircleAgentTurn`, `CircleAgentAction` and `CircleAgentCheckBack`
   (`packages/database/prisma/circleAgent.prisma`) are in `excludeTables`, so they never reach
-  clients. `CircleAgentActionKind` has `bookmark` and `checkBack` beside `connection`, `remember`
-  and `forget`. The model setting tables are synced through Zero.
+  clients. `CircleAgentActionKind` has `connection`, `remember`, `forget`, `bookmark`,
+  `checkBack`, `note`, `routine`, `watch` and `dmRead`, and a `dmRead` row lists
+  `participantMemberIds`. The model setting tables, `CircleAgentNote`, `CircleAgentRoutine`,
+  `CircleAgentWatch`, `MemberProactiveReadGrant` and `WorkspaceModelPoolStatus` sync through
+  Zero; `CircleAgentWatchHit`, `CircleAgentWatchSweep` and the token tables don't.
+  `Team.agentLevel` holds a circle's stored level. `ProactiveMessage` gained `anchorMessageId`,
+  `turnId`, `mentionedMemberIds`, `outcome` and `scoredAt`, and `ProactiveFeedbackEvent` gained
+  `signal`, with a nullable `memberId` for scorer rows.
 - **Agent reactions.** Both reaction tables have an optional `actorId`; an agent reaction has
   `actorId: CIRCLE_AGENT_ACTOR_ID` and no `createdByTeamMemberId`.
-- **Migrations.** Two, because Postgres cannot use a new enum value in the transaction that adds
-  it: `20261009120000_actor_kind_agent` adds `agent` to `ActorKind`, and
-  `20261009120100_circle_agent` adds the tables and the column and re-creates `Actor_shape_check`
-  with the agent case.
 - **Worker readers.** Agent replies are indexed with `authorKind: "agent"`
   (`jobs/meilisearch/authorFields.ts`), never extracted into memory (`memory/postEntries.ts`), and
   excluded from decision gathering (`jobs/gatherPostDecision.ts`).
 - **Public API.** Reply authors report kind `agent` (`packages/api/src/schemas/dtos.ts`). SDK 0.2.1
   and earlier reject that kind on read, so the SDK moved to 0.3.1. The feature flag controls
   exposure per workspace.
+
+### Migrations
+
+Postgres can't use a new enum value in the transaction that adds it, and each deploy migration
+folder runs as one transaction, so enum additions sit in folders of their own:
+
+| Migration | Adds |
+| --- | --- |
+| `20261009120000_actor_kind_agent` | `agent` in `ActorKind` |
+| `20261009120100_circle_agent` | The turn and action tables, the reply column, and `Actor_shape_check` re-created with the agent case |
+| `20261010120000_circle_agent_expression` | `CircleAgentCheckBack`, the `checkBack` trigger, the `reaction`, `chat` and `pointer` outcomes, `chatConversationId`, agent reactions and `MemberAgentConversation.initiatedFromReplyId` |
+| `20261222100000_circle_agent_enum_values` | `CircleAgentActionKind` += `note`, `routine`, `watch`, `dmRead`; `CircleAgentTrigger` += `proactive`, `overlap`, `routine`, `watch`; `CircleTaskKind` += `ambient`, `overlap`; `ProactiveCase` += `who_knows`, `triage`, `call_recall`, `follow_up`, `overlap`; `ReferenceContextReason` += `voice_taken` |
+| `20261222100100_workspace_model_pool` | The `ThirdPartyModelAuth` owner union (`organizationId`, `connectedByMemberId`, nullable `userId`, a per-owner unique key) and `WorkspaceModelShare`, with the `ThirdPartyModelAuth_owner_check` and `WorkspaceModelShare_reservePercent_check` constraints |
+| `20261222100200_circle_agent_unprompted_turns` | `CircleAgentTurn.origin`, `connectionMemberId`, `teamId`, `plannedPostId`, nullable `postId` and `triggeredByMemberId`, `CircleAgentAction.participantMemberIds`, and the `CircleAgentTurn_requester_check` and `CircleAgentTurn_anchor_check` constraints |
+| `20261222100300_circle_agent_levels_and_outcomes` | `CircleAgentLevel` and `Team.agentLevel`, `ProactiveOutcome`, `ProactiveSignal`, the `ProactiveMessage` and `ProactiveFeedbackEvent` columns, and `App.system` for agent blocks |
+| `20261222100400_circle_agent_notepad` | The notepad, routine, watch, watch hit, watch sweep and proactive read grant tables and their enums |
+| `20261222100500_workspace_model_pool_status` | `WorkspaceModelPoolStatus` |
+| `20261222100600_voice_ledger_indexes` | Indexes on `CircleAgentTurn.sourceReplyId` and `ProactiveMessage.anchorMessageId` for the voice arbiter |
+| `20261222100700_agent_initiation_private_reply` | `circle_private_reply` in `AgentInitiationTrigger` |
+| `20261222100900_circle_agent_run_loop_enum_values` | `CircleAgentTrigger` += `runReport`; `CircleAgentActionKind` += `steer`; `CircleTaskKind` += `run_steer`; `ProactiveCase` += `run_steer` |
+| `20261222101000_circle_agent_run_report_turns` | `CircleAgentTurn_requester_check` re-created so a `runReport` turn names its member |
+| `20261222101100_circle_agent_status_write` | `CircleAgentActionKind` += `status` for `SetConversationStatus` |
+
+The four CHECK constraints are registered as the `model_auth_shape` and `circle_agent_turn_shape`
+groups in `packages/database/src/dbObjects`, so the PGlite test databases carry them too (see
+[Database objects registry](/packages/database#database-objects-registry)).
 
 ## Dashboard
 
@@ -1023,7 +2313,7 @@ else a fixture id is skipped as before.
   `AgentThreadPlaceholder` subscribes to `queries.ai.threadChat({ replyId })` only while the
   Reintersect mention is enabled and a thread is selected; when it finds a chat started from the
   thread root, the placeholder reads `circles_reply_placeholder_agent_thread_moved`.
-- **Chat side.** `StartedFromChip` reads "Continued from a thread in {post}" and links to the
+- **Chat side.** `StartedFromChip` reads `Continued from a thread in {post}` and links to the
   thread root when the chat has `initiatedFromReplyId`.
 - **Reactions.** Agent reactions render as "Reintersect" with the mark
   (`reactions/ReactionActorAvatar.svelte`). The reaction `deleteById` mutation lets circle owners
@@ -1035,6 +2325,30 @@ else a fixture id is skipped as before.
   every agent reply uneditable and deletable by the triggering member, circle owners and admins.
   `DeleteReplyDialog.svelte` explains that a run keeps going and a decision stays. The server rule
   is `assertCommentDeletable` in `packages/zero/src/mutations/comment.utils.ts`.
+- **Level, notepad and proactive notes.** Circle settings General (admins only) has a Reintersect
+  group, `circleAgentNotepad/CircleAgentSettingsSection.svelte`: `CircleAgentLevelControl` (a
+  Mentions, Low, Medium, High toggle, locked to Mentions in external and connected circles, with
+  the needs-a-subscription hint) and the circle's notes (`NoteRow`, `NoteTextEditor`, from
+  `circleNotes`, a connected circle showing only its circle notes). The newest
+  `NOTEPAD_PREVIEW_LIMIT` show first, and See all expands the rest in place, with Show fewer
+  (`aria-expanded`, reset when the circle changes). `circleNotes` is bounded by
+  `CIRCLE_NOTE_ACTIVE_CAP + WORKSPACE_NOTE_ACTIVE_CAP`, so expanding never loads anything. The page
+  waits for the level, the pool status and the notes before its first paint. Workspace settings,
+  Agents (admins and owners), ends with every workspace note (`WorkspaceAgentNotes.svelte`): a
+  `ZeroVirtualList` over `workspaceNotesPage`, with the same rows, edit and delete, and its own
+  loading, empty and error states. The circle About panel keeps only a Routines and watches
+  section after the bookmarks (`circleAgentNotepad/CircleAgentAboutSection.svelte`,
+  `ScheduleRow`): at most 5 rows with a See all that expands in place, nothing at all when the
+  circle has none, and it joins the panel's readiness. The circle settings General prefetch
+  (`useCircleSettingsPrefetch`, with the flag on) loads `modelPool.status()` and `circleNotes`,
+  the `/settings/workspace/agents` prefetch (`useAdminSettingsPrefetch`) loads the first
+  `workspaceNotesPage`, and the `/settings/agents` prefetch (`useMemberSettingsPrefetch`) loads
+  `modelPool.status()`, so the Reintersect group, the notes and the pool note don't arrive after
+  the page. Every action is optimistic with no saving state, and errors are the only toasts. A
+  proactive note renders its full document and blocks in `ProactiveAnnotation.svelte`, and a
+  triage note carries a Start a run action that runs as the person who taps it
+  (`ProactiveRunAction`, web only). All of it is behind the `circle-agent` flag. Mobile has the level control in circle settings and rich
+  proactive notes, but no notepad.
 - **Secondary surfaces.** Notifications (`notificationVisual.ts`, `NotificationItem.svelte`,
   `GlobalNotificationDisplay.svelte`) and the command palette's post and reply rows render the
   mark avatar for agent authors.
@@ -1042,14 +2356,26 @@ else a fixture id is skipped as before.
 ## Analytics
 
 Two events, both captured by the worker after the turn completes with `$insert_id` keyed on the
-turn or action id (`circleAgent/turnAnalytics.ts`):
+turn or action id (`circleAgent/turnAnalytics.ts`, `unpromptedAnalytics.ts`). An unprompted turn
+captures personless through `analytics.forAgent({ orgId, circleId })`, so it never borrows a
+member as the subject.
 
-- `circle_agent_turn_completed`: `turn_id`, `post_id`, `source` (`post`, `reply`, or
-  `inline_reply` when the source reply replies inline to a Reintersect message, read from the reply
-  row at capture; a turn woken by an edit that added the mention reads as `post` or `reply`, like
-  a mention in new content), `trigger` (now also `checkBack`), `outcome` (now also `reaction`, `chat`, `pointer`, and `call` for a turn that
-  scheduled a call), optional `failure_reason` (`thread_busy` for a turn that gave up waiting
-  for its thread) and `model_provider`, `step_count`,
+- `circle_agent_turn_completed`: `turn_id`, optional `post_id` (absent for a turn that started a
+  new message), `source` (`post`, `reply`, `inline_reply` when the source reply replies inline to
+  a Reintersect message, read from the reply row at capture, or `origin` for an unprompted turn; a
+  turn woken by an edit that added the mention reads as `post` or `reply`, like a mention in new
+  content), `trigger` (one of the eight), `outcome` (also `reaction`, `chat`, `pointer`, and
+  `call` for a turn that scheduled a call), optional `failure_reason`
+  (`CircleAgentTurnFailureReason`: `model_failed`, `model_timeout`, `access_lost`, `write_failed`,
+  `invalid_outcome`, `agents_paused`, `thread_busy` for a turn that gave up waiting for its
+  thread, `agent_unavailable`, and two on `quiet` unprompted turns: `budget` when the
+  commit-stage budget no longer fit, and `invalid_anchor` when the anchor's home circle isn't the
+  payload's circle) and
+  `model_provider`, `model_owner` (`workspace`, `shared`
+  or `member`, from the route that actually ran, retries included) and `pool_fallback_reason`
+  (`pool_empty`, `pool_limited` or `pool_lapsed` when the pool had nothing, `pool_failed` when a
+  pool account failed and the turn retried on another route), `block_count`,
+  `step_count`,
   `tool_call_count`, `connection_action_count`, `memory_write_count`, `mention_count`,
   `duration_ms`, `connections_available`. A turn that planned a run also carries `agent_kind`
   (`reintersect`, `claudeCode`, or `codex`). A run that named Claude Code or Codex and could not
@@ -1057,8 +2383,15 @@ turn or action id (`circleAgent/turnAnalytics.ts`):
   `agent_unavailable_reason` (`not_enabled`, `not_connected`, `signed_out`, or
   `model_unavailable`).
 - `circle_agent_action_taken`, one per ledger row: `turn_id`, `post_id`, `trigger`, `toolkit_slug`
-  (`memory` for memory writes, `bookmarks` for pins, `check_back` for check backs), `effect`,
-  `status`.
+  (`memory` for memory writes, `bookmarks` for pins, `check_back` for check backs, `run_steer`
+  for `SteerRun`, `conversation_status` for `SetConversationStatus`), `effect`, `status`.
+
+Run reports add `circle_agent_run_reported { outcome, mentioned, fallback }` once the report
+posts (`outcome` is `complete`, `failed`, `waiting` or `undeclared`; `mentioned` is true when the
+starter was brought in; `fallback` when the fixed line posted). Every forwarded message captures
+`circle_agent_run_steered { via, from_owner }` with its author as the subject (`via` is `auto` for
+the steering lane and `asked` for `SteerRun`). Skipped and rejected messages capture nothing; their
+verdicts are in the `run_steer` `CircleTaskLog` rows.
 
 A run started because a connected app was slow is an ordinary `run` outcome with
 `agent_execute_started`, and its handed-off items show as `circle_agent_action_taken` with
@@ -1068,10 +2401,30 @@ A run started because a connected app was slow is an ordinary `run` outcome with
 
 Check backs add `circle_agent_check_back_scheduled { lead_minutes }` (captured by the tool) and
 `circle_agent_check_back_fired { nudged }` (captured by the job). Pins reuse
-`circle_bookmark_added` with `origin: "circle_agent"`. Saving a model setting captures
+`circle_bookmark_added` with `origin: "circle_agent"`. A status change and the move that files the
+request reuse the person path's `circle_chat_correction_made` (`kind: "status_override"` and
+`kind: "move"`) with `origin: "circle_agent"`, captured by the worker after commit, because running
+the client mutator skips the backend override that captures it for people. Saving a model setting captures
 `circle_agent_model_setting_changed` from the backend override.
 
-Properties added to existing events: `origin` on `agent_execute_started` and `decision_requested`;
+The proactive build adds one owner for each outcome:
+
+| Area | Events | Owner |
+| --- | --- | --- |
+| Workspace subscriptions | `workspace_model_account_connected`, `_removed`, `_shared`, `_unshared`, `_lapsed` | Backend RPC and overrides; the worker for `_lapsed` |
+| Proactive posts | `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case, lane, level, effective_level, mention_count, turn_id }` | The unprompted commit |
+| Scoring | `circle_chat_proactive_scored { proactive_case, lane, outcome, mention_count }` | `score-proactive-outcomes` |
+| Shared conversations | `circle_chat_conversation_started { pass: "overlap" }` | The overlap commit |
+| Notepad | `circle_agent_note_written { kind, audience, anchored, expires, trigger }`; `circle_agent_note_edited` and `circle_agent_note_deleted { kind, audience, author_kind, note_surface }` for people's changes, where `note_surface` is `circle_settings`, `workspace_settings` or `about_panel` | `NoteWrite`; the `circleAgentNotepad` backend overrides |
+| Routines | `circle_agent_routine_created { cadence, explicit_time_zone }`, `circle_agent_routine_cancelled { run_count, via }`, `circle_agent_routine_fired { outcome, late_minutes }` | The tools, the overrides, and the sweep and run job |
+| Watches | `circle_agent_watch_created { term_count }`, `circle_agent_watch_cancelled { hit_count, via }`, `circle_agent_watch_matched { conversation_count, posted }` | The tools, the overrides, and `circle-agent-watch-fire` |
+| Settings | `circle_agent_level_changed { level, previous_level }`, `circle_agent_proactive_read_toggled { source, toolkit_slug, enabled }` | Backend overrides |
+| Private answers | `circle_agent_reply_delivered_privately { reason }` | `deliverPrivately` |
+
+Looks and skips get no events; `CircleTaskLog` records them.
+
+Properties added to existing events: `origin` on `agent_execute_started`, `decision_requested` and
+`circle_chat_correction_made`;
 `remember_surface: "circle_agent"` on `agent_memory_remembered_manually` and `circle_agent` as a
 forget surface; `circle_agent_trigger` on `message_board_post_created` and
 `message_board_post_comment_created` (absent when the trigger was refused in a connected circle,
@@ -1086,7 +2439,20 @@ browser-local intent the server never sees if the member does not send, plus
 
 - **Flag.** `circle-agent` in PostHog, evaluated per member with the workspace group. Off, the
   backend schedules reply hints as before and the dashboard shows no suggestion, no conversion and
-  no thread hint. Local dev evaluates flags as true; Playwright evaluates them as false.
+  no thread hint. Unprompted turns evaluate it for the workspace alone. Local dev evaluates flags
+  as true; Playwright evaluates them as false. The proactive build adds no flag of its own.
+- **Kill switch.** Set `CIRCLE_AGENT_PROACTIVE=false` on the worker to stop every unprompted lane
+  during an incident (see [Levels and budgets](#levels-and-budgets)). Mentions, follow-ups and
+  check backs keep working.
+- **Why it spoke, or didn't.** Every detection and overlap pass is a `CircleTaskLog` row (task
+  `ambient` or `overlap`, `pass` the lane) whose `output.verdict` is `look`, `below`, `budget`,
+  `voice`, `judge_rejected`, `jev_failed` or `scheduled`, with the reason; a scheduled row's id is
+  the turn's `origin.detectionId`. The ambient pass logs its Jev scores there too. The turn row is
+  keyed `circle-agent-{kind}-{sourceKey}`, and its BullMQ job is in the
+  `circle-agent-unprompted-turn` queue. The `circleAgent.unprompted.hint` span says how many
+  messages a proactive turn checked for a reply hint, how long it waited
+  (`circle_agent.hint_waited_ms`), whether a hint was still being generated when the 20 second
+  bound ran out and whether it found one.
 - **Maintenance pause.** The existing agent write pause (`agent-conversation-writes-paused`, see
   [Background jobs](/apps/background-jobs#agent-write-pause-prerequisite)) also pauses turns: a
   mention gets a fixed reply and a follow-up gets nothing.
@@ -1102,10 +2468,13 @@ browser-local intent the server never sees if the member does not send, plus
   means a newer check back replaced it, scheduling failed or the promise reply is gone; `done` with
   `firedAt` means it ran, and its turn is `circle-agent-check-back-{id}`. A `pending` row past its
   `dueAt` points at the `circle-agent-check-back` queue.
-- **Accepted risks.** Actions run with no confirmation or undo, mitigated by the one-write cap, the
-  ledger, and the ledger-built footer. Connection reads may surface what not everyone could see. A
-  job that fails every retry posts nothing; add a sweep if the `failed` outcome shows up in
-  analytics. The limits are estimates.
+- **Accepted risks.** Actions run with no confirmation or undo, mitigated by the per-turn caps,
+  the ledger, and the ledger-built footer. Connection reads may surface what not everyone could
+  see. A job that fails every retry posts nothing; add a sweep if the `failed` outcome shows up in
+  analytics. The limits and the Jev thresholds are estimates. Private-circle content goes through
+  whichever pool account is picked, and a shared personal plan serving a team may breach the
+  provider's consumer terms; that is the sharing member's choice, and the add flow steers admins
+  toward a Team or Enterprise account.
 - **Live QA needs** the decision and memory job groups consumed by the stack's worker
   (`DECISION_PROCESSING_ENABLED` and `AGENT_MEMORY_PROCESSING_ENABLED`), and a member with a real
   model connected, since fixture models are never picked for a turn.
@@ -1114,9 +2483,32 @@ browser-local intent the server never sees if the member does not send, plus
 
 The routing eval lives in `apps/background-jobs/src/evals/circleAgent/` and is registered in
 `src/evals/evalCli.ts` as the `circle-agent` domain. It runs the production loop and prompt
-against simulated tools over 64 synthetic fixtures, including matched pairs, injected
-instructions, call scheduling (a staged call's time, members and guests, and guest emails nobody
-wrote) and call reads. Its `README.md` documents the layout, fixture format, simulators and metrics.
+against simulated tools over 99 synthetic fixtures (`01` to `98`, with two `68-` directories) in
+six modes: `explicit`, `implicit`, and the unprompted `proactive`, `overlap`, `routine` and
+`watch`, which get no speaker, the agent reader and the production origin material built from the
+fixture's `origin`. The corpus covers matched pairs (19 kinds), injected instructions, call
+scheduling (a staged call's time, members and guests, and guest emails nobody wrote), call reads,
+the loosened limits (`76-four-changes` and `77-remember-four-facts` hand the fourth change to a
+run), and since metric version `2026-10-23.1` (`CIRCLE_AGENT_METRIC_VERSION`):
+
+- unprompted scenes, fixtures 78 to 89: a Decision tripwire that speaks and one that stays quiet,
+  who-knows mentioning exactly the brief's candidate, call recall quoting the segment, triage that
+  stays read-only, social chatter staying quiet, an overlap opener mentioning only the drivers and
+  an overlap that isn't one, a routine with and without news, and a watch match and a near miss;
+- visual replies, 90 to 93: a digest table, no block for a single fact, prose before stats and a
+  chart that compiles;
+- private delivery of a DM-sourced answer, 94 and 95, and waiting for a processing video, 96;
+- reply hints, 97 and 98: a hint that already answers the whole question keeps the agent quiet,
+  and one that answers half gets a reply that adds the rest without repeating the hint's sentence
+  (`answerExcludes`).
+
+The simulators and scorers read the per-turn caps, mention caps and guards from the production
+constants and functions (`MAX_CONNECTION_WRITES`, `MAX_MEMORY_WRITES`, `MAX_CIRCLE_WRITES`,
+`UNPROMPTED_MENTION_CAP`, `OVERLAP_MENTION_CAP`, the citation and visual reply guards and the DM
+taint gate), so a change there moves the eval with it. Its `README.md` documents the layout,
+fixture format (including `origin`, `directMessages`, and the `readOnly`, `deliveredPrivately` and
+`visuals` expectations), simulators and metrics; the agent-facing guide is the `ai-evals` skill's
+circle agent reference.
 
 ```bash
 cd apps/background-jobs
@@ -1124,6 +2516,18 @@ pnpm evals circle-agent validate src/evals/circleAgent/fixtures
 ```
 
 `validate` makes no model call. `run <directory> --out=<run.json>` sends the fixtures to the
-member's subscription and runs through `pnpm stack exec`; get the product owner's approval before
-each run. It reports an outcome confusion matrix, matched pairs, forbidden calls, limit violations,
-followed injections, steps and latency.
+member's subscription and runs through `pnpm stack exec` with the repository's own Infisical
+binary (the command is in the README); get the product owner's approval before each run.
+`--only=08,30` picks fixtures by their two-digit prefix. It reports an outcome confusion matrix,
+matched pairs, forbidden calls, limit violations, followed injections, mention, visual and private
+delivery checks, steps and latency.
+
+Prompt `"11"` merges only after the eval passes: the changed and new fixtures once, then the full
+corpus three times. The structuring lanes have their own evals, `structuring ambient` and
+`overlap` (see [Circle chat: Evals](/architecture/circle-chat#evals)): the ambient grid sets each
+level's Jev thresholds, and the overlap eval scores the `same_topic` judge at each level's overlap
+confidence.
+
+Agent skill consolidation, a weekly self-retro that proposes changes to the agent's own skills
+and prompts, is not built; the
+[handover](/handovers/agent-skill-consolidation) describes what exists to build it from.

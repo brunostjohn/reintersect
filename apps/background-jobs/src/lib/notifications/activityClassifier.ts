@@ -432,6 +432,7 @@ export const ACTIVITY_KINDS: Readonly<Record<NotificationIds, ActivityKind>> = {
       { reason: "integrationLost", tier: "needsYou", verb: "reconnect" },
     ),
   ),
+  "workspace-model-account-lapsed": NONE,
 };
 
 const isRegisteredKind = (notificationType: string): notificationType is NotificationIds =>

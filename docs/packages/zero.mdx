@@ -1769,8 +1769,9 @@ and each carrying the far post with its circle. A far post is gated by `inAccess
 its own leg, so a link into a circle the member cannot see never arrives, and the near end needs no
 gate because the post row itself is already authorized. None of the three legs takes
 `{ scalar: true }`: the varying related post is not independently resolvable from a literal ID.
-`queries.posts.replyHint({ postId, replyId })` returns the one `PostReplyHint` row of a reply; its
-access guard pins the post id inside a plain `EXISTS`
+`queries.posts.replyHint({ postId, replyId })` returns the one `PostReplyHint` row of a reply, and
+only while its status is `answered`, so an answer stored on a `none` or `failed` row never reaches a
+client. Its access guard pins the post id inside a plain `EXISTS`
 (`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))`), not a scalar, because every reply rewrites the post row.
 
 `mutators.post.dismissResource` stamps `dismissedAt` on a bound row or inserts a `boundBy: dismissed`
@@ -2017,7 +2018,92 @@ lookup. They are read through `queries.orgs.circleAgentModels()` and
 `queries.people.myCircleAgentModel()`. The chat card in a thread reads
 `queries.ai.chatCard({ id })`.
 
+`circleAgentSystemMutators` (same file, also unregistered) is for turns no member started, so it
+takes no member context. `postUnpromptedChatMessage({ teamId, messageId, content, turnId,
+replyToMessageId? })` writes a routine or watch post as an unfiled chat message by
+`CIRCLE_AGENT_ACTOR_ID`: it locks the circle, refuses a non-chat circle with
+`UnpromptedChatCircleNotChatError`, checks the circle is writable, and does nothing for an existing
+id. It skips `circleChat.send`'s after-commit work, so the worker schedules structuring and
+notifications itself. The caller allocates `messageId`, because a mutator returns nothing.
+
+`aiSteerSystemMutators.forwardSteer` (`src/mutations/ai/forwardSteer.ts`, unregistered) inserts a
+steer Reintersect forwarded from a circle conversation into a live execute run. Its
+`ForwardSteerArgsSchema` requires a `queueRowId` from `forwardedSteerRowId(runId, messageId)`
+(prefix `run-steer-`), and `isForwardedSteerRow` tells those queue rows apart from steers typed in
+the agent chat, whose ids are always cuids. It calls `insertSteerRows` with `forwarded: true`, so a
+teammate's forwarded message never sets `hasMultipleParticipants`.
+
 See [Circle agent](/architecture/circle-agent#writing).
+
+### Circle chat system mutators for proactive posts
+
+`circleChatSystemMutators` (`src/mutations/circleChat/system.ts`, unregistered) carries the circle
+agent's proactive writes:
+
+- `postProactive` writes a `ProactiveMessage` and its └ note through `insertProactiveNote`
+  (`src/mutations/circleChat/proactive.ts`), which also accepts `anchorMessageId`, `turnId` and
+  `mentionedMemberIds`. The caller passes `proactiveId`, `messageId`, `entryId` and `createdAt`.
+- `openSharedConversation` (`src/mutations/circleChat/system.overlap.ts`, spread in as
+  `circleChatOverlapMutators`) opens an overlap turn's shared conversation: both circles locked in
+  id order and checked by `assertShareableCircle` (same workspace, public, not external and
+  without a Connect peer, a chat circle; `SharedConversationOtherWorkspaceError`,
+  `SharedConversationPrivateCircleError`, `SharedConversationExternalCircleError`,
+  `SharedConversationNotChatError`), the conversation created in the home circle, the opener
+  written with its mentions and a `ProactiveMessage` of kind `overlap`, and a └ pointer note in
+  each source conversation. `sharedConversationIds(plannedPostId)` derives every id
+  (`openerMessageId`, `openerProactiveId`, `pointerMessageIds`, `pointerProactiveIds`) so a retry
+  writes the same rows.
+
+### Workspace model pool
+
+`modelPoolQueries` (`src/queries/modelPool.ts`) never project token columns; visibility is decided
+by which rows return:
+
+- `modelPool.workspaceAccounts()`: the workspace-owned `ThirdPartyModelAuth` rows, admins and
+  owners only, with `scopedLimits` and `connectedByMember`.
+- `modelPool.shares()`: `WorkspaceModelShare` rows with their `auth` and `sharedByMember`, only
+  from sharers who are still active members of the workspace, the same rule the pool applies.
+  Admins see every such share; a member sees only their own.
+- `modelPool.status()`: the one `WorkspaceModelPoolStatus` row, for every member. A missing row
+  means no usable account.
+
+`modelPoolClientMutators`, each with a backend override that refreshes the pool status and
+captures its event after commit: `removeWorkspaceAccount({ authId })` (admins),
+`share({ authId, reservePercent })` (the account's owner), `setReserve` and `unshare` (the sharer
+or an admin). Arguments decode with `ModelPoolAccountArgsSchema` and `ModelShareArgsSchema`.
+
+### Circle levels and proactive reads
+
+- `team.setCircleAgentLevel({ teamId, level })` sets `Team.agentLevel` (circle owners and admins);
+  its override captures `circle_agent_level_changed { level, previous_level }`.
+- `proactiveRead.set({ source, key, enabled })` (`src/mutations/proactiveRead.ts`) upserts the
+  caller's `MemberProactiveReadGrant`; `proactiveReads.mine()` reads them for the connection rows'
+  switches. The override captures `circle_agent_proactive_read_toggled`.
+
+### Circle agent notepad mutators
+
+`circleAgentNotepadClientMutators` (`src/mutations/circleAgentNotepad.ts`):
+
+- `editNote({ id, text })` rewrites a note the caller can read and marks it member-authored with
+  `editedAt`; `deleteNote({ id })` deletes it.
+- `cancelRoutine({ id })` and `cancelWatch({ id })` delete a routine or watch. The caller must be
+  its creator, a joined member, owner or admin of its circle, or a workspace admin.
+
+The backend overrides capture `circle_agent_note_edited`, `circle_agent_note_deleted`,
+`circle_agent_routine_cancelled` and `circle_agent_watch_cancelled` with `via: "dashboard"`.
+
+### Circle agent notepad queries
+
+`circleAgentNotepad.circleNotes({ teamId })` lists one circle's active notes plus the workspace
+notes anchored to it, newest first, limited to `CIRCLE_NOTE_ACTIVE_CAP + WORKSPACE_NOTE_ACTIVE_CAP`
+(the two write caps), so circle settings can show all of them without paging.
+`workspaceNotesPage({ limit, dir, start })` pages the active workspace-audience notes, anchored or
+not, ordered by `createdAt` then `id`, with `start: { id, createdAt }`; `noteRow({ id })` is the
+single-row lookup its virtual list uses. Build every workspace notes page through
+`getWorkspaceNotesPageQuery` with `NOTEPAD_PAGE_SIZE` from `@reintersect/effect/schema`, so the
+`/settings/workspace/agents` intent prefetch and `WorkspaceAgentNotes` issue identical args.
+`circleRoutines({ teamId })` and `circleWatches({ teamId })` serve the About panel section, each
+limited to its per-circle cap.
 
 ### Anchored reactions
 

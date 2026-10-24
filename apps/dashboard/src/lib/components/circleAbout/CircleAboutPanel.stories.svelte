@@ -35,7 +35,7 @@
   const showsEverySection = async ({ canvasElement }: PlayContext) => {
     await waitFor(() => expect(section(canvasElement, "members")).not.toBeNull());
 
-    for (const name of ["identity", "bookmarks", "members", "connected"]) {
+    for (const name of ["identity", "bookmarks", "schedules", "members", "connected"]) {
       await expect(section(canvasElement, name)).not.toBeNull();
     }
 

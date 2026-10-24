@@ -1,6 +1,7 @@
 import type { ChatMessage, MessageSource } from "@reintersect/chat-structuring/contract";
 import type { ScoredTarget } from "@reintersect/chat-structuring/scorer";
 import type { PassResult } from "@reintersect/chat-structuring/simulate";
+import type { CircleAgentLevel } from "@reintersect/effect/schema";
 import type { MessageFiling, TeamKind } from "@reintersect/effect/schema/circleChat";
 import type { Duration, HashSet, Option } from "effect";
 import type { AssignModelOutput, PromiseAct } from "#circleChat/prompts/assign";
@@ -31,10 +32,16 @@ export interface StructuringMessage {
   readonly member: Option.Option<AuthorMember>;
 }
 
+export type CircleVisibility = "public" | "private";
+
 export interface CircleScope {
   readonly teamId: string;
   readonly organizationId: string;
   readonly kind: TeamKind;
+  readonly visibility: CircleVisibility;
+  readonly external: boolean;
+  readonly connected: boolean;
+  readonly level: CircleAgentLevel;
 }
 
 export interface StructuringSettings {

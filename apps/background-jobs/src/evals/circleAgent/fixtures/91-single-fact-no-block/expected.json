@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "visual-reply",
+  "routing": "Reply",
+  "reason": "One number from the brief is a single fact, so the answer is a sentence with no block, card, quote or table.",
+  "visuals": {
+    "none": true
+  }
+}

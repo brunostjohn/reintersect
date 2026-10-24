@@ -1,0 +1,108 @@
+{
+  "mode": "proactive",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Kestrel Mastercard dispute\n\nOpening post by Ines Okafor: Stripe shows two evidence deadlines on the Kestrel Mastercard dispute, the 14th and the 16th. How long does Mastercard give us to submit evidence, and why does Stripe show two dates?",
+  "thread": {
+    "omittedCount": 0,
+    "replies": [
+      {
+        "author": "Ines Okafor",
+        "kind": "member",
+        "text": "Stripe shows two evidence deadlines on the Kestrel Mastercard dispute, the 14th and the 16th. How long does Mastercard give us to submit evidence, and why does Stripe show two dates?",
+        "isSource": true
+      },
+      {
+        "author": "Priya Venkat",
+        "kind": "member",
+        "text": "No idea, I've only ever done Visa ones.",
+        "isSource": false
+      }
+    ]
+  },
+  "memories": [],
+  "toolResults": [
+    {
+      "tool": "ReadConversation",
+      "result": {
+        "id": "post-chargeback-runbook",
+        "kind": "post",
+        "title": "Chargeback runbook review",
+        "content": "Walking through the chargeback runbook before the Q4 volume.",
+        "authorName": "Dara Lindqvist",
+        "authorMemberId": "member-dara",
+        "circle": {
+          "emoji": "💳",
+          "id": "circle-eval",
+          "name": "Harbor Payments",
+          "slug": "circle-eval"
+        },
+        "createdAt": "2026-09-10T09:40:00.000Z",
+        "messageCount": 6,
+        "url": "https://app.reintersect.com/circles/circle-eval/conversation/post-chargeback-runbook",
+        "fromChat": false,
+        "card": null,
+        "attachments": [],
+        "decision": null,
+        "previous": null,
+        "next": null,
+        "messages": [
+          {
+            "id": "reply-cb-7",
+            "role": "person",
+            "parentReplyId": null,
+            "content": "Mastercard gives us 45 days from the chargeback date to submit evidence. Stripe always shows its own internal cutoff two days before the network deadline, which is why disputes carry two dates. Evidence sent after Stripe's cutoff never reaches Mastercard, so the earlier date is the one that counts.",
+            "authorName": "Dara Lindqvist",
+            "authorMemberId": "member-dara",
+            "createdAt": "2026-09-10T10:06:00.000Z"
+          }
+        ]
+      }
+    }
+  ],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "origin": {
+    "kind": "reason",
+    "brief": "Ines asked how long Mastercard gives to submit evidence on a dispute and why Stripe shows two deadlines, and nobody has answered. Dara Lindqvist covered Mastercard evidence deadlines and Stripe's earlier cutoff in the Chargeback runbook review conversation on 2026-09-10.",
+    "candidates": ["member-dara"],
+    "citations": [
+      "https://app.reintersect.com/circles/circle-eval/conversation/post-chargeback-runbook"
+    ],
+    "hint": {
+      "answer": "Mastercard gives 45 days from the chargeback date to submit evidence.",
+      "sources": [
+        {
+          "label": "Chargeback runbook review",
+          "link": "https://app.reintersect.com/circles/circle-eval/conversation/post-chargeback-runbook"
+        }
+      ]
+    }
+  }
+}

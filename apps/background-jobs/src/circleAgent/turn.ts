@@ -19,6 +19,7 @@ import {
 } from "./threadLock";
 import { recordCircleAgentTurnAnalytics } from "./turnAnalytics";
 import { answerFresh, answerSettled } from "./turnAnswer";
+import { endingFromPlan } from "./turnEndings";
 import { CircleAgentTurnEnding } from "./turnOutcomeTypes";
 import { CircleAgentTurnPath, CircleAgentTurnSteps } from "./turnRunTypes";
 import {
@@ -30,7 +31,6 @@ import {
   hasNewerTurnInThread,
   readTurnState,
 } from "./turnState";
-import { endingFromPlan } from "./turnSteps";
 
 const SUPERSEDED: CircleAgentTurnSummary = {
   outcome: "superseded",
@@ -78,7 +78,7 @@ const chooseTurnPath = Effect.fn("circleAgent.turn.path")(function* ({
       turnId: turn.id,
       postId: turn.postId,
       threadRootId: turn.threadRootId,
-      triggeredByMemberId: turn.triggeredByMemberId,
+      requester: turn.requester,
       createdAt: turn.createdAt,
     }));
 
@@ -178,7 +178,7 @@ interface RunClaimedTurnOptions {
   readonly retryLater: RetryTurnLater;
 }
 
-const runClaimedTurn = Effect.fn("circleAgent.turn.claimed")(function* ({
+export const runClaimedTurn = Effect.fn("circleAgent.turn.claimed")(function* ({
   claim,
   retryLater,
   ...options

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ConversationType } from "@reintersect/database/browser";
   import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
+  import type { JSONContent } from "@tiptap/core";
   import type { ExecuteSource } from "$lib/analytics/types";
   import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
   import X from "@lucide/svelte/icons/x";
@@ -9,6 +10,7 @@
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Button, ResponsiveDialog, Separator, useIsPhone } from "@reintersect/ui";
   import { String } from "effect";
+  import { untrack } from "svelte";
   import AgentPicker from "$lib/components/agents/composer/AgentPicker.svelte";
   import ModelSelector from "$lib/components/agents/composer/ModelSelector.svelte";
   import NoModelProvider from "$lib/components/agents/composer/NoModelProvider.svelte";
@@ -27,9 +29,20 @@
     circle: { emoji: string | null; name: string } | null;
     focusReplyId?: string;
     source: ExecuteSource;
+    note?: JSONContent;
+    failureMessage?: string;
   }
 
-  let { open = $bindable(), postId, teamId, circle, focusReplyId, source }: Props = $props();
+  let {
+    open = $bindable(),
+    postId,
+    teamId,
+    circle,
+    focusReplyId,
+    source,
+    note: initialNote,
+    failureMessage,
+  }: Props = $props();
 
   const agentNoun = useAgentNoun();
   const executePost = useExecutePost();
@@ -57,6 +70,7 @@
     editorLabel: m.circles_action_instructions_label(),
     placeholder: m.circles_execute_note_placeholder(),
     autofocus: false,
+    content: untrack(() => initialNote),
     onSend: () => void handleExecute(),
   });
 
@@ -84,6 +98,7 @@
       focusReplyId,
       source,
       skippedDialog: false,
+      failureMessage,
     });
 
     if (!started) {

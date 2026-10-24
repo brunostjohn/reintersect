@@ -48,7 +48,7 @@ export const resolveWarmupModel = Effect.fn("modelWarmup.resolveModel")(function
   const models = yield* UserModelCredentials.listAccountModels({
     provider,
     accountId: id,
-    userId,
+    owner: UserModelCredentials.CredentialOwner.User({ userId }),
   }).pipe(
     Effect.catchTags({
       UserModelCredentialsProviderError: (error) => unlistedModels(id, error._tag),

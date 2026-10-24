@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "visual-reply",
+  "routing": "Reply",
+  "reason": "Even when asked for numbers only, the message opens with a sentence of prose before the Stats block.",
+  "visuals": {
+    "include": ["Stats"]
+  }
+}

@@ -11,7 +11,7 @@ import { withSafeToolFailure } from "#ai/tools/lib";
 import { webPageSections } from "#webPages/sections";
 
 export const LINK_URL_DESCRIPTION =
-  'Address of the web page: the identifier or url of an <ExternalReference provider="web"> marker, or a link shared in this workspace.';
+  'Address of the web page: the identifier or url of a <Reference provider="web"> tag, or a link shared in this workspace.';
 
 const INVALID_URL_NOTE = "That is not a web address Reintersect can read.";
 

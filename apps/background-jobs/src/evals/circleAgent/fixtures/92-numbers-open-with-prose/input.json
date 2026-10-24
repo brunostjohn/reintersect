@@ -1,0 +1,43 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: September dispute report\n\nOpening post by Dara Lindqvist: September disputes are in. 38 opened, 21 won, 11 lost and 6 still pending, so we won 66% of the ones that closed. Average time to submit evidence was 4.2 days.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect just give me the September dispute numbers as stats, no chatter.",
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ]
+}

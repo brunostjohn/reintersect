@@ -1,6 +1,7 @@
 import type { HarnessKind } from "@reintersect/effect/ai/harness";
 import {
   AccountFailover,
+  CredentialOwner,
   markBoundAccount,
   modelFamily,
   UserModelCredentialsProvider,
@@ -50,7 +51,7 @@ const observeSignal = Effect.fn("harness.observeAccountSignal")(function* ({
   yield* Effect.transposeMapOption(usage, (observed) =>
     umc
       .recordUsage({
-        userId,
+        owner: CredentialOwner.User({ userId }),
         accountId: accountRowId,
         usage: observed,
         clearsLimit: allowed && !limited,
@@ -72,7 +73,7 @@ const observeSignal = Effect.fn("harness.observeAccountSignal")(function* ({
       const until = usageLimitUntil(resetsAt, now);
 
       return markBoundAccount({
-        userId,
+        owner: CredentialOwner.User({ userId }),
         provider,
         accountId: accountRowId,
         affinityKey: Option.some(conversationId),

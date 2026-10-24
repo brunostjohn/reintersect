@@ -5,7 +5,7 @@ import type { LayersProvidedByMainLive } from "#layers";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { createClaudeCode, createCodex, streamText } from "@reintersect/effect/ai";
-import { PosthogService, withAiSpan } from "@reintersect/effect/services";
+import { CredentialOwner, PosthogService, withAiSpan } from "@reintersect/effect/services";
 import { Effect, identity, Match } from "effect";
 import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { firstMessageText, generateValidatedTitle } from "./conversationTitle";
@@ -55,7 +55,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
     Match.when(Match.is(ModelProvider.OpenAICodex), () => {
       const effort = cheapModel.reasoningEfforts?.includes("low") ? "low" : "medium";
 
-      return createCodex(userId, {
+      return createCodex(CredentialOwner.User({ userId }), {
         instructions: compiledPrompt,
         reasoningEffort: effort,
         reasoningSummary: "auto",
@@ -63,7 +63,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
       }).pipe(Effect.map((codex) => ({ adapter: codex, reasoningEffort: effort })));
     }),
     Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-      createClaudeCode(userId, { runtime }).pipe(
+      createClaudeCode(CredentialOwner.User({ userId }), { runtime }).pipe(
         Effect.map((claude) => ({ adapter: claude, reasoningEffort: undefined })),
       ),
     ),

@@ -1,8 +1,5 @@
-import type {
-  CircleAgentEvalExpected,
-  CircleAgentEvalInput,
-  RecordedCall,
-} from "#evals/circleAgent/types";
+import type { RecordedCall } from "#evals/circleAgent/observationTypes";
+import type { CircleAgentEvalExpected, CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { Array, Either, HashSet, Option, Order, pipe, Schema } from "effect";
 import { resolveInvitees } from "#circleAgent/callStaging";
 import { evalRoster, evalWrittenEmails } from "#evals/circleAgent/callSimulator";

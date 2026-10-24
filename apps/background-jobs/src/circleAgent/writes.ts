@@ -17,6 +17,8 @@ import {
 } from "#circleAgent/writeTypes";
 import { MAX_MENTION_RECIPIENTS } from "#exports/mentionNotifications";
 
+const reportsOnRun = (turn: AgentWriteTurn) => turn.trigger === "runReport";
+
 const agentReplyPlacement = Effect.fn("circleAgent.replyPlacement")(function* (
   turn: AgentWriteTurn,
 ) {
@@ -29,7 +31,7 @@ const agentReplyPlacement = Effect.fn("circleAgent.replyPlacement")(function* (
         where: {
           id,
           repliesToId: null,
-          author: { kind: "member" },
+          author: { kind: { in: reportsOnRun(turn) ? ["member", "agent"] : ["member"] } },
           streamEntry: { isNot: null },
         },
         select: { id: true },
@@ -46,6 +48,7 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
   turn,
   member,
   content,
+  excludedMentionIds = [],
 }: PostAgentReplyOptions) {
   const zero = yield* ServerZero;
   const scheduling = yield* CircleAgentScheduling;
@@ -71,6 +74,7 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
         content,
         createdAt,
         eventId: createUlid(createdAt),
+        unattributed: reportsOnRun(turn),
       },
       ctx: member,
     })
@@ -85,7 +89,11 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
   yield* scheduling.scheduleReplyFollowUps({
     commentId: turn.agentReplyId,
     repliesToId,
-    mentionedMemberIds: pipe(getMentionedPersonIds(content), Array.take(MAX_MENTION_RECIPIENTS)),
+    mentionedMemberIds: pipe(
+      getMentionedPersonIds(content),
+      Array.difference(excludedMentionIds),
+      Array.take(MAX_MENTION_RECIPIENTS),
+    ),
   });
   yield* scheduling
     .scheduleBindPostResources({ postId: turn.postId })

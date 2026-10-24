@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { withMessageAttachments } from "#ai/messageAttachments";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/database/circleAgent";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
@@ -86,6 +87,9 @@ const makeLayer = (options: LayerOptions = {}) => {
         }),
     },
     call: { findMany: () => Effect.succeed([]), count: () => Effect.succeed(0) },
+    teamMessageBoardPostCommentReaction: { findMany: () => Effect.succeed([]) },
+    teamMessageBoardPostReaction: { findMany: () => Effect.succeed([]) },
+    fileUpload: { findMany: () => Effect.succeed([]) },
     postReplyHint: { findMany: () => Effect.succeed(options.hints ?? []) },
     proactiveMessage: { findMany: () => Effect.succeed([]) },
     referenceContext: { findMany: () => Effect.succeed([]) },
@@ -130,14 +134,14 @@ describe("loadPostBrief", () => {
         postId: post.id,
         asOf: AS_OF,
         requesterMemberId: ACTOR_ID,
-        ...(surfaced ? { surfaced: { circleWhere: { id: "team-1" } } } : {}),
+        surfaced,
       });
 
     return Effect.all([brief(true), brief(false)]).pipe(
       Effect.tap(([withNotes, without]) =>
         Effect.sync(() => {
           expect(withNotes).toContain(
-            `### Reply reply-1 by Bob Smith at 2026-08-21T09:00:00.000Z\nLet's do it\n↳ Reintersect's hint under this message, not the author's words: "Bob owns the launch."`,
+            `### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)\nLet's do it\n↳ Reintersect's hint under this message, not the author's words: "Bob owns the launch."`,
           );
           expect(without).not.toContain("↳");
         }),
@@ -159,7 +163,7 @@ describe("loadPostBrief", () => {
     }).pipe(
       Effect.tap((brief) =>
         Effect.sync(() => {
-          expect(brief).toContain("### Reply reply-1 by Bob Smith at 2026-08-14T08:00:00.000Z");
+          expect(brief).toContain("### Bob Smith (member) at 2026-08-14T08:00:00.000Z (reply-1)");
           expect(brief).not.toContain("at 2026-08-21T09:00:00.000Z");
         }),
       ),
@@ -180,7 +184,7 @@ describe("loadPostBrief", () => {
         Effect.sync(() => {
           expect(brief).toContain(`${appUrl}/circles/design/conversation/post-1`);
           expect(brief).toContain("Ship the onboarding rewrite by Friday.");
-          expect(brief).toContain("### Reply reply-1 by Bob Smith");
+          expect(brief).toContain("### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)");
           expect(brief).not.toContain("## Focus");
           expect(brief).not.toContain("## Note from");
           expect(prisma.commentFindFirst).not.toHaveBeenCalled();
@@ -221,7 +225,7 @@ describe("loadPostBrief", () => {
       Effect.tap((brief) =>
         Effect.sync(() => {
           expect(brief).toContain(
-            'Mockups attached\n\n<Image assetId="asset-home" title="home.png" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />\n\n<Video assetId="asset-demo" />',
+            'Mockups attached\n\n<Image assetId="asset-home" title="home.png" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />\n\n<Video assetId="asset-demo" title="demo.mp4" />',
           );
           expect(brief.match(/asset-home/g)).toHaveLength(1);
           expect(brief.match(/asset-spec/g)).toHaveLength(1);
@@ -254,7 +258,7 @@ describe("loadPostBrief", () => {
       Effect.tap((brief) =>
         Effect.sync(() => {
           expect(brief).toContain(
-            '<Image assetId="asset-home" title="home.png" />\n\n<Video assetId="asset-demo" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />',
+            '<Image assetId="asset-home" title="home.png" />\n\n<Video assetId="asset-demo" title="demo.mp4" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />',
           );
           expect(brief).not.toContain("(no written content)");
           expect(prisma.commentFindFirst).toHaveBeenCalledWith(
@@ -352,6 +356,29 @@ describe("loadPostBrief", () => {
         }),
       ),
       Effect.provide(prisma.layer),
+    );
+  });
+
+  it.effect("looks the owner up as a person unless both ids are the agent reader's", () => {
+    const memberLookup = vi.fn(() => Effect.succeed(null));
+    const layer = Layer.succeed(PrismaService, { member: { findUnique: memberLookup } } as never);
+
+    return loadPostBrief({
+      owner: { memberId: CIRCLE_AGENT_ACTOR_ID, orgId: "org-1", userId: "user-owner" },
+      postId: post.id,
+      asOf: AS_OF,
+      requesterMemberId: null,
+    }).pipe(
+      Effect.exit,
+      Effect.tap((exit) =>
+        Effect.sync(() => {
+          expect(memberLookup).toHaveBeenCalledTimes(1);
+          expect(exit).toStrictEqual(
+            Exit.fail(new PostBriefUnavailableError({ postId: post.id, reason: "access-revoked" })),
+          );
+        }),
+      ),
+      Effect.provide(layer),
     );
   });
 });

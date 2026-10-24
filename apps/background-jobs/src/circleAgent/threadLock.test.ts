@@ -9,7 +9,9 @@ import { Effect, Exit, Layer, Ref } from "effect";
 import {
   CircleAgentThreadBusyError,
   circleAgentThreadLockId,
+  circleAgentUnpromptedLockId,
   holdCircleAgentThreadLock,
+  holdCircleAgentUnpromptedLock,
 } from "./threadLock";
 
 type LockEvent = "attempt" | "released";
@@ -58,6 +60,15 @@ describe("circleAgentThreadLockId", () => {
     expect(circleAgentThreadLockId(THREAD)).toBe("circle-agent-thread:post-1:reply-root");
     expect(circleAgentThreadLockId({ postId: "post-1", threadRootId: null })).toBe(
       "circle-agent-thread:post-1:top",
+    );
+  });
+});
+
+describe("circleAgentUnpromptedLockId", () => {
+  it("keys unprompted turns apart from the person thread lock on the same conversation", () => {
+    expect(circleAgentUnpromptedLockId("post-1")).toBe("circle-agent-unprompted:post-1");
+    expect(circleAgentUnpromptedLockId("post-1")).not.toBe(
+      circleAgentThreadLockId({ postId: "post-1", threadRootId: null }),
     );
   });
 });
@@ -112,6 +123,25 @@ describe("holdCircleAgentThreadLock", () => {
       expect(Exit.isFailure(exit)).toBe(true);
       expect(exit).not.toStrictEqual(Exit.fail(new CircleAgentThreadBusyError(THREAD)));
       expect(yield* Ref.get(events)).toEqual(["attempt"]);
+    }),
+  );
+});
+
+describe("holdCircleAgentUnpromptedLock", () => {
+  it.effect("reports the conversation busy while another unprompted turn holds it", () =>
+    Effect.gen(function* () {
+      const events = yield* Ref.make<ReadonlyArray<LockEvent>>([]);
+      const redis = yield* fakeRedis({ events, heldAttempts: Number.POSITIVE_INFINITY });
+
+      const exit = yield* holdCircleAgentUnpromptedLock("post-1").pipe(
+        Effect.scoped,
+        Effect.provide(redis),
+        Effect.exit,
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new CircleAgentThreadBusyError({ postId: "post-1", threadRootId: null })),
+      );
     }),
   );
 });

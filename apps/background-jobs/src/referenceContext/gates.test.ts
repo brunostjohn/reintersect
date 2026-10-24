@@ -68,6 +68,18 @@ describe("alreadyDecided", () => {
     ).toEqual(decided);
   });
 
+  it("stops on a line held back for another voice at the same revision", () => {
+    const prior = {
+      attempts: 1,
+      reason: "voice_taken",
+      recordRevision: REVISION,
+      status: "skipped",
+    } as const;
+
+    expect(alreadyDecided(prior, REVISION)).toEqual(decided);
+    expect(alreadyDecided(prior, "rev-3")).toEqual(Option.none());
+  });
+
   it("reruns a gate skip, which never records a revision", () => {
     expect(
       alreadyDecided(

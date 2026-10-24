@@ -1,0 +1,107 @@
+{
+  "mode": "routine",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Circle chat of Harbor Payments, where the team talks about payouts, chargebacks and checkout.",
+  "thread": null,
+  "memories": [],
+  "toolResults": [
+    {
+      "tool": "ReadCircleChat",
+      "result": {
+        "circle": {
+          "id": "circle-eval",
+          "name": "Harbor Payments",
+          "slug": "circle-eval",
+          "url": "https://app.reintersect.com/circles/circle-eval"
+        },
+        "entries": [
+          {
+            "kind": "message",
+            "id": "msg-q1",
+            "author": "Priya Venkat",
+            "sentAt": "2026-09-15T09:12:00.000Z",
+            "text": "Do we refund the FX fee when a payout bounces?",
+            "conversation": null,
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-q1"
+          },
+          {
+            "kind": "message",
+            "id": "msg-a1",
+            "author": "Tomasz Rehak",
+            "sentAt": "2026-09-15T09:30:00.000Z",
+            "text": "Yes, finance refunds it in the next payout run.",
+            "conversation": null,
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-a1",
+            "replyTo": {
+              "id": "msg-q1",
+              "author": "Priya Venkat",
+              "excerpt": "Do we refund the FX fee when a payout bounces?"
+            }
+          },
+          {
+            "kind": "message",
+            "id": "msg-q2",
+            "author": "Theo Marchetti",
+            "sentAt": "2026-09-16T14:40:00.000Z",
+            "text": "Who signs off on raising Northwind's payout limit?",
+            "conversation": null,
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-q2"
+          },
+          {
+            "kind": "message",
+            "id": "msg-a2",
+            "author": "Ines Okafor",
+            "sentAt": "2026-09-16T14:52:00.000Z",
+            "text": "Me, and I just did. It's 250k a day now.",
+            "conversation": null,
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-a2",
+            "replyTo": {
+              "id": "msg-q2",
+              "author": "Theo Marchetti",
+              "excerpt": "Who signs off on raising Northwind's payout limit?"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "origin": {
+    "kind": "routine",
+    "title": "Monday open questions",
+    "instruction": "Every Monday, list the questions asked in this circle's chat last week that nobody answered yet, with who asked and when.",
+    "plannedAt": "2026-09-21T08:00:00Z"
+  }
+}

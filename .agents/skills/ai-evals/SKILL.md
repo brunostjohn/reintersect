@@ -50,6 +50,7 @@ infrastructure failure, not model quality.
 | Run the Slack grouping or title evals | `references/eval-cli.md` (Slack grouping and titles) |
 | Run the chat import member matching or Discord reply chain evals | `references/eval-cli.md` (Chat import matching and reply chains) |
 | Run the promise detection eval (`pnpm evals structuring promise dry-run\|run\|rescore\|replay\|check-replay`) or change its labelled set, scorer, gate or production replays | `docs/architecture/circle-chat.mdx` (Promise eval) |
+| Run the proactive lane evals (`pnpm evals structuring ambient\|overlap dry-run\|run\|grid\|rescore`): ambient Jev thresholds, the same_topic judge | `references/eval-cli.md` (Structuring lane evals) |
 | Choose a model per pipeline stage | [Model bake-off](#model-bake-off) below |
 
 For an unlisted AI task, start with `references/optimization-playbook.md` and

@@ -3,6 +3,7 @@ import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
 import type {
   AccountIdentity,
+  CredentialOwner,
   DeviceAuthProgress,
   SpecificsWithoutDBAKeys,
 } from "#types/modelAuth";
@@ -27,6 +28,8 @@ import { specificsEmail } from "#services/userModelCredentials/utils";
 export interface CompleteFlowOptions<MP extends ModelProvider> {
   readonly provider: MP;
   readonly userId: string;
+  readonly owner: CredentialOwner;
+  readonly connectedByMemberId: Option.Option<string>;
   readonly adapter: UserModelCredentialsAdapter<MP>;
 }
 
@@ -42,7 +45,8 @@ interface PersistConnectionOptions<MP extends ModelProvider> extends CompleteFlo
 const persistConnection = Effect.fn("UserModelCredentials.completeFlow.persistConnection")(
   function* <MP extends ModelProvider>({
     provider,
-    userId,
+    owner,
+    connectedByMemberId,
     adapter,
     specifics,
   }: PersistConnectionOptions<MP>) {
@@ -62,12 +66,12 @@ const persistConnection = Effect.fn("UserModelCredentials.completeFlow.persistCo
         }).pipe(Effect.as(Option.none<AccountIdentity>())),
       ),
     );
-    const legacy = yield* findLegacyAccount({ userId, provider, specifics, identity });
+    const legacy = yield* findLegacyAccount({ owner, provider, specifics, identity });
 
     yield* Option.match(legacy, {
       onNone: () => Effect.void,
       onSome: (accountId) =>
-        refreshStoredIdentity({ userId, provider, accountId, adapter }).pipe(
+        refreshStoredIdentity({ owner, provider, accountId, adapter }).pipe(
           Effect.asVoid,
           Effect.catchTags({
             UserModelCredentialsAdapterError: skipLegacy,
@@ -76,7 +80,13 @@ const persistConnection = Effect.fn("UserModelCredentials.completeFlow.persistCo
         ),
     });
 
-    const { outcome } = yield* persistCredentials({ userId, provider, specifics, identity });
+    const { outcome } = yield* persistCredentials({
+      owner,
+      connectedByMemberId,
+      provider,
+      specifics,
+      identity,
+    });
 
     return outcome;
   },
@@ -84,13 +94,15 @@ const persistConnection = Effect.fn("UserModelCredentials.completeFlow.persistCo
 
 export const completePasteFlow = Effect.fn("UserModelCredentials.completeFlow.paste")(function* <
   MP extends ModelProvider,
->({ provider, userId, adapter, grant }: CompletePasteFlowOptions<MP>) {
-  const { state, verifier } = yield* readOauthSession({ provider, userId });
+>({ grant, ...options }: CompletePasteFlowOptions<MP>) {
+  const { provider, userId, owner, adapter } = options;
+
+  const { state, verifier } = yield* readOauthSession({ provider, userId, owner });
 
   const specifics = yield* adapter.completeCallback(grant, verifier, state);
 
-  const outcome = yield* persistConnection({ provider, userId, adapter, specifics });
-  yield* clearSessions({ provider, userId });
+  const outcome = yield* persistConnection({ ...options, specifics });
+  yield* clearSessions({ provider, userId, owner });
 
   return { email: specificsEmail(specifics), outcome };
 });
@@ -100,7 +112,9 @@ const EXPIRED: DeviceAuthProgress = { _tag: "Expired" };
 
 export const pollDeviceFlow = Effect.fn("UserModelCredentials.completeFlow.pollDevice")(function* <
   MP extends ModelProvider,
->({ provider, userId, adapter }: CompleteFlowOptions<MP>) {
+>(options: CompleteFlowOptions<MP>) {
+  const { provider, userId, owner, adapter } = options;
+
   const deviceAuth = yield* Option.fromNullable(adapter.deviceAuth).pipe(
     Effect.mapError(
       () =>
@@ -112,12 +126,12 @@ export const pollDeviceFlow = Effect.fn("UserModelCredentials.completeFlow.pollD
     ),
   );
 
-  const session = yield* readDeviceSession({ provider, userId });
+  const session = yield* readDeviceSession({ provider, userId, owner });
 
   const now = yield* Clock.currentTimeMillis;
 
   if (now >= session.expiresAt) {
-    yield* clearSessions({ provider, userId });
+    yield* clearSessions({ provider, userId, owner });
 
     return EXPIRED;
   }
@@ -131,8 +145,8 @@ export const pollDeviceFlow = Effect.fn("UserModelCredentials.completeFlow.pollD
     result.codeVerifier,
   );
 
-  const outcome = yield* persistConnection({ provider, userId, adapter, specifics });
-  yield* clearSessions({ provider, userId });
+  const outcome = yield* persistConnection({ ...options, specifics });
+  yield* clearSessions({ provider, userId, owner });
 
   return {
     _tag: "Authorized",

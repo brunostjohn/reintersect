@@ -9,6 +9,7 @@ const reply = (
 ): CircleAgentThreadReply => ({
   authorName: "Theo",
   authorKind: "member",
+  header: `### Theo (member) at ${new Date(Date.UTC(2026, 8, 29, 9, index)).toISOString()} (reply-${index})`,
   text: `Reply ${index}`,
   truncated: false,
   createdAt: new Date(Date.UTC(2026, 8, 29, 9, index)),

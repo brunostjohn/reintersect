@@ -6,5 +6,5 @@ export { type ExecuteComposioItemOptions, executeComposioItem } from "./composio
 export * from "./errors";
 export { toolGoneMessage } from "./failures";
 export { GITHUB_MUTATION_REJECTION, isGuardedGithubMutation } from "./githubGuard";
-export { isWriteItem } from "./refs";
+export { isReadOnlyTool, isWriteItem, KNOWN_READ_ONLY_TOOL_SLUGS } from "./refs";
 export { type RouteComposioItemOptions, routeComposioItem } from "./routing";

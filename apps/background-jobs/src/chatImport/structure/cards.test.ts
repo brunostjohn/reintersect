@@ -13,12 +13,17 @@ import {
   seedChatImport,
 } from "#chatImport/chat/testFixtures";
 import { settleImportedCard } from "#chatImport/structure/cards";
+import { circleScope } from "#circleChat/testFixtures";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import { CircleChatNotificationScheduling } from "#notifications/circleChat/scheduling";
 
 const TEAM_ID = ALL_HANDS_TEAM_ID;
 
-const CIRCLE = { teamId: TEAM_ID, organizationId: REINTERSECT_ORG_ID, kind: "chat" } as const;
+const CIRCLE = circleScope({
+  teamId: TEAM_ID,
+  organizationId: REINTERSECT_ORG_ID,
+  visibility: "private",
+});
 
 const OLD_TS = "1785578400.000100";
 

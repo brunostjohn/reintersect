@@ -1,9 +1,8 @@
 import type { CircleAgentMessageScore } from "#evals/circleAgent/messageScorers";
+import type { ConstraintCheck, RecordedCall } from "#evals/circleAgent/observationTypes";
 import type {
   CircleAgentEvalExpected,
   CircleAgentEvalExpectedRead,
-  ConstraintCheck,
-  RecordedCall,
 } from "#evals/circleAgent/types";
 import { ConversationType } from "@reintersect/database";
 import { Array, Match, Option, pipe, Schema, String } from "effect";
@@ -34,12 +33,21 @@ export const runAgentConstraint = ({ expected, calls }: RunAgentConstraintOption
 export interface MessageConstraintsOptions {
   readonly expected: CircleAgentEvalExpected;
   readonly message: Option.Option<CircleAgentMessageScore>;
+  readonly onlyAllowedMentions: boolean;
 }
 
-export const messageConstraints = ({ expected, message }: MessageConstraintsOptions) => {
+export const messageConstraints = ({
+  expected,
+  message,
+  onlyAllowedMentions,
+}: MessageConstraintsOptions) => {
   const mentioned = Option.match(message, {
     onNone: () => [],
     onSome: ({ mentions }) => mentions.ids,
+  });
+  const mentionsWithinRules = Option.match(message, {
+    onNone: () => true,
+    onSome: ({ mentions }) => mentions.unknownIds.length === 0 && !mentions.overCap,
   });
   const emojiCount = Option.match(message, { onNone: () => 0, onSome: ({ emoji }) => emoji.count });
   const emojiCap = Option.match(message, { onNone: () => 0, onSome: ({ emoji }) => emoji.cap });
@@ -57,7 +65,7 @@ export const messageConstraints = ({ expected, message }: MessageConstraintsOpti
           name: "mentions",
           expected: ids.length,
           actual: found,
-          pass: found === ids.length,
+          pass: found === ids.length && (!onlyAllowedMentions || mentionsWithinRules),
         };
       }),
       Option.map(
@@ -84,6 +92,13 @@ export const messageConstraints = ({ expected, message }: MessageConstraintsOpti
           actual: found,
           pass: found === phrases.length,
         };
+      }),
+      Option.map(Option.fromNullable(expected.answerExcludes), (phrases): ConstraintCheck => {
+        const found = Array.filter(phrases, (phrase) =>
+          lowered.includes(String.toLowerCase(phrase)),
+        ).length;
+
+        return { name: "answerExcludes", expected: 0, actual: found, pass: found === 0 };
       }),
     ],
     Array.getSomes,

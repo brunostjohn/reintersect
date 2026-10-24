@@ -35,10 +35,14 @@ const FRAME_INSET_PX = 34;
 const BlockFooter = ({ footer }: { footer: ReactNode }) => {
   const frame = useBlockFrame();
 
-  if (footer === undefined && frame.bare) return null;
+  const attributed = !frame.bare && frame.attribution?.system !== true;
+  const inactive = frame.bare ? undefined : frame.inactive;
+
+  if (footer === undefined && !attributed && inactive === undefined) return null;
 
   return (
     <View
+      testID="blockFooter"
       className={cn(
         "min-w-0 gap-2 border-border/70 border-t",
         frame.bare ? "mt-3 pt-2.5" : "px-4 py-2.5",
@@ -47,16 +51,14 @@ const BlockFooter = ({ footer }: { footer: ReactNode }) => {
       <TextClassContext value={BLOCK_UI_TYPE.meta}>
         <InkContext value="muted">
           {footer}
-          {frame.bare ? null : (
-            <>
-              <BlockAttribution
-                attribution={frame.attribution}
-                fromDevInstall={frame.fromDevInstall}
-              />
-              {frame.inactive === undefined ? null : (
-                <BlockInactiveLine reason={frame.inactive} app={frame.attribution?.name} />
-              )}
-            </>
+          {attributed ? (
+            <BlockAttribution
+              attribution={frame.attribution}
+              fromDevInstall={frame.fromDevInstall}
+            />
+          ) : null}
+          {inactive === undefined ? null : (
+            <BlockInactiveLine reason={inactive} app={frame.attribution?.name} />
           )}
         </InkContext>
       </TextClassContext>

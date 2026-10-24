@@ -24,8 +24,6 @@ import {
   LinkOutputSchema,
 } from "./placementTasks.ts";
 import {
-  AnswerableInputSchema,
-  AnswerableOutputSchema,
   ReopensInputSchema,
   ReopensOutputSchema,
   SameTopicInputSchema,
@@ -34,7 +32,7 @@ import {
 import { PromiseCheckInputSchema, PromiseCheckOutputSchema } from "./promiseCheckTasks.ts";
 import { PromiseInputSchema, PromiseOutputSchema } from "./promiseTasks.ts";
 
-export const STRUCTURING_CONTRACT_VERSION = "2026-10-23.2";
+export const STRUCTURING_CONTRACT_VERSION = "2026-10-23.3";
 
 export const StructuringTaskSchema = Schema.Literal(
   "act",
@@ -47,7 +45,6 @@ export const StructuringTaskSchema = Schema.Literal(
   "status_proposal",
   "reopens",
   "same_topic",
-  "answerable",
   "consolidate",
   "promise",
   "promise_check",
@@ -64,7 +61,6 @@ export const STRUCTURING_TASK_SCHEMAS = {
   status_proposal: { input: StatusProposalInputSchema, output: StatusProposalOutputSchema },
   reopens: { input: ReopensInputSchema, output: ReopensOutputSchema },
   same_topic: { input: SameTopicInputSchema, output: SameTopicOutputSchema },
-  answerable: { input: AnswerableInputSchema, output: AnswerableOutputSchema },
   consolidate: { input: ConsolidateInputSchema, output: ConsolidateOutputSchema },
   promise: { input: PromiseInputSchema, output: PromiseOutputSchema },
   promise_check: { input: PromiseCheckInputSchema, output: PromiseCheckOutputSchema },

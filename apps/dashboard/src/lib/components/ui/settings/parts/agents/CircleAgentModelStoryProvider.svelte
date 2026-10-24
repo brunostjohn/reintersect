@@ -48,6 +48,7 @@
     models?: readonly ModelDetails[];
     memberModel?: StoryQueryState<CircleAgentModelChoice | undefined>;
     workspace?: StoryQueryState<StoryWorkspaceModels>;
+    pool?: { readonly claudeUsable: boolean; readonly codexUsable: boolean };
     saving?: boolean;
   }
 
@@ -56,6 +57,7 @@
     models = [],
     memberModel = undefined,
     workspace = { models: [], provider: null },
+    pool = undefined,
     saving = false,
   }: Props = $props();
 
@@ -93,6 +95,7 @@
   const viewFor = (queryName: string | undefined) => {
     if (queryName === "people.myCircleAgentModel") return viewOf(memberRow);
     if (queryName === "orgs.circleAgentModels") return workspaceView();
+    if (queryName === "modelPool.status") return viewOf(pool);
 
     return viewOf(undefined);
   };

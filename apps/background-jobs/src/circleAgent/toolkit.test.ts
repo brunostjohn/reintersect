@@ -26,6 +26,7 @@ import {
   ConnectedToolExecuteCatalog,
   ConnectorResources,
   MeilisearchService,
+  RedisClientService,
   S3Service,
   WebReferences,
 } from "@reintersect/effect/services";
@@ -59,9 +60,19 @@ import { VideoMedia } from "#services/videoMedia";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { CircleAgentCheckBackScheduling } from "./checkBackTypes";
 import { TOOL_TIMEOUT } from "./ledgerTools";
+import { makeOutcomeTools } from "./outcomeTools";
 import { buildCircleAgentTools } from "./toolkit";
 import { CircleAgentToolPlace } from "./toolkitTypes";
 import { CIRCLE_AGENT_ACTION_STORE } from "./turnState";
+
+vi.mock("#circleAgent/dmReach/modelOutput", async () => {
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return {
+    dmReachImagesModelOutput: () =>
+      EffectRuntime.succeed({ type: "text", value: "Read with the pair audience" }),
+  };
+});
 
 const TEST_TIMEOUT = { timeout: 30_000 };
 
@@ -70,6 +81,38 @@ const CALL_OPTIONS = { toolCallId: "call", messages: [], context: {} };
 const NO_SLOW_CALL_HANDOFF = () => Effect.succeed(false);
 
 const BRUNO = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const BRUNO_ACTOR = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  personalConnections: true,
+};
+
+const notepadTurn = (mode: CircleAgentTrigger) => ({
+  turnId: "turn-1",
+  organizationId: REINTERSECT_ORG_ID,
+  circleId: ALL_HANDS_TEAM_ID,
+  visibility: "public" as const,
+  external: false,
+  connected: false,
+  audienceAllPublic: true,
+  trigger: mode,
+  asker: Option.some({ memberId: BRUNO_MEMBER_ID, userId: BRUNO_USER_ID }),
+  timeZone: null,
+  postId: Option.some("post-1"),
+});
+
+const PERSON_NOTEPAD_TOOLS = [
+  "NoteWrite",
+  "NoteUpdate",
+  "NoteDone",
+  "CreateRoutine",
+  "CancelRoutine",
+  "CreateWatch",
+  "CancelWatch",
+];
+
+const NOTE_TOOLS = ["NoteWrite", "NoteUpdate", "NoteDone"];
 
 const READ_TOOLS = [
   "ReadCapabilityGuide",
@@ -85,6 +128,7 @@ const READ_TOOLS = [
   "ViewAsset",
   "FindInAsset",
   "RenderAssetPage",
+  "WaitForVideo",
   "GetCalls",
   "GetCall",
   "ReadCallTranscript",
@@ -204,6 +248,7 @@ const toolServices = (agentMemory: unknown) =>
     Layer.succeed(PageRender, {} as never),
     Layer.succeed(VideoMedia, {} as never),
     Layer.succeed(ConnectedToolExecuteCatalog, {} as never),
+    Layer.succeed(RedisClientService, {} as never),
   );
 
 const withoutDatabase = (agentMemory: unknown) =>
@@ -255,6 +300,7 @@ interface BuildToolsOptions {
   readonly audience?: CircleAudience;
   readonly scopes?: ReadonlyArray<MemoryScope>;
   readonly connectedCircle?: boolean;
+  readonly external?: boolean;
   readonly inputModalities?: ReadonlyArray<string>;
   readonly integrationTools?: Record<string, Tool>;
   readonly onSlowCall?: SlowCallHandoff;
@@ -267,13 +313,20 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
   audience = ALL_HANDS_AUDIENCE,
   scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE],
   connectedCircle = false,
+  external = false,
   inputModalities = ["text"],
   integrationTools,
   onSlowCall = NO_SLOW_CALL_HANDOFF,
 }: BuildToolsOptions) {
   return yield* buildCircleAgentTools({
     turnId: "turn-1",
-    place: CircleAgentToolPlace.Circle({ audience, mode, agentReply: AGENT_REPLY }),
+    place: CircleAgentToolPlace.Circle({
+      audience,
+      mode,
+      agentReply: AGENT_REPLY,
+      notepad: { ...notepadTurn(mode), connected: connectedCircle, external },
+      connectionActor: { ...BRUNO_ACTOR, personalConnections: !connectedCircle },
+    }),
     capabilities,
     memoryPermissions: yield* memoryPermissions(scopes, connectedCircle),
     currentUser: BRUNO,
@@ -333,6 +386,8 @@ const expectedNames = ({ mode, capabilities, withConnections }: Combination) => 
       withConnections && !checkBack ? CONNECTION_TOOLS : [],
       capabilities.pin && !checkBack ? ["PinToCircle"] : [],
       checkBack ? [] : ["ScheduleCheckBack", "ScheduleCall"],
+      checkBack ? NOTE_TOOLS : PERSON_NOTEPAD_TOOLS,
+      mode === "explicit" ? ["ReadMyDirectMessages"] : [],
       Object.keys(outcomeToolsFor(mode, capabilities.decisions)),
     ]),
     Order.string,
@@ -388,6 +443,10 @@ describe("buildCircleAgentTools tool names", () => {
       expect(names).not.toContain("GetConversation");
       expect(names.filter((name) => name === "ReadConversation")).toHaveLength(1);
       expect(names).toStrictEqual([
+        "CancelRoutine",
+        "CancelWatch",
+        "CreateRoutine",
+        "CreateWatch",
         "FindInAsset",
         "FindInLink",
         "GetCall",
@@ -397,12 +456,16 @@ describe("buildCircleAgentTools tool names", () => {
         "ListCircleBookmarks",
         "ListEmojis",
         "LookupEmoji",
+        "NoteDone",
+        "NoteUpdate",
+        "NoteWrite",
         "ReadAppLog",
         "ReadCallChat",
         "ReadCallTranscript",
         "ReadCapabilityGuide",
         "ReadCircleChat",
         "ReadConversation",
+        "ReadMyDirectMessages",
         "RenderAssetPage",
         "Reply",
         "ScheduleCall",
@@ -411,6 +474,7 @@ describe("buildCircleAgentTools tool names", () => {
         "StartRun",
         "ViewAsset",
         "ViewLink",
+        "WaitForVideo",
       ]);
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
@@ -424,6 +488,10 @@ describe("buildCircleAgentTools tool names", () => {
       });
 
       expect(sortedNames(tools)).toStrictEqual([
+        "CancelRoutine",
+        "CancelWatch",
+        "CreateRoutine",
+        "CreateWatch",
         "ExecuteConnectorTools",
         "ExploreRelations",
         "FindInAsset",
@@ -438,6 +506,9 @@ describe("buildCircleAgentTools tool names", () => {
         "ListCircleBookmarks",
         "ListEmojis",
         "LookupEmoji",
+        "NoteDone",
+        "NoteUpdate",
+        "NoteWrite",
         "PinToCircle",
         "ReadAppLog",
         "ReadCallChat",
@@ -458,6 +529,7 @@ describe("buildCircleAgentTools tool names", () => {
         "StayQuiet",
         "ViewAsset",
         "ViewLink",
+        "WaitForVideo",
       ]);
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
@@ -537,6 +609,8 @@ describe("buildCircleAgentTools tool names", () => {
           audience: ALL_HANDS_AUDIENCE,
           mode: "explicit",
           agentReply: AGENT_REPLY,
+          notepad: notepadTurn("explicit"),
+          connectionActor: BRUNO_ACTOR,
         }),
         capabilities: NO_CAPABILITIES,
         memoryPermissions: yield* memoryPermissions([WORKSPACE_SCOPE, CIRCLE_SCOPE]),
@@ -560,6 +634,8 @@ describe("buildCircleAgentTools tool names", () => {
           [
             ...READ_TOOLS,
             ...CONNECTION_TOOLS,
+            ...PERSON_NOTEPAD_TOOLS,
+            "ReadMyDirectMessages",
             "Reply",
             "ScheduleCall",
             "ScheduleCheckBack",
@@ -733,6 +809,7 @@ describe("buildCircleAgentTools emoji and assets", () => {
       });
 
       expect(typeof tools.ViewAsset?.toModelOutput).toBe("function");
+      expect(typeof tools.WaitForVideo?.toModelOutput).toBe("function");
       expect(typeof tools.RenderAssetPage?.toModelOutput).toBe("function");
       expect(typeof tools.LookupEmoji?.toModelOutput).toBe("function");
     }).pipe(Effect.provide(withoutDatabase({}))),
@@ -901,6 +978,8 @@ describe("buildCircleAgentTools tool timeout", () => {
           audience: ALL_HANDS_AUDIENCE,
           mode: "implicit",
           agentReply: AGENT_REPLY,
+          notepad: notepadTurn("implicit"),
+          connectionActor: BRUNO_ACTOR,
         }),
         capabilities: ALL_CAPABILITIES,
         memoryPermissions: yield* memoryPermissions([WORKSPACE_SCOPE, CIRCLE_SCOPE]),
@@ -996,6 +1075,7 @@ describe("buildCircleAgentTools in a direct conversation", () => {
         mode: "explicit",
         capabilities: ALL_CAPABILITIES,
         connections: Option.none(),
+        external: true,
       });
 
       expect(yield* shownInput(direct.SearchReintersect)).toContain("directMessage");
@@ -1190,4 +1270,158 @@ describe("buildCircleAgentTools in a direct conversation", () => {
       expect(outside).toContain("Not both people");
     }).pipe(Effect.provide(withoutDatabase({ retrieve, relations: { forMemories } })));
   });
+});
+
+describe("buildCircleAgentTools for unprompted turns", () => {
+  const UNPROMPTED_NEVER = [
+    "StartRun",
+    "StartChat",
+    "StartDecision",
+    "React",
+    "ScheduleCall",
+    "ScheduleCheckBack",
+    "PinToCircle",
+    "Remember",
+    "Forget",
+    "CreateRoutine",
+    "CancelRoutine",
+    "CreateWatch",
+    "CancelWatch",
+    "ReadDirectMessages",
+    "ReadMyDirectMessages",
+    "integration_insert_polls_poll",
+  ];
+
+  it.effect("offers no runs, chats, decisions, calls, DMs or writes beyond notes", () =>
+    Effect.forEach(["proactive", "overlap", "routine", "watch"] as const, (mode) =>
+      Effect.gen(function* () {
+        const outcome = yield* makeOutcomeTools({
+          mode,
+          decisions: true,
+          handoff: "ready",
+          memberSubscription: true,
+          emoji: { cap: 0, usable: [] },
+          limitReached: Effect.succeed(false),
+          request: "",
+          requestAsks: false,
+          requestNamesAgents: [],
+        });
+        const tools = yield* buildCircleAgentTools({
+          turnId: "turn-1",
+          place: CircleAgentToolPlace.Circle({
+            audience: ALL_HANDS_AUDIENCE,
+            mode,
+            agentReply: AGENT_REPLY,
+            notepad: { ...notepadTurn(mode), asker: Option.none() },
+            connectionActor: { memberId: "reintersect", orgId: REINTERSECT_ORG_ID, readOnly: true },
+          }),
+          capabilities: ALL_CAPABILITIES,
+          memoryPermissions: yield* memoryPermissions([WORKSPACE_SCOPE, CIRCLE_SCOPE]),
+          currentUser: {
+            memberId: "reintersect",
+            userId: "reintersect",
+            orgId: REINTERSECT_ORG_ID,
+          },
+          connections: CONNECTIONS,
+          integrationTools: { integration_insert_polls_poll: stubTool() },
+          outcomeTools: outcome.tools,
+          callTools: CALL_TOOLS,
+          timeZone: null,
+          inputModalities: ["text"],
+          onLimitReached: Effect.void,
+          onSlowCall: NO_SLOW_CALL_HANDOFF,
+        });
+        const names = sortedNames(tools);
+
+        expect({ mode, never: Array.intersection(names, UNPROMPTED_NEVER) }).toStrictEqual({
+          mode,
+          never: [],
+        });
+        expect(names).toEqual(expect.arrayContaining([...NOTE_TOOLS, ...CONNECTION_TOOLS]));
+        expect(names).toContain("StayQuiet");
+      }),
+    ).pipe(Effect.provide(withoutDatabase({}))),
+  );
+});
+
+describe("buildCircleAgentTools direct message reach", () => {
+  const ALL_MODES = [
+    "explicit",
+    "implicit",
+    "checkBack",
+    "proactive",
+    "overlap",
+    "routine",
+    "watch",
+  ] as const;
+
+  it.effect("offers ReadMyDirectMessages on explicit mentions only", () =>
+    Effect.forEach(ALL_MODES, (mode) =>
+      Effect.map(
+        buildTools({ mode, capabilities: NO_CAPABILITIES, connections: Option.none() }),
+        (tools) =>
+          expect({
+            mode,
+            offered: Object.keys(tools).includes("ReadMyDirectMessages"),
+          }).toStrictEqual({ mode, offered: mode === "explicit" }),
+      ),
+    ).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("lets SearchReintersect include the asker's direct messages only with DM reach", () =>
+    Effect.forEach(ALL_MODES, (mode) =>
+      Effect.gen(function* () {
+        const tools = yield* buildTools({
+          mode,
+          capabilities: NO_CAPABILITIES,
+          connections: Option.none(),
+        });
+        const shown = yield* shownInput(tools.SearchReintersect);
+
+        expect({ mode, includes: shown.includes("includeDirectMessages") }).toStrictEqual({
+          mode,
+          includes: mode === "explicit",
+        });
+      }),
+    ).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect.each([
+    { circle: "an external", external: true, connectedCircle: false },
+    { circle: "a connected", external: false, connectedCircle: true },
+  ])("reads no direct messages in $circle circle", ({ external, connectedCircle }) =>
+    Effect.gen(function* () {
+      const tools = yield* buildTools({
+        mode: "explicit",
+        capabilities: NO_CAPABILITIES,
+        connections: Option.none(),
+        external,
+        connectedCircle,
+        scopes: [CIRCLE_SCOPE],
+      });
+
+      expect(Object.keys(tools)).not.toContain("ReadMyDirectMessages");
+      expect(yield* shownInput(tools.SearchReintersect)).not.toContain("includeDirectMessages");
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("keeps the pair audience output on ReadMyDirectMessages instead of the circle's", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildTools({
+        mode: "explicit",
+        capabilities: NO_CAPABILITIES,
+        connections: Option.none(),
+        inputModalities: ["text", "image"],
+      });
+      const output = yield* Effect.promise(async () =>
+        tools.ReadMyDirectMessages?.toModelOutput?.({
+          toolCallId: "read-direct-messages",
+          input: {},
+          output: { note: "", conversations: [] },
+        }),
+      );
+
+      expect(output).toStrictEqual({ type: "text", value: "Read with the pair audience" });
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
 });

@@ -100,6 +100,7 @@ const toViewBlock = ({
         Option.flatMap(Option.fromNullable(block.app.iconKey), (key) => HashMap.get(icons, key)),
       ),
       workspaceName: block.app.workspaceName,
+      system: block.app.system,
     },
     tree: block.tree,
     summary: block.summary,

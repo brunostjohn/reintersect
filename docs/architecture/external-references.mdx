@@ -301,6 +301,15 @@ after whitespace is normalised; otherwise the closest sentence window by shared 
 with fewer than two shared words there is no quote. The Granola and web block bodies show a ready
 row's quote as their excerpt.
 
+A ready line on a reply or chat message must also win the message's voice: one machine annotation per
+message, except that a reply hint and the circle agent's own note may share one (see
+[Circle agent: The voice arbiter](/architecture/circle-agent#the-voice-arbiter)). After the model writes it, `writeReferenceContext` claims the host message through the
+circle chat voice arbiter (`withVoice`, speaker `why_note`, `circleChat/voice/`). When a reply
+hint, a proactive note or a circle agent turn already speaks for that message, the row is stored
+`skipped` with `voice_taken` and no line, and no `reference_context_written` event is captured.
+`gates.ts` treats `voice_taken` as settled at that record revision, so it runs again only when the
+record changes. See [Circle agent: The voice arbiter](/architecture/circle-agent#the-voice-arbiter).
+
 A decided line is tied to the record's revision, a hash of its title, description, state, and page
 content (`referenceContextRevision`). A GitHub run or job counts only whether it has finished, so
 progress ticks never rewrite a line. When a resolve, a sync, or a crawl changes the revision,

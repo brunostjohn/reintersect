@@ -52,14 +52,13 @@ describe("requestPromptDocument", () => {
     }),
   );
 
-  it.effect("drops images, files, quotes and blocks", () =>
+  it.effect("drops images, files and reference blocks", () =>
     Effect.gen(function* () {
       const document = yield* project(
         documentNode([
           paragraphNode([textNode("Here is the screenshot.")]),
           { type: "image", attrs: { id: "asset_1" } },
           { type: "file", attrs: { id: "attachment_1" } },
-          { type: "blockquote", content: [paragraphNode([textNode("Quoted material")])] },
           {
             type: "referenceBlock",
             attrs: { provider: "linear", url: "https://linear.app/acme/issue/ENG-1" },
@@ -70,6 +69,56 @@ describe("requestPromptDocument", () => {
       expect(document).toEqual(
         documentNode([paragraphNode([textNode("Here is the screenshot.")])]),
       );
+    }),
+  );
+
+  it.effect("carries quotes, tables and polls as rendered text lines", () =>
+    Effect.gen(function* () {
+      const cell = (type: string, text: string) => ({
+        type,
+        content: [paragraphNode([textNode(text)])],
+      });
+      const document = yield* project(
+        documentNode([
+          { type: "blockquote", content: [paragraphNode([textNode("Quoted material")])] },
+          { type: "quote", content: [paragraphNode([textNode("Ship it Friday")])] },
+          {
+            type: "table",
+            content: [
+              { type: "tableRow", content: [cell("tableHeader", "Owner")] },
+              { type: "tableRow", content: [cell("tableCell", "Theo")] },
+            ],
+          },
+          {
+            type: "poll",
+            attrs: {
+              id: "poll_1",
+              question: "Which day?",
+              options: [
+                { id: "option_1", label: "Friday" },
+                { id: "option_2", label: "Monday" },
+              ],
+              allowMultiple: false,
+              closesAt: null,
+              published: true,
+            },
+          },
+        ]),
+      );
+      const lines = (document.content ?? []).flatMap((paragraph) =>
+        (paragraph.content ?? []).map((node) => node.text ?? ""),
+      );
+
+      expect(lines).toContain("> Quoted material");
+      expect(lines).toContain("Ship it Friday");
+      expect(lines.some((line) => line.startsWith("<Quote"))).toBe(true);
+      expect(lines).toContain("</Quote>");
+      expect(lines.some((line) => line.includes("Owner"))).toBe(true);
+      expect(lines.some((line) => line.includes("Theo"))).toBe(true);
+      expect(lines).toContain('<Poll id="poll_1" choice="single" stale="true">');
+      expect(lines).toContain("Which day?");
+      expect(lines).toContain("- Friday");
+      expect(lines).toContain("</Poll>");
     }),
   );
 

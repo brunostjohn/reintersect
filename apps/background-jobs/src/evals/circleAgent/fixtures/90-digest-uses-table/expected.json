@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "visual-reply",
+  "routing": "Reply",
+  "reason": "Four tickets with an owner and a status each are rows with attributes, so the digest opens with a sentence and lays them out as a table.",
+  "minReads": 1,
+  "connectionChanges": 0,
+  "visuals": {
+    "include": ["Table"]
+  }
+}

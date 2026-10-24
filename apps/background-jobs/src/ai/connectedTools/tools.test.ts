@@ -168,6 +168,32 @@ describe("makeConnectedTools", () => {
     }),
   );
 
+  it.effect("passes read-only and the personal allowlist to search and schemas", () =>
+    Effect.gen(function* () {
+      const personalAllowlist = Option.some([{ source: "composio" as const, key: "gmail" }]);
+      const tools = yield* connectedTools({
+        ...TURN,
+        mode: "unattended",
+        readOnly: true,
+        personalAllowlist,
+      });
+
+      yield* runTool(tools.SearchConnectorTools, { queries: [{ use_case: "list my email" }] });
+      yield* runTool(tools.GetConnectorToolSchemas, { tool_slugs: ["GMAIL_FETCH_EMAILS"] });
+
+      const reader = expect.objectContaining({ readOnly: true, personalAllowlist });
+
+      expect(catalog.search).toHaveBeenCalledWith(expect.objectContaining({ actor: reader }));
+      expect(catalog.schemas).toHaveBeenCalledWith({
+        actor: reader,
+        slugs: ["GMAIL_FETCH_EMAILS"],
+      });
+      expect(tools.SearchConnectorTools?.description).toContain("Only tools that read");
+      expect(tools.ExecuteConnectorTools?.description).toContain("Only tools that read can run");
+      expect(tools.ExecuteConnectorTools?.description).not.toContain("Attribution");
+    }),
+  );
+
   it.effect(
     "answers schema lookups with a clear error output when the catalog is unavailable",
     () =>

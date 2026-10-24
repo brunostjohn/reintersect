@@ -5,7 +5,8 @@ import { PrismaService } from "@reintersect/database";
 import { assistantTextInclude } from "@reintersect/database/agentTranscript/prisma";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX } from "@reintersect/effect/services";
 import { Array, Effect, Option, pipe } from "effect";
-import { assistantMessageText, userMessageText } from "./agentMessageText";
+import { assistantMessageText, messageAssetText, userMessageText } from "./agentMessageText";
+import { assetTextField } from "./assetText";
 
 export const AGENT_CONVERSATION_READERSHIP_SELECT = {
   id: true,
@@ -59,6 +60,7 @@ export const readershipMemberIds = (conversation: ConversationReadership) =>
   ]);
 
 interface AgentMessageDocumentOptions {
+  readonly assetText: string;
   readonly authorMemberId: string | null;
   readonly conversation: AgentMessageReadership;
   readonly createdAt: Date;
@@ -68,6 +70,7 @@ interface AgentMessageDocumentOptions {
 }
 
 const agentMessageDocument = ({
+  assetText,
   authorMemberId,
   conversation,
   createdAt,
@@ -91,6 +94,7 @@ const agentMessageDocument = ({
         createdAt: Math.floor(createdAt.getTime() / 1000),
         title: conversation.title ?? "",
         parentReplyId: null,
+        ...assetTextField(assetText),
       }),
     ),
   );
@@ -102,9 +106,11 @@ interface BuildUserMessageDocumentOptions {
 
 export const buildUserMessageDocument = Effect.fn("meilisearch.buildAgentUserMessageDocument")(
   function* ({ conversation, message }: BuildUserMessageDocumentOptions) {
-    const text = yield* userMessageText(message.content as JSONContent);
+    const content = message.content as JSONContent;
+    const text = yield* userMessageText(content);
 
     return agentMessageDocument({
+      assetText: messageAssetText({ content }),
       authorMemberId: message.authorId,
       conversation,
       createdAt: message.createdAt,
@@ -125,6 +131,7 @@ export const buildAssistantMessageDocument = ({
   message,
 }: BuildAssistantMessageDocumentOptions) =>
   agentMessageDocument({
+    assetText: "",
     authorMemberId: null,
     conversation,
     createdAt: message.createdAt,

@@ -1,26 +1,26 @@
 <script lang="ts">
+  import type { ModelConnectOwner } from "@reintersect/backend/client";
   import type { ModelProvider as ModelProviderType } from "@reintersect/database";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { ModelProvider } from "@reintersect/database/browser";
-  import { Dropdown } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { DropdownContextMenu } from "@reintersect/ui";
   import AddConnection from "./AddConnection.svelte";
   import { ConnectProviderDialog } from "./connect";
+  import ListActionButton from "./ListActionButton.svelte";
 
   interface Props {
     hasAnyProvidersConnected: boolean;
+    owner?: ModelConnectOwner;
+    disabled?: boolean;
   }
 
-  const { hasAnyProvidersConnected }: Props = $props();
+  const { hasAnyProvidersConnected, owner = "personal", disabled = false }: Props = $props();
 
   const ALL_POSSIBLE_PROVIDERS = Object.values(ModelProvider);
 
-  const providersQuery = useZeroQuery(() => queries.ai.modelProviders({}));
-  const connectedProviders = $derived(
-    (providersQuery.current ?? []).map(({ provider }) => provider),
+  const label = $derived(
+    owner === "workspace" ? m.settings_agents_pool_add() : m.settings_agents_providers_add(),
   );
 
   let addConnectionDialogsOpen = $state<Record<ModelProviderType, boolean>>({
@@ -30,37 +30,23 @@
 </script>
 
 {#each ALL_POSSIBLE_PROVIDERS as provider (provider)}
-  <ConnectProviderDialog {provider} bind:open={addConnectionDialogsOpen[provider]} />
+  <ConnectProviderDialog {provider} {owner} bind:open={addConnectionDialogsOpen[provider]} />
 {/each}
 
 {#if hasAnyProvidersConnected}
   <div class="border-t border-border/70"></div>
 {/if}
-<Dropdown.Root>
-  <Dropdown.Trigger>
-    {#snippet child({props})}
-      <button
-        {...props}
-        type="button"
-        class="group w-full items-center justify-start flex gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
-      >
-        <Plus
-          class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
-        />
-        <span class="block text-sm font-medium">{m.settings_agents_providers_add()}</span>
-        <ChevronRight
-          class="size-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground mr-1 ml-auto"
-        />
-      </button>
-    {/snippet}
-  </Dropdown.Trigger>
-  <Dropdown.Content side="left">
+<DropdownContextMenu.Root>
+  <DropdownContextMenu.Area {disabled}>
+    <DropdownContextMenu.Button>
+      {#snippet child({ props })}
+        <ListActionButton {...props} {disabled} icon={Plus} {label} opensMenu />
+      {/snippet}
+    </DropdownContextMenu.Button>
+  </DropdownContextMenu.Area>
+  <DropdownContextMenu.Content dropdownSide="left" mobileAccessibleLabel={label}>
     {#each ALL_POSSIBLE_PROVIDERS as provider (provider)}
-      <AddConnection
-        {provider}
-        hasAccounts={connectedProviders.includes(provider)}
-        onSelect={() => (addConnectionDialogsOpen[provider] = true)}
-      />
+      <AddConnection {provider} onSelect={() => (addConnectionDialogsOpen[provider] = true)} />
     {/each}
-  </Dropdown.Content>
-</Dropdown.Root>
+  </DropdownContextMenu.Content>
+</DropdownContextMenu.Root>

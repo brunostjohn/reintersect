@@ -77,6 +77,24 @@ describe("publicChatSteps", () => {
     ).toEqual([step(m.public_links_steps_tool(), "tools")]);
   });
 
+  it("says whether a video wait ended with the video seen, without its name", () => {
+    expect(
+      stepsOf(
+        toolPreview("tool-WaitForVideo", {
+          input: { assetId: "asset-1" },
+          output: { fileName: "Board offsite.mp4" },
+        }),
+      ),
+    ).toEqual([step(m.public_links_steps_video_watched(), "eye")]);
+    expect(
+      stepsOf(toolPreview("tool-WaitForVideo", { output: { status: "still_processing" } })),
+    ).toEqual([step(m.public_links_steps_video_waited(), "eye")]);
+    expect(stepsOf(toolPreview("tool-WaitForVideo", { output: { status: "failed" } }))).toEqual([
+      step(m.public_links_steps_video_waited(), "eye"),
+    ]);
+    expect(JSON.stringify(stepsOf(toolPreview("tool-WaitForVideo")))).not.toContain("asset-1");
+  });
+
   it("skips reasoning and hidden items", () => {
     expect(
       stepsOf({ type: "reasoning", text: "Thinking", headed: true, empty: false, hasDetail: true }),

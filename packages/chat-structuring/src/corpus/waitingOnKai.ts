@@ -341,15 +341,7 @@ export const WAITING_ON_KAI: ChatScriptSource = {
         evidenceMessageIds: ["w055", "w056", "w057", "w058"],
       },
     ],
-    proactive: [
-      {
-        atMs: 3_750_000,
-        conversation: "rate-limits",
-        case: "answerable",
-        speak: false,
-        why: "Nothing on record answers it and the docs page is stale",
-      },
-    ],
+    proactive: [],
   },
   mistakes: [{ messageId: "w033", assignedTo: "smalltalk", fixedBy: "recheck" }],
 };

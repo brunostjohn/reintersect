@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer, Option, Ref } from "effect";
 import { listAccounts } from "#services/userModelCredentials/listAccounts";
+import { CredentialOwner } from "#types/modelAuth";
 
 const CREATED_AT = new Date("2026-09-01T00:00:00.000Z");
 
@@ -56,12 +57,14 @@ const prismaLayer = (rows: ReadonlyArray<AccountRow>, calls: Ref.Ref<ReadonlyArr
     },
   } as unknown as PrismaService);
 
-const listed = (rows: ReadonlyArray<AccountRow>) =>
+const MEMBER = CredentialOwner.User({ userId: "usr_1" });
+
+const listed = (rows: ReadonlyArray<AccountRow>, owner: CredentialOwner = MEMBER) =>
   Effect.gen(function* () {
     const calls = yield* Ref.make<ReadonlyArray<unknown>>([]);
 
     const accounts = yield* listAccounts({
-      userId: "usr_1",
+      owner,
       credentialsType: "AnthropicClaudeCode",
     }).pipe(Effect.provide(prismaLayer(rows, calls)));
 
@@ -193,6 +196,31 @@ describe("listAccounts", () => {
           limitedUntil: Option.none(),
         },
       ]);
+    }),
+  );
+
+  it.effect("scopes a member's list to their own rows, so workspace accounts never match", () =>
+    Effect.gen(function* () {
+      const { calls } = yield* listed([blankRow]);
+
+      expect((calls[0] as { readonly where: object }).where).toStrictEqual({
+        userId: "usr_1",
+        provider: "AnthropicClaudeCode",
+      });
+    }),
+  );
+
+  it.effect("scopes a workspace list to the workspace's own rows", () =>
+    Effect.gen(function* () {
+      const { calls } = yield* listed(
+        [blankRow],
+        CredentialOwner.Workspace({ organizationId: "org_1" }),
+      );
+
+      expect((calls[0] as { readonly where: object }).where).toStrictEqual({
+        organizationId: "org_1",
+        provider: "AnthropicClaudeCode",
+      });
     }),
   );
 });

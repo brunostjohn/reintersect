@@ -15,6 +15,7 @@ import {
   ResumableStreamsStreamAlreadyDoneError,
 } from "#errors/resumableStreams";
 import { RedisClientService } from "#services/redis";
+import { settledSubscriber } from "#services/resumableStreamSubscriber";
 import { frameNdjson, ndjsonLines } from "#utils/streamTransforms";
 
 const serialisedLine = (streamId: string) => (chunk: unknown) =>
@@ -101,7 +102,12 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
       const subscriber = redis.getConnection.duplicate();
 
       const context = yield* Effect.try({
-        try: () => createResumableStreamContext({ waitUntil: null, publisher, subscriber }),
+        try: () =>
+          createResumableStreamContext({
+            waitUntil: null,
+            publisher,
+            subscriber: settledSubscriber(subscriber),
+          }),
         catch: (error) =>
           new ResumableStreamsError({
             cause: new ResumableStreamsCreateContextCause({

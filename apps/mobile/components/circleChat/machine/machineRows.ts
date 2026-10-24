@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type { ChatNeighbour } from "@/components/chat/model/chatGrouping";
 import type {
   ChatMessageRow,
@@ -9,6 +10,7 @@ import type {
 import { m } from "@reintersect/copy/messages";
 import { conversationPath } from "@reintersect/effect/schema";
 import { Array, Option, pipe } from "effect";
+import { CHAT_SIZE } from "@/components/chat/model/chatSize";
 
 export type ProactiveDisplay = "open" | "acknowledged" | "folded";
 
@@ -40,7 +42,17 @@ interface AnnotationCitationsOptions {
   readonly conversation: ConversationLabel | null;
 }
 
+interface AnnotationBodyInsetOptions {
+  readonly proactive: Pick<ProactiveMessage, "dismissed" | "feedback">;
+  readonly hooked: boolean;
+}
+
 const CITATION_LOCALE = "en-US";
+const HOOK_INSET = 20;
+const FEEDBACK_BUTTON = 24;
+const FEEDBACK_GAP = 2;
+const FEEDBACK_PULL = 4;
+const FEEDBACK_ROW_GAP = 8;
 const DAY_MS = 86_400_000;
 const WEEKDAY_SPAN_DAYS = 7;
 
@@ -162,3 +174,24 @@ export const relatedElsewhere = (related: RelatedConversation, teamSlug: string)
   related.href !== null &&
   related.circleName !== null &&
   related.href !== conversationPath({ postId: related.postId, teamSlug });
+
+const isPlainText = (node: JSONContent) =>
+  node.type === "text" && (node.marks === undefined || node.marks.length === 0);
+
+export const plainTextNote = (content: JSONContent | null) =>
+  content === null ||
+  Array.every(
+    content.content ?? [],
+    (node) => node.type === "paragraph" && Array.every(node.content ?? [], isPlainText),
+  );
+
+const feedbackInset = ({ dismissed, feedback }: AnnotationBodyInsetOptions["proactive"]) => {
+  if (dismissed) return 0;
+
+  const slots = feedback === "helpful" ? 2 : 3;
+
+  return slots * FEEDBACK_BUTTON + (slots - 1) * FEEDBACK_GAP - FEEDBACK_PULL + FEEDBACK_ROW_GAP;
+};
+
+export const annotationBodyInset = ({ proactive, hooked }: AnnotationBodyInsetOptions) =>
+  CHAT_SIZE.proactiveInset + (hooked ? HOOK_INSET : 0) + feedbackInset(proactive);

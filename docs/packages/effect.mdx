@@ -24,6 +24,8 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
 - `@reintersect/effect/services/webReferences/types` (web crawl requester and trigger schemas and types)
 - `@reintersect/effect/services/connect` (the Connect chat core the backend and worker share; see
   [Connect](#connect))
+- `@reintersect/effect/services/agentTyping` (Reintersect's typing entry writes the backend and
+  worker share; see [Circle agent](/architecture/circle-agent#context))
 - `@reintersect/effect/services/discordGateway` (`DiscordGatewayConnector` and `connectDiscordGateway`;
   kept out of `services` because `@discordjs/ws` must not reach bundles such as the landing app)
 - `@reintersect/effect/services/appBlockErrors`, `@reintersect/effect/services/appDeliveryErrors`,
@@ -54,6 +56,9 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
   `@reintersect/effect/schema/connectorResourceProjection`, and
   `@reintersect/effect/schema/connectorResources`
 - `@reintersect/effect/schema/integrations` and `@reintersect/effect/schema/connectorTools`
+- `@reintersect/effect/schema/circleAgentLevel` and `@reintersect/effect/schema/modelPool` (effect-only
+  modules mobile imports directly, because the `schema` barrel reaches `@reintersect/calls` and its
+  ESM-only `ics` dependency, which Jest won't parse)
 - `@reintersect/effect/types`
 - `@reintersect/effect/types/passport` (the Passport wire schema, `PassportSchema` and its parts; see
   [Public links](#public-links))
@@ -646,15 +651,15 @@ the worker per job. See [Apps platform](/architecture/apps-platform) for how the
 
 | Folder | Owns |
 | --- | --- |
-| `registry/` | Client ids and secret hashes, signing keys (sealed, 24 hour rotation overlap), env var sealing (`sealAppEnvVar`, `openAppEnvVar`), domain challenges (`_reintersect-challenge` TXT, `verifyAppDomain`), reserved domains, `appManifestHash`, the access digest (`appAccessGrants`, `widenedAppAccess`) that decides reconsent, and the shared install rules: `LIVE_APP_INSTALL_STATUSES` with `isLiveAppInstall` and `isUsableAppInstall` (live and the app not archived), `ADMIN_ROLES` with `isAdminRole`, and `manifestSubscribesTo` for manifest event subscriptions. |
+| `registry/` | Client ids and secret hashes, signing keys (sealed, 24 hour rotation overlap), env var sealing (`sealAppEnvVar`, `openAppEnvVar`), domain challenges (`_reintersect-challenge` TXT, `verifyAppDomain`), reserved domains, `appManifestHash`, the hidden per-workspace system app (`systemAppIdOf`, `ensureSystemAppInstall`), the access digest (`appAccessGrants`, `widenedAppAccess`) that decides reconsent, and the shared install rules: `LIVE_APP_INSTALL_STATUSES` with `isLiveAppInstall` and `isUsableAppInstall` (live and the app not archived), `ADMIN_ROLES` with `isAdminRole`, and `manifestSubscribesTo` for manifest event subscriptions. |
 | `signing/` | `AppWebhookSigner` (Standard Webhooks, `whsec_` secrets, multi-secret, ±5 min, `previewWebhookSecrets`), `AppDispatchSigner` (dispatch and runtime callback HMACs), `AppTokenIssuer` (ES256 JWTs: `rei-call+jwt` 5 min, `rei-install+jwt` 1 hour with prefix `reiapp_`, `rei-interaction+jwt` 15 min with prefix `reiint_`; `publicJwks`), the one ES256 key loader and signer (`es256.ts`: `importEs256Key`, `signEs256Jws`, `jwtSegmentsOf`, `decodeJwtSegment`, also used by the MCP client key and GitHub OIDC parsing) and `opaqueRedisToken`, the hashed Redis bearer-token store behind builder and deploy tokens. |
 | `delivery/` | `AppInteractiveDeliveries` (one exchange per interactive type, 5 second deadline or 30 seconds for `command.run` and `messageAction.run`, `202` deferral for block actions, commands and message actions; a command or message action deferral decodes its `{ visibility }` body into `AppInvocationDeferred`, which `deferAppInvocation` stores), lifecycle enqueueing (`enqueueAppLifecycleDelivery`) into the `AppDelivery` outbox, the transport (`postAppDelivery`: dev relay, hosted dispatcher `/i` or `/p`, or the self-hosted endpoint through `PinnedFetch` from `services/linkFetch/pinnedFetch.ts`), install config secret sealing, and the delivery context. |
 | `invocations/` | Slash commands and message action runs: `declaredAppCommand` and `declaredAppMessageAction` (manifest lookups, context defaults to `message`), `resolveCommandOptions` (typed option values, members and circles looked up again, the " · " summary), `mintAppInvocationToken` and `hashAppInvocationToken` (`reiinv_` tokens stored as SHA-256), and the guarded `AppInvocation` transitions (`createAppInvocation`, `deferAppInvocation`, `claimAppInvocation`, `failAppInvocation`, `recordAppInvocationAnswer` (stores the answer's `notice` and sets a 24 hour `expiresAt` for a private answer or a notice), `findAppInvocationByToken`), `isAppFailureAnswer` (a notice-only `danger` or `warning` answer counts as a failure) and `isAppPreviewTry` (an invocation with no circle and no DM partner is an agent's preview try, whose answers stay private). Errors (`AppInvocationRejectedError`, `AppInvocationNotFoundError`, `AppInvocationExpiredError`) are browser-safe under `services/appInvocationErrors`. See [App commands](/architecture/app-commands). |
 | `devRelay/` | The `reintersect dev` relay: Redis registry of connections across replicas, a bus to the replica holding the socket, frame exchange and supersession. |
-| `blocks/` | `IntegrationBlockUi`: insert (pending placements, clones, API and message action inserts), render and store (validation, image rehosting through `IntegrationBlockAssetStore`, audience slots), `dispatchIntegrationBlockAction` (authorize, call, apply, re-render), select search, refresh after `staleAfter`, tallies, notify (60 a minute per app), push (`/v0/blocks` updates) and lifecycle events. |
+| `blocks/` | `IntegrationBlockUi`: insert (pending placements, clones, API and message action inserts, and `insertAgentBlock` for display-only agent trees stored under the workspace's system app without a delivery), render and store (validation, image rehosting through `IntegrationBlockAssetStore`, audience slots), `dispatchIntegrationBlockAction` (authorize, call, apply, re-render), select search, refresh after `staleAfter`, tallies, notify (60 a minute per app), push (`/v0/blocks` updates) and lifecycle events. |
 | `references/` | `AppReferences`: pattern index (`loadReferenceInstalls`, specificity ordering, verified domains), batched resolve, search, pushes with version guards, per-member access rows, and `reference.created`/`removed` events (`lifecycle.ts`: only installs with `conversations:read` that reach the conversation's circle, through the reach rule). |
 | `events/` | Chat structure events shared by the backend and the worker: `loadAppConversationSnapshots` (a card's title, line, phase, status label, Waiting on with names, agreement and revision), `AppConversationBaselineSchema` with `appConversationBaseline`, `changedConversationFields` and `conversationChangeSource`, and the job policy (`APP_STRUCTURE_EVENT_JOB_OPTIONS`, `APP_CONVERSATION_UPDATED_DELAY`, `appConversationUpdatedDeduplication`). See [Apps platform: Chat structure events](/architecture/apps-platform#chat-structure-events). |
-| `reach/` | The reach rule (`policy.ts`, pure: `appReachesCircle`, `appMayNotify`) and its storage (`reach.ts`: `loadAppCircleReach`, `recordAppCircleInvitations` writing `AppEventSubscription` rows of type `circle.invited`). |
+| `reach/` | The reach rule (`policy.ts`, pure: `appReachesCircle`, `appMayNotify`; a system install reaches every circle) and its storage (`reach.ts`: `loadAppCircleReach`, `recordAppCircleInvitations` writing `AppEventSubscription` rows of type `circle.invited`). |
 | `search/` | `appObjectsAccessFilter({ orgId, circleIds, devMemberId? })`, the one `appObjects` visibility filter: the tenant token rule in `GetMeilisearchJWT` and the `SearchReintersect` agent tool both build it. Without `devMemberId` it reads workspace installs only, for answers a circle or a direct conversation reads. See [Search: App objects](/architecture/search#app-objects). |
 | `runtime/` | `AppRuntime` (upload bundles to R2, deploy published scripts with tags `app-<id>`, `ws-<org>`, `version-<id>`, redeploy on env changes, kill on archive, preview URLs), `CloudflareAppsClient`, hosted env bindings (`REINTERSECT_BASE_URL`, `REINTERSECT_HOSTED`, client id, signing secret) and `AppRuntimeLogs` (Redis, seven days). |
 | `builder/` | Agent builder tokens (`reibld_`, hashed in Redis, bound to member and conversation) and the record of which conversation deployed which preview (`rememberAgentPreview`, `deployedInConversation`, 30 days in Redis) that scopes `TryAppPreview`. |
@@ -885,7 +890,28 @@ the database seeds can write the agent actor, and re-exported here unchanged.
 | `CIRCLE_AGENT_ACTOR_ID` | `"reintersect"`, the id of the one agent `Actor` and of Reintersect's typing entries. |
 | `CIRCLE_AGENT_DISPLAY_NAME` | `"Reintersect"`, the server-side display name. The dashboard uses `m.common_labels_reintersect()`. |
 | `CIRCLE_AGENT_FLAG` | `"circle-agent"`, the feature flag key, typed in `src/types/featureFlags.ts`. |
-| `CircleAgentTriggerModeSchema`, `CircleAgentTriggerMode` | `"explicit"` (a mention) or `"implicit"` (a follow-up in its own thread). |
+| `CircleAgentTriggerModeSchema`, `CircleAgentTriggerMode` | `"explicit"` (a mention), `"implicit"` (a follow-up in its own thread), or one of the unprompted modes `"proactive"`, `"overlap"`, `"routine"` and `"watch"`. |
+| `ProactiveSceneSchema`, `ProactiveLaneSchema` | The proactive scenes (`reopens`, `who_knows`, `triage`, `call_recall`, `follow_up`, `stuck`) and lanes (`ambient`, `sweep`). |
+| `CircleAgentOriginSchema`, `CircleAgentOrigin` | Why a turn ran, stored as `CircleAgentTurn.origin`: `Member { memberId, userId }`, `Proactive { lane, scene, detectionId, anchorMessageId, connectionMemberId }`, `Overlap { detectionId, homePostId, otherPostId }`, `Routine { routineId, plannedAt }` or `Watch { watchId, hitIds }`. |
+
+`schema/circleAgentLevel.ts` holds the circle level: `CIRCLE_AGENT_LEVELS` (`mentions`, `low`,
+`medium`, `high`), `CircleAgentLevelSchema`, `effectiveCircleAgentLevel({ stored, visibility,
+external, connected })` (Mentions for an external or connected circle, else the stored level, else
+Medium for a public circle and Low for a private one) and `lowerCircleAgentLevel(level, steps)`,
+which calibration uses and which never goes below Mentions.
+
+`schema/circleAgentNotepad.ts` holds the notepad contract: `CircleAgentNoteKindSchema`,
+`CircleAgentNoteAudienceSchema`, `ProactiveReadSourceSchema` (`composio`, `mcp`, `integration`),
+`NoteTextSchema` (trimmed, at most `NOTE_TEXT_MAX_LENGTH`, 400), the caps (`CIRCLE_NOTE_ACTIVE_CAP`
+50, `WORKSPACE_NOTE_ACTIVE_CAP` 100, `CIRCLE_ROUTINE_CAP` and `CIRCLE_WATCH_CAP` 5,
+`WORKSPACE_ROUTINE_CAP` and `WORKSPACE_WATCH_CAP` 25), `NOTEPAD_PREVIEW_LIMIT`, `NOTEPAD_PAGE_SIZE`,
+`NOTE_DONE_RETENTION` (14 days) and the routine and watch text limits. Annotate a tool parameter on
+the property signature when it uses `NoteTextSchema`.
+
+`schema/modelPool.ts` holds the workspace pool contract: `MODEL_SHARE_RESERVE_PERCENTS` (25, 50,
+75), `ModelShareReserveSchema`, `DEFAULT_MODEL_SHARE_RESERVE` (50), `WORKSPACE_MODEL_ACCOUNT_LIMIT`
+(10) and `ModelAccountOwnerKindSchema` (`workspace`, `shared`, `member`), which the circle agent's
+`model_owner` analytics property uses.
 
 `actorIdentity` in `src/utils/actorIdentity.ts` accepts the `agent` kind: the name is the actor's
 trimmed `displayName` or `CIRCLE_AGENT_DISPLAY_NAME`, with no member, user, avatar, or stream, and
@@ -1246,8 +1272,18 @@ Realtime activity code uses the same package for the dashboard/backend protocol 
 | `orgActivityChannel(orgId)` | The workspace pub/sub channel that carries scope invalidations. |
 | `ActivityInvalidationSchema` | The `{ scopeKey }` payload published on that channel and decoded by the broker. |
 
-The last five are shared by the backend's realtime activity service and broker and by the worker,
-which writes Reintersect's typing entry directly (see [Circle agent](/architecture/circle-agent)).
+The last five are shared by the backend's realtime activity service and broker and by
+`@reintersect/effect/services/agentTyping`, which writes Reintersect's typing entry for the backend
+and the worker (see [Circle agent](/architecture/circle-agent#context)):
+
+| Export | Use |
+| --- | --- |
+| `holdAgentTyping(target)` | Adds the entry to every scope of an `AgentTypingTarget` and announces each scope; answers `false` after logging when Redis fails or takes over 2 seconds. |
+| `refreshAgentTyping(target)` | Moves the entry forward without announcing, for heartbeats and hand-offs. |
+| `dropAgentTyping(target)` | Removes the entry from every scope and announces each scope. |
+| `agentTypingConnectionId({ sourceReplyId, turnId })` | The entry's connection id: the turn's source message, or the turn id when it has none. |
+| `agentTypingMember(connectionId)` | The sorted-set member, `reintersect:{connectionId}`. |
+| `chatMentionTyping({ orgId, teamId, messageId })` | The target a chat mention holds before its turn: the circle chat scope under the message id. |
 
 Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rpc.ts` and the dashboard realtime store in `apps/dashboard/src/lib/realtimeActivity`. Changes here are cross-app protocol changes.
 
@@ -2233,6 +2269,10 @@ Pick the session helper that matches the call site:
 
 Pass `{ circleId }` in `extras` whenever the event belongs to a circle so events are grouped by team.
 
+- `forAgent({ orgId, circleId? })`: for work no person started, such as the circle agent's
+  unprompted turns. It returns `{ capture }` only, captures personless with
+  `CIRCLE_AGENT_ACTOR_ID` as the distinct id, and keeps the workspace and circle groups.
+
 ```ts
 const analytics = yield* AnalyticsService;
 const session = analytics.sessionFromCtx(ctx, { circleId: team.id });
@@ -2500,7 +2540,7 @@ agent has no event: the turn it starts is the outcome.
 
 ### Model provider credentials
 
-`src/services/userModelCredentials` connects a user's own Claude or ChatGPT subscription. Both
+`src/services/userModelCredentials` connects a Claude or ChatGPT subscription. Both
 adapters reuse the vendors' public CLI OAuth clients, which pins two things we cannot change: the
 client ids, and therefore the registered redirect URIs. There is no Reintersect-hosted callback,
 so a browser redirect can never land back on us.
@@ -2530,8 +2570,19 @@ Two flow shapes fall out of that, and `beginOauth` picks one, returning a discri
 nothing holds a request open for a code's fifteen-minute lifetime and a deploy mid-flow is
 survivable.
 
+**Owners.** Every credential belongs to a `CredentialOwner` (`src/types/modelAuth.ts`, exported
+from `@reintersect/effect/services`): `CredentialOwner.User({ userId })` for a member's own
+subscription, or `CredentialOwner.Workspace({ organizationId })` for one the workspace owns. The
+row carries exactly one of `userId` and `organizationId` (a database `CHECK`), and every query that
+scopes credentials spreads `credentialOwnerWhere(owner)`, which is exactly `{ userId }` or
+`{ organizationId }`. A member's queries therefore never match a workspace row, whose `userId` is
+null. `beginOauth`, `pollDeviceAuth` and `completeOauth` take both the `userId` of the person
+running the flow and the `owner` the account will belong to; the two completions also take
+`connectedByMemberId`, recorded on workspace rows only.
+
 The PKCE **verifier never reaches the browser**. `setupSession.ts` keeps `{state, verifier}` in
-Redis beside the device session, both scoped per user and provider; `persistCredentials.ts` is
+Redis beside the device session, both scoped per user and provider, with `::ws::${organizationId}`
+appended for a workspace owner so a member's own flow and a workspace flow never collide; `persistCredentials.ts` is
 shared by both completion paths so the two cannot drift on how a connection is recorded.
 
 **Connection health** lives on `ThirdPartyModelAuth` (`accountEmail`, `tokenExpiresAt`,
@@ -2548,9 +2599,22 @@ expiry as ill health would flag every provider almost permanently.
 **Several accounts per provider.** A user can link any number of Claude or ChatGPT accounts, one
 `ThirdPartyModelAuth` row each. `persistCredentials` identifies the account as `providerAccountId`
 (the provider's account id, else the account email, else a fresh cuid; a Claude account id also
-carries its organization, see [Account identity](#account-identity)) and upserts on
-`userId_provider_providerAccountId`, so reconnecting an account updates its row in place and a
-different account inserts a new one. It reports which happened: `completeOauth` returns
+carries its organization, see [Account identity](#account-identity)) and upserts on the owner's
+unique key (`userId_provider_providerAccountId` or `organizationId_provider_providerAccountId`),
+so reconnecting an account updates its row in place and a different account inserts a new one.
+At workspace scope a Codex account is keyed `{chatgptAccountId}:{lowercased email}`, because the
+ChatGPT account id names the ChatGPT workspace and two seats of one Business workspace share it;
+without both parts it keeps the usual key. The write runs in one transaction
+(`persistWorkspaceCredentials.ts`) and, for an account the workspace does not own yet, refuses
+with `ModelAccountConnectedPersonallyError { memberName }` when an active member of the workspace
+already connected the same account personally. `workspaceKeys` (`persistCredentials.ts`) builds the
+`PersonalAccountMatch` for that check: a personal row keyed with the account's usual
+`providerAccountId` or its bare account key, or, when the key isn't organization scoped, any key
+that starts with `{bare key}:`; for Codex the personal row must also have the same email (ignoring
+case). It then refuses with `WorkspaceModelAccountLimitError { limit }` once the
+workspace owns `WORKSPACE_MODEL_ACCOUNT_LIMIT` accounts. Both errors join `ModelOauthError`, so
+`refineModelOauthFailure` passes them through. Reconnecting an account the workspace already owns
+is never refused. It reports which happened: `completeOauth` returns
 `{ email, outcome }` and an `Authorized` poll carries the same `outcome: "Added" | "Updated"`
 (`ConnectOutcomeSchema` in `src/schema/modelSetupFlow.ts`). OAuth reuses the provider session
 already open in the browser, so "Add another account" often re-links the account that is already
@@ -2558,22 +2622,22 @@ connected, and `Updated` is how the dashboard tells.
 
 The service is addressed by account:
 
-- `listAccounts({ userId, credentialsType })` returns `ModelAccount[]` oldest first (`createdAt`,
+- `listAccounts({ owner, credentialsType })` returns `ModelAccount[]` oldest first (`createdAt`,
   then `id`), including accounts whose refresh failed; callers filter.
-- `getCredentials({ userId, credentialsType, accountId })` reads one row by id and answers
-  `Option.none()` unless it belongs to that user and provider.
-- `recordUsage({ userId, accountId, usage, clearsLimit, throttled })` writes a `UsageSnapshot` in
+- `getCredentials({ owner, credentialsType, accountId })` reads one row by id and answers
+  `Option.none()` unless it belongs to that owner and provider.
+- `recordUsage({ owner, accountId, usage, clearsLimit, throttled })` writes a `UsageSnapshot` in
   one `updateMany`. With `throttled: true` it matches only while `usageObservedAt` is null or older
   than 30 seconds, so a burst of responses writes once; with `throttled: false` the write always
   lands. An absent window is written as null, `planType` is written only when known and never
   erased, and `clearsLimit` also nulls `limitedUntil`. The per-family rows are written whenever the
   account row is.
-- `markLimited({ userId, accountId, until })` sets `limitedUntil` and is not throttled.
+- `markLimited({ owner, accountId, until })` sets `limitedUntil` and is not throttled.
   `markRevoked` stamps `refreshFailedAt`, the same "needs reconnection" signal a rejected refresh
   sets.
 - `fetchAccountUsage` reads the account's credentials and calls the adapter's `fetchUsage` (see
   [Account usage](#account-usage)).
-- `refreshAccountIdentity({ userId, credentialsType, accountId })` reads fresh credentials, calls
+- `refreshAccountIdentity({ owner, credentialsType, accountId })` reads fresh credentials, calls
   the adapter's `fetchIdentity`, and records the result, answering whether a row was written (see
   [Account identity](#account-identity)).
 
@@ -2587,7 +2651,7 @@ Model lists are per account too. `listUserModels` returns the union over the acc
 listed and cached, deduplicated by model id with the oldest account winning. An account whose
 listing fails is logged and skipped; the call fails only when no account is usable
 (`ModelCredentialsMissingError`) or every usable account failed. The one-account read-through,
-`listAccountModels({ provider, accountId, userId })`, is exported for callers that need a single
+`listAccountModels({ provider, accountId, owner })`, is exported for callers that need a single
 account's models, and `cachedAccountModels` is the cache-only read the router uses.
 
 `LocalUserModelCredentialsLive` (evals) reports one account, `local:${provider}`, when that CLI's
@@ -2599,6 +2663,8 @@ credentials exist, ignores `accountId`, and treats every usage write as a no-op.
 `refineModelOauthFailure`. Anything unrecognised (a database or Redis outage, a missing adapter)
 stays a **defect** rather than being dressed up as an expected result, which is what lets the
 dashboard decide between "fix your paste" and "start over".
+
+**Forced tool use.** `honoursRequiredToolChoice({ modelProvider, modelId })` (`src/ai/adapters/claudeCode/toolChoice.ts`, exported from `@reintersect/effect/ai`) says whether a route honours `toolChoice: "required"`. It reuses `getModelCapabilities(modelId).rejectsForcedToolUse` from `@ai-sdk/anthropic/internal`, the rule the Anthropic provider uses to send `required` as `auto` for Claude 5.5 models, so callers and the adapter never disagree.
 
 **Codex transport.** `src/ai/adapters/codex` is the in-repo counterpart of the Claude Code adapter.
 `createCodex` points the `@ai-sdk/openai` Responses model at `https://chatgpt.com/backend-api/codex`
@@ -2661,12 +2727,13 @@ account runs out.
   the reset its usage-limit card and scheduled resume name, so the card, the resume, and the
   selector cannot disagree.
 - `binding.ts` stores the chosen account id at
-  `reintersect::{model-account}::${userId}::${provider}::${affinityKey}` for one hour, refreshed on
+  `reintersect::{model-account}::${userId}::${provider}::${affinityKey}` (`ws::${organizationId}`
+  in place of the user id for a workspace owner) for one hour, refreshed on
   every read that hits, so the binding slides with activity and outlives every prompt cache in use.
   A plain `SET` is enough because the chat mutex already serialises turns in one conversation. Redis
   is optional (`Effect.serviceOption`): without it nothing is bound, and a Redis error is logged
   and read as no binding.
-- `selectAccount({ userId, provider, modelId, affinityKey, exclude })` lists the accounts and reuses
+- `selectAccount({ owner, provider, modelId, affinityKey, exclude })` lists the accounts and reuses
   the bound one while it is usable, except that it rebinds when the bound account is using extra
   usage while another usable account is not. Otherwise it picks by headroom. When nothing is usable
   because of limits, it returns the account with the earliest `blockedUntil` and lets the provider
@@ -2705,7 +2772,7 @@ wrapped as an `APICallError`, classified by `classifyProviderFailure`, and passe
 | `AIProviderBillingCause` | Yes | Nothing: excluded for this request only, since billing can be model or context specific |
 | Overloaded, unavailable, or rejected request | No | Nothing |
 
-`markFailedAccount({ userId, accountId, family, decision })`, in
+`markFailedAccount({ owner, accountId, family, decision })`, in
 `src/services/modelAccounts/failover.ts` and exported from `@reintersect/effect/services`, writes
 the Persisted column: `Limit` marks the whole account, `LimitModel` only the given model family,
 `Revoked` calls `markRevoked`, and `SkipOnce` writes nothing. A failed write is logged as a warning.
@@ -2742,6 +2809,41 @@ in `fetchBoundary.ts` runs the Effect with `Runtime.runPromiseExit` and throws `
 any failure. The AI SDK therefore receives the original `AbortError`, so its abort detection keeps
 working, and a typed failure such as `ModelCredentialsMissingError` arrives as itself instead of
 inside the `FiberFailure` that `Runtime.runPromise` would reject with.
+
+### Workspace model pool
+
+`src/services/modelAccounts/workspacePool.ts` reads the accounts a workspace's own turns may spend.
+`readWorkspacePool({ organizationId, provider? })` returns the workspace-owned rows plus the
+personal rows shared in through `WorkspaceModelShare` whose sharer is an active member of that
+workspace and owns the shared row; rows whose refresh failed are left out. Each entry is
+`{ owner, kind, authId, provider, reservePercent, account }`, where a shared entry's `owner` is the
+sharer's `CredentialOwner.User`, so credentials, usage headers and limits read and write the real
+row, and `account` is the same `ModelAccount` health shape `listAccounts` returns.
+
+`selectPoolAccounts({ organizationId, provider, family, exclude? })` answers the candidates in the
+order to try them, as `PoolAccountSelection` values (`{ owner, accountId, kind }`), and an empty
+array when nothing is usable. `rankPoolAccounts`, the pure ranking it wraps, puts the usable
+workspace-owned accounts first, ordered by headroom through `usableAccounts` and `rankByHeadroom`,
+then the usable shared accounts whose `headroomScore` stays below `100 - reservePercent`, ordered
+the same way. That score is the highest of the session, weekly and model family windows that have
+not reset, plus the extra usage penalty, so a shared account never spends its owner's reserve or
+paid overage. A never observed window counts as unused. The caller decides which candidate serves
+a turn: the circle agent's `poolRoute` takes the first one that lists the model it needs (see
+[Circle agent: Model setting](/architecture/circle-agent#model-setting)).
+
+`listPoolModels({ owner, accountId, provider })` (`poolModels.ts`) is the per-account cached
+listing that logs a failing account and answers an empty list instead of failing.
+`validatePoolModelSelection({ organizationId, provider, modelId })` answers the model's
+`ModelDetails` when any pool account of that provider lists it, otherwise `Option.none()`.
+
+`refreshWorkspacePoolStatus(organizationId)` (`poolStatus.ts`) recomputes the member-safe
+`WorkspaceModelPoolStatus` row: `claudeUsable` and `codexUsable` are true when `readWorkspacePool`
+returns any entry for that provider. Limits don't count against it; only a failed refresh or a
+deactivated sharer drops an account. It skips the write when the stored flags already match, and
+writes no row for a workspace that has never had a usable account, so a missing row means neither
+provider is usable. `ThirdPartyModelAuth` can't sync to members (it holds emails and usage), so
+members read this row through `modelPool.status` instead. Callers that change the pool refresh it,
+and the worker's `sweep-workspace-model-pools` cron repairs it every five minutes.
 
 ### Account usage
 
@@ -3487,7 +3589,12 @@ and everything that reads or writes it. The architecture and the guarantees are 
 - **Search.** `searchConnectorTools({ actor, mode, queries, toolkits? })` answers
   `SearchConnectorToolsOutput` for up to `SEARCH_MAX_QUERIES` (5) use cases, filtered to what the
   actor can run now (`readRunnableScope`; `mode: "unattended"` drops tools that need approval, and
-  `actor.personalConnections === false` drops MCP tools). `getConnectorToolSchemas({ actor, slugs })`
+  `actor.personalConnections === false` drops MCP tools). Two actor fields serve the circle agent's
+  unprompted turns: `personalAllowlist` (`catalogAllowlist.ts`, an `Option` of
+  `{ source, key }` entries from `MemberProactiveReadGrant`) narrows the member's personal
+  Composio toolkits and MCP connectors to the ones they opted in, and `readOnly: true` keeps only
+  read-only tools (`readOnlyAllows` in `searchQuery.ts`, with `KNOWN_READ_ONLY_TOOL_SLUGS` for the
+  pinned web tools). The worker's executor refuses a write item for a read-only actor too. `getConnectorToolSchemas({ actor, slugs })`
   answers `GetConnectorToolSchemasOutput` for up to `SCHEMAS_MAX_SLUGS` (20) slugs, with
   `did_you_mean` for the ones it cannot find. `DEFAULT_SEARCH_TUNING` holds the hybrid ratio and
   the limits; `rankConnectorTools` and `shapeSearchOutput` are the pure halves the eval drives.
@@ -3913,6 +4020,11 @@ Differences from the member tier that are not obvious from the code:
 generation stream that a backend HTTP handler in a different process replays to the browser. The
 worker calls `create`; the backend calls `get`. `forAI` is `forType` specialised to the AI SDK's
 UI message chunks.
+
+The subscriber goes in through `settledSubscriber` (`src/services/resumableStreamSubscriber.ts`), a
+copy of the library's ioredis adapter whose `unsubscribe` settles instead of rejecting. The library
+unsubscribes from inside its read loop with no `catch`, so a connection that closed first (a worker
+shutting down, a test tearing down Redis) used to surface as an unhandled rejection.
 
 **Every typed layer frames its chunks as newline-delimited JSON.** The library keeps the backlog in
 producer-process memory and answers a resuming listener with `chunks.join("")`, one pub/sub

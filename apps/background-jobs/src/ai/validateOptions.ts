@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
-import { validateModelSelection } from "@reintersect/effect/services";
+import { CredentialOwner, validateModelSelection } from "@reintersect/effect/services";
 import { Effect } from "effect";
 
 export interface ValidateAgentOptions {
@@ -12,5 +12,10 @@ export interface ValidateAgentOptions {
 
 export const validateOptions = Effect.fn("ai.validateOptions")(
   ({ modelProvider, userId, modelId, reasoningEffort }: ValidateAgentOptions) =>
-    validateModelSelection({ modelProvider, userId, modelId, reasoningEffort }),
+    validateModelSelection({
+      modelProvider,
+      owner: CredentialOwner.User({ userId }),
+      modelId,
+      reasoningEffort,
+    }),
 );

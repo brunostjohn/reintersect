@@ -121,6 +121,62 @@ describe("AnalyticsService", () => {
   );
 
   it.effect(
+    "captures agent events without a person profile",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+
+      yield* analytics
+        .forAgent({ orgId: "workspace_3", circleId: "circle_3" })
+        .capture("circle_agent_watch_matched", { conversation_count: 2, posted: true });
+      yield* analytics
+        .forAgent({ orgId: "workspace_3" })
+        .capture("circle_agent_routine_fired", { outcome: "quiet", late_minutes: 0 });
+
+      const [inCircle, inWorkspace] = yield* posthog.getCapturedEvents;
+
+      expect(inCircle).toMatchObject({
+        distinctId: "reintersect",
+        event: "circle_agent_watch_matched",
+        groups: {
+          organization: "workspace_3",
+          team: "circle_3",
+        },
+        properties: {
+          $process_person_profile: false,
+          circle_id: "circle_3",
+          conversation_count: 2,
+          posted: true,
+          surface: "backend",
+          workspace_id: "workspace_3",
+        },
+      });
+      expect(inCircle?.properties).not.toHaveProperty("user_id");
+      expect(inCircle?.properties).not.toHaveProperty("member_id");
+      expect(inWorkspace?.groups).toEqual({ organization: "workspace_3" });
+      expect(inWorkspace?.properties).toMatchObject({ $process_person_profile: false });
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+
+  it.effect(
+    "keeps person profiles on member events",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+
+      yield* analytics
+        .forSubject({ memberId: "member_4", orgId: "workspace_4", userId: "user_4" })
+        .capture("circle_agent_level_changed", { level: "high", previous_level: null });
+
+      const [event] = yield* posthog.getCapturedEvents;
+
+      expect(event?.distinctId).toBe("user_4");
+      expect(event?.properties).toMatchObject({ member_id: "member_4", user_id: "user_4" });
+      expect(event?.properties).not.toHaveProperty("$process_person_profile");
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+
+  it.effect(
     "stores identify and group identify transport payloads",
     Effect.fn(function* () {
       const analytics = yield* AnalyticsService;

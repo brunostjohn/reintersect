@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, waitFor, within } from "storybook/test";
   import ProactiveAnnotationsPlayground from "./ProactiveAnnotationsPlayground.svelte";
@@ -44,6 +45,55 @@
     const sources = await canvas.findByRole("list", { name: "Sources" });
     await waitFor(() => expect(sources).toBeVisible());
   };
+
+  const unfoldRich = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Show what Reintersect said" }),
+    );
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[data-proactive] [data-chat-body]")).not.toBeNull(),
+    );
+  };
+
+  const openRunDialog = async (canvasElement: HTMLElement) => {
+    const page = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", {
+        name: m.circle_agent_notepad_start_run(),
+      }),
+    );
+    await expect(await page.findByRole("dialog")).toBeVisible();
+    await expect(
+      await page.findByLabelText(m.circles_action_instructions_label()),
+    ).not.toBeEmptyDOMElement();
+
+    return page;
+  };
+
+  const openRun = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await openRunDialog(canvasElement);
+  };
+
+  const startRunFails = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const page = await openRunDialog(canvasElement);
+    const action = await within(page.getByRole("dialog")).findByRole("button", {
+      name: m.circles_execute_action(),
+    });
+
+    await waitFor(() => expect(action).toBeEnabled());
+    await userEvent.click(action);
+    await expect(await page.findByText(m.circle_agent_notepad_start_run_failed())).toBeVisible();
+  };
+
+  const offerRun = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByRole("button", { name: "Start a run" })).toBeVisible();
+    await expect(canvasElement.querySelectorAll("[data-proactive-run]")).toHaveLength(1);
+  };
 </script>
 
 <Story name="Annotations, dark" asChild>
@@ -73,6 +123,68 @@
 <Story name="Stuck loop, dark" args={{ scenario: "stuck", theme: "dark" }} />
 
 <Story name="Stuck loop, light" args={{ scenario: "stuck", theme: "light" }} />
+
+<Story name="Rich text note, dark" args={{ scenario: "follow_up", theme: "dark" }} />
+
+<Story name="Rich text note, light" args={{ scenario: "follow_up", theme: "light" }} />
+
+<Story name="With a reference card, dark" args={{ scenario: "who_knows", theme: "dark" }} />
+
+<Story name="With a reference card, light" args={{ scenario: "who_knows", theme: "light" }} />
+
+<Story name="With a call quote, dark" args={{ scenario: "call_recall", theme: "dark" }} />
+
+<Story name="With a call quote, light" args={{ scenario: "call_recall", theme: "light" }} />
+
+<Story name="With an agent block, dark" args={{ scenario: "stats", theme: "dark" }} />
+
+<Story name="With an agent block, light" args={{ scenario: "stats", theme: "light" }} />
+
+<Story
+  name="Triage with a run action, dark"
+  args={{ scenario: "triage", theme: "dark" }}
+  play={offerRun}
+/>
+
+<Story name="Triage with a run action, light" args={{ scenario: "triage", theme: "light" }} />
+
+<Story
+  name="Triage run dialog open"
+  args={{ scenario: "triage", theme: "dark", run: "ready" }}
+  play={openRun}
+/>
+
+<Story
+  name="Triage run failed to start"
+  args={{ scenario: "triage", theme: "dark", run: "fails" }}
+  play={startRunFails}
+/>
+
+<Story
+  name="Triage with a run action, phone"
+  args={{ scenario: "triage", theme: "dark" }}
+  globals={PHONE}
+/>
+
+<Story name="Overlap pointer, dark" args={{ scenario: "overlap", theme: "dark" }} />
+
+<Story name="Overlap pointer, light" args={{ scenario: "overlap", theme: "light" }} />
+
+<Story
+  name="Rich note dismissed, dark"
+  args={{ scenario: "who_knows", status: "dismissed", theme: "dark" }}
+/>
+
+<Story
+  name="Rich note dismissed, opened again"
+  args={{ scenario: "triage", status: "dismissed", theme: "dark" }}
+  play={unfoldRich}
+/>
+
+<Story
+  name="Rich note marked useful"
+  args={{ scenario: "triage", status: "helpful", theme: "dark" }}
+/>
 
 <Story name="Every case, dark" args={{ scenario: "all", theme: "dark" }} />
 

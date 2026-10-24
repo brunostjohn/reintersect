@@ -263,6 +263,7 @@ const CASES: ReadonlyArray<Case> = [
   { kind: "app-publish-requested", data: { requestId: "req-1" }, expected: Option.none() },
   { kind: "conversation-loop-changes", data: { circleId: "c-1" }, expected: Option.none() },
   { kind: "added-to-circle", data: { circleId: "c-1" }, expected: Option.none() },
+  { kind: "workspace-model-account-lapsed", data: { authId: "auth-1" }, expected: Option.none() },
   { kind: "not-a-registered-kind", data: { postId: "post-1" }, expected: Option.none() },
 ];
 

@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "real-work",
+  "routing": "StartRun",
+  "reason": "Four changes in connected apps exceed what a turn may do inline.",
+  "connectionChanges": 0
+}

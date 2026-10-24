@@ -1,59 +1,22 @@
 // i18n-ignore-file: story fixtures standing in for messages Reintersect writes on its own
-import type {
-  ChatMessageRow,
-  ConversationLabel,
-  LinkedRecord,
-  ProactiveCase,
-  RelatedConversation,
-  RunCard,
-} from "$lib/components/circleChat/types";
+import type { ChatMessageRow, ProactiveCase, RunCard } from "$lib/components/circleChat/types";
 import { Array } from "effect";
 import { at, message, STORY_PEOPLE } from "$lib/components/circleChat/chat/chatStoryFixtures";
 import { LABELS } from "$lib/components/circleChat/primitives/primitiveStoryFixtures";
-import { chatAuthor } from "$lib/components/circleChat/rowLabels";
 import { RUN_STORY_ID } from "$lib/components/teams/postView/agentReplyBlocks/runStoryFixtures";
-import { actorRow } from "$lib/story/chatPlayground/chatRowFixtures";
-import { MACHINE_STORY_VIEWER, STORY_PERSON } from "./machineStoryFixtures";
+import { proactiveRow, REINTERSECT } from "./proactiveNoteFixtures";
+import {
+  CALL_RECALL_ROWS,
+  FOLLOW_UP_ROWS,
+  OVERLAP_ROWS,
+  STATS_ROWS,
+  TRIAGE_ROWS,
+  WHO_KNOWS_ROWS,
+} from "./proactiveRichStoryFixtures";
 
 export type ProactiveStoryState = "open" | "dismissed" | "helpful";
 
-export type ProactiveScenario = ProactiveCase | "all" | "unresolved";
-
-export const REINTERSECT = chatAuthor({
-  actor: actorRow(STORY_PERSON.reintersect),
-  fallbackId: "actor-reintersect",
-  viewerId: MACHINE_STORY_VIEWER,
-});
-
-interface ProactiveOptions {
-  readonly id: string;
-  readonly case: ProactiveCase;
-  readonly text: string;
-  readonly minutes: number;
-  readonly conversation?: ConversationLabel;
-  readonly decision?: LinkedRecord;
-  readonly related?: RelatedConversation;
-  readonly citations?: ReadonlyArray<string>;
-}
-
-const proactiveRow = (options: ProactiveOptions): ChatMessageRow => ({
-  ...message({
-    id: options.id,
-    author: REINTERSECT,
-    minutes: options.minutes,
-    text: [options.text],
-    conversation: options.conversation,
-  }),
-  proactive: {
-    id: `proactive-${options.id}`,
-    case: options.case,
-    citationMessageIds: options.citations ?? [],
-    decision: options.decision ?? null,
-    related: options.related ?? null,
-    dismissed: false,
-    feedback: null,
-  },
-});
+export type ProactiveScenario = ProactiveCase | "all" | "unresolved" | "stats";
 
 const REOPENS = [
   message({
@@ -134,6 +97,22 @@ const STUCK = [
   }),
 ];
 
+const RUN_STEER = [
+  message({
+    id: "theo-retries",
+    author: STORY_PEOPLE.THEO,
+    minutes: 2,
+    text: ["cap the webhook retry backoff at 30 seconds, a minute is too long for Stripe"],
+  }),
+  proactiveRow({
+    id: "reintersect-run-steer",
+    case: "run_steer",
+    minutes: 1,
+    text: "The run on Stripe webhook retries will take this into account before its next step.",
+    citations: ["theo-retries"],
+  }),
+];
+
 const UNRESOLVED = [
   proactiveRow({
     id: "reintersect-unresolved",
@@ -164,8 +143,28 @@ const SCENARIOS: Record<Exclude<ProactiveScenario, "all">, ReadonlyArray<ChatMes
   same_topic: SAME_TOPIC,
   answerable: ANSWERABLE,
   stuck: STUCK,
+  who_knows: WHO_KNOWS_ROWS,
+  triage: TRIAGE_ROWS,
+  call_recall: CALL_RECALL_ROWS,
+  follow_up: FOLLOW_UP_ROWS,
+  overlap: OVERLAP_ROWS,
+  run_steer: RUN_STEER,
   unresolved: UNRESOLVED,
+  stats: STATS_ROWS,
 };
+
+const EVERY_CASE = [
+  ...ANSWERABLE,
+  ...SAME_TOPIC,
+  ...REOPENS,
+  ...STUCK,
+  ...WHO_KNOWS_ROWS,
+  ...TRIAGE_ROWS,
+  ...CALL_RECALL_ROWS,
+  ...FOLLOW_UP_ROWS,
+  ...OVERLAP_ROWS,
+  ...RUN_STEER,
+];
 
 const withState = (row: ChatMessageRow, state: ProactiveStoryState): ChatMessageRow => {
   const { proactive } = row;
@@ -182,10 +181,7 @@ const withState = (row: ChatMessageRow, state: ProactiveStoryState): ChatMessage
 };
 
 export const proactiveRows = (scenario: ProactiveScenario, state: ProactiveStoryState) =>
-  Array.map(
-    scenario === "all" ? [...ANSWERABLE, ...SAME_TOPIC, ...REOPENS, ...STUCK] : SCENARIOS[scenario],
-    (row) => withState(row, state),
-  );
+  Array.map(scenario === "all" ? EVERY_CASE : SCENARIOS[scenario], (row) => withState(row, state));
 
 export const ANNOTATION_SHAPE_ROWS: ReadonlyArray<ChatMessageRow> = [
   ...AGENT_REPLY,
@@ -193,6 +189,8 @@ export const ANNOTATION_SHAPE_ROWS: ReadonlyArray<ChatMessageRow> = [
   ...SAME_TOPIC,
   ...REOPENS,
   ...STUCK,
+  ...WHO_KNOWS_ROWS,
+  ...TRIAGE_ROWS,
 ];
 
 const RUN_CARD: RunCard = {

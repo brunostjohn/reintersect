@@ -12,6 +12,12 @@ import { PruneAppDeliveryPayloads } from "#jobs/appDeliveryPayloadRetention";
 import { BindChatMessageReferences } from "#jobs/bindChatMessageReferences";
 import { BindDirectMessageReferences } from "#jobs/bindDirectMessageReferences";
 import { CheckPromise } from "#jobs/checkPromise";
+import { CircleAgentAmbient } from "#jobs/circleAgentAmbient";
+import { CircleAgentRoutineRun } from "#jobs/circleAgentRoutineRun";
+import { CircleAgentUnpromptedTurn } from "#jobs/circleAgentUnpromptedTurn";
+import { CircleAgentVideoWait } from "#jobs/circleAgentVideoWait";
+import { CircleAgentWatchFire } from "#jobs/circleAgentWatchFire";
+import { CircleRunSteer } from "#jobs/circleRunSteer";
 import { CloseAppAnswerStream } from "#jobs/closeAppAnswerStream";
 import { ConnectAdoptImportedActors } from "#jobs/connectAdoptImportedActors";
 import { ConnectCallMirrorNotify } from "#jobs/connectCallMirrorNotify";
@@ -31,9 +37,11 @@ import { ConnectResumeOrganization } from "#jobs/connectResumeOrganization";
 import { ConnectSlackTitle } from "#jobs/connectSlackTitle";
 import { ConnectViewerSessionPrune } from "#jobs/connectViewerSessionPrune";
 import { DmAgentTurn } from "#jobs/dmAgentTurn";
+import { DmAgentVideoWait } from "#jobs/dmAgentVideoWait";
 import { ExportStructuringTrainingData } from "#jobs/exportStructuringTrainingData";
 import { ExtractCallPromises } from "#jobs/extractCallPromises";
 import { ExtractCircleChatPromises } from "#jobs/extractCircleChatPromises";
+import { FindConversationOverlap } from "#jobs/findConversationOverlap";
 import { FlushConversationLoopChanges } from "#jobs/flushConversationLoopChanges";
 import { GenerateHomeBrief } from "#jobs/generateHomeBrief";
 import { McpToolSnapshot, McpToolSnapshotSweep } from "#jobs/mcpToolSnapshot";
@@ -42,8 +50,12 @@ import { NotifyConversationStatusChange } from "#jobs/notifyConversationStatusCh
 import { ResyncAppAnswerMirror } from "#jobs/resyncAppAnswerMirror";
 import { StructureDmPair } from "#jobs/structureDmPair";
 import { SweepActivity } from "#jobs/sweepActivity";
+import { SweepCircleAgentNotes } from "#jobs/sweepCircleAgentNotes";
+import { SweepCircleAgentRoutines } from "#jobs/sweepCircleAgentRoutines";
+import { SweepCircleAgentWatches } from "#jobs/sweepCircleAgentWatches";
 import { SweepDmExtras } from "#jobs/sweepDmExtras";
 import { SweepHostedRepositories } from "#jobs/sweepHostedRepositories";
+import { SweepWorkspaceModelPools } from "#jobs/sweepWorkspaceModelPools";
 import {
   AddWaitlistContactToAttioAndLoops,
   AnswerReplyQuestion,
@@ -84,6 +96,7 @@ import {
   ChatImportSweep,
   CheckPushReceipts,
   CircleAgentCheckBack,
+  CircleAgentRunReport,
   CircleAgentTurn,
   CircleChatAgentMention,
   CompactConversation,
@@ -184,6 +197,7 @@ import {
   ScanAgentInitiations,
   ScanOverdueCounterpartPromises,
   ScoreNotificationRelevance,
+  ScoreProactiveOutcomes,
   SeedChatImportMemory,
   SendCallInviteEmail,
   SendCallRecapEmail,
@@ -530,6 +544,20 @@ export const jobs = [
   MoveHostedRepositoryToGithub,
   SweepHostedRepositories,
   ...chatImportJobs,
+  SweepCircleAgentRoutines,
+  CircleAgentRoutineRun,
+  SweepCircleAgentWatches,
+  CircleAgentWatchFire,
+  SweepCircleAgentNotes,
+  SweepWorkspaceModelPools,
+  CircleAgentVideoWait,
+  DmAgentVideoWait,
+  CircleAgentUnpromptedTurn,
+  ScoreProactiveOutcomes,
+  CircleAgentAmbient,
+  FindConversationOverlap,
+  CircleAgentRunReport,
+  CircleRunSteer,
 ] as const;
 
 export const jobsToConsume = (

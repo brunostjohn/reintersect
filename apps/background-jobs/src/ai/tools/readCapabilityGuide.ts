@@ -6,7 +6,7 @@ import { CAPABILITY_GUIDE } from "./capabilityGuide";
 
 export const ReadCapabilityGuide = Tool.make("ReadCapabilityGuide", {
   description:
-    "Read the maintained Reintersect capability guide when someone asks what the agent can do, how the product works, or where to start with Reintersect. Includes example requests, prerequisites, and differences between @rei replies and full agent runs. This is product reference, not a report of current permissions or connected accounts. Reuse it while it remains in context; do not call it for routine tasks.",
+    "Read the maintained Reintersect capability guide when someone asks what the agent can do, how the product works, or where to start with Reintersect. Includes example requests, prerequisites, and differences between @reintersect replies and full agent runs. This is product reference, not a report of current permissions or connected accounts. Reuse it while it remains in context; do not call it for routine tasks.",
   parameters: {},
   success: Schema.String,
 })

@@ -236,7 +236,7 @@ const HINT_ANSWER = "The digest window is four hours.";
 interface SeedHintOptions {
   replyId: string;
   postId: string | null;
-  status: "answered" | "none";
+  status: "answered" | "none" | "failed";
 }
 
 const seedHint = Effect.fn("test.seedHint")(function* ({
@@ -252,7 +252,7 @@ const seedHint = Effect.fn("test.seedHint")(function* ({
       postId,
       replyId,
       status,
-      answer: status === "answered" ? HINT_ANSWER : null,
+      answer: status === "none" ? null : HINT_ANSWER,
       citations: [],
       promptVersion: "test",
       modelId: "test",
@@ -673,6 +673,44 @@ describe("circleChat quiet hints", () => {
           postId: pane.postId,
           status: "answered",
         });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "drops a hint that isn't answered from the stream and the pane, even with an answer stored",
+    Effect.fn(
+      function* () {
+        yield* seedStream({ teamId: ALL_HANDS_TEAM_ID, label: "unanswered", count: 1 });
+        const pane = yield* seedPaneReply({ teamId: ALL_HANDS_TEAM_ID, label: "pane-unanswered" });
+
+        yield* seedHint({ replyId: "unanswered-message-0", postId: null, status: "failed" });
+        yield* seedHint({ replyId: pane.replyId, postId: pane.postId, status: "failed" });
+
+        const stream = yield* runZQL(
+          circleChatQueries.stream.fn({
+            args: { teamId: ALL_HANDS_TEAM_ID, dir: "forward", limit: 50, start: null },
+            ctx: fabiaCtx,
+          }),
+        );
+        const unanswered = Array.findFirst(
+          stream,
+          (entry) => entry.message?.id === "unanswered-message-0",
+        );
+        const paneEvent = yield* paneEventFor({
+          ctx: fabiaCtx,
+          teamId: ALL_HANDS_TEAM_ID,
+          postId: pane.postId,
+          rowKey: pane.replyId,
+        });
+
+        expect(Option.isSome(unanswered)).toBe(true);
+        expect(Option.flatMapNullable(unanswered, (entry) => entry.message?.hint)).toStrictEqual(
+          Option.none(),
+        );
+        expect(paneEvent?.reply).toBeDefined();
+        expect(Option.fromNullable(paneEvent?.reply?.hint)).toStrictEqual(Option.none());
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

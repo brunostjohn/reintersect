@@ -9,7 +9,7 @@ import { Audience, type PairAudience, pairMessageWhere, ToolAudience } from "#ai
 import { withSafeToolFailure } from "#ai/tools/lib";
 
 export const ASSET_ID_DESCRIPTION =
-  "Exact asset ID from an asset:ID marker in a message or from an attachments list.";
+  "Exact asset ID from a tag's assetId or attachmentId, an asset:ID marker, or an attachments list.";
 
 export class AssetNotFoundError extends Schema.TaggedError<AssetNotFoundError>()(
   "AssetNotFoundError",

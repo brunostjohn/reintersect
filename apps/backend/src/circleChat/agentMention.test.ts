@@ -10,7 +10,15 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import {
+  activityScopeKey,
+  CIRCLE_AGENT_ACTOR_ID,
+  orgActivityChannel,
+  typingRedisKey,
+} from "@reintersect/effect/schema";
+import { agentTypingMember } from "@reintersect/effect/services/agentTyping";
+import { RedisClientService } from "@reintersect/effect/services/redis";
+import { observeRedisPublications, runRedisCommand } from "@reintersect/effect/test/redis";
 import {
   documentNode,
   paragraphNode,
@@ -619,6 +627,118 @@ describe("chat mentions of Reintersect in a circle connected to Slack", () => {
         expect(yield* jobsNamed("circle-chat-agent-mention")).toMatchObject([
           { idempotencyKey: messageId },
         ]);
+      }),
+    ),
+  );
+});
+
+const CIRCLE_TYPING = { kind: "circle", teamId: ALL_HANDS_TEAM_ID } as const;
+
+const circleTypers = runRedisCommand((redis) =>
+  redis.zrange(typingRedisKey(CIRCLE_TYPING, CIRCLE_AGENT_ACTOR_ID), 0, -1),
+);
+
+const unavailableRedis = () => {
+  const pipeline = {
+    zadd: () => pipeline,
+    expire: () => pipeline,
+    zrem: () => pipeline,
+    publish: () => pipeline,
+    exec: () => Promise.reject(new Error("Redis unavailable")),
+  };
+
+  return { getConnection: { multi: () => pipeline } } as unknown as RedisClientService;
+};
+
+describe("Reintersect typing while a chat mention waits for its turn", () => {
+  it.effect("shows on the circle chat as soon as an unfiled mention is accepted", () =>
+    withServer(
+      Effect.gen(function* () {
+        const sent = yield* observeRedisPublications({
+          operation: send({ content: MENTION_CONTENT }),
+        });
+
+        expect(yield* circleTypers).toEqual([agentTypingMember(sent.result)]);
+        expect(sent.publications).toContainEqual({
+          channel: orgActivityChannel(BRUNO_CTX.orgId),
+          message: JSON.stringify({
+            scopeKey: activityScopeKey(CIRCLE_TYPING, CIRCLE_AGENT_ACTOR_ID),
+          }),
+        });
+      }),
+    ),
+  );
+
+  it.effect("shows for an unfiled inline reply to its answer", () =>
+    withServer(
+      Effect.gen(function* () {
+        const postId = yield* startConversation();
+        const answerId = yield* seedAgentAnswer(postId);
+        const messageId = yield* send({ content: FOLLOW_UP_CONTENT, replyToMessageId: answerId });
+
+        expect(yield* circleTypers).toEqual([agentTypingMember(messageId)]);
+      }),
+    ),
+  );
+
+  it.effect("shows for a filed mention once its turn is scheduled", () =>
+    withServer(
+      Effect.gen(function* () {
+        const postId = yield* startConversation();
+        const messageId = yield* send({ content: MENTION_CONTENT, postId });
+
+        expect(yield* jobsNamed("circle-agent-turn")).toMatchObject([
+          { payload: { sourceReplyId: messageId } },
+        ]);
+        expect(yield* circleTypers).toEqual([agentTypingMember(messageId)]);
+      }),
+    ),
+  );
+
+  it.effect("doesn't show for a question it only hints on, filed or not", () =>
+    withServer(
+      Effect.gen(function* () {
+        const postId = yield* startConversation();
+
+        yield* send({ content: QUESTION_CONTENT });
+        yield* send({ content: QUESTION_CONTENT, postId });
+
+        expect(yield* jobsNamed("answer-reply-question")).toHaveLength(2);
+        expect(yield* circleTypers).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect("doesn't show for a mention that crosses to a connected channel", () =>
+    withServer(
+      Effect.gen(function* () {
+        yield* connectToSlack();
+        yield* send({ content: MENTION_CONTENT });
+
+        expect(yield* circleTypers).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect("still wakes Reintersect, filed or not, when the typing write fails", () =>
+    withServer(
+      Effect.gen(function* () {
+        const postId = yield* startConversation();
+
+        const unfiledId = yield* askFromInternalMessage({ postId: null }).pipe(
+          Effect.provideService(RedisClientService, unavailableRedis()),
+        );
+        const filedId = yield* askFromInternalMessage({ postId }).pipe(
+          Effect.provideService(RedisClientService, unavailableRedis()),
+        );
+
+        expect(yield* jobsNamed("circle-chat-agent-mention")).toMatchObject([
+          { idempotencyKey: unfiledId },
+        ]);
+        expect(yield* jobsNamed("circle-agent-turn")).toMatchObject([
+          { payload: { sourceReplyId: filedId } },
+        ]);
+        expect(yield* circleTypers).toEqual([]);
       }),
     ),
   );

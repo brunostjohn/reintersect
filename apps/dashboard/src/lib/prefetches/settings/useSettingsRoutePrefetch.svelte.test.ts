@@ -1,3 +1,4 @@
+import { NOTEPAD_PAGE_SIZE } from "@reintersect/effect/schema";
 import {
   CIRCLE_MEMBERS_PAGE_SIZE,
   CUSTOM_EMOJI_PAGE_SIZE,
@@ -8,6 +9,7 @@ import {
   getWorkspaceInvitesPageQuery,
   getWorkspaceMembersCountQuery,
   getWorkspaceMembersPageQuery,
+  getWorkspaceNotesPageQuery,
   getWorkspacePublicLinksPageQuery,
   PUBLIC_LINKS_PAGE_SIZE,
   queries,
@@ -137,6 +139,7 @@ describe("without intent", () => {
     "/settings/notifications",
     "/settings/preferences",
     "/settings/mcp",
+    "/settings/agents/notepad",
     "/passport?from=settings",
   ])("warms nothing for %s", (href) => {
     warm(href);
@@ -188,6 +191,7 @@ describe("pages every member can open", () => {
         queries.ai.limitSchedule({}),
         queries.people.myCircleAgentModel(),
         queries.orgs.circleAgentModels(),
+        queries.modelPool.status(),
       ],
     ],
     ["/settings/agents/env-vars", [queries.agentEnvironmentVariables.personal({})]],
@@ -275,6 +279,7 @@ describe("admin pages", () => {
         queries.orgs.agentChatAutoShare(),
         queries.orgs.agentChatAutoShareCircles(),
         queries.orgs.circleAgentModels(),
+        getWorkspaceNotesPageQuery({ dir: "backward", limit: NOTEPAD_PAGE_SIZE, start: null }),
       ],
     ],
     ["/settings/workspace/agents/env-vars", [queries.agentEnvironmentVariables.workspace({})]],
@@ -316,6 +321,13 @@ describe("admin pages", () => {
     warm(href);
 
     expectWarmed(expected);
+  });
+
+  test("/settings/workspace/agents warms nothing while its flags are off", () => {
+    mocks.flags = false;
+    warm("/settings/workspace/agents");
+
+    expectWarmed([]);
   });
 
   test("the workspace pages subscribe to the org row they gate on", () => {
@@ -409,7 +421,10 @@ describe("circle settings", () => {
   });
 
   test.each([
-    ["general", []],
+    [
+      "general",
+      [queries.modelPool.status(), queries.circleAgentNotepad.circleNotes({ teamId: "team-1" })],
+    ],
     ["access", [queries.circles.thisCircle({ circleSlug: "design" })]],
     [
       "members",
@@ -457,6 +472,13 @@ describe("circle settings", () => {
 
     expectWarmed([circleConnection, ...expected]);
     expect(subscribed()).toEqual(expect.arrayContaining(layoutReads));
+  });
+
+  test("the general tab skips the pool status and notes while the circle agent flag is off", () => {
+    mocks.flags = false;
+    warm("/settings/circle/design/general");
+
+    expectWarmed([circleConnection]);
   });
 
   test("the access tab of an everyone circle skips the visibility picker's read", () => {

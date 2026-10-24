@@ -5,6 +5,7 @@ import type {
 } from "@reintersect/effect/services";
 import type { WarmupFailureReason, WarmupSendOptions, WarmupSendResult } from "./types";
 import { generateText } from "@reintersect/effect/ai";
+import { CredentialOwner } from "@reintersect/effect/services";
 import { Clock, Context, Duration, Effect, Layer, Option } from "effect";
 import { subscriptionAdapter } from "#ai/subscription/adapter";
 import { generationFailure } from "./failure";
@@ -36,12 +37,12 @@ const sendWarmup = Effect.fn("modelWarmup.send")(
     });
 
     const settings = yield* subscriptionAdapter({
-      accountId,
+      accountId: Option.some(accountId),
       instructions: undefined,
       model,
       modelProvider: provider,
+      owner: CredentialOwner.User({ userId }),
       reasoningEffort,
-      userId,
     });
 
     const sentAt = yield* Clock.currentTimeMillis;

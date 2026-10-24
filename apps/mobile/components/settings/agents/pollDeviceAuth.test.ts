@@ -30,6 +30,26 @@ describe("pollDeviceAuth", () => {
     stop();
   });
 
+  it("hands the poll failure to the caller and keeps polling", async () => {
+    const error = { _tag: "ModelAccountConnectedPersonallyError", memberName: "Mia" };
+    const poll = jestRuntime.fn(() => Promise.reject(error));
+    const onFailure = jestRuntime.fn();
+    const stop = pollDeviceAuth({
+      expiresAt: Date.now() + 30_000,
+      intervalSeconds: 2,
+      poll,
+      onAuthorized: jestRuntime.fn(),
+      onExpired: jestRuntime.fn(),
+      onFailure,
+    });
+
+    await jestRuntime.advanceTimersByTimeAsync(4000);
+
+    expect(onFailure).toHaveBeenCalledWith(error);
+    expect(poll).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it("expires locally and ignores a late poll result", async () => {
     const pending = Promise.withResolvers<DeviceAuthProgress>();
     const poll = jestRuntime.fn(() => pending.promise);

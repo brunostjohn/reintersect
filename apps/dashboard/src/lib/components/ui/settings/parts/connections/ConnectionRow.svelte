@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Connection } from "@reintersect/backend/schema";
+  import type { ProactiveReadState } from "./proactiveReads";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -16,10 +17,12 @@
     ToolkitPresentationIcon,
   } from "$lib/components/connections";
   import { RECONNECT_PILL_CLASS } from "./connectionRowStyles";
+  import ProactiveReadSwitch from "./ProactiveReadSwitch.svelte";
 
   interface Props {
     connection: Connection;
     reconnecting?: boolean;
+    proactiveRead?: ProactiveReadState;
     onRequestRemove: (connection: Connection) => void;
     onRequestReconnect: (connection: Connection) => void;
     onRequestManage: () => void;
@@ -28,6 +31,7 @@
   const {
     connection,
     reconnecting = false,
+    proactiveRead,
     onRequestRemove,
     onRequestReconnect,
     onRequestManage,
@@ -55,8 +59,8 @@
 </script>
 
 <DropdownContextMenu.Root>
-  <DropdownContextMenu.Area>
-    <div class="group @container flex items-center gap-3.5 px-4 py-4 sm:px-5">
+  <DropdownContextMenu.Area class="block px-4 py-4 sm:px-5">
+    <div class="group @container flex items-center gap-3.5">
       <ToolkitPresentationIcon slug={connection.toolkitSlug} name={connection.toolkitName} />
 
       <span class="min-w-0 flex-1">
@@ -102,6 +106,11 @@
         {/snippet}
       </DropdownContextMenu.Button>
     </div>
+    {#if proactiveRead}
+      <div class="mt-3 pl-[2.375rem]">
+        <ProactiveReadSwitch read={proactiveRead} />
+      </div>
+    {/if}
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content>
     {#if management === "workspaceSettings"}

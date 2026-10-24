@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ModelConnectOwner } from "@reintersect/backend/client";
   import type { ModelProvider } from "@reintersect/database";
   import type { ConnectOutcome, DeviceSetupFlow } from "@reintersect/effect/schema";
   import Copy from "@lucide/svelte/icons/copy";
@@ -15,6 +16,7 @@
 
   interface Props {
     provider: ModelProvider;
+    owner: ModelConnectOwner;
     flow: DeviceSetupFlow;
     step: 1 | 2;
     onOpened: () => void;
@@ -26,6 +28,7 @@
 
   const {
     provider,
+    owner,
     flow,
     step,
     onOpened,
@@ -59,7 +62,7 @@
 
   const pollQuery = createQuery(() =>
     eq.queryOptions({
-      queryKey: ["model-provider", "device-auth", provider, flow.userCode],
+      queryKey: ["model-provider", "device-auth", provider, owner, flow.userCode],
       refetchInterval: settled ? false : Duration.toMillis(Duration.seconds(flow.intervalSeconds)),
       refetchIntervalInBackground: true,
       refetchOnWindowFocus: true,
@@ -70,7 +73,7 @@
       queryFn: Effect.fnUntraced(function* () {
         const client = yield* ModelRPCClient;
 
-        return yield* client.PollDeviceAuth({ provider });
+        return yield* client.PollDeviceAuth({ provider, owner });
       }),
     }),
   );

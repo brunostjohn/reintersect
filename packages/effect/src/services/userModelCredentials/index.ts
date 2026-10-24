@@ -1,3 +1,4 @@
+export { CredentialOwner, credentialOwnerWhere } from "#types/modelAuth";
 export * from "./context";
 export * from "./failures";
 export * from "./fixtureModels";

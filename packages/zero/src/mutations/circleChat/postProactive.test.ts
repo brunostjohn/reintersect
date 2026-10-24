@@ -1,11 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { ALL_HANDS_TEAM_ID, PrismaService, SANDBOX_ORG_ID } from "@reintersect/database";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_TEAM_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  SANDBOX_ORG_ID,
+} from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
-import { Effect } from "effect";
-import { BRUNO_CTX, createAllDbsLayer, runMutator } from "#__test__/index";
+import { Effect, Exit } from "effect";
+import { NoSuchElementException } from "effect/Cause";
+import {
+  BRUNO_CTX,
+  createAllDbsLayer,
+  createContentWithPersonMention,
+  runMutator,
+  runTransaction,
+} from "#__test__/index";
 import { circleChatSystemMutators, postClientMutators } from "#mutations/index";
 
 const ensureAgentActor = Effect.gen(function* () {
@@ -67,6 +80,34 @@ const post = Effect.fn("test.postProactive")(function* ({ postId, relatedPostId 
 
   return ids;
 });
+
+interface RichArgsOptions {
+  readonly postId: string;
+  readonly replyToMessageId: string;
+  readonly teamId?: string;
+}
+
+const richArgs = ({ postId, replyToMessageId, teamId = ALL_HANDS_TEAM_ID }: RichArgsOptions) => {
+  const createdAt = Date.now();
+
+  return {
+    teamId,
+    proactiveId: createId(),
+    messageId: createId(),
+    entryId: createUlid(createdAt),
+    createdAt,
+    content: createContentWithPersonMention(FABIA_MEMBER_ID),
+    kind: "who_knows" as const,
+    postId,
+    decisionId: null,
+    relatedPostId: null,
+    citations: [],
+    replyToMessageId,
+    anchorMessageId: replyToMessageId,
+    turnId: createId(),
+    mentionedMemberIds: [FABIA_MEMBER_ID, FABIA_MEMBER_ID],
+  };
+};
 
 describe("[zero.system] circleChat.postProactive", () => {
   it.effect(
@@ -172,6 +213,109 @@ describe("[zero.system] circleChat.postProactive", () => {
             { id: otherWorkspace.proactiveId, relatedPostId: null },
           ]),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "stores the rich document with its reply target, anchor, turn and mentions",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* ensureAgentActor;
+
+        const conversation = yield* createConversation("Deploy checklist");
+        const asked = yield* post({ postId: null, relatedPostId: null });
+        const rich = richArgs({ postId: conversation, replyToMessageId: asked.messageId });
+        const posted = yield* runTransaction(
+          circleChatSystemMutators.postProactive.effect({ args: rich, ctx: BRUNO_CTX }),
+        );
+        const message = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: rich.messageId },
+          select: { content: true, postId: true, replyToMessageId: true, authorId: true },
+        });
+        const proactive = yield* db.proactiveMessage.findUniqueOrThrow({
+          where: { id: rich.proactiveId },
+          select: {
+            kind: true,
+            postId: true,
+            anchorMessageId: true,
+            turnId: true,
+            mentionedMemberIds: true,
+          },
+        });
+
+        expect(posted.messageId).toBe(rich.messageId);
+        expect(message).toEqual({
+          content: createContentWithPersonMention(FABIA_MEMBER_ID),
+          postId: conversation,
+          replyToMessageId: asked.messageId,
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+        });
+        expect(proactive).toEqual({
+          kind: "who_knows",
+          postId: conversation,
+          anchorMessageId: asked.messageId,
+          turnId: rich.turnId,
+          mentionedMemberIds: [FABIA_MEMBER_ID],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "defaults the new optional fields when an older caller leaves them out",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* ensureAgentActor;
+
+        const posted = yield* post({ postId: null, relatedPostId: null });
+        const proactive = yield* db.proactiveMessage.findUniqueOrThrow({
+          where: { id: posted.proactiveId },
+          select: { anchorMessageId: true, turnId: true, mentionedMemberIds: true },
+        });
+        const message = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: posted.messageId },
+          select: { replyToMessageId: true },
+        });
+
+        expect(proactive).toEqual({ anchorMessageId: null, turnId: null, mentionedMemberIds: [] });
+        expect(message).toEqual({ replyToMessageId: null });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a reply target from another circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* ensureAgentActor;
+
+        const conversation = yield* createConversation("Bruno's notes", "bruno-only");
+        const elsewhere = yield* post({ postId: null, relatedPostId: null });
+        const result = yield* runMutator(circleChatSystemMutators.postProactive, {
+          args: richArgs({
+            postId: conversation,
+            replyToMessageId: elsewhere.messageId,
+            teamId: BRUNO_TEAM_ID,
+          }),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(
+          yield* db.proactiveMessage.count({
+            where: { teamId: BRUNO_TEAM_ID, kind: "who_knows" },
+          }),
+        ).toBe(0);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

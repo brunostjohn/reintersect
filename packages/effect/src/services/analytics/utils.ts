@@ -61,8 +61,9 @@ export const standardProperties = (subject: AnalyticsSubject): AnalyticsProperti
   environment: analyticsEnvironment,
   member_id: subject.memberId,
   surface: "backend",
-  user_id: subject.userId,
+  user_id: subject.personless ? undefined : subject.userId,
   workspace_id: subject.orgId,
+  $process_person_profile: subject.personless ? false : undefined,
 });
 
 export const normalizeGroups = (subject: AnalyticsSubject): Record<string, string> => {

@@ -11,6 +11,7 @@ export * from "./hostLifecycle";
 export * from "./imageSize";
 export * from "./images";
 export * from "./insert";
+export * from "./insertAgentBlock";
 export * from "./invocation";
 export * from "./manifest";
 export * from "./notify";

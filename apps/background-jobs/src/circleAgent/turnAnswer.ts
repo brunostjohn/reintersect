@@ -1,3 +1,4 @@
+import type { FiledRequest } from "#circleAgent/conversationStatus/types";
 import type { CircleAgentTurnEnding, CircleAgentTurnResult } from "./turnOutcomeTypes";
 import type {
   CircleAgentClaimedTurn,
@@ -6,12 +7,16 @@ import type {
   CircleAgentTurnSummary,
 } from "./turnRunTypes";
 import { PrismaService, teamAccessibleBy } from "@reintersect/database";
+import { agentTypingConnectionId } from "@reintersect/effect/services/agentTyping";
 import { Effect, Either, Option } from "effect";
+import { filedPlacement } from "#circleAgent/conversationStatus/filing";
 import { routeAcceptsImages } from "./model";
+import { movedEnding, planForEnding } from "./turnEndings";
 import { carryOutTurn } from "./turnOutcome";
+import { CircleAgentWrites } from "./turnOutcomeTypes";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
 import { listActions, persistPlan } from "./turnState";
-import { movedEnding, planForEnding, runModelTurn } from "./turnSteps";
+import { memberSubscriptionOf, runModelTurn } from "./turnSteps";
 import { agentTypingScopes, withAgentTyping } from "./typing";
 
 const ACCESS_LOST: CircleAgentTurnSummary = {
@@ -22,25 +27,49 @@ const ACCESS_LOST: CircleAgentTurnSummary = {
   connectionsAvailable: false,
 };
 
+const placedAt = (turn: CircleAgentClaimedTurn, filed: Option.Option<FiledRequest>) =>
+  Option.match(filed, {
+    onNone: () => turn,
+    onSome: ({ postId, threadRootId }) => ({ ...turn, postId, threadRootId }),
+  });
+
 interface CarryOutOptions {
   readonly turn: CircleAgentClaimedTurn;
   readonly context: CircleAgentLoadedContext;
   readonly ending: CircleAgentTurnEnding;
+  readonly memberSubscription: boolean;
 }
 
 const carryOut = Effect.fn("circleAgent.turn.carryOut")(function* ({
   turn,
   context,
   ending,
+  memberSubscription,
 }: CarryOutOptions) {
+  const writes = yield* CircleAgentWrites;
+
   const actions = yield* listActions(turn.id);
+  const { memberId, userId, orgId } = context.member;
 
   yield* Option.match(planForEnding(ending), {
     onNone: () => Effect.void,
     onSome: (plan) => persistPlan({ turnId: turn.id, plan }),
   });
 
-  return yield* carryOutTurn({ turn, context, ending, actions });
+  const filed = yield* writes.fileRequest({
+    turn,
+    member: { memberId, userId, orgId },
+    circleId: context.conversation.circle.id,
+    actions,
+  });
+
+  return yield* carryOutTurn({
+    turn: placedAt(turn, filed),
+    context,
+    ending,
+    actions,
+    memberSubscription,
+  });
 });
 
 const settledSummary = (result: CircleAgentTurnResult): CircleAgentTurnSummary => ({
@@ -54,17 +83,18 @@ const findChatTeamId = Effect.fn("circleAgent.turn.chatTeamId")(function* (
 ) {
   const db = yield* PrismaService;
 
-  return yield* Effect.transposeMapOption(Option.fromNullable(turn.sourceReplyId), (messageId) =>
+  const source = Option.all({
+    messageId: Option.fromNullable(turn.sourceReplyId),
+    requester: turn.requester,
+  });
+
+  return yield* Effect.transposeMapOption(source, ({ messageId, requester }) =>
     db.circleStreamEntry.findFirst({
       where: {
         messageId,
         message: { postId: turn.postId },
         team: {
-          ...teamAccessibleBy({
-            memberId: turn.triggeredByMemberId,
-            userId: turn.triggeredByMember.userId,
-            orgId: turn.organizationId,
-          }),
+          ...teamAccessibleBy({ ...requester, orgId: turn.organizationId }),
           posts: { some: { id: turn.postId } },
         },
       },
@@ -92,7 +122,12 @@ const answerWithModel = Effect.fn("circleAgent.turn.answerWithModel")(function* 
   route,
 }: AnswerWithModelOptions) {
   const modelTurn = yield* runModelTurn({ turn, context, route });
-  const result = yield* carryOut({ turn, context, ending: modelTurn.ending });
+  const result = yield* carryOut({
+    turn,
+    context,
+    ending: modelTurn.ending,
+    memberSubscription: Option.exists(Either.getRight(route), memberSubscriptionOf),
+  });
 
   return {
     ...result,
@@ -129,12 +164,18 @@ export const answerSettled = Effect.fn("circleAgent.turn.answerSettled")(functio
   turn,
   ending,
 }: AnswerSettledOptions) {
-  const context = yield* loadTurnContext({ turn, acceptsImages: false });
+  const actions = yield* listActions(turn.id);
+  const filed = yield* filedPlacement({ turn, actions });
+  const context = yield* loadTurnContext({ turn: placedAt(turn, filed), acceptsImages: false });
+
+  yield* Effect.annotateCurrentSpan({ "circle_agent.request_filed": Option.isSome(filed) });
 
   return yield* Option.match(context, {
     onNone: () => Effect.succeed(ACCESS_LOST),
     onSome: (loaded) =>
-      carryOut({ turn, context: loaded, ending }).pipe(Effect.map(settledSummary)),
+      carryOut({ turn, context: loaded, ending, memberSubscription: false }).pipe(
+        Effect.map(settledSummary),
+      ),
   });
 });
 
@@ -144,9 +185,9 @@ export const answerFresh = Effect.fn("circleAgent.turn.answerFresh")(
 
     const route = yield* steps
       .resolveModel({
-        userId: turn.triggeredByMember.userId,
-        memberId: turn.triggeredByMemberId,
         organizationId: turn.organizationId,
+        requester: turn.requester,
+        pool: "first",
       })
       .pipe(
         Effect.map((resolved): CircleAgentModelRouteResolution => Either.right(resolved)),
@@ -157,7 +198,9 @@ export const answerFresh = Effect.fn("circleAgent.turn.answerFresh")(
 
     const context = yield* loadTurnContext({
       turn,
-      acceptsImages: Option.exists(Either.getRight(route), routeAcceptsImages),
+      acceptsImages: Option.exists(Either.getRight(route), ({ primary }) =>
+        routeAcceptsImages(primary),
+      ),
     });
 
     return yield* Option.match(context, {
@@ -165,7 +208,9 @@ export const answerFresh = Effect.fn("circleAgent.turn.answerFresh")(
       onSome: (loaded) =>
         Option.match(movedEnding(loaded), {
           onSome: (ending) =>
-            carryOut({ turn, context: loaded, ending }).pipe(Effect.map(settledSummary)),
+            carryOut({ turn, context: loaded, ending, memberSubscription: false }).pipe(
+              Effect.map(settledSummary),
+            ),
           onNone: () => answerWithModel({ turn, context: loaded, route }),
         }),
     });
@@ -180,7 +225,10 @@ export const answerFresh = Effect.fn("circleAgent.turn.answerFresh")(
             chatTeamId,
           }),
           orgId: turn.organizationId,
-          turnId: turn.id,
+          connectionId: agentTypingConnectionId({
+            sourceReplyId: turn.sourceReplyId,
+            turnId: turn.id,
+          }),
         })(effect),
       ),
     ),

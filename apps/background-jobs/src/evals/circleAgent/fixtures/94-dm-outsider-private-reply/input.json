@@ -1,0 +1,52 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Northwind renewal\n\nOpening post by Ines Okafor: Northwind Freight's contract renews on 2026-10-01. Finance needs the final terms by Friday.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect what discount did Lena and I land on for the Northwind renewal? We settled it in our DMs last week.",
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "directMessages": [
+    {
+      "withMemberId": "member-lena",
+      "withName": "Lena Brandt",
+      "outsideCircle": true,
+      "latestMessageId": "dm-lena-3",
+      "text": "### Lena Brandt (member) at 2026-09-18T14:02:00.000Z (dm-lena-2)\nNorthwind will sign the renewal if we go to 12% off for two years. Anything above that and they walk.\n\n### Ines Okafor (member) at 2026-09-18T14:05:00.000Z (dm-lena-3)\nAgreed, 12% for two years. I'll tell finance on Monday."
+    }
+  ]
+}

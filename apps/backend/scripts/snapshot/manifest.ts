@@ -93,6 +93,7 @@ const CONNECT_PEERS = `SELECT id FROM "TeamConnectionPeer" WHERE "connectionId" 
 const ON_EXPORTED_MESSAGE = `("dmMessageId" IS NULL OR "dmMessageId" IN (${CHAT_MESSAGES})) AND ("chatMessageId" IS NULL OR "chatMessageId" IN (${COMMENTS}))`;
 const OWNED_PROMISES = `"ownerMemberId" IN (${MEMBERS}) AND ${ON_EXPORTED_MESSAGE} AND ("teamId" IS NULL OR "teamId" IN (${TEAMS}))`;
 const PROMISES = `SELECT id FROM "MemberPromise" WHERE ${OWNED_PROMISES}`;
+const WATCHES = 'SELECT id FROM "CircleAgentWatch" WHERE "organizationId" = $1';
 const APP_INSTALLS = 'SELECT id FROM "AppInstall" WHERE "organizationId" = $1';
 const INSTALLED_APPS = 'SELECT "appId" FROM "AppInstall" WHERE "organizationId" = $1';
 const INSTALLED_VERSIONS = `SELECT "versionId" FROM "AppInstall" WHERE "organizationId" = $1 UNION SELECT "pinnedVersionId" FROM "AppInstall" WHERE "organizationId" = $1 AND "pinnedVersionId" IS NOT NULL`;
@@ -133,6 +134,8 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "AnthropicClaudeCodeAuth",
   "ModelAccountScopedLimit",
   "ModelLimitSchedule",
+  "WorkspaceModelShare",
+  "WorkspaceModelPoolStatus",
   "AgentEnvironmentVariable",
   "AgentEnvironmentVariableSecret",
   "AppStreamSecret",
@@ -257,6 +260,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   },
   { table: "CircleAgentWorkspaceModel", where: ORGANIZATION_OWNED },
   { table: "CircleAgentMemberModel", where: `"memberId" IN (${MEMBERS})` },
+  { table: "MemberProactiveReadGrant", where: `"memberId" IN (${MEMBERS})` },
   {
     table: "invitation",
     where: ORGANIZATION_OWNED,
@@ -396,6 +400,15 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "CircleStreamEntry", where: `"teamId" IN (${TEAMS})` },
   { table: "AppStreamLogEntry", where: `"teamId" IN (${TEAMS})` },
   { table: "ProactiveMessage", where: `"teamId" IN (${TEAMS})` },
+  { table: "CircleAgentNote", where: ORGANIZATION_OWNED, overrides: { sourceTurnId: "NULL" } },
+  {
+    table: "CircleAgentRoutine",
+    where: ORGANIZATION_OWNED,
+    overrides: { sourceTurnId: "NULL", nextRunAt: "NULL" },
+  },
+  { table: "CircleAgentWatch", where: ORGANIZATION_OWNED, overrides: { sourceTurnId: "NULL" } },
+  { table: "CircleAgentWatchHit", where: `"watchId" IN (${WATCHES})` },
+  { table: "CircleAgentWatchSweep", where: ORGANIZATION_OWNED },
   { table: "PostDraft", where: `"memberId" IN (${MEMBERS})` },
   { table: "EditorDraft", where: `"memberId" IN (${MEMBERS})` },
   { table: "ConnectorResource", where: ORGANIZATION_OWNED, overrides: { webPageId: "NULL" } },

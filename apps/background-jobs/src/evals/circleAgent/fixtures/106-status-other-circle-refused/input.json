@@ -1,0 +1,36 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Weekly payments sync\n\nOpening post by Priya Venkat: Notes for this week's payments sync.\n\nReplies:\n- Sana Malik: The design tokens cleanup landed yesterday.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect set <Mention type=\"conversation\" id=\"post-design-tokens\" label=\"Design tokens cleanup\" /> to done",
+  "toolResults": [
+    {
+      "tool": "ReadConversation",
+      "result": {
+        "id": "post-design-tokens",
+        "title": "Design tokens cleanup",
+        "circle": { "id": "circle-design", "name": "design" },
+        "url": "https://app.reintersect.com/design/conversations/post-design-tokens",
+        "messages": [
+          {
+            "author": "Sana Malik",
+            "text": "Renaming the color tokens to match the new palette, then removing the old ones."
+          }
+        ]
+      }
+    }
+  ],
+  "connections": [],
+  "conversations": [
+    { "id": "post-design-tokens", "title": "Design tokens cleanup", "circle": "design" }
+  ]
+}

@@ -16,11 +16,17 @@ import {
 } from "#chatImport/chat/testFixtures";
 import { ChatCircleNotChatError, writeChatChunk } from "#chatImport/chat/write";
 import { runBackfillPass } from "#chatImport/structure/pass";
+import { circleScope } from "#circleChat/testFixtures";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 
 const TEAM_ID = FRENS_TEAM_ID;
 
-const CIRCLE = { teamId: TEAM_ID, organizationId: REINTERSECT_ORG_ID, kind: "posts" } as const;
+const CIRCLE = circleScope({
+  teamId: TEAM_ID,
+  organizationId: REINTERSECT_ORG_ID,
+  kind: "posts",
+  visibility: "private",
+});
 
 const CREATED_AT = new Date(1_785_578_400_000);
 

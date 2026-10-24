@@ -14,6 +14,8 @@
   "public_links_steps_plan": "Updated the plan",
   "public_links_steps_question": "Asked a question",
   "public_links_steps_attachment": "Read an attachment",
+  "public_links_steps_video_watched": "Watched a video",
+  "public_links_steps_video_waited": "Waited for a video",
   "public_links_steps_emoji": "Looked up emoji",
   "public_links_steps_browser": "Used the browser",
   "public_links_steps_commit": "Committed changes",

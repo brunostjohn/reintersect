@@ -2,6 +2,7 @@ import { connectionKindLock, initialChatReadEntryId } from "@reintersect/databas
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { CircleKindLockedByConnectionError } from "@reintersect/effect/errors";
 import {
+  CircleAgentLevelSchema,
   Cuid2Schema,
   isEveryoneCircle,
   isReservedCircleSlug,
@@ -22,6 +23,7 @@ import {
   CircleSlugSuffixesSchema,
   circleSlugCandidates,
   LEGACY_TEAM_INSERT_DEFAULTS,
+  peerForTeam,
   teamHead,
   withConnectionPeers,
 } from "#helpers/index";
@@ -44,6 +46,11 @@ const CONNECTION_KIND_LOCK_MESSAGES = {
 export const CircleDescriptionSchema = Schema.NullOr(
   Schema.Trim.pipe(Schema.maxLength(TEAM_DESCRIPTION_MAX_LENGTH)),
 );
+
+export const SetCircleAgentLevelArgsSchema = Schema.Struct({
+  teamId: Cuid2Schema,
+  level: Schema.NullOr(CircleAgentLevelSchema),
+});
 
 export const UpdateCircleEmojiArgsSchema = Schema.Struct({
   id: Cuid2Schema,
@@ -424,6 +431,37 @@ export const teamClientMutators = {
         .pipe(Effect.when(() => team.joinPolicy !== joinPolicy));
 
       return { teamId, joinPolicy, previousPolicy: team.joinPolicy };
+    }),
+  ),
+  setCircleAgentLevel: defineEffectMutator(
+    SetCircleAgentLevelArgsSchema,
+    Effect.fn("team.setCircleAgentLevel.client")(function* ({ args: { teamId, level }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const team = yield* findLockedAccessibleTeamById({ teamId, ctx, access: "admin" }).pipe(
+        Effect.catchTag("NoSuchElementException", () =>
+          Effect.fail(
+            new NotAllowedException({
+              message: "Only circle admins can change how Reintersect joins in here",
+            }),
+          ),
+        ),
+      );
+      const peer = yield* tx.run(peerForTeam(teamId)(builder.teamConnectionPeer).one());
+
+      if (team.external || peer !== undefined) {
+        return yield* new NotAllowedException({
+          message: "Reintersect only answers mentions in shared and external circles",
+        });
+      }
+
+      const previousLevel = team.agentLevel ?? null;
+
+      yield* tx.mutate.team
+        .update({ id: teamId, agentLevel: level })
+        .pipe(Effect.when(() => previousLevel !== level));
+
+      return { teamId, level, previousLevel };
     }),
   ),
   setKind: defineEffectMutator(

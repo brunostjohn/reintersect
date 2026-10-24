@@ -71,7 +71,7 @@ describe("buildSearchQueries", () => {
 
     expect(buildSearchQueries(options)).toEqual([]);
     expect(
-      buildSearchQueries({ ...options, directMessagesBetween: ["member-1", "member-2"] }),
+      buildSearchQueries({ ...options, directMessageParticipants: ["member-1", "member-2"] }),
     ).toEqual([
       expect.objectContaining({
         indexUid: "directMessages",
@@ -85,9 +85,28 @@ describe("buildSearchQueries", () => {
       buildSearchQueries({
         ...options,
         kinds: ["conversation"],
-        directMessagesBetween: ["member-1", "member-2"],
+        directMessageParticipants: ["member-1", "member-2"],
       }),
     ).toEqual([expect.objectContaining({ indexUid: "posts" })]);
+  });
+
+  it("searches every direct conversation of one member when given only that member", () => {
+    const options = {
+      circleIds: [],
+      keywordOnly: true,
+      kinds: ["directMessage"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "the invoice",
+    } as const;
+
+    expect(buildSearchQueries({ ...options, directMessageParticipants: ["member-1"] })).toEqual([
+      expect.objectContaining({
+        indexUid: "directMessages",
+        filter: 'orgId = "org-1" AND participantMemberIds = "member-1"',
+      }),
+    ]);
+    expect(buildSearchQueries({ ...options, directMessageParticipants: [] })).toEqual([]);
   });
 
   it("searches every call turn, chat message and summary item within the authorized circles", () => {

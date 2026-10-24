@@ -5,6 +5,12 @@ import { appMayNotify, appReachesCircle } from "./policy";
 
 const WORKSPACE: AppReachInstall = { id: "install-workspace", kind: "Workspace", memberId: null };
 const DEV: AppReachInstall = { id: "install-dev", kind: "DevMember", memberId: "developer" };
+const SYSTEM: AppReachInstall = {
+  id: "install-system",
+  kind: "Workspace",
+  memberId: null,
+  system: true,
+};
 
 const circle = (overrides: Partial<AppReachCircle> = {}): AppReachCircle => ({
   id: "circle",
@@ -49,6 +55,12 @@ describe("appReachesCircle", () => {
 
     expect(appReachesCircle(connect, everything)(WORKSPACE)).toBe(false);
     expect(appReachesCircle(connect, everything)(DEV)).toBe(false);
+  });
+
+  it("lets the system install reach every circle without an invitation", () => {
+    expect(appReachesCircle(circle(), reach())(SYSTEM)).toBe(true);
+    expect(appReachesCircle(circle({ visibility: "private" }), reach())(SYSTEM)).toBe(true);
+    expect(appReachesCircle(circle({ external: true }), reach())(SYSTEM)).toBe(true);
   });
 });
 

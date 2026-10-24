@@ -10,6 +10,8 @@ import {
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Cause, Clock, Data, Effect, Equal, Layer, Option, Schema } from "effect";
 import { withAiPrivacyWhen } from "#ai/discordPrivacy";
+import { annotateVoiceHeld, withVoice } from "#circleChat/voice/claim";
+import { VoiceUnit, voiceSpoke } from "#circleChat/voice/types";
 import { refreshChatReferenceCards } from "#connect/chat/referenceRefresh";
 import { REFERENCE_CONTEXT_POST_HOST_KEY } from "#exports/memorySync";
 import {
@@ -61,6 +63,15 @@ const generationFailureOf = ({ decidedBy, reason, status }: ReferenceContextOutc
       status === "failed" &&
       (failure === "generation" || failure === "timeout"),
   );
+
+const voiceTaken = (outcome: ReferenceContextOutcome) =>
+  ({
+    ...outcome,
+    status: "skipped",
+    reason: "voice_taken",
+    line: null,
+    quote: null,
+  }) satisfies ReferenceContextOutcome;
 
 interface StoredLine {
   readonly line: string | null;
@@ -153,14 +164,15 @@ const WriteReferenceContextJob = implementJob(WriteReferenceContextDefinition, {
     }
 
     const failure = generationFailureOf(outcome);
-    const recordRun = recordReferenceContextRun({
-      referenceContextId: stored.id,
-      organizationId: host.organizationId,
-      promptVersion: REFERENCE_CONTEXT_PROMPTS[setting].version,
-      recordRevision: currentRevision,
-      inputMessageIds: transcriptMessageIds,
-      outcome,
-    });
+    const recordRun = (recorded: ReferenceContextOutcome) =>
+      recordReferenceContextRun({
+        referenceContextId: stored.id,
+        organizationId: host.organizationId,
+        promptVersion: REFERENCE_CONTEXT_PROMPTS[setting].version,
+        recordRevision: currentRevision,
+        inputMessageIds: transcriptMessageIds,
+        outcome: recorded,
+      });
 
     if (Option.isSome(failure)) {
       yield* db.$transaction(
@@ -174,7 +186,7 @@ const WriteReferenceContextJob = implementJob(WriteReferenceContextDefinition, {
               recordRevision: currentRevision,
             },
           })
-          .pipe(Effect.zipLeft(recordRun)),
+          .pipe(Effect.zipLeft(recordRun(outcome))),
       );
 
       return yield* new ReferenceContextGenerationFailedError({
@@ -190,27 +202,48 @@ const WriteReferenceContextJob = implementJob(WriteReferenceContextDefinition, {
     }
 
     const generatedAt = new Date(yield* Clock.currentTimeMillis);
+    const commitDecided = (decided: ReferenceContextOutcome) =>
+      commitWithSlackRefresh(
+        db.referenceContext
+          .update({
+            where,
+            data: {
+              status: decided.status,
+              reason: decided.reason,
+              line: decided.line,
+              quote: decided.quote,
+              crossable: host.connected && decided.line !== null,
+              model: decided.model,
+              promptVersion: REFERENCE_CONTEXT_PROMPTS[setting].version,
+              recordRevision: currentRevision,
+              generatedAt,
+              attempts,
+            },
+          })
+          .pipe(Effect.zipLeft(recordRun(decided))),
+        { line: decided.line, quote: decided.quote, status: decided.status },
+      );
 
-    yield* commitWithSlackRefresh(
-      db.referenceContext
-        .update({
-          where,
-          data: {
-            status: outcome.status,
-            reason: outcome.reason,
-            line: outcome.line,
-            quote: outcome.quote,
-            crossable: host.connected && outcome.line !== null,
-            model: outcome.model,
-            promptVersion: REFERENCE_CONTEXT_PROMPTS[setting].version,
-            recordRevision: currentRevision,
-            generatedAt,
-            attempts,
-          },
-        })
-        .pipe(Effect.zipLeft(recordRun)),
-      { line: outcome.line, quote: outcome.quote, status: outcome.status },
+    const claim = yield* Option.match(
+      Option.filter(Option.fromNullable(host.commentId), () => outcome.status === "ready"),
+      {
+        onNone: () => Effect.map(commitDecided(outcome), voiceSpoke),
+        onSome: (messageId) =>
+          withVoice({
+            units: [VoiceUnit.Message({ messageId })],
+            speaker: "why_note",
+            write: commitDecided(outcome),
+            own: { by: "why_note", id: stored.id },
+          }),
+      },
     );
+
+    if (claim._tag === "VoiceHeld") {
+      yield* annotateVoiceHeld(claim);
+      yield* commitDecided(voiceTaken(outcome));
+
+      return;
+    }
 
     const session = analytics.forSubject(analyticsSubject(host));
 

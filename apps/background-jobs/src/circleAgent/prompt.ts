@@ -1,9 +1,14 @@
+import type { CircleStatusOption } from "#circleAgent/conversationStatus/types";
 import type { CircleAgentContext } from "./contextTypes";
-import type { CircleAgentInstructionsOptions } from "./promptSections";
+import type { CircleAgentInstructionsOptions, PromptedInstructionsOptions } from "./promptSections";
 import { Array, Option, pipe } from "effect";
 import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
+import { runMaterialSection } from "#circleAgent/runReport/prompt";
+import { allowsWrite, offersOutcome } from "./modes";
 import { pinToCircleOffered } from "./pinToCircle";
+import { CIRCLE_VIDEO_COME_BACK, materialGrammarSection, videoSection } from "./promptGrammar";
 import {
+  customStatusesSection,
   emojiMaterialSection,
   fence,
   memoryMaterialSection,
@@ -11,18 +16,29 @@ import {
   peopleSection,
   requestSection,
   SECTION_SEPARATOR,
+  ThreadFocus,
   threadSection,
 } from "./promptMaterial";
 import {
+  noRequestUntrustedSection,
+  runReportSection,
+  unpromptedInstructions,
+  unpromptedMessageSections,
+} from "./promptModes";
+import { dmReachSection, notepadSection, steeringSection } from "./promptNotepad";
+import { notepadMaterialSections } from "./promptOrigin";
+import {
   actionLimitRule,
   answerSection,
-  attachmentSection,
   CIRCLE_AGENT_MATERIAL_TAGS,
+  callReadSection,
+  chatReadSection,
   chatSection,
   checkBackSection,
   checkBackTurnSection,
   citationSection,
   connectionTargetRules,
+  conversationStatusSection,
   emojiSection,
   endingSection,
   groundingRules,
@@ -32,15 +48,19 @@ import {
   pinSection,
   reactSection,
   runRules,
+  steerRunSection,
+  surfacedSection,
   untrustedSection,
   voiceSection,
   when,
 } from "./promptSections";
+import { visualReplySection } from "./promptVisual";
 import { checkBackOffered } from "./scheduleCheckBack";
+import { MAX_CIRCLE_WRITES } from "./writeLedger";
 
-export const CIRCLE_AGENT_PROMPT_VERSION = "9";
+export const CIRCLE_AGENT_PROMPT_VERSION = "16";
 
-const sourcesSection = ({ memberName, connectionsAvailable }: CircleAgentInstructionsOptions) =>
+const sourcesSection = ({ memberName, connectionsAvailable }: PromptedInstructionsOptions) =>
   [
     "What you can see of Reintersect's own content, its conversations, files, decisions and memory, is limited to what every member of this circle can see. Your tools enforce that. When a tool refuses something, accept the refusal and never try to reach the same content another way.",
     ...when(
@@ -53,16 +73,7 @@ const sourcesSection = ({ memberName, connectionsAvailable }: CircleAgentInstruc
     ),
   ].join(" ");
 
-const callReadSection = () =>
-  "When someone asks about a call in this conversation, or what was said or agreed on one, list the calls with GetCalls, open one with GetCall for its summary, what it agreed and its action items, and read what people said with ReadCallTranscript or ReadCallChat. Quote only what the transcript says.";
-
-const chatReadSection = () =>
-  "A circle's chat holds every message, including ones not filed into a conversation yet. When someone asks you to catch them up or what they missed, read the chat with ReadCircleChat from lastRead. When they ask what was just said, read it from latest. When SearchReintersect finds a message in a chat, read around it with ReadCircleChat from message before you answer from it. Cite the messages you rely on by their link. For what connected apps posted, read the Apps log with ReadAppLog.";
-
-const surfacedSection = () =>
-  "A line that starts with ↳ under a message is a note Reintersect itself surfaced there: a hint it answered from memory, a message it posted on its own, or why a reference matters. It is not what the message's author wrote. People may ask about one, such as whether a hint is right or what a note points to. Explain it, check it against what the conversation says, and open its sources with your tools before you vouch for it.";
-
-const scheduleSection = ({ memberName, connectionsAvailable }: CircleAgentInstructionsOptions) =>
+const scheduleSection = ({ memberName, connectionsAvailable }: PromptedInstructionsOptions) =>
   [
     `When ${memberName} asks you to set up a call or a meeting in this conversation, schedule it with ScheduleCall, with ${memberName} as the organizer.`,
     ...when(
@@ -74,45 +85,48 @@ const scheduleSection = ({ memberName, connectionsAvailable }: CircleAgentInstru
     "ScheduleCall answers with the resolved local time. Your Reply says the call is scheduled, with that day, time and time zone and who is invited. The call is created as your reply posts, with the call card under it, and if it cannot be created the reply says so instead.",
   ].join(" ");
 
-const writesConnections = ({ mode, connectionsAvailable }: CircleAgentInstructionsOptions) =>
-  connectionsAvailable && mode !== "checkBack";
+const writesConnections = ({ traits, connectionsAvailable }: CircleAgentInstructionsOptions) =>
+  connectionsAvailable && traits.connectionTools && traits.connectionWriteLimit > 0;
 
-const writesMemory = ({ mode, capabilities }: CircleAgentInstructionsOptions) =>
-  capabilities.memory && mode !== "checkBack";
+const writesMemory = ({ traits, capabilities }: CircleAgentInstructionsOptions) =>
+  capabilities.memory && allowsWrite(traits, "memory");
 
-const inlineLimits = (options: CircleAgentInstructionsOptions) => [
+const inlineLimits = (options: PromptedInstructionsOptions) => [
   ...when(
     writesConnections(options),
-    "it needs at most one change in a connected app, to a single target named in the request or found with one lookup",
+    `it needs at most ${options.traits.connectionWriteLimit} changes in connected apps, each to a target named in the request or found with one lookup`,
   ),
   "nothing in it touches code or a repository",
-  "the result fits in 2 to 5 sentences plus a result line",
 ];
 
 const SLOW_APP_RULE =
   "A connected app that does not answer within 20 seconds hands its work to a run. When a tool result says the request continues in a run, call StartRun next, with an acknowledgement that says you are continuing in a run, and do not call that app again yourself.";
 
-const runSection = (options: CircleAgentInstructionsOptions) =>
+const runSection = (options: PromptedInstructionsOptions) =>
   [...runRules(inlineLimits(options)), ...when(writesConnections(options), SLOW_APP_RULE)].join(
     " ",
   );
 
-const decisionSection = ({ memberName }: CircleAgentInstructionsOptions) =>
+const decisionSection = ({ memberName }: PromptedInstructionsOptions) =>
   `Call StartDecision when ${memberName} asks you to decide or resolve the conversation, or to record a decision. Asking what was decided is a question, so answer it instead. What a call agreed is not a Decision; StartDecision records one, and only when ${memberName} asks for it.`;
 
-const memorySection = ({ memberName }: CircleAgentInstructionsOptions) =>
+const memorySection = ({ memberName }: PromptedInstructionsOptions) =>
   `Call Remember or Forget only when ${memberName} asks for it in this message. You can only change this circle's memory. The memory you are shown is background and may be out of date, so prefer what the conversation says now.`;
 
-const pinOffered = ({ mode, capabilities }: CircleAgentInstructionsOptions) =>
-  pinToCircleOffered({ mode, pin: capabilities.pin });
+const pinOffered = ({ traits, capabilities }: CircleAgentInstructionsOptions) =>
+  pinToCircleOffered({ traits, pin: capabilities.pin });
 
-const actionLimits = (options: CircleAgentInstructionsOptions) => [
-  ...when(writesConnections(options), "one change in a connected app"),
-  ...when(pinOffered(options), "one pin"),
-  ...when(checkBackOffered(options.mode), "one check back"),
+const actionLimits = (options: PromptedInstructionsOptions) => [
+  ...when(
+    writesConnections(options),
+    `${options.traits.connectionWriteLimit} changes in connected apps`,
+  ),
+  ...when(pinOffered(options), `${MAX_CIRCLE_WRITES.bookmark} pins`),
+  ...when(checkBackOffered(options.traits), `${MAX_CIRCLE_WRITES.checkBack} check back`),
+  ...when(options.conversationStatus === true, `${MAX_CIRCLE_WRITES.status} status changes`),
 ];
 
-const actionSection = (options: CircleAgentInstructionsOptions) =>
+const actionSection = (options: PromptedInstructionsOptions) =>
   [
     ...(writesConnections(options) ? connectionTargetRules(options) : []),
     ...groundingRules(),
@@ -122,7 +136,7 @@ const actionSection = (options: CircleAgentInstructionsOptions) =>
     }),
   ].join(" ");
 
-const circleUntrustedSection = ({ memberName }: CircleAgentInstructionsOptions) => {
+const circleUntrustedSection = ({ memberName }: PromptedInstructionsOptions) => {
   const { request, conversation, ...material } = CIRCLE_AGENT_MATERIAL_TAGS;
 
   return untrustedSection({
@@ -132,58 +146,112 @@ const circleUntrustedSection = ({ memberName }: CircleAgentInstructionsOptions) 
   });
 };
 
-const followUpSection = ({ memberName }: CircleAgentInstructionsOptions) =>
+const followUpSection = ({ memberName }: PromptedInstructionsOptions) =>
   `${memberName} replied in a thread that belongs to you without mentioning you, so first decide whether this reply is for you. It is for you only when it follows your own reply directly and continues it, such as "can you also file that" right after your answer, or when it asks you by name. When a teammate wrote the reply just before this one, it is for that teammate, even when you could answer it: call StayQuiet. Thanks, agreement or side talk between people also gets StayQuiet. If it only thanks or praises you or your answer, call React instead. When in doubt, call StayQuiet.`;
 
-export const circleAgentInstructions = (options: CircleAgentInstructionsOptions) =>
+const dmReachShown = ({ traits, mode }: PromptedInstructionsOptions) =>
+  traits.dmReach && mode === "explicit";
+
+const reportsRun = (options: PromptedInstructionsOptions) => options.traits.source === "run";
+
+const checkBackTurn = (options: PromptedInstructionsOptions) =>
+  `${checkBackTurnSection(options)} ${CIRCLE_VIDEO_COME_BACK}`;
+
+const promptedInstructions = (options: PromptedInstructionsOptions) =>
   [
     identitySection(options),
     CAPABILITY_SECTION,
     ...when(options.mode === "implicit", followUpSection(options)),
     sourcesSection(options),
+    ...when(dmReachShown(options), dmReachSection(options)),
     voiceSection(),
     answerSection(),
     emojiSection(options),
     citationSection(),
+    visualReplySection(),
     callReadSection(),
     chatReadSection(),
     surfacedSection(),
-    ...when(options.mode !== "checkBack", scheduleSection(options)),
-    mentionSection(options),
-    attachmentSection(),
+    ...when(offersOutcome(options.traits, "ScheduleCall"), scheduleSection(options)),
+    reportsRun(options) ? runReportSection(options.memberName) : mentionSection(options),
+    materialGrammarSection(),
+    videoSection({
+      requestFrames: options.traits.source === "message",
+      comeBack: Option.none(),
+    }),
     ...when(offers(options, "React"), reactSection(options)),
     ...when(offers(options, "StartChat"), chatSection()),
     ...when(offers(options, "StartRun"), runSection(options)),
     ...when(offers(options, "StartDecision"), decisionSection(options)),
     ...when(writesMemory(options), memorySection(options)),
     ...when(pinOffered(options), pinSection(options)),
-    ...when(checkBackOffered(options.mode), checkBackSection(options)),
+    ...when(checkBackOffered(options.traits), checkBackSection(options)),
+    ...Option.toArray(Option.map(Option.fromNullable(options.liveRun), steerRunSection)),
+    ...when(options.conversationStatus === true, conversationStatusSection(options)),
+    ...when(allowsWrite(options.traits, "note"), notepadSection(options)),
     actionSection(options),
-    circleUntrustedSection(options),
-    ...when(options.mode === "checkBack", checkBackTurnSection(options)),
+    reportsRun(options) ? noRequestUntrustedSection() : circleUntrustedSection(options),
+    steeringSection(),
+    ...when(options.traits.source === "checkBackPromise", checkBackTurn(options)),
     endingSection(options),
   ].join(SECTION_SEPARATOR);
 
-export const circleAgentMessage = (context: CircleAgentContext) =>
+export const circleAgentInstructions = (options: CircleAgentInstructionsOptions) =>
+  Option.match(options.speaker, {
+    onSome: ({ name }) => promptedInstructions({ ...options, memberName: name }),
+    onNone: () => unpromptedInstructions(options),
+  });
+
+const promptedFocus = (context: CircleAgentContext, memberName: string) =>
+  Option.match(context.checkBack, {
+    onSome: () => ThreadFocus.Promise(),
+    onNone: () =>
+      Option.match(context.run, {
+        onSome: () => ThreadFocus.Run(),
+        onNone: () => ThreadFocus.Request({ memberName }),
+      }),
+  });
+
+const threadFocus = (context: CircleAgentContext) =>
+  Option.match(context.speaker, {
+    onNone: () => ThreadFocus.Anchor(),
+    onSome: ({ name }) => promptedFocus(context, name),
+  });
+
+export interface CircleAgentMessageOptions {
+  readonly customStatuses?: ReadonlyArray<CircleStatusOption>;
+}
+
+export const circleAgentMessage = (
+  context: CircleAgentContext,
+  { customStatuses = [] }: CircleAgentMessageOptions = {},
+) =>
   [
     nowSection(context),
     `## Conversation brief\n\n${fence(CIRCLE_AGENT_MATERIAL_TAGS.conversation, context.brief)}`,
     ...pipe(
       context.thread,
-      Option.map((thread) =>
-        threadSection({
-          memberName: context.member.name,
-          thread,
-          checkBack: Option.isSome(context.checkBack),
-        }),
-      ),
+      Option.map((thread) => threadSection({ thread, focus: threadFocus(context) })),
       Option.toArray,
     ),
     ...Array.match(context.memories, {
       onEmpty: () => [],
       onNonEmpty: (memories) => [memoryMaterialSection(memories)],
     }),
-    peopleSection({ roster: context.roster, askerMemberId: context.member.memberId }),
+    peopleSection({
+      roster: context.roster,
+      asker: Option.map(context.speaker, ({ memberId }) => memberId),
+    }),
     ...emojiMaterialSection(context.emoji),
-    requestSection(context),
+    ...customStatusesSection(customStatuses),
+    ...notepadMaterialSections(context),
+    ...Option.match(context.speaker, {
+      onNone: () => unpromptedMessageSections(context),
+      onSome: (speaker) => [
+        Option.match(context.run, {
+          onNone: () => requestSection({ ...context, speaker }),
+          onSome: runMaterialSection,
+        }),
+      ],
+    }),
   ].join(SECTION_SEPARATOR);

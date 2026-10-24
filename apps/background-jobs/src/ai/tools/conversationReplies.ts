@@ -1,15 +1,15 @@
 import type { JSONContent } from "@tiptap/core";
+import type { AgentMessage } from "#ai/agentMessages/index";
 import type { AttachmentSummary } from "#ai/tools/attachmentSummaries";
 import { ACTOR_IDENTITY_SELECT, type Prisma } from "@reintersect/database";
 import { getChatMessagePermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
+import { Array, Effect, Option, pipe, Schema } from "effect";
+import { AGENT_MESSAGE_REPLY_EXCERPT_MAX_CHARS } from "#ai/agentMessages/budgets";
+import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
 import { formatActorName } from "#ai/tools/lib";
-import { appendPollResults } from "#polls/results";
 import { CONNECT_LOCAL_AUTHOR_KINDS } from "#services/connectedCircles";
-
-const EXCERPT_MAX_CHARS = 160;
 
 export class ConversationNotFoundError extends Schema.TaggedError<ConversationNotFoundError>()(
   "ConversationNotFoundError",
@@ -61,10 +61,11 @@ export const REPLY_SELECT = {
   ...MESSAGE_LINK_SELECT,
   replyToMessageId: true,
   content: true,
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   createdAt: true,
   saidAt: true,
+  editedAt: true,
   author: { select: ACTOR_IDENTITY_SELECT },
-  replyToMessage: { select: REPLY_TARGET_SELECT },
 } as const;
 
 export type ReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
@@ -102,7 +103,9 @@ export const messageExcerpt = (content: unknown) =>
   Effect.map(convertToPlainText("comments", content as JSONContent), (text) => {
     const line = text.replace(/\s+/gu, " ").trim();
 
-    return line.length > EXCERPT_MAX_CHARS ? `${line.slice(0, EXCERPT_MAX_CHARS - 1)}…` : line;
+    return line.length > AGENT_MESSAGE_REPLY_EXCERPT_MAX_CHARS
+      ? `${line.slice(0, AGENT_MESSAGE_REPLY_EXCERPT_MAX_CHARS - 1)}…`
+      : line;
   });
 
 const sharedTarget = (target: ReplyTargetRow) =>
@@ -121,60 +124,33 @@ export const visibleReplyTarget = ({ circleId, sharedOnly, target }: VisibleRepl
     Option.filter((row) => !sharedOnly || sharedTarget(row)),
   );
 
-interface ReplyTargetOptions {
-  readonly circleId: string | undefined;
-  readonly reply: ReplyRow;
-  readonly sharedOnly: boolean;
-}
-
-const replyTarget = ({ circleId, reply, sharedOnly }: ReplyTargetOptions) =>
-  pipe(
-    visibleReplyTarget({ circleId, sharedOnly, target: reply.replyToMessage }),
-    Effect.transposeMapOption((target) =>
-      Effect.map(messageExcerpt(target.content), (excerpt) => ({
-        messageId: target.id,
-        authorName: formatActorName(target.author),
-        excerpt,
-      })),
-    ),
-  );
-
 interface ResolveReplyOptions {
   readonly attachments?: ReadonlyArray<AttachmentSummary>;
-  readonly circleId?: string;
-  readonly integrationBlocks?: HashMap.HashMap<string, string>;
-  readonly pollResults?: ReadonlyArray<{ readonly text: string }>;
   readonly postId: string;
   readonly reply: ReplyRow;
-  readonly sharedOnly?: boolean;
+  readonly rendered: AgentMessage;
   readonly teamSlug: string;
 }
 
-export const resolveReply = Effect.fn("ai.ReadConversation.resolveReply")(function* ({
+export const resolveReply = ({
   attachments = [],
-  circleId,
-  integrationBlocks = HashMap.empty(),
-  pollResults = [],
   postId,
   reply,
-  sharedOnly = false,
+  rendered,
   teamSlug,
-}: ResolveReplyOptions) {
-  const content = yield* convertToPlainText("comments", reply.content as JSONContent, {
-    assetMarkers: true,
-    integrationBlocks,
-  });
-  const replyTo = Option.getOrUndefined(yield* replyTarget({ circleId, reply, sharedOnly }));
-
-  return {
-    id: reply.id,
-    parentReplyId: reply.repliesToId,
-    content: appendPollResults(content, pollResults),
-    authorName: formatActorName(reply.author),
-    authorMemberId: reply.author.kind === "member" ? (reply.author.member?.id ?? null) : null,
-    createdAt: reply.saidAt ?? reply.createdAt,
-    url: messageUrl({ message: reply, postId, teamSlug }),
-    ...(replyTo && { replyTo }),
-    attachments,
-  };
+}: ResolveReplyOptions) => ({
+  id: reply.id,
+  parentReplyId: reply.repliesToId,
+  content: rendered.body,
+  authorName: formatActorName(reply.author),
+  authorMemberId: reply.author.kind === "member" ? (reply.author.member?.id ?? null) : null,
+  createdAt: reply.saidAt ?? reply.createdAt,
+  url: messageUrl({ message: reply, postId, teamSlug }),
+  ...Option.match(rendered.replyTo, {
+    onNone: () => ({}),
+    onSome: ({ id, authorName, excerpt }) => ({
+      replyTo: { messageId: id, authorName, excerpt },
+    }),
+  }),
+  attachments,
 });

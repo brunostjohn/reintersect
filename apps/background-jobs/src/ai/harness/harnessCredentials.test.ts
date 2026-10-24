@@ -15,6 +15,7 @@ import {
 import {
   BINDING_TTL,
   bindingKey,
+  CredentialOwner,
   publishCredentialsRefreshed,
   readBinding,
   UserModelCredentialsProvider,
@@ -142,8 +143,10 @@ const resolveClaude = resolveHarnessCredentials({
   modelId: "claude-opus-5-5",
 });
 
+const MEMBER = CredentialOwner.User({ userId: "user-1" });
+
 const CODEX_BINDING = {
-  userId: "user-1",
+  owner: MEMBER,
   provider: "OpenAICodex",
   affinityKey: CONVERSATION_ID,
 } as const;
@@ -598,7 +601,7 @@ describe("keepCredentialFresh", () => {
 
       expect(fixture.limited).toStrictEqual([
         {
-          userId: "user-1",
+          owner: MEMBER,
           accountId: "claude-b",
           until: new Date(RESET_SECONDS * 1000),
           family: Option.none(),
@@ -697,7 +700,7 @@ describe("markHarnessAccount", () => {
 
       expect(fixture.limited).toHaveLength(1);
       expect(fixture.limited[0]).toMatchObject({
-        userId: "user-1",
+        owner: MEMBER,
         accountId: "claude-b",
         family: Option.none(),
       });
@@ -736,7 +739,7 @@ describe("markHarnessAccount", () => {
         }),
       );
 
-      expect(fixture.revoked).toStrictEqual([{ userId: "user-1", accountId: "claude-b" }]);
+      expect(fixture.revoked).toStrictEqual([{ owner: MEMBER, accountId: "claude-b" }]);
       expect(fixture.limited).toHaveLength(0);
     }).pipe(Effect.provide(fixture.layer));
   });

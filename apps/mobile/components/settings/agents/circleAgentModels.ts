@@ -14,7 +14,7 @@ export interface CircleAgentModelChoice {
 }
 
 const FALLBACK_PROVIDER: ModelProvider = "AnthropicClaudeCode";
-const PREFERRED_EFFORT: ReasoningEffort = "low";
+const PREFERRED_EFFORT: ReasoningEffort = "medium";
 
 export const EFFORT_LABELS: Record<ReasoningEffort, () => string> = {
   high: m.agents_reasoning_effort_high,

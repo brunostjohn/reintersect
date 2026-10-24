@@ -140,6 +140,21 @@ describe("Meilisearch index definitions", () => {
     }
   });
 
+  it.each(["comments", "agentMessages", "directMessages", "agentConversations"] as const)(
+    "matches %s file markers last without returning or embedding them",
+    (name) => {
+      const definition = MEILISEARCH_INDEX_DEFINITIONS.find((candidate) => candidate.name === name);
+
+      if (!definition) throw new Error(`Missing ${name} index definition`);
+
+      expect(definition.settings.searchableAttributes.at(-1)).toBe("assetText");
+      expect(definition.settings.displayedAttributes).not.toContain("assetText");
+      expect(definition.settings.filterableAttributes).not.toContain("assetText");
+      expect(definition.settings.sortableAttributes).not.toContain("assetText");
+      expect(textDocumentTemplate(name)).not.toContain("assetText");
+    },
+  );
+
   it("hydrates every comment relationship", () => {
     const comments = MEILISEARCH_INDEX_DEFINITIONS.find(
       (definition) => definition.name === "comments",
@@ -245,7 +260,7 @@ describe("Meilisearch index definitions", () => {
     expect(agentMessages.settings.filterableAttributes).toContain("circleIds");
     expect(agentMessages.settings.displayedAttributes).not.toContain("memberIds");
     expect(agentMessages.settings.displayedAttributes).not.toContain("circleIds");
-    expect(agentMessages.settings.searchableAttributes).toEqual(["text", "title"]);
+    expect(agentMessages.settings.searchableAttributes).toEqual(["text", "title", "assetText"]);
     expect(textDocumentTemplate("agentMessages")).not.toContain("memberIds");
     expect(textDocumentTemplate("agentMessages")).not.toContain("circleIds");
     expect(textDocumentTemplate("agentMessages")).toContain("truncatewords: 120");
@@ -261,7 +276,11 @@ describe("Meilisearch index definitions", () => {
 
     expect(directMessages.settings.filterableAttributes).toContain("participantMemberIds");
     expect(directMessages.settings.displayedAttributes).not.toContain("participantMemberIds");
-    expect(directMessages.settings.searchableAttributes).toEqual(["text", "authorName"]);
+    expect(directMessages.settings.searchableAttributes).toEqual([
+      "text",
+      "authorName",
+      "assetText",
+    ]);
     expect(textDocumentTemplate("directMessages")).not.toContain("participantMemberIds");
     expect(textDocumentTemplate("directMessages")).toContain("truncatewords: 120");
     expect(directMessages.settings.foreignKeys).toBeUndefined();
@@ -359,7 +378,11 @@ describe("Meilisearch index definitions", () => {
     expect(agentConversations.settings.filterableAttributes).toContain("circleIds");
     expect(agentConversations.settings.displayedAttributes).not.toContain("memberIds");
     expect(agentConversations.settings.displayedAttributes).not.toContain("circleIds");
-    expect(agentConversations.settings.searchableAttributes).toEqual(["title", "summary"]);
+    expect(agentConversations.settings.searchableAttributes).toEqual([
+      "title",
+      "summary",
+      "assetText",
+    ]);
     expect(agentConversations.settings.foreignKeys).toEqual([
       { fieldName: "messageIds", foreignIndexUid: "agentMessages" },
     ]);

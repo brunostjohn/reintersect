@@ -10,6 +10,8 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { cn, Drawer, Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import CircleAgentAboutSection from "$lib/components/circleAgentNotepad/CircleAgentAboutSection.svelte";
+  import { useCircleAgentAbout } from "$lib/components/circleAgentNotepad/circleAgentAbout.svelte";
   import ReintersectRosterSidebar from "$lib/components/connect/roster/ReintersectRosterSidebar.svelte";
   import { isJoinedMember } from "$lib/components/teams/joinedMember";
   import { useZeroQuery } from "$lib/components/zero";
@@ -36,10 +38,14 @@
 
   const thisCircle = $derived(circleState.thisCircle);
   const circle = $derived(thisCircle && circleCardCircle(thisCircle));
+  const membershipKnown = $derived(
+    !permissions.query.stale && (permissions.query.complete || permissions.member !== undefined),
+  );
+  const agentAbout = useCircleAgentAbout(() => ({ teamId: thisCircle?.id, membershipKnown }));
   const status = $derived.by(() => {
     const query = circleState.thisCircleQuery;
 
-    if (thisCircle) return "ready";
+    if (thisCircle) return agentAbout.settled ? "ready" : "loading";
 
     return !query.stale && (query.error || query.notFound) ? "error" : "loading";
   });
@@ -100,6 +106,10 @@
         <AboutIdentity {circle} {canManage} />
 
         <AboutBookmarks teamId={circle.id} rows={thisCircle.bookmarks} {canManage} />
+
+        {#if agentAbout.enabled}
+          <CircleAgentAboutSection about={agentAbout} teamId={circle.id} />
+        {/if}
 
         <AboutMembers
           {slug}

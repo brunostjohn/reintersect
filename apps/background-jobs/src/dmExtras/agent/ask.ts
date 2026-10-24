@@ -12,6 +12,7 @@ import { DM_AGENT_ACTION_STORE } from "./actions.ts";
 import { DM_AGENT_PROMPT_VERSION, dmAgentInstructions, dmAgentMessage } from "./prompt.ts";
 import { makeDirectScheduleCallTool } from "./scheduleCall.ts";
 import { buildDmAgentTools } from "./tools.ts";
+import { DmAgentVideoWaitScheduling, DmAgentVideoWaitTurn } from "./videoWaitTypes.ts";
 
 export interface DmAgentActions {
   readonly connections: boolean;
@@ -64,6 +65,7 @@ interface AskDmAgentOptions {
   readonly sourceMessageId: string;
   readonly context: DmAgentContext;
   readonly route: CircleAgentModelRoute;
+  readonly comeBack: Option.Option<string>;
 }
 
 export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
@@ -71,7 +73,10 @@ export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
   sourceMessageId,
   context,
   route,
+  comeBack,
 }: AskDmAgentOptions) {
+  const videoWaits = yield* DmAgentVideoWaitScheduling;
+
   const { mentioner, partner, subject, capabilities, emoji } = context;
   const limitReached = yield* Ref.make(false);
   const offeredOutcomes = dmOutcomeToolNames(DM_AGENT_ACTIONS);
@@ -119,7 +124,9 @@ export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
     inputModalities: route.model.inputModalities ?? [],
     onLimitReached: Ref.set(limitReached, true),
     onSlowCall: outcome.handOffSlowCall,
-  });
+  }).pipe(
+    Effect.provideService(DmAgentVideoWaitTurn, Option.some({ turnId, scheduling: videoWaits })),
+  );
 
   yield* Effect.annotateCurrentSpan({
     "dm_agent.turn_id": turnId,
@@ -127,6 +134,7 @@ export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
     "dm_agent.memory_writes": memoryWrites,
     "dm_agent.connections": Option.isSome(connections),
     "dm_agent.emoji_cap": emoji.cap,
+    "dm_agent.came_back_for_video": Option.isSome(comeBack),
   });
 
   const run = yield* runCircleAgentOutcomeLoop({
@@ -144,7 +152,7 @@ export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
       emojiCap: emoji.cap,
       outcomeToolNames: offeredOutcomes,
     }),
-    message: dmAgentMessage(context),
+    message: dmAgentMessage({ ...context, comeBack }),
     images: context.requestImages,
     tools,
     stopToolNames: offeredOutcomes,

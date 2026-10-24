@@ -43,7 +43,7 @@ const prismaLayer = (
 const rowsLayer = (rows: ReadonlyArray<VideoRow>) => prismaLayer(() => Effect.succeed(rows));
 
 const PENDING_NOTE =
-  '<attachment name="demo.mp4" type="video/mp4" asset="file-demo">This video is still processing, so its transcript is not available yet. Call ViewAsset with asset id file-demo later to read the transcript and see frames.</attachment>';
+  '<attachment name="demo.mp4" type="video/mp4" asset="file-demo">This video is still processing, so its transcript is not available yet. If the answer depends on its contents, call WaitForVideo with asset id file-demo to wait for it and then read the transcript and see frames.</attachment>';
 
 const FAILED_NOTE =
   '<attachment name="demo.mp4" type="video/mp4" asset="file-demo">This video could not be processed, so it has no transcript or frames.</attachment>';

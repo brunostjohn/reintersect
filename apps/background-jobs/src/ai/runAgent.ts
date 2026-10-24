@@ -23,6 +23,7 @@ import {
   createUIMessageStream,
 } from "@reintersect/effect/ai";
 import {
+  CredentialOwner,
   CurrentAiTrace,
   currentAiTrace,
   RedisClientService,
@@ -200,7 +201,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       onFalse: () =>
         Match.value(modelProvider).pipe(
           Match.when(Match.is(ModelProvider.OpenAICodex), () =>
-            createCodex(userId, {
+            createCodex(CredentialOwner.User({ userId }), {
               reasoningEffort:
                 reasoningEffortToUse ?? modelDetails.defaultReasoningEffort ?? "medium",
               reasoningSummary: "detailed",
@@ -210,7 +211,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             }),
           ),
           Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-            createClaudeCode(userId, { runtime, affinityKey: chatId }),
+            createClaudeCode(CredentialOwner.User({ userId }), { runtime, affinityKey: chatId }),
           ),
           Match.option,
           Effect.flatten,

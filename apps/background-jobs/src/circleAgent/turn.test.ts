@@ -1,6 +1,8 @@
 import type { ScheduleCircleAgentCheckBackAfterBusyThreadOptions } from "./checkBackTypes";
-import type { CircleAgentModelRoute } from "./loopTypes";
+import type { CircleAgentContextTurn } from "./contextTypes";
+import type { CircleAgentModelResolution, CircleAgentModelRoute } from "./loopTypes";
 import type { ScheduleCircleAgentTurnAfterBusyThreadOptions } from "./scheduling";
+import type { CircleAgentWritesService } from "./turnOutcomeTypes";
 import type {
   CircleAgentLoadedContext,
   CircleAgentModelRun,
@@ -10,6 +12,7 @@ import type {
 } from "./turnRunTypes";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   ModelProvider,
@@ -21,7 +24,7 @@ import {
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
 import { CIRCLE_AGENT_ACTOR_ID, typingRedisKey } from "@reintersect/effect/schema";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
-import { createAllDbsLayer } from "@reintersect/zero/test";
+import { BRUNO_CTX, createAllDbsLayer } from "@reintersect/zero/test";
 import {
   Array,
   Deferred,
@@ -36,11 +39,20 @@ import {
   TestClock,
 } from "effect";
 import { Audience } from "#ai/tools/audience";
+import { fileStatusRequest } from "#circleAgent/conversationStatus/filing";
+import { fileInto, sendIn } from "#circleAgent/conversationStatus/testFixtures";
+import { ReplyDelivery } from "#circleAgent/dmReach/index";
+import { StructuringScheduling } from "#circleChat/jobs/scheduling";
 import { CircleAgentCheckBackScheduling, circleAgentCheckBackSourceKey } from "./checkBackTypes";
 import { CircleAgentAccessLostError } from "./context";
+import { loadCircleAgentSource } from "./contextSource";
 import { CircleAgentHandoff } from "./contextTypes";
 import { CHAT_POINTER_LINE, CHAT_REQUESTED_LINE, FAILED_REPLY, PAUSED_REPLY } from "./copy";
-import { CircleAgentModelFailedError, CircleAgentModelUnavailableError } from "./loopTypes";
+import {
+  CircleAgentModelFailedError,
+  CircleAgentModelUnavailableError,
+  CircleAgentPoolAccountFailedError,
+} from "./loopTypes";
 import { CircleAgentChoice } from "./outcomeTools";
 import { CircleAgentScheduling } from "./scheduling";
 import { CIRCLE_AGENT_THREAD_WAIT_LIMIT, CIRCLE_AGENT_THREAD_WAITER_LIVENESS } from "./threadLock";
@@ -51,6 +63,8 @@ import {
   circleAgentSourceKey,
   claimTurn,
   completeTurn,
+  listActions,
+  persistPlan,
   recordActionFinished,
   recordActionStarted,
 } from "./turnState";
@@ -70,26 +84,45 @@ const ROUTE = {
   kind: "subscription",
   modelProvider: ModelProvider.OpenAICodex,
   model: { id: "gpt-5.6-luna", inputModalities: ["text"] },
-  userId: USER_ID,
+  modelOwner: "member",
+  accountId: Option.none(),
 } as unknown as CircleAgentModelRoute;
+
+const RESOLUTION: CircleAgentModelResolution = {
+  primary: ROUTE,
+  fallback: Option.none(),
+  poolFallbackReason: Option.none(),
+};
 
 const REPLY_RUN: CircleAgentModelRun = {
   loop: { steps: 3, toolCalls: 2, exhausted: false, modelProvider: ModelProvider.OpenAICodex },
   choice: Option.some(CircleAgentChoice.Reply({ message: ANSWER })),
 };
 
+const MEMBER = {
+  memberId: BRUNO_MEMBER_ID,
+  userId: USER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  name: "Bruno",
+  timeZone: null,
+};
+
 const CONTEXT: CircleAgentLoadedContext = {
-  member: {
-    memberId: BRUNO_MEMBER_ID,
-    userId: USER_ID,
-    orgId: REINTERSECT_ORG_ID,
-    name: "Bruno",
-    timeZone: null,
-  },
+  member: MEMBER,
+  speaker: Option.some(MEMBER),
+  reader: { memberId: BRUNO_MEMBER_ID, userId: USER_ID, orgId: REINTERSECT_ORG_ID },
+  unprompted: Option.none(),
+  notepad: { notes: [], omittedNotes: 0, recentlyDone: [], routines: [], watches: [] },
   conversation: {
     postId: testPostId(0),
     title: "Billing migration",
-    circle: { id: CIRCLE_ID, name: "Billing", slug: "billing" },
+    circle: {
+      id: CIRCLE_ID,
+      name: "Billing",
+      slug: "billing",
+      visibility: "private",
+      external: false,
+    },
   },
   source: { replyId: Option.some("reply-1"), text: REQUEST },
   brief: "The team is planning the billing migration.",
@@ -111,13 +144,24 @@ const CONTEXT: CircleAgentLoadedContext = {
   threadBrief: "The team is choosing the billing migration window.",
   requestImages: [],
   checkBack: Option.none(),
+  run: Option.none(),
+  liveRun: Option.none(),
   agentReply: { replyId: "agent-reply-1", threadRootId: null },
   asOf: new Date(0),
 };
 
-type StepName = "findWorkspace" | "loadContext" | "resolveModel" | "loadConnections" | "runModel";
+type StepName =
+  | "findWorkspace"
+  | "loadContext"
+  | "resolveModel"
+  | "nextRoute"
+  | "loadConnections"
+  | "runModel";
 
-type ModelFailure = CircleAgentModelFailedError | CircleAgentModelUnavailableError;
+type ModelFailure =
+  | CircleAgentModelFailedError
+  | CircleAgentModelUnavailableError
+  | CircleAgentPoolAccountFailedError;
 
 interface HarnessOptions {
   readonly workspace?: Option.Option<CircleAgentWorkspace>;
@@ -125,7 +169,15 @@ interface HarnessOptions {
   readonly paused?: boolean;
   readonly accessLost?: boolean;
   readonly loadContext?: Effect.Effect<CircleAgentLoadedContext, CircleAgentAccessLostError>;
-  readonly resolveModel?: Effect.Effect<CircleAgentModelRoute, CircleAgentModelUnavailableError>;
+  readonly contextFor?: (
+    turn: CircleAgentContextTurn,
+  ) => Effect.Effect<CircleAgentLoadedContext, CircleAgentAccessLostError>;
+  readonly fileRequest?: CircleAgentWritesService["fileRequest"];
+  readonly resolveModel?: Effect.Effect<
+    CircleAgentModelResolution,
+    CircleAgentModelUnavailableError
+  >;
+  readonly nextRoute?: Option.Option<CircleAgentModelRoute>;
   readonly runModel?: (
     options: RunCircleAgentModelOptions,
   ) => Effect.Effect<CircleAgentModelRun, ModelFailure>;
@@ -144,6 +196,12 @@ interface Capture {
   readonly properties: Record<string, unknown>;
 }
 
+interface Placement {
+  readonly step: "loadContext" | "postReply";
+  readonly postId: string;
+  readonly threadRootId: string | null;
+}
+
 type ScheduledWait =
   | { readonly job: "turn"; readonly waitKey: string; readonly payload: CircleAgentTurnPayload }
   | { readonly job: "checkBack"; readonly waitKey: string; readonly checkBackId: string };
@@ -153,20 +211,23 @@ interface FakeRedisOptions {
   readonly contended: Queue.Queue<string>;
   readonly typing: string[];
   readonly typingKeys: string[];
+  readonly typingMembers: string[];
 }
 
-const fakeRedis = ({ held, contended, typing, typingKeys }: FakeRedisOptions) => {
+const fakeRedis = ({ held, contended, typing, typingKeys, typingMembers }: FakeRedisOptions) => {
   const pipeline = {
-    zadd: (key: string) => {
+    zadd: (key: string, _score: number, member: string) => {
       typing.push("show");
       typingKeys.push(key);
+      typingMembers.push(member);
 
       return pipeline;
     },
     expire: () => pipeline,
     publish: () => pipeline,
-    zrem: () => {
+    zrem: (_key: string, member: string) => {
       typing.push("clear");
+      typingMembers.push(member);
 
       return pipeline;
     },
@@ -206,12 +267,17 @@ const harness = (options: HarnessOptions = {}) =>
     const contended = yield* Queue.unbounded<string>();
     const failed = yield* Ref.make(false);
     const routeRequests = yield* Ref.make<ReadonlyArray<unknown>>([]);
+    const nextRouteRequests = yield* Ref.make<ReadonlyArray<unknown>>([]);
     const connectionRequests = yield* Ref.make<ReadonlyArray<unknown>>([]);
     const waits = yield* Ref.make<ReadonlyArray<ScheduledWait>>([]);
+    const placements = yield* Ref.make<ReadonlyArray<Placement>>([]);
 
     const typing: string[] = [];
     const typingKeys: string[] = [];
+    const typingMembers: string[] = [];
     const record = (step: StepName) => Ref.update(steps, Array.append(step));
+    const place = (step: Placement["step"], { postId, threadRootId }: Omit<Placement, "step">) =>
+      Ref.update(placements, Array.append<Placement>({ step, postId, threadRootId }));
     const failFirstWrite = (method: WriteCall["method"]) =>
       Effect.when(
         Ref.getAndSet(failed, true).pipe(
@@ -236,8 +302,9 @@ const harness = (options: HarnessOptions = {}) =>
           ),
         ),
       agentsPaused: Effect.succeed(options.paused ?? false),
-      loadContext: () =>
+      loadContext: ({ turn }) =>
         record("loadContext").pipe(
+          Effect.andThen(place("loadContext", turn)),
           Effect.andThen(
             options.accessLost
               ? Effect.fail(
@@ -247,13 +314,20 @@ const harness = (options: HarnessOptions = {}) =>
                     reason: "member-inactive",
                   }),
                 )
-              : (options.loadContext ?? Effect.succeed({ ...CONTEXT, ...options.context })),
+              : (options.contextFor?.(turn) ??
+                  options.loadContext ??
+                  Effect.succeed({ ...CONTEXT, ...options.context })),
           ),
         ),
       resolveModel: (request) =>
         record("resolveModel").pipe(
           Effect.andThen(Ref.update(routeRequests, Array.append<unknown>(request))),
-          Effect.andThen(options.resolveModel ?? Effect.succeed(ROUTE)),
+          Effect.andThen(options.resolveModel ?? Effect.succeed(RESOLUTION)),
+        ),
+      nextRoute: (request) =>
+        record("nextRoute").pipe(
+          Effect.andThen(Ref.update(nextRouteRequests, Array.append<unknown>(request))),
+          Effect.as(options.nextRoute ?? Option.none()),
         ),
       loadConnections: (request) =>
         record("loadConnections").pipe(
@@ -266,7 +340,10 @@ const harness = (options: HarnessOptions = {}) =>
         ),
     });
     const writesLayer = Layer.succeed(CircleAgentWrites, {
-      postReply: ({ turn, content }) => recordWrite("postReply", content, turn.agentReplyId),
+      postReply: ({ turn, content }) =>
+        place("postReply", turn).pipe(
+          Effect.andThen(recordWrite("postReply", content, turn.agentReplyId)),
+        ),
       startRun: ({ turn, brief, agent }) =>
         recordWrite("startRun", { brief, agent }, turn.agentReplyId),
       startDecision: ({ turn }) =>
@@ -274,6 +351,9 @@ const harness = (options: HarnessOptions = {}) =>
       react: ({ turn, key }) => recordWrite("react", key, turn.agentReplyId),
       startChat: ({ turn, answer }) => recordWrite("startChat", answer, turn.agentReplyId),
       scheduleCall: ({ call }) => Effect.succeed(`https://app.example/call/${call.callId}`),
+      fileRequest: options.fileRequest ?? (() => Effect.succeed(Option.none())),
+      replyDelivery: () => Effect.succeed(ReplyDelivery.Public()),
+      deliverPrivately: () => Effect.die("A public turn never delivers privately"),
     });
     const analyticsLayer = Layer.succeed(AnalyticsService, {
       forSubject: () => ({
@@ -305,7 +385,7 @@ const harness = (options: HarnessOptions = {}) =>
       writesLayer,
       analyticsLayer,
       schedulingLayer,
-      fakeRedis({ held, contended, typing, typingKeys }),
+      fakeRedis({ held, contended, typing, typingKeys, typingMembers }),
     );
 
     return {
@@ -314,14 +394,17 @@ const harness = (options: HarnessOptions = {}) =>
       runCheckBack: (checkBackId: string) =>
         runCircleAgentCheckBackTurn({ checkBackId }).pipe(Effect.provide(layer)),
       routeRequests: Ref.get(routeRequests),
+      nextRouteRequests: Ref.get(nextRouteRequests),
       connectionRequests: Ref.get(connectionRequests),
       typing: Effect.sync(() => Array.fromIterable(typing)),
       typingKeys: Effect.sync(() => Array.fromIterable(typingKeys)),
+      typingMembers: Effect.sync(() => Array.fromIterable(typingMembers)),
       steps: Ref.get(steps),
       writes: Ref.get(writes),
       captures: Ref.get(captures),
       held: Ref.get(held),
       waits: Ref.get(waits),
+      placements: Ref.get(placements),
       contended,
     };
   });
@@ -386,7 +469,7 @@ describe("runCircleAgentTurn early typing", () => {
           ),
         );
         const agent = yield* harness({
-          resolveModel: phase === "resolveModel" ? blocked.pipe(Effect.as(ROUTE)) : undefined,
+          resolveModel: phase === "resolveModel" ? blocked.pipe(Effect.as(RESOLUTION)) : undefined,
           loadContext: phase === "loadContext" ? blocked.pipe(Effect.as(CONTEXT)) : undefined,
         });
         const payload = payloadFor();
@@ -529,6 +612,19 @@ describe("runCircleAgentTurn early typing", () => {
           typingRedisKey({ kind: "post", postId: testPostId(0) }, CIRCLE_AGENT_ACTOR_ID),
         ]);
         expect(yield* agent.typing).toEqual(["show", "clear"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "types under its source message, so its clear also removes the mention's early entry",
+    () =>
+      Effect.gen(function* () {
+        const agent = yield* harness();
+
+        yield* agent.run(payloadFor());
+
+        expect(yield* agent.typingMembers).toEqual(["reintersect:reply-1", "reintersect:reply-1"]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -1003,6 +1099,106 @@ describe("runCircleAgentTurn replays a persisted plan", () => {
   );
 });
 
+const FILING_CONTEXT: CircleAgentLoadedContext = {
+  ...CONTEXT,
+  member: { ...MEMBER, userId: BRUNO_CTX.userId },
+  conversation: {
+    ...CONTEXT.conversation,
+    circle: { ...CONTEXT.conversation.circle, id: ALL_HANDS_TEAM_ID },
+  },
+};
+
+const FILING_FOLLOW_UPS = Layer.succeed(StructuringScheduling, {
+  advanceCards: () => Effect.void,
+  syncMessages: () => Effect.void,
+  syncPosts: () => Effect.void,
+  bindConversations: () => Effect.void,
+  extractConversations: () => Effect.void,
+} as never);
+
+const contextWhereTheSourceIs = (turn: CircleAgentContextTurn) =>
+  loadCircleAgentSource({ turn, postContent: null }).pipe(
+    Effect.orDie,
+    Effect.flatMap(
+      Option.match({
+        onNone: () =>
+          Effect.fail(
+            new CircleAgentAccessLostError({
+              postId: turn.postId,
+              memberId: BRUNO_MEMBER_ID,
+              reason: "source-missing",
+            }),
+          ),
+        onSome: () => Effect.succeed(FILING_CONTEXT),
+      }),
+    ),
+  );
+
+describe("runCircleAgentTurn replays a turn that filed its request", () => {
+  it.effect(
+    "loads the request where it was filed and posts the reply there",
+    () =>
+      Effect.gen(function* () {
+        const services =
+          yield* Effect.context<
+            Exclude<
+              Effect.Effect.Context<ReturnType<typeof fileStatusRequest>>,
+              StructuringScheduling
+            >
+          >();
+
+        const now = Date.now();
+        const request = yield* sendIn({ text: "@Reintersect move pricing to doing", at: now });
+        const pricing = yield* sendIn({ text: "pricing page copy", at: now - 60_000 });
+        const here = yield* fileInto({ messageIds: [request], title: "Launch checklist" });
+        const elsewhere = yield* fileInto({ messageIds: [pricing], title: "Pricing page" });
+        const file: CircleAgentWritesService["fileRequest"] = (options) =>
+          fileStatusRequest(options).pipe(
+            Effect.provide(FILING_FOLLOW_UPS),
+            Effect.provide(services),
+          );
+        const h = yield* harness({
+          contextFor: (turn) => contextWhereTheSourceIs(turn).pipe(Effect.provide(services)),
+          fileRequest: file,
+        });
+        const payload = payloadFor({ postId: here, sourceReplyId: request });
+        const claimed = yield* claimFor(payload);
+        const actionId = yield* recordActionStarted({
+          turnId: claimed.id,
+          kind: "status",
+          effect: "write",
+          toolkit: null,
+          toolName: "SetConversationStatus",
+        });
+
+        yield* recordActionFinished({
+          actionId,
+          status: "succeeded",
+          targetUrl: Option.none(),
+          targetRef: Option.some(elsewhere),
+          failureCategory: Option.none(),
+        });
+        yield* persistPlan({ turnId: claimed.id, plan: { kind: "answer", message: ANSWER } });
+        yield* file({
+          turn: claimed,
+          member: BRUNO_CTX,
+          circleId: ALL_HANDS_TEAM_ID,
+          actions: yield* listActions(claimed.id),
+        });
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ status: "completed", outcome: "answer" });
+        expect(countOf(yield* h.steps, "runModel")).toBe(0);
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+        expect(yield* h.placements).toEqual([
+          { step: "loadContext", postId: elsewhere, threadRootId: request },
+          { step: "postReply", postId: elsewhere, threadRootId: request },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
 describe("runCircleAgentTurn follow-ups from different members", () => {
   it.effect(
     "answers both members in order instead of superseding the earlier one",
@@ -1321,7 +1517,11 @@ describe("runCircleAgentTurn analytics", () => {
           trigger: "explicit",
           outcome: "answer",
           failure_reason: undefined,
+          agent_kind: undefined,
+          agent_unavailable_reason: undefined,
           model_provider: ModelProvider.OpenAICodex,
+          model_owner: "member",
+          pool_fallback_reason: undefined,
           step_count: 3,
           tool_call_count: 2,
           connection_action_count: 0,
@@ -1386,8 +1586,286 @@ describe("runCircleAgentTurn model selection", () => {
         yield* h.run(payloadFor());
 
         expect(yield* h.routeRequests).toEqual([
-          { userId: member.userId, memberId: BRUNO_MEMBER_ID, organizationId: REINTERSECT_ORG_ID },
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            requester: Option.some({ memberId: BRUNO_MEMBER_ID, userId: member.userId }),
+            pool: "first",
+          },
         ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+const POOL_ROUTE = {
+  ...ROUTE,
+  modelProvider: ModelProvider.AnthropicClaudeCode,
+  modelOwner: "workspace",
+  accountId: Option.some("pool-account-1"),
+} as unknown as CircleAgentModelRoute;
+
+const NEXT_POOL_ROUTE = {
+  ...POOL_ROUTE,
+  accountId: Option.some("pool-account-2"),
+} as unknown as CircleAgentModelRoute;
+
+const POOL_RESOLUTION: CircleAgentModelResolution = {
+  primary: POOL_ROUTE,
+  fallback: Option.some(ROUTE),
+  poolFallbackReason: Option.none(),
+};
+
+const poolAccountFailed = (accountId: string) =>
+  new CircleAgentPoolAccountFailedError({
+    reason: "usage_limit",
+    provider: ModelProvider.AnthropicClaudeCode,
+    accountId,
+    steps: 1,
+  });
+
+const failFirstRun =
+  (attempts: Ref.Ref<ReadonlyArray<CircleAgentModelRoute>>) =>
+  ({ route }: RunCircleAgentModelOptions) =>
+    Ref.getAndUpdate(attempts, Array.append(route)).pipe(
+      Effect.flatMap((earlier) =>
+        Array.isEmptyReadonlyArray(earlier)
+          ? Effect.fail(poolAccountFailed("pool-account-1"))
+          : Effect.succeed(REPLY_RUN),
+      ),
+    );
+
+describe("runCircleAgentTurn pool retry", () => {
+  it.effect(
+    "retries once on the next pool account when the pinned one hits its limit",
+    () =>
+      Effect.gen(function* () {
+        const attempts = yield* Ref.make<ReadonlyArray<CircleAgentModelRoute>>([]);
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          nextRoute: Option.some(NEXT_POOL_ROUTE),
+          runModel: failFirstRun(attempts),
+        });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        expect(yield* Ref.get(attempts)).toEqual([POOL_ROUTE, NEXT_POOL_ROUTE]);
+        expect(yield* h.nextRouteRequests).toEqual([
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            failedAccountId: "pool-account-1",
+            fallback: Option.some(ROUTE),
+          },
+        ]);
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "answer" });
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reports pool_failed and the owner of the pool account the retry ran on",
+    () =>
+      Effect.gen(function* () {
+        const attempts = yield* Ref.make<ReadonlyArray<CircleAgentModelRoute>>([]);
+        const shared: CircleAgentModelRoute = { ...NEXT_POOL_ROUTE, modelOwner: "shared" };
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          nextRoute: Option.some(shared),
+          runModel: failFirstRun(attempts),
+        });
+
+        yield* h.run(payloadFor());
+
+        expect(yield* Ref.get(attempts)).toEqual([POOL_ROUTE, shared]);
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          outcome: "answer",
+          model_owner: "shared",
+          pool_fallback_reason: "pool_failed",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reports pool_failed when the retried pool account fails too",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          nextRoute: Option.some(NEXT_POOL_ROUTE),
+          runModel: () => Effect.fail(poolAccountFailed("pool-account-2")),
+        });
+
+        yield* h.run(payloadFor());
+
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          outcome: "failed",
+          model_owner: "workspace",
+          pool_fallback_reason: "pool_failed",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reports no pool fallback when the pinned account fails without a retry",
+    () =>
+      Effect.gen(function* () {
+        const attempts = yield* Ref.make<ReadonlyArray<CircleAgentModelRoute>>([]);
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          runModel: failFirstRun(attempts),
+        });
+
+        yield* h.run(payloadFor());
+
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          outcome: "failed",
+          model_owner: "workspace",
+        });
+        expect((yield* h.captures)[0]?.properties.pool_fallback_reason).toBeUndefined();
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "moves to the member's own subscription when the pool has nothing left",
+    () =>
+      Effect.gen(function* () {
+        const attempts = yield* Ref.make<ReadonlyArray<CircleAgentModelRoute>>([]);
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          nextRoute: Option.some(ROUTE),
+          runModel: failFirstRun(attempts),
+        });
+
+        yield* h.run(payloadFor());
+
+        expect(yield* Ref.get(attempts)).toEqual([POOL_ROUTE, ROUTE]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "retries only once and then fails the turn",
+    () =>
+      Effect.gen(function* () {
+        const attempts = yield* Ref.make<ReadonlyArray<CircleAgentModelRoute>>([]);
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          nextRoute: Option.some(NEXT_POOL_ROUTE),
+          runModel: ({ route }) =>
+            Ref.update(attempts, Array.append(route)).pipe(
+              Effect.andThen(Effect.fail(poolAccountFailed("pool-account-2"))),
+            ),
+        });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        expect(yield* Ref.get(attempts)).toHaveLength(2);
+        expect(countOf(yield* h.steps, "nextRoute")).toBe(1);
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "failed" });
+        expect((yield* h.writes)[0]?.text).toContain(FAILED_REPLY);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "fails the turn without a retry when nothing else can run it",
+    () =>
+      Effect.gen(function* () {
+        const attempts = yield* Ref.make<ReadonlyArray<CircleAgentModelRoute>>([]);
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          runModel: failFirstRun(attempts),
+        });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        expect(yield* Ref.get(attempts)).toEqual([POOL_ROUTE]);
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "failed" });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "never retries once the model has called a tool",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          nextRoute: Option.some(NEXT_POOL_ROUTE),
+          runModel: () =>
+            Effect.fail(
+              new CircleAgentModelFailedError({
+                reason: "model_failed",
+                provider: ModelProvider.AnthropicClaudeCode,
+                steps: 2,
+                toolCalls: 1,
+              }),
+            ),
+        });
+
+        yield* h.run(payloadFor());
+
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect(countOf(yield* h.steps, "nextRoute")).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runCircleAgentTurn analytics", () => {
+  it.effect(
+    "captures the turn for the asker with the trigger, model owner and pool fallback reason",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          resolveModel: Effect.succeed({
+            ...RESOLUTION,
+            poolFallbackReason: Option.some("pool_empty" as const),
+          }),
+        });
+
+        yield* h.run(payloadFor({ mode: "implicit", repliesToId: "root-1" }));
+
+        expect(yield* h.captures).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              event: "circle_agent_turn_completed",
+              properties: expect.objectContaining({
+                trigger: "implicit",
+                model_owner: "member",
+                pool_fallback_reason: "pool_empty",
+              }),
+            }),
+          ]),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reports the owner of the subscription that answered after a pool retry",
+    () =>
+      Effect.gen(function* () {
+        const attempts = yield* Ref.make<ReadonlyArray<CircleAgentModelRoute>>([]);
+        const h = yield* harness({
+          resolveModel: Effect.succeed(POOL_RESOLUTION),
+          nextRoute: Option.some(ROUTE),
+          runModel: failFirstRun(attempts),
+        });
+
+        yield* h.run(payloadFor());
+
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          trigger: "explicit",
+          model_owner: "member",
+          pool_fallback_reason: "pool_failed",
+        });
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

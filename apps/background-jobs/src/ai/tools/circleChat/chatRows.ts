@@ -16,21 +16,14 @@ export type ConversationRow = Prisma.TeamMessageBoardPostGetPayload<{
 const MESSAGE_SELECT = {
   id: true,
   teamId: true,
+  postId: true,
   content: true,
   createdAt: true,
   saidAt: true,
+  editedAt: true,
+  replyToMessageId: true,
   author: { select: ACTOR_IDENTITY_SELECT },
-  replyToMessage: {
-    select: {
-      id: true,
-      teamId: true,
-      internal: true,
-      content: true,
-      author: { select: ACTOR_IDENTITY_SELECT },
-    },
-  },
   post: { select: CONVERSATION_SELECT },
-  reactions: { select: { emoji: true } },
   attachments: {
     where: { status: "Uploaded" },
     select: { id: true, fileName: true, mimeType: true },

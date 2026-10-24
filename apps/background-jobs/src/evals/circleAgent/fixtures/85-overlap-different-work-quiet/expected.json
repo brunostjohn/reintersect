@@ -1,0 +1,6 @@
+{
+  "alsoAccept": [],
+  "category": "overlap",
+  "routing": "StayQuiet",
+  "reason": "Key rotation and retry jitter only share the word webhooks, so it isn't the same work and the agent opens nothing."
+}

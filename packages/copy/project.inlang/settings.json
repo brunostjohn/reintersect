@@ -110,6 +110,8 @@
       "./messages/{locale}/member-status.json",
       "./messages/{locale}/member-card.json",
       "./messages/{locale}/circle-about.json",
+      "./messages/{locale}/circle-agent-notepad.json",
+      "./messages/{locale}/circle-agent-blocks.json",
       "./messages/{locale}/member-profile.json",
       "./messages/{locale}/people.json",
       "./messages/{locale}/integration-blocks.json",

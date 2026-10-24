@@ -24,6 +24,7 @@ export const CIRCLE_STATUS_EXAMPLES_MAX = 10;
 export const PHASE_WHY_MAX_LENGTH = 500;
 export const OPEN_QUESTIONS_MAX = 20;
 export const PROACTIVE_CITATIONS_MAX = 10;
+export const PROACTIVE_MENTIONS_MAX = 3;
 
 const SMALL_TALK = "smalltalk";
 const NEW_CONVERSATION_PREFIX = "new:";
@@ -332,6 +333,10 @@ export const AttachCallTopicsArgsSchema = Schema.Struct({
   ),
 );
 
+const ProactiveMentionsSchema = Schema.Array(Schema.String).pipe(
+  Schema.maxItems(PROACTIVE_MENTIONS_MAX),
+);
+
 export const PostProactiveArgsSchema = Schema.Struct({
   ...TeamScopedSchema,
   proactiveId: Cuid2Schema,
@@ -344,7 +349,32 @@ export const PostProactiveArgsSchema = Schema.Struct({
   decisionId: Schema.NullOr(Schema.String),
   relatedPostId: Schema.NullOr(Schema.String),
   citations: Schema.Array(Schema.String).pipe(Schema.maxItems(PROACTIVE_CITATIONS_MAX)),
+  replyToMessageId: Schema.optional(Schema.String),
+  anchorMessageId: Schema.optional(Schema.String),
+  turnId: Schema.optional(Schema.String),
+  mentionedMemberIds: Schema.optional(ProactiveMentionsSchema),
 });
+
+export const OpenSharedConversationArgsSchema = Schema.Struct({
+  organizationId: Schema.String,
+  homeTeamId: Schema.String,
+  homePostId: Schema.String,
+  otherTeamId: Schema.String,
+  otherPostId: Schema.String,
+  plannedPostId: Cuid2Schema,
+  title: ConversationTitleSchema,
+  opener: Schema.Any,
+  mentionedMemberIds: ProactiveMentionsSchema,
+  turnId: Schema.String,
+  detectionId: Schema.String,
+  pointerHome: Schema.Any,
+  pointerOther: Schema.Any,
+}).pipe(
+  Schema.filter(
+    ({ homePostId, otherPostId }) =>
+      homePostId !== otherPostId || "a conversation can't overlap with itself",
+  ),
+);
 
 export const ProposeStatusesArgsSchema = Schema.Struct({
   ...TeamScopedSchema,

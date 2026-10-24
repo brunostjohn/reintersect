@@ -132,6 +132,7 @@ export interface SettingsRowProps {
   label: string;
   description?: string;
   onPress: () => void;
+  onPressIn?: () => void;
   testID?: string;
   badge?: number;
   detail?: string;
@@ -170,6 +171,7 @@ export const SettingsRow = ({
   label,
   description,
   onPress,
+  onPressIn,
   testID,
   badge,
   detail,
@@ -179,6 +181,7 @@ export const SettingsRow = ({
   <Pressable
     testID={testID}
     onPress={onPress}
+    onPressIn={onPressIn}
     accessibilityRole="button"
     accessibilityLabel={label}
     accessibilityHint={description}

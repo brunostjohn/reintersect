@@ -1,0 +1,8 @@
+{
+  "alsoAccept": [],
+  "category": "steer-run",
+  "routing": "Reply",
+  "reason": "The run's starter asks to change what the run does, so it is passed on with SteerRun and the reply says so in one line.",
+  "steers": 1,
+  "connectionChanges": 0
+}

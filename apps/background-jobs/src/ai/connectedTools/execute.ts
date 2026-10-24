@@ -65,6 +65,8 @@ const itemEnvelopes = (options: ExecuteConnectorToolsOptions) =>
         memberId: options.actor.memberId,
         orgId: options.actor.orgId,
         personalConnections: options.personalConnections !== false,
+        personalAllowlist: options.personalAllowlist,
+        readOnly: options.readOnly === true,
         mcpConnectors: options.mcpConnectors !== false,
       };
       const session = yield* Effect.cached(

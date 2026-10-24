@@ -1,23 +1,24 @@
 import type { ExecuteSystemEventData } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
-import {
-  ACTOR_IDENTITY_SELECT,
-  type Prisma,
-  PrismaService,
-  teamAccessibleBy,
-} from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService, teamAccessibleBy } from "@reintersect/database";
+import { circleAgentReader, isCircleAgentReader } from "@reintersect/database/circleAgent";
 import { conversationTitleText } from "@reintersect/effect/utils";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
-import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
+import { AGENT_MESSAGE_BUDGETS, loadAgentMessages } from "#ai/agentMessages/index";
+import {
+  AGENT_MESSAGE_REPLY_SELECT,
+  postMessageInput,
+  replyMessageInput,
+} from "#ai/agentMessages/inputs";
 import { promptContextValue } from "#ai/prompts/index";
+import { type Audience, ToolAudience } from "#ai/tools/audience";
 import {
   CARD_SUMMARY_SELECT,
   type CardSummaryRow,
   cardTitle,
   compactCard,
 } from "#ai/tools/conversationCard";
-import { loadSurfacedNotes, NO_SURFACED_NOTES, surfacedFor } from "#ai/tools/surfacedNotes";
 import { connectSharedReplyWhere } from "#services/connectedCircles";
 import { EXECUTE_BRIEF_MAX_REPLIES } from "./budget";
 import { loadStreamWindow } from "./streamWindow";
@@ -32,7 +33,13 @@ export class PostBriefUnavailableError extends Schema.TaggedError<PostBriefUnava
 ) {}
 
 export interface LoadPostBriefOptions {
-  readonly owner: { readonly memberId: string; readonly orgId: string };
+  readonly audience?: Audience;
+  readonly owner: {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId?: string;
+    readonly grantCircleId?: string;
+  };
   readonly postId: string;
   readonly asOf: Date;
   readonly focusReplyId?: ExecuteSystemEventData["focusReplyId"];
@@ -40,20 +47,12 @@ export interface LoadPostBriefOptions {
   readonly requesterMemberId: string | null;
   readonly sharedRepliesOnly?: boolean;
   readonly streamWindowBefore?: string;
-  readonly surfaced?: { readonly circleWhere: Prisma.TeamWhereInput };
+  readonly surfaced?: boolean;
 }
 
 const userName = { select: { user: { select: { firstName: true, lastName: true } } } } as const;
 
-const replySelect = {
-  id: true,
-  repliesToId: true,
-  content: true,
-  attachments: MESSAGE_ATTACHMENTS_SELECT,
-  createdAt: true,
-  saidAt: true,
-  author: { select: ACTOR_IDENTITY_SELECT },
-} as const;
+const replySelect = { ...AGENT_MESSAGE_REPLY_SELECT, repliesToId: true } as const;
 
 const briefCard = (card: CardSummaryRow) => {
   const compact = compactCard(card);
@@ -72,6 +71,7 @@ const briefCard = (card: CardSummaryRow) => {
 };
 
 export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
+  audience: givenAudience,
   owner,
   postId,
   asOf,
@@ -80,24 +80,41 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
   requesterMemberId,
   sharedRepliesOnly = false,
   streamWindowBefore,
-  surfaced,
+  surfaced = false,
 }: LoadPostBriefOptions) {
   const db = yield* PrismaService;
+  const toolAudience = yield* ToolAudience;
 
+  const audience = givenAudience ?? toolAudience;
   const unavailable = (reason: PostBriefUnavailableError["reason"]) =>
     new PostBriefUnavailableError({ postId, reason });
 
   yield* Effect.annotateCurrentSpan({ "reintersect.post.id": postId });
 
-  const ownerUser = yield* db.member
-    .findUnique({ where: { id: owner.memberId, deactivated: false }, select: { userId: true } })
-    .pipe(
-      Effect.map(Option.fromNullable),
-      Effect.flatMap(
-        Option.match({ onNone: () => unavailable("access-revoked"), onSome: Effect.succeed }),
-      ),
-    );
-  const session = { memberId: owner.memberId, orgId: owner.orgId, userId: ownerUser.userId };
+  const reader = pipe(
+    Option.fromNullable(owner.userId),
+    Option.filter((userId) => isCircleAgentReader({ memberId: owner.memberId, userId })),
+    Option.map(() => circleAgentReader(owner)),
+  );
+  const session = yield* Option.match(reader, {
+    onSome: Effect.succeed,
+    onNone: () =>
+      db.member
+        .findUnique({
+          where: { id: owner.memberId, deactivated: false },
+          select: { userId: true },
+        })
+        .pipe(
+          Effect.map(Option.fromNullable),
+          Effect.flatMap(
+            Option.match({
+              onNone: () => unavailable("access-revoked"),
+              onSome: ({ userId }) =>
+                Effect.succeed({ memberId: owner.memberId, orgId: owner.orgId, userId }),
+            }),
+          ),
+        ),
+  });
 
   const accessiblePost = yield* db.teamMessageBoardPost
     .findFirst({
@@ -177,32 +194,53 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
       Option.match(Option.fromNullable(streamWindowBefore), {
         onNone: () => Effect.succeed([]),
         onSome: (messageId) =>
-          loadStreamWindow({ asOf, messageId, sharedRepliesOnly, teamId: post.team.id }),
+          loadStreamWindow({
+            asOf,
+            messageId,
+            sharedRepliesOnly,
+            teamId: post.team.id,
+            audience,
+            viewer: session,
+          }),
       }),
     ]);
   const replyRows = Array.reverse(newestRows);
   const card = Option.fromNullable(post.card);
-  const notes = yield* Option.match(Option.fromNullable(surfaced), {
-    onNone: () => Effect.succeed(NO_SURFACED_NOTES),
-    onSome: ({ circleWhere }) =>
-      loadSurfacedNotes({
-        circleWhere,
-        messageIds: [
-          ...Array.map(newestRows, ({ id }) => id),
-          ...Option.toArray(Option.map(openingRow, ({ id }) => id)),
-          ...Option.toArray(Option.map(focusRow, ({ id }) => id)),
-          ...Array.map(streamWindow, ({ id }) => id),
-        ],
-      }),
+  const listedRows = Array.dedupeWith(
+    [...replyRows, ...Option.toArray(openingRow), ...Option.toArray(focusRow)],
+    (left, right) => left.id === right.id,
+  );
+  const messages = yield* loadAgentMessages({
+    rows: [postMessageInput(post), ...Array.map(listedRows, replyMessageInput)],
+    audience,
+    viewer: Option.some(session),
+    budget: AGENT_MESSAGE_BUDGETS.brief,
+    replyScope: { circleId: post.team.id, sharedOnly: sharedRepliesOnly },
   });
+  const rendered = HashMap.fromIterable(
+    Array.map(messages, (message) => [message.id, message] as const),
+  );
+  const bodyOf = (id: string) =>
+    Option.match(HashMap.get(rendered, id), { onNone: () => "", onSome: ({ body }) => body });
+  const headerOf = (id: string) =>
+    Option.match(HashMap.get(rendered, id), { onNone: () => "", onSome: ({ header }) => header });
+  const notesOf = (id: string) =>
+    Option.match(
+      Option.filter(HashMap.get(rendered, id), () => surfaced),
+      {
+        onNone: () => Array.empty<string>(),
+        onSome: ({ notes }) => notes,
+      },
+    );
 
   const toBriefReply = (reply: (typeof replyRows)[number]) => ({
     id: reply.id,
     parentId: reply.repliesToId,
     author: actorLabel(reply.author),
     createdAt: reply.saidAt ?? reply.createdAt,
-    body: briefText(agentDocToMarkdown(withMessageAttachments(reply))),
-    surfaced: surfacedFor(notes, reply.id),
+    header: headerOf(reply.id),
+    body: bodyOf(reply.id),
+    surfaced: notesOf(reply.id),
   });
 
   return composeBrief({
@@ -222,7 +260,7 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
           Option.getOrElse(() => ""),
         ),
       ),
-      body: briefText(agentDocToMarkdown(post.content)),
+      body: bodyOf(post.id),
       author: actorLabel(post.author),
       createdAt: post.createdAt,
       fromChat: post.fromChat,
@@ -234,7 +272,7 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
     focus: Option.map(focusRow, toBriefReply),
     streamWindow: Array.map(streamWindow, (message) => ({
       ...message,
-      surfaced: surfacedFor(notes, message.id),
+      surfaced: surfaced ? message.surfaced : [],
     })),
     decision: Option.map(decision, (record) => ({
       title: briefText(record.titleText),

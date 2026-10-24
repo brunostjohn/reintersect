@@ -4,7 +4,7 @@ import { Tool } from "@effect/ai";
 import { AgentMemory, MEMORY_ROW_SELECT, scopeKey, toMemoryRow } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
+import { AnalyticsService, CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { Audience, ToolAudience } from "#ai/tools/audience";
 import {
@@ -122,7 +122,7 @@ export const ForgetLive = Effect.fn("ai.ForgetLive")(function* ({
     return { forgotten: false };
   }
 
-  const subject = { memberId: user.memberId, orgId: user.orgId, userId: user.userId };
+  const subject = currentUserSubject(user);
   const forgotten = yield* withSafeToolFailure(
     agentMemory.forget({
       memoryIds: [id],

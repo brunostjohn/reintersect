@@ -15,6 +15,7 @@ import {
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { jsonSchema, tool } from "ai";
 import {
+  Array,
   Deferred,
   Duration,
   Effect,
@@ -28,10 +29,13 @@ import {
   TestClock,
 } from "effect";
 import { vi } from "vitest";
+import { READ_ONLY_REFUSAL_MESSAGE } from "#ai/connectedTools/executeConstants";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
+  CONNECTION_LIMIT_MESSAGE,
   MAX_CONNECTION_WRITES,
   MAX_MEMORY_WRITES,
+  MEMORY_LIMIT_MESSAGE,
   TOOL_TIMEOUT,
   withActionLedger,
 } from "./ledgerTools";
@@ -199,7 +203,7 @@ describe("withActionLedger connection execution", () => {
         const result = yield* callTool(connections, { tools: [createIssue] });
         const actions = yield* listActions(turn.id);
 
-        expect(MAX_CONNECTION_WRITES).toBe(1);
+        expect(MAX_CONNECTION_WRITES).toBe(3);
         expect(executeTool).toHaveBeenCalledTimes(1);
         expect(seen.mock.calls[0]?.[0]).toMatchObject([
           {
@@ -228,7 +232,7 @@ describe("withActionLedger connection execution", () => {
   );
 
   it.effect(
-    "refuses a second write in the same turn without running or recording it",
+    "refuses a write past the limit in the same turn without running or recording it",
     () =>
       Effect.gen(function* () {
         const turn = yield* claim("reply-a");
@@ -236,28 +240,36 @@ describe("withActionLedger connection execution", () => {
           multiExecuteResult([createdIssue]),
         );
 
-        yield* callTool(connections, { tools: [createIssue] });
+        yield* Effect.replicateEffect(
+          callTool(connections, { tools: [createIssue] }),
+          MAX_CONNECTION_WRITES,
+        );
         const refused = yield* callTool(connections, { tools: [updateIssue] });
         const actions = yield* listActions(turn.id);
 
         expect(refused).toMatchObject({ successful: false, data: null });
-        expect(refused).toMatchObject({ error: expect.stringContaining("one change") });
-        expect(executeTool).toHaveBeenCalledTimes(1);
-        expect(actions.map(({ toolName }) => toolName)).toEqual(["LINEAR_CREATE_ISSUE"]);
+        expect(refused).toMatchObject({ error: CONNECTION_LIMIT_MESSAGE });
+        expect(CONNECTION_LIMIT_MESSAGE).toContain(`up to ${MAX_CONNECTION_WRITES} changes`);
+        expect(executeTool).toHaveBeenCalledTimes(MAX_CONNECTION_WRITES);
+        expect(actions.map(({ toolName }) => toolName)).toEqual(
+          Array.replicate("LINEAR_CREATE_ISSUE", MAX_CONNECTION_WRITES),
+        );
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
 
   it.effect(
-    "refuses a whole call that asks for two writes and records nothing",
+    "refuses a whole call that asks for more writes than the limit and records nothing",
     () =>
       Effect.gen(function* () {
         const turn = yield* claim("reply-a");
         const { connections, executeTool } = yield* connectionTools(turn.id, async () =>
-          multiExecuteResult([createdIssue, createdIssue]),
+          multiExecuteResult(Array.replicate(createdIssue, MAX_CONNECTION_WRITES + 1)),
         );
 
-        const refused = yield* callTool(connections, { tools: [createIssue, updateIssue] });
+        const refused = yield* callTool(connections, {
+          tools: Array.append(Array.replicate(createIssue, MAX_CONNECTION_WRITES), updateIssue),
+        });
 
         expect(refused).toMatchObject({ successful: false });
         expect(executeTool).not.toHaveBeenCalled();
@@ -297,13 +309,16 @@ describe("withActionLedger connection execution", () => {
       Effect.gen(function* () {
         const turn = yield* claim("reply-a");
 
-        yield* recordActionStarted({
-          turnId: turn.id,
-          kind: "connection",
-          effect: "write",
-          toolkit: "linear",
-          toolName: "LINEAR_CREATE_ISSUE",
-        });
+        yield* Effect.replicateEffect(
+          recordActionStarted({
+            turnId: turn.id,
+            kind: "connection",
+            effect: "write",
+            toolkit: "linear",
+            toolName: "LINEAR_CREATE_ISSUE",
+          }),
+          MAX_CONNECTION_WRITES,
+        );
         yield* TestClock.adjust("1 second");
 
         const retried = yield* claim("reply-a");
@@ -319,10 +334,9 @@ describe("withActionLedger connection execution", () => {
         yield* callTool(connections, { tools: [listIssues] });
 
         expect(executeTool).toHaveBeenCalledTimes(1);
-        expect((yield* listActions(turn.id)).map(({ effect }) => effect)).toEqual([
-          "write",
-          "read",
-        ]);
+        expect((yield* listActions(turn.id)).map(({ effect }) => effect)).toEqual(
+          Array.append(Array.replicate("write", MAX_CONNECTION_WRITES), "read"),
+        );
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -410,20 +424,25 @@ describe("withActionLedger connection execution", () => {
   );
 
   it.effect(
-    "counts an MCP connector write against the same one-change limit",
+    "counts MCP connector writes against the same connection limit",
     () =>
       Effect.gen(function* () {
         const turn = yield* claim("reply-a");
         const { connections, executeTool } = yield* connectionTools(turn.id, async () =>
-          multiExecuteResult([listedIssues, createdIssue]),
+          multiExecuteResult([
+            listedIssues,
+            ...Array.replicate(createdIssue, MAX_CONNECTION_WRITES),
+          ]),
         );
 
-        yield* callTool(connections, { tools: [listNotes, createNote] });
+        yield* callTool(connections, {
+          tools: [listNotes, ...Array.replicate(createNote, MAX_CONNECTION_WRITES)],
+        });
         const refused = yield* callTool(connections, { tools: [createIssue] });
         const actions = yield* listActions(turn.id);
 
         expect(executeTool).toHaveBeenCalledTimes(1);
-        expect(refused).toMatchObject({ error: expect.stringContaining("one change") });
+        expect(refused).toMatchObject({ error: CONNECTION_LIMIT_MESSAGE });
         expect(actions.map(({ effect, toolkit }) => ({ effect, toolkit }))).toEqual(
           expect.arrayContaining([
             { effect: "read", toolkit: Option.some("granola") },
@@ -443,7 +462,9 @@ describe("withActionLedger connection execution", () => {
           multiExecuteResult([createdIssue]),
         );
 
-        const refused = yield* callTool(connections, { tools: [uncheckedTool, createIssue] });
+        const refused = yield* callTool(connections, {
+          tools: [uncheckedTool, ...Array.replicate(createIssue, MAX_CONNECTION_WRITES)],
+        });
 
         expect(refused).toMatchObject({ successful: false });
         expect(executeTool).not.toHaveBeenCalled();
@@ -494,7 +515,7 @@ describe("withActionLedger integration block inserts", () => {
   const inserted = { status: "inserted", block: { blockId: "block-1" } };
 
   it.effect(
-    "records an insert as the turn's one connection change with the block as its target",
+    "records each insert as a connection change with the block as its target up to the limit",
     () =>
       Effect.gen(function* () {
         const turn = yield* claim("reply-insert-a");
@@ -508,29 +529,35 @@ describe("withActionLedger integration block inserts", () => {
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
-        const first = yield* callTool(tools[INSERT_TOOL], { props: {} });
-        const second = yield* callTool(tools[INSERT_TOOL], { props: {} });
+        const admitted = yield* Effect.replicateEffect(
+          callTool(tools[INSERT_TOOL], { props: {} }),
+          MAX_CONNECTION_WRITES,
+        );
+        const refused = yield* callTool(tools[INSERT_TOOL], { props: {} });
         const actions = yield* listActions(turn.id);
 
-        expect(first).toEqual(inserted);
-        expect(second).toEqual({ status: "failed", reason: "limit-reached" });
-        expect(insert).toHaveBeenCalledTimes(1);
-        expect(actions).toMatchObject([
-          {
-            kind: "connection",
-            effect: "write",
-            status: "succeeded",
-            toolkit: Option.some("integration"),
-            toolName: INSERT_TOOL,
-            targetRef: Option.some("block-1"),
-          },
-        ]);
+        expect(admitted).toEqual(Array.replicate(inserted, MAX_CONNECTION_WRITES));
+        expect(refused).toEqual({ status: "failed", reason: "limit-reached" });
+        expect(insert).toHaveBeenCalledTimes(MAX_CONNECTION_WRITES);
+        expect(actions).toMatchObject(
+          Array.replicate(
+            {
+              kind: "connection",
+              effect: "write",
+              status: "succeeded",
+              toolkit: Option.some("integration"),
+              toolName: INSERT_TOOL,
+              targetRef: Option.some("block-1"),
+            },
+            MAX_CONNECTION_WRITES,
+          ),
+        );
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
 
   it.effect(
-    "refuses an insert after a connected-app write in the same turn",
+    "refuses an insert once connected-app writes reach the limit in the same turn",
     () =>
       Effect.gen(function* () {
         const turn = yield* claim("reply-insert-b");
@@ -541,7 +568,7 @@ describe("withActionLedger integration block inserts", () => {
           actor: ACTOR,
           tools: {
             [CONNECTION_EXECUTE_TOOL_NAME]: stubTool(async () =>
-              multiExecuteResult([createdIssue]),
+              multiExecuteResult(Array.replicate(createdIssue, MAX_CONNECTION_WRITES)),
             ),
             [INSERT_TOOL]: stubTool(insert),
           },
@@ -550,7 +577,9 @@ describe("withActionLedger integration block inserts", () => {
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
-        yield* callTool(tools[CONNECTION_EXECUTE_TOOL_NAME], { tools: [createIssue] });
+        yield* callTool(tools[CONNECTION_EXECUTE_TOOL_NAME], {
+          tools: Array.replicate(createIssue, MAX_CONNECTION_WRITES),
+        });
 
         const refused = yield* callTool(tools[INSERT_TOOL], { props: {} });
 
@@ -594,8 +623,10 @@ describe("withActionLedger memory writes", () => {
           store: CIRCLE_AGENT_ACTION_STORE,
         });
 
-        yield* callTool(tools.Remember, { text: "Fact", kind: "knowledge", scope: "circle" });
-        yield* callTool(tools.Remember, { text: "Fact", kind: "knowledge", scope: "circle" });
+        yield* Effect.replicateEffect(
+          callTool(tools.Remember, { text: "Fact", kind: "knowledge", scope: "circle" }),
+          MAX_MEMORY_WRITES,
+        );
 
         expect(remember).toHaveBeenCalledTimes(MAX_MEMORY_WRITES);
       }).pipe(Effect.provide(testLayer)),
@@ -603,7 +634,7 @@ describe("withActionLedger memory writes", () => {
   );
 
   it.effect(
-    "records Remember and Forget and refuses the third memory write",
+    "records Remember and Forget and refuses a memory write past the limit",
     () =>
       Effect.gen(function* () {
         const turn = yield* claim("reply-a");
@@ -631,6 +662,12 @@ describe("withActionLedger memory writes", () => {
         });
         yield* TestClock.adjust("1 second");
         yield* callTool(tools.Forget, { memoryId: "memory-0" });
+        yield* TestClock.adjust("1 second");
+        yield* callTool(tools.Remember, {
+          text: "Private second fact",
+          kind: "knowledge",
+          scope: "circle",
+        });
         const beforeLimit = yield* Ref.get(limitHit);
 
         const refused = yield* Effect.flip(
@@ -640,10 +677,13 @@ describe("withActionLedger memory writes", () => {
 
         expect(beforeLimit).toBe(false);
         expect(yield* Ref.get(limitHit)).toBe(true);
-        expect(MAX_MEMORY_WRITES).toBe(2);
-        expect(remember).toHaveBeenCalledTimes(1);
+        expect(MAX_MEMORY_WRITES).toBe(3);
+        expect(remember).toHaveBeenCalledTimes(2);
         expect(forget).toHaveBeenCalledTimes(1);
-        expect(refused.error).toMatchObject({ message: expect.stringContaining("twice") });
+        expect(refused.error).toMatchObject({
+          message: expect.stringContaining(MEMORY_LIMIT_MESSAGE),
+        });
+        expect(MEMORY_LIMIT_MESSAGE).toContain(`up to ${MAX_MEMORY_WRITES} times`);
         expect(actions).toMatchObject([
           {
             kind: "remember",
@@ -658,6 +698,12 @@ describe("withActionLedger memory writes", () => {
             toolName: "Forget",
             status: "succeeded",
             targetRef: Option.some("memory-0"),
+          },
+          {
+            kind: "remember",
+            toolName: "Remember",
+            status: "succeeded",
+            targetRef: Option.some("memory-1"),
           },
         ]);
         expect(JSON.stringify(actions)).not.toContain("Private");
@@ -767,6 +813,114 @@ describe("withActionLedger memory writes", () => {
           },
         ]);
         expect(JSON.stringify(actions)).not.toContain("Private");
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("withActionLedger in read-only turns", () => {
+  const readOnlyConnectionTools = Effect.fn("test.readOnlyConnectionTools")(function* (
+    turnId: string,
+    execute: (input: unknown) => Promise<unknown>,
+  ) {
+    const executeTool = vi.fn(execute);
+    const limitHit = yield* Ref.make(false);
+
+    const tools = yield* withActionLedger({
+      turnId,
+      actor: { ...ACTOR, readOnly: true },
+      tools: { [CONNECTION_EXECUTE_TOOL_NAME]: stubTool(executeTool) },
+      connectionWriteLimit: 0,
+      onLimitReached: Ref.set(limitHit, true),
+      onSlowCall: NO_SLOW_CALL_HANDOFF,
+      store: CIRCLE_AGENT_ACTION_STORE,
+    });
+
+    return { executeTool, limitHit, connections: tools[CONNECTION_EXECUTE_TOOL_NAME] };
+  });
+
+  it.effect(
+    "refuses every write at a limit of 0 without running it, then lets a read through",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-read-only-a");
+        const { connections, executeTool, limitHit } = yield* readOnlyConnectionTools(
+          turn.id,
+          async () => multiExecuteResult([listedIssues]),
+        );
+
+        const refused = yield* callTool(connections, { tools: [listIssues, createIssue] });
+
+        expect(refused).toEqual({
+          data: null,
+          error: READ_ONLY_REFUSAL_MESSAGE,
+          successful: false,
+          logId: null,
+        });
+        expect(executeTool).not.toHaveBeenCalled();
+        expect(yield* listActions(turn.id)).toEqual([]);
+        expect(yield* Ref.get(limitHit)).toBe(false);
+
+        yield* callTool(connections, { tools: [listIssues] });
+
+        expect(executeTool).toHaveBeenCalledTimes(1);
+        expect((yield* listActions(turn.id)).map(({ effect }) => effect)).toEqual(["read"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "counts a tool that no longer exists as a write",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-read-only-b");
+        const { connections, executeTool } = yield* readOnlyConnectionTools(turn.id, async () =>
+          multiExecuteResult([listedIssues]),
+        );
+
+        const refused = yield* callTool(connections, { tools: [goneTool] });
+
+        expect(refused).toMatchObject({ successful: false, error: READ_ONLY_REFUSAL_MESSAGE });
+        expect(executeTool).not.toHaveBeenCalled();
+        expect(yield* listActions(turn.id)).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "counts an item the catalog can't check as a write",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-read-only-c");
+        const { connections, executeTool } = yield* readOnlyConnectionTools(turn.id, async () =>
+          multiExecuteResult([listedIssues]),
+        );
+
+        const refused = yield* callTool(connections, { tools: [uncheckedTool] });
+
+        expect(refused).toMatchObject({ successful: false, error: READ_ONLY_REFUSAL_MESSAGE });
+        expect(executeTool).not.toHaveBeenCalled();
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "refuses MCP connector writes the same way",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-read-only-d");
+        const { connections, executeTool } = yield* readOnlyConnectionTools(turn.id, async () =>
+          multiExecuteResult([listedIssues]),
+        );
+
+        const refused = yield* callTool(connections, { tools: [createNote] });
+
+        expect(refused).toMatchObject({ successful: false, error: READ_ONLY_REFUSAL_MESSAGE });
+        expect(executeTool).not.toHaveBeenCalled();
+
+        yield* callTool(connections, { tools: [listNotes] });
+
+        expect(executeTool).toHaveBeenCalledTimes(1);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

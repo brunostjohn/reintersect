@@ -80,6 +80,18 @@ describe("initiationBody", () => {
     expect(INITIATION_NOTIFICATION_BODIES.call_note).toBe("someone left you a note in a call");
   });
 
+  it("never writes an opener for a private circle reply, which arrives already written", () => {
+    expect(
+      initiationBody({ facts: [], firstName: "Maya", trigger: "circle_private_reply" }),
+    ).toStrictEqual(Option.none());
+    expect(INITIATION_TITLES.circle_private_reply).toBe(
+      "From your agent: what you asked about in a circle",
+    );
+    expect(INITIATION_NOTIFICATION_BODIES.circle_private_reply).toBe(
+      "your agent sent you what it found",
+    );
+  });
+
   it("writes nothing when the facts a trigger needs are gone", () => {
     expect(
       initiationBody({ facts: [], firstName: "Bruno", trigger: "commitment_due" }),

@@ -37,7 +37,8 @@ export const ChatMessageEntry = Schema.Struct({
   author: Schema.String.annotations({ description: "Who wrote the message." }),
   sentAt: Schema.Date.annotations({ description: "When it was sent." }),
   text: Schema.String.annotations({
-    description: "The message as plain text, with file markers ViewAsset can open.",
+    description:
+      "The message as markdown, with tags for files ViewAsset can open, references, polls and app blocks.",
   }),
   truncated: Schema.optional(Schema.Boolean).annotations({
     description: "True when the text was cut short at 1,200 characters.",
@@ -49,7 +50,8 @@ export const ChatMessageEntry = Schema.Struct({
     description: "The conversation Reintersect filed the message into; null while it is unfiled.",
   }),
   reactions: Schema.optional(Schema.String).annotations({
-    description: "Reactions with their counts, such as 👍 3, 🎉 1.",
+    description:
+      'Who reacted with what, such as 👍 Ada, Bo; 🎉 Cy. A reaction on highlighted text reads "quoted text" ↦ 👀 Ada.',
   }),
   attachments: Schema.optional(Schema.Array(Attachment)).annotations({
     description: "Files attached to the message.",

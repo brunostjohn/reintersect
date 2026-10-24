@@ -40,6 +40,7 @@ import { TaskFailed, TaskFailedLive } from "./taskFailed";
 import { UpdateTodoStatus, UpdateTodoStatusLive } from "./updateTodoStatus";
 import { ViewAsset, ViewAssetLive } from "./viewAsset";
 import { ViewLink, ViewLinkLive } from "./viewLink";
+import { WaitForVideo, WaitForVideoLive } from "./waitForVideo";
 
 export const ReintersectToolkit = Toolkit.make(
   SearchReintersect,
@@ -65,6 +66,7 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   ViewLink,
   FindInLink,
   RenderAssetPage,
+  WaitForVideo,
   LookupEmoji,
   ListEmojis,
   SearchMemories,
@@ -145,6 +147,7 @@ export const AgentOnlyReintersectToolkitLive = {
   ViewLink: ViewLinkLive,
   FindInLink: FindInLinkLive,
   RenderAssetPage: RenderAssetPageLive,
+  WaitForVideo: WaitForVideoLive,
   LookupEmoji: LookupEmojiLive,
   ListEmojis: ListEmojisLive,
   ...MemoryToolkitLive,

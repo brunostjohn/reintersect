@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ModelConnectOwner } from "@reintersect/backend/client";
   import type { ModelProvider } from "@reintersect/database";
   import type { ConnectOutcome, PasteSetupFlow } from "@reintersect/effect/schema";
   import type { ConnectFailure } from "./connectFlow.svelte";
@@ -16,6 +17,7 @@
 
   interface Props {
     provider: ModelProvider;
+    owner: ModelConnectOwner;
     flow: PasteSetupFlow;
     failure: ConnectFailure | null;
     onConnected: (outcome: ConnectOutcome) => void;
@@ -23,7 +25,7 @@
     onBack: () => void;
   }
 
-  const { provider, flow, failure, onConnected, onFailure, onBack }: Props = $props();
+  const { provider, owner, flow, failure, onConnected, onFailure, onBack }: Props = $props();
 
   let value = $state("");
   let touched = $state(false);
@@ -55,11 +57,11 @@
 
   const completeMutation = createMutation(() =>
     eq.mutationOptions({
-      mutationKey: ["model-provider", "complete-oauth", provider],
+      mutationKey: ["model-provider", "complete-oauth", provider, owner],
       mutationFn: Effect.fnUntraced(function* (raw: string) {
         const client = yield* ModelRPCClient;
 
-        return yield* client.CompleteOauth({ provider, grant: raw });
+        return yield* client.CompleteOauth({ provider, grant: raw, owner });
       }),
     }),
   );

@@ -7,11 +7,14 @@ import { type BriefReply, briefText, composeBrief, personLabel, replySection } f
 
 const AS_OF = new Date("2026-08-28T10:00:00.000Z");
 
+const replyAt = (index: number) => new Date(`2026-08-2${index % 8}T09:00:00.000Z`);
+
 const reply = (index: number, body = `Reply body ${index}`): BriefReply => ({
   id: `reply-${index}`,
   parentId: index === 1 ? null : "reply-1",
   author: "Bob Smith",
-  createdAt: new Date(`2026-08-2${index % 8}T09:00:00.000Z`),
+  createdAt: replyAt(index),
+  header: `### Bob Smith (member) at ${replyAt(index).toISOString()} (reply-${index})`,
   body,
 });
 
@@ -58,10 +61,10 @@ describe("composeBrief", () => {
     );
     expect(brief).toContain("## Replies (2 of 2 as of the request)");
     expect(brief).toContain(
-      "### Reply reply-1 by Bob Smith at 2026-08-21T09:00:00.000Z\nReply body 1",
+      "### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)\nReply body 1",
     );
     expect(brief).toContain(
-      "### Reply reply-2 by Bob Smith at 2026-08-22T09:00:00.000Z (replying to reply-1)",
+      "### Bob Smith (member) at 2026-08-22T09:00:00.000Z (reply-2) (in the thread under reply-1)",
     );
     expect(brief).toContain(
       "## Decision (recorded 2026-08-27T09:00:00.000Z; context only)\n\nRewrite onboarding\n\nWe rewrite it.",
@@ -108,8 +111,8 @@ describe("composeBrief", () => {
     expect(brief).toContain(
       '[50 earlier replies not shown; read them with ReadConversation conversationId="post-1" position={ kind: "before", messageId: "reply-2" }.]',
     );
-    expect(brief).not.toContain("### Reply reply-1 ");
-    expect(brief).toContain(`### Reply reply-${EXECUTE_BRIEF_MAX_REPLIES + 1} `);
+    expect(brief).not.toContain("(reply-1)");
+    expect(brief).toContain(`(reply-${EXECUTE_BRIEF_MAX_REPLIES + 1})`);
   });
 
   it("keeps the newest replies that fit the character budget", () => {
@@ -121,7 +124,7 @@ describe("composeBrief", () => {
 
     expect(brief).toContain("## Replies (1 of 3 as of the request)");
     expect(brief).toContain('position={ kind: "before", messageId: "reply-3" }');
-    expect(brief).toContain("### Reply reply-3 ");
+    expect(brief).toContain("(reply-3)");
     expect(brief.length).toBeLessThan(EXECUTE_BRIEF_MAX_CHARS);
   });
 
@@ -137,7 +140,7 @@ describe("composeBrief", () => {
 describe("replySection", () => {
   it("marks a reply with no written content", () => {
     expect(replySection(reply(1, ""))).toBe(
-      "### Reply reply-1 by Bob Smith at 2026-08-21T09:00:00.000Z\n(no written content)",
+      "### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)\n(no written content)",
     );
   });
 });
@@ -168,8 +171,8 @@ describe("composeBrief with a focus reply", () => {
     expect(brief).toContain(
       "## Focus\n\nAda Lovelace pointed you at reply reply-2 by Bob Smith at 2026-08-22T09:00:00.000Z.",
     );
-    expect(brief).toContain("### Reply reply-2 by Bob Smith");
-    expect(brief.match(/### Reply reply-2 /gu)).toHaveLength(1);
+    expect(brief).toContain("### Bob Smith (member) at 2026-08-22T09:00:00.000Z (reply-2)");
+    expect(brief.match(/\(reply-2\)/gu)).toHaveLength(1);
   });
 
   it("says nothing about a focus when there is none", () => {
@@ -188,7 +191,7 @@ describe("composeBrief with a focus reply", () => {
       focus: Option.some(beyondCap),
     });
 
-    expect(brief).toContain(`### Reply ${beyondCap.id} by`);
+    expect(brief).toContain(`(${beyondCap.id})`);
   });
 
   it("keeps the focus reply when the budget only has room for it", () => {
@@ -203,14 +206,14 @@ describe("composeBrief with a focus reply", () => {
       focus: Option.some(last),
     });
 
-    expect(brief).toContain(`### Reply ${last.id} by`);
+    expect(brief).toContain(`(${last.id})`);
     expect(brief.length).toBeLessThanOrEqual(EXECUTE_BRIEF_MAX_CHARS);
   });
 
   it("orders the focus reply among the others by when it was posted", () => {
     const brief = composeBrief({ ...options, focus: Option.some(reply(1)) });
 
-    expect(brief.indexOf("### Reply reply-1 ")).toBeLessThan(brief.indexOf("### Reply reply-2 "));
+    expect(brief.indexOf("(reply-1)")).toBeLessThan(brief.indexOf("(reply-2)"));
   });
 });
 
@@ -254,19 +257,15 @@ describe("composeBrief for a conversation gathered from chat", () => {
       replies: { rows, total: EXECUTE_BRIEF_MAX_REPLIES + 5 },
     });
 
-    expect(brief).toContain("### Reply reply-1 by Bob Smith");
-    expect(brief.indexOf("### Reply reply-1 ")).toBeLessThan(
-      brief.indexOf("[4 earlier replies not shown"),
-    );
-    expect(brief.indexOf("[4 earlier replies not shown")).toBeLessThan(
-      brief.indexOf("### Reply reply-2 "),
-    );
+    expect(brief).toContain("### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)");
+    expect(brief.indexOf("(reply-1)")).toBeLessThan(brief.indexOf("[4 earlier replies not shown"));
+    expect(brief.indexOf("[4 earlier replies not shown")).toBeLessThan(brief.indexOf("(reply-2)"));
   });
 
   it("does not repeat an opening message that is already among the newest replies", () => {
     const brief = composeBrief({ ...options, post: chatPost, opening: Option.some(reply(1)) });
 
-    expect(brief.match(/### Reply reply-1 /gu)).toHaveLength(1);
+    expect(brief.match(/\(reply-1\)/gu)).toHaveLength(1);
     expect(brief).toContain("## Replies (2 of 2 as of the request)");
   });
 
@@ -279,6 +278,7 @@ describe("composeBrief for a conversation gathered from chat", () => {
           id: "chat-1",
           author: "Fabia Becaus",
           createdAt: new Date("2026-08-26T09:00:00.000Z"),
+          header: "### Fabia Becaus (member) at 2026-08-26T09:00:00.000Z (chat-1)",
           body: "Who reviews the copy?",
           conversationId: null,
           replyTo: Option.none(),
@@ -287,6 +287,8 @@ describe("composeBrief for a conversation gathered from chat", () => {
           id: "chat-2",
           author: "Bob Smith",
           createdAt: new Date("2026-08-26T09:01:00.000Z"),
+          header:
+            '### Bob Smith (member) at 2026-08-26T09:01:00.000Z (chat-2, in reply to Fabia Becaus: "Who reviews the copy?")',
           body: "I will",
           conversationId: "post-1",
           replyTo: Option.some({
@@ -300,10 +302,10 @@ describe("composeBrief for a conversation gathered from chat", () => {
 
     expect(brief).toContain("## Circle chat before the request");
     expect(brief).toContain(
-      "### Message chat-1 by Fabia Becaus at 2026-08-26T09:00:00.000Z\nWho reviews the copy?",
+      "### Fabia Becaus (member) at 2026-08-26T09:00:00.000Z (chat-1)\nWho reviews the copy?",
     );
     expect(brief).toContain(
-      '### Message chat-2 by Bob Smith at 2026-08-26T09:01:00.000Z, in conversation post-1 (in reply to chat-1 by Fabia Becaus: "Who reviews the copy?")\nI will',
+      '### Bob Smith (member) at 2026-08-26T09:01:00.000Z (chat-2, in reply to Fabia Becaus: "Who reviews the copy?"), in conversation post-1\nI will',
     );
     expect(brief.indexOf("## Circle chat before the request")).toBeLessThan(
       brief.indexOf("## Replies ("),

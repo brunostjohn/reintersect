@@ -13,6 +13,7 @@ import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { pairFromMembers } from "#dmExtras/pair";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { VideoMedia } from "#services/videoMedia";
 import { loadDmAgentContext } from "./context.ts";
 
 describe("loadDmAgentContext attachments", () => {
@@ -79,6 +80,7 @@ describe("loadDmAgentContext attachments", () => {
               effective: () => Effect.succeed({ sensitiveValues: [] }),
             } as never),
             Layer.succeed(S3Service, { readFile } as never),
+            Layer.succeed(VideoMedia, {} as never),
           ),
         ),
       );

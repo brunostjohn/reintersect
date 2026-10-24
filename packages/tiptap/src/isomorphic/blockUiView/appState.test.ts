@@ -5,7 +5,7 @@ import {
   integrationBlockInactiveReason,
 } from "./appState.ts";
 
-const APP = { name: "Smoke Poll", archivedAt: null };
+const APP = { name: "Smoke Poll", system: false, archivedAt: null };
 
 describe("integrationBlockInactiveReason", () => {
   it("calls a revoked install uninstalled and a suspended or archived app retired", () => {
@@ -54,6 +54,7 @@ describe("integrationBlockAppFields", () => {
     ).toEqual({
       attribution: {
         name: "Smoke Poll",
+        system: false,
         iconUrl: "https://cdn.test/smoke.png",
         iconSrcset: "https://cdn.test/smoke.png__v/w64.webp 64w",
         iconTransformedAt: 1,
@@ -65,9 +66,18 @@ describe("integrationBlockAppFields", () => {
 
   it("leaves a live block interactive and skips what it doesn't know", () => {
     expect(integrationBlockAppFields({ install: { status: "Active" }, app: APP }, {})).toEqual({
-      attribution: { name: "Smoke Poll" },
+      attribution: { name: "Smoke Poll", system: false },
     });
     expect(integrationBlockAppFields({ install: { status: "Active" } }, {})).toEqual({});
+  });
+
+  it("flags the hidden system app's blocks so the frame can drop their attribution", () => {
+    expect(
+      integrationBlockAppFields(
+        { install: { status: "Active" }, app: { name: "Reintersect", system: true } },
+        {},
+      ),
+    ).toStrictEqual({ attribution: { name: "Reintersect", system: true } });
   });
 });
 

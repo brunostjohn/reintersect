@@ -2,7 +2,7 @@ import type { UsageSnapshot } from "@reintersect/effect/ai";
 import type { CodexReadsState, ObservedUsageOptions, VerifyWarmupOptions } from "./types";
 import { ModelProvider } from "@reintersect/database";
 import { readUsageSnapshot } from "@reintersect/effect/ai";
-import { UserModelCredentialsProvider } from "@reintersect/effect/services";
+import { CredentialOwner, UserModelCredentialsProvider } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Match, Option } from "effect";
 import { codexVerdict, sessionRead, sessionVerdict } from "./classify";
 
@@ -22,7 +22,7 @@ const recordObservedUsage = Effect.fn("modelWarmup.recordObservedUsage")(functio
 
   yield* umc
     .recordUsage({
-      userId: account.userId,
+      owner: CredentialOwner.User({ userId: account.userId }),
       accountId: account.id,
       usage,
       clearsLimit: true,
@@ -86,7 +86,7 @@ const verifyCodex = Effect.fn("modelWarmup.verifyCodex")(function* (options: Ver
     }).pipe(Effect.as(Option.none<UsageSnapshot>()));
   const readUsage = umc
     .fetchAccountUsage({
-      userId: account.userId,
+      owner: CredentialOwner.User({ userId: account.userId }),
       credentialsType: account.provider,
       accountId: account.id,
     })

@@ -4,8 +4,9 @@ import type {
   CircleAgentOutcome,
   CircleAgentTrigger,
 } from "@reintersect/database/generatedClient";
+import type { CircleAgentRequester } from "./contextTypes";
 import { createId } from "@paralleldrive/cuid2";
-import { ConversationType, PrismaService } from "@reintersect/database";
+import { ConversationType, type Prisma, PrismaService } from "@reintersect/database";
 import { ConversationTypeSchema } from "@reintersect/effect/schema";
 import { Array, Clock, Duration, Effect, Match, Option, Schema } from "effect";
 import { StagedCallSchema } from "./callTypes";
@@ -33,6 +34,7 @@ export interface ClaimTurnOptions {
   readonly threadRootId: string | null;
   readonly triggeredByMemberId: string;
   readonly trigger: CircleAgentTrigger;
+  readonly origin?: Prisma.InputJsonValue;
 }
 
 export const claimTurn = Effect.fn("circleAgent.claimTurn")(function* (options: ClaimTurnOptions) {
@@ -42,7 +44,7 @@ export const claimTurn = Effect.fn("circleAgent.claimTurn")(function* (options: 
 
   yield* Effect.annotateCurrentSpan({ "circle_agent.post_id": options.postId });
 
-  const turn = yield* db.circleAgentTurn.upsert({
+  const { triggeredByMember, ...turn } = yield* db.circleAgentTurn.upsert({
     where: { sourceKey: options.sourceKey },
     create: {
       ...options,
@@ -63,7 +65,14 @@ export const claimTurn = Effect.fn("circleAgent.claimTurn")(function* (options: 
     "circle_agent.attempts": turn.attempts,
   });
 
-  return turn;
+  return {
+    ...turn,
+    postId: options.postId,
+    requester: Option.map(
+      Option.fromNullable(triggeredByMember),
+      ({ userId }): CircleAgentRequester => ({ memberId: options.triggeredByMemberId, userId }),
+    ),
+  };
 });
 
 export const markActing = Effect.fn("circleAgent.markActing")(function* (turnId: string) {
@@ -83,6 +92,7 @@ interface RecordActionStartedOptions {
   readonly effect: CircleAgentActionEffect;
   readonly toolkit: string | null;
   readonly toolName: string;
+  readonly participantMemberIds?: ReadonlyArray<string>;
 }
 
 export const recordActionStarted = Effect.fn("circleAgent.recordActionStarted")(function* (
@@ -95,7 +105,12 @@ export const recordActionStarted = Effect.fn("circleAgent.recordActionStarted")(
   const action = yield* db.$transaction(
     Effect.gen(function* () {
       const created = yield* db.circleAgentAction.create({
-        data: { ...options, status: "started", createdAt: new Date(now) },
+        data: {
+          ...options,
+          participantMemberIds: [...(options.participantMemberIds ?? [])],
+          status: "started",
+          createdAt: new Date(now),
+        },
         select: { id: true },
       });
 
@@ -189,6 +204,7 @@ export const CircleAgentPlanSchema = Schema.Union(
   }),
   Schema.Struct({ kind: Schema.Literal("pointer"), chatId: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("call"), message: Schema.String, call: StagedCallSchema }),
+  Schema.Struct({ kind: Schema.Literal("open"), title: Schema.String, opener: Schema.String }),
 );
 
 export type CircleAgentPlan = typeof CircleAgentPlanSchema.Type;
@@ -264,7 +280,7 @@ interface HasNewerTurnInThreadOptions {
   readonly turnId: string;
   readonly postId: string;
   readonly threadRootId: string | null;
-  readonly triggeredByMemberId: string;
+  readonly requester: Option.Option<CircleAgentRequester>;
   readonly createdAt: Date;
 }
 
@@ -278,7 +294,10 @@ export const hasNewerTurnInThread = Effect.fn("circleAgent.hasNewerTurnInThread"
       id: { not: options.turnId },
       postId: options.postId,
       threadRootId: options.threadRootId,
-      triggeredByMemberId: options.triggeredByMemberId,
+      triggeredByMemberId: Option.match(options.requester, {
+        onNone: () => ({ not: null }),
+        onSome: ({ memberId }) => ({ equals: memberId }),
+      }),
       createdAt: { gt: options.createdAt },
     },
     select: { id: true },

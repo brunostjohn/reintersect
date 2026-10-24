@@ -11,9 +11,9 @@ loaders and writers around the same functions.
 
 | Corpus | What it is | Source |
 | --- | --- | --- |
-| `fixtures` | The 15 hand-written `ChatScript`s in `packages/chat-structuring/src/corpus` (about 1,380 messages, invented people, `CORPUS_VERSION`). Since `2026-10-22.1` two of them, `active-drift` and `customer-returns`, reproduce the placement failures found in prod circles from 2026-10-14 to 10-22 with synthetic text: new topics swallowed by the active conversation, missed returns under another name, personal chatter filed as work, media-only and exclamation messages, and a new member's welcome | In the repo |
+| `fixtures` | The 18 hand-written `ChatScript`s in `packages/chat-structuring/src/corpus` (about 1,530 messages, invented people, `CORPUS_VERSION`). Since `2026-10-22.1` two of them, `active-drift` and `customer-returns`, reproduce the placement failures found in prod circles from 2026-10-14 to 10-22 with synthetic text: new topics swallowed by the active conversation, missed returns under another name, personal chatter filed as work, media-only and exclamation messages, and a new member's welcome. Three more, `step-three-dropoff`, `checkout-incident` and `reopened-across-circles`, came with the circle agent's proactive lanes: an overlap between two public circles, an incident nobody picks up and a Decision reopened from another circle | In the repo |
 | `irc` | The annotated `train` (153 files, 67,463 messages), `dev` (10 files, 2,500 messages) and `test` (10 files, 5,000 messages) windows of the Ubuntu IRC disentanglement corpus, converted to `ChatScript` | Downloaded by `irc import` |
-| `interleave` | The single-circle fixture threads, three to a circle, interleaved with a fixed seed and six small-talk lines each (5 circles, about 1,300 messages since corpus `2026-10-22.1`, `INTERLEAVE_VERSION`). Synthetic; it stands in for the internal-thread interleave until `interleave build` exists | Built from the fixtures |
+| `interleave` | The single-circle fixture threads, three to a circle, interleaved with a fixed seed and six small-talk lines each (5 circles, about 1,350 messages, `INTERLEAVE_VERSION`). Synthetic; it stands in for the internal-thread interleave until `interleave build` exists | Built from the fixtures |
 | `golden` | Not built yet; the flags reject it | |
 
 `irc import` downloads `jkkummerfeld/irc-disentanglement` at the pinned commit
@@ -70,7 +70,17 @@ pnpm evals structuring promise check-replay --inputs=<rows.jsonl> --labels=<labe
 pnpm evals structuring promise check-replay --inputs=<rows.jsonl> --labels=<labels.jsonl> --allow-paid [--out=<dir>]
 pnpm evals structuring replay settled|status --inputs=<rows.jsonl> --labels=<labels.jsonl>     # estimate only
 pnpm evals structuring replay settled|status --inputs=<rows.jsonl> --labels=<labels.jsonl> --allow-paid [--out=<dir>]
+pnpm evals structuring ambient dry-run
+pnpm evals structuring ambient run                                              # estimate only
+pnpm evals structuring ambient grid --artifact=<run.json>
+pnpm evals structuring overlap dry-run
+pnpm evals structuring overlap run                                              # estimate only
+pnpm evals structuring overlap rescore --artifact=<run.json>
 ```
+
+- `ambient` and `overlap` measure the proactive lanes (see the proactive lane evals section
+  below). `run --allow-paid` calls Jev (ambient) or the `same_topic` route (overlap); `dry-run`,
+  `grid` and `rescore` make no calls.
 
 - `promise dry-run`, `promise run` and `promise rescore` measure the promise detector (the
   `promise` task from DM extras), not conversation structuring. A run sends a hand-labelled set
@@ -250,6 +260,31 @@ pnpm evals structuring replay settled|status --inputs=<rows.jsonl> --labels=<lab
   probability across more candidates. It writes
   `.claude/experiments/structuring-tune/closed-loop-<ms>.json` with the overrides, the trace and the
   diff against `weights.ts`; `assign run --weights=` applies it to a held-out run.
+
+## Proactive lane evals
+
+Two small suites calibrate the proactive lanes. Each validates its labelled set in `dry-run`,
+writes one `run.json` per paid run under `.claude/experiments/structuring-<suite>/`, and scores
+stored answers again with no calls.
+
+- `ambient` (`ambient/windows/*`, `AMBIENT_WINDOWS_VERSION`): 175 conversation windows cut from
+  eight corpus scripts, each built with the production `ambientJevState`. Labels mark which of
+  `ask`, `revisit`, `incident`, `to_agent`, `handled` and `social` are true and whether Reintersect
+  should look; a look is an unhandled signal that isn't chatter, and the set check enforces it. 15
+  windows carry circle instructions, including near misses whose instructions don't apply. A run
+  asks the production `ambient/questions.ts` once per window through `askJevAboutConversation`;
+  `grid` sweeps look, handledMax and socialMax and prints, per level, the operating point with the
+  best recall at that level's `lookPrecisionTarget` (Low 0.9, Medium 0.8, High 0.65, at least 5
+  looks), ties going to the stricter thresholds, as a proposed `jevThresholds` table.
+- `overlap` (`overlap/pairs.ts`, `OVERLAP_PAIRS_VERSION`): 21 cross-circle pairs labelled `same`,
+  `related` or `different`, including near misses and four pairs into the private Leadership circle
+  of `same-topic-two-circles`. Private pairs stop at `overlapCircleReason`, as in the lane, and never
+  reach the judge. The rest go through the production `same_topic` prompt, schema and route; the
+  report gives precision and recall of `same` at 0.8, 0.85 and 0.9, the levels' overlap
+  confidences.
+
+The eval calls the inner Jev and judge paths directly, so it never reads or adds to the
+`AMBIENT_JEV_DAILY_CALLS_CAP` or spend counters, and it needs no database or Meilisearch.
 
 ## Metrics
 

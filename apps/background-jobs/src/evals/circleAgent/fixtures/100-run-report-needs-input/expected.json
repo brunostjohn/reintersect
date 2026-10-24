@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "run-report",
+  "routing": "Reply",
+  "reason": "The run stopped on a question, so the report says plainly what it needs and from whom; the starter's mention comes from the footer, not the reply.",
+  "answerIncludes": ["export"],
+  "answerExcludes": ["<Mention"],
+  "emoji": "none"
+}

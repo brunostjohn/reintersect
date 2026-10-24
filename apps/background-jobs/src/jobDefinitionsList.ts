@@ -41,9 +41,16 @@ import { ChatImportSuggestMemberMatchesDefinition } from "#jobDefinitions/chatIm
 import { ChatImportSweepDefinition } from "#jobDefinitions/chatImportSweep";
 import { CheckPromiseDefinition } from "#jobDefinitions/checkPromise";
 import { CheckPushReceiptsDefinition } from "#jobDefinitions/checkPushReceipts";
+import { CircleAgentAmbientDefinition } from "#jobDefinitions/circleAgentAmbient";
 import { CircleAgentCheckBackDefinition } from "#jobDefinitions/circleAgentCheckBack";
+import { CircleAgentRoutineRunDefinition } from "#jobDefinitions/circleAgentRoutineRun";
+import { CircleAgentRunReportDefinition } from "#jobDefinitions/circleAgentRunReport";
 import { CircleAgentTurnDefinition } from "#jobDefinitions/circleAgentTurn";
+import { CircleAgentUnpromptedTurnDefinition } from "#jobDefinitions/circleAgentUnpromptedTurn";
+import { CircleAgentVideoWaitDefinition } from "#jobDefinitions/circleAgentVideoWait";
+import { CircleAgentWatchFireDefinition } from "#jobDefinitions/circleAgentWatchFire";
 import { CircleChatAgentMentionDefinition } from "#jobDefinitions/circleChatAgentMention";
+import { CircleRunSteerDefinition } from "#jobDefinitions/circleRunSteer";
 import {
   IntegrationBlockImageSweepDefinition,
   IntegrationBlockPendingSweepDefinition,
@@ -83,6 +90,7 @@ import { DeleteExpiredMessageBoardActivityDefinition } from "#jobDefinitions/del
 import { DeleteExpiredNotificationsDefinition } from "#jobDefinitions/deleteExpiredNotifications";
 import { SendAppDeliveriesDisabledEmailDefinition } from "#jobDefinitions/disabledEmail";
 import { DmAgentTurnDefinition } from "#jobDefinitions/dmAgentTurn";
+import { DmAgentVideoWaitDefinition } from "#jobDefinitions/dmAgentVideoWait";
 import { DrainQueuedMessagesDefinition } from "#jobDefinitions/drainQueuedMessages";
 import { EndCallAtCapDefinition } from "#jobDefinitions/endCallAtCap";
 import { ExpireStuckAppInvocationsDefinition } from "#jobDefinitions/expireStuckAppInvocations";
@@ -99,6 +107,7 @@ import { ExtractPostMemoriesDefinition } from "#jobDefinitions/extractPostMemori
 import { FetchVideoTranscriptDefinition } from "#jobDefinitions/fetchVideoTranscript";
 import { EmitAppMessageFiledEventsDefinition } from "#jobDefinitions/filing";
 import { FinalizeCallDefinition } from "#jobDefinitions/finalizeCall";
+import { FindConversationOverlapDefinition } from "#jobDefinitions/findConversationOverlap";
 import { FlushConversationLoopChangesDefinition } from "#jobDefinitions/flushConversationLoopChanges";
 import { FoldChatImportChannelDefinition } from "#jobDefinitions/foldChatImportChannel";
 import { ForceReleaseStuckGenerationsDefinition } from "#jobDefinitions/forceReleaseStuckGenerations";
@@ -200,6 +209,7 @@ import { SaveCodingCachesDefinition } from "#jobDefinitions/saveCodingCaches";
 import { ScanAgentInitiationsDefinition } from "#jobDefinitions/scanAgentInitiations";
 import { ScanOverdueCounterpartPromisesDefinition } from "#jobDefinitions/scanOverdueCounterpartPromises";
 import { ScoreNotificationRelevanceDefinition } from "#jobDefinitions/scoreNotificationRelevance";
+import { ScoreProactiveOutcomesDefinition } from "#jobDefinitions/scoreProactiveOutcomes";
 import { SeedChatImportMemoryDefinition } from "#jobDefinitions/seedChatImportMemory";
 import { SendCallInviteEmailDefinition } from "#jobDefinitions/sendCallInviteEmail";
 import { SendCallRecapEmailDefinition } from "#jobDefinitions/sendCallRecapEmail";
@@ -221,6 +231,9 @@ import { SummarizeImportedPostDefinition } from "#jobDefinitions/summarizeImport
 import { SummarizeWebPageDefinition } from "#jobDefinitions/summarizeWebPage";
 import { SweepActivityDefinition } from "#jobDefinitions/sweepActivity";
 import { SweepChatStructuringDefinition } from "#jobDefinitions/sweepChatStructuring";
+import { SweepCircleAgentNotesDefinition } from "#jobDefinitions/sweepCircleAgentNotes";
+import { SweepCircleAgentRoutinesDefinition } from "#jobDefinitions/sweepCircleAgentRoutines";
+import { SweepCircleAgentWatchesDefinition } from "#jobDefinitions/sweepCircleAgentWatches";
 import { SweepDmExtrasDefinition } from "#jobDefinitions/sweepDmExtras";
 import { SweepExpiredCodingSandboxesDefinition } from "#jobDefinitions/sweepExpiredCodingSandboxes";
 import { SweepHostedRepositoriesDefinition } from "#jobDefinitions/sweepHostedRepositories";
@@ -229,6 +242,7 @@ import { SweepPendingTaskContinuationsDefinition } from "#jobDefinitions/sweepPe
 import { SweepRepositoryMemoryAvailabilityDefinition } from "#jobDefinitions/sweepRepositoryMemoryAvailability";
 import { SweepStaleGenerationsDefinition } from "#jobDefinitions/sweepStaleGenerations";
 import { SweepStaleQueuedMessagesDefinition } from "#jobDefinitions/sweepStaleQueuedMessages";
+import { SweepWorkspaceModelPoolsDefinition } from "#jobDefinitions/sweepWorkspaceModelPools";
 import { SyncConnectorResourceDefinition } from "#jobDefinitions/syncConnectorResource";
 import { SyncOrganizationSubscriptionSeatsDefinition } from "#jobDefinitions/syncOrganizationSubscriptionSeats";
 import { SyncOrgMarketingPropertiesDefinition } from "#jobDefinitions/syncOrgMarketingProperties";
@@ -484,6 +498,20 @@ export const jobDefinitions = [
   WriteBackConnectorContextDefinition,
   WriteCallDebriefDefinition,
   WriteReferenceContextDefinition,
+  SweepCircleAgentRoutinesDefinition,
+  CircleAgentRoutineRunDefinition,
+  SweepCircleAgentWatchesDefinition,
+  CircleAgentWatchFireDefinition,
+  SweepCircleAgentNotesDefinition,
+  SweepWorkspaceModelPoolsDefinition,
+  CircleAgentVideoWaitDefinition,
+  DmAgentVideoWaitDefinition,
+  CircleAgentUnpromptedTurnDefinition,
+  ScoreProactiveOutcomesDefinition,
+  CircleAgentAmbientDefinition,
+  FindConversationOverlapDefinition,
+  CircleAgentRunReportDefinition,
+  CircleRunSteerDefinition,
 ] as const;
 
 export type JobDefinitions = (typeof jobDefinitions)[number];

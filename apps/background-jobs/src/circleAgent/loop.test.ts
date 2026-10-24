@@ -1,10 +1,11 @@
 import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import type { ModelDetails } from "@reintersect/effect/schema";
+import type { ModelAccountOwnerKind, ModelDetails } from "@reintersect/effect/schema";
 import type { MemorySubscriptionServices } from "#memory/types";
 import type { CircleAgentModelRoute } from "./loopTypes";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
+import { CredentialOwner } from "@reintersect/effect/services";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import {
   AiObservabilityTestLayer,
@@ -22,6 +23,7 @@ import { CIRCLE_AGENT_PROMPT_VERSION } from "./prompt";
 const stub = vi.hoisted(() => ({
   model: undefined as unknown,
   codexOptions: [] as unknown[],
+  claudeOptions: [] as unknown[],
 }));
 
 vi.mock("@reintersect/effect/ai", async (importOriginal) => {
@@ -30,13 +32,18 @@ vi.mock("@reintersect/effect/ai", async (importOriginal) => {
 
   return {
     ...original,
-    createCodex: (_userId: string, options: unknown) =>
+    createCodex: (owner: unknown, options: object) =>
       EffectRuntime.sync(() => {
-        stub.codexOptions.push(options);
+        stub.codexOptions.push({ owner, ...options });
 
         return () => stub.model;
       }),
-    createClaudeCode: () => EffectRuntime.sync(() => () => stub.model),
+    createClaudeCode: (owner: unknown, options: object) =>
+      EffectRuntime.sync(() => {
+        stub.claudeOptions.push({ owner, ...options });
+
+        return () => stub.model;
+      }),
   };
 });
 
@@ -63,6 +70,14 @@ const CLAUDE_MODEL: ModelDetails = {
   reasoningEfforts: ["low", "medium", "high"],
 };
 
+const CLAUDE_5_5_MODEL: ModelDetails = {
+  provider: "AnthropicClaudeCode",
+  id: "claude-opus-5-5",
+  displayName: "Claude Opus 5.5",
+  maxOutputTokens: 128_000,
+  reasoningEfforts: ["low", "medium", "high"],
+};
+
 const USAGE = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
   outputTokens: { total: 4, text: 4, reasoning: 0 },
@@ -75,6 +90,19 @@ const FINISH_WITH_TOOLS: LanguageModelV4StreamPart = {
   usage: USAGE,
   finishReason: { unified: "tool-calls", raw: "tool_calls" },
 };
+
+const FINISH_WITH_TEXT: LanguageModelV4StreamPart = {
+  type: "finish",
+  usage: USAGE,
+  finishReason: { unified: "stop", raw: "end_turn" },
+};
+
+const textStep = (text: string): ReadonlyArray<LanguageModelV4StreamPart> => [
+  { type: "text-start", id: "text-1" },
+  { type: "text-delta", id: "text-1", delta: text },
+  { type: "text-end", id: "text-1" },
+  FINISH_WITH_TEXT,
+];
 
 const toolCall = (toolName: string, input: object = {}): LanguageModelV4StreamPart => ({
   type: "tool-call",
@@ -117,6 +145,7 @@ const useModel = (options: ScriptedModelOptions) =>
   Effect.sync(() => {
     stub.model = scriptedModel(options);
     stub.codexOptions.length = 0;
+    stub.claudeOptions.length = 0;
   });
 
 const executed: string[] = [];
@@ -154,6 +183,9 @@ const ServicesLayer = Layer.mergeAll(
 interface RouteOptions {
   readonly model: ModelDetails;
   readonly modelProvider: ModelProvider;
+  readonly owner?: CredentialOwner;
+  readonly accountId?: Option.Option<string>;
+  readonly modelOwner?: ModelAccountOwnerKind;
 }
 
 const IMAGE = {
@@ -162,7 +194,13 @@ const IMAGE = {
   mediaType: "image/png",
 };
 
-const makeRoute = ({ model, modelProvider }: RouteOptions) =>
+const makeRoute = ({
+  model,
+  modelProvider,
+  owner = CredentialOwner.User({ userId: USER_ID }),
+  accountId = Option.none(),
+  modelOwner = "member",
+}: RouteOptions) =>
   Effect.gen(function* () {
     const services = yield* Effect.context<MemorySubscriptionServices>();
 
@@ -170,13 +208,40 @@ const makeRoute = ({ model, modelProvider }: RouteOptions) =>
       kind: "subscription",
       model,
       modelProvider,
-      reasoningEffort: "low",
+      reasoningEffort: "medium",
       services,
-      userId: USER_ID,
+      owner,
+      accountId,
+      modelOwner,
+      source: "default",
     } satisfies CircleAgentModelRoute;
   }).pipe(Effect.provide(ServicesLayer));
 
 const CODEX_ROUTE = { model: CODEX_MODEL, modelProvider: ModelProvider.OpenAICodex };
+
+const CLAUDE_5_5_ROUTE = {
+  model: CLAUDE_5_5_MODEL,
+  modelProvider: ModelProvider.AnthropicClaudeCode,
+};
+
+const WORKSPACE_OWNER = CredentialOwner.Workspace({ organizationId: "circle-agent-loop-org" });
+
+const POOL_ACCOUNT_ID = "circle-agent-loop-pool-account";
+
+const POOL_CODEX_ROUTE = {
+  ...CODEX_ROUTE,
+  owner: WORKSPACE_OWNER,
+  accountId: Option.some(POOL_ACCOUNT_ID),
+  modelOwner: "workspace",
+} satisfies RouteOptions;
+
+const unauthorized = () =>
+  new APICallError({
+    message: "Unauthorized",
+    url: "https://example.invalid/v1/responses",
+    requestBodyValues: {},
+    statusCode: 401,
+  });
 
 const loopLayer = (refreshFailedAt: ReadonlyArray<Date | null> = []) =>
   Layer.merge(
@@ -501,6 +566,92 @@ describe("runCircleAgentLoop", () => {
   );
 });
 
+describe("runCircleAgentLoop subscription routing", () => {
+  it.effect("runs a member route on the member's own subscription without pinning", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Reply")] });
+
+      yield* runLoop();
+
+      expect(stub.codexOptions[0]).toMatchObject({
+        owner: CredentialOwner.User({ userId: USER_ID }),
+      });
+      expect(stub.codexOptions[0]).not.toHaveProperty("accountId");
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("pins the pool account on Codex and Claude Code", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Reply")] });
+
+      yield* runLoop(POOL_CODEX_ROUTE);
+      yield* runLoop({
+        ...POOL_CODEX_ROUTE,
+        model: CLAUDE_MODEL,
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+      });
+
+      expect(stub.codexOptions[0]).toMatchObject({
+        owner: WORKSPACE_OWNER,
+        accountId: POOL_ACCOUNT_ID,
+      });
+      expect(stub.claudeOptions[0]).toMatchObject({
+        owner: WORKSPACE_OWNER,
+        accountId: POOL_ACCOUNT_ID,
+      });
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("hands back a rejected pool account before any tool call so the turn can move on", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [unauthorized()] });
+
+      const error = yield* Effect.flip(runLoop(POOL_CODEX_ROUTE));
+
+      expect(error).toMatchObject({
+        _tag: "CircleAgentPoolAccountFailedError",
+        reason: "credentials_rejected",
+        provider: ModelProvider.OpenAICodex,
+        accountId: POOL_ACCOUNT_ID,
+      });
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("ends a pool route that fails after a tool call as model_failed, never stale", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Lookup"), unauthorized()] });
+
+      const error = yield* Effect.flip(runLoop(POOL_CODEX_ROUTE));
+
+      expect(error).toMatchObject({
+        _tag: "CircleAgentModelFailedError",
+        reason: "model_failed",
+        toolCalls: 1,
+      });
+    }).pipe(Effect.provide(loopLayer([FAILED_AT]))),
+  );
+
+  it.effect("never blames the member's sign-in for a pool route that fails", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [new Error("provider exploded")] });
+
+      const error = yield* Effect.flip(runLoop(POOL_CODEX_ROUTE));
+
+      expect(error).toMatchObject({ _tag: "CircleAgentModelFailedError", toolCalls: 0 });
+    }).pipe(Effect.provide(loopLayer([FAILED_AT]))),
+  );
+});
+
 const imageParts = (call: LanguageModelV4CallOptions | undefined) =>
   (call?.prompt ?? []).flatMap((message) =>
     message.role === "user"
@@ -555,22 +706,23 @@ const OUTCOME_OPTIONS = {
   requestNamesAgents: [],
 } as const;
 
-const runOutcomeLoop = Effect.gen(function* () {
-  const route = yield* makeRoute(CODEX_ROUTE);
-  const outcome = yield* makeOutcomeTools(OUTCOME_OPTIONS);
+const runOutcomeLoop = (routeOptions: RouteOptions = CODEX_ROUTE) =>
+  Effect.gen(function* () {
+    const route = yield* makeRoute(routeOptions);
+    const outcome = yield* makeOutcomeTools(OUTCOME_OPTIONS);
 
-  executed.length = 0;
+    executed.length = 0;
 
-  return yield* runCircleAgentOutcomeLoop({
-    route,
-    instructions: INSTRUCTIONS,
-    message: MESSAGE,
-    images: [],
-    tools: { Lookup: LOOKUP, ...outcome.tools },
-    stopToolNames: outcomeToolNames(OUTCOME_OPTIONS),
-    choice: outcome.choice,
+    return yield* runCircleAgentOutcomeLoop({
+      route,
+      instructions: INSTRUCTIONS,
+      message: MESSAGE,
+      images: [],
+      tools: { Lookup: LOOKUP, ...outcome.tools },
+      stopToolNames: outcomeToolNames(OUTCOME_OPTIONS),
+      choice: outcome.choice,
+    });
   });
-});
 
 const draftChoice = Option.some(CircleAgentChoice.Reply({ message: DRAFT }));
 
@@ -587,7 +739,7 @@ describe("runCircleAgentOutcomeLoop", () => {
         ],
       });
 
-      const { loop, choice } = yield* runOutcomeLoop;
+      const { loop, choice } = yield* runOutcomeLoop();
 
       expect(loop).toMatchObject({ steps: 2, toolCalls: 2, exhausted: false });
       expect(choice).toStrictEqual(Option.some(CircleAgentChoice.Reply({ message: REWRITE })));
@@ -604,7 +756,7 @@ describe("runCircleAgentOutcomeLoop", () => {
         script: [toolCallStep("Reply", { message: DRAFT }), toolCallStep("Lookup")],
       });
 
-      const { loop, choice } = yield* runOutcomeLoop;
+      const { loop, choice } = yield* runOutcomeLoop();
 
       expect(loop).toMatchObject({ steps: CIRCLE_AGENT_MAX_STEPS, exhausted: true });
       expect(choice).toStrictEqual(draftChoice);
@@ -620,7 +772,7 @@ describe("runCircleAgentOutcomeLoop", () => {
         script: [toolCallStep("Reply", { message: DRAFT }), new Error("provider exploded")],
       });
 
-      const { loop, choice } = yield* runOutcomeLoop;
+      const { loop, choice } = yield* runOutcomeLoop();
 
       expect(loop).toStrictEqual({
         steps: 1,
@@ -638,7 +790,7 @@ describe("runCircleAgentOutcomeLoop", () => {
 
       yield* useModel({ calls, script: [toolCallStep("Lookup"), new Error("provider exploded")] });
 
-      const error = yield* Effect.flip(runOutcomeLoop);
+      const error = yield* Effect.flip(runOutcomeLoop());
 
       expect(error).toMatchObject({ _tag: "CircleAgentModelFailedError", steps: 1, toolCalls: 1 });
     }).pipe(Effect.provide(loopLayer([null]))),
@@ -660,11 +812,197 @@ describe("runCircleAgentOutcomeLoop", () => {
         ],
       });
 
-      const { loop, choice } = yield* runOutcomeLoop;
+      const { loop, choice } = yield* runOutcomeLoop();
 
       expect(loop).toMatchObject({ steps: 1, toolCalls: 2, exhausted: false });
       expect(calls).toHaveLength(1);
       expect(Option.isSome(choice)).toBe(true);
     }).pipe(Effect.provide(loopLayer())),
+  );
+});
+
+const ANSWER_TEXT = "The launch plan landed on a Friday rollout after the freeze.";
+
+const NUDGE = "Finish by calling one of your tools now.";
+
+const nudgesIn = (call: LanguageModelV4CallOptions | undefined) =>
+  promptText(call).split(NUDGE).length - 1;
+
+const offeredNames = (call: LanguageModelV4CallOptions | undefined) =>
+  Array.map(call?.tools ?? [], (definition) => definition.name);
+
+describe("runCircleAgentLoop text-only steps", () => {
+  it.effect("lets Claude 5.5 choose its tools, since it rejects forced tool use", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Lookup"), toolCallStep("Reply")] });
+
+      yield* runLoop(CLAUDE_5_5_ROUTE);
+
+      expect(Array.map(calls, ({ toolChoice }) => toolChoice)).toStrictEqual([
+        { type: "auto" },
+        { type: "auto" },
+      ]);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect(
+    "nudges once on the same conversation and records the reply without re-running tools",
+    () =>
+      Effect.gen(function* () {
+        const calls: LanguageModelV4CallOptions[] = [];
+
+        yield* useModel({
+          calls,
+          script: [
+            toolCallStep("Lookup"),
+            textStep(ANSWER_TEXT),
+            toolCallStep("Reply", { message: REWRITE }),
+            toolCallStep("Lookup"),
+          ],
+        });
+
+        const { loop, choice } = yield* runOutcomeLoop(CLAUDE_5_5_ROUTE);
+
+        expect(loop).toStrictEqual({
+          steps: 3,
+          toolCalls: 2,
+          exhausted: false,
+          modelProvider: ModelProvider.AnthropicClaudeCode,
+        });
+        expect(choice).toStrictEqual(Option.some(CircleAgentChoice.Reply({ message: REWRITE })));
+        expect(calls).toHaveLength(3);
+        expect(Array.map(calls, nudgesIn)).toStrictEqual([0, 0, 1]);
+        expect(promptText(calls[2])).toContain(ANSWER_TEXT);
+        expect(promptText(calls[2])).toContain("Lookup");
+        expect(offeredNames(calls[2])).toContain("Reply");
+        expect(offeredNames(calls[2])).not.toContain("Lookup");
+        expect(executed).toStrictEqual(["Lookup"]);
+      }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("names only the outcome tools the turn offers in the nudge", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [textStep(ANSWER_TEXT), toolCallStep("Reply")] });
+
+      const result = yield* runLoop(CLAUDE_5_5_ROUTE);
+
+      expect(result).toMatchObject({ steps: 2, toolCalls: 1, exhausted: false });
+      expect(promptText(calls[1])).toContain("call Reply with that answer");
+      expect(promptText(calls[1])).not.toContain("StayQuiet");
+      expect(executed).toStrictEqual(["Reply"]);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("fails a turn that answers in text again after the nudge", () =>
+    Effect.gen(function* () {
+      const errors = yield* Effect.forEach(
+        [CLAUDE_5_5_ROUTE, { ...POOL_CODEX_ROUTE, ...CLAUDE_5_5_ROUTE }],
+        (route) =>
+          Effect.gen(function* () {
+            const calls: LanguageModelV4CallOptions[] = [];
+
+            yield* useModel({ calls, script: [textStep(ANSWER_TEXT), textStep(ANSWER_TEXT)] });
+
+            const error = yield* Effect.flip(runLoop(route));
+
+            expect(calls).toHaveLength(2);
+            expect(Array.map(calls, nudgesIn)).toStrictEqual([0, 1]);
+            expect(executed).toStrictEqual([]);
+
+            return error;
+          }),
+      );
+
+      expect(errors).toMatchObject([
+        {
+          _tag: "CircleAgentModelFailedError",
+          reason: "model_failed",
+          provider: ModelProvider.AnthropicClaudeCode,
+          steps: 2,
+          toolCalls: 0,
+        },
+        {
+          _tag: "CircleAgentModelFailedError",
+          reason: "model_failed",
+          provider: ModelProvider.AnthropicClaudeCode,
+          steps: 2,
+          toolCalls: 0,
+        },
+      ]);
+    }).pipe(Effect.provide(loopLayer([null]))),
+  );
+
+  it.effect("never nudges past the step limit", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({
+        calls,
+        script: [
+          ...Array.replicate(toolCallStep("Lookup"), CIRCLE_AGENT_MAX_STEPS - 1),
+          textStep(ANSWER_TEXT),
+        ],
+      });
+
+      const error = yield* Effect.flip(runLoop(CLAUDE_5_5_ROUTE));
+
+      expect(error).toMatchObject({
+        _tag: "CircleAgentModelFailedError",
+        steps: CIRCLE_AGENT_MAX_STEPS,
+        toolCalls: CIRCLE_AGENT_MAX_STEPS - 1,
+      });
+      expect(calls).toHaveLength(CIRCLE_AGENT_MAX_STEPS);
+      expect(Array.some(calls, (call) => nudgesIn(call) > 0)).toBe(false);
+    }).pipe(Effect.provide(loopLayer([null]))),
+  );
+
+  it.effect("counts the nudge toward the step limit", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({
+        calls,
+        script: [
+          ...Array.replicate(toolCallStep("Lookup"), CIRCLE_AGENT_MAX_STEPS - 2),
+          textStep(ANSWER_TEXT),
+          toolCallStep("Lookup"),
+        ],
+      });
+
+      const result = yield* runLoop(CLAUDE_5_5_ROUTE);
+
+      expect(result).toStrictEqual({
+        steps: CIRCLE_AGENT_MAX_STEPS,
+        toolCalls: CIRCLE_AGENT_MAX_STEPS - 1,
+        exhausted: true,
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+      });
+      expect(calls).toHaveLength(CIRCLE_AGENT_MAX_STEPS);
+      expect(nudgesIn(calls.at(-1))).toBe(1);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("keeps required on Codex and never nudges a text-only step", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [textStep(ANSWER_TEXT), toolCallStep("Reply")] });
+
+      const fiber = yield* Effect.fork(Effect.flip(runLoop()));
+
+      yield* advanceUntil(() => fiber.unsafePoll() !== null);
+
+      const error = yield* Fiber.join(fiber);
+
+      expect(error).toMatchObject({ _tag: "CircleAgentModelFailedError", toolCalls: 0 });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.toolChoice).toStrictEqual({ type: "required" });
+      expect(nudgesIn(calls[0])).toBe(0);
+      expect(executed).toStrictEqual([]);
+    }).pipe(Effect.provide(loopLayer([null]))),
   );
 });

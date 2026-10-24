@@ -264,7 +264,7 @@ describe("loadIntegrationBlockTools", () => {
         expect(gated(devRefresh)).toBe(true);
         expect(gated(tools[insertToolKey({ slug, blockType: "deploy" })])).toBe(false);
         expect(gated(tools[insertToolKey({ slug, blockType: "deploy", dev: true })])).toBe(true);
-        expect(devRefresh?.description).toContain('install="dev"');
+        expect(devRefresh?.description).toContain("Install: dev");
         expect(yield* runTool(refresh, { blockId: blocks.workspace })).toMatchObject({
           status: "failed",
           reason: "not-offered",

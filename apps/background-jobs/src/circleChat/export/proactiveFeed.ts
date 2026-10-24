@@ -74,7 +74,7 @@ const feedbackRecord = (scrub: ProactiveScrub, feedback: ProactiveFeedbackEvent)
   messageId: idOrDeleted(scrub, feedback.messageId),
   kind: feedback.kind,
   conversationId: idOrDeleted(scrub, feedback.postId),
-  memberId: scrub.pseudonymiser.person(feedback.memberId),
+  memberId: personOrNull(scrub, feedback.memberId),
   feedback: feedback.feedback,
   dismissed: feedback.dismissed,
   noteDeleted: feedback.proactiveMessageId === null,

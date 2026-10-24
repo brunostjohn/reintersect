@@ -9,13 +9,14 @@ import { Array, Either, Match, Option, ParseResult, Record, Schema } from "effec
 import { parseEvalFlags } from "#evals/flags";
 import { ML_SCORER_DIRECTORY } from "#evals/structuring/assign/mlScorer";
 import { IRC_SPLITS } from "#evals/structuring/irc/manifest";
+import { LANE_EVAL_USAGE, laneSuiteOf, parseLaneCommand } from "#evals/structuring/lanes/args";
 import { PROMISE_EVAL_USAGE, parsePromiseCommand } from "#evals/structuring/promise/args";
 import { parseReplayCommand, REPLAY_EVAL_USAGE } from "#evals/structuring/replay/args";
 
 const STRUCTURING_CORE_USAGE =
   "structuring: validate |status run|settled run|cards run [--pipeline=rules|frontier] [--allow-paid] [--out=<dir>] | status rescore|settled rescore <run.json> | assign run [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--pipeline=frontier|cascade|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity] [--scripts=<id,id>] | assign tune-scorer [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]] | irc import [--splits=train,dev,test] [--force] | shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]";
 
-export const STRUCTURING_EVAL_USAGE = `${STRUCTURING_CORE_USAGE} | ${PROMISE_EVAL_USAGE} | ${REPLAY_EVAL_USAGE}`;
+export const STRUCTURING_EVAL_USAGE = `${STRUCTURING_CORE_USAGE} | ${PROMISE_EVAL_USAGE} | ${REPLAY_EVAL_USAGE} | ${LANE_EVAL_USAGE}`;
 
 export class StructuringArgsError extends Schema.TaggedError<StructuringArgsError>()(
   "StructuringArgsError",
@@ -257,7 +258,12 @@ const parseOwnArgs = (command: string, paths: ReadonlyArray<string>) =>
     Match.when("replay", () =>
       Option.some<Either.Either<StructuringCommand, string>>(parseReplayCommand(paths)),
     ),
-    Match.orElse(() => Option.none<Either.Either<StructuringCommand, string>>()),
+    Match.orElse(() =>
+      Option.map(
+        laneSuiteOf(command),
+        (suite): Either.Either<StructuringCommand, string> => parseLaneCommand(suite, paths),
+      ),
+    ),
   );
 
 export const parseStructuringCommand = (
@@ -297,4 +303,5 @@ export const isStructuringCommand = (command: string) =>
   command === "shadow-report" ||
   command === "promise" ||
   command === "replay" ||
+  Option.isSome(laneSuiteOf(command)) ||
   Option.isSome(cardTaskOf(command));

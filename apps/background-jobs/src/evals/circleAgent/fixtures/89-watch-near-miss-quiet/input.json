@@ -1,0 +1,53 @@
+{
+  "mode": "watch",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Circle chat of Harbor Payments, where the team talks about payouts, chargebacks and checkout.",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "origin": {
+    "kind": "watch",
+    "topic": "Chargeback disputes",
+    "description": "Conversations where a customer chargeback is disputed, lost or needs evidence. General refund questions don't count.",
+    "hits": [
+      {
+        "title": "Refund policy wording for annual plans",
+        "permalink": "https://app.reintersect.com/circles/support/conversation/post-refund-wording",
+        "opening": "Customers keep asking whether annual plans are refundable after the first month. Can we tighten the pricing page so it says refunds are prorated for the first 30 days only?"
+      }
+    ]
+  }
+}

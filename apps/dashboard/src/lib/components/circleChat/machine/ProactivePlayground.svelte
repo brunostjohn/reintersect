@@ -9,9 +9,11 @@
   import { ProactiveFeedbackSchema } from "@reintersect/effect/schema";
   import { Array, Option, Schema } from "effect";
   import { untrack } from "svelte";
+  import { COMPLETE } from "$lib/components/agents/storyZero";
   import ChatStoryProvider from "$lib/components/circleChat/chat/ChatStoryProvider.svelte";
-  import MachineStoryRows from "./MachineStoryRows.svelte";
-  import { citationView, MACHINE_STORY_TEAM, MACHINE_STORY_VIEWER } from "./machineStoryFixtures";
+  import { MACHINE_STORY_TEAM, MACHINE_STORY_VIEWER } from "./machineStoryFixtures";
+  import ProactiveStoryScene from "./ProactiveStoryScene.svelte";
+  import { proactiveStoryView } from "./proactiveRichStoryFixtures";
   import { proactiveRows } from "./proactiveStoryFixtures";
 
   interface Response {
@@ -25,9 +27,12 @@
     status?: ProactiveStoryState;
     theme?: StoryTheme;
     width?: StoryWidth;
+    run?: "ready" | "fails";
   }
 
-  const { scenario = "all", status = "open", theme, width = "main" }: Props = $props();
+  const { scenario = "all", status = "open", theme, width = "main", run }: Props = $props();
+
+  const CONNECTED_AT = Date.now() - 86_400_000;
 
   const DismissArgs = Schema.Struct({
     proactiveId: Schema.String,
@@ -54,6 +59,30 @@
     );
   };
 
+  const runView = (queryName: string | undefined, args: unknown) => {
+    if (queryName === "ai.modelProviders") {
+      return {
+        current: [
+          {
+            provider: "AnthropicClaudeCode",
+            accountEmail: "story@reintersect.com",
+            createdAt: CONNECTED_AT,
+            refreshFailedAt: null,
+          },
+        ],
+        details: COMPLETE,
+      };
+    }
+    if (queryName === "circles.findBySlug") {
+      return {
+        current: { id: MACHINE_STORY_TEAM.id, emoji: "🚀", name: "Launch" },
+        details: COMPLETE,
+      };
+    }
+
+    return proactiveStoryView(queryName, args);
+  };
+
   const mutate = ({ mutatorName, args }: StoryZeroMutation) => {
     const decoded = Schema.decodeUnknownOption(DismissArgs)(args);
 
@@ -66,7 +95,7 @@
 </script>
 
 <ChatStoryProvider
-  viewFor={citationView}
+  viewFor={run === undefined ? proactiveStoryView : runView}
   {mutate}
   memberId={MACHINE_STORY_VIEWER}
   team={MACHINE_STORY_TEAM}
@@ -77,6 +106,6 @@
     class="mx-auto w-full max-w-3xl overflow-hidden rounded-lg border border-border/70 pt-2"
     data-proactive-story={scenario}
   >
-    <MachineStoryRows {rows} />
+    <ProactiveStoryScene {rows} {run} />
   </div>
 </ChatStoryProvider>

@@ -115,6 +115,35 @@ describe("loadReplyMessageDocument", () => {
     ),
   );
 
+  it.effect("names the reply's files in assetText and keeps them out of the text", () =>
+    Effect.gen(function* () {
+      const document = yield* loadReplyMessageDocument("reply-1");
+
+      expect(Option.getOrThrow(document)).toMatchObject({
+        text: "Alerting is live now.",
+        assetText: '[image "dashboard.png"]\n[file "runbook.pdf" (application/pdf)]',
+      });
+    }).pipe(
+      Effect.provide(
+        makePrismaLayer({
+          reply: {
+            ...REPLY,
+            content: {
+              type: "doc",
+              content: [
+                ...paragraph("Alerting is live now.").content,
+                { type: "image", attrs: { id: "asset-dashboard", title: "dashboard.png" } },
+              ],
+            },
+            attachments: [
+              { id: "asset-runbook", fileName: "runbook.pdf", mimeType: "application/pdf" },
+            ],
+          },
+        }),
+      ),
+    ),
+  );
+
   it.effect("returns no document for a missing reply", () =>
     Effect.gen(function* () {
       expect(yield* loadReplyMessageDocument("reply-1")).toEqual(Option.none());

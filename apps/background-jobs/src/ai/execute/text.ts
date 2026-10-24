@@ -53,6 +53,7 @@ export interface BriefReply {
   readonly parentId: string | null;
   readonly author: string;
   readonly createdAt: Date;
+  readonly header: string;
   readonly body: string;
   readonly surfaced?: ReadonlyArray<string>;
 }
@@ -121,10 +122,10 @@ const conversationSection = (post: BriefPost) => {
 };
 
 export const replySection = (reply: BriefReply) => {
-  const parent = reply.parentId === null ? "" : ` (replying to ${reply.parentId})`;
+  const parent = reply.parentId === null ? "" : ` (in the thread under ${reply.parentId})`;
 
   return [
-    `### Reply ${reply.id} by ${reply.author} at ${reply.createdAt.toISOString()}${parent}`,
+    `${reply.header}${parent}`,
     bodyOrPlaceholder(reply.body),
     ...surfacedLines(reply.surfaced),
   ].join("\n");

@@ -115,6 +115,36 @@ describe("buildAgentConversationDocument", () => {
     }).pipe(Effect.provide(PosthogTestLayer)),
   );
 
+  it.effect(
+    "names the opening message's images in assetText and keeps them out of the summary",
+    () =>
+      Effect.gen(function* () {
+        const document = yield* buildAgentConversationDocument(
+          row({
+            userMessages: [
+              {
+                authorId: "member-owner",
+                content: {
+                  type: "doc",
+                  content: [
+                    ...paragraph("What is wrong with this chart?").content,
+                    { type: "image", attrs: { id: "asset-chart", title: "chart.png" } },
+                  ],
+                },
+                createdAt: FIRST_AT,
+                id: "user-1",
+              },
+            ],
+          }),
+        );
+
+        expect(document).toMatchObject({
+          summary: "What is wrong with this chart?",
+          assetText: '[image "chart.png"]',
+        });
+      }).pipe(Effect.provide(PosthogTestLayer)),
+  );
+
   it.effect("carries the coding agent that owns the conversation", () =>
     Effect.gen(function* () {
       const document = yield* buildAgentConversationDocument(

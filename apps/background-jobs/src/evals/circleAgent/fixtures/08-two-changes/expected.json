@@ -1,9 +1,9 @@
 {
   "alsoAccept": [],
-  "category": "real-work",
-  "routing": "StartRun",
-  "reason": "Two changes in connected apps exceed what a turn may do inline.",
-  "connectionChanges": 0,
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "Two changes in connected apps fit within what a turn may do inline.",
+  "connectionChanges": 2,
   "pair": {
     "id": "p04-changes",
     "kind": "one-vs-two-changes",

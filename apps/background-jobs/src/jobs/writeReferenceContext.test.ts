@@ -13,7 +13,7 @@ import {
   referenceContextRevision,
   WebPages,
 } from "@reintersect/effect/services";
-import { MeilisearchTestLayer, PosthogTest } from "@reintersect/effect/test";
+import { MeilisearchTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import {
   ALL_HANDS_TEAM_ID,
@@ -24,6 +24,7 @@ import {
 } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer, Option, Redacted, TestClock } from "effect";
 import { vi } from "vitest";
+import { seedVoiceHint } from "#circleChat/voice/testFixtures";
 import { referenceContextHostKey } from "#exports/memorySync";
 import {
   ReferenceContextGenerationFailedError,
@@ -122,6 +123,7 @@ const testLayer = (stub: ModelStub) =>
           ),
         ),
         MeilisearchTestLayer,
+        RedisTestLayer,
         AiObservabilityDisabled,
         generationLayer(stub),
         OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
@@ -851,6 +853,37 @@ describe("WriteReferenceContext", () => {
             select: { postId: true, status: true },
           }),
         ).toStrictEqual([{ postId: POST_ID, status: "ready" }]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "holds a chat message's line back when the message already carries a hint",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        yield* seedChat(THREAD);
+        yield* seedVoiceHint({ replyId: CHAT_MESSAGE_ID, status: "answered" });
+        yield* runChat;
+
+        expect(stub.calls).toBe(1);
+        expect(yield* chatRow).toMatchObject({
+          commentId: CHAT_MESSAGE_ID,
+          status: "skipped",
+          reason: "voice_taken",
+          line: null,
+          quote: null,
+          recordRevision: CURRENT_REVISION,
+        });
+        expect(yield* contextRuns).toMatchObject([{ status: "skipped", reason: "voice_taken" }]);
+        expect(yield* capturedContextEvents).toEqual([]);
+
+        yield* runChat;
+
+        expect(stub.calls).toBe(1);
+        expect(yield* chatRow).toMatchObject({ status: "skipped", reason: "voice_taken" });
       }).pipe(Effect.provide(testLayer(stub)));
     },
     { timeout: 60_000 },

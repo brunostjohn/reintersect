@@ -1,6 +1,10 @@
 import { ConversationType, PrismaService } from "@reintersect/database";
 import { HARNESS_MODEL_PROVIDER } from "@reintersect/effect/schema";
-import { agentHarnessesEnabled, validateModelSelection } from "@reintersect/effect/services";
+import {
+  agentHarnessesEnabled,
+  CredentialOwner,
+  validateModelSelection,
+} from "@reintersect/effect/services";
 import { Effect, Match, Option } from "effect";
 import { type InitiationModel, initiationModel } from "#memory/initiations/model";
 import { providerRoute } from "#memory/route";
@@ -24,7 +28,7 @@ const reintersectRunModel = Effect.fn("circleAgent.circleRunModel")(function* ({
     onSome: Effect.succeed,
   });
 
-  yield* validateModelSelection({ ...model, userId }).pipe(
+  yield* validateModelSelection({ ...model, owner: CredentialOwner.User({ userId }) }).pipe(
     Effect.catchTags({
       ModelCredentialsMissingError: () =>
         new AgentRunModelUnavailableError({ memberId, reason: "credentials_missing" }),
@@ -113,7 +117,7 @@ const namedAgentRunModel = Effect.fn("circleAgent.runModel.named")(function* (
     return yield* agentUnavailable(options, "not_enabled");
 
   const gap = yield* circleAgentModelGap({
-    userId: member.userId,
+    owner: CredentialOwner.User({ userId: member.userId }),
     provider: HARNESS_MODEL_PROVIDER[agent],
   });
 
@@ -125,7 +129,10 @@ const namedAgentRunModel = Effect.fn("circleAgent.runModel.named")(function* (
     onNone: () => defaultAgentModel(options),
   });
 
-  yield* validateModelSelection({ ...model, userId: member.userId }).pipe(
+  yield* validateModelSelection({
+    ...model,
+    owner: CredentialOwner.User({ userId: member.userId }),
+  }).pipe(
     Effect.catchTags({
       ModelCredentialsMissingError: () => agentUnavailable(options, "not_connected"),
       ModelNotAvailableError: () => agentUnavailable(options, "model_unavailable"),

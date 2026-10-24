@@ -10,8 +10,13 @@ import { Array, Effect, Option } from "effect";
 import { listActions, recordActionFinished, recordActionStarted } from "./turnState";
 
 export const MAX_CIRCLE_WRITES: Readonly<Record<LedgerCircleWriteKind, number>> = {
-  bookmark: 1,
+  bookmark: 3,
   checkBack: 1,
+  note: 3,
+  routine: 2,
+  watch: 2,
+  steer: 1,
+  status: 3,
 };
 
 export const makeCircleAgentWriteLedger = Effect.fn("circleAgent.makeWriteLedger")(function* (

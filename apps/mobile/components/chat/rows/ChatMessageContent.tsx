@@ -54,7 +54,12 @@ export const ChatMessageContent = ({
       <View style={styles.line}>
         <View style={row.isGif ? styles.gifBody : styles.body}>
           {row.content === null ? null : (
-            <BlockRow rowKey={rowKey} inset={CHAT_SIZE.gutter} blocks={row.integrationBlocks}>
+            <BlockRow
+              rowKey={rowKey}
+              inset={CHAT_SIZE.gutter}
+              blocks={row.integrationBlocks}
+              mirrors={row.integrationBlockMirrors}
+            >
               <TiptapContent content={row.content} textClassName={BODY_TEXT_CLASS} />
             </BlockRow>
           )}

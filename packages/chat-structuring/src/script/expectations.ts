@@ -20,7 +20,16 @@ export const AgreedExpectationSchema = Schema.Struct({
   evidenceMessageIds: Schema.NonEmptyArray(ScriptIdSchema),
 });
 
-export const ProactiveCaseSchema = Schema.Literal("reopens", "same_topic", "answerable", "stuck");
+export const ProactiveCaseSchema = Schema.Literal(
+  "reopens",
+  "same_topic",
+  "stuck",
+  "who_knows",
+  "triage",
+  "call_recall",
+  "follow_up",
+  "overlap",
+);
 
 export const ProactiveExpectationSchema = Schema.Struct({
   atMs: OffsetMsSchema,

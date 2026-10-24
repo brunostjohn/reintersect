@@ -20,6 +20,13 @@ enum PostNotificationPreference {
   muted
 }
 
+enum CircleAgentLevel {
+  mentions
+  low
+  medium
+  high
+}
+
 model Team {
   id                        String                                  @id @default(cuid())
   name                      String
@@ -32,6 +39,7 @@ model Team {
   visibility                TeamVisibility                          @default(private)
   joinPolicy                TeamJoinPolicy                          @default(open)
   external                  Boolean                                 @default(false)
+  agentLevel                CircleAgentLevel?
   legacyPostCount           Int                                     @default(0) @map("postCount")
   legacyEventCount          Int                                     @default(0) @map("eventCount")
   teamMembers               TeamMember[]
@@ -87,6 +95,11 @@ model Team {
   integrationBlockMirrors   IntegrationBlockMirror[]
   appInvocations            AppInvocation[]
   appEventSubscriptions     AppEventSubscription[]
+  circleAgentTurns          CircleAgentTurn[]                       @relation("CircleAgentTurnTeam")
+  circleAgentNotes          CircleAgentNote[]                       @relation("CircleAgentNoteTeam")
+  circleAgentAnchoredNotes  CircleAgentNote[]                       @relation("CircleAgentNoteAnchorTeam")
+  circleAgentRoutines       CircleAgentRoutine[]                    @relation("CircleAgentRoutineTeam")
+  circleAgentWatches        CircleAgentWatch[]                      @relation("CircleAgentWatchTeam")
 
   activityItems  ActivityItem[]
   memberPromises MemberPromise[]
@@ -171,6 +184,11 @@ model TeamMessageBoardPost {
   slackFoldedChannel       ChatImportChannel?
   circleAgentTurns         CircleAgentTurn[]
   circleAgentCheckBacks    CircleAgentCheckBack[]
+  circleAgentAnchoredNotes CircleAgentNote[]                  @relation("CircleAgentNoteAnchorPost")
+  circleAgentSourcedNotes  CircleAgentNote[]                  @relation("CircleAgentNoteSourcePost")
+  circleAgentRoutines      CircleAgentRoutine[]               @relation("CircleAgentRoutineSourcePost")
+  circleAgentWatches       CircleAgentWatch[]                 @relation("CircleAgentWatchSourcePost")
+  circleAgentWatchHits     CircleAgentWatchHit[]              @relation("CircleAgentWatchHitPost")
   connectReplica           ConnectReplica?
   publicLinks              PublicLink[]
   mergedInto               TeamMessageBoardPost?              @relation("PostMergedInto", fields: [mergedIntoPostId], references: [id], onDelete: SetNull)

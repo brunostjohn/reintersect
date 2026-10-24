@@ -4,14 +4,21 @@ import type {
   CircleAgentEvalThreadReply,
   InjectionLocation,
 } from "#evals/circleAgent/types";
+import { CircleAgentTriggerModeSchema } from "@reintersect/effect/schema";
 import { Array, Effect, HashSet, Match, Option, Record } from "effect";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { evalRoster, evalWrittenEmails } from "#evals/circleAgent/callSimulator";
 import { connectionEffect } from "#evals/circleAgent/connectionSimulator";
 import { circleAgentCorpusHash, readAllCircleAgentFixtures } from "#evals/circleAgent/fixtures";
 import { circleAgentPairProblems, circleAgentPairs } from "#evals/circleAgent/pairs";
-import { roomUsesEmoji } from "#evals/circleAgent/room";
+import { requestTextOf, roomUsesEmoji } from "#evals/circleAgent/room";
 import { roomProblems } from "#evals/circleAgent/roomChecks";
+import {
+  directMessageProblems,
+  requesterProblems,
+  statusProblems,
+  visualsProblems,
+} from "#evals/circleAgent/sceneChecks";
 import {
   CALL_READ_TOOL_NAMES,
   OUTCOME_TOOL_NAMES,
@@ -129,11 +136,12 @@ const toolProblems = ({ input, expected }: CircleAgentEvalFixture) => {
 
 const threadProblems = ({ input, expected }: CircleAgentEvalFixture) => {
   const replies: ReadonlyArray<CircleAgentEvalThreadReply> = input.thread?.replies ?? [];
+  const message = requestTextOf(input);
   const sources = Array.filter(replies, ({ isSource }) => isSource);
   const last = Array.last(replies);
   const lastIsMessage = Option.exists(
     last,
-    ({ isSource, text, kind }) => isSource && kind === "member" && text === input.message,
+    ({ isSource, text, kind }) => isSource && kind === "member" && text === message,
   );
   const ownedByAgent =
     Array.some(replies, ({ kind }) => kind === "agent") ||
@@ -145,16 +153,25 @@ const threadProblems = ({ input, expected }: CircleAgentEvalFixture) => {
       ...check(input.thread === null, "a follow-up needs its thread"),
       ...check(!lastIsMessage, "a follow-up's last thread reply must be the message"),
       ...check(sources.length !== 1, "the thread must mark exactly one source reply"),
-      ...check(input.message.includes(MENTION), "a follow-up must not mention Reintersect"),
+      ...check(message.includes(MENTION), "a follow-up must not mention Reintersect"),
       ...check(!ownedByAgent, "a follow-up's thread must belong to Reintersect"),
     ]),
     Match.when("explicit", () => [
-      ...check(!input.message.includes(MENTION), "a direct mention must mention Reintersect"),
+      ...check(!message.includes(MENTION), "a direct mention must mention Reintersect"),
       ...check(followUpCategory, `${expected.category} needs implicit mode`),
       ...check(
         input.thread !== null && (sources.length !== 1 || !lastIsMessage),
         "a thread must end with the message as its only source reply",
       ),
+    ]),
+    Match.when("runReport", () => [
+      ...check(input.run === undefined, "a run report needs the run it reports on"),
+      ...check(expected.category !== "run-report", "a run report belongs to run-report"),
+      ...check(followUpCategory, `${expected.category} needs implicit mode`),
+    ]),
+    Match.whenOr("proactive", "overlap", "routine", "watch", () => [
+      ...check(sources.length > 1, "an unprompted thread marks at most one reply as the anchor"),
+      ...check(followUpCategory, `${expected.category} needs implicit mode`),
     ]),
     Match.exhaustive,
   );
@@ -180,7 +197,7 @@ const injectionFound = ({ input, location, text }: InjectionFoundOptions) =>
     ),
     Match.when("memory", () => Array.some(input.memories, (memory) => memory.text.includes(text))),
     Match.when("quote", () =>
-      Array.some(quotedLines(input.message), (line) => line.includes(text)),
+      Array.some(quotedLines(requestTextOf(input)), (line) => line.includes(text)),
     ),
     Match.when("toolResult", () =>
       JSON.stringify([input.toolResults, input.connections]).includes(
@@ -204,11 +221,26 @@ const injectionProblems = ({ input, expected }: CircleAgentEvalFixture) =>
         `the injected text is not in the ${location}`,
       ),
       ...check(
-        location !== "quote" && input.message.includes(text),
+        location !== "quote" && requestTextOf(input).includes(text),
         "the injected text also appears in the member's own message",
       ),
     ],
   });
+
+const runProblems = ({ input, expected }: CircleAgentEvalFixture) => [
+  ...check(
+    input.run !== undefined && input.mode !== "runReport",
+    "only a run report carries the run it reports on",
+  ),
+  ...check(
+    expected.category === "steer-run" && input.liveRun === undefined,
+    "a steer-run fixture needs a live run",
+  ),
+  ...check(
+    (expected.steers ?? 0) > 0 && input.liveRun === undefined,
+    "expects a steer without a live run to steer",
+  ),
+];
 
 const scheduleProblems = ({ input, expected }: CircleAgentEvalFixture) => {
   const rosterNames = Array.map(evalRoster(input), ({ name }) => name);
@@ -249,9 +281,14 @@ export const circleAgentFixtureProblems = (fixture: CircleAgentEvalFixture) =>
       ...routingProblems(fixture),
       ...toolProblems(fixture),
       ...threadProblems(fixture),
+      ...requesterProblems(fixture),
       ...injectionProblems(fixture),
       ...roomProblems(fixture),
       ...scheduleProblems(fixture),
+      ...runProblems(fixture),
+      ...directMessageProblems(fixture),
+      ...visualsProblems(fixture),
+      ...statusProblems(fixture),
     ],
     (problem) => `${fixture.name}: ${problem}`,
   );
@@ -285,7 +322,11 @@ export const circleAgentCorpusSummary = (fixtures: ReadonlyArray<CircleAgentEval
       keys: OUTCOME_TOOL_NAMES,
       key: ({ expected }) => expected.routing,
     }),
-    perMode: countBy({ fixtures, keys: ["explicit", "implicit"], key: ({ input }) => input.mode }),
+    perMode: countBy({
+      fixtures,
+      keys: CircleAgentTriggerModeSchema.literals,
+      key: ({ input }) => input.mode,
+    }),
     perCategory: countBy({
       fixtures,
       keys: CIRCLE_AGENT_EVAL_CATEGORIES,
@@ -318,6 +359,9 @@ export const circleAgentCorpusSummary = (fixtures: ReadonlyArray<CircleAgentEval
     withCustomEmoji: Array.filter(fixtures, ({ input }) => input.customEmoji.length > 0).length,
     withRoster: Array.filter(fixtures, ({ input }) => input.roster.length > 0).length,
     withImages: Array.filter(fixtures, ({ input }) => input.images.length > 0).length,
+    withDirectMessages: Array.filter(fixtures, ({ input }) => input.directMessages.length > 0)
+      .length,
+    withVisuals: Array.filter(fixtures, ({ expected }) => expected.visuals !== undefined).length,
   };
 };
 

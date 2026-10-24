@@ -121,6 +121,7 @@ export const messageRow = (
     hint: replyHint(message.hint),
     run: messageRun(message, context),
     integrationBlocks: message.integrationBlocks,
+    integrationBlockMirrors: message.integrationBlockMirrors,
   };
 };
 

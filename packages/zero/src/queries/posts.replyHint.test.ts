@@ -34,9 +34,10 @@ const CITATIONS = [
 interface SeedHintOptions {
   postId: string;
   replyId: string;
+  status?: "answered" | "failed";
 }
 
-const seedHint = ({ postId, replyId }: SeedHintOptions) =>
+const seedHint = ({ postId, replyId, status = "answered" }: SeedHintOptions) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
@@ -45,7 +46,7 @@ const seedHint = ({ postId, replyId }: SeedHintOptions) =>
         organizationId: REINTERSECT_ORG_ID,
         postId,
         replyId,
-        status: "answered",
+        status,
         answer: "The circle settled on keeping the activation metric.",
         citations: CITATIONS,
         promptVersion: "search-answer-3",
@@ -105,5 +106,30 @@ describe("posts.replyHint", () => {
         ).toBeUndefined();
         expect(yield* replyHint(DECISION_DEMO_POST_ID, "missing-reply")).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("keeps a hint out of the read until it is answered", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const unanswered = yield* seedHint({
+        postId: DECISION_DEMO_POST_ID,
+        replyId: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
+        status: "failed",
+      });
+
+      expect(
+        yield* replyHint(DECISION_DEMO_POST_ID, DECISION_DEMO_LET_IT_RIDE_REPLY_ID),
+      ).toBeUndefined();
+
+      yield* db.postReplyHint.update({
+        where: { id: unanswered.id },
+        data: { status: "answered" },
+      });
+
+      expect(
+        yield* replyHint(DECISION_DEMO_POST_ID, DECISION_DEMO_LET_IT_RIDE_REPLY_ID),
+      ).toMatchObject({ id: unanswered.id, status: "answered" });
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

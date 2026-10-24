@@ -25,7 +25,7 @@ import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import {
   requireWorkspaceModelAdmin,
-  validateCircleAgentModel,
+  validateWorkspaceCircleAgentModel,
 } from "#mutations/server/circleAgentModel";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -260,7 +260,13 @@ export const orgServerMutators = {
       const analytics = yield* AnalyticsService;
 
       yield* requireWorkspaceModelAdmin(ctx);
-      yield* validateCircleAgentModel({ provider, modelId, reasoningEffort, userId: ctx.userId });
+      yield* validateWorkspaceCircleAgentModel({
+        provider,
+        modelId,
+        reasoningEffort,
+        userId: ctx.userId,
+        organizationId: ctx.orgId,
+      });
       yield* orgClientMutators.setCircleAgentModel.effect({
         args: { provider, modelId, reasoningEffort },
         ctx,

@@ -306,7 +306,10 @@ describe("ReadCircleChat entries", () => {
           conversation,
           link: link(startEntryId),
         });
-        expect(filed).toMatchObject({ conversation, reactions: "👍 2, 🎉 1" });
+        expect(filed).toMatchObject({
+          conversation,
+          reactions: expect.stringMatching(/^👍 [^;]+, [^;]+; 🎉 [^;,]+$/u),
+        });
         expect(filed).not.toHaveProperty("replyTo");
         expect(reply).toMatchObject({
           conversation: null,
@@ -319,7 +322,7 @@ describe("ReadCircleChat entries", () => {
         });
         expect(long).toMatchObject({ kind: "message", truncated: true });
         expect(long.kind === "message" && long.text.endsWith("…")).toBe(true);
-        expect(long.kind === "message" && long.text.length <= 1201).toBe(true);
+        expect(long.kind === "message" && long.text.length <= 1203).toBe(true);
         expect(call).toStrictEqual({
           kind: "call",
           id: "shapes-call",

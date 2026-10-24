@@ -1,5 +1,4 @@
 import type { ModelAccountKind, ModelProvider } from "@reintersect/database";
-import type { AccountIdentity, UsageSnapshot } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, PrismaUniqueConstraintError } from "@reintersect/database";
 import { Effect, Layer, Option, Ref, TestClock } from "effect";
@@ -9,6 +8,7 @@ import {
   recordIdentity,
   recordUsage,
 } from "#services/userModelCredentials/accountState";
+import { type AccountIdentity, CredentialOwner, type UsageSnapshot } from "#types/modelAuth";
 
 const definedFields = <A extends object>(value: A) =>
   Object.fromEntries(
@@ -17,7 +17,8 @@ const definedFields = <A extends object>(value: A) =>
 
 interface AccountRow {
   readonly id: string;
-  readonly userId: string;
+  readonly userId: string | null;
+  readonly organizationId: string | null;
   readonly provider: ModelProvider;
   readonly providerAccountId: string;
   readonly accountKind: ModelAccountKind | null;
@@ -60,10 +61,14 @@ interface ScopedUpsertArgs {
   readonly update: Partial<ScopedRow>;
 }
 
+interface OwnerClause {
+  readonly id: string;
+  readonly userId?: string;
+  readonly organizationId?: string;
+}
+
 interface UpdateManyArgs {
-  readonly where: {
-    readonly id: string;
-    readonly userId: string;
+  readonly where: OwnerClause & {
     readonly providerAccountId?: string;
     readonly OR?: ReadonlyArray<ObservedClause>;
   };
@@ -81,6 +86,7 @@ const LIMITED_UNTIL = new Date("2099-01-01T00:00:00.000Z");
 const blankRow: AccountRow = {
   id: ACCOUNT_ID,
   userId: OWNER,
+  organizationId: null,
   provider: "AnthropicClaudeCode",
   providerAccountId: "uuid-1",
   accountKind: null,
@@ -102,14 +108,22 @@ const observedBefore = (row: AccountRow, { usageObservedAt }: ObservedClause) =>
     ? row.usageObservedAt === null
     : row.usageObservedAt !== null && row.usageObservedAt.getTime() < usageObservedAt.lt.getTime();
 
-const matches = (row: AccountRow, { id, userId, providerAccountId, OR }: UpdateManyArgs["where"]) =>
+const ownedRow = (row: AccountRow, { id, userId, organizationId }: OwnerClause) =>
   row.id === id &&
-  row.userId === userId &&
-  (providerAccountId === undefined || row.providerAccountId === providerAccountId) &&
-  (OR === undefined || OR.some((clause) => observedBefore(row, clause)));
+  (userId === undefined ? row.organizationId === organizationId : row.userId === userId);
 
-const accountKey = ({ userId, provider, providerAccountId }: AccountRow) =>
-  `${userId}:${provider}:${providerAccountId}`;
+const matches = (row: AccountRow, where: UpdateManyArgs["where"]) => {
+  const { providerAccountId, OR } = where;
+
+  return (
+    ownedRow(row, where) &&
+    (providerAccountId === undefined || row.providerAccountId === providerAccountId) &&
+    (OR === undefined || OR.some((clause) => observedBefore(row, clause)))
+  );
+};
+
+const accountKey = ({ userId, organizationId, provider, providerAccountId }: AccountRow) =>
+  `${userId ?? organizationId}:${provider}:${providerAccountId}`;
 
 const hasDuplicateKey = (rows: ReadonlyArray<AccountRow>) =>
   new Set(rows.map(accountKey)).size < rows.length;
@@ -149,23 +163,13 @@ const prismaLayer = (
         Ref.update(scoped, (stored) => upsertScoped(stored, args)),
     },
     thirdPartyModelAuth: {
-      count: ({ where }: { readonly where: { readonly id: string; readonly userId: string } }) =>
+      count: ({ where }: { readonly where: OwnerClause }) =>
         Ref.get(rows).pipe(
-          Effect.map(
-            (stored) =>
-              stored.filter((row) => row.id === where.id && row.userId === where.userId).length,
-          ),
+          Effect.map((stored) => stored.filter((row) => ownedRow(row, where)).length),
         ),
-      findFirst: ({
-        where,
-      }: {
-        readonly where: { readonly id: string; readonly userId: string };
-      }) =>
+      findFirst: ({ where }: { readonly where: OwnerClause }) =>
         Ref.get(rows).pipe(
-          Effect.map(
-            (stored) =>
-              stored.find((row) => row.id === where.id && row.userId === where.userId) ?? null,
-          ),
+          Effect.map((stored) => stored.find((row) => ownedRow(row, where)) ?? null),
         ),
       updateMany: (args: UpdateManyArgs) =>
         Ref.get(rows).pipe(
@@ -261,7 +265,7 @@ describe("recordUsage", () => {
       const stored = yield* withRow(
         { ...blankRow, weeklyUsedPercent: 80, weeklyResetsAt: RESETS_AT },
         recordUsage({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           usage: usage({ usingExtraUsage: true, planType: Option.some("max") }),
           clearsLimit: false,
@@ -286,7 +290,7 @@ describe("recordUsage", () => {
     Effect.gen(function* () {
       const record = (usedPercent: number) =>
         recordUsage({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           usage: usage({ session: Option.some({ usedPercent, resetsAt: Option.none() }) }),
           clearsLimit: false,
@@ -327,7 +331,7 @@ describe("recordUsage", () => {
           row: recent,
           scopedLimits: [],
           body: recordUsage({
-            userId: OWNER,
+            owner: CredentialOwner.User({ userId: OWNER }),
             accountId: ACCOUNT_ID,
             usage: usage({ scoped: [fableUsage(20)] }),
             clearsLimit: false,
@@ -353,7 +357,7 @@ describe("recordUsage", () => {
       const stored = yield* withRow(
         { ...blankRow, planType: "pro" },
         recordUsage({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           usage: usage({}),
           clearsLimit: false,
@@ -372,7 +376,7 @@ describe("recordUsage", () => {
       const kept = yield* withRow(
         limited,
         recordUsage({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           usage: usage({}),
           clearsLimit: false,
@@ -382,7 +386,7 @@ describe("recordUsage", () => {
       const cleared = yield* withRow(
         limited,
         recordUsage({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           usage: usage({}),
           clearsLimit: true,
@@ -400,7 +404,7 @@ describe("recordUsage", () => {
       const stored = yield* withRow(
         blankRow,
         recordUsage({
-          userId: "usr_intruder",
+          owner: CredentialOwner.User({ userId: "usr_intruder" }),
           accountId: ACCOUNT_ID,
           usage: usage({}),
           clearsLimit: true,
@@ -420,7 +424,7 @@ describe("recordUsage", () => {
         row: blankRow,
         scopedLimits: [],
         body: recordUsage({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           usage: usage({
             scoped: [
@@ -457,7 +461,7 @@ describe("recordUsage", () => {
           row: blankRow,
           scopedLimits: [fableRow],
           body: recordUsage({
-            userId: OWNER,
+            owner: CredentialOwner.User({ userId: OWNER }),
             accountId: ACCOUNT_ID,
             usage: usage({ scoped: [fableUsage(20)] }),
             clearsLimit,
@@ -483,7 +487,7 @@ describe("recordUsage", () => {
         row: { ...blankRow, usageObservedAt: new Date(0) },
         scopedLimits: [],
         body: recordUsage({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           usage: usage({ scoped: [fableUsage(100)] }),
           clearsLimit: true,
@@ -501,7 +505,7 @@ describe("recordUsage", () => {
         row: blankRow,
         scopedLimits: [],
         body: recordUsage({
-          userId: "usr_intruder",
+          owner: CredentialOwner.User({ userId: "usr_intruder" }),
           accountId: ACCOUNT_ID,
           usage: usage({ scoped: [fableUsage(100)] }),
           clearsLimit: true,
@@ -520,7 +524,7 @@ describe("markLimited", () => {
       const stored = yield* withRow(
         blankRow,
         markLimited({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           until: LIMITED_UNTIL,
           family: Option.none(),
@@ -536,7 +540,7 @@ describe("markLimited", () => {
       const stored = yield* withRow(
         blankRow,
         markLimited({
-          userId: "usr_intruder",
+          owner: CredentialOwner.User({ userId: "usr_intruder" }),
           accountId: ACCOUNT_ID,
           until: LIMITED_UNTIL,
           family: Option.none(),
@@ -557,7 +561,7 @@ describe("markLimited for one model family", () => {
         row: blankRow,
         scopedLimits: [],
         body: markLimited({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           until: LIMITED_UNTIL,
           family: Option.some("fable"),
@@ -587,7 +591,7 @@ describe("markLimited for one model family", () => {
         row: blankRow,
         scopedLimits: [fableRow],
         body: markLimited({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           until: later,
           family: Option.some("fable"),
@@ -604,7 +608,7 @@ describe("markLimited for one model family", () => {
         row: blankRow,
         scopedLimits: [],
         body: markLimited({
-          userId: "usr_intruder",
+          owner: CredentialOwner.User({ userId: "usr_intruder" }),
           accountId: ACCOUNT_ID,
           until: LIMITED_UNTIL,
           family: Option.some("fable"),
@@ -624,7 +628,7 @@ describe("markRevoked", () => {
 
       const stored = yield* withRow(
         blankRow,
-        markRevoked({ userId: OWNER, accountId: ACCOUNT_ID }),
+        markRevoked({ owner: CredentialOwner.User({ userId: OWNER }), accountId: ACCOUNT_ID }),
       );
 
       expect(stored.refreshFailedAt).toStrictEqual(new Date(5000));
@@ -635,7 +639,10 @@ describe("markRevoked", () => {
     Effect.gen(function* () {
       const stored = yield* withRow(
         blankRow,
-        markRevoked({ userId: "usr_intruder", accountId: ACCOUNT_ID }),
+        markRevoked({
+          owner: CredentialOwner.User({ userId: "usr_intruder" }),
+          accountId: ACCOUNT_ID,
+        }),
       );
 
       expect(stored).toStrictEqual(blankRow);
@@ -649,7 +656,7 @@ describe("recordIdentity", () => {
       const { result, stored } = yield* runOnRow(
         blankRow,
         recordIdentity({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           provider: "AnthropicClaudeCode",
           identity: identity({
@@ -687,7 +694,7 @@ describe("recordIdentity", () => {
       const { result, stored } = yield* runOnRow(
         known,
         recordIdentity({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           provider: "AnthropicClaudeCode",
           identity: identity({ planType: Option.some("max_20x") }),
@@ -704,7 +711,7 @@ describe("recordIdentity", () => {
       const { result, stored } = yield* runOnRow(
         blankRow,
         recordIdentity({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           provider: "AnthropicClaudeCode",
           identity: identity({}),
@@ -721,7 +728,7 @@ describe("recordIdentity", () => {
       const { result, stored } = yield* runOnRow(
         blankRow,
         recordIdentity({
-          userId: "usr_intruder",
+          owner: CredentialOwner.User({ userId: "usr_intruder" }),
           accountId: ACCOUNT_ID,
           provider: "AnthropicClaudeCode",
           identity: identity({
@@ -741,7 +748,7 @@ describe("recordIdentity", () => {
       const { result, rows } = yield* runOnRows(
         [blankRow, { ...blankRow, id: "mca_other", providerAccountId: "uuid-1:org-acme" }],
         recordIdentity({
-          userId: OWNER,
+          owner: CredentialOwner.User({ userId: OWNER }),
           accountId: ACCOUNT_ID,
           provider: "AnthropicClaudeCode",
           identity: identity({
@@ -770,13 +777,13 @@ describe("recordIdentity", () => {
         ],
         Effect.all([
           recordIdentity({
-            userId: OWNER,
+            owner: CredentialOwner.User({ userId: OWNER }),
             accountId: ACCOUNT_ID,
             provider: "AnthropicClaudeCode",
             identity: organization,
           }),
           recordIdentity({
-            userId: OWNER,
+            owner: CredentialOwner.User({ userId: OWNER }),
             accountId: "mca_codex",
             provider: "OpenAICodex",
             identity: organization,
@@ -785,6 +792,65 @@ describe("recordIdentity", () => {
       );
 
       expect(rows.map((row) => row.providerAccountId)).toStrictEqual(["uuid-1:org-old", "acct-1"]);
+    }),
+  );
+});
+
+describe("workspace account state", () => {
+  const WORKSPACE = CredentialOwner.Workspace({ organizationId: "org_acme" });
+  const workspaceRow: AccountRow = { ...blankRow, userId: null, organizationId: "org_acme" };
+
+  it.effect("records usage, limits and revocation on a workspace account by its id", () =>
+    Effect.gen(function* () {
+      yield* TestClock.adjust("5 seconds");
+
+      const stored = yield* withRow(
+        workspaceRow,
+        Effect.all([
+          recordUsage({
+            owner: WORKSPACE,
+            accountId: ACCOUNT_ID,
+            usage: usage({}),
+            clearsLimit: false,
+            throttled: true,
+          }),
+          markLimited({
+            owner: WORKSPACE,
+            accountId: ACCOUNT_ID,
+            until: LIMITED_UNTIL,
+            family: Option.none(),
+          }),
+          markRevoked({ owner: WORKSPACE, accountId: ACCOUNT_ID }),
+        ]),
+      );
+
+      expect(stored).toMatchObject({
+        sessionUsedPercent: 40,
+        limitedUntil: LIMITED_UNTIL,
+        refreshFailedAt: new Date(5000),
+      });
+    }),
+  );
+
+  it.effect("never lets a member's owner touch a workspace account", () =>
+    Effect.gen(function* () {
+      const stored = yield* withRow(
+        workspaceRow,
+        markRevoked({ owner: CredentialOwner.User({ userId: OWNER }), accountId: ACCOUNT_ID }),
+      );
+
+      expect(stored).toStrictEqual(workspaceRow);
+    }),
+  );
+
+  it.effect("never lets a workspace owner touch a member's account", () =>
+    Effect.gen(function* () {
+      const stored = yield* withRow(
+        blankRow,
+        markRevoked({ owner: WORKSPACE, accountId: ACCOUNT_ID }),
+      );
+
+      expect(stored).toStrictEqual(blankRow);
     }),
   );
 });

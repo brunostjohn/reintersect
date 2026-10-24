@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type {
   AgreedNudge,
   ChatMessageRow,
@@ -11,8 +12,14 @@ import { m } from "@reintersect/copy/messages";
 import { decodeUlidTime, isUlid } from "@reintersect/database/ulid";
 import { isActiveDecisionRunStatus } from "@reintersect/decisions/utils";
 import { conversationPath } from "@reintersect/effect/schema";
-import { findAgentBlocks } from "@reintersect/tiptap/isomorphic";
-import { Array, Option, pipe } from "effect";
+import {
+  documentNode,
+  findAgentBlocks,
+  paragraphNode,
+  textNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
+import { Array, Option, pipe, String } from "effect";
 
 export type ProactiveDisplay = "open" | "acknowledged" | "folded";
 
@@ -57,6 +64,12 @@ interface AnnotationCitationsOptions {
   readonly proactive: Pick<ProactiveMessage, "decision" | "related" | "citationMessageIds">;
   readonly anchor: string | null;
   readonly conversation: ConversationLabel | null;
+}
+
+interface TriageRunBriefOptions {
+  readonly text: string;
+  readonly title: string;
+  readonly href: string;
 }
 
 const CITATION_LOCALE = "en-US";
@@ -217,6 +230,28 @@ export const annotationCitations = ({
 
   return [...Option.toArray(context), ...cited];
 };
+
+const isPlainText = (node: JSONContent) =>
+  node.type === "text" && (node.marks === undefined || node.marks.length === 0);
+
+export const plainTextNote = (content: JSONContent | null) =>
+  content === null ||
+  Array.every(
+    content.content ?? [],
+    (node) => node.type === "paragraph" && Array.every(node.content ?? [], isPlainText),
+  );
+
+export const triageRunBrief = ({ text, title, href }: TriageRunBriefOptions) =>
+  documentNode([
+    ...Array.filterMap(String.split(text, "\n"), (line) =>
+      pipe(
+        String.trim(line),
+        Option.liftPredicate(String.isNonEmpty),
+        Option.map(textParagraphNode),
+      ),
+    ),
+    paragraphNode([textNode(title, [{ type: "link", attrs: { href } }])]),
+  ]);
 
 export const relatedElsewhere = (related: RelatedConversation, teamSlug: string) =>
   related.href !== null &&

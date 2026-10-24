@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect } from "storybook/test";
   import BlockUiStoryHarness from "#svelte/nodes/blockUi/frame/BlockUiStoryHarness.svelte";
   import {
     actions,
@@ -83,6 +84,49 @@
     footer(line("Reported by the on-call rotation for billing, payments and invoicing")),
   );
 
+  const STUCK_CHART = node("uiChart", {
+    kind: "bar",
+    title: "Where demo users get stuck",
+    unit: "users",
+    series: [
+      {
+        name: "Users",
+        points: [
+          { label: "Signed up", value: 412 },
+          { label: "Connected Slack", value: 268 },
+          { label: "Created a circle", value: 174 },
+          { label: "Invited a teammate", value: 61 },
+          { label: "First decision", value: 38 },
+        ],
+      },
+    ],
+  });
+
+  const STUCK = block(
+    "Most demo users drop between creating a circle and inviting a teammate",
+    STUCK_CHART,
+  );
+
+  const STUCK_WITH_FOOTER = block(
+    "Most demo users drop between creating a circle and inviting a teammate",
+    STUCK_CHART,
+    footer(line("From the last 30 days of demo signups")),
+  );
+
+  const AGENT_HOST = { attribution: { name: "Reintersect", system: true } };
+
+  const dropsAttribution = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(canvasElement.querySelector("[data-block-attribution]")).toBeNull();
+    await expect(canvasElement.querySelector("[data-type='uiBlock'] > footer")).toBeNull();
+  };
+
+  const keepsAuthorFooter = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const footerElement = canvasElement.querySelector("[data-type='uiBlock'] > footer");
+
+    await expect(footerElement?.textContent).toContain("From the last 30 days of demo signups");
+    await expect(canvasElement.querySelector("[data-block-attribution]")).toBeNull();
+  };
+
   const UNSUPPORTED = {
     type: "uiBlock",
     attrs: { catalog: 1, summary: "Unknown nodes leave no gap" },
@@ -144,3 +188,20 @@
   args={{ tree: DEPLOY, host: { ...STORY_HOST, bare: true } }}
 />
 <Story name="Unsupported node" args={{ tree: UNSUPPORTED }} />
+<Story
+  name="Agent block (no attribution), light"
+  args={{ tree: STUCK, host: AGENT_HOST, theme: "light" }}
+  play={dropsAttribution}
+/>
+<Story
+  name="Agent block (no attribution), dark"
+  args={{ tree: STUCK, host: AGENT_HOST, theme: "dark" }}
+  play={dropsAttribution}
+/>
+<Story name="App block with a chart, light" args={{ tree: STUCK, theme: "light" }} />
+<Story name="App block with a chart, dark" args={{ tree: STUCK, theme: "dark" }} />
+<Story
+  name="Agent block with an author footer"
+  args={{ tree: STUCK_WITH_FOOTER, host: AGENT_HOST }}
+  play={keepsAuthorFooter}
+/>

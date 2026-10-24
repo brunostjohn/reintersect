@@ -9,7 +9,11 @@ import {
   ModelProviderSchema,
   ReasoningEffort,
 } from "@reintersect/effect/schema";
-import { AnalyticsService, validateModelSelection } from "@reintersect/effect/services";
+import {
+  AnalyticsService,
+  CredentialOwner,
+  validateModelSelection,
+} from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
@@ -206,7 +210,12 @@ export const aiGenerationServerMutators = {
         (event) => event.id === assistantEventId,
       );
 
-      yield* validateSelectableModel({ modelProvider, userId, modelId, reasoningEffort });
+      yield* validateSelectableModel({
+        modelProvider,
+        owner: CredentialOwner.User({ userId }),
+        modelId,
+        reasoningEffort,
+      });
 
       const conversation = yield* tx
         .run(
@@ -540,7 +549,11 @@ export const aiGenerationServerMutators = {
       );
       const reasoningEffort = conversation.reasoningEffort ?? undefined;
 
-      yield* validateSelectableModel({ ...model, userId: ctx.userId, reasoningEffort });
+      yield* validateSelectableModel({
+        ...model,
+        owner: CredentialOwner.User({ userId: ctx.userId }),
+        reasoningEffort,
+      });
 
       const unlockId = yield* acquireGenerationLock(conversationId);
 

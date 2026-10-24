@@ -11,6 +11,7 @@ export const BLOCK_APP = {
   name: "Acme Deploys",
   iconUrl: null,
   workspaceName: null,
+  system: false,
 };
 
 const PEER_BLOCK_APP = {
@@ -18,6 +19,7 @@ const PEER_BLOCK_APP = {
   name: "Rocicorp Deploys",
   iconUrl: APP_ICON_URL,
   workspaceName: "Rocicorp",
+  system: false,
 };
 
 export const DEPLOY_BLOCK_ID = "block_deploy";

@@ -224,6 +224,29 @@ describe("agent-conversation-initiated content", () => {
     ),
   );
 
+  it.effect("says Reintersect sent what it found for a private reply and previews the answer", () =>
+    Effect.gen(function* () {
+      const notification = yield* agentConversationInitiatedContent({
+        conversationId: CONVERSATION_ID,
+        body: "Fabia said the invoice goes out on Friday.",
+        reason: "privateReply",
+      });
+
+      expect(notification).toMatchObject({
+        subject: "Reintersect sent you what it found",
+        body: "Fabia said the invoice goes out on Friday.",
+        redirectUrl: expect.stringContaining(`/agents/${CONVERSATION_ID}`),
+      });
+    }).pipe(
+      Effect.provide(
+        prismaLayer({
+          title: "From your agent: what you asked about in a circle",
+          initiatedFromPost: { title: titleDocument("Billing handover") },
+        }),
+      ),
+    ),
+  );
+
   it.effect("skips a conversation that was deleted before the job ran", () =>
     Effect.gen(function* () {
       expect(yield* agentConversationInitiatedContent(payload)).toBeUndefined();

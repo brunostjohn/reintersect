@@ -16,9 +16,10 @@ export interface ViewerBlockLookup {
 const blockOf = ({ resources, blockId }: ViewerBlockLookup) =>
   Record.get(resources.integrationBlocks ?? {}, blockId);
 
-const attributionOf = ({ name, iconUrl, workspaceName }: ViewIntegrationBlock["app"]) =>
+const attributionOf = ({ name, iconUrl, workspaceName, system }: ViewIntegrationBlock["app"]) =>
   ({
     name,
+    system,
     ...(iconUrl === null ? {} : { iconUrl }),
     ...(workspaceName === null ? {} : { workspace: workspaceName }),
   }) satisfies BlockUiAttribution;

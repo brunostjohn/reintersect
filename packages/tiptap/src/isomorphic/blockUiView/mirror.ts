@@ -7,6 +7,7 @@ export interface IntegrationBlockMirrorSource {
   readonly tree: unknown;
   readonly summary: string;
   readonly appName: string;
+  readonly appSystem: boolean;
   readonly originWorkspaceName: string;
 }
 
@@ -26,6 +27,7 @@ export const integrationBlockMirrorRow = (
   readOnly: true,
   attribution: {
     name: mirror.appName,
+    system: mirror.appSystem,
     workspace: mirror.originWorkspaceName,
     ...(iconUrl === undefined ? {} : { iconUrl }),
   },

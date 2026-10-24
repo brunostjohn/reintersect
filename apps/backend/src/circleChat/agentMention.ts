@@ -7,6 +7,7 @@ import type {
 } from "#circleChat/types";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { chatMentionTyping, holdAgentTyping } from "@reintersect/effect/services/agentTyping";
 import { defer } from "@reintersect/effect/utils";
 import { mentionsReintersect } from "@reintersect/tiptap/isomorphic";
 import { convertToPlainText } from "@reintersect/tiptap/server";
@@ -35,8 +36,16 @@ interface UnfiledAssistanceOptions extends ReachedAgentTurnOptions {
   readonly reason: Option.Option<ChatAgentTurnReason>;
 }
 
+const showAgentTyping = ({
+  ctx,
+  teamId,
+  messageId,
+}: Pick<ChatAgentTurnOptions, "ctx" | "teamId" | "messageId">) =>
+  holdAgentTyping(chatMentionTyping({ orgId: ctx.orgId, teamId, messageId }));
+
 const scheduleFiledReplyAssistance = Effect.fn("circleChat.agentTurn.filed")(function* ({
   ctx,
+  teamId,
   messageId,
   content,
   createdAt,
@@ -46,7 +55,7 @@ const scheduleFiledReplyAssistance = Effect.fn("circleChat.agentTurn.filed")(fun
 }: FiledAgentTurnOptions) {
   const plainText = yield* convertToPlainText("comments", content);
 
-  yield* scheduleReplyAssistance({
+  const turnScheduled = yield* scheduleReplyAssistance({
     trigger: circleAgentTrigger({
       kind: "reply",
       id: messageId,
@@ -62,6 +71,8 @@ const scheduleFiledReplyAssistance = Effect.fn("circleChat.agentTurn.filed")(fun
     plainText,
     updatedAt: createdAt,
   });
+
+  yield* showAgentTyping({ ctx, teamId, messageId }).pipe(Effect.when(() => turnScheduled));
 });
 
 const scheduleUnfiledAssistance = Effect.fn("circleChat.agentTurn.unfiled")(function* ({
@@ -92,6 +103,7 @@ const scheduleUnfiledAssistance = Effect.fn("circleChat.agentTurn.unfiled")(func
           idempotencyKey: messageId,
           ...AGENT_MENTION_RETRY,
         }).pipe(
+          Effect.zipRight(showAgentTyping({ ctx, teamId, messageId })),
           Effect.catchTags({
             AddJobError: (error) =>
               Effect.logError("Failed to schedule the chat agent mention", {

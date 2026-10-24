@@ -54,7 +54,7 @@ or external one:
 | --- | --- | --- |
 | Circle agent turns (`circleAgent/memoryPrefetch.ts`, and the memory read tools through `memoryAudience`) | Own, then public circles | This circle |
 | Answer hints (`jobs/answerReplyQuestion.ts`, chat messages included) | Own, then public circles | This circle |
-| Proactive "knows the answer" (`circleChat/proactive/answerable.ts`) | Own, then public circles | This circle |
+| Unprompted circle agent turns (`circleAgent/unpromptedContext.ts`, read as the agent reader with the detection brief as the query) | Own, then public circles; a private circle reads only itself and public circles | Never runs: external and connected circles stay at Mentions |
 | Decision background (`decisions/gatherMemories.ts`) | Own, then public circles, with a source in this circle or one of those public circles | This circle and only crossable facts when the conversation crosses (`decisionUnderFirewall`); a local conversation keeps this circle and the workspace, and still no public circle |
 | "Why it matters" lines (`referenceContext/memoryContext.ts`) | Own, then public circles, by record provenance and by search | This circle for a line that crosses; an internal host keeps the open sources |
 | Live call echoes, the absent seat and the guest echo (`calls/live/echoReads.ts`, `absentReads.ts`, `guestMemory.ts`) | Own, then public circles; a public fact is cited from its own circle | This circle |
@@ -1328,7 +1328,10 @@ concrete new questions cannot borrow unrelated subject words from the opener. Th
 prompt labels dialogue as context, not knowledge, and declines ambiguous subjects, already answered questions, unrelated
 screens, and historical intent presented as current UI behavior. An answer is stored only when
 every citation resolves to retrieved knowledge and at least one citation exists. The existing
-`post_hint_generated` event remains the authoritative outcome event.
+`post_hint_generated` event remains the authoritative outcome event; its `status` is `answered`,
+`none` or `failed`. A proactive circle agent turn reads an answered hint before it speaks (see
+[Circle agent: Reply hints and the agent](/architecture/circle-agent#reply-hints-and-the-agent)).
+The reply hint prompt is versioned as `REPLY_HINT_PROMPT_VERSION` (`2026-10-22.1`).
 
 `prompts/callMinute.ts` holds the one live call prompt, the minute pass the worker's listener sends
 once a minute when there is new speech (see [Calls: The minute](/architecture/calls#the-minute)).
@@ -1458,7 +1461,6 @@ it exports. The store surface has no entrypoint of its own and is reached throug
 - [Search indices and sync jobs](/architecture/search)
 - [The Zero memory profile query](/packages/zero)
 - [Access predicates and tables](/packages/database)
-
 
 ## Edits
 

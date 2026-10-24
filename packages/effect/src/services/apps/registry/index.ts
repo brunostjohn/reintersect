@@ -10,4 +10,5 @@ export * from "./manifestEvents";
 export * from "./manifestHash";
 export * from "./names";
 export * from "./secrets";
+export * from "./systemApp";
 export * from "./verifyDomain";

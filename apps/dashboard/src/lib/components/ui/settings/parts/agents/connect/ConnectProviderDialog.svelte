@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ModelConnectOwner } from "@reintersect/backend/client";
   import type { ModelProvider } from "@reintersect/database";
   import type { ConnectOutcome } from "@reintersect/effect/schema";
   import { m } from "@reintersect/copy/messages";
@@ -13,9 +14,10 @@
     provider?: ModelProvider;
     open: boolean;
     intent?: "add" | "reconnect";
+    owner?: ModelConnectOwner;
   }
 
-  let { provider, open = $bindable(), intent = "add" }: Props = $props();
+  let { provider, open = $bindable(), intent = "add", owner = "personal" }: Props = $props();
 
   const agentNoun = useAgentNoun();
   const providers = ["OpenAICodex", "AnthropicClaudeCode"] as const;
@@ -57,7 +59,9 @@
             {selected ? m.settings_agents_connect_title({ provider: providerDisplayName(selected) }) : m.agents_no_provider_connect_action()}
           </ResponsiveDialog.Title>
           <ResponsiveDialog.Description class="text-[13px]">
-            {#if selected}
+            {#if owner === "workspace"}
+              {m.settings_agents_pool_add_hint()}
+            {:else if selected}
               {m.settings_agents_connect_description({ provider: providerDisplayName(selected), noun: agentNoun.lower })}
             {:else}
               {m.agents_no_provider_body_none({ nounTitlePlural: agentNoun.titlePlural })}
@@ -71,7 +75,7 @@
         <AlreadyConnectedNotice provider={selected} onDone={() => (open = false)} />
       {:else if selected}
         {#key selected}
-          <ConnectSteps provider={selected} onConnected={handleConnected} />
+          <ConnectSteps provider={selected} {owner} onConnected={handleConnected} />
         {/key}
         {#if provider === undefined}
           <Button variant="ghost" class="mt-4" onclick={() => (choice = undefined)}>

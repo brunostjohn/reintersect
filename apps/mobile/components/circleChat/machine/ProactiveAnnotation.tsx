@@ -3,14 +3,23 @@ import type { ChatMessageRow, ProactiveMessage } from "@/components/chat/model/t
 import type { ChatRowFlash } from "@/components/chat/rows/types";
 import type { MachineActions } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { TiptapContent } from "@reintersect/tiptap/react-native";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { BlockRow } from "@/components/blocks/host/rowHost";
 import { ChatRowFlashOverlay } from "@/components/chat/rows/ChatRowFlashOverlay";
+import { useListRowKey } from "@/lib/lists/listRowKey";
 import { MachineText } from "./MachineText";
 import { nudgeReveal } from "./machineMotion";
-import { annotationCitations, proactiveAnchor, proactiveDisplay } from "./machineRows";
+import {
+  annotationBodyInset,
+  annotationCitations,
+  plainTextNote,
+  proactiveAnchor,
+  proactiveDisplay,
+} from "./machineRows";
 import { ProactiveCitation } from "./ProactiveCitation";
 import { ProactiveFeedback } from "./ProactiveFeedback";
 
@@ -22,6 +31,7 @@ const HOOK_STYLE = {
   borderLeftWidth: HOOK_STROKE,
 };
 const FOLD_TEXT_CLASS = "font-sans text-[12px] text-muted-foreground leading-5";
+const NOTE_TEXT_CLASS = "font-sans text-[13px] text-muted-foreground leading-5";
 
 export interface ProactiveAnnotationProps {
   row: ChatMessageRow;
@@ -39,10 +49,12 @@ export const ProactiveAnnotation = ({
   actions,
 }: ProactiveAnnotationProps) => {
   const [unfolded, setUnfolded] = useState(false);
+  const rowKey = useListRowKey();
   const anchor = proactiveAnchor({ row, previous });
   const hooked = anchor !== null;
   const folded = proactiveDisplay(proactive) === "folded" && !unfolded;
   const citations = annotationCitations({ proactive, anchor, conversation: row.conversation });
+  const richContent = plainTextNote(row.content) ? null : row.content;
 
   return (
     <View
@@ -80,7 +92,18 @@ export const ProactiveAnnotation = ({
           <Animated.View entering={unfolded ? nudgeReveal : undefined} testID="proactiveMessage">
             <View className="min-w-0 flex-row items-start gap-2">
               <View className="min-w-0 flex-1">
-                <MachineText text={row.plainText} className="text-[13px] leading-5" />
+                {richContent === null ? (
+                  <MachineText text={row.plainText} className="text-[13px] leading-5" />
+                ) : (
+                  <BlockRow
+                    rowKey={rowKey}
+                    inset={annotationBodyInset({ proactive, hooked })}
+                    blocks={row.integrationBlocks}
+                  >
+                    <Text className="sr-only">{`${m.circle_chat_machine_written()}:`}</Text>
+                    <TiptapContent content={richContent} textClassName={NOTE_TEXT_CLASS} />
+                  </BlockRow>
+                )}
               </View>
               <ProactiveFeedback teamId={actions.teamId} proactive={proactive} />
             </View>

@@ -108,6 +108,17 @@ describe("integration block node view on the server", () => {
     expect(htmlOf()).not.toContain(chip);
   });
 
+  it("drops the system app's attribution from an agent block and ends the card after its content", () => {
+    const html = htmlOf({
+      tree: block("Agent chart", line("Most demo users stop before inviting a teammate.")),
+      app: { name: "Reintersect", system: true },
+    });
+
+    expect(html).toContain("Most demo users stop before inviting a teammate.");
+    expect(html).not.toContain("<footer");
+    expect(html).not.toContain(m.integration_blocks_frame_attribution({ app: "Reintersect" }));
+  });
+
   it("keeps actions live for an interactive host", () => {
     const html = htmlOf();
 

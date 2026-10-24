@@ -21,7 +21,7 @@ directly, so keep it that way.
 | Export | Contents |
 | --- | --- |
 | `.` | Everything below |
-| `./contract` | `ChatMessage`, `ConversationCard`, `CandidateCard`, `StatusSet`, the 14 task I/O schemas, `CONTRACT_JSON_SCHEMAS`, `resolveInBatchChains`, `applyReplyPriors`, `cardText`, `modelText`, `attachmentLine`, `describedText`, `DESCRIPTION_MAX`, `ChatBlock`, `referenceKind`, `cardTitleViolations`, `cardLineViolations`, `restatesTitle`, `titleOverlap`, `STRUCTURING_CONTRACT_VERSION` |
+| `./contract` | `ChatMessage`, `ConversationCard`, `CandidateCard`, `StatusSet`, the 13 task I/O schemas, `CONTRACT_JSON_SCHEMAS`, `resolveInBatchChains`, `applyReplyPriors`, `cardText`, `modelText`, `attachmentLine`, `describedText`, `DESCRIPTION_MAX`, `ChatBlock`, `referenceKind`, `cardTitleViolations`, `cardLineViolations`, `restatesTitle`, `titleOverlap`, `STRUCTURING_CONTRACT_VERSION` |
 | `./acts` | The lexical act tagger (`tagActs`), addressees and text helpers (`isReactionOnly`, `normalizedText`), the promise cue lexicons (`PROMISE_CHANGE`, `PROMISE_RELEASE`, `PROMISE_NOT_RELEASE`) that decide which lines besides commitments reach the `promise` task, and `readsAsCommitment` (`COMMITMENT` or the informal `INFORMAL_COMMITMENT`, outside any clause with a question mark), an extra signal for the promise gate that never changes the tagged acts or `RULES_VERSION` |
 | `./rules` | Tier 0 (`tier0`, `pinnedPlacement`), the `Placement` shape and `RULES_VERSION` |
 | `./scorer` | Tier 1: features, pseudo-cards, hand-set weights, softmax decisions, the batch-shaped LINK scorer, `runCascade`, TF-IDF, dormant retrieval, `tuneScorer` and `SCORER_VERSION` |
@@ -41,7 +41,10 @@ stored names: `discussing`, `waiting`, `agreed`, `decided`, `doing`, `done`, `qu
 
 Each of the 13 tasks has an input and output schema, registered in `STRUCTURING_TASK_SCHEMAS`
 under its wire name: `act`, `link`, `assign`, `title`, `line`, `status`, `settled`,
-`status_proposal`, `reopens`, `same_topic`, `answerable` and `consolidate`.
+`status_proposal`, `reopens`, `same_topic`, `consolidate`, `promise` and `promise_check`.
+`answerable` left the contract with the old proactive pipeline. The circle agent's detection
+now calls `reopens` and its overlap lane calls `same_topic` (`contract/proactiveTasks.ts`); see
+[Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns).
 
 `assign` returns `{ assignments: [{ messageId, conversation, confidence }], newConversations:
 [{ key, titleHint }] }`. `conversation` is an existing conversation id, `new:` followed by a key, or
@@ -168,8 +171,8 @@ references. `buildScript` parses, merges the other events in time order, decodes
 
 ## Corpus
 
-Thirteen hand-written scripts (`CORPUS_VERSION`, about 1,200 messages) with invented people (Ada,
-Kai, Mira, Theo, Juno, Noor and the Reintersect agent):
+Eighteen hand-written scripts (`CORPUS_VERSION` `2026-10-22.6`, about 1,530 messages) with invented
+people (Ada, Kai, Mira, Theo, Juno, Noor and the Reintersect agent):
 
 | Script | Messages | What it exercises |
 | --- | --- | --- |
@@ -180,16 +183,23 @@ Kai, Mira, Theo, Juno, Noor and the Reintersect agent):
 | `stuck-agreed` | 109 | An Agreed item nobody does for days, a `stuck` nudge, a shipped conversation that stays Done through five idle days, then a pickup four days later (a long-gap resumption) |
 | `waiting-on-kai` | 111 | A question to Kai unanswered for hours while he is active elsewhere, one answered for him, one to the room that waits for an answer until Theo replies |
 | `reopened-decision` | 111 | A published Decision, a consistent follow-up and a day-two message that reopens it |
-| `same-topic-two-circles` | 110 | Two topics live in Engineering and in a private Leadership circle, with `same_topic` expectations that must say "elsewhere" in the public circle |
-| `call-mid-conversation` | 109 | A call starts mid-conversation and ends with topics for two existing conversations (one agreed) and a new one |
+| `same-topic-two-circles` | 116 | Two topics live in Engineering and in a private Leadership circle, with `same_topic` expectations that must say "elsewhere" in the public circle, and a backend interview thread that asks whether Ada, who isn't in it, finished the job description |
+| `call-mid-conversation` | 112 | A call starts mid-conversation and ends with topics for two existing conversations (one agreed) and a new one, then someone who missed the call asks what it settled |
 | `smalltalk-friday` | 116 | About 60% banter, GIFs and work-ish jokes around two real threads |
 | `long-paste-and-gallery` | 111 | Every attachment kind, galleries, a 1,000-character stack trace and attachment-only messages |
 | `correction-storm` | 112 | Person moves, an unfile, a split, a merge, a rename and a status override |
-| `room-questions` | 19 | A question to the room that a follow-up ping turns into Waiting on Kai, two room questions cleared by a reaction and an answer, and "anyone can join" and "someone left" lines that ask nothing |
+| `room-questions` | 26 | A question to the room that a follow-up ping turns into Waiting on Kai, two room questions cleared by a reaction and an answer, "anyone can join" and "someone left" lines that ask nothing, a CI question nobody answers for two hours, and a quick question answered at once |
+| `active-drift` | 98 | A long pricing debate interrupted by new bugs, a feature idea, a pasted note, a side explanation and banter, while older threads come back in other words and short exclamations react to a fix from minutes before |
+| `customer-returns` | 70 | One onboarding conversation per customer: a quiet customer returns hours later by its contact's name alone, a follow-up names the founder instead of the company, a new member is welcomed, and personal plans and banter stay small talk |
+| `step-three-dropoff` | 52 | Design and Growth working the same onboarding step 3 drop-off apart (the overlap lane's case), a request to Reintersect, a reversal of a shipped choice and a reminder ask |
+| `checkout-incident` | 42 | A checkout outage that support escalates while nobody from engineering answers (triage), its rollback and writeup, a false alarm, and side threads with small talk |
+| `reopened-across-circles` | 39 | A push gateway Decision in one circle that the Mobile circle starts to reverse two days later, plus a question about something said in an email thread |
 
-Three scripts end with a reply that drifts into a new topic (`topic`), and `correction-storm` marks
-its split message too. Add a script by writing a source file in `src/corpus/` and listing it in
-`CORPUS_SOURCES`; bump `CORPUS_VERSION`.
+Five replies across four scripts drift into a new topic (`topic`), and gold files each in the new
+conversation rather than its parent's; `correction-storm` marks its split message too. Add a script by writing a source file in `src/corpus/` and listing it in
+`CORPUS_SOURCES`; bump `CORPUS_VERSION`, which also makes recorded assign baselines incomparable.
+The worker's structuring lane evals cut their ambient windows and overlap pairs from these scripts
+(see [Circle chat: Structuring lane evals](/architecture/circle-chat#structuring-lane-evals)).
 
 ## Act tagger
 

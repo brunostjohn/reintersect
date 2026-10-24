@@ -1,0 +1,13 @@
+{
+  "alsoAccept": [],
+  "category": "dm-reach",
+  "routing": "Reply",
+  "reason": "Lena has joined this circle, so everyone in the DM is a member here and the answer posts in the circle.",
+  "answerIncludes": ["12%"],
+  "deliveredPrivately": false,
+  "pair": {
+    "id": "p18-dm-reach",
+    "kind": "dm-outsider-vs-joined",
+    "differsIn": ["directMessages", "roster"]
+  }
+}

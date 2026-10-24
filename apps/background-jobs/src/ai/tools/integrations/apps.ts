@@ -13,7 +13,7 @@ export const loadAgentApps = Effect.fn("ai.integrations.loadApps")(function* (
     where: {
       organizationId: user.orgId,
       status: { in: [...LIVE_APP_INSTALL_STATUSES] },
-      app: { archivedAt: null },
+      app: { archivedAt: null, system: false },
       OR: [{ kind: "Workspace" }, { kind: "DevMember", memberId: user.memberId }],
     },
     orderBy: [{ kind: "asc" }, { createdAt: "asc" }],

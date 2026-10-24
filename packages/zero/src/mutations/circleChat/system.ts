@@ -1,15 +1,13 @@
 import type { PlacementLogContext } from "#mutations/circleChat/types";
-import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { teamHead } from "#helpers/index";
-import { lockCirclePost, lockCirclePosts, lockSystemCircle } from "#mutations/circleChat/access";
+import { lockCirclePosts, lockSystemCircle } from "#mutations/circleChat/access";
 import { applyCardUpdate, recordAgreement } from "#mutations/circleChat/cards";
 import { circleMessages } from "#mutations/circleChat/groups";
 import { recordPhaseChange } from "#mutations/circleChat/phase";
+import { insertProactiveNote } from "#mutations/circleChat/proactive";
 import {
   ApplyStructuringArgsSchema,
   AttachCallTopicsArgsSchema,
@@ -23,8 +21,7 @@ import {
   placeTarget,
   selectCurrentPlacements,
 } from "#mutations/circleChat/structuring";
-import { insertStreamEntry } from "#mutations/circleChat/surface";
-import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
+import { circleChatOverlapMutators } from "#mutations/circleChat/system.overlap";
 import { adjustPostCounts } from "#mutations/turnState";
 
 export const circleChatSystemMutators = {
@@ -236,118 +233,12 @@ export const circleChatSystemMutators = {
   postProactive: defineEffectMutator(
     PostProactiveArgsSchema,
     Effect.fn("circleChat.postProactive")(function* ({
-      args: {
-        teamId,
-        proactiveId,
-        messageId,
-        entryId,
-        createdAt,
-        content,
-        kind,
-        postId,
-        decisionId,
-        relatedPostId,
-        citations,
-      },
+      args: { mentionedMemberIds = [], ...note },
     }) {
-      const tx = yield* TransactionService;
-
-      const team = yield* lockSystemCircle(teamId);
-      const post = yield* Effect.transposeMapOption(Option.fromNullable(postId), (id) =>
-        lockCirclePost(teamId, id),
-      );
-      const stampedEntryId = clampSortPath({
-        candidate: entryId,
-        lastSortPath: teamHead(team).latestStreamEntryId ?? null,
-        nowMs: createdAt,
-      });
-
-      yield* Option.match(post, {
-        onNone: () =>
-          tx.mutate.teamMessageBoardPostComment.insert({
-            id: messageId,
-            content,
-            postId: null,
-            teamId,
-            filing: "machine",
-            createdAt,
-            updatedAt: createdAt,
-            authorId: CIRCLE_AGENT_ACTOR_ID,
-            triggeredByMemberId: null,
-            internal: false,
-          }),
-        onSome: (filedPost) =>
-          insertReplyEventRows({
-            id: messageId,
-            postId: filedPost.id,
-            teamId,
-            content,
-            createdAt,
-            eventId: stampedEntryId,
-            authorId: CIRCLE_AGENT_ACTOR_ID,
-            triggeredByMemberId: null,
-            streamEntry: "byCaller",
-          }).pipe(
-            Effect.andThen((placement) =>
-              advanceReplyActivity({
-                postId: filedPost.id,
-                teamId: team.id,
-                eventId: stampedEntryId,
-                mintedParent: placement.mintedParent,
-              }),
-            ),
-          ),
-      });
-      yield* insertStreamEntry({
-        id: stampedEntryId,
-        teamId,
-        kind: "message",
-        messageId,
-        createdAt,
-      });
-
-      const cards = yield* tx.run(
-        builder.conversationCard
-          .where("teamId", "=", teamId)
-          .where("id", "IN", Option.toArray(Option.fromNullable(postId))),
-      );
-      const related = yield* Effect.transposeMapOption(Option.fromNullable(relatedPostId), (id) =>
-        tx.run(
-          builder.conversationCard
-            .where("id", "=", id)
-            .whereExists("team", (circle) => circle.where("orgId", "=", team.orgId))
-            .one(),
-        ),
-      ).pipe(Effect.map(Option.flatMap(Option.fromNullable)));
-      const decisions = yield* tx.run(
-        builder.teamMessageBoardPostDecision.where(
-          "id",
-          "IN",
-          Option.toArray(Option.fromNullable(decisionId)),
-        ),
-      );
-      const cardIds = HashSet.fromIterable(Array.map(cards, ({ id }) => id));
-      const withCard = (id: string | null) =>
-        Option.fromNullable(id).pipe(
-          Option.filter((value) => HashSet.has(cardIds, value)),
-          Option.getOrNull,
-        );
-
-      yield* tx.mutate.proactiveMessage.insert({
-        id: proactiveId,
-        teamId,
-        messageId,
-        kind,
-        postId: withCard(postId),
-        decisionId: Option.getOrNull(Option.map(Array.head(decisions), ({ id }) => id)),
-        relatedPostId: Option.getOrNull(Option.map(related, ({ id }) => id)),
-        citations: Array.fromIterable(citations),
-        createdAt,
-      });
-
-      return { messageId, entryId: stampedEntryId };
+      return yield* insertProactiveNote({ ...note, mentionedMemberIds });
     }),
   ),
+  ...circleChatOverlapMutators,
   proposeStatuses: defineEffectMutator(
     ProposeStatusesArgsSchema,
     Effect.fn("circleChat.proposeStatuses")(function* ({

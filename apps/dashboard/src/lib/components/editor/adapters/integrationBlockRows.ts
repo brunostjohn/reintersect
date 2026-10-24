@@ -35,6 +35,7 @@ export interface BlockInstallSource {
 
 export interface BlockAppSource {
   readonly name: string;
+  readonly system: boolean;
   readonly iconAssetId?: string | null;
   readonly iconTransformedAt?: number | null;
   readonly archivedAt?: number | null;

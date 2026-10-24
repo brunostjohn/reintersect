@@ -17,6 +17,7 @@ import { appStreamServerMutators } from "#mutations/server/appStream";
 import { callServerMutators } from "#mutations/server/calls";
 import { callDmServerMutators } from "#mutations/server/calls.dm";
 import { chatImportServerMutators } from "#mutations/server/chatImport";
+import { circleAgentNotepadServerMutators } from "#mutations/server/circleAgentNotepad";
 import { circleChatServerMutators } from "#mutations/server/circleChat";
 import { circleMembershipServerMutators } from "#mutations/server/circleMembership";
 import { commentServerMutators } from "#mutations/server/comment";
@@ -37,6 +38,7 @@ import { memberServerMutators } from "#mutations/server/member";
 import { memberProfileServerMutators } from "#mutations/server/memberProfile";
 import { messageServerMutators } from "#mutations/server/message";
 import { messageReactionServerMutators } from "#mutations/server/messageReaction";
+import { modelPoolServerMutators } from "#mutations/server/modelPool";
 import { notificationsServerMutators } from "#mutations/server/notifications";
 import { orgServerMutators } from "#mutations/server/org";
 import { panelTabServerMutators } from "#mutations/server/panelTab";
@@ -45,6 +47,7 @@ import { pollServerMutators } from "#mutations/server/poll";
 import { postServerMutators } from "#mutations/server/post";
 import { postDraftServerMutators } from "#mutations/server/postDraft";
 import { postReactionServerMutators } from "#mutations/server/postReaction";
+import { proactiveReadServerMutators } from "#mutations/server/proactiveRead";
 import { publicLinkServerMutators } from "#mutations/server/publicLinks";
 import { searchesServerMutators } from "#mutations/server/searches";
 import { teamServerMutators } from "#mutations/server/team";
@@ -63,6 +66,7 @@ const __serverOverrides = {
   appConversation: appConversationServerMutators,
   appInvocation: appInvocationServerMutators,
   appStream: appStreamServerMutators,
+  circleAgentNotepad: circleAgentNotepadServerMutators,
   circleChat: circleChatServerMutators,
   circleMembership: circleMembershipServerMutators,
   comment: commentServerMutators,
@@ -80,6 +84,7 @@ const __serverOverrides = {
   memberProfile: memberProfileServerMutators,
   message: messageServerMutators,
   messageReaction: messageReactionServerMutators,
+  modelPool: modelPoolServerMutators,
   notifications: notificationsServerMutators,
   org: orgServerMutators,
   panelTab: panelTabServerMutators,
@@ -88,6 +93,7 @@ const __serverOverrides = {
   poll: pollServerMutators,
   postDraft: postDraftServerMutators,
   postReaction: postReactionServerMutators,
+  proactiveRead: proactiveReadServerMutators,
   promise: promiseServerMutators,
   publicLinks: publicLinkServerMutators,
   searches: searchesServerMutators,

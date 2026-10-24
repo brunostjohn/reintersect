@@ -1,17 +1,23 @@
 import type { ModelProvider } from "@reintersect/database";
 import { Duration, Effect, Option } from "effect";
 import { RedisClientService } from "#services/redis";
+import { CredentialOwner } from "#types/modelAuth";
 
 export const BINDING_TTL = Duration.hours(1);
 
 export interface BindingOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly provider: ModelProvider;
   readonly affinityKey: string;
 }
 
-export const bindingKey = ({ userId, provider, affinityKey }: BindingOptions) =>
-  `reintersect::{model-account}::${userId}::${provider}::${affinityKey}`;
+const ownerSegment = CredentialOwner.$match({
+  User: ({ userId }) => userId,
+  Workspace: ({ organizationId }) => `ws::${organizationId}`,
+});
+
+export const bindingKey = ({ owner, provider, affinityKey }: BindingOptions) =>
+  `reintersect::{model-account}::${ownerSegment(owner)}::${provider}::${affinityKey}`;
 
 export const readBinding = Effect.fn("ModelAccounts.readBinding")(function* (
   options: BindingOptions,

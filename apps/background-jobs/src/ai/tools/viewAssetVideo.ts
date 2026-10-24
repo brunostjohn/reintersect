@@ -106,7 +106,7 @@ export const videoAssetView = Effect.fn("ai.ViewAsset.video")(function* ({
 
     return {
       delivery: "unsupported" as const,
-      note: "This video is still processing. Try ViewAsset again in a minute.",
+      note: `This video is still processing. If the answer depends on what's in it, call WaitForVideo with asset id ${asset.id} to wait for it.`,
       video: { status, ...emptyView },
     };
   }

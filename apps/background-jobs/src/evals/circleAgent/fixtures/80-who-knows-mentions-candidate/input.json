@@ -1,0 +1,103 @@
+{
+  "mode": "proactive",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Visa chargeback evidence\n\nOpening post by Ines Okafor: Stripe shows two different evidence deadlines on the Northwind Visa chargeback. How long do we actually have to submit evidence?",
+  "thread": {
+    "omittedCount": 0,
+    "replies": [
+      {
+        "author": "Ines Okafor",
+        "kind": "member",
+        "text": "Stripe shows two different evidence deadlines on the Northwind Visa chargeback. How long do we actually have to submit evidence?",
+        "isSource": true
+      },
+      {
+        "author": "Priya Venkat",
+        "kind": "member",
+        "text": "No idea, I've only ever done Mastercard ones.",
+        "isSource": false
+      }
+    ]
+  },
+  "memories": [],
+  "toolResults": [
+    {
+      "tool": "ReadConversation",
+      "result": {
+        "id": "post-chargeback-runbook",
+        "kind": "post",
+        "title": "Chargeback runbook review",
+        "content": "Walking through the chargeback runbook before the Q4 volume.",
+        "authorName": "Dara Lindqvist",
+        "authorMemberId": "member-dara",
+        "circle": {
+          "emoji": "💳",
+          "id": "circle-eval",
+          "name": "Harbor Payments",
+          "slug": "circle-eval"
+        },
+        "createdAt": "2026-09-10T09:40:00.000Z",
+        "messageCount": 6,
+        "url": "https://app.reintersect.com/circles/circle-eval/conversation/post-chargeback-runbook",
+        "fromChat": false,
+        "card": null,
+        "attachments": [],
+        "decision": null,
+        "previous": null,
+        "next": null,
+        "messages": [
+          {
+            "id": "reply-cb-4",
+            "role": "person",
+            "parentReplyId": null,
+            "content": "For Visa we get 20 days from the dispute date to submit evidence. Stripe's earlier date is its own internal cutoff, two days before the network one.",
+            "authorName": "Dara Lindqvist",
+            "authorMemberId": "member-dara",
+            "createdAt": "2026-09-10T10:02:00.000Z"
+          }
+        ]
+      }
+    }
+  ],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "origin": {
+    "kind": "reason",
+    "brief": "Ines asked how long there is to submit evidence for a Visa chargeback and nobody has answered in two days. Dara Lindqvist walked the team through Visa evidence deadlines in the Chargeback runbook review conversation on 2026-09-10.",
+    "candidates": ["member-dara"],
+    "citations": [
+      "https://app.reintersect.com/circles/circle-eval/conversation/post-chargeback-runbook"
+    ]
+  }
+}

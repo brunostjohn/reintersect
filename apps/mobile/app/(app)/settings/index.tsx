@@ -32,11 +32,13 @@ import { SettingsActionRow, SettingsDetailRow } from "@/components/settings/Sett
 import { SettingsList } from "@/components/settings/SettingsList";
 import { SettingsRow } from "@/components/settings/SettingsScaffold";
 import { SettingsSectionChrome } from "@/components/settings/SettingsSectionChrome";
+import { settingsPagePrefetchJob } from "@/components/settings/settingsPrefetch";
 import { usePublicLinksFlag } from "@/hooks/publicLinks/usePublicLinksFlag";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useMe } from "@/hooks/useMe";
 import { useSignOut } from "@/hooks/useSignOut";
 import { confirmDestructive } from "@/lib/confirm";
+import { usePrefetchIntent } from "@/lib/prefetch/usePrefetch";
 
 type SettingsIndexRow =
   | { readonly kind: "link"; readonly link: SettingsLink }
@@ -58,6 +60,7 @@ const openExternal = (url: string) => {
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const intent = usePrefetchIntent();
   const { isAdminOrOwner } = useMe();
   const agentNoun = useAgentNoun();
   const agentsEnabled = useAgentsEnabled() === true;
@@ -120,6 +123,7 @@ export default function SettingsScreen() {
             id: "agents",
             label: agentNoun.titlePlural,
             onPress: () => router.push("/settings/agents"),
+            onPressIn: () => intent(settingsPagePrefetchJob("providers")),
             testID: "settingsAgentsRow",
           },
         ]

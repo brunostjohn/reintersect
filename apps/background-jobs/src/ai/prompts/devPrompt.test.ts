@@ -22,7 +22,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "5a14e0aea576b4e568effcefd8c0bd7cd305caf77624cd4ca7df38494c186e9e";
+  "f44c11bfcd04275c983e7a268128935b66ebb11674d70fe8df1bbebafc26e638";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -112,6 +112,10 @@ describe("DEV_EXECUTE_PROMPT", () => {
 
     expect(flattened).toContain('[video "name" (m:ss) asset:ID]');
     expect(flattened).toContain('[moment m:ss "label" asset:ID]');
+    expect(flattened).toContain(
+      '<Video assetId="…" duration="m:ss" status="…" transcript="…" /> tags',
+    );
+    expect(flattened).toContain("call WaitForVideo with its asset id");
     expect(flattened).toContain("transcript as [m:ss] lines plus a few still frames");
     expect(flattened).toContain(
       '<AssetRef assetId="…" page="…"/> for a page, slide, sheet, or section',

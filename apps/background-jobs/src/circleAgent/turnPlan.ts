@@ -1,5 +1,6 @@
 import type { CircleAgentOutcome } from "@reintersect/database/generatedClient";
 import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
+import type { CircleAgentModelUnavailableReason } from "./loopTypes";
 import type { TurnFacts, TurnPlan } from "./turnOutcomeTypes";
 import { ConversationType } from "@reintersect/database";
 import { Array, Match, Option, pipe, String } from "effect";
@@ -33,6 +34,8 @@ const outOfTimeReport = () =>
 const reportOnly = () =>
   planned("report", TurnStep.PostReply({ lead: ReplyLead.Empty(), report: true }));
 
+const runReportFallback = () => planned("report", TurnStep.PostRunReport());
+
 const RUN_AGENT_MENTIONS = [
   [ConversationType.claudeCode, /\bclaude(?:\s+|-)code\b/i],
   [ConversationType.codex, /\bcodex\b/i],
@@ -52,8 +55,9 @@ const namedRunAgent = (request: string) => {
 
 const unfinishedPlan = (facts: TurnFacts) =>
   Match.value(facts).pipe(
+    Match.when({ trigger: "runReport" }, runReportFallback),
     Match.when({ changed: true }, outOfTimeReport),
-    Match.when({ trigger: "explicit" }, ({ request }) =>
+    Match.when({ trigger: "explicit", memberSubscription: true }, ({ request }) =>
       planned(
         "handoff",
         TurnStep.StartRun({
@@ -62,6 +66,12 @@ const unfinishedPlan = (facts: TurnFacts) =>
           agent: namedRunAgent(request),
           report: false,
         }),
+      ),
+    ),
+    Match.when({ trigger: "explicit" }, () =>
+      planned(
+        "failed",
+        TurnStep.PostReply({ lead: ReplyLead.Line({ text: FAILED_REPLY }), report: false }),
       ),
     ),
     Match.orElse(() => planned("quiet", TurnStep.PostNothing())),
@@ -120,6 +130,7 @@ const chosenPlan = (choice: CircleAgentChoice, facts: TurnFacts) =>
       facts.decisions
         ? planned("decision", TurnStep.StartDecision({ report: facts.changed }))
         : invalidChoicePlan(facts),
+    OpenSharedConversation: () => invalidChoicePlan(facts),
     StayQuiet: () =>
       Match.value(facts).pipe(
         Match.when({ trigger: "explicit" }, invalidChoicePlan),
@@ -130,6 +141,7 @@ const chosenPlan = (choice: CircleAgentChoice, facts: TurnFacts) =>
 
 const failedPlan = (facts: TurnFacts) =>
   Match.value(facts).pipe(
+    Match.when({ trigger: "runReport" }, runReportFallback),
     Match.when({ changed: true }, reportOnly),
     Match.when({ trigger: "explicit" }, () =>
       planned(
@@ -151,8 +163,9 @@ const pausedPlan = (facts: TurnFacts) =>
     Match.orElse(() => planned("failed", TurnStep.PostNothing())),
   );
 
-const noModelPlan = (facts: TurnFacts, reason: "none" | "stale") =>
+const noModelPlan = (facts: TurnFacts, reason: CircleAgentModelUnavailableReason) =>
   Match.value(facts).pipe(
+    Match.when({ trigger: "runReport" }, runReportFallback),
     Match.when({ trigger: "explicit" }, () =>
       planned("no_model", TurnStep.PostNoModel({ reason, report: false })),
     ),
@@ -161,12 +174,14 @@ const noModelPlan = (facts: TurnFacts, reason: "none" | "stale") =>
 
 const movedPlan = (facts: TurnFacts, chatId: string) =>
   Match.value(facts).pipe(
+    Match.when({ trigger: "runReport" }, runReportFallback),
     Match.when({ trigger: "explicit" }, () => planned("pointer", TurnStep.PostPointer({ chatId }))),
     Match.orElse(() => planned("quiet", TurnStep.PostNothing())),
   );
 
 const recoveredPlan = (facts: TurnFacts) =>
   Match.value(facts).pipe(
+    Match.when({ trigger: "runReport" }, runReportFallback),
     Match.when({ changed: true }, outOfTimeReport),
     Match.orElse(() => withReason(planned("failed", TurnStep.PostNothing()), "invalid_outcome")),
   );

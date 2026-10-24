@@ -180,6 +180,10 @@ const ConnectViewIntegrationBlockSchema = Schema.Struct({
       description:
         "The workspace the block came from when it is another workspace's snapshot, else null",
     }),
+    system: Schema.optionalWith(Schema.Boolean, { default: () => false }).annotations({
+      description:
+        "True when Reintersect's own agent made the block, so the viewer shows no app attribution",
+    }),
   }),
   tree: ConnectViewDocumentSchema.annotations({
     description:

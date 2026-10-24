@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
-import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
+import type { CredentialOwner, SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { Effect, Option } from "effect";
 import { markRevoked } from "#services/userModelCredentials/accountState";
 import { updateSpecifics } from "#services/userModelCredentials/persistCredentials";
@@ -14,7 +14,7 @@ import {
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
 export interface RefreshCredentialsOptions<MP extends ModelProvider> {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly provider: MP;
   readonly adapter: UserModelCredentialsAdapter<MP>;
@@ -23,9 +23,9 @@ export interface RefreshCredentialsOptions<MP extends ModelProvider> {
 
 export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredentials")(function* <
   MP extends ModelProvider,
->({ userId, accountId, provider, adapter, specifics }: RefreshCredentialsOptions<MP>) {
+>({ owner, accountId, provider, adapter, specifics }: RefreshCredentialsOptions<MP>) {
   const refreshUnderLock = Effect.gen(function* () {
-    const current = yield* readCredentials({ userId, provider, accountId });
+    const current = yield* readCredentials({ owner, provider, accountId });
 
     if (Option.isNone(current)) return { specifics };
 
@@ -36,7 +36,7 @@ export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredent
     const exchangeThenPersist = Effect.gen(function* () {
       const outcome = yield* adapter.refreshTokenIfExpired(current.value.specifics).pipe(
         Effect.tapError(() =>
-          markRevoked({ userId, accountId }).pipe(
+          markRevoked({ owner, accountId }).pipe(
             logAndIgnoreFailure({
               label: "userModelCredentials.refreshCredentials.markRevoked",
             }),
@@ -44,7 +44,7 @@ export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredent
         ),
       );
 
-      yield* updateSpecifics({ userId, accountId, provider, specifics: outcome.specifics }).pipe(
+      yield* updateSpecifics({ owner, accountId, provider, specifics: outcome.specifics }).pipe(
         Effect.when(() => outcome.refreshed),
       );
       yield* publishCredentialsRefreshed(accountId).pipe(
@@ -59,7 +59,7 @@ export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredent
   });
 
   const rereadOrFail = Effect.gen(function* () {
-    const current = yield* readCredentials({ userId, provider, accountId });
+    const current = yield* readCredentials({ owner, provider, accountId });
 
     if (Option.isNone(current)) return yield* refreshContended();
 

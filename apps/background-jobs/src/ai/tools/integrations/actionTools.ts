@@ -41,7 +41,7 @@ const actionInputSchema = (action: AgentManifestAction) =>
       blockId: {
         type: "string",
         description:
-          "The blockId of the block to act on, copied from an IntegrationBlock in a conversation you read.",
+          "The blockId of the block to act on, copied from the blockId of an <AppBlock> in a conversation you read.",
       },
       ...Option.match(Option.fromNullable(action.args), {
         onNone: () => ({}),
@@ -78,7 +78,7 @@ const actionDescription = ({ app, block, action }: IntegrationActionToolOptions)
         action.hints.readOnly ? "It only reads." : "It changes the block or data in the app.",
         app.trusted
           ? ""
-          : 'It acts only on blocks marked install="dev", which come from a development version of the app.',
+          : 'It acts only on blocks whose <AppBlock> shows "Install: dev", which come from a development version of the app.',
         actionNeedsApproval({ app, action })
           ? "The member is asked to approve it before it runs."
           : "",
@@ -97,7 +97,7 @@ const FAILURE_TEXT: Record<
   string
 > = {
   "not-found":
-    'No block of this kind from this install of the app has that blockId. Copy the blockId from the conversation; blocks marked install="dev" use the tools ending in _dev.',
+    'No block of this kind from this install of the app has that blockId. Copy the blockId from the conversation; blocks whose <AppBlock> shows "Install: dev" use the tools ending in _dev.',
   "not-offered": "The block does not offer this action right now with these arguments.",
   ambiguous: "The block offers this action in more than one way. Pass args matching one of them.",
   "invalid-input": "The input did not match what the action accepts. Fix the values and try again.",

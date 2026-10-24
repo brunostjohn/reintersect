@@ -7,6 +7,7 @@ export type {
   ViewerDocumentScope,
   ViewerMessageTarget,
 } from "./types";
+export * from "./agentRender";
 export * from "./conversationTitle";
 export * from "./convert";
 export * from "./customEmoji";

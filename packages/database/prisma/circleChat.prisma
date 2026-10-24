@@ -97,11 +97,33 @@ enum ProactiveCase {
   same_topic
   answerable
   stuck
+  who_knows
+  triage
+  call_recall
+  follow_up
+  overlap
+  run_steer
 }
 
 enum ProactiveFeedback {
   helpful
   unhelpful
+}
+
+enum ProactiveOutcome {
+  acted
+  replied
+  dismissed
+  ignored
+}
+
+enum ProactiveSignal {
+  helpful
+  unhelpful
+  dismissed
+  replied
+  acted
+  ignored
 }
 
 enum ChatNotificationMode {
@@ -132,6 +154,9 @@ enum CardTaskOutcome {
 enum CircleTaskKind {
   status_proposal
   consolidate
+  ambient
+  overlap
+  run_steer
 }
 
 enum CircleTaskLogOutcome {
@@ -295,6 +320,8 @@ model ProactiveMessage {
   team                Team                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
   messageId           String                        @unique
   message             TeamMessageBoardPostComment   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  anchorMessageId     String?
+  turnId              String?
   kind                ProactiveCase
   postId              String?
   conversation        ConversationCard?             @relation("ProactiveConversation", fields: [postId], references: [id], onDelete: SetNull)
@@ -303,6 +330,7 @@ model ProactiveMessage {
   relatedPostId       String?
   relatedConversation ConversationCard?             @relation("ProactiveRelatedConversation", fields: [relatedPostId], references: [id], onDelete: SetNull)
   citations           String[]                      @default([])
+  mentionedMemberIds  String[]                      @default([])
   dismissedAt         DateTime?
   dismissedByMemberId String?
   dismissedByMember   Member?                       @relation("ProactiveMessageDismissedBy", fields: [dismissedByMemberId], references: [id], onDelete: SetNull)
@@ -310,10 +338,15 @@ model ProactiveMessage {
   feedbackAt          DateTime?
   feedbackByMemberId  String?
   feedbackByMember    Member?                       @relation("ProactiveMessageFeedbackBy", fields: [feedbackByMemberId], references: [id], onDelete: SetNull)
+  outcome             ProactiveOutcome?
+  scoredAt            DateTime?
   createdAt           DateTime                      @default(now())
   feedbackEvents      ProactiveFeedbackEvent[]
 
   @@index([teamId, createdAt])
+  @@index([teamId, kind, createdAt])
+  @@index([scoredAt, createdAt])
+  @@index([anchorMessageId])
   @@index([postId])
   @@index([decisionId])
   @@index([relatedPostId])
@@ -331,8 +364,9 @@ model ProactiveFeedbackEvent {
   messageId          String
   kind               ProactiveCase
   postId             String?
-  memberId           String
+  memberId           String?
   feedback           ProactiveFeedback?
+  signal             ProactiveSignal?
   dismissed          Boolean
   createdAt          DateTime           @default(now())
 

@@ -1022,6 +1022,12 @@ describe("upsertChatAndGetMessages for an execute run", () => {
       },
       teamMessageBoardPostDecision: { findFirst: () => Effect.succeed(null) },
       call: { findMany: () => Effect.succeed([]), count: () => Effect.succeed(0) },
+      teamMessageBoardPostCommentReaction: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostReaction: { findMany: () => Effect.succeed([]) },
+      fileUpload: { findMany: () => Effect.succeed([]) },
+      postReplyHint: { findMany: () => Effect.succeed([]) },
+      proactiveMessage: { findMany: () => Effect.succeed([]) },
+      referenceContext: { findMany: () => Effect.succeed([]) },
     } as never);
 
     return { layer, userMessageUpsert };

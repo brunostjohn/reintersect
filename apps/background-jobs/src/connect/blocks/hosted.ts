@@ -38,7 +38,7 @@ export const loadHostedBlocks = Effect.fn("connect.loadHostedBlocks")(function* 
       summary: true,
       revision: true,
       final: true,
-      app: { select: { name: true, iconAssetId: true } },
+      app: { select: { name: true, iconAssetId: true, system: true } },
     },
   });
 

@@ -2,19 +2,28 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Pencil from "@lucide/svelte/icons/pencil";
   import { m } from "@reintersect/copy/messages";
+  import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
   import { Avatar, ImageCropper } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
+  import CircleAgentSettingsSection from "$lib/components/circleAgentNotepad/CircleAgentSettingsSection.svelte";
+  import { useCircleAgentNotes } from "$lib/components/circleAgentNotepad/circleAgentNotes.svelte";
+  import { useSubscriptionGap } from "$lib/components/circleAgentNotepad/subscriptionGap.svelte";
   import { CircleKindSection, useCircleChatSettings } from "$lib/components/circleChat/settings";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { APIClient, eq } from "$lib/effect";
+  import { useCirclePermissions, useFeatureFlag } from "$lib/hooks";
+  import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
+  import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import { dev, getRedirectUrl } from "$lib/utils";
   import CircleDescriptionForm from "./CircleDescriptionForm.svelte";
   import CircleEmojiRow from "./CircleEmojiRow.svelte";
   import CircleSettingsPage from "./CircleSettingsPage.svelte";
+  import CircleSettingsSkeleton from "./CircleSettingsSkeleton.svelte";
 
   interface Props {
     slug: string;
@@ -34,6 +43,43 @@
     bannerImage ? getRedirectUrl("banner", bannerImage) : `https://avatar.vercel.sh/${slug}`,
   );
   let failedBanner = $state<string | null>(null);
+
+  const circleAgentFlag = useFeatureFlag(
+    () => CIRCLE_AGENT_FLAG,
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
+  const circleChatFlag = useCircleChatFlag();
+  const permissions = useCirclePermissions(() => ({ slug }));
+  const connection = useCircleConnection(() => circle?.id);
+  const subscriptionGap = useSubscriptionGap(
+    () => circle !== undefined && circleAgentFlag.flagValue === true,
+  );
+  const agentNotes = useCircleAgentNotes(() => ({
+    teamId: circleAgentFlag.flagValue === true ? circle?.id : undefined,
+    connected: connection.identity !== undefined,
+  }));
+  const membershipKnown = $derived(
+    !permissions.query.stale && (permissions.query.complete || permissions.member !== undefined),
+  );
+  const agentLevel = $derived(
+    circle &&
+      circleAgentFlag.flagValue === true &&
+      connection.complete &&
+      subscriptionGap.settled &&
+      membershipKnown
+      ? {
+          stored: circle.agentLevel ?? null,
+          visibility: circle.visibility,
+          external: circle.external,
+          connected: connection.identity !== undefined,
+        }
+      : undefined,
+  );
+  const agentPending = $derived(
+    circleAgentFlag.flagValue === true && (agentLevel === undefined || !agentNotes.settled),
+  );
+
+  useAppStartupReady(() => !agentPending, "settings.circle.general");
 
   const teamMutation = createMutation(() =>
     eq.mutationOptions({
@@ -62,7 +108,13 @@
   };
 </script>
 
-{#if circle}
+{#if circle && agentPending}
+  <CircleSettingsSkeleton
+    variant="general"
+    chatEnabled={circleChatFlag.flagValue === true}
+    {circle}
+  />
+{:else if circle}
   <CircleSettingsPage
     {slug}
     title={m.common_labels_general()}
@@ -172,6 +224,17 @@
         circleName={circle.name}
         kind={circleChat.kind}
         lockedKind={circleChat.kindLock}
+      />
+    {/if}
+
+    {#if agentLevel}
+      <CircleAgentSettingsSection
+        class="mt-8"
+        teamId={circle.id}
+        level={agentLevel}
+        canEdit={permissions.hasRole(["owner", "admin"])}
+        needsSubscription={subscriptionGap.missing}
+        notes={agentNotes}
       />
     {/if}
   </CircleSettingsPage>

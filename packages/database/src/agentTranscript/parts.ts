@@ -59,6 +59,7 @@ const CHAIN_PART_TYPES: ReadonlySet<string> = new Set([
   "tool-ViewAsset",
   "tool-FindInAsset",
   "tool-RenderAssetPage",
+  "tool-WaitForVideo",
   "tool-ViewLink",
   "tool-FindInLink",
   "tool-LookupEmoji",

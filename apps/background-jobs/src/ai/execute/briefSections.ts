@@ -1,12 +1,7 @@
 import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import { Array, Option, pipe } from "effect";
 import { surfacedLines } from "#ai/tools/surfacedNotes";
-import {
-  EXECUTE_BRIEF_STREAM_MESSAGE_MAX_CHARS,
-  EXECUTE_BRIEF_STREAM_WINDOW_MAX_CHARS,
-  fitNewestReplies,
-  truncateAtParagraph,
-} from "./budget";
+import { EXECUTE_BRIEF_STREAM_WINDOW_MAX_CHARS, fitNewestReplies } from "./budget";
 
 const SECTION_SEPARATOR = "\n\n";
 const EMPTY_MESSAGE = "(no written content)";
@@ -32,6 +27,7 @@ export interface BriefStreamMessage {
   readonly id: string;
   readonly author: string;
   readonly createdAt: Date;
+  readonly header: string;
   readonly body: string;
   readonly conversationId: string | null;
   readonly replyTo: Option.Option<BriefReplyTarget>;
@@ -62,22 +58,13 @@ export const cardSection = (card: BriefCard) =>
   ].join(SECTION_SEPARATOR);
 
 const streamMessageSection = (message: BriefStreamMessage) => {
-  const body = truncateAtParagraph(message.body, EXECUTE_BRIEF_STREAM_MESSAGE_MAX_CHARS);
   const filed = Option.match(Option.fromNullable(message.conversationId), {
     onNone: () => "",
     onSome: (postId) => `, in conversation ${postId}`,
   });
-  const answers = Option.match(message.replyTo, {
-    onNone: () => "",
-    onSome: ({ id, author, excerpt }) => ` (in reply to ${id} by ${author}: "${excerpt}")`,
-  });
-  const text = body.text.length === 0 ? EMPTY_MESSAGE : body.text;
+  const text = message.body.length === 0 ? EMPTY_MESSAGE : message.body;
 
-  return [
-    `### Message ${message.id} by ${message.author} at ${message.createdAt.toISOString()}${filed}${answers}`,
-    `${text}${body.truncated ? " […]" : ""}`,
-    ...surfacedLines(message.surfaced),
-  ].join("\n");
+  return [`${message.header}${filed}`, text, ...surfacedLines(message.surfaced)].join("\n");
 };
 
 export const streamWindowSection = (messages: ReadonlyArray<BriefStreamMessage>) =>

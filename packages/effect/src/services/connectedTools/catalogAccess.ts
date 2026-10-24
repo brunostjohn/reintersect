@@ -7,11 +7,12 @@ import type {
   RunnableScope,
 } from "./catalogTypes";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, HashSet, pipe } from "effect";
+import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { clientConnectorOf, MCP_CONNECTOR_SELECT } from "#services/mcp/client/connector";
 import { usableToolPolicies } from "#services/mcp/client/policy";
 import { modelInputSchema } from "#services/mcp/client/results";
 import { mcpToolKey } from "#services/mcp/client/toolKey";
+import { allowedMcpConnectorIds } from "./catalogAllowlist";
 import { readComposioConnections } from "./catalogConnections";
 import { mcpDocumentId } from "./catalogDocuments";
 import { failingMcpSnapshots } from "./health";
@@ -59,7 +60,14 @@ export const readMcpRunnableConnectors = Effect.fn("connectedTools.access.mcp")(
   }
 
   const rows = yield* db.mcpConnector.findMany({
-    where: { organizationId: actor.orgId, status: { not: "Disabled" } },
+    where: {
+      organizationId: actor.orgId,
+      status: { not: "Disabled" },
+      ...Option.match(allowedMcpConnectorIds(actor), {
+        onNone: () => ({}),
+        onSome: (ids) => ({ id: { in: [...ids] } }),
+      }),
+    },
     select: MCP_CONNECTOR_SELECT,
   });
 
@@ -114,5 +122,5 @@ export const readRunnableScope = Effect.fn("connectedTools.access.scope")(functi
     { concurrency: 2 },
   );
 
-  return { mode, composio, mcp } satisfies RunnableScope;
+  return { mode, readOnly: actor.readOnly === true, composio, mcp } satisfies RunnableScope;
 });

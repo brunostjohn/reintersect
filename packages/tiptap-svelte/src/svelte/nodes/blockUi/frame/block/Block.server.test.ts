@@ -1,4 +1,5 @@
 import type { BlockUiFrameHost } from "#svelte/nodes/blockUi/frame/types.ts";
+import { m } from "@reintersect/copy/messages";
 import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
 import BlockUiStoryHarness from "#svelte/nodes/blockUi/frame/BlockUiStoryHarness.svelte";
@@ -153,6 +154,31 @@ describe("Block frame", () => {
     expect(html).not.toContain("via Acme Deploys");
     expect(footerOf(html)).toContain("Synced just now");
     expect(htmlOf({ bare: true }, block("No footer", line("Body")))).not.toContain("<footer");
+  });
+
+  it("drops the attribution and the empty footer for the system app's blocks", () => {
+    const html = htmlOf(
+      { attribution: { name: "Reintersect", system: true } },
+      block("Agent chart", line("Body")),
+    );
+
+    expect(html).toContain("rounded-xl");
+    expect(html).not.toContain("<footer");
+    expect(html).not.toContain("data-block-attribution");
+    expect(html).not.toContain("via Reintersect");
+  });
+
+  it("keeps the author footer and an inactive notice without the system app's attribution", () => {
+    const system = { attribution: { name: "Reintersect", system: true } };
+    const authored = footerOf(htmlOf(system));
+    const retired = footerOf(
+      htmlOf({ ...system, inactive: "retired" }, block("Agent chart", line("Body"))),
+    );
+
+    expect(authored).toContain("Synced just now");
+    expect(authored).not.toContain("data-block-attribution");
+    expect(retired).toContain(m.integration_blocks_frame_app_retired({ app: "Reintersect" }));
+    expect(retired).not.toContain("data-block-attribution");
   });
 
   it("keeps a footer that is not last in the body", () => {

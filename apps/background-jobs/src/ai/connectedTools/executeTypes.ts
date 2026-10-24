@@ -5,6 +5,7 @@ import type {
   McpAgentTool,
   McpToolAgentKind,
   McpToolRef,
+  PersonalAllowlist,
 } from "@reintersect/effect/services";
 import type { Effect, Option } from "effect";
 import type { ToolApprovalTurn } from "#ai/approvals/index";
@@ -28,6 +29,8 @@ export interface ExecuteConnectorToolsOptions {
   readonly items: ReadonlyArray<ExecuteItemInput>;
   readonly codingToolsActive: boolean;
   readonly personalConnections?: boolean;
+  readonly personalAllowlist?: PersonalAllowlist;
+  readonly readOnly?: boolean;
   readonly mcpConnectors?: boolean;
 }
 

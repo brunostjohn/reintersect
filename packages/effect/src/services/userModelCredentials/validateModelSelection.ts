@@ -1,5 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ModelDetails, ReasoningEffort } from "#schema/modelDetails";
+import type { CredentialOwner } from "#types/modelAuth";
 import { Array, Effect, Option } from "effect";
 import { ModelNotAvailableError, ReasoningEffortUnsupportedError } from "#errors/index";
 import {
@@ -12,7 +13,7 @@ import { resolveCheapModel } from "./resolveCheapModel";
 
 export interface ValidateModelSelectionOptions {
   readonly modelProvider: ModelProvider;
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly modelId: string;
   readonly reasoningEffort?: ReasoningEffort;
 }
@@ -39,7 +40,7 @@ const defaultedEffort = (model: ModelDetails, requested: ReasoningEffort | undef
  */
 export const validateModelSelection = Effect.fn(
   "UserModelCredentialsProvider.validateModelSelection",
-)(function* ({ modelProvider, userId, modelId, reasoningEffort }: ValidateModelSelectionOptions) {
+)(function* ({ modelProvider, owner, modelId, reasoningEffort }: ValidateModelSelectionOptions) {
   const fixtureModels = yield* agentFixtureModelsEnabled;
 
   if (fixtureModels && isFixtureModelId(modelId)) {
@@ -59,7 +60,7 @@ export const validateModelSelection = Effect.fn(
     } as const;
   }
 
-  const { models } = yield* listUserModels({ provider: modelProvider, userId });
+  const { models } = yield* listUserModels({ provider: modelProvider, owner });
 
   const selected = yield* Option.fromNullable(models.find((model) => model.id === modelId)).pipe(
     Effect.catchTag("NoSuchElementException", () =>

@@ -227,3 +227,26 @@ export const withReplyMentions = (document: JSONContent, options: ReplyMentionOp
     content: Array.flatMap(mentioned.content ?? [], (child) => demoted(child, allowed)),
   };
 };
+
+export interface LimitPersonMentionsOptions {
+  readonly allowedMemberIds: ReadonlyArray<string>;
+  readonly cap: number;
+}
+
+export const limitPersonMentions = (
+  document: JSONContent,
+  { allowedMemberIds, cap }: LimitPersonMentionsOptions,
+) => {
+  const allowed = HashSet.fromIterable(
+    pipe(
+      getMentionedPersonIds(document),
+      Array.filter((memberId) => Array.contains(allowedMemberIds, memberId)),
+      Array.take(cap),
+    ),
+  );
+
+  return {
+    ...document,
+    content: Array.flatMap(document.content ?? [], (child) => demoted(child, allowed)),
+  };
+};

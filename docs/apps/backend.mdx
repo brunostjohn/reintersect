@@ -212,6 +212,20 @@ rather than a per-slug call because the RPC HTTP protocol sends one POST per req
 transcript with fifteen distinct tool slugs was fifteen round trips. A toolkit whose display
 metadata cannot be read falls back to its slug as the name rather than failing the batch.
 
+`ModelRPC.BeginOauth`, `PollDeviceAuth` and `CompleteOauth` take an `owner` of `"personal"`
+(the default) or `"workspace"`. A workspace connect requires a workspace admin or owner
+(`requireAdminOrOwner`, failing `UnauthorizedError`), stores the account with a
+`CredentialOwner.Workspace` owner and the connecting member as `connectedByMemberId`, and skips the
+personal model cache refresh and activation job. One connect must send the same `owner` on every
+call, because the setup session key differs per owner. `model_provider_connect_started` and
+`model_provider_connect_failed` carry that `owner`. A successful workspace connect refreshes the
+pool status inline (`refreshWorkspacePoolStatus`, since a deferred effect wouldn't run in an RPC
+handler) and captures `workspace_model_account_connected` instead of `model_provider_connected`,
+only when the outcome is `Added`, so a reconnect isn't counted as a new account (both live in
+`recordConnected`, `routes/modelConnect.ts`). `ModelRPC.GetWorkspacePoolModels` (admins only) lists the models the
+workspace pool can run, from `readWorkspacePool` and `listPoolModels`, deduplicated by provider and
+id, in the same `{ models, availableVendors }` shape as `GetAvailableModels`.
+
 Toolkit logos are served by `GET /toolkit-logo/:slug`, an unauthenticated route that streams
 `logos.composio.dev` under our own `public, immutable` cache policy. It exists for two reasons.
 Composio's `meta.logo` points at each vendor's own site and a documented set of those URLs 404 or

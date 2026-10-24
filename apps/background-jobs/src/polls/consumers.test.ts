@@ -104,6 +104,11 @@ const fixture = () => {
         findFirst: () => Effect.succeed(post),
       },
       teamMessageBoardPostComment: { findMany: () => Effect.succeed([reply]) },
+      teamMessageBoardPostReaction: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostCommentReaction: { findMany: () => Effect.succeed([]) },
+      postReplyHint: { findMany: () => Effect.succeed([]) },
+      proactiveMessage: { findMany: () => Effect.succeed([]) },
+      referenceContext: { findMany: () => Effect.succeed([]) },
       postLink: { findMany: () => Effect.succeed([]) },
       postResource: { findMany: () => Effect.succeed([]) },
     } as never),
@@ -119,8 +124,12 @@ describe("poll results in conversation consumers", () => {
         conversationId: "post-1",
         position: { kind: "latest" },
       });
-      expect(conversation.content).toContain("Monday: 1 votes (100% of respondents): Ada Lovelace");
-      expect(conversation.messages?.[0]?.content).toContain("poll poll-2");
+      expect(conversation.content).toContain(
+        '<Poll id="poll-1" choice="single">\nWhich day?\n- Monday (1 vote: Ada Lovelace)\n- Tuesday (0 votes)\n</Poll>',
+      );
+      expect(conversation.messages?.[0]?.content).toContain(
+        '<Poll id="poll-2" choice="single">\nWhich day?\n- Monday (1 vote: Ada Lovelace)',
+      );
     }).pipe(Effect.provide(layer));
   });
 
@@ -146,8 +155,12 @@ describe("poll results in conversation consumers", () => {
           conversationId: "post-1",
           position: { kind: "latest" },
         });
-        expect(current.content).toContain("Monday: 0 votes");
-        expect(current.messages[0]?.content).toContain("Monday: 0 votes");
+        expect(current.content).toContain(
+          '<Poll id="poll-1" choice="single">\nWhich day?\n- Monday (0 votes)',
+        );
+        expect(current.messages[0]?.content).toContain(
+          '<Poll id="poll-2" choice="single">\nWhich day?\n- Monday (0 votes)',
+        );
         expect(JSON.stringify(gathered)).toBe(snapshot);
       }).pipe(Effect.provide(layer));
     },

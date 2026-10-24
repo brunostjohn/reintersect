@@ -122,6 +122,36 @@
   })}
 </Story>
 
+<Story name="Reading on its own">
+  {@render connectors({
+    composio: APP_CONNECTIONS,
+    mcpConnections: MCP_CONNECTIONS,
+    mcpConnectors: [HUBBLE_CONNECTOR],
+    proactiveReads: [
+      { source: "composio", key: "gmail", enabled: true },
+      { source: "mcp", key: HUBBLE_CONNECTOR.id, enabled: true },
+    ],
+  })}
+</Story>
+
+<Story name="Reading on its own while loading">
+  {@render connectors({
+    composio: APP_CONNECTIONS,
+    mcpConnections: MCP_CONNECTIONS,
+    mcpConnectors: [HUBBLE_CONNECTOR],
+    proactiveReads: "loading",
+  })}
+</Story>
+
+<Story name="Reading on its own failed to load">
+  {@render connectors({
+    composio: APP_CONNECTIONS,
+    mcpConnections: MCP_CONNECTIONS,
+    mcpConnectors: [HUBBLE_CONNECTOR],
+    proactiveReads: "error",
+  })}
+</Story>
+
 <Story name="Disconnect confirmation" play={({ canvasElement }) => openDisconnect(canvasElement)}>
   {@render connectors({
     composio: APP_CONNECTIONS,

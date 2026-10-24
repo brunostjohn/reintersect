@@ -52,13 +52,12 @@ interface StructureCircle {
 }
 
 export const structureContext = Effect.fn("connect.structure.context")(function* ({
-  teamId,
   orgId,
 }: StructureCircle) {
   const zero = yield* Effect.serviceOption(ServerZero);
 
   const ctx = yield* structuringCtx({
-    circle: { teamId, organizationId: orgId, kind: "chat" },
+    circle: { organizationId: orgId },
     targets: [],
   }).pipe(
     Effect.catchTag("StructuringActorMissingError", () =>

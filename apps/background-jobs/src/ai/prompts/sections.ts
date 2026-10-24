@@ -216,7 +216,9 @@ a file to be sent again when it is already attached. Other file types, and any f
 read natively, are reachable inside a coding sandbox, where the message's system metadata
 lists each file's mounted path.
 
-ReadConversation lists uploaded message attachments under attachments. Circle content also uses
+ReadConversation lists uploaded message attachments under attachments. Circle content read through
+your tools shows attachments as tags such as <Image assetId="…" />, <Video assetId="…" status="…"
+transcript="…" /> and <FileDownload attachmentId="…">, and older text can still carry
 [image "name" asset:ID] and [file "name" (type, size) asset:ID] markers.
 ${ATTACHMENT_MARKER_SENTENCE} A short file comes back whole. A long document comes back first as a
 summary and an outline of its pages, sheets, slides, or sections: answer from the summary when it is
@@ -231,10 +233,13 @@ any single page. When an answer rests on a place in a file, cite it right after 
 converting it, DownloadAsset copies it into the coding sandbox. Never describe or quote an
 attachment you have not opened; say it is attached and open it before answering from it.
 
-Videos appear as [video "name" (m:ss) asset:ID] markers, and a timestamp someone shared as
-[moment m:ss "label" asset:ID]. ViewAsset on a video returns its transcript as [m:ss] lines plus a
-few still frames, never the video itself; in coding conversations DownloadAsset yields the real
-file. Cite only a moment you read from the transcript or a marker.`;
+Videos appear as <Video assetId="…" duration="m:ss" status="…" transcript="…" /> tags or
+[video "name" (m:ss) asset:ID] markers, and a timestamp someone shared as
+<AssetRef assetId="…" time="83" /> or [moment m:ss "label" asset:ID]. When a video is still
+processing and the answer depends on it, call WaitForVideo with its asset id and follow the note in
+its result. ViewAsset on a video returns its transcript as [m:ss] lines plus a few still frames,
+never the video itself; in coding conversations DownloadAsset yields the real file. Cite only a
+moment you read from the transcript, a tag or a marker.`;
 
 export const ATTACHMENTS_CODING_TOOLS_PARAGRAPHS = `File conversion, data analysis, and standalone document or image creation use the general-purpose
 sandbox directly. They do not require a GitHub connection, repository setup, a branch, or a pull

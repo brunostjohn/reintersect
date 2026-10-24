@@ -205,6 +205,9 @@ describe("refresh-conversation-card", () => {
         expect(
           Array.map(yield* scheduledJobs("sync-post-to-meilisearch"), (job) => job.payload),
         ).toContainEqual({ postId });
+        expect(yield* scheduledJobs("find-conversation-overlap")).toMatchObject([
+          { payload: { teamId: TEAM_ID, postId }, options: { delay: 120_000 } },
+        ]);
       }).pipe(withFlagOn, Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

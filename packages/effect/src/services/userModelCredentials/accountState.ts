@@ -1,14 +1,16 @@
-import type {
-  AccountIdentity,
-  MarkLimitedOptions,
-  MarkRevokedOptions,
-  RecordUsageOptions,
-  UsageWindow,
-} from "#types/modelAuth";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import { familyLabel } from "#services/modelAccounts/modelFamily";
 import { dbFailure } from "#services/userModelCredentials/utils";
+import {
+  type AccountIdentity,
+  type CredentialOwner,
+  credentialOwnerWhere,
+  type MarkLimitedOptions,
+  type MarkRevokedOptions,
+  type RecordUsageOptions,
+  type UsageWindow,
+} from "#types/modelAuth";
 
 const USAGE_WRITE_INTERVAL = Duration.seconds(30);
 
@@ -18,7 +20,7 @@ const windowColumns = (window: Option.Option<UsageWindow>) => ({
 });
 
 export const recordUsage = Effect.fn("UserModelCredentials.recordUsage")(function* ({
-  userId,
+  owner,
   accountId,
   usage,
   clearsLimit,
@@ -35,7 +37,7 @@ export const recordUsage = Effect.fn("UserModelCredentials.recordUsage")(functio
 
   const { count } = yield* db.thirdPartyModelAuth
     .updateMany({
-      where: { id: accountId, userId, ...(throttled ? stale : {}) },
+      where: { id: accountId, ...credentialOwnerWhere(owner), ...(throttled ? stale : {}) },
       data: {
         sessionUsedPercent: session.usedPercent,
         sessionResetsAt: session.resetsAt,
@@ -83,14 +85,14 @@ export const recordUsage = Effect.fn("UserModelCredentials.recordUsage")(functio
 });
 
 interface LimitFamilyOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly until: Date;
   readonly family: string;
 }
 
 const limitFamily = Effect.fn("UserModelCredentials.limitFamily")(function* ({
-  userId,
+  owner,
   accountId,
   until,
   family,
@@ -100,7 +102,7 @@ const limitFamily = Effect.fn("UserModelCredentials.limitFamily")(function* ({
   const now = yield* Clock.currentTimeMillis;
 
   const owned = yield* db.thirdPartyModelAuth
-    .count({ where: { id: accountId, userId } })
+    .count({ where: { id: accountId, ...credentialOwnerWhere(owner) } })
     .pipe(Effect.mapError(dbFailure));
 
   yield* db.modelAccountScopedLimit
@@ -122,7 +124,7 @@ const limitFamily = Effect.fn("UserModelCredentials.limitFamily")(function* ({
 });
 
 export const markLimited = Effect.fn("UserModelCredentials.markLimited")(function* ({
-  userId,
+  owner,
   accountId,
   until,
   family,
@@ -132,14 +134,17 @@ export const markLimited = Effect.fn("UserModelCredentials.markLimited")(functio
   yield* Option.match(family, {
     onNone: () =>
       db.thirdPartyModelAuth
-        .updateMany({ where: { id: accountId, userId }, data: { limitedUntil: until } })
+        .updateMany({
+          where: { id: accountId, ...credentialOwnerWhere(owner) },
+          data: { limitedUntil: until },
+        })
         .pipe(Effect.mapError(dbFailure)),
-    onSome: (limitedFamily) => limitFamily({ userId, accountId, until, family: limitedFamily }),
+    onSome: (limitedFamily) => limitFamily({ owner, accountId, until, family: limitedFamily }),
   });
 });
 
 export const markRevoked = Effect.fn("UserModelCredentials.markRevoked")(function* ({
-  userId,
+  owner,
   accountId,
 }: MarkRevokedOptions) {
   const db = yield* PrismaService;
@@ -147,7 +152,10 @@ export const markRevoked = Effect.fn("UserModelCredentials.markRevoked")(functio
   const now = yield* Clock.currentTimeMillis;
 
   yield* db.thirdPartyModelAuth
-    .updateMany({ where: { id: accountId, userId }, data: { refreshFailedAt: new Date(now) } })
+    .updateMany({
+      where: { id: accountId, ...credentialOwnerWhere(owner) },
+      data: { refreshFailedAt: new Date(now) },
+    })
     .pipe(Effect.mapError(dbFailure));
 });
 
@@ -165,14 +173,14 @@ export const organizationAccountKey = (accountKey: string, organizationId: strin
   `${accountKey}:${organizationId}`;
 
 export interface RecordIdentityOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly provider: ModelProvider;
   readonly identity: AccountIdentity;
 }
 
 const healAccountKey = Effect.fn("UserModelCredentials.healAccountKey")(function* ({
-  userId,
+  owner,
   accountId,
   provider,
   identity,
@@ -184,7 +192,10 @@ const healAccountKey = Effect.fn("UserModelCredentials.healAccountKey")(function
   if (Option.isNone(organizationId)) return;
 
   const row = yield* db.thirdPartyModelAuth
-    .findFirst({ where: { id: accountId, userId }, select: { providerAccountId: true } })
+    .findFirst({
+      where: { id: accountId, ...credentialOwnerWhere(owner) },
+      select: { providerAccountId: true },
+    })
     .pipe(Effect.mapError(dbFailure), Effect.map(Option.fromNullable));
   const bareKey = Option.filter(
     Option.map(row, ({ providerAccountId }) => providerAccountId),
@@ -195,7 +206,7 @@ const healAccountKey = Effect.fn("UserModelCredentials.healAccountKey")(function
 
   yield* db.thirdPartyModelAuth
     .updateMany({
-      where: { id: accountId, userId, providerAccountId: bareKey.value },
+      where: { id: accountId, ...credentialOwnerWhere(owner), providerAccountId: bareKey.value },
       data: { providerAccountId: organizationAccountKey(bareKey.value, organizationId.value) },
     })
     .pipe(
@@ -214,7 +225,7 @@ export const recordIdentity = Effect.fn("UserModelCredentials.recordIdentity")(f
 ) {
   const db = yield* PrismaService;
 
-  const { userId, accountId, identity } = options;
+  const { owner, accountId, identity } = options;
   const known = [identity.kind, identity.organizationName, identity.planType, identity.planName];
 
   yield* healAccountKey(options);
@@ -222,7 +233,10 @@ export const recordIdentity = Effect.fn("UserModelCredentials.recordIdentity")(f
   if (!Array.some(known, Option.isSome)) return false;
 
   const { count } = yield* db.thirdPartyModelAuth
-    .updateMany({ where: { id: accountId, userId }, data: knownIdentityColumns(identity) })
+    .updateMany({
+      where: { id: accountId, ...credentialOwnerWhere(owner) },
+      data: knownIdentityColumns(identity),
+    })
     .pipe(Effect.mapError(dbFailure));
 
   yield* Effect.annotateCurrentSpan("model_account.identity_written", count > 0);

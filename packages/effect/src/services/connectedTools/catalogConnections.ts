@@ -9,6 +9,7 @@ import type {
 import { Array, Duration, Effect, HashSet, Option, pipe, Schema } from "effect";
 import { composioWorkspaceUserId } from "#services/integrations/composioSync";
 import { RedisClientService } from "#services/redis";
+import { allowedPersonalToolkits } from "./catalogAllowlist";
 import { ConnectorCatalogComposio } from "./catalogComposio";
 
 export const CONNECTION_STATE_TTL = Duration.seconds(60);
@@ -150,7 +151,16 @@ export const readComposioConnections = Effect.fn("connectedTools.connections.rea
   actor: ConnectedToolsSearchActor,
 ) {
   const personalAccounts = Effect.if(actor.personalConnections !== false, {
-    onTrue: () => readScopeAccounts({ actor, scope: "personal" }),
+    onTrue: () =>
+      readScopeAccounts({ actor, scope: "personal" }).pipe(
+        Effect.map((accounts) =>
+          Option.match(allowedPersonalToolkits(actor), {
+            onNone: () => accounts,
+            onSome: (toolkits) =>
+              Array.filter(accounts, (account) => HashSet.has(toolkits, account.toolkit)),
+          }),
+        ),
+      ),
     onFalse: () => Effect.succeed(Array.empty<ScopeAccount>()),
   });
   const workspaceAccounts = readScopeAccounts({ actor, scope: "workspace" });

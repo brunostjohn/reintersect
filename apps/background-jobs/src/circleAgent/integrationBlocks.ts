@@ -230,20 +230,26 @@ export const attachReplyIntegrationBlocks = Effect.fn("circleAgent.attachReplyIn
         messageId: null,
         removedAt: null,
       },
-      select: { id: true, appId: true, blockType: true, install: { select: { kind: true } } },
+      select: {
+        id: true,
+        appId: true,
+        blockType: true,
+        install: { select: { kind: true } },
+        app: { select: { system: true } },
+      },
     });
     const session = analytics.forSubject(member);
 
     yield* Effect.forEach(
       pending,
-      ({ id, appId, blockType, install }) =>
+      ({ id, appId, blockType, install, app }) =>
         Effect.gen(function* () {
           const { count } = yield* db.integrationBlock.updateMany({
             where: { id, postId: null, commentId: null, messageId: null },
             data: { postId: turn.postId, commentId: turn.agentReplyId },
           });
 
-          if (count === 0) return;
+          if (count === 0 || app.system) return;
 
           yield* announceAttachedIntegrationBlock(id).pipe(
             logAndIgnoreFailure({
@@ -269,6 +275,47 @@ export const attachReplyIntegrationBlocks = Effect.fn("circleAgent.attachReplyIn
         }),
       { discard: true },
     );
+  },
+  Effect.retry({ schedule: ATTACH_RETRY, while: isTransientWriteError }),
+);
+
+export interface AttachAgentBlocksOptions {
+  readonly content: JSONContent;
+  readonly organizationId: string;
+  readonly teamId: string;
+  readonly postId: Option.Option<string>;
+  readonly messageId: string;
+}
+
+export const attachAgentBlocks = Effect.fn("circleAgent.attachAgentBlocks")(
+  function* ({ content, organizationId, teamId, postId, messageId }: AttachAgentBlocksOptions) {
+    const blockIds = Array.map(getIntegrationBlocks(content), ({ blockId }) => blockId);
+
+    if (!Array.isNonEmptyReadonlyArray(blockIds)) return 0;
+
+    const db = yield* PrismaService;
+
+    const { count } = yield* db.integrationBlock.updateMany({
+      where: {
+        id: { in: [...blockIds] },
+        organizationId,
+        teamId,
+        createdByMemberId: null,
+        app: { system: true },
+        postId: null,
+        commentId: null,
+        messageId: null,
+        removedAt: null,
+      },
+      data: { postId: Option.getOrNull(postId), commentId: messageId },
+    });
+
+    yield* Effect.annotateCurrentSpan({
+      "circle_agent.agent_blocks": blockIds.length,
+      "circle_agent.agent_blocks_attached": count,
+    });
+
+    return count;
   },
   Effect.retry({ schedule: ATTACH_RETRY, while: isTransientWriteError }),
 );

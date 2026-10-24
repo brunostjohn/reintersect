@@ -37,6 +37,7 @@ describe("ReferenceContextReasonSchema", () => {
       "invariant_title",
       "invariant_banned",
       "invariant_empty",
+      "voice_taken",
     ]);
   });
 

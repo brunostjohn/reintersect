@@ -1,6 +1,6 @@
-import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { FinishedActionOutcome } from "./ledgerTypes";
+import type { CircleAgentModeTraits } from "./modes";
 import { Tool } from "@effect/ai";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
@@ -14,25 +14,26 @@ import { generateKeyBetween } from "jittered-fractional-indexing";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { CircleAgentWriteLedger } from "./ledgerTypes";
+import { allowsWrite } from "./modes";
 import { bindPinnedBookmark } from "./pinReference";
 import { CircleAgentToolTurn } from "./toolkitTypes";
+import { MAX_CIRCLE_WRITES } from "./writeLedger";
 
-const PIN_LIMIT_MESSAGE =
-  "You may pin one link per turn, and this turn already tried, so nothing was pinned. Say so in your reply.";
+export const PIN_LIMIT_MESSAGE = `You may pin up to ${MAX_CIRCLE_WRITES.bookmark} links per turn, and this turn already tried ${MAX_CIRCLE_WRITES.bookmark}, so nothing was pinned. Say so in your reply.`;
 
 const PIN_FAILED_MESSAGE =
   "The link could not be pinned because of an internal error. Say plainly that pinning failed.";
 
 interface PinOfferOptions {
-  readonly mode: CircleAgentTrigger;
+  readonly traits: CircleAgentModeTraits;
   readonly pin: boolean;
 }
 
-export const pinToCircleOffered = ({ mode, pin }: PinOfferOptions) => pin && mode !== "checkBack";
+export const pinToCircleOffered = ({ traits, pin }: PinOfferOptions) =>
+  pin && allowsWrite(traits, "bookmark");
 
 export const PinToCircle = Tool.make("PinToCircle", {
-  description:
-    "Pin a link to this circle's bookmarks so everyone in the circle can find it later. Use it only when the person asking wants a link pinned, bookmarked or saved for the circle. It adds the link at the end of the bookmarks. Your reply must say what you pinned. At most one pin per turn.",
+  description: `Pin a link to this circle's bookmarks so everyone in the circle can find it later. Use it only when the person asking wants a link pinned, bookmarked or saved for the circle. It adds the link at the end of the bookmarks. Your reply must say what you pinned. You can pin up to ${MAX_CIRCLE_WRITES.bookmark} links per turn.`,
   parameters: {
     name: Schema.propertySignature(TeamBookmarkNameSchema).annotations({
       description:

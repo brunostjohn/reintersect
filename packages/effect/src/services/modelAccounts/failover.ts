@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { AIProviderCause } from "#errors/index";
-import type { ModelAccount } from "#types/modelAuth";
+import type { CredentialOwner, ModelAccount } from "#types/modelAuth";
 import {
   Array,
   Clock,
@@ -76,14 +76,14 @@ export const failoverDecision = (
   });
 
 export interface MarkFailedAccountOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly family: Option.Option<string>;
   readonly decision: AccountFailover;
 }
 
 export const markFailedAccount = Effect.fn("ModelAccounts.markFailedAccount")(function* ({
-  userId,
+  owner,
   accountId,
   family,
   decision,
@@ -91,9 +91,9 @@ export const markFailedAccount = Effect.fn("ModelAccounts.markFailedAccount")(fu
   const umc = yield* UserModelCredentialsProvider;
 
   yield* AccountFailover.$match(decision, {
-    Limit: ({ until }) => umc.markLimited({ userId, accountId, until, family: Option.none() }),
-    LimitModel: ({ until }) => umc.markLimited({ userId, accountId, until, family }),
-    Revoked: () => umc.markRevoked({ userId, accountId }),
+    Limit: ({ until }) => umc.markLimited({ owner, accountId, until, family: Option.none() }),
+    LimitModel: ({ until }) => umc.markLimited({ owner, accountId, until, family }),
+    Revoked: () => umc.markRevoked({ owner, accountId }),
     SkipOnce: () => Effect.void,
   }).pipe(
     Effect.catchTag("UserModelCredentialsProviderError", (markError) =>
@@ -135,13 +135,13 @@ export const markBoundAccount = Effect.fn("ModelAccounts.markBoundAccount")(func
 }: MarkBoundAccountOptions) {
   const umc = yield* UserModelCredentialsProvider;
 
-  const { userId, accountId, family, decision } = mark;
+  const { owner, accountId, family, decision } = mark;
   const unreadable = (errorTag: string) =>
     Effect.logWarning("Marking a model account without reading its current limit", {
       accountId,
       errorTag,
     }).pipe(Effect.as<readonly ModelAccount[]>([]));
-  const accounts = yield* umc.listAccounts({ userId, credentialsType: provider }).pipe(
+  const accounts = yield* umc.listAccounts({ owner, credentialsType: provider }).pipe(
     Effect.catchTags({
       UserModelCredentialsProviderError: (error) => unreadable(error._tag),
       UserModelCredentialsAdapterError: (error) => unreadable(error._tag),
@@ -155,7 +155,7 @@ export const markBoundAccount = Effect.fn("ModelAccounts.markBoundAccount")(func
 
   yield* markFailedAccount(mark).pipe(Effect.unless(() => alreadyBlocked));
   yield* Effect.transposeMapOption(affinityKey, (key) =>
-    clearBinding({ userId, provider, affinityKey: key, accountId }),
+    clearBinding({ owner, provider, affinityKey: key, accountId }),
   ).pipe(Effect.unless(() => AccountFailover.$is("SkipOnce")(decision)));
 
   yield* Effect.annotateCurrentSpan({
@@ -166,7 +166,7 @@ export const markBoundAccount = Effect.fn("ModelAccounts.markBoundAccount")(func
 });
 
 export interface MarkBoundAccountAfterFailureOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly provider: ModelProvider;
   readonly modelId: string;
   readonly affinityKey: string;
@@ -175,7 +175,7 @@ export interface MarkBoundAccountAfterFailureOptions {
 
 export const markBoundAccountAfterFailure = Effect.fn("ModelAccounts.markBoundAccountAfterFailure")(
   function* ({
-    userId,
+    owner,
     provider,
     modelId,
     affinityKey,
@@ -187,11 +187,11 @@ export const markBoundAccountAfterFailure = Effect.fn("ModelAccounts.markBoundAc
 
     if (Option.isNone(decision)) return;
 
-    const bound = yield* readBinding({ userId, provider, affinityKey });
+    const bound = yield* readBinding({ owner, provider, affinityKey });
 
     yield* Effect.transposeMapOption(bound, (accountId) =>
       markBoundAccount({
-        userId,
+        owner,
         provider,
         accountId,
         affinityKey: Option.some(affinityKey),

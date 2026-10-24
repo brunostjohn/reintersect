@@ -278,7 +278,7 @@ describe("renderContextTranscript", () => {
             "Bruno: The digest queue stalls every night around two.",
             "Bruno: First reply.",
             "Fabia: Seen it too.",
-            "Fabia (this message shares the link): This write-up explains the lock. <https://example.com/locks>",
+            "Fabia (this message shares the link): This write-up explains the lock. https://example.com/locks",
           ].join("\n\n"),
         );
         expect(rendered.prose).toBe(

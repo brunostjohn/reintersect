@@ -16,11 +16,11 @@ const boundedText = (maxLength: number, description: string) =>
 
 export const Reply = Tool.make("Reply", {
   description:
-    "Post your answer in the conversation and end the turn. Use it for a short answer, including after one small action or a memory change, and state only what tool results confirmed.",
+    "Post your answer in the conversation and end the turn. Use it for a short answer, including after up to three small actions or memory changes, and state only what tool results confirmed.",
   parameters: {
     message: boundedText(
       2000,
-      "The answer to post, in 2 to 5 sentences of markdown, written for everyone in the circle.",
+      "The answer to post in markdown, as short as the answer allows, written for everyone in the circle.",
     ),
   },
   success: OutcomeRecorded,
@@ -38,7 +38,7 @@ export const React = Tool.make("React", {
   parameters: {
     emoji: boundedText(
       64,
-      "One emoji: a unicode emoji character, a standard shortcode such as :thumbsup:, or the name of a custom emoji this circle can use.",
+      "One emoji: a unicode emoji character, a standard shortcode such as :thumbsup:, or the name of a custom emoji this circle can use. Prefer one the message doesn't already use or have as a reaction.",
     ),
   },
   success: OutcomeRecorded,
@@ -70,7 +70,7 @@ export const StartChat = Tool.make("StartChat", {
 
 export const StartRun = Tool.make("StartRun", {
   description:
-    "Hand the request to a run that does the work, and end the turn. Use it when the request needs more than one change in a connected app, more than two memory changes, anything touching code or a repository, or more than a short answer. Use it as well whenever the member asks for Claude Code or Codex to do the work.",
+    "Hand the request to a run that does the work, and end the turn. Use it when the request needs more than three changes in connected apps, more than three memory changes, anything touching code or a repository, going through many conversations, or work too large for one reply. Use it as well whenever the member asks for Claude Code or Codex to do the work.",
   parameters: {
     acknowledgement: boundedText(
       200,
@@ -122,11 +122,37 @@ export const StayQuiet = Tool.make("StayQuiet", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
+export const OpenSharedConversation = Tool.make("OpenSharedConversation", {
+  description:
+    "Open a shared conversation for the two conversations in the overlap material, post your opener there, and end the turn. Each of the two conversations gets a short note that links to it. Mention only the people the material lists as driving the work, at most 3.",
+  parameters: {
+    title: boundedText(
+      200,
+      "A short title for the shared conversation that names the work both sides share.",
+    ),
+    opener: boundedText(
+      2000,
+      "The first message in markdown: why both sides are here, what each side is doing with a link to each conversation, and who should look.",
+    ),
+  },
+  success: OutcomeRecorded,
+})
+  .annotate(Tool.Title, "Open Shared Conversation")
+  .annotate(InvocationStatus, {
+    invoking: "Opening a shared conversation",
+    invoked: "Opened a shared conversation",
+  })
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
 export const OutcomeToolkit = Toolkit.make(
   Reply,
   React,
   StartChat,
   StartRun,
   StartDecision,
+  OpenSharedConversation,
   StayQuiet,
 );

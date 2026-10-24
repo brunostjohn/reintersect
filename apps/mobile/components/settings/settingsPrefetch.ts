@@ -14,15 +14,17 @@ export const settingsPagePrefetchJob = (
   run: (zero) => {
     const options = { ttl: PREFETCH_TTL[priority] };
 
-    return [
-      Match.value(page).pipe(
-        Match.when("integrations", () =>
-          zero.preload(queries.integrations.workspaceIntegrations({}), options),
-        ),
-        Match.when("workspace", () => zero.preload(queries.orgs.current(), options)),
-        Match.when("providers", () => zero.preload(queries.ai.modelProviders({}), options)),
-        Match.exhaustive,
-      ),
-    ];
+    return Match.value(page).pipe(
+      Match.when("integrations", () => [
+        zero.preload(queries.integrations.workspaceIntegrations({}), options),
+      ]),
+      Match.when("workspace", () => [zero.preload(queries.orgs.current(), options)]),
+      Match.when("providers", () => [
+        zero.preload(queries.ai.modelProviders({}), options),
+        zero.preload(queries.modelPool.shares(), options),
+        zero.preload(queries.orgs.current(), options),
+      ]),
+      Match.exhaustive,
+    );
   },
 });

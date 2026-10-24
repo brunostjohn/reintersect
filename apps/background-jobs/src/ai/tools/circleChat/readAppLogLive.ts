@@ -5,7 +5,7 @@ import { getCirclePermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option } from "effect";
 import { withSafeToolFailure } from "#ai/tools/lib";
-import { appLogEvent, loadAppLog } from "./appLogRows";
+import { appLogEvents, loadAppLog } from "./appLogRows";
 import { circleUnavailable, findCircleOrCurrent, readableChat } from "./circleAccess";
 import { READ_APP_LOG_DEFAULT_LIMIT } from "./readAppLog";
 
@@ -40,9 +40,7 @@ export const ReadAppLogLive = Effect.fn("ai.ReadAppLogLive")(function* ({
       limit: limit ?? READ_APP_LOG_DEFAULT_LIMIT,
     }),
   );
-  const events = yield* withSafeToolFailure(
-    Effect.forEach(page.rows, (row) => appLogEvent(row, circle)),
-  );
+  const events = yield* withSafeToolFailure(appLogEvents(page.rows, circle));
 
   yield* Effect.annotateCurrentSpan({
     "app_log.read_events": events.length,

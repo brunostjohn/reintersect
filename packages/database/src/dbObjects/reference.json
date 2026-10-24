@@ -317,9 +317,29 @@
       "definition": "CHECK ((((\"teamId\" IS NOT NULL) AND (\"postId\" IS NOT NULL) AND (\"dmMemberAId\" IS NULL) AND (\"dmMemberBId\" IS NULL) AND (\"ringOutcome\" IS NULL)) OR ((\"teamId\" IS NULL) AND (\"postId\" IS NULL) AND (\"dmMemberAId\" IS NOT NULL) AND (\"dmMemberBId\" IS NOT NULL) AND ((\"dmMemberAId\" COLLATE \"C\") < (\"dmMemberBId\" COLLATE \"C\")))))"
     },
     {
+      "name": "CircleAgentTurn_anchor_check",
+      "table": "CircleAgentTurn",
+      "definition": "CHECK (((\"postId\" IS NOT NULL) OR (\"teamId\" IS NOT NULL)))"
+    },
+    {
+      "name": "CircleAgentTurn_requester_check",
+      "table": "CircleAgentTurn",
+      "definition": "CHECK (((trigger = ANY (ARRAY['explicit'::\"CircleAgentTrigger\", 'implicit'::\"CircleAgentTrigger\", 'checkBack'::\"CircleAgentTrigger\", 'runReport'::\"CircleAgentTrigger\"])) = (\"triggeredByMemberId\" IS NOT NULL)))"
+    },
+    {
       "name": "IntegrationBlock_host_check",
       "table": "IntegrationBlock",
       "definition": "CHECK ((((\"commentId\" IS NULL) OR (\"teamId\" IS NOT NULL)) AND ((\"postId\" IS NULL) OR (\"teamId\" IS NOT NULL)) AND ((\"messageId\" IS NULL) OR ((\"postId\" IS NULL) AND (\"teamId\" IS NULL))) AND ((\"invocationId\" IS NULL) OR ((\"postId\" IS NULL) AND (\"commentId\" IS NULL) AND (\"messageId\" IS NULL)))))"
+    },
+    {
+      "name": "ThirdPartyModelAuth_owner_check",
+      "table": "ThirdPartyModelAuth",
+      "definition": "CHECK ((num_nonnulls(\"userId\", \"organizationId\") = 1))"
+    },
+    {
+      "name": "WorkspaceModelShare_reservePercent_check",
+      "table": "WorkspaceModelShare",
+      "definition": "CHECK ((\"reservePercent\" = ANY (ARRAY[25, 50, 75])))"
     }
   ],
   "partialIndexes": [

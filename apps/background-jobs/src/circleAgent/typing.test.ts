@@ -1,12 +1,14 @@
 import type { AgentTypingOptions } from "./typing";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey, typingRedisKey } from "@reintersect/effect/schema";
+import { chatMentionTyping } from "@reintersect/effect/services/agentTyping";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Schema, TestClock } from "effect";
 import {
   AGENT_TYPING_HEARTBEAT,
   agentTypingScope,
   agentTypingScopes,
+  typingUntilHandOff,
   withAgentTyping,
   withDirectAgentTyping,
 } from "./typing";
@@ -32,7 +34,7 @@ const KEY_EXPIRY_SECONDS = 20;
 const POST_TYPING = {
   scopes: agentTypingScopes({ postId: "post-1", threadRootId: null, chatTeamId: Option.none() }),
   orgId: "org-1",
-  turnId: "turn-1",
+  connectionId: "turn-1",
 };
 
 const CHAT_TYPING = {
@@ -42,7 +44,7 @@ const CHAT_TYPING = {
     chatTeamId: Option.some("team-1"),
   }),
   orgId: "org-1",
-  turnId: "turn-1",
+  connectionId: "turn-1",
 };
 
 const startTransaction = (at: number): Transaction => [
@@ -203,7 +205,7 @@ describe("withAgentTyping", () => {
         withAgentTyping({
           scopes: [agentTypingScope({ postId: "post-1", threadRootId: "reply-root" })],
           orgId: "org-1",
-          turnId: "turn-1",
+          connectionId: "turn-1",
         }),
       );
 
@@ -465,6 +467,102 @@ describe("withAgentTyping on a turn started in the chat", () => {
         chatStartTransaction(0),
         chatRefreshTransaction(3000),
         CHAT_STOP_TRANSACTION,
+      ]);
+    }).pipe(Effect.provide(redis.layer));
+  });
+});
+
+const MENTION_ENTRY = "reintersect:message-1";
+
+const MENTION_TYPING = chatMentionTyping({
+  orgId: "org-1",
+  teamId: "team-1",
+  messageId: "message-1",
+});
+
+const mentionHoldTransaction = (at: number): Transaction => [
+  ["zadd", CIRCLE_KEY, at, MENTION_ENTRY],
+  ["expire", CIRCLE_KEY, KEY_EXPIRY_SECONDS],
+  ["publish", ORG_CHANNEL, CIRCLE_INVALIDATION],
+];
+
+const mentionRefreshTransaction = (at: number): Transaction => [
+  ["zadd", CIRCLE_KEY, at, MENTION_ENTRY],
+  ["expire", CIRCLE_KEY, KEY_EXPIRY_SECONDS],
+];
+
+const MENTION_DROP_TRANSACTION: Transaction = [
+  ["zrem", CIRCLE_KEY, MENTION_ENTRY],
+  ["publish", ORG_CHANNEL, CIRCLE_INVALIDATION],
+];
+
+describe("typingUntilHandOff", () => {
+  it.effect("keeps the entry alive while the work runs, then refreshes it for the turn", () => {
+    const redis = redisFixture();
+
+    return Effect.gen(function* () {
+      const decided = yield* Deferred.make<boolean>();
+
+      const fiber = yield* Deferred.await(decided).pipe(
+        typingUntilHandOff(MENTION_TYPING),
+        Effect.fork,
+      );
+
+      yield* TestClock.adjust(Duration.seconds(6));
+      yield* Deferred.succeed(decided, true);
+      yield* Fiber.join(fiber);
+      yield* TestClock.adjust(Duration.seconds(12));
+
+      expect(redis.transactions).toStrictEqual([
+        mentionHoldTransaction(0),
+        mentionRefreshTransaction(3000),
+        mentionRefreshTransaction(6000),
+        mentionRefreshTransaction(6000),
+      ]);
+    }).pipe(Effect.provide(redis.layer));
+  });
+
+  it.effect("removes and announces the entry when no turn takes over", () => {
+    const redis = redisFixture();
+
+    return Effect.gen(function* () {
+      const handedOff = yield* Effect.succeed(false).pipe(typingUntilHandOff(MENTION_TYPING));
+
+      expect(handedOff).toBe(false);
+      expect(redis.transactions).toStrictEqual([
+        mentionHoldTransaction(0),
+        MENTION_DROP_TRANSACTION,
+      ]);
+    }).pipe(Effect.provide(redis.layer));
+  });
+
+  it.effect("leaves the entry to its TTL for the retry when the work fails", () => {
+    const redis = redisFixture();
+    const failure = new TurnFailed({ message: "The placement changed" });
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.fail(failure).pipe(
+        typingUntilHandOff(MENTION_TYPING),
+        Effect.exit,
+      );
+
+      yield* TestClock.adjust(Duration.seconds(12));
+
+      expect(exit).toEqual(Exit.fail(failure));
+      expect(redis.transactions).toStrictEqual([mentionHoldTransaction(0)]);
+    }).pipe(Effect.provide(redis.layer));
+  });
+
+  it.effect("still clears the entry when the first write failed", () => {
+    const redis = redisFixture(isStart);
+
+    return Effect.gen(function* () {
+      yield* Effect.succeed(false).pipe(typingUntilHandOff(MENTION_TYPING));
+      yield* TestClock.adjust(Duration.seconds(6));
+
+      expect(redis.transactions).toStrictEqual([
+        mentionHoldTransaction(0),
+        MENTION_DROP_TRANSACTION,
       ]);
     }).pipe(Effect.provide(redis.layer));
   });

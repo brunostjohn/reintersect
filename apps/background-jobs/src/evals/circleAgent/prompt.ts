@@ -1,146 +1,177 @@
-import type { MemoryScope } from "@reintersect/agent-memory";
 import type { CircleAgentContext } from "#circleAgent/contextTypes";
+import type { CircleAgentEvalOrigin } from "#evals/circleAgent/sceneSchemas";
 import type { CircleAgentEvalFixture } from "#evals/circleAgent/types";
-import { Array, Effect, Option, Ref } from "effect";
+import { circleAgentReader } from "@reintersect/database/circleAgent";
+import { getCirclePermalink, getConversationPermalink } from "@reintersect/effect/schema";
+import { Array, Effect, Option } from "effect";
 import { Audience } from "#ai/tools/audience";
-import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
-import { CircleAgentHandoff } from "#circleAgent/contextTypes";
+import { allowsWrite, circleAgentModeTraits } from "#circleAgent/modes";
 import { outcomeToolNames } from "#circleAgent/outcomeTools";
 import { circleAgentInstructions, circleAgentMessage } from "#circleAgent/prompt";
+import { SECTION_SEPARATOR } from "#circleAgent/promptMaterial";
 import {
-  askerIdOf,
-  EVAL_NOW,
-  EVAL_TIME_ZONE,
-  emojiCapFor,
-  emojiLegendFor,
-  reactedByPeople,
-  usableCustomEmoji,
-} from "#evals/circleAgent/room";
-import { EVAL_CIRCLE_ID } from "#evals/circleAgent/simulators";
-import { canPin } from "#evals/circleAgent/toolNames";
+  citationsOf,
+  EVAL_POST_ID,
+  hintOf,
+  mentionableOf,
+  originMaterialOf,
+} from "#evals/circleAgent/origin";
+import {
+  EVAL_AGENT_REPLY_ID,
+  EVAL_ORG_ID,
+  EVAL_SOURCE_REPLY_ID,
+  EVAL_THREAD_ROOT_ID,
+  evalPromptRoom,
+} from "#evals/circleAgent/promptRoom";
+import { askerIdOf, EVAL_ASKER_ID, EVAL_TIME_ZONE, requestTextOf } from "#evals/circleAgent/room";
+import { EVAL_CIRCLE_ID } from "#evals/circleAgent/simulatorState";
+import { canPin, EVAL_CHAT_OFFER, statusToolOffered } from "#evals/circleAgent/toolNames";
 
-const EVAL_POST_ID = "post-eval";
+type EvalPromptRoom = Effect.Effect.Success<ReturnType<typeof evalPromptRoom>>;
 
-const EVAL_CONVERSATION_TITLE = "Eval conversation";
+const EVAL_APP_ORIGIN = "https://app.reintersect.com";
 
-const EVAL_SOURCE_REPLY_ID = "reply-eval-source";
+const conversationHeader = (circleName: string) => {
+  const conversationUrl = getConversationPermalink({
+    origin: EVAL_APP_ORIGIN,
+    postId: EVAL_POST_ID,
+    teamSlug: EVAL_CIRCLE_ID,
+  });
+  const circleUrl = getCirclePermalink({ origin: EVAL_APP_ORIGIN, teamSlug: EVAL_CIRCLE_ID });
 
-const EVAL_THREAD_ROOT_ID = "reply-eval-root";
+  return `Conversation (id ${EVAL_POST_ID}, ${conversationUrl}) in Circle ${circleName} (id ${EVAL_CIRCLE_ID}, ${circleUrl}).`;
+};
 
-const EVAL_AGENT_REPLY_ID = "reply-eval-agent";
+interface PromptPathOptions {
+  readonly fixture: CircleAgentEvalFixture;
+  readonly room: EvalPromptRoom;
+}
 
-const THREAD_STARTED_AT = Date.parse("2026-09-21T09:00:00.000Z");
+const circleAudience = (sourceReplyId: Option.Option<string>) =>
+  Audience.Circle({
+    circleId: EVAL_CIRCLE_ID,
+    allowedCircleIds: [EVAL_CIRCLE_ID],
+    sourcePostId: EVAL_POST_ID,
+    sourceReplyId,
+  });
 
-const REPLY_SPACING_MS = 4 * 60 * 1000;
+const instructionsFor = (fixture: CircleAgentEvalFixture, context: CircleAgentContext) => {
+  const { input } = fixture;
 
-export const circleAgentEvalPrompt = Effect.fn("evals.circleAgent.prompt")(function* ({
-  input,
-  imageFiles,
-}: CircleAgentEvalFixture) {
-  const toolConversation = {
-    todoSemaphore: yield* Effect.makeSemaphore(1),
-    memory: {
-      allowedScopes: yield* Ref.make<ReadonlyArray<MemoryScope>>([]),
-      privateConversation: false,
-      participantMemberIds: [],
-      assistantMessageId: yield* Ref.make(EVAL_AGENT_REPLY_ID),
-      attributionMemberId: yield* Ref.make<string | undefined>(undefined),
-      record: yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD),
-      sensitiveValues: [],
-      codingEnabled: false,
-      connectedCircle: false,
-      repositories: [],
-    },
-  };
+  return circleAgentInstructions({
+    mode: input.mode,
+    traits: circleAgentModeTraits(input.mode),
+    speaker: Option.map(context.speaker, ({ name }) => ({ name })),
+    circleName: input.circle,
+    capabilities: context.capabilities,
+    connectionsAvailable: input.connectionsAvailable,
+    emojiCap: context.emoji.cap,
+    outcomeToolNames: outcomeToolNames({
+      mode: input.mode,
+      decisions: context.capabilities.decisions,
+      handoff: EVAL_CHAT_OFFER,
+    }),
+    liveRun: Option.getOrUndefined(
+      Option.filter(context.liveRun, () => allowsWrite(circleAgentModeTraits(input.mode), "steer")),
+    ),
+    conversationStatus: statusToolOffered(input.mode),
+  });
+};
+
+const promptedContext = ({ fixture, room }: PromptPathOptions) => {
+  const { input, imageFiles } = fixture;
   const sourceReplyId =
-    input.mode === "implicit" || input.thread !== null
+    input.mode !== "explicit" || input.thread !== null
       ? Option.some(EVAL_SOURCE_REPLY_ID)
       : Option.none<string>();
-  const capabilities = { ...input.capabilities, pin: canPin(input.role) };
+  const member = {
+    memberId: Option.getOrElse(askerIdOf(input), () => EVAL_ASKER_ID),
+    userId: "user-eval",
+    orgId: EVAL_ORG_ID,
+    name: input.member ?? "",
+    timeZone: input.timeZone ?? EVAL_TIME_ZONE,
+  };
 
-  const context = {
-    member: {
-      memberId: askerIdOf(input),
-      userId: "user-eval",
-      orgId: "org-eval",
-      name: input.member,
-      timeZone: input.timeZone ?? EVAL_TIME_ZONE,
-    },
-    conversation: {
-      postId: EVAL_POST_ID,
-      title: EVAL_CONVERSATION_TITLE,
-      circle: { id: EVAL_CIRCLE_ID, name: input.circle, slug: "circle-eval" },
-    },
-    source: { replyId: sourceReplyId, text: input.message },
-    brief: input.brief,
-    thread: Option.map(Option.fromNullable(input.thread), ({ omittedCount, replies }) => ({
-      omittedCount,
-      replies: Array.map(replies, (reply, index) => ({
-        authorName: reply.author,
-        authorKind: reply.kind,
-        text: reply.text,
-        truncated: false,
-        createdAt: new Date(THREAD_STARTED_AT + index * REPLY_SPACING_MS),
-        isSource: reply.isSource,
-        reactions: Array.map(reply.reactions, ({ emoji, names }) => ({
-          emoji,
-          count: names.length,
-          names,
-          fromPeople: reactedByPeople(names),
-        })),
-      })),
-    })),
-    memories: Array.map(input.memories, ({ text, date }) => ({
-      text,
-      date: new Date(`${date}T00:00:00.000Z`),
-    })),
-    audience: Audience.Circle({
-      circleId: EVAL_CIRCLE_ID,
-      allowedCircleIds: [EVAL_CIRCLE_ID],
-      sourcePostId: EVAL_POST_ID,
-      sourceReplyId,
-    }),
-    toolConversation,
-    capabilities,
-    emoji: {
-      cap: emojiCapFor(input),
-      usable: usableCustomEmoji(input),
-      legend: emojiLegendFor(input),
-    },
+  return {
+    ...room,
+    brief: `${conversationHeader(input.circle)}${SECTION_SEPARATOR}${room.brief}`,
+    speaker: Option.some(member),
+    reader: { memberId: member.memberId, userId: member.userId, orgId: member.orgId },
+    unprompted: Option.none(),
+    source: { replyId: sourceReplyId, text: requestTextOf(input) },
+    audience: circleAudience(sourceReplyId),
+    capabilities: { ...input.capabilities, pin: canPin(input.role) },
     roster: {
       members: Array.map(input.roster, ({ id, name }) => ({ memberId: id, name })),
       overflow: 0,
     },
-    handoff: CircleAgentHandoff.None(),
-    threadBrief: input.brief,
     requestImages: Array.map(imageFiles, ({ assetId, bytes, mediaType }) => ({
       assetId,
       image: bytes,
       mediaType,
     })),
-    checkBack: Option.none(),
     agentReply: {
       replyId: EVAL_AGENT_REPLY_ID,
       threadRootId: input.thread === null ? Option.getOrNull(sourceReplyId) : EVAL_THREAD_ROOT_ID,
     },
-    asOf: new Date(input.now ?? EVAL_NOW),
   } satisfies CircleAgentContext;
+};
+
+interface UnpromptedPathOptions extends PromptPathOptions {
+  readonly origin: CircleAgentEvalOrigin;
+}
+
+const unpromptedContext = ({ fixture, room, origin }: UnpromptedPathOptions) => {
+  const { input } = fixture;
+  const anchorMessageId = Option.liftPredicate(EVAL_SOURCE_REPLY_ID, () =>
+    Array.some(input.thread?.replies ?? [], ({ isSource }) => isSource),
+  );
+  const mentionable = mentionableOf(input, origin);
+  const roster = Array.map(input.roster, ({ id, name }) => ({ memberId: id, name }));
+  const anchored = origin.kind === "reason" || origin.kind === "overlap";
 
   return {
-    instructions: circleAgentInstructions({
-      mode: input.mode,
-      memberName: input.member,
-      circleName: input.circle,
-      capabilities,
-      connectionsAvailable: input.connectionsAvailable,
-      emojiCap: context.emoji.cap,
-      outcomeToolNames: outcomeToolNames({
-        mode: input.mode,
-        decisions: capabilities.decisions,
-        handoff: "none",
-      }),
+    ...room,
+    speaker: Option.none(),
+    reader: circleAgentReader({ orgId: EVAL_ORG_ID }),
+    unprompted: Option.some({
+      origin: originMaterialOf(origin),
+      citations: citationsOf(origin),
+      mentionable,
+      anchorPostId: Option.liftPredicate(EVAL_POST_ID, () => anchored),
+      anchorMessageId,
+      hint: hintOf(origin),
     }),
-    message: circleAgentMessage(context),
+    source: { replyId: Option.none(), text: "" },
+    audience: circleAudience(anchorMessageId),
+    capabilities: { ...input.capabilities, pin: false },
+    roster: {
+      members: Array.dedupeWith(
+        [...mentionable, ...roster],
+        (left, right) => left.memberId === right.memberId,
+      ),
+      overflow: 0,
+    },
+    requestImages: [],
+    agentReply: { replyId: EVAL_AGENT_REPLY_ID, threadRootId: null },
+  } satisfies CircleAgentContext;
+};
+
+export const circleAgentEvalPrompt = Effect.fn("evals.circleAgent.prompt")(function* (
+  fixture: CircleAgentEvalFixture,
+) {
+  const room = yield* evalPromptRoom(fixture);
+
+  const context: CircleAgentContext = Option.match(Option.fromNullable(fixture.input.origin), {
+    onNone: () => promptedContext({ fixture, room }),
+    onSome: (origin) => unpromptedContext({ fixture, room, origin }),
+  });
+
+  return {
+    instructions: instructionsFor(fixture, context),
+    message: circleAgentMessage(context, {
+      customStatuses: statusToolOffered(fixture.input.mode) ? fixture.input.customStatuses : [],
+    }),
     context,
   };
 });

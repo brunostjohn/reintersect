@@ -71,6 +71,8 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `circle-chat-machine` | What Reintersect adds to a circle chat: the loop strip, the Agreed nudge, proactive messages, call and run cards, and the correction menus and toasts |
 | `circle-chat-settings` | Circle chat settings: the circle kind switch, status proposals and the circle notification mode |
 | `circle-chat-notify` | Circle chat notifications (worker only): chat mentions, inline replies, Waiting on you and the loop digest |
+| `circle-agent-notepad` | Reintersect's notepad and circle level: the circle settings General group (the Mentions, Low, Medium, High level control and its needs-a-subscription hint, and the circle's notes with See all and Show fewer), the workspace notes in Workspace settings, Agents, note editing and deleting, the About panel's routines and watches with Stop, and the Start a run action on a triage note. Mobile reuses these keys |
+| `circle-agent-blocks` | Default titles for the blocks Reintersect builds into a visual reply (chart, key numbers, details, note, steps, links) when its reply doesn't name one (worker only) |
 | `activity` | Activity and Home: the notification kinds behind Activity items (worker), the away brief's template sentences (worker), and the Activity and Home surfaces (dashboard) |
 | `notifications-lab` | The notifications lab stories (`notificationsLab/`): stacked notifications, reasons, tiers and the Home options under review |
 | `dm-context` | The context panel beside a direct message: its toggle, section headings, promise due lines and actions, the pair memory note, and its empty and failed states |

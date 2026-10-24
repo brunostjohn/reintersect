@@ -1,3 +1,4 @@
+import type { ModelConnectOwner } from "@reintersect/backend/client";
 import type { ModelProvider } from "@reintersect/database";
 import type { SetupFlow } from "@reintersect/effect/schema";
 import { m } from "@reintersect/copy/messages";
@@ -5,36 +6,47 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { toConnectFailure } from "@/components/settings/agents/connectFailure";
 import { pollDeviceAuth } from "@/components/settings/agents/pollDeviceAuth";
 import { eq } from "@/lib/effect/client";
 import { ModelRPCClient } from "@/lib/effect/rpc";
 import { haptics } from "@/lib/haptics";
 
-const beginOauth = Effect.fnUntraced(function* (provider: ModelProvider) {
+interface ConnectTarget {
+  readonly provider: ModelProvider;
+  readonly owner: ModelConnectOwner;
+}
+
+interface GrantSubmission extends ConnectTarget {
+  readonly grant: string;
+}
+
+const beginOauth = Effect.fnUntraced(function* ({ provider, owner }: ConnectTarget) {
   const client = yield* ModelRPCClient;
-  return yield* client.BeginOauth({ provider });
+
+  return yield* client.BeginOauth({ provider, owner });
 });
 
-const pollDevice = Effect.fnUntraced(function* (provider: ModelProvider) {
+const pollDevice = Effect.fnUntraced(function* ({ provider, owner }: ConnectTarget) {
   const client = yield* ModelRPCClient;
-  return yield* client.PollDeviceAuth({ provider });
+
+  return yield* client.PollDeviceAuth({ provider, owner });
 });
 
-const completeOauth = Effect.fnUntraced(function* ({
-  provider,
-  grant,
-}: {
-  provider: ModelProvider;
-  grant: string;
-}) {
+const completeOauth = Effect.fnUntraced(function* ({ provider, grant, owner }: GrantSubmission) {
   const client = yield* ModelRPCClient;
-  return yield* client.CompleteOauth({ provider, grant });
+
+  return yield* client.CompleteOauth({ provider, grant, owner });
 });
 
 export const AGENT_MODELS_QUERY_KEY = ["agent-models"];
 
-export const useProviderConnect = () => {
+export interface ProviderConnectOptions {
+  readonly owner: ModelConnectOwner;
+}
+
+export const useProviderConnect = ({ owner }: ProviderConnectOptions) => {
   const queryClient = useQueryClient();
   const [active, setActive] = useState<ModelProvider | null>(null);
   const [flow, setFlow] = useState<SetupFlow | null>(null);
@@ -45,27 +57,50 @@ export const useProviderConnect = () => {
   const poll = useMutation(eq.mutationOptions({ mutationFn: pollDevice }));
   const complete = useMutation(eq.mutationOptions({ mutationFn: completeOauth }));
 
+  const reset = () => {
+    setFlow(null);
+    setActive(null);
+    setGrant("");
+  };
+
+  const finish = () => {
+    haptics.success();
+    reset();
+    setFailure(null);
+    if (owner === "personal") {
+      void queryClient.invalidateQueries({ queryKey: AGENT_MODELS_QUERY_KEY });
+    }
+  };
+
+  const fail = (error: unknown, fallback: string) => {
+    const outcome = toConnectFailure(error, fallback);
+
+    if (outcome.terminal) reset();
+    setFailure(outcome.message);
+  };
+
+  const authorized = useEffectEvent(finish);
+
+  const expired = useEffectEvent(() => {
+    reset();
+    setFailure(m.settings_agents_connect_failure_session_expired());
+  });
+
+  const pollFailed = useEffectEvent((error: unknown) =>
+    fail(error, m.settings_agents_connect_failure_provider_unreachable()),
+  );
+
   useEffect(() => {
     if (active === null || flow?._tag !== "Device") return;
     return pollDeviceAuth({
       expiresAt: flow.expiresAt,
       intervalSeconds: flow.intervalSeconds,
-      poll: () => poll.mutateAsync(active),
-      onAuthorized: () => {
-        haptics.success();
-        setFlow(null);
-        setActive(null);
-        setFailure(null);
-        void queryClient.invalidateQueries({ queryKey: AGENT_MODELS_QUERY_KEY });
-      },
-      onExpired: () => {
-        setFlow(null);
-        setActive(null);
-        setFailure(m.settings_agents_connect_failure_session_expired());
-      },
-      onFailure: () => setFailure(m.settings_agents_connect_failure_provider_unreachable()),
+      poll: () => poll.mutateAsync({ provider: active, owner }),
+      onAuthorized: authorized,
+      onExpired: expired,
+      onFailure: pollFailed,
     });
-  }, [active, flow, poll.mutateAsync, queryClient]);
+  }, [active, flow, owner, poll.mutateAsync]);
 
   const busy = begin.isPending || complete.isPending;
 
@@ -77,7 +112,7 @@ export const useProviderConnect = () => {
     setFlow(null);
     setGrant("");
     try {
-      const result = await begin.mutateAsync(provider);
+      const result = await begin.mutateAsync({ provider, owner });
       setFlow(result.flow);
       if (result.flow._tag === "Paste") {
         await WebBrowser.openBrowserAsync(result.flow.authoriseUrl);
@@ -85,8 +120,8 @@ export const useProviderConnect = () => {
         await Clipboard.setStringAsync(result.flow.userCode);
         await WebBrowser.openBrowserAsync(result.flow.verificationUrl);
       }
-    } catch {
-      setFailure(m.settings_agents_connect_failure_unknown());
+    } catch (error) {
+      fail(error, m.settings_agents_connect_failure_unknown());
     } finally {
       connecting.current = false;
     }
@@ -95,16 +130,11 @@ export const useProviderConnect = () => {
   const submitGrant = async () => {
     if (active === null || busy || !grant.trim()) return;
     try {
-      await complete.mutateAsync({ provider: active, grant: grant.trim() });
-      haptics.success();
-      setFlow(null);
-      setActive(null);
-      setGrant("");
-      setFailure(null);
-      void queryClient.invalidateQueries({ queryKey: AGENT_MODELS_QUERY_KEY });
-    } catch {
+      await complete.mutateAsync({ provider: active, grant: grant.trim(), owner });
+      finish();
+    } catch (error) {
       haptics.error();
-      setFailure(m.settings_agents_connect_failure_invalid_grant());
+      fail(error, m.settings_agents_connect_failure_invalid_grant());
     }
   };
 
@@ -121,9 +151,7 @@ export const useProviderConnect = () => {
   };
 
   const cancel = () => {
-    setFlow(null);
-    setActive(null);
-    setGrant("");
+    reset();
     setFailure(null);
   };
 
@@ -136,6 +164,7 @@ export const useProviderConnect = () => {
     failure,
     flow,
     grant,
+    owner,
     pasteGrant,
     reopen,
     setFailure,

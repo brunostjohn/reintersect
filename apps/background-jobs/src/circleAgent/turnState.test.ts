@@ -91,7 +91,7 @@ describe("claimTurn", () => {
         expect(second.id).toBe(first.id);
         expect(allocatedIds(second)).toEqual(allocatedIds(first));
         expect(new Set(Object.values(allocatedIds(first))).size).toBe(5);
-        expect(first.triggeredByMember.userId).toEqual(expect.any(String));
+        expect(Option.getOrThrow(first.requester).userId).toEqual(expect.any(String));
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -319,7 +319,7 @@ describe("hasNewerTurnInThread", () => {
             turnId: turn.id,
             postId: turn.postId,
             threadRootId: turn.threadRootId,
-            triggeredByMemberId: turn.triggeredByMemberId,
+            requester: turn.requester,
             createdAt: turn.createdAt,
           });
 
@@ -356,7 +356,7 @@ describe("hasNewerTurnInThread across members", () => {
           turnId: older.id,
           postId: older.postId,
           threadRootId: older.threadRootId,
-          triggeredByMemberId: older.triggeredByMemberId,
+          requester: older.requester,
           createdAt: older.createdAt,
         });
 

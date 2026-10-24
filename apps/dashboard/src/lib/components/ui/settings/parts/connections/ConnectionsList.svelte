@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { Connection, ConnectionScope } from "@reintersect/backend/schema";
   import type { OwnedConnectionRow } from "$lib/components/connections";
+  import type { ProactiveReadState } from "./proactiveReads";
   import type { MyMcpConnectionRow } from "./types";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { Button, Input } from "@reintersect/ui";
-  import { mutators } from "@reintersect/zero";
+  import { mutators, queries } from "@reintersect/zero";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { Effect } from "effect";
+  import { Effect, Option } from "effect";
   import { toast } from "svelte-sonner";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
@@ -27,7 +28,7 @@
     gotoWithinSettings,
     navigateWithinSettings,
   } from "$lib/components/ui/settings/settingsNavigation";
-  import { useZero } from "$lib/components/zero";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
   import { ConnectionsRPCClient, eq } from "$lib/effect";
   import { useAgentNoun } from "$lib/preferences";
   import ConnectionRow from "./ConnectionRow.svelte";
@@ -36,6 +37,7 @@
   import McpConnectionRow from "./McpConnectionRow.svelte";
   import { isMcpConnection, withMcpConnections } from "./mcpConnectionRows";
   import OwnedConnectionNotices from "./OwnedConnectionNotices.svelte";
+  import { proactiveReadEnabled, proactiveReadTarget } from "./proactiveReads";
   import RemoveConnectionDialog from "./RemoveConnectionDialog.svelte";
   import { useMyMcpConnections } from "./useMyMcpConnections.svelte";
 
@@ -52,6 +54,9 @@
   // svelte-ignore state_referenced_locally
   const scoped = useScopedConnections(connectionScope);
   const mcp = useMyMcpConnections(() => connectionScope === "member");
+  const grantsQuery = useZeroQuery(() =>
+    connectionScope === "member" ? queries.proactiveReads.mine({}) : undefined,
+  );
 
   const WORKSPACE_INTEGRATIONS_HREF = "/settings/workspace/integrations";
 
@@ -111,6 +116,20 @@
         toolkitName.toLowerCase().includes(term) || toolkitSlug.toLowerCase().includes(term),
     );
   });
+
+  const proactiveReadFor = (connection: Connection) =>
+    Option.getOrUndefined(
+      Option.map(
+        proactiveReadTarget(connection),
+        (target): ProactiveReadState => ({
+          target,
+          enabled: grantsQuery.loading
+            ? undefined
+            : proactiveReadEnabled(grantsQuery.current ?? [], target),
+          failed: grantsQuery.error !== undefined,
+        }),
+      ),
+    );
 
   const flow = new ConnectionFlow({
     timeoutMs: CONNECTION_POLL_TIMEOUT_MS,
@@ -315,11 +334,16 @@
   {:else}
     {#each visibleConnections as connection, index (connection.id)}
       {#if isMcpConnection(connection)}
-        <McpConnectionRow {connection} onRequestDisconnect={requestDisconnect} />
+        <McpConnectionRow
+          {connection}
+          proactiveRead={isWorkspace ? undefined : proactiveReadFor(connection)}
+          onRequestDisconnect={requestDisconnect}
+        />
       {:else}
         <ConnectionRow
           {connection}
           reconnecting={reconnectTarget?.id === connection.id}
+          proactiveRead={isWorkspace ? undefined : proactiveReadFor(connection)}
           onRequestRemove={requestRemove}
           onRequestReconnect={(target) => void requestReconnect(target)}
           onRequestManage={() => gotoWithinSettings(WORKSPACE_INTEGRATIONS_HREF)}

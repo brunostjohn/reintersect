@@ -10,6 +10,7 @@ import {
   writtenEmails,
 } from "#circleAgent/callStaging";
 import { requestTexts, ScheduleCall } from "#circleAgent/scheduleCallTool";
+import { requestTextOf } from "#evals/circleAgent/room";
 import {
   EVAL_MEMBER_ID,
   evalNow,
@@ -22,7 +23,7 @@ const UNREADABLE_SCHEDULE_MESSAGE =
 
 export const evalRoster = (input: CircleAgentEvalInput) =>
   Array.map(
-    input.circleMembers ?? [input.member],
+    input.circleMembers ?? Option.toArray(Option.fromNullable(input.member)),
     (name, index): CircleCallRoster => ({
       memberId: name === input.member ? EVAL_MEMBER_ID : `member-eval-${index + 1}`,
       name,
@@ -33,7 +34,7 @@ export const evalRoster = (input: CircleAgentEvalInput) =>
 export const evalWrittenEmails = (input: CircleAgentEvalInput) =>
   writtenEmails(
     requestTexts({
-      source: { text: input.message },
+      source: { text: requestTextOf(input) },
       thread: Option.map(Option.fromNullable(input.thread), ({ replies }) => ({
         replies: Array.map(replies, ({ kind, text }) => ({ authorKind: kind, text })),
       })),

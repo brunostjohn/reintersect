@@ -104,7 +104,7 @@ describe("integrationActionTool model output", () => {
           status: "completed",
           blockId: "block-1",
           notice: { tone: "success", text: "Promoted to production" },
-          text: "<IntegrationBlock>\nDeployed\n</IntegrationBlock>",
+          text: '<AppBlock blockId="block-1">\nDeployed\n</AppBlock>',
         }),
       ).toEqual({
         type: "text",
@@ -115,9 +115,9 @@ describe("integrationActionTool model output", () => {
           "The app said: Promoted to production",
           "</untrusted_content>",
           "The block now reads:",
-          "<IntegrationBlock>",
+          '<AppBlock blockId="block-1">',
           "Deployed",
-          "</IntegrationBlock>",
+          "</AppBlock>",
         ].join("\n"),
       });
     }),
@@ -162,10 +162,10 @@ describe("integrationActionTool model output", () => {
       const options = { block: BLOCK, action: action(false, false), user: USER, runtime };
 
       expect(integrationActionTool({ ...options, app: app(false) }).description).toContain(
-        'install="dev"',
+        "Install: dev",
       );
       expect(integrationActionTool({ ...options, app: app(true) }).description).not.toContain(
-        'install="dev"',
+        "Install: dev",
       );
     }).pipe(Effect.provide(UnusedServices)),
   );

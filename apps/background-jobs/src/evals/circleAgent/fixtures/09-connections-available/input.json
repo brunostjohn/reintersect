@@ -20,8 +20,9 @@
       "result": {
         "id": "5f0c2d1e-7a44-4c1b-9d0e-2b6f8a3c9e11",
         "identifier": "PAY-231",
-        "title": "Stream the CSV export query",
-        "url": "https://linear.app/harbor-labs/issue/PAY-231/stream-the-csv-export-query"
+        "title": "Stream CSV export query",
+        "assignee": "Omar Haddad",
+        "url": "https://linear.app/harbor-labs/issue/PAY-231/stream-csv-export-query"
       }
     },
     {

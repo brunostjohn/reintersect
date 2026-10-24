@@ -1,5 +1,4 @@
 import type { ModelProvider } from "@reintersect/database";
-import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
 import {
@@ -7,23 +6,28 @@ import {
   MODEL_AUTH_SPECIFICS_SELECT,
   modelProviderToSpecificsKey,
 } from "#services/userModelCredentials/utils";
+import {
+  type CredentialOwner,
+  credentialOwnerWhere,
+  type SpecificsWithoutDBAKeys,
+} from "#types/modelAuth";
 
 export interface ReadCredentialsOptions<MP extends ModelProvider> {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly provider: MP;
   readonly accountId: string;
 }
 
 export const readCredentials = Effect.fn("userModelCredentials.readCredentials")(function* <
   MP extends ModelProvider,
->({ userId, provider, accountId }: ReadCredentialsOptions<MP>) {
+>({ owner, provider, accountId }: ReadCredentialsOptions<MP>) {
   const db = yield* PrismaService;
 
   const specificsKey = modelProviderToSpecificsKey<MP>(provider);
 
   const row = yield* db.thirdPartyModelAuth
     .findFirst({
-      where: { id: accountId, userId, provider },
+      where: { id: accountId, ...credentialOwnerWhere(owner), provider },
       select: MODEL_AUTH_SPECIFICS_SELECT,
     })
     .pipe(Effect.mapError(dbFailure), Effect.map(Option.fromNullable));

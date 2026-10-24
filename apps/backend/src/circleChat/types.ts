@@ -17,6 +17,11 @@ export interface CircleChatStructuringActivity {
   readonly occurredAt: number;
 }
 
+export interface CircleChatRunSteerRequest {
+  readonly runId: string;
+  readonly activity: CircleChatStructuringActivity;
+}
+
 export interface CircleChatStructuringRecheck {
   readonly placeRequestKey: string;
   readonly messageIds: ReadonlyArray<string>;

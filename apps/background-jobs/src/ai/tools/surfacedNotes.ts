@@ -20,6 +20,12 @@ const PROACTIVE_REASONS: Record.ReadonlyRecord<ProactiveCase, string> = {
   same_topic: "the same topic is being discussed in another conversation",
   answerable: "it answered an open question from memory",
   stuck: "the conversation looked stuck",
+  who_knows: "a question had no answer and it pointed to people who might know",
+  triage: "someone reported a problem and it gathered what was known",
+  call_recall: "a call had already covered this",
+  follow_up: "the notepad had a follow-up for this conversation",
+  overlap: "another circle was working on the same thing",
+  run_steer: "it passed this message on to a run working on the conversation",
 };
 
 export type SurfacedNotes = HashMap.HashMap<string, ReadonlyArray<string>>;
@@ -55,7 +61,7 @@ interface HintNoteOptions {
   readonly decisions: HashMap.HashMap<string, string>;
 }
 
-const hintNote = ({ answer, citations, decisions }: HintNoteOptions) => {
+export const hintNote = ({ answer, citations, decisions }: HintNoteOptions) => {
   const sources = Array.filterMap(citations, (citation) =>
     citation.kind === "memory"
       ? Option.some(`memory ${citation.memoryId}`)

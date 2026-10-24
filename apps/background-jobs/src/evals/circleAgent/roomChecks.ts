@@ -1,6 +1,12 @@
 import type { CircleAgentEvalFixture, CircleAgentEvalImageFile } from "#evals/circleAgent/types";
-import { Array, Match, String } from "effect";
-import { askerIdOf, roomReactions, roomTexts, roomUsesEmoji } from "#evals/circleAgent/room";
+import { Array, Match, Option, String } from "effect";
+import {
+  askerIdOf,
+  requestTextOf,
+  roomReactions,
+  roomTexts,
+  roomUsesEmoji,
+} from "#evals/circleAgent/room";
 import { canPin, MESSAGE_OUTCOME_TOOL_NAMES } from "#evals/circleAgent/toolNames";
 import { countEmoji } from "#voice/check";
 
@@ -30,12 +36,12 @@ const rosterProblems = ({ input, expected }: CircleAgentEvalFixture) => {
     ...check(repeats(ids), "repeats a roster id"),
     ...check(repeats(Array.map(input.roster, ({ name }) => name)), "repeats a roster name"),
     ...check(
-      ids.length > 0 && !Array.contains(ids, asker),
+      ids.length > 0 && Option.exists(asker, (id) => !Array.contains(ids, id)),
       "the roster must list the member who asks",
     ),
     ...Array.flatMap(expected.mentions ?? [], (id) => [
       ...check(!Array.contains(ids, id), `expects a mention of ${id}, who is not in the roster`),
-      ...check(id === asker, "expects a mention of the member who asks"),
+      ...check(Option.contains(asker, id), "expects a mention of the member who asks"),
     ]),
   ];
 };
@@ -74,7 +80,7 @@ const imageProblems = (fixture: CircleAgentEvalFixture) => {
     ),
     ...Array.flatMap(input.images, ({ assetId }) =>
       check(
-        !input.message.includes(`<Image assetId="${assetId}"`),
+        !requestTextOf(input).includes(`<Image assetId="${assetId}"`),
         `the message does not carry the image ${assetId}`,
       ),
     ),
@@ -102,8 +108,10 @@ export const roomProblems = (fixture: CircleAgentEvalFixture) => [
   ...check(
     (fixture.expected.emoji !== undefined ||
       fixture.expected.mentions !== undefined ||
-      fixture.expected.answerIncludes !== undefined) &&
+      fixture.expected.answerIncludes !== undefined ||
+      fixture.expected.answerExcludes !== undefined ||
+      fixture.expected.visuals !== undefined) &&
       !Array.contains(MESSAGE_OUTCOME_TOOL_NAMES, fixture.expected.routing),
-    "a message expectation needs a Reply or StartChat routing",
+    "a message expectation needs a Reply, StartChat or OpenSharedConversation routing",
   ),
 ];

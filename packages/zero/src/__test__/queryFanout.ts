@@ -20,6 +20,7 @@ import { callRecapQueries } from "#queries/callRecap";
 import { callQueries } from "#queries/calls";
 import { chatArchiveQueries } from "#queries/chatArchive";
 import { chatImportQueries } from "#queries/chatImports";
+import { circleAgentNotepadQueries, proactiveReadQueries } from "#queries/circleAgentNotepad";
 import { circleChatQueries } from "#queries/circleChat";
 import { circleChatLinkQueries } from "#queries/circleChatLinks";
 import { circleQueries } from "#queries/circles";
@@ -45,6 +46,7 @@ import { integrationQueries } from "#queries/integrations";
 import { agentToolApprovalQueries, mcpConnectionQueries, mcpConnectorQueries } from "#queries/mcp";
 import { memberProfileQueries } from "#queries/memberProfile";
 import { memoryQueries } from "#queries/memories";
+import { modelPoolQueries } from "#queries/modelPool";
 import { mySearches, mySearchHistory } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
@@ -75,6 +77,7 @@ export const QUERY_DEFINITIONS = {
   appStreams: appStreamQueries,
   citations: citationQueries,
   circles: { ...circleQueries, ...circleDiscoverQueries },
+  circleAgentNotepad: circleAgentNotepadQueries,
   circleChat: circleChatQueries,
   circleChatLinks: circleChatLinkQueries,
   connect: connectQueries,
@@ -112,6 +115,8 @@ export const QUERY_DEFINITIONS = {
   mcpConnections: mcpConnectionQueries,
   mcpConnectors: mcpConnectorQueries,
   memories: memoryQueries,
+  modelPool: modelPoolQueries,
+  proactiveReads: proactiveReadQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
   chatArchive: chatArchiveQueries,

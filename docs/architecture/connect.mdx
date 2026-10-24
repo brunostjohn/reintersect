@@ -3159,7 +3159,8 @@ stays an `IntegrationBlock` of the host workspace's install; peers see a copy.
   changes when it is filed or moved, so the comment is the stable key for replies and chat messages.
 - **Reintersect peers.** The applier drafts one `IntegrationBlockMirror` per block and target peer
   (`connect/blocks/mirrors.ts`, deterministic id from `integrationBlockMirrorId`): app name and icon,
-  the origin workspace's name, title, summary, revision, `final`, and the tree passed through
+  `appSystem` (the app's `App.system`, so a copy of an agent block shows no attribution), the origin
+  workspace's name, title, summary, revision, `final`, and the tree passed through
   `sharedBlockTree` (`@reintersect/tiptap/server`), which drops audience slots, every action, `onChange`
   and select search attribute, and row menus. Block images are copied like files
   (`stageBlockCopies`) and the tree is rehosted onto the copies. Posts, replies and chat messages

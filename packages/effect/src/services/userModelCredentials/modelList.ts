@@ -1,4 +1,5 @@
 import type { ModelProvider } from "@reintersect/database";
+import type { CredentialOwner } from "#types/modelAuth";
 import { Array, Duration, Effect, Option, Schema } from "effect";
 import { GenericError, ModelCredentialsMissingError } from "#errors/index";
 import { ModelDetails } from "#schema/modelDetails";
@@ -7,7 +8,7 @@ import { UserModelCredentialsProvider } from "./context";
 
 export interface ListUserModelsOptions {
   readonly provider: ModelProvider;
-  readonly userId: string;
+  readonly owner: CredentialOwner;
 }
 
 export interface CachedAccountModelsOptions {
@@ -16,7 +17,7 @@ export interface CachedAccountModelsOptions {
 }
 
 export interface ListAccountModelsOptions extends CachedAccountModelsOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
 }
 
 const NO_MODELS: readonly ModelDetails[] = [];
@@ -66,7 +67,7 @@ const writeCachedModels = Effect.fn("UserModelCredentials.modelList.write")(func
 export const listAccountModels = Effect.fn("UserModelCredentials.modelList.account")(function* ({
   provider,
   accountId,
-  userId,
+  owner,
 }: ListAccountModelsOptions) {
   const umc = yield* UserModelCredentialsProvider;
 
@@ -74,7 +75,7 @@ export const listAccountModels = Effect.fn("UserModelCredentials.modelList.accou
 
   if (Option.isSome(cached)) return cached.value;
 
-  const credentials = yield* umc.getCredentials({ credentialsType: provider, userId, accountId });
+  const credentials = yield* umc.getCredentials({ credentialsType: provider, owner, accountId });
 
   if (Option.isNone(credentials)) return NO_MODELS;
 
@@ -87,11 +88,11 @@ export const listAccountModels = Effect.fn("UserModelCredentials.modelList.accou
 
 export const listUserModels = Effect.fn("UserModelCredentials.listUserModels")(function* ({
   provider,
-  userId,
+  owner,
 }: ListUserModelsOptions) {
   const umc = yield* UserModelCredentialsProvider;
 
-  const accounts = yield* umc.listAccounts({ credentialsType: provider, userId }).pipe(
+  const accounts = yield* umc.listAccounts({ credentialsType: provider, owner }).pipe(
     Effect.tapError((error) => Effect.logError("Failed to list model accounts", error)),
     Effect.mapError(() => new GenericError({ message: "Failed to list model accounts" })),
   );
@@ -105,7 +106,7 @@ export const listUserModels = Effect.fn("UserModelCredentials.listUserModels")(f
   const listings = yield* Effect.forEach(
     usable,
     (account) =>
-      listAccountModels({ provider, accountId: account.id, userId }).pipe(
+      listAccountModels({ provider, accountId: account.id, owner }).pipe(
         Effect.tapError((error) =>
           Effect.logWarning("Skipping a model account whose models failed to load", {
             provider,

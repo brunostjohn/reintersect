@@ -8,6 +8,7 @@ import type {
 } from "./types";
 import {
   AnalyticsService,
+  CredentialOwner,
   headroomScore,
   modelFamily,
   selectAccount,
@@ -47,7 +48,10 @@ export const listHarnessAccounts = Effect.fn("harness.listAccounts")(function* (
   const umc = yield* UserModelCredentialsProvider;
 
   return yield* umc
-    .listAccounts({ userId: turn.user.userId, credentialsType: turn.provider })
+    .listAccounts({
+      owner: CredentialOwner.User({ userId: turn.user.userId }),
+      credentialsType: turn.provider,
+    })
     .pipe(Effect.catchTags(accountReadFailures<readonly HarnessModelAccount[]>([])));
 });
 
@@ -73,7 +77,7 @@ const nextHarnessAccount = Effect.fn("harness.nextAccount")(function* ({
   const exclude = yield* swapExclusions({ turn, state });
 
   return yield* selectAccount({
-    userId: turn.user.userId,
+    owner: CredentialOwner.User({ userId: turn.user.userId }),
     provider: turn.provider,
     modelId: Option.some(turn.modelId),
     affinityKey: Option.some(turn.conversationId).pipe(Option.filter(() => rebind)),

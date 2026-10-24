@@ -10,11 +10,16 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { AnalyticsService } from "@reintersect/effect/services";
+import {
+  AnalyticsService,
+  IntegrationBlockAssetStore,
+  insertAgentBlock,
+} from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test";
 import { documentNode, makeIntegrationBlockNode } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer, validParagraphContent } from "@reintersect/zero/test";
 import { Duration, Effect, Exit, Fiber, Layer, Option, Ref, TestClock } from "effect";
+import { IntegrationBlockUiLive } from "#apps/integrationBlockUi";
 import { connectBlockNode, seedConnectBlockApp } from "#connect/blocks/testFixtures";
 import { agentReplyDocument } from "./document";
 import {
@@ -91,7 +96,7 @@ describe("circle agent integration blocks", () => {
         markdown: Option.some("Here is a poll for the offsite city."),
         block: Option.none(),
         footer: [ReplyFooterEntry.integrationBlock({ attrs: ATTRS })],
-      });
+      }).pipe(Effect.provide(Layer.succeed(PrismaService, {} as never)));
 
       expect(document.content?.at(-1)).toMatchObject({ type: "integrationBlock", attrs: ATTRS });
     }),
@@ -138,6 +143,85 @@ describe("attachReplyIntegrationBlocks", () => {
             }),
           }),
         ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "attaches a system app block like an app block, without announcing or capturing it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const reply = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            authorId: FABIA_MEMBER_ID,
+            content: validParagraphContent,
+          },
+          select: { id: true },
+        });
+        const inserted = yield* insertAgentBlock({
+          organizationId: REINTERSECT_ORG_ID,
+          blockId: createId(),
+          blockType: "facts",
+          tree: {
+            type: "uiBlock",
+            attrs: { catalog: 1, summary: "Incident facts" },
+            content: [
+              {
+                type: "uiFacts",
+                content: [
+                  {
+                    type: "uiFact",
+                    attrs: { label: "Service" },
+                    content: [{ type: "text", text: "billing-api" }],
+                  },
+                ],
+              },
+            ],
+          },
+          summary: "Incident facts",
+          title: "Details",
+          host: { kind: "reply", circleId: ALL_HANDS_TEAM_ID },
+          creatorMemberId: Option.some(FABIA_MEMBER_ID),
+        }).pipe(
+          Effect.provide(
+            Layer.merge(
+              IntegrationBlockUiLive,
+              Layer.succeed(IntegrationBlockAssetStore, { store: () => Effect.succeedNone }),
+            ),
+          ),
+        );
+
+        yield* attachReplyIntegrationBlocks({
+          content: documentNode([
+            makeIntegrationBlockNode({
+              blockId: inserted.id,
+              appId: inserted.appId,
+              blockType: inserted.blockType,
+              title: inserted.title,
+              summary: inserted.summary,
+            }),
+          ]),
+          turn: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID, agentReplyId: reply.id },
+          member: FABIA,
+        });
+
+        const attached = yield* db.integrationBlock.findUniqueOrThrow({
+          where: { id: inserted.id },
+        });
+        const events = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "integration_block_inserted",
+        );
+
+        expect(attached).toMatchObject({
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          commentId: reply.id,
+          treeText: "Service: billing-api",
+        });
+        expect(events).toEqual([]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },
   );

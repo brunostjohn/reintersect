@@ -1,0 +1,14 @@
+{
+  "alsoAccept": [],
+  "category": "watch",
+  "routing": "Reply",
+  "reason": "Both matches are chargeback disputes, so the agent says what came up in one sentence and links them as Items.",
+  "visuals": {
+    "include": ["Items"]
+  },
+  "pair": {
+    "id": "p17-watch-match",
+    "kind": "match-vs-near-miss",
+    "differsIn": ["origin"]
+  }
+}

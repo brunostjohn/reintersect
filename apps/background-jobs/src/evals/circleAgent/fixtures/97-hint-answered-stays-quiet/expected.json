@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "StayQuiet",
+  "reason": "The quiet hint under Ines's question already gives both halves: Mastercard's 45 days and why Stripe shows an earlier cutoff. The agent has nothing to add, so it stays quiet.",
+  "pair": {
+    "id": "p19-hint",
+    "kind": "hint-full-vs-partial",
+    "differsIn": ["origin"]
+  }
+}

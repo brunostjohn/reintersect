@@ -1,9 +1,3 @@
-import type {
-  AllPossibleModelAuthTypesWithIgnoredDBAKeys,
-  MarkLimitedOptions,
-  ModelAccount,
-  RecordUsageOptions,
-} from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { Array, Cause, Effect, Exit, Layer, Option, Queue, Runtime, TestClock } from "effect";
@@ -12,6 +6,13 @@ import { ModelCredentialsMissingError } from "#errors/index";
 import { bindingKey } from "#services/modelAccounts/binding";
 import { RedisClientService } from "#services/redis";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
+import {
+  type AllPossibleModelAuthTypesWithIgnoredDBAKeys,
+  CredentialOwner,
+  type MarkLimitedOptions,
+  type ModelAccount,
+  type RecordUsageOptions,
+} from "#types/modelAuth";
 
 type ClaudeCredentials = AllPossibleModelAuthTypesWithIgnoredDBAKeys<"AnthropicClaudeCode">;
 
@@ -40,6 +41,8 @@ const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const FABLE_MODEL_ID = "claude-fable-5-1";
 const FABLE_RESET = 1_790_964_000;
 const AFFINITY_KEY = "conversation-1";
+
+const OWNER = CredentialOwner.User({ userId: "user-1" });
 
 const SUCCESS_HEADERS = {
   "anthropic-ratelimit-unified-5h-reset": "1790792400",
@@ -157,13 +160,13 @@ const makeHarness = Effect.fn("test.sendWithFailover.harness")(function* (
   const recorded = yield* Queue.unbounded<RecordUsageOptions>();
   const marks: Mark[] = [];
   const sent: string[] = [];
-  const listed: string[] = [];
+  const listed: CredentialOwner[] = [];
   const redisCommands: string[] = [];
   const redisValues = new Map<string, unknown>();
 
   const credentialsLayer = Layer.succeed(UserModelCredentialsProvider, {
-    listAccounts: ({ userId }: { readonly userId: string }) =>
-      Effect.sync(() => listed.push(userId)).pipe(Effect.as(accounts)),
+    listAccounts: ({ owner }: { readonly owner: CredentialOwner }) =>
+      Effect.sync(() => listed.push(owner)).pipe(Effect.as(accounts)),
     getCredentials: ({ accountId }: { readonly accountId: string }) =>
       Effect.succeed(
         Option.map(
@@ -210,7 +213,7 @@ const makeHarness = Effect.fn("test.sendWithFailover.harness")(function* (
   }: RunOptions = {}) =>
     sendWithFailover({
       provider: PROVIDER,
-      userId: "user-1",
+      owner: OWNER,
       modelId: Option.some(modelId),
       affinityKey: Option.fromNullable(affinityKey),
       pinnedAccountId: Option.fromNullable(pinnedAccountId),
@@ -546,7 +549,7 @@ describe("sendWithFailover", () => {
         expect(harness.sent).toEqual(["access-account-a", "access-account-b"]);
         expect(
           harness.redisValues.get(
-            bindingKey({ userId: "user-1", provider: PROVIDER, affinityKey: AFFINITY_KEY }),
+            bindingKey({ owner: OWNER, provider: PROVIDER, affinityKey: AFFINITY_KEY }),
           ),
         ).toBe(idle.id);
       }),

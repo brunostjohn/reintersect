@@ -1,0 +1,17 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Stripe webhook retries\n\nOpening post by Ines Okafor: Stripe webhook deliveries fail whenever our API restarts, so we lose payment events.\n\nReplies:\n- Omar Haddad: I'll add retries with backoff to the webhook handler.\n- Omar Haddad: The retry PR is merged and deploying now.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect the retries shipped this morning, mark this one done",
+  "toolResults": [],
+  "connections": []
+}

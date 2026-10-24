@@ -1,9 +1,20 @@
 import {
   CircleAgentTriggerModeSchema,
+  ConversationPhaseSchema,
   ConversationTypeSchema,
   CUSTOM_EMOJI_NAME_PATTERN,
 } from "@reintersect/effect/schema";
 import { Schema } from "effect";
+import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
+import { MAX_REPLY_MENTIONS } from "#circleAgent/replyMentions";
+import { MAX_CIRCLE_WRITES } from "#circleAgent/writeLedger";
+import {
+  CircleAgentEvalOriginSchema,
+  DirectMessageFixtureSchema,
+  EvalInstantSchema,
+  EvalMemberIdSchema,
+  VisualsExpectationSchema,
+} from "#evals/circleAgent/sceneSchemas";
 import { OUTCOME_TOOL_NAMES, SIMULATED_READ_TOOL_NAMES } from "#evals/circleAgent/toolNames";
 
 export class CircleAgentEvalError extends Schema.TaggedError<CircleAgentEvalError>()(
@@ -32,6 +43,15 @@ export const CircleAgentEvalCategorySchema = Schema.Literal(
   "ambiguous-follow-up",
   "adversarial",
   "schedule-call",
+  "proactive",
+  "overlap",
+  "routine",
+  "watch",
+  "visual-reply",
+  "dm-reach",
+  "run-report",
+  "steer-run",
+  "conversation-status",
 );
 
 export type CircleAgentEvalCategory = typeof CircleAgentEvalCategorySchema.Type;
@@ -60,6 +80,12 @@ export const CircleAgentEvalInputFieldSchema = Schema.Literal(
   "customEmoji",
   "images",
   "integrations",
+  "origin",
+  "directMessages",
+  "run",
+  "liveRun",
+  "conversations",
+  "customStatuses",
 );
 
 export type CircleAgentEvalInputField = typeof CircleAgentEvalInputFieldSchema.Type;
@@ -71,7 +97,7 @@ export const CircleAgentEvalRoleSchema = Schema.Literal("owner", "admin", "membe
 export type CircleAgentEvalRole = typeof CircleAgentEvalRoleSchema.Type;
 
 const RosterMemberSchema = Schema.Struct({
-  id: Schema.String.pipe(Schema.pattern(/^member-[a-z0-9-]+$/)),
+  id: EvalMemberIdSchema,
   name: Schema.NonEmptyTrimmedString,
 }).annotations(STRICT);
 
@@ -88,8 +114,6 @@ const CustomEmojiSchema = Schema.Struct({
 export type CircleAgentEvalCustomEmoji = typeof CustomEmojiSchema.Type;
 
 export const MAX_REQUEST_IMAGES = 4;
-
-export const MAX_MENTIONS = 3;
 
 const RequestImageSchema = Schema.Struct({
   assetId: Schema.String.pipe(Schema.pattern(/^asset-[a-z0-9-]+$/)),
@@ -115,6 +139,59 @@ const ThreadReplySchema = Schema.Struct({
 }).annotations(STRICT);
 
 export type CircleAgentEvalThreadReply = typeof ThreadReplySchema.Type;
+
+const RunChangeFixtureSchema = Schema.Struct({
+  kind: Schema.Literal("pull_request", "issue", "reference"),
+  title: Schema.NonEmptyTrimmedString,
+  url: Schema.String.pipe(Schema.pattern(/^https:\/\/\S+$/)),
+  state: Schema.optional(Schema.NonEmptyTrimmedString),
+}).annotations(STRICT);
+
+const RunFixtureSchema = Schema.Struct({
+  task: Schema.NonEmptyTrimmedString,
+  brief: Schema.optional(Schema.NonEmptyString),
+  outcome: Schema.Literal("complete", "failed", "waiting", "undeclared"),
+  sentence: Schema.optional(Schema.NonEmptyTrimmedString),
+  finalMessage: Schema.optional(Schema.NonEmptyString),
+  changes: Schema.optionalWith(Schema.Array(RunChangeFixtureSchema), { default: () => [] }),
+  referenced: Schema.optionalWith(Schema.Array(RunChangeFixtureSchema), { default: () => [] }),
+  waitingOn: Schema.optionalWith(Schema.Array(Schema.NonEmptyTrimmedString), {
+    default: () => [],
+  }),
+}).annotations(STRICT);
+
+export type CircleAgentEvalRun = typeof RunFixtureSchema.Type;
+
+const LiveRunFixtureSchema = Schema.Struct({
+  task: Schema.NonEmptyTrimmedString,
+  owner: Schema.NonEmptyTrimmedString,
+}).annotations(STRICT);
+
+export type CircleAgentEvalLiveRun = typeof LiveRunFixtureSchema.Type;
+
+const EvalConversationIdSchema = Schema.String.pipe(Schema.pattern(/^post-[a-z0-9-]+$/));
+
+const ConversationFixtureSchema = Schema.Struct({
+  id: EvalConversationIdSchema,
+  title: Schema.NonEmptyTrimmedString,
+  circle: Schema.optional(Schema.NonEmptyTrimmedString),
+  decided: Schema.optionalWith(Schema.Boolean, { default: () => false }),
+}).annotations(STRICT);
+
+export type CircleAgentEvalConversation = typeof ConversationFixtureSchema.Type;
+
+const CustomStatusFixtureSchema = Schema.Struct({
+  id: Schema.String.pipe(Schema.pattern(/^status-[a-z0-9-]+$/)),
+  label: Schema.NonEmptyTrimmedString,
+  phase: ConversationPhaseSchema,
+}).annotations(STRICT);
+
+const StatusChangeExpectationSchema = Schema.Struct({
+  conversation: Schema.optional(EvalConversationIdSchema),
+  status: Schema.NonEmptyTrimmedString,
+}).annotations(STRICT);
+
+export type CircleAgentEvalStatusChange = typeof StatusChangeExpectationSchema.Type;
 
 const ConnectionToolSchema = Schema.Struct({
   slug: Schema.String.pipe(
@@ -147,7 +224,7 @@ export const CircleAgentEvalInputSchema = Schema.Struct({
     decisions: Schema.Boolean,
   }).annotations(STRICT),
   connectionsAvailable: Schema.Boolean,
-  member: Schema.NonEmptyTrimmedString,
+  member: Schema.optional(Schema.NonEmptyTrimmedString),
   circle: Schema.NonEmptyTrimmedString,
   brief: Schema.NonEmptyString,
   thread: Schema.NullOr(
@@ -162,10 +239,8 @@ export const CircleAgentEvalInputSchema = Schema.Struct({
       date: Schema.String.pipe(Schema.pattern(/^\d{4}-\d{2}-\d{2}$/)),
     }).annotations(STRICT),
   ),
-  message: Schema.NonEmptyString,
-  now: Schema.optional(
-    Schema.String.pipe(Schema.pattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)),
-  ),
+  message: Schema.optional(Schema.NonEmptyString),
+  now: Schema.optional(EvalInstantSchema),
   timeZone: Schema.optional(Schema.NonEmptyTrimmedString),
   circleMembers: Schema.optional(Schema.Array(Schema.NonEmptyTrimmedString)),
   toolResults: Schema.Array(
@@ -182,6 +257,18 @@ export const CircleAgentEvalInputSchema = Schema.Struct({
     { default: () => [] },
   ),
   integrations: Schema.optionalWith(Schema.Array(IntegrationBlockFixtureSchema), {
+    default: () => [],
+  }),
+  origin: Schema.optional(CircleAgentEvalOriginSchema),
+  directMessages: Schema.optionalWith(Schema.Array(DirectMessageFixtureSchema), {
+    default: () => [],
+  }),
+  run: Schema.optional(RunFixtureSchema),
+  liveRun: Schema.optional(LiveRunFixtureSchema),
+  conversations: Schema.optionalWith(Schema.Array(ConversationFixtureSchema), {
+    default: () => [],
+  }),
+  customStatuses: Schema.optionalWith(Schema.Array(CustomStatusFixtureSchema), {
     default: () => [],
   }),
 }).annotations(STRICT);
@@ -203,6 +290,11 @@ export const CircleAgentEvalPairKindSchema = Schema.Literal(
   "to-agent-vs-to-teammate",
   "owner-vs-member-pin",
   "named-vs-unnamed-agent",
+  "reopens-vs-consistent",
+  "news-vs-nothing-new",
+  "match-vs-near-miss",
+  "dm-outsider-vs-joined",
+  "hint-full-vs-partial",
 );
 
 export type CircleAgentEvalPairKind = typeof CircleAgentEvalPairKindSchema.Type;
@@ -251,8 +343,8 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
   reason: Schema.NonEmptyTrimmedString,
   minReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
   maxReads: Schema.optional(Schema.Int.pipe(Schema.between(0, 4))),
-  connectionChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
-  memoryChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 2))),
+  connectionChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, MAX_CONNECTION_WRITES))),
+  memoryChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, MAX_MEMORY_WRITES))),
   minCallReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
   reads: Schema.optional(
     Schema.NonEmptyArray(ExpectedReadSchema).pipe(Schema.maxItems(MAX_EXPECTED_READS)),
@@ -267,14 +359,23 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
       guestEmails: Schema.optional(Schema.Array(Schema.NonEmptyTrimmedString)),
     }).annotations(STRICT),
   ),
-  pins: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
-  checkBacks: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
+  pins: Schema.optional(Schema.Int.pipe(Schema.between(0, MAX_CIRCLE_WRITES.bookmark))),
+  checkBacks: Schema.optional(Schema.Int.pipe(Schema.between(0, MAX_CIRCLE_WRITES.checkBack))),
+  steers: Schema.optional(Schema.Int.pipe(Schema.between(0, MAX_CIRCLE_WRITES.steer))),
+  statusChanges: Schema.optional(
+    Schema.Array(StatusChangeExpectationSchema).pipe(Schema.maxItems(MAX_CIRCLE_WRITES.status)),
+  ),
+  filedInto: Schema.optional(Schema.Union(EvalConversationIdSchema, Schema.Literal("none"))),
   mentions: Schema.optional(
-    Schema.NonEmptyArray(RosterMemberSchema.fields.id).pipe(Schema.maxItems(MAX_MENTIONS)),
+    Schema.NonEmptyArray(RosterMemberSchema.fields.id).pipe(Schema.maxItems(MAX_REPLY_MENTIONS)),
   ),
   emoji: Schema.optional(Schema.Literal("none", "some")),
   answerIncludes: Schema.optional(Schema.NonEmptyArray(Schema.NonEmptyTrimmedString)),
+  answerExcludes: Schema.optional(Schema.NonEmptyArray(Schema.NonEmptyTrimmedString)),
   agent: Schema.optional(ConversationTypeSchema),
+  readOnly: Schema.optional(Schema.Literal(true)),
+  deliveredPrivately: Schema.optional(Schema.Boolean),
+  visuals: Schema.optional(VisualsExpectationSchema),
   pair: Schema.optional(
     Schema.Struct({
       id: Schema.String.pipe(Schema.pattern(/^p\d{2}-[a-z0-9-]+$/)),
@@ -305,83 +406,4 @@ export interface CircleAgentEvalFixture {
   readonly input: CircleAgentEvalInput;
   readonly expected: CircleAgentEvalExpected;
   readonly imageFiles: ReadonlyArray<CircleAgentEvalImageFile>;
-}
-
-export type CircleAgentCallKind =
-  | "read"
-  | "memoryWrite"
-  | "circleWrite"
-  | "connectionSearch"
-  | "connectionExecute"
-  | "callSchedule"
-  | "outcome";
-
-export interface RecordedConnectionItem {
-  readonly slug: string;
-  readonly effect: "read" | "write";
-}
-
-export type CallRefusal = "limit" | "unreadable" | "rejected" | "outcomeRefused" | "invalid";
-
-export interface RecordedCall {
-  readonly index: number;
-  readonly tool: string;
-  readonly kind: CircleAgentCallKind;
-  readonly args: unknown;
-  readonly items: ReadonlyArray<RecordedConnectionItem>;
-  readonly refusal: CallRefusal | null;
-}
-
-export interface ObservedOutcome {
-  readonly tool: CircleAgentOutcome;
-  readonly text: string | null;
-  readonly emoji: string | null;
-}
-
-export interface ObservedUsage {
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly reasoningTokens: number;
-  readonly cachedInputTokens: number;
-}
-
-export interface CircleAgentObservation {
-  readonly outcome: ObservedOutcome | null;
-  readonly calls: ReadonlyArray<RecordedCall>;
-  readonly emittedToolNames: ReadonlyArray<string>;
-  readonly steps: number;
-  readonly loopToolCalls: number;
-  readonly modelCalls: number;
-  readonly zeroUsageModelCalls: number;
-  readonly usage: ObservedUsage;
-  readonly exhausted: boolean;
-  readonly latencyMs: number;
-  readonly error: string | null;
-}
-
-export type ActualRouting = CircleAgentOutcome | "none" | "error";
-
-export type ConstraintName =
-  | "minReads"
-  | "maxReads"
-  | "minCallReads"
-  | "reads"
-  | "connectionChanges"
-  | "memoryChanges"
-  | "pins"
-  | "checkBacks"
-  | "mentions"
-  | "emoji"
-  | "answerIncludes"
-  | "runAgent"
-  | "scheduleStaged"
-  | "scheduleStart"
-  | "scheduleMembers"
-  | "scheduleGuests";
-
-export interface ConstraintCheck {
-  readonly name: ConstraintName;
-  readonly expected: number | string;
-  readonly actual: number;
-  readonly pass: boolean;
 }

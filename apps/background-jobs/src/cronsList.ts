@@ -119,6 +119,11 @@ const NIGHTLY_CRON_OPTIONS = {
 
 const NIGHTLY_TIME_ZONE = "America/Los_Angeles";
 
+const CIRCLE_AGENT_SWEEP_CRON_OPTIONS = {
+  attempts: 3,
+  backoff: { delay: 5000, jitter: 0.2, type: "exponential" },
+} as const satisfies JobSchedulerTemplateOptions;
+
 const frequentCrons = [
   {
     jobId: "recover-backfills",
@@ -327,6 +332,41 @@ const frequentCrons = [
     payload: {},
     schedule: everyHours({ hours: 1, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-hosted-repositories-hourly",
+  },
+  {
+    jobId: "sweep-circle-agent-routines",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-circle-agent-routines-minutely",
+  },
+  {
+    jobId: "sweep-circle-agent-watches",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-circle-agent-watches-frequent",
+  },
+  {
+    jobId: "sweep-circle-agent-notes",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-circle-agent-notes-frequent",
+  },
+  {
+    jobId: "sweep-workspace-model-pools",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-workspace-model-pools-frequent",
+  },
+  {
+    jobId: "score-proactive-outcomes",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "score-proactive-outcomes-hourly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
@@ -614,6 +654,41 @@ export const localDevelopmentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-activity-frequent",
+  },
+  {
+    jobId: "sweep-circle-agent-routines",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-circle-agent-routines-minutely",
+  },
+  {
+    jobId: "sweep-circle-agent-watches",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-circle-agent-watches-frequent",
+  },
+  {
+    jobId: "sweep-circle-agent-notes",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-circle-agent-notes-frequent",
+  },
+  {
+    jobId: "sweep-workspace-model-pools",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-workspace-model-pools-frequent",
+  },
+  {
+    jobId: "score-proactive-outcomes",
+    opts: CIRCLE_AGENT_SWEEP_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "score-proactive-outcomes-hourly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

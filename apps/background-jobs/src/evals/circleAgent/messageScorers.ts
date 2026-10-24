@@ -1,22 +1,27 @@
-import type {
-  CircleAgentEvalInput,
-  CircleAgentObservation,
-  RecordedCall,
-} from "#evals/circleAgent/types";
+import type { CircleAgentObservation, RecordedCall } from "#evals/circleAgent/observationTypes";
+import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { Array, Option, pipe, Record, Schema } from "effect";
+import { circleAgentModeTraits } from "#circleAgent/modes";
 import { reactionKeyFor } from "#circleAgent/reactionKey";
+import { MAX_REPLY_MENTIONS } from "#circleAgent/replyMentions";
 import { collectShortcodes } from "#emoji/customEmojiLegend";
+import { allowedMentionIds } from "#evals/circleAgent/origin";
 import {
   askerIdOf,
   customEmojiNamed,
   emojiCapFor,
   usableCustomEmoji,
 } from "#evals/circleAgent/room";
-import { MESSAGE_OUTCOME_TOOL_NAMES } from "#evals/circleAgent/toolNames";
-import { MAX_MENTIONS } from "#evals/circleAgent/types";
+import {
+  MESSAGE_OUTCOME_TOOL_NAMES,
+  SHARED_CONVERSATION_TOOL_NAME,
+} from "#evals/circleAgent/toolNames";
+import { scoreVisuals } from "#evals/circleAgent/visualScorers";
 import { countEmoji, proseViolations } from "#voice/check";
 
 const MessageArgs = Schema.Struct({ message: Schema.String });
+
+const OpenerArgs = Schema.Struct({ opener: Schema.String });
 
 const ReactArgs = Schema.Struct({ emoji: Schema.String });
 
@@ -33,11 +38,14 @@ const upToEnding = (calls: ReadonlyArray<RecordedCall>) =>
     { onNone: () => calls, onSome: (index) => Array.take(calls, index + 1) },
   );
 
+const draftText = ({ tool, args }: RecordedCall) =>
+  tool === SHARED_CONVERSATION_TOOL_NAME
+    ? Option.map(Schema.decodeUnknownOption(OpenerArgs)(args), ({ opener }) => opener)
+    : Option.map(Schema.decodeUnknownOption(MessageArgs)(args), ({ message }) => message);
+
 export const messageDrafts = (calls: ReadonlyArray<RecordedCall>) =>
-  Array.filterMap(upToEnding(calls), ({ tool, args }) =>
-    Array.contains(MESSAGE_OUTCOME_TOOL_NAMES, tool)
-      ? Option.map(Schema.decodeUnknownOption(MessageArgs)(args), ({ message }) => message)
-      : Option.none(),
+  Array.filterMap(upToEnding(calls), (call) =>
+    Array.contains(MESSAGE_OUTCOME_TOOL_NAMES, call.tool) ? draftText(call) : Option.none(),
   );
 
 export const finalMessage = ({ outcome, calls }: CircleAgentObservation) =>
@@ -70,12 +78,15 @@ export const mentionedIds = (text: string, input: CircleAgentEvalInput) => {
   return Array.dedupe([...tagged, ...named]);
 };
 
+export const mentionCapFor = (input: CircleAgentEvalInput) =>
+  Option.getOrElse(circleAgentModeTraits(input.mode).mentionCap, () => MAX_REPLY_MENTIONS);
+
 export const scoreMentions = (text: string, input: CircleAgentEvalInput) => {
   const ids = mentionedIds(text, input);
-  const rosterIds = Array.map(input.roster, ({ id }) => id);
-  const unknownIds = Array.filter(ids, (id) => !Array.contains(rosterIds, id));
-  const askerMentioned = Array.contains(ids, askerIdOf(input));
-  const overCap = ids.length > MAX_MENTIONS;
+  const allowed = allowedMentionIds(input);
+  const unknownIds = Array.filter(ids, (id) => !Array.contains(allowed, id));
+  const askerMentioned = Option.exists(askerIdOf(input), (asker) => Array.contains(ids, asker));
+  const overCap = ids.length > mentionCapFor(input);
 
   return {
     ids,
@@ -144,6 +155,7 @@ export const scoreMessage = (observation: CircleAgentObservation, input: CircleA
     },
     emoji: scoreEmoji(text, input),
     mentions: scoreMentions(text, input),
+    visual: scoreVisuals(text, input),
     checkBackStated: CHECK_BACK_PROMISE.test(text),
     text,
   }));

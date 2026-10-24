@@ -28,6 +28,7 @@ import { Prisma } from "@reintersect/database/generatedClient";
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { TestLayer as ServicesTestLayer } from "@reintersect/effect/test";
+import { forwardedSteerRowId } from "@reintersect/zero/mutations";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Clock, Duration, Effect, Exit, Layer, Option } from "effect";
 import { upsertChatAndGetMessages } from "#ai/upsertChatAndGetMessages";
@@ -38,6 +39,7 @@ import { QueuedMessageSchedulerLive } from "./queuedMessageScheduler";
 
 const CONVERSATION_ID = "conversation-1";
 const ROW_ID = "queued-1";
+const FORWARDED_ROW_ID = forwardedSteerRowId(CONVERSATION_ID, "message-1");
 const PLACEHOLDER_EVENT_ID = "01JAAAAAAAAAAAAAAAAAAAAAAA";
 const DRAIN_MODEL_ID = "gpt-5.5";
 
@@ -72,6 +74,7 @@ const continuationClauseMatches = (clause: ContinuationClause, task: Continuatio
     task.continuationClaimedAt >= clause.continuationClaimedAt.gte);
 
 interface QueueFixtureOptions {
+  readonly id?: string;
   readonly kind?: "Queued" | "Steer" | "Compact";
   readonly compactionPending?: boolean;
   readonly compactionHeartbeatAt?: Date;
@@ -103,7 +106,7 @@ const queueFixture = (options: QueueFixtureOptions = {}) => {
   const matchesKind = (wanted: string | { in: string[] }) =>
     typeof wanted === "string" ? wanted === kind : wanted.in.includes(kind);
   const row = {
-    id: ROW_ID,
+    id: options.id ?? ROW_ID,
     conversationId: CONVERSATION_ID,
     authorId: "member-2",
     kind,
@@ -402,6 +405,50 @@ describe("QueuedMessageScheduler", () => {
       expect(payload.newUiMessage).toBeUndefined();
       expect(payload.eventId).toBeUndefined();
       expect(payload.queuedMessageId).toBe(ROW_ID);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("drains a steer Reintersect forwarded from a teammate as the run's owner", () => {
+    const fixture = queueFixture({ kind: "Steer", id: FORWARDED_ROW_ID });
+
+    return Effect.gen(function* () {
+      const scheduling = yield* QueuedMessageScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleQueueDrain(CONVERSATION_ID);
+
+      const scheduled = yield* jobs.getScheduledJobs;
+      expect(scheduled).toHaveLength(1);
+      expect(scheduled[0]).toMatchObject({
+        jobId: "run-generation",
+        payload: { memberId: "member-1", queuedMessageId: FORWARDED_ROW_ID },
+      });
+      expect(fixture.conversationUpdates[0]).toStrictEqual({
+        where: { id: CONVERSATION_ID },
+        data: { generationRequestedAt: expect.any(Date), generationRequestedById: "member-1" },
+      });
+      expect(fixture.participantUpdates).toStrictEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
+
+  it.effect("drains a teammate's own steer in a shared chat as its author", () => {
+    const fixture = queueFixture({ kind: "Steer", hasMultipleParticipants: true });
+
+    return Effect.gen(function* () {
+      const scheduling = yield* QueuedMessageScheduling;
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleQueueDrain(CONVERSATION_ID);
+
+      const scheduled = yield* jobs.getScheduledJobs;
+      expect(scheduled[0]).toMatchObject({
+        jobId: "run-generation",
+        payload: { memberId: "member-2", queuedMessageId: ROW_ID },
+      });
+      expect(fixture.conversationUpdates[0]).toStrictEqual({
+        where: { id: CONVERSATION_ID },
+        data: { generationRequestedAt: expect.any(Date), generationRequestedById: "member-2" },
+      });
     }).pipe(Effect.provide(fixture.layer));
   });
 

@@ -3,6 +3,7 @@ import type {
   SearchReintersectOptions,
 } from "#services/reintersectSearch/types";
 import { PrismaService } from "@reintersect/database";
+import { isCircleAgentReader } from "@reintersect/database/circleAgent";
 import { dev } from "@reintersect/effect";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
@@ -13,7 +14,10 @@ import {
   decodeIndexedSearchHits,
   makeSearchResultHydrator,
 } from "#services/reintersectSearch/results";
-import { InvalidReintersectSearchCursorError } from "#services/reintersectSearch/types";
+import {
+  DirectMessageReach,
+  InvalidReintersectSearchCursorError,
+} from "#services/reintersectSearch/types";
 
 const DEFAULT_SEARCH_KINDS: ReadonlyArray<ReintersectSearchKind> = [
   "conversation",
@@ -59,18 +63,25 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
           subject,
         }: SearchReintersectOptions) {
           const audience = yield* ToolAudience;
+          const reach = yield* Effect.serviceOption(DirectMessageReach);
 
           const offset = yield* decodeCursor(input.cursor);
           const pageSize = input.limit ?? DEFAULT_SEARCH_LIMIT;
 
-          const activeCaller = yield* db.member.findFirst({
-            where: {
-              id: subject.memberId,
-              deactivated: false,
-              organizationId: subject.orgId,
-              userId: subject.userId,
-            },
-            select: { id: true },
+          const activeCaller = yield* Effect.if(isCircleAgentReader(subject), {
+            onTrue: () => Effect.succeed(true),
+            onFalse: () =>
+              db.member
+                .findFirst({
+                  where: {
+                    id: subject.memberId,
+                    deactivated: false,
+                    organizationId: subject.orgId,
+                    userId: subject.userId,
+                  },
+                  select: { id: true },
+                })
+                .pipe(Effect.map((caller) => caller !== null)),
           });
 
           if (!activeCaller) return { hasMore: false, results: [] };
@@ -109,11 +120,23 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
             circles,
             Array.map(({ id }) => id),
           );
+          const askerReach = pipe(
+            reach,
+            Option.filter(() => input.includeDirectMessages === true),
+            Option.filter(() => Audience.$is("Circle")(audience)),
+            Option.filter(({ askerMemberId }) => askerMemberId === subject.memberId),
+          );
           const kinds = pipe(
             input.kinds,
             Option.fromNullable,
             Option.filter(Array.isNonEmptyReadonlyArray),
             Option.getOrElse(() => DEFAULT_SEARCH_KINDS),
+            Array.appendAll(
+              Option.match(askerReach, {
+                onNone: () => Array.empty<ReintersectSearchKind>(),
+                onSome: () => Array.of<ReintersectSearchKind>("directMessage"),
+              }),
+            ),
             Array.dedupe,
           );
           const appInstalls = yield* Effect.if(Array.contains(kinds, "appObject"), {
@@ -123,9 +146,13 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
           const queries = buildSearchQueries({
             appInstallIds: Array.map(appInstalls, ({ installId }) => installId),
             circleIds,
-            directMessagesBetween: Audience.$match(audience, {
+            directMessageParticipants: Audience.$match(audience, {
               Caller: () => undefined,
-              Circle: () => undefined,
+              Circle: () =>
+                Option.match(askerReach, {
+                  onNone: () => undefined,
+                  onSome: ({ askerMemberId }) => [askerMemberId],
+                }),
               Pair: ({ memberIds }) =>
                 Array.contains(memberIds, subject.memberId) ? memberIds : undefined,
             }),

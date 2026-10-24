@@ -384,6 +384,7 @@ enum AgentInitiationTrigger {
   core_fact_expiring
   memory_clarification
   call_note
+  circle_private_reply
 }
 
 enum AgentInitiationStatus {

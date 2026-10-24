@@ -14,6 +14,7 @@ import {
   getFindInAssetActivity,
   getRenderAssetPageActivity,
   getViewAssetActivity,
+  getWaitForVideoActivity,
 } from "./assetActivity";
 import { getListEmojisActivity, getLookupEmojiActivity } from "./emojiActivity";
 import { getFindInLinkActivity, getViewLinkActivity } from "./linkActivity";
@@ -43,6 +44,8 @@ export const getChainPartActivity = (part: ViewChainPart): PartActivity | undefi
       return getFindInAssetActivity(part);
     case "tool-RenderAssetPage":
       return getRenderAssetPageActivity(part);
+    case "tool-WaitForVideo":
+      return getWaitForVideoActivity(part);
     case "tool-ViewLink":
       return getViewLinkActivity(part);
     case "tool-FindInLink":

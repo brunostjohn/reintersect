@@ -1,11 +1,21 @@
 import type { Option } from "effect";
+import type { ProactiveReadSource } from "#schema/circleAgentNotepad";
 import type { ConnectedToolActor, JsonSchema } from "#services/connectedTools/types";
 
 export type ConnectedToolsMode = "attended" | "unattended";
 
+export interface PersonalAllowlistEntry {
+  readonly source: ProactiveReadSource;
+  readonly key: string;
+}
+
+export type PersonalAllowlist = Option.Option<ReadonlyArray<PersonalAllowlistEntry>>;
+
 export interface ConnectedToolsSearchActor extends ConnectedToolActor {
   readonly personalConnections?: boolean;
   readonly mcpConnectors?: boolean;
+  readonly personalAllowlist?: PersonalAllowlist;
+  readonly readOnly?: boolean;
 }
 
 export type ComposioAuthType = "user" | "workspace" | "both";
@@ -40,6 +50,7 @@ export interface McpRunnableConnector {
 
 export interface RunnableScope {
   readonly mode: ConnectedToolsMode;
+  readonly readOnly?: boolean;
   readonly composio: ComposioConnections;
   readonly mcp: ReadonlyArray<McpRunnableConnector>;
 }

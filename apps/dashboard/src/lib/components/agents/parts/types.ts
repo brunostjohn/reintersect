@@ -48,6 +48,7 @@ export type ChainPartName =
   | "tool-ViewAsset"
   | "tool-FindInAsset"
   | "tool-RenderAssetPage"
+  | "tool-WaitForVideo"
   | "tool-ViewLink"
   | "tool-FindInLink"
   | "tool-LookupEmoji"

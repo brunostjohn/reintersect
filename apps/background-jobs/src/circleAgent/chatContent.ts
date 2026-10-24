@@ -3,10 +3,12 @@ import type { Option } from "effect";
 import {
   documentNode,
   paragraphNode,
+  QUOTE_NODE_TYPE,
   textDocument,
   textNode,
 } from "@reintersect/tiptap/isomorphic";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
+import { renderAgentDocument } from "@reintersect/tiptap/server";
 import { Array, Effect, Match, pipe, String } from "effect";
 import { scrubDashes } from "#voice/scrub";
 
@@ -41,6 +43,11 @@ const promptParagraph = (content: ReadonlyArray<JSONContent>) =>
 const textLines = (text: string) =>
   pipe(String.split(text, "\n"), Array.map(String.trim), Array.filter(String.isNonEmpty));
 
+const renderedParagraphs = (node: JSONContent) =>
+  Array.map(textLines(renderAgentDocument(documentNode([node]))), (line) =>
+    paragraphNode([textNode(line)]),
+  );
+
 const promptBlocks = (node: JSONContent): ReadonlyArray<JSONContent> =>
   Match.value(node.type ?? "").pipe(
     Match.whenOr("paragraph", "heading", () => promptParagraph(node.content ?? [])),
@@ -49,6 +56,7 @@ const promptBlocks = (node: JSONContent): ReadonlyArray<JSONContent> =>
         Array.map(textLines(child.text ?? ""), (line) => paragraphNode([textNode(line)])),
       ),
     ),
+    Match.whenOr(QUOTE_NODE_TYPE, "blockquote", "table", "poll", () => renderedParagraphs(node)),
     Match.whenOr("bulletList", "orderedList", "listItem", (type) =>
       Array.match(Array.flatMap(node.content ?? [], promptBlocks), {
         onEmpty: () => [],

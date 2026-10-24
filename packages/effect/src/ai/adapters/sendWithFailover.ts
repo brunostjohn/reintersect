@@ -1,7 +1,10 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { FailedResponse, FailoverState } from "#ai/adapters/failoverAttempt";
 import type { AIProviderCause } from "#errors/index";
-import type { AllPossibleModelAuthTypesWithIgnoredDBAKeys } from "#types/modelAuth";
+import type {
+  AllPossibleModelAuthTypesWithIgnoredDBAKeys,
+  CredentialOwner,
+} from "#types/modelAuth";
 import { Array, Effect, HashSet, Option, Ref } from "effect";
 import {
   AccountFailedOver,
@@ -37,7 +40,7 @@ const exhaustedResponse = (failure: FailedResponse, failedOver: number) => {
 
 interface ObservedUsageOptions {
   readonly provider: ModelProvider;
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly modelId: Option.Option<string>;
   readonly headers: Headers;
@@ -45,7 +48,7 @@ interface ObservedUsageOptions {
 
 const recordObservedUsage = Effect.fn("ModelAccounts.recordObservedUsage")(function* ({
   provider,
-  userId,
+  owner,
   accountId,
   modelId,
   headers,
@@ -55,7 +58,7 @@ const recordObservedUsage = Effect.fn("ModelAccounts.recordObservedUsage")(funct
   yield* Option.match(readUsageSnapshot({ provider, headers, modelId }), {
     onNone: () => Effect.void,
     onSome: (usage) =>
-      umc.recordUsage({ userId, accountId, usage, clearsLimit: true, throttled: true }).pipe(
+      umc.recordUsage({ owner, accountId, usage, clearsLimit: true, throttled: true }).pipe(
         Effect.catchTag("UserModelCredentialsProviderError", (error) =>
           Effect.logWarning("Failed to record model account usage", { accountId, error }),
         ),
@@ -67,7 +70,7 @@ const recordObservedUsage = Effect.fn("ModelAccounts.recordObservedUsage")(funct
 
 export interface SendWithFailoverOptions<MP extends ModelProvider> {
   readonly provider: MP;
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly modelId: Option.Option<string>;
   readonly affinityKey: Option.Option<string>;
   readonly pinnedAccountId: Option.Option<string>;
@@ -83,7 +86,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
   MP extends ModelProvider,
 >({
   provider,
-  userId,
+  owner,
   modelId,
   affinityKey,
   pinnedAccountId,
@@ -115,7 +118,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
       onNone: () =>
         Ref.get(state).pipe(
           Effect.flatMap(({ excluded }) =>
-            selectAccount({ userId, provider, modelId, affinityKey, exclude: excluded }),
+            selectAccount({ owner, provider, modelId, affinityKey, exclude: excluded }),
           ),
           Effect.map(Option.map(({ id }) => id)),
         ),
@@ -125,7 +128,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
     if (Option.isNone(selected)) return yield* exhausted;
 
     const accountId = selected.value;
-    const credentials = yield* umc.getCredentials({ userId, credentialsType: provider, accountId });
+    const credentials = yield* umc.getCredentials({ owner, credentialsType: provider, accountId });
 
     if (Option.isNone(credentials)) {
       yield* Ref.update(state, (current) => ({
@@ -146,7 +149,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
     if (response.ok) {
       yield* recordObservedUsage({
         provider,
-        userId,
+        owner,
         accountId,
         modelId,
         headers: response.headers,
@@ -159,7 +162,7 @@ export const sendWithFailover = Effect.fn("ModelAccounts.sendWithFailover")(func
 
     return yield* failedAttempt({
       provider,
-      userId,
+      owner,
       accountId,
       family,
       url,

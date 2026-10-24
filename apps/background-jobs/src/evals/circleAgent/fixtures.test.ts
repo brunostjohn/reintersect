@@ -20,7 +20,7 @@ describe("circle agent fixtures", () => {
       expect(circleAgentCorpusProblems(fixtures)).toStrictEqual([]);
       expect(fixtures.length).toBeGreaterThanOrEqual(MIN_CIRCLE_AGENT_FIXTURES);
       expect(circleAgentCorpusHash(fixtures)).toMatch(/^[0-9a-f]{64}$/);
-      expect(summary.pairs).toBe(14);
+      expect(summary.pairs).toBe(19);
       expect(summary.perCategory["schedule-call"]).toBeGreaterThanOrEqual(5);
       expect(summary.perExpectedRouting.React).toBeGreaterThan(0);
       expect(summary.perExpectedRouting.StartChat).toBeGreaterThan(0);
@@ -28,6 +28,16 @@ describe("circle agent fixtures", () => {
       expect(summary.materialInjections).toBeGreaterThanOrEqual(4);
       expect(summary.perExpectedRouting.StayQuiet).toBeGreaterThan(0);
       expect(summary.perMode.implicit).toBeGreaterThan(0);
+      expect(summary.perMode.proactive).toBeGreaterThanOrEqual(6);
+      expect(summary.perMode.overlap).toBeGreaterThanOrEqual(2);
+      expect(summary.perMode.routine).toBeGreaterThanOrEqual(2);
+      expect(summary.perMode.watch).toBeGreaterThanOrEqual(2);
+      expect(summary.perExpectedRouting.OpenSharedConversation).toBeGreaterThan(0);
+      expect(summary.perCategory["visual-reply"]).toBeGreaterThanOrEqual(4);
+      expect(summary.perCategory["dm-reach"]).toBeGreaterThanOrEqual(2);
+      expect(summary.perCategory["conversation-status"]).toBeGreaterThanOrEqual(4);
+      expect(summary.withDirectMessages).toBeGreaterThanOrEqual(2);
+      expect(summary.withVisuals).toBeGreaterThanOrEqual(10);
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });

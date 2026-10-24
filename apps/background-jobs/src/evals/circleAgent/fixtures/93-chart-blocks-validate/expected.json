@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "visual-reply",
+  "routing": "Reply",
+  "reason": "A weekly series is what a Chart is for, and the chart the agent writes must compile into a valid block with a summary.",
+  "visuals": {
+    "include": ["Chart"]
+  }
+}

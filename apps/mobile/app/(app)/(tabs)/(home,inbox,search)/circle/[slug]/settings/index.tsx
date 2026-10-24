@@ -21,6 +21,7 @@ import {
   CircleSettingsHeadingPlaceholder,
   CircleSettingsToolbar,
 } from "@/components/circles/settings/CircleSettingsHeader";
+import { circleGeneralPrefetchJob } from "@/components/circles/settings/circleGeneralPrefetch";
 import { DangerZoneSection } from "@/components/circles/settings/DangerZoneSection";
 import { useAgentMemoryFlag } from "@/components/circles/settings/useAgentMemoryFlag";
 import { useCircleChatSettings } from "@/components/circles/settings/useCircleChatSettings";
@@ -34,10 +35,12 @@ import { CardCell } from "@/components/lists/CardCell";
 import { cardRows } from "@/components/lists/cardSectionItems";
 import { NotFoundState } from "@/components/NotFoundState";
 import { presenceFadeIn } from "@/components/native/presenceMotion";
+import { useCircleAgentFlag } from "@/components/settings/agents/useCircleAgentFlag";
 import { SettingsList } from "@/components/settings/SettingsList";
 import { SettingsRow } from "@/components/settings/SettingsScaffold";
 import { useCircleMemberCount } from "@/hooks/useCircleMemberCount";
 import { confirmDestructive } from "@/lib/confirm";
+import { usePrefetch } from "@/lib/prefetch/usePrefetch";
 import { runMutation } from "@/lib/runMutation";
 
 type CircleSettingsPage =
@@ -156,6 +159,7 @@ export default function CircleSettingsOverviewScreen() {
   const { circle, notFound, canManage, iAmOwner, meMemberSettled } = useCircleSettings(slug);
   const chatSettings = useCircleChatSettings(circle?.id);
   const { enabled: memoryEnabled } = useAgentMemoryFlag();
+  const circleAgentFlag = useCircleAgentFlag();
   const memberCount = useCircleMemberCount(slug);
   const statusesRows = useCircleStatusesOverview({ teamId: circle?.id, canManage });
   const everyoneCircle = isEveryoneCircle({ joinPolicy: circle?.joinPolicy });
@@ -165,6 +169,8 @@ export default function CircleSettingsOverviewScreen() {
   const reduceMotion = useReducedMotion();
   const arrival = readyAtMount ? undefined : presenceFadeIn(reduceMotion);
   const open = (page: CircleSettingsPage) => router.push(`/circle/${slug}/settings/${page}`);
+
+  usePrefetch([circleGeneralPrefetchJob("visible")], canManage && circleAgentFlag.enabled);
 
   const leave = useLeaveCircle(() => router.dismissTo("/"));
 

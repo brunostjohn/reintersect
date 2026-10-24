@@ -29,6 +29,7 @@ const storyTeam = (groupId: string, name: string): StoryTeam => ({
   visibility: "public",
   joinPolicy: "open",
   external: false,
+  agentLevel: null,
   legacyPostCount: 0,
   legacyEventCount: 0,
   orgId: "organization-story",

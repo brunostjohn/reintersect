@@ -60,11 +60,16 @@ describe("integrationBlockRowOf", () => {
     const uninstalled = {
       ...BLOCK,
       install: { kind: "Workspace", memberId: null, status: "Revoked" },
-      app: { name: "Smoke Poll", iconAssetId: "https://cdn.test/smoke.png", archivedAt: null },
+      app: {
+        name: "Smoke Poll",
+        system: false,
+        iconAssetId: "https://cdn.test/smoke.png",
+        archivedAt: null,
+      },
     };
 
     expect(integrationBlockRowOf(uninstalled, true)).toMatchObject({
-      attribution: { name: "Smoke Poll", iconUrl: "https://cdn.test/smoke.png" },
+      attribution: { name: "Smoke Poll", system: false, iconUrl: "https://cdn.test/smoke.png" },
       readOnly: true,
       inactive: "uninstalled",
     });
@@ -78,7 +83,7 @@ describe("integrationBlockRowOf", () => {
 
   it("attributes the block with the app icon's ladder once it is rendered", () => {
     const icon = "appIcons/app-1/icon.png";
-    const app = { name: "Smoke Poll", iconAssetId: icon, archivedAt: null };
+    const app = { name: "Smoke Poll", system: false, iconAssetId: icon, archivedAt: null };
 
     expect(
       integrationBlockRowOf({ ...BLOCK, app: { ...app, iconTransformedAt: 1 } }, true).attribution
@@ -88,6 +93,19 @@ describe("integrationBlockRowOf", () => {
       integrationBlockRowOf({ ...BLOCK, app: { ...app, iconTransformedAt: null } }, true)
         .attribution?.iconSrcset,
     ).toBeUndefined();
+  });
+
+  it("flags blocks the agent made through the hidden system app", () => {
+    const agentBlock = {
+      ...BLOCK,
+      install: { kind: "Workspace", memberId: null, status: "Active" },
+      app: { name: "Reintersect", system: true, iconAssetId: null, archivedAt: null },
+    };
+
+    expect(integrationBlockRowOf(agentBlock, false).attribution).toEqual({
+      name: "Reintersect",
+      system: true,
+    });
   });
 });
 

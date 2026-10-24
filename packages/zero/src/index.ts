@@ -214,6 +214,7 @@ export {
   getWorkspaceInvitesPageQuery,
   getWorkspaceMembersCountQuery,
   getWorkspaceMembersPageQuery,
+  getWorkspaceNotesPageQuery,
   getWorkspacePublicLinksPageQuery,
   HOME_AROUND_APP_CONVERSATIONS_PER_STREAM,
   HOME_AROUND_ENTRIES_PER_CIRCLE,

@@ -1,6 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
-import type { SetupFlow, SetupFlowKind } from "#types/modelAuth";
+import type { CredentialOwner, SetupFlow, SetupFlowKind } from "#types/modelAuth";
 import { Duration, Effect, Option } from "effect";
 import {
   UserModelCredentialsFailedToGeneratePKCECause,
@@ -16,12 +16,13 @@ const PASTE_SESSION_TTL = Duration.days(1);
 export interface BeginFlowOptions<MP extends ModelProvider> {
   readonly provider: MP;
   readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly adapter: UserModelCredentialsAdapter<MP>;
 }
 
 const beginPasteFlow = Effect.fn("UserModelCredentials.beginFlow.paste")(function* <
   MP extends ModelProvider,
->({ provider, userId, adapter }: BeginFlowOptions<MP>) {
+>({ provider, userId, owner, adapter }: BeginFlowOptions<MP>) {
   const pkce = yield* generatePkce.pipe(
     Effect.mapError(
       (e) =>
@@ -40,6 +41,7 @@ const beginPasteFlow = Effect.fn("UserModelCredentials.beginFlow.paste")(functio
   yield* putOauthSession({
     provider,
     userId,
+    owner,
     state,
     verifier: pkce.verifier,
     ttl: PASTE_SESSION_TTL,
@@ -57,6 +59,7 @@ const beginDeviceFlow = Effect.fn("UserModelCredentials.beginFlow.device")(funct
 >({
   provider,
   userId,
+  owner,
   deviceAuth,
 }: Omit<BeginFlowOptions<MP>, "adapter"> & {
   readonly deviceAuth: NonNullable<UserModelCredentialsAdapter<MP>["deviceAuth"]>;
@@ -67,6 +70,7 @@ const beginDeviceFlow = Effect.fn("UserModelCredentials.beginFlow.device")(funct
   const { expiresAt } = yield* putDeviceSession({
     provider,
     userId,
+    owner,
     deviceAuthId,
     userCode,
     verificationUrl,

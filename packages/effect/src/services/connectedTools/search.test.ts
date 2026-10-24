@@ -1,12 +1,14 @@
 import type { McpSnapshotTool } from "#services/mcp/client/schemas";
+import type { ConnectorToolsIndexDocument } from "#types/index";
 import type { HealthByToolkit, RunnableScope } from "./catalogTypes";
 import { describe, expect, it } from "@effect/vitest";
 import { Array, Effect, Option, Record } from "effect";
+import { KNOWN_READ_ONLY_TOOL_SLUGS } from "#services/connectedTools/execute/refs";
 import { mcpRunnableConnector } from "./catalogAccess";
-import { composioToolDocument, mcpToolDocuments } from "./catalogDocuments";
+import { composioDocumentId, composioToolDocument, mcpToolDocuments } from "./catalogDocuments";
 import { catalogTool, makeConnectorToolsIndex } from "./catalogTesting";
 import { shapeSearchOutput } from "./searchOutput";
-import { DEFAULT_SEARCH_TUNING } from "./searchQuery";
+import { DEFAULT_SEARCH_TUNING, runnableFilter } from "./searchQuery";
 import { rankConnectorTools } from "./searchRank";
 
 const mcpTool = (name: string, readOnly: boolean): McpSnapshotTool => ({
@@ -47,6 +49,19 @@ const composio = (slug: string, toolkit: string, description: string, noAuth = f
     }),
   );
 
+const readingComposio = (slug: string, toolkit: string, description: string, noAuth = false) =>
+  composioToolDocument(
+    catalogTool({
+      slug,
+      toolkit,
+      name: description,
+      description,
+      noAuth,
+      tags: ["readOnlyHint"],
+      properties: ["query", "limit"],
+    }),
+  );
+
 const DOCUMENTS = [
   composio(
     "COMPOSIO_SEARCH_WEB",
@@ -75,6 +90,32 @@ const DOCUMENTS = [
   ...mcpToolDocuments(tracker),
 ];
 
+const READ_ONLY_DOCUMENTS = [
+  composio(
+    "COMPOSIO_SEARCH_WEB",
+    "composio_search",
+    "Search the web for current information",
+    true,
+  ),
+  composio(
+    "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+    "composio_search",
+    "Fetch the contents of a page URL",
+    true,
+  ),
+  composio(
+    "COMPOSIO_SEARCH_TRENDS",
+    "composio_search",
+    "Search web trends and page rankings",
+    true,
+  ),
+  readingComposio("LINEAR_LIST_ISSUES", "linear", "List Linear issues for a team"),
+  readingComposio("LINEAR_GET_ISSUE", "linear", "Get one Linear issue by id"),
+  composio("LINEAR_CREATE_ISSUE", "linear", "Create a Linear issue for a team"),
+  composio("LINEAR_DELETE_ISSUE", "linear", "Delete a Linear issue by id"),
+  ...mcpToolDocuments(tracker),
+];
+
 const scopeWith = (overrides: Partial<RunnableScope> = {}): RunnableScope => ({
   mode: "attended",
   composio: new Map([
@@ -97,6 +138,7 @@ interface SearchOptions {
   readonly scope?: RunnableScope;
   readonly toolkits?: ReadonlyArray<string>;
   readonly health?: HealthByToolkit;
+  readonly documents?: ReadonlyArray<ConnectorToolsIndexDocument>;
 }
 
 const search = ({
@@ -104,9 +146,10 @@ const search = ({
   scope = scopeWith(),
   toolkits = [],
   health = new Map(),
+  documents = DOCUMENTS,
 }: SearchOptions) =>
   Effect.gen(function* () {
-    const index = yield* makeConnectorToolsIndex(DOCUMENTS);
+    const index = yield* makeConnectorToolsIndex(documents);
 
     const ranked = yield* rankConnectorTools({
       scope,
@@ -282,5 +325,80 @@ describe("SearchConnectorTools ranking", () => {
         Option.map(linear, ({ status_message }) => status_message.includes("reconnect")),
       ).toEqual(Option.some(true));
     }),
+  );
+});
+
+describe("SearchConnectorTools in a read-only scope", () => {
+  const slugsOf = (output: Effect.Effect.Success<ReturnType<typeof search>>) =>
+    Array.flatMap(output.data.results, ({ primary_tool_slugs, related_tool_slugs }) => [
+      ...primary_tool_slugs,
+      ...related_tool_slugs,
+    ]);
+
+  const readOnlySearch = (useCase: string, readOnly: boolean) =>
+    search({ useCase, scope: scopeWith({ readOnly }), documents: READ_ONLY_DOCUMENTS });
+
+  it("filters the runnable query to tools that read or are known reads", () => {
+    const filter = runnableFilter({ scope: scopeWith({ readOnly: true }), toolkits: [] });
+
+    expect(KNOWN_READ_ONLY_TOOL_SLUGS).toEqual([
+      "COMPOSIO_SEARCH_WEB",
+      "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+      "COMPOSIO_SEARCH_NEWS",
+      "COMPOSIO_SEARCH_IMAGE",
+    ]);
+    expect(filter).toContain("(readOnly = true OR id IN [");
+    expect(
+      Array.every(KNOWN_READ_ONLY_TOOL_SLUGS, (slug) =>
+        filter.includes(JSON.stringify(composioDocumentId(slug))),
+      ),
+    ).toBe(true);
+    expect(runnableFilter({ scope: scopeWith(), toolkits: [] })).not.toContain("readOnly");
+  });
+
+  it.effect("returns only Composio tools that read", () =>
+    Effect.gen(function* () {
+      const writable = slugsOf(yield* readOnlySearch("linear issue for a team", false));
+      const readable = slugsOf(yield* readOnlySearch("linear issue for a team", true));
+
+      expect(writable).toEqual(
+        expect.arrayContaining(["LINEAR_CREATE_ISSUE", "LINEAR_LIST_ISSUES"]),
+      );
+      expect(readable).toEqual(expect.arrayContaining(["LINEAR_LIST_ISSUES", "LINEAR_GET_ISSUE"]));
+      expect(readable).not.toContain("LINEAR_CREATE_ISSUE");
+      expect(readable).not.toContain("LINEAR_DELETE_ISSUE");
+    }),
+  );
+
+  it.effect("returns only MCP tools that read", () =>
+    Effect.gen(function* () {
+      const readable = slugsOf(yield* readOnlySearch("tracker items", true));
+
+      expect(readable).toContain("mcp_tracker__list_items");
+      expect(readable).not.toContain("mcp_tracker__archive_items");
+    }),
+  );
+
+  it.effect(
+    "keeps the pinned web tools without a read-only tag and hides other untagged ones",
+    () =>
+      Effect.gen(function* () {
+        const writable = slugsOf(
+          yield* readOnlySearch("search the web and read a page URL", false),
+        );
+        const readable = slugsOf(yield* readOnlySearch("search the web and read a page URL", true));
+
+        expect(writable).toEqual(
+          expect.arrayContaining([
+            "COMPOSIO_SEARCH_WEB",
+            "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+            "COMPOSIO_SEARCH_TRENDS",
+          ]),
+        );
+        expect(readable).toEqual(
+          expect.arrayContaining(["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"]),
+        );
+        expect(readable).not.toContain("COMPOSIO_SEARCH_TRENDS");
+      }),
   );
 });

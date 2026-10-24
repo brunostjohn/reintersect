@@ -8,7 +8,7 @@ const DECISIONS_FLAG = "decisions";
 
 interface CapabilityOptions {
   readonly organizationId: string;
-  readonly userId: string;
+  readonly userId?: string;
 }
 
 export const loadCircleAgentCapabilities = Effect.fn("circleAgent.capabilities")(function* (

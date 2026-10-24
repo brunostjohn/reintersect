@@ -7,6 +7,7 @@ import {
   UserModelCredentialsRedisCause,
 } from "#errors/index";
 import { RedisClientService } from "#services/redis";
+import { CredentialOwner } from "#types/modelAuth";
 
 const OauthSessionSchema = Schema.Struct({
   state: Schema.String,
@@ -27,13 +28,19 @@ export type DeviceSession = Schema.Schema.Type<typeof DeviceSessionSchema>;
 export interface SessionKeyOptions {
   readonly provider: ModelProvider;
   readonly userId: string;
+  readonly owner: CredentialOwner;
 }
 
-const oauthKey = ({ provider, userId }: SessionKeyOptions) =>
-  `reintersect::model::${provider}::setup::{${userId}}`;
+const ownerSuffix = CredentialOwner.$match({
+  User: () => "",
+  Workspace: ({ organizationId }) => `::ws::${organizationId}`,
+});
 
-const deviceKey = ({ provider, userId }: SessionKeyOptions) =>
-  `reintersect::model::${provider}::device::{${userId}}`;
+const oauthKey = ({ provider, userId, owner }: SessionKeyOptions) =>
+  `reintersect::model::${provider}::setup::{${userId}}${ownerSuffix(owner)}`;
+
+const deviceKey = ({ provider, userId, owner }: SessionKeyOptions) =>
+  `reintersect::model::${provider}::device::{${userId}}${ownerSuffix(owner)}`;
 
 const redisFailure = (error: RedisError) =>
   new UserModelCredentialsProviderError({
@@ -66,11 +73,11 @@ export interface PutOauthSessionOptions extends SessionKeyOptions, OauthSession 
 }
 
 export const putOauthSession = Effect.fn("UserModelCredentials.setupSession.putOauthSession")(
-  function* ({ provider, userId, state, verifier, ttl }: PutOauthSessionOptions) {
+  function* ({ provider, userId, owner, state, verifier, ttl }: PutOauthSessionOptions) {
     const redis = yield* RedisClientService;
 
     yield* redis
-      .set(oauthKey({ provider, userId }), { state, verifier }, { expire: ttl })
+      .set(oauthKey({ provider, userId, owner }), { state, verifier }, { expire: ttl })
       .pipe(Effect.mapError(redisFailure));
   },
 );
@@ -90,14 +97,14 @@ export interface PutDeviceSessionOptions extends SessionKeyOptions {
 }
 
 export const putDeviceSession = Effect.fn("UserModelCredentials.setupSession.putDeviceSession")(
-  function* ({ provider, userId, ttl, ...device }: PutDeviceSessionOptions) {
+  function* ({ provider, userId, owner, ttl, ...device }: PutDeviceSessionOptions) {
     const redis = yield* RedisClientService;
     const now = yield* Clock.currentTimeMillis;
 
     const session = { ...device, expiresAt: now + Duration.toMillis(ttl) } satisfies DeviceSession;
 
     yield* redis
-      .set(deviceKey({ provider, userId }), session, { expire: ttl })
+      .set(deviceKey({ provider, userId, owner }), session, { expire: ttl })
       .pipe(Effect.mapError(redisFailure));
 
     return session;

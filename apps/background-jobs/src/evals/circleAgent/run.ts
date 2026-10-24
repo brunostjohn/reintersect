@@ -1,18 +1,23 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { CircleAgentModelRoute } from "#circleAgent/loopTypes";
+import type { ObservedOutcome } from "#evals/circleAgent/observationTypes";
 import type { CircleAgentFixtureScore } from "#evals/circleAgent/scorers";
-import type { CircleAgentEvalFixture, ObservedOutcome } from "#evals/circleAgent/types";
+import type { CircleAgentEvalFixture } from "#evals/circleAgent/types";
 import type { EvalProgress } from "#evals/progress";
 import { createHash } from "node:crypto";
 import { FileSystem, Path } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { AiObservability } from "@reintersect/effect/services";
 import { Array, Clock, Config, Effect, Either, Layer, Option, Schema } from "effect";
-import { CIRCLE_AGENT_MAX_STEPS } from "#circleAgent/bounds";
+import { CIRCLE_AGENT_ANSWER_FROM_STEP, CIRCLE_AGENT_MAX_STEPS } from "#circleAgent/bounds";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { runCircleAgentOutcomeLoop } from "#circleAgent/loop";
+import { OVERLAP_MENTION_CAP, UNPROMPTED_MENTION_CAP } from "#circleAgent/modes";
 import { CircleAgentChoice } from "#circleAgent/outcomeTools";
 import { CIRCLE_AGENT_PROMPT_VERSION } from "#circleAgent/prompt";
+import { MAX_REPLY_MENTIONS } from "#circleAgent/replyMentions";
+import { MAX_REPLY_BLOCKS, MAX_REPLY_CARDS } from "#circleAgent/visualReply/tags";
+import { MAX_CIRCLE_WRITES } from "#circleAgent/writeLedger";
 import { CONNECTION_SIMULATOR_VERSION } from "#evals/circleAgent/connectionSimulator";
 import { circleAgentCorpusHash, readCircleAgentFixtures } from "#evals/circleAgent/fixtures";
 import { circleAgentEvalPrompt } from "#evals/circleAgent/prompt";
@@ -56,6 +61,11 @@ const observedOutcome = CircleAgentChoice.$match({
     emoji: null,
   }),
   StartDecision: (): ObservedOutcome => ({ tool: "StartDecision", text: null, emoji: null }),
+  OpenSharedConversation: ({ opener }): ObservedOutcome => ({
+    tool: "OpenSharedConversation",
+    text: opener,
+    emoji: null,
+  }),
   StayQuiet: (): ObservedOutcome => ({ tool: "StayQuiet", text: null, emoji: null }),
 });
 
@@ -212,8 +222,16 @@ export const runCircleAgentEval = Effect.fn("evals.circleAgent.run")(function* (
     connectionSimulatorVersion: CONNECTION_SIMULATOR_VERSION,
     bounds: {
       maxSteps: CIRCLE_AGENT_MAX_STEPS,
+      answerFromStep: CIRCLE_AGENT_ANSWER_FROM_STEP,
       maxConnectionWrites: MAX_CONNECTION_WRITES,
       maxMemoryWrites: MAX_MEMORY_WRITES,
+      maxCircleWrites: MAX_CIRCLE_WRITES,
+      mentionCaps: {
+        reply: MAX_REPLY_MENTIONS,
+        unprompted: UNPROMPTED_MENTION_CAP,
+        overlap: OVERLAP_MENTION_CAP,
+      },
+      visualCaps: { blocks: MAX_REPLY_BLOCKS, cards: MAX_REPLY_CARDS },
     },
     judge: null,
     codeRevision,

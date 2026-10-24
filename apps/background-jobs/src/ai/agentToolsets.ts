@@ -50,6 +50,7 @@ import { lookupEmojiModelOutput } from "./lookupEmojiModelOutput";
 import { readFileModelOutput } from "./readFileModelOutput";
 import { renderAssetPageModelOutput } from "./renderAssetPageModelOutput";
 import { viewAssetModelOutput } from "./viewAssetModelOutput";
+import { waitForVideoModelOutput } from "./waitForVideoModelOutput";
 
 export interface AgentToolsetsOptions {
   readonly user: TurnUser;
@@ -156,6 +157,18 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
         output,
       }: Parameters<NonNullable<typeof tools.RenderAssetPage.toModelOutput>>[0]) =>
         renderAssetPageModelOutput({ input, inputModalities, output }).pipe(
+          withAudience,
+          Effect.provideService(CurrentUser, user),
+          Runtime.runPromise(turnRuntime),
+        ),
+    },
+    WaitForVideo: {
+      ...tools.WaitForVideo,
+      toModelOutput: ({
+        input,
+        output,
+      }: Parameters<NonNullable<typeof tools.WaitForVideo.toModelOutput>>[0]) =>
+        waitForVideoModelOutput({ codingEnabled, inputModalities, input, output }).pipe(
           withAudience,
           Effect.provideService(CurrentUser, user),
           Runtime.runPromise(turnRuntime),

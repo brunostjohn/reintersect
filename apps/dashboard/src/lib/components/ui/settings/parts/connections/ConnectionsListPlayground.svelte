@@ -7,14 +7,17 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { StoryZeroMutation } from "$lib/components/agents/storyZero";
+  import type { ProactiveReadGrant } from "./proactiveReads";
   import {
     ConnectionError,
     ConnectionsRPC,
     ConnectionUpstreamCause,
     McpConnectorsRPC,
   } from "@reintersect/backend/client";
+  import { SetProactiveReadArgsSchema } from "@reintersect/zero/mutations";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { Array, Effect } from "effect";
+  import { Array, Effect, Schema } from "effect";
   import { onDestroy, setContext, untrack } from "svelte";
   import { Toaster } from "svelte-sonner";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
@@ -29,9 +32,18 @@
     composio: StoryLoad<readonly Connection[]>;
     mcpConnections: StoryLoad<MyMcpConnectionsResult>;
     mcpConnectors?: WorkspaceMcpConnectorsResult;
+    proactiveReads?: StoryLoad<readonly ProactiveReadGrant[]>;
   }
 
-  const { children, composio, mcpConnections, mcpConnectors = [] }: Props = $props();
+  const {
+    children,
+    composio,
+    mcpConnections,
+    mcpConnectors = [],
+    proactiveReads = [],
+  }: Props = $props();
+
+  const decodeGrant = Schema.decodeUnknownSync(SetProactiveReadArgsSchema);
 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -40,6 +52,7 @@
   const pace = new Pace("instant");
 
   let mcpRows = $state(untrack(() => mcpConnections));
+  let grants = $state(untrack(() => proactiveReads));
 
   const complete = (current: unknown) => ({ current, details: COMPLETE });
 
@@ -50,12 +63,37 @@
     return complete(mcpRows);
   };
 
+  const grantsView = () => {
+    if (grants === "loading") return { current: [], details: UNKNOWN };
+    if (grants === "error") return { current: [], details: ERRORED };
+
+    return complete(grants);
+  };
+
   const viewFor = (queryName: string | undefined) => {
     if (queryName === "mcpConnections.mine") return mcpView();
+    if (queryName === "proactiveReads.mine") return grantsView();
     if (queryName === "mcpConnectors.workspace") return complete(mcpConnectors);
     if (queryName === "integrations.integrationConnections") return complete([]);
 
     return complete(undefined);
+  };
+
+  const applyGrant = ({ mutatorName, args }: StoryZeroMutation) => {
+    if (mutatorName !== "proactiveRead.set" || grants === "loading" || grants === "error") return;
+
+    const grant = decodeGrant(args);
+
+    grants = [
+      ...Array.filter(grants, ({ source, key }) => source !== grant.source || key !== grant.key),
+      grant,
+    ];
+  };
+
+  const mutate = (mutation: StoryZeroMutation) => {
+    applyGrant(mutation);
+
+    return Promise.resolve();
   };
 
   const listConnections = () => {
@@ -103,7 +141,7 @@
     activeSubscription: undefined,
     subscriptions: [],
   });
-  setStoryZero(viewFor);
+  setStoryZero(viewFor, mutate);
 
   onDestroy(() => {
     uninstall();

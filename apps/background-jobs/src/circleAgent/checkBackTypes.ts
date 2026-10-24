@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
+import type { ScheduleCircleAgentVideoWaitOptions } from "./videoWaitTypes";
 import { Context, Duration, Option, Schema, String } from "effect";
 
 export const CIRCLE_AGENT_CHECK_BACK_JOB_ID = "circle-agent-check-back";
@@ -42,6 +43,9 @@ export interface CircleAgentCheckBackSchedulingService {
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleCheckBackAfterBusyThread: (
     options: ScheduleCircleAgentCheckBackAfterBusyThreadOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleVideoWait: (
+    options: ScheduleCircleAgentVideoWaitOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 

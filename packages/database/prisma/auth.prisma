@@ -137,6 +137,14 @@ model Organization {
   circleAgentTurns          CircleAgentTurn[]
   circleAgentCheckBacks     CircleAgentCheckBack[]
   circleAgentModels         CircleAgentWorkspaceModel[]
+  workspaceModelAccounts    ThirdPartyModelAuth[]                  @relation("WorkspaceModelAccounts")
+  workspaceModelShares      WorkspaceModelShare[]
+  workspaceModelPoolStatus  WorkspaceModelPoolStatus?
+  circleAgentNotes          CircleAgentNote[]
+  circleAgentRoutines       CircleAgentRoutine[]
+  circleAgentWatches        CircleAgentWatch[]
+  circleAgentWatchSweep     CircleAgentWatchSweep?
+  proactiveReadGrants       MemberProactiveReadGrant[]
   circleAgentProvider       ModelProvider?
   agentChatAutoShareTeamId  String?
   agentChatAutoShareTeam    Team?                                  @relation("OrganizationAgentChatAutoShare", fields: [agentChatAutoShareTeamId], references: [id], onDelete: SetNull)
@@ -297,6 +305,15 @@ model Member {
   triggeredCircleAgentTurns                        CircleAgentTurn[]
   requestedCircleAgentCheckBacks                   CircleAgentCheckBack[]
   circleAgentModel                                 CircleAgentMemberModel?
+  connectedModelAccounts                           ThirdPartyModelAuth[]                     @relation("ModelAccountConnectedBy")
+  sharedModelAccounts                              WorkspaceModelShare[]                     @relation("ModelAccountSharedBy")
+  circleAgentConnectionTurns                       CircleAgentTurn[]                         @relation("CircleAgentTurnConnectionMember")
+  circleAgentAnchoredNotes                         CircleAgentNote[]                         @relation("CircleAgentNoteAnchorMember")
+  requestedCircleAgentNotes                        CircleAgentNote[]                         @relation("CircleAgentNoteRequestedBy")
+  authoredCircleAgentNotes                         CircleAgentNote[]                         @relation("CircleAgentNoteAuthor")
+  createdCircleAgentRoutines                       CircleAgentRoutine[]                      @relation("CircleAgentRoutineCreatedBy")
+  createdCircleAgentWatches                        CircleAgentWatch[]                        @relation("CircleAgentWatchCreatedBy")
+  proactiveReadGrants                              MemberProactiveReadGrant[]
   createdTeamConnections                           TeamConnection[]                          @relation("TeamConnectionCreatedBy")
   createdConnectInvites                            ConnectInvite[]                           @relation("ConnectInviteCreatedBy")
   claimedActors                                    Actor[]                                   @relation("ActorClaimedBy")

@@ -34,9 +34,12 @@ export interface PriorDecision {
   readonly status: ReferenceContextStatus;
 }
 
+const settledSkip = (reason: ReferenceContextReason | null) =>
+  reason !== null && (reason === "voice_taken" || isModelSkip(reason));
+
 const settledAtRevision = ({ reason, status }: PriorDecision) => {
   if (status === "ready") return true;
-  if (status === "skipped") return reason !== null && isModelSkip(reason);
+  if (status === "skipped") return settledSkip(reason);
   if (status === "failed") return reason?.startsWith(INVARIANT_REASON_PREFIX) ?? false;
 
   return false;

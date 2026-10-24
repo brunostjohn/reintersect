@@ -81,7 +81,7 @@ describe("ConnectSteps", () => {
   it("refreshes the model list when the device flow reports an authorized connection", async () => {
     const onConnected = vi.fn();
 
-    render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+    render(ConnectSteps, { provider: "OpenAICodex", owner: "personal", onConnected });
 
     await waitFor(() => expect(onConnected).toHaveBeenCalledExactlyOnceWith("Added"));
 
@@ -96,7 +96,7 @@ describe("ConnectSteps", () => {
     mocks.fetchQuery.mockReturnValue(refresh.promise);
     const onConnected = vi.fn();
 
-    render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+    render(ConnectSteps, { provider: "OpenAICodex", owner: "personal", onConnected });
 
     await waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledOnce());
     expect(onConnected).not.toHaveBeenCalled();
@@ -109,7 +109,7 @@ describe("ConnectSteps", () => {
     const refresh = Promise.withResolvers<void>();
     mocks.fetchQuery.mockReturnValue(refresh.promise);
     const onConnected = vi.fn();
-    const view = render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+    const view = render(ConnectSteps, { provider: "OpenAICodex", owner: "personal", onConnected });
 
     await waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledOnce());
     view.unmount();
@@ -123,7 +123,7 @@ describe("ConnectSteps", () => {
     mocks.poll.data = { _tag: "Authorized", email: { _tag: "None" }, outcome: "Updated" };
     mocks.fetchQuery.mockRejectedValueOnce(new Error("offline"));
     const onConnected = vi.fn();
-    render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+    render(ConnectSteps, { provider: "OpenAICodex", owner: "personal", onConnected });
 
     expect((await screen.findByRole("alert")).textContent).toContain("Your provider is connected");
     expect(onConnected).not.toHaveBeenCalled();
@@ -133,12 +133,23 @@ describe("ConnectSteps", () => {
     expect(mocks.begin).toHaveBeenCalledOnce();
   });
 
+  it("skips the personal model refresh for a workspace subscription", async () => {
+    const onConnected = vi.fn();
+
+    render(ConnectSteps, { provider: "OpenAICodex", owner: "workspace", onConnected });
+
+    await waitFor(() => expect(onConnected).toHaveBeenCalledExactlyOnceWith("Added"));
+
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled();
+    expect(mocks.fetchQuery).not.toHaveBeenCalled();
+  });
+
   it("leaves the model list alone while the flow is still pending", async () => {
     mocks.poll.data = { _tag: "Pending" };
 
     const onConnected = vi.fn();
 
-    render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+    render(ConnectSteps, { provider: "OpenAICodex", owner: "personal", onConnected });
 
     await waitFor(() => expect(mocks.copyTextToClipboard).not.toHaveBeenCalled());
 

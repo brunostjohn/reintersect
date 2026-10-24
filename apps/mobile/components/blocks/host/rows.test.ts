@@ -128,18 +128,19 @@ describe("originBlockRow icon", () => {
 });
 
 describe("mirrorBlockRow", () => {
-  it("reads mirrors as read-only with the origin workspace in the attribution", () => {
-    const mirror = {
-      id: "mirror_1",
-      revision: 4,
-      final: true,
-      tree: { type: "uiBlock" },
-      summary: "Deploy approved",
-      appName: "Acme Deploys",
-      appIconKey: "icons/acme.png",
-      originWorkspaceName: "Acme",
-    } as unknown as NonNullable<IntegrationBlockMirrorResult>;
+  const mirror = {
+    id: "mirror_1",
+    revision: 4,
+    final: true,
+    tree: { type: "uiBlock" },
+    summary: "Deploy approved",
+    appName: "Acme Deploys",
+    appIconKey: "icons/acme.png",
+    appSystem: false,
+    originWorkspaceName: "Acme",
+  } as unknown as NonNullable<IntegrationBlockMirrorResult>;
 
+  it("reads mirrors as read-only with the origin workspace in the attribution", () => {
     expect(mirrorBlockRow(mirror)).toMatchObject({
       id: "mirror_1",
       readOnly: true,
@@ -149,10 +150,31 @@ describe("mirrorBlockRow", () => {
       staleAfter: null,
       attribution: {
         name: "Acme Deploys",
+        system: false,
         workspace: "Acme",
         iconUrl: "https://cdn.test/icons/acme.png",
       },
     });
+  });
+
+  it("flags a snapshot of a block Reintersect's agent made so the frame drops its attribution", () => {
+    expect(
+      mirrorBlockRow({ ...mirror, appName: "Reintersect", appIconKey: null, appSystem: true })
+        .attribution,
+    ).toStrictEqual({ name: "Reintersect", system: true, workspace: "Acme" });
+  });
+});
+
+describe("originBlockRow system app", () => {
+  it("flags blocks the agent made through the hidden system app", () => {
+    const app = { name: "Reintersect", system: true, iconAssetId: null, archivedAt: null };
+
+    expect(
+      originBlockRow(
+        origin({ install: { kind: "Workspace", memberId: null, status: "Active" }, app }),
+        viewer,
+      ).attribution,
+    ).toEqual({ name: "Reintersect", system: true });
   });
 });
 

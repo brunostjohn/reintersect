@@ -6,5 +6,6 @@ export * from "./headers";
 export * from "./providerOptions";
 export * from "./sessionId";
 export * from "./thinkingDisplay";
+export * from "./toolChoice";
 export * from "./types";
 export * from "./utils";

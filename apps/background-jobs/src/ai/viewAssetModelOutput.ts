@@ -9,8 +9,7 @@ import { nativeTooLargeNote } from "#ai/tools/viewAssetText";
 import { AssetNotFoundError, loadAccessibleAsset } from "#assets/accessibleAsset";
 import { readModelInputImage } from "#assets/modelInputImage";
 import { readUploadBytes } from "#assets/readUploadBytes";
-import { VIDEO_KEYFRAME_WIDTH } from "#assets/videoFrames";
-import { VideoMedia } from "#services/videoMedia";
+import { fetchVideoFrames } from "#assets/videoFrameImages";
 import {
   MAX_NATIVE_TOOL_FILE_BYTES,
   nativeFileContent,
@@ -61,27 +60,12 @@ const videoFramesOutput = Effect.fn("ai.viewAssetModelOutput.videoFrames")(funct
   output,
   video,
 }: VideoFramesOutputOptions) {
-  const videoMedia = yield* VideoMedia;
-
   const asset = yield* loadAccessibleAsset(assetId);
-  const playbackId = Option.fromNullable(asset.videoAsset?.playbackId);
-  const frames = yield* Effect.forEach(
-    video.keyframeTimesMs,
-    (timeMs) =>
-      Option.match(playbackId, {
-        onNone: () => Effect.succeed(Option.none<Uint8Array>()),
-        onSome: (id) =>
-          videoMedia.fetchFrame({ playbackId: id, timeMs, width: VIDEO_KEYFRAME_WIDTH }).pipe(
-            Effect.map((bytes) => Option.some<Uint8Array>(bytes)),
-            Effect.catchTag("VideoMediaError", () =>
-              Effect.logWarning("Video frame unavailable", { fileUploadId: asset.id, timeMs }).pipe(
-                Effect.as(Option.none<Uint8Array>()),
-              ),
-            ),
-          ),
-      }).pipe(Effect.map((frame) => ({ timeMs, frame }))),
-    { concurrency: "unbounded" },
-  );
+  const frames = yield* fetchVideoFrames({
+    fileUploadId: asset.id,
+    playbackId: Option.fromNullable(asset.videoAsset?.playbackId),
+    timesMs: video.keyframeTimesMs,
+  });
   const [missing, loaded] = Array.partitionMap(frames, ({ timeMs, frame }) =>
     Option.match(frame, {
       onNone: () => Either.left(timeMs),

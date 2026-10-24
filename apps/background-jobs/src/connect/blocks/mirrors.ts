@@ -18,6 +18,7 @@ export interface BlockMirrorDraft {
   readonly appId: string;
   readonly appName: string;
   readonly appIconKey: string | null;
+  readonly appSystem: boolean;
   readonly blockType: string;
   readonly title: string;
   readonly summary: string;
@@ -57,6 +58,7 @@ export const draftBlockMirrors = Effect.fn("connect.draftBlockMirrors")(function
           appId: block.appId,
           appName: block.app.name,
           appIconKey: block.app.iconAssetId,
+          appSystem: block.app.system,
           blockType: block.blockType,
           title: block.title,
           summary: block.summary,

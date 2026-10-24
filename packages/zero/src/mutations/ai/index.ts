@@ -60,6 +60,12 @@ export {
 } from "./executeTitle.ts";
 export { aiFeedbackClientMutators } from "./feedback.ts";
 export {
+  aiSteerSystemMutators,
+  ForwardSteerArgsSchema,
+  forwardedSteerRowId,
+  isForwardedSteerRow,
+} from "./forwardSteer.ts";
+export {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiGenerationClientMutators,
   assistantPlaceholderMessage,

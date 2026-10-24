@@ -109,6 +109,7 @@ export const postQueries = {
       builder.postReplyHint
         .where("replyId", "=", replyId)
         .where("postId", "=", postId)
+        .where("status", "=", "answered")
         .whereExists("post", (post) =>
           post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
         )

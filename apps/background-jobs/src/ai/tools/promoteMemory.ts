@@ -4,7 +4,7 @@ import { Tool } from "@effect/ai";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
+import { AnalyticsService, CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { Array, Effect, Option, Ref, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import {
@@ -138,7 +138,7 @@ export const PromoteMemoryLive = Effect.fn("ai.PromoteMemoryLive")(function* ({
           aboutMemberId ?? (statesPersonStanding({ kind, text }) ? user.memberId : null),
         memoryId: id,
         scope: targetScope.value,
-        subject: { memberId: user.memberId, orgId: user.orgId, userId: user.userId },
+        subject: currentUserSubject(user),
       })
       .pipe(
         Effect.catchTags({

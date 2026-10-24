@@ -1,6 +1,4 @@
 import {
-  AnswerableAnswerSchema,
-  answerablePrompt,
   ConsolidateAnswerSchema,
   consolidatePrompt,
   LineAnswerSchema,
@@ -102,19 +100,6 @@ describe("the fake model's task recognition", () => {
         schema: SameTopicAnswerSchema,
       }),
     ).toEqual({ relation: "different", confidence: 0.95 });
-    expect(
-      answerFrom({
-        model: "reintersect-e2e/answerable",
-        prompt: answerablePrompt(
-          {
-            question: QUESTION,
-            knowledge: [{ id: "memory-1", kind: "memory", text: "The beta ships on Friday" }],
-          },
-          PEOPLE,
-        ),
-        schema: AnswerableAnswerSchema,
-      }),
-    ).toEqual({ answerable: false, answer: "", citations: [] });
     expect(
       answerFrom({
         model: "reintersect-e2e/status_proposal",

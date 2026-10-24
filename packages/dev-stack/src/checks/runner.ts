@@ -7,6 +7,11 @@ export const shardInputs = (shard: Option.Option<CheckShard>) =>
     onSome: ({ index, count }) => [`--shard=${index}/${count}`],
   });
 
+export const MAX_RELATED_INPUT_CHARS = 100_000;
+
+export const relatedInputsFit = (related: ReadonlyArray<string>) =>
+  related.join(" ").length <= MAX_RELATED_INPUT_CHARS;
+
 export const runsRootChecks = (shard: Option.Option<CheckShard>) =>
   Option.match(shard, { onNone: () => true, onSome: ({ index }) => index === 1 });
 
@@ -20,8 +25,9 @@ interface CheckRunGroupsOptions {
 
 export const checkRunGroups = (options: CheckRunGroupsOptions) => {
   const runnable = options.selection.projects.filter((project) => project.scripts[options.task]);
+  const fits = relatedInputsFit(options.selection.related);
   const full = runnable.filter(
-    (project) => !options.tests || options.selection.full.includes(project.name),
+    (project) => !(options.tests && fits) || options.selection.full.includes(project.name),
   );
   const inputs = shardInputs(options.shard);
   return [

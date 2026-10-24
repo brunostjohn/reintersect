@@ -1,29 +1,32 @@
-import type { ModelDetails, ReasoningEffort } from "@reintersect/effect/schema";
-import type { MemorySubscriptionServices } from "#memory/types";
-import type { CircleAgentModelRoute, CircleAgentModelUnavailableReason } from "./loopTypes";
+import type {
+  CircleAgentModelRequester,
+  CircleAgentModelResolution,
+  CircleAgentModelRoute,
+  CircleAgentModelSettings,
+  CircleAgentModelUnavailableReason,
+  CircleAgentPoolGapReason,
+} from "./loopTypes";
 import { ModelProvider, PrismaService } from "@reintersect/database";
-import { UserModelCredentials } from "@reintersect/effect/services";
-import { Array, Effect, Option, pipe } from "effect";
-import { FIXTURE_MODEL_FALLBACK, memoryOpenRouterFallback, providerRoute } from "#memory/route";
-import {
-  MEMORY_SUBSCRIPTION_PROVIDER_ORDER,
-  preferredReasoningEffort,
-} from "#memory/subscriptionModel";
+import { CredentialOwner, credentialOwnerWhere } from "@reintersect/effect/services";
+import { Array, Effect, HashSet, Option } from "effect";
+import { MEMORY_SUBSCRIPTION_PROVIDER_ORDER } from "#memory/subscriptionModel";
 import { CircleAgentModelUnavailableError } from "./loopTypes";
+import { memberRoute } from "./memberRoute";
+import { firstPoolRoute, poolGap } from "./poolRoute";
 
 export interface CircleAgentModelGapOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly provider: ModelProvider | undefined;
 }
 
 export const circleAgentModelGap = Effect.fn("circleAgent.model.gap")(function* ({
-  userId,
+  owner,
   provider,
 }: CircleAgentModelGapOptions) {
   const db = yield* PrismaService;
 
   const credentials = yield* db.thirdPartyModelAuth.findMany({
-    where: { userId, provider },
+    where: { ...credentialOwnerWhere(owner), provider },
     select: { refreshFailedAt: true },
   });
 
@@ -37,26 +40,6 @@ export const circleAgentModelGap = Effect.fn("circleAgent.model.gap")(function* 
 export const routeAcceptsImages = (route: CircleAgentModelRoute) =>
   Array.contains(route.model.inputModalities ?? [], "image");
 
-export type CircleAgentModelSource = "member" | "workspace" | "default";
-
-interface ModelCandidate {
-  readonly source: Exclude<CircleAgentModelSource, "default">;
-  readonly provider: ModelProvider;
-  readonly modelId: string;
-  readonly reasoningEffort: ReasoningEffort | null;
-}
-
-interface ResolvedModel {
-  readonly route: CircleAgentModelRoute;
-  readonly source: CircleAgentModelSource;
-}
-
-export interface ResolveCircleAgentModelOptions {
-  readonly userId: string;
-  readonly memberId: string;
-  readonly organizationId: string;
-}
-
 const MODEL_SETTING_SELECT = { provider: true, modelId: true, reasoningEffort: true } as const;
 
 const providerOrder = (winning: ModelProvider) =>
@@ -65,20 +48,23 @@ const providerOrder = (winning: ModelProvider) =>
     winning,
   );
 
-interface LoadModelCandidatesOptions {
-  readonly memberId: string;
+interface LoadModelSettingsOptions {
   readonly organizationId: string;
+  readonly memberId: Option.Option<string>;
 }
 
-const loadModelCandidates = Effect.fn("circleAgent.model.candidates")(function* ({
-  memberId,
+const loadModelSettings = Effect.fn("circleAgent.model.settings")(function* ({
   organizationId,
-}: LoadModelCandidatesOptions) {
+  memberId,
+}: LoadModelSettingsOptions) {
   const db = yield* PrismaService;
 
-  const [memberModel, workspaceModels, organization] = yield* Effect.all(
+  const memberModel = Effect.transposeMapOption(memberId, (id) =>
+    db.circleAgentMemberModel.findUnique({ where: { memberId: id }, select: MODEL_SETTING_SELECT }),
+  );
+  const [member, workspaceModels, organization] = yield* Effect.all(
     [
-      db.circleAgentMemberModel.findUnique({ where: { memberId }, select: MODEL_SETTING_SELECT }),
+      memberModel,
       db.circleAgentWorkspaceModel.findMany({
         where: { organizationId },
         select: MODEL_SETTING_SELECT,
@@ -90,133 +76,117 @@ const loadModelCandidates = Effect.fn("circleAgent.model.candidates")(function* 
     ],
     { concurrency: "unbounded" },
   );
-  const providers = providerOrder(
-    organization?.circleAgentProvider ?? ModelProvider.AnthropicClaudeCode,
-  );
-  const workspaceCandidates = Array.filterMap(providers, (provider) =>
-    Array.findFirst(workspaceModels, (row) => row.provider === provider).pipe(
-      Option.map((row): ModelCandidate => ({ source: "workspace", ...row })),
+
+  return {
+    providers: providerOrder(
+      organization?.circleAgentProvider ?? ModelProvider.AnthropicClaudeCode,
     ),
-  );
-  const memberCandidate = Option.map(
-    Option.fromNullable(memberModel),
-    (row): ModelCandidate => ({ source: "member", ...row }),
-  );
-
-  return { providers, candidates: [...Option.toArray(memberCandidate), ...workspaceCandidates] };
+    memberModel: Option.flatMap(member, Option.fromNullable),
+    workspaceModels,
+  } satisfies CircleAgentModelSettings;
 });
 
-const effortFor = (model: ModelDetails, stored: ReasoningEffort | null) =>
-  pipe(
-    Option.fromNullable(stored),
-    Option.filter((effort) => Array.contains(model.reasoningEfforts ?? [], effort)),
-    Option.getOrElse(() => preferredReasoningEffort(model)),
-  );
-
-interface CandidateRouteOptions {
-  readonly candidate: ModelCandidate;
-  readonly userId: string;
+export interface ResolveCircleAgentModelOptions {
+  readonly organizationId: string;
+  readonly requester: Option.Option<CircleAgentModelRequester>;
+  readonly pool: "first" | "skip";
 }
 
-const candidateRoute = Effect.fn("circleAgent.model.candidate")(function* ({
-  candidate,
-  userId,
-}: CandidateRouteOptions) {
-  const services = yield* Effect.context<MemorySubscriptionServices>();
-
-  const models = yield* Effect.if(UserModelCredentials.isFixtureModelId(candidate.modelId), {
-    onTrue: () =>
-      Effect.map(UserModelCredentials.agentFixtureModelsEnabled, (enabled) =>
-        Array.filter(
-          UserModelCredentials.FIXTURE_MODEL_DETAILS,
-          (model) => enabled && model.provider === candidate.provider,
-        ),
-      ),
-    onFalse: () =>
-      UserModelCredentials.listUserModels({
-        provider: candidate.provider,
-        userId,
-      }).pipe(
-        Effect.map(({ models: listed }) => listed),
-        Effect.catchTags({
-          ModelCredentialsMissingError: () => Effect.succeed(Array.empty<ModelDetails>()),
-          GenericError: () => Effect.succeed(Array.empty<ModelDetails>()),
-        }),
-      ),
+const modelUnavailable = Effect.fn("circleAgent.model.unavailable")(function* ({
+  requester,
+  pool,
+}: Pick<ResolveCircleAgentModelOptions, "requester" | "pool">) {
+  const memberGap = yield* Option.match(requester, {
+    onNone: () => Effect.succeed<CircleAgentModelUnavailableReason>("pool_unavailable"),
+    onSome: ({ userId }) =>
+      circleAgentModelGap({ owner: CredentialOwner.User({ userId }), provider: undefined }),
   });
-
-  return Option.map(
-    Array.findFirst(models, (model) => model.id === candidate.modelId),
-    (model): ResolvedModel => ({
-      route: {
-        kind: "subscription",
-        model,
-        modelProvider: candidate.provider,
-        reasoningEffort: effortFor(model, candidate.reasoningEffort),
-        services,
-        userId,
-      },
-      source: candidate.source,
-    }),
-  );
-});
-
-interface DefaultRouteOptions {
-  readonly providers: ReadonlyArray<ModelProvider>;
-  readonly userId: string;
-}
-
-const defaultRoute = Effect.fn("circleAgent.model.default")(function* ({
-  providers,
-  userId,
-}: DefaultRouteOptions) {
-  const resolution = yield* Effect.reduce(
-    providers,
-    memoryOpenRouterFallback("credentials_missing"),
-    (current, provider) =>
-      current.route.kind === "subscription" || current.fallbackReason === FIXTURE_MODEL_FALLBACK
-        ? Effect.succeed(current)
-        : providerRoute({ provider, turnModelId: undefined, userId }),
-  );
+  const reason = memberGap === "none" && pool === "first" ? "pool_unavailable" : memberGap;
 
   yield* Effect.annotateCurrentSpan({
-    "circle_agent.model.route": resolution.route.kind,
-    "circle_agent.model.fallback_reason": resolution.fallbackReason ?? "none",
+    "circle_agent.model.member_gap": memberGap,
+    "circle_agent.model.unavailable_reason": reason,
   });
 
-  return resolution.route.kind === "subscription"
-    ? Option.some<ResolvedModel>({ route: resolution.route, source: "default" })
-    : Option.none<ResolvedModel>();
+  return yield* new CircleAgentModelUnavailableError({ reason });
 });
 
 export const resolveCircleAgentModel = Effect.fn("circleAgent.model.resolve")(function* ({
-  userId,
-  memberId,
   organizationId,
+  requester,
+  pool,
 }: ResolveCircleAgentModelOptions) {
-  const { providers, candidates } = yield* loadModelCandidates({ memberId, organizationId });
-
-  const configured = yield* Effect.reduce(
-    candidates,
-    Option.none<ResolvedModel>(),
-    (found, candidate) =>
-      Option.isSome(found) ? Effect.succeed(found) : candidateRoute({ candidate, userId }),
-  );
-  const resolved = yield* Option.match(configured, {
-    onSome: (found) => Effect.succeed(Option.some(found)),
-    onNone: () => defaultRoute({ providers, userId }),
+  const settings = yield* loadModelSettings({
+    organizationId,
+    memberId: Option.map(requester, ({ memberId }) => memberId),
   });
 
-  return yield* Option.match(resolved, {
-    onSome: ({ route, source }) =>
-      Effect.annotateCurrentSpan({
-        "circle_agent.model.source": source,
-        "circle_agent.model.provider": route.modelProvider,
-        "circle_agent.model.id": route.model.id,
-      }).pipe(Effect.as(route)),
-    onNone: () =>
-      circleAgentModelGap({ userId, provider: undefined }).pipe(
-        Effect.flatMap((reason) => Effect.fail(new CircleAgentModelUnavailableError({ reason }))),
-      ),
+  const pooled = yield* Effect.if(pool === "first", {
+    onTrue: () => firstPoolRoute({ organizationId, settings, exclude: HashSet.empty() }),
+    onFalse: () => Effect.succeed(Option.none<CircleAgentModelRoute>()),
   });
+  const member = yield* Effect.transposeMapOption(requester, ({ userId }) =>
+    memberRoute({ userId, settings }),
+  ).pipe(Effect.map(Option.flatten));
+  const primary = Option.orElse(pooled, () => member);
+
+  if (Option.isNone(primary)) return yield* modelUnavailable({ requester, pool });
+
+  const poolFallbackReason = yield* Effect.if(pool === "first" && Option.isNone(pooled), {
+    onTrue: () => Effect.asSome(poolGap(organizationId)),
+    onFalse: () => Effect.succeed(Option.none<CircleAgentPoolGapReason>()),
+  });
+  const fallback = Option.filter(member, () => Option.isSome(pooled));
+
+  yield* Effect.annotateCurrentSpan({
+    "circle_agent.model.source": primary.value.source,
+    "circle_agent.model.owner": primary.value.modelOwner,
+    "circle_agent.model.provider": primary.value.modelProvider,
+    "circle_agent.model.id": primary.value.model.id,
+    "circle_agent.model.member_fallback": Option.isSome(fallback),
+    "circle_agent.model.pool_fallback_reason": Option.getOrElse(poolFallbackReason, () => "none"),
+  });
+
+  return {
+    primary: primary.value,
+    fallback,
+    poolFallbackReason,
+  } satisfies CircleAgentModelResolution;
 });
+
+const keepFallback = (errorTag: string, fallback: Option.Option<CircleAgentModelRoute>) =>
+  Effect.logWarning("Couldn't look for another workspace subscription", { errorTag }).pipe(
+    Effect.as(fallback),
+  );
+
+export interface NextCircleAgentRouteOptions {
+  readonly organizationId: string;
+  readonly failedAccountId: string;
+  readonly fallback: Option.Option<CircleAgentModelRoute>;
+}
+
+export const nextCircleAgentRoute = Effect.fn("circleAgent.model.next")(
+  function* ({ organizationId, failedAccountId, fallback }: NextCircleAgentRouteOptions) {
+    const settings = yield* loadModelSettings({ organizationId, memberId: Option.none() });
+
+    const pooled = yield* firstPoolRoute({
+      organizationId,
+      settings,
+      exclude: HashSet.make(failedAccountId),
+    });
+
+    yield* Effect.annotateCurrentSpan({
+      "circle_agent.model.retry_pool": Option.isSome(pooled),
+      "circle_agent.model.retry_member": Option.isNone(pooled) && Option.isSome(fallback),
+    });
+
+    return Option.orElse(pooled, () => fallback);
+  },
+  (effect, { fallback }) =>
+    effect.pipe(
+      Effect.catchTags({
+        PrismaConnectionError: ({ _tag }) => keepFallback(_tag, fallback),
+        UserModelCredentialsProviderError: ({ _tag }) => keepFallback(_tag, fallback),
+      }),
+    ),
+);

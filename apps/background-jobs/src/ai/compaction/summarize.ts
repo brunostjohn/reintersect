@@ -9,7 +9,11 @@ import {
   createCodex,
   streamText,
 } from "@reintersect/effect/ai";
-import { PosthogService, UserModelCredentials } from "@reintersect/effect/services";
+import {
+  CredentialOwner,
+  PosthogService,
+  UserModelCredentials,
+} from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, pipe, Schema, Struct } from "effect";
 import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
 import { withTrailingCacheBreakpoint } from "#ai/cacheBreakpoints";
@@ -76,7 +80,7 @@ const detachedAdapter = Effect.fn("ai.compaction.detachedAdapter")(function* ({
     onFalse: () =>
       Match.value(modelProvider).pipe(
         Match.when(Match.is(ModelProvider.OpenAICodex), () =>
-          createCodex(userId, {
+          createCodex(CredentialOwner.User({ userId }), {
             reasoningEffort: compactionReasoningEffort(reasoningEffort),
             reasoningSummary: "detailed",
             sessionId: conversationId,
@@ -84,7 +88,10 @@ const detachedAdapter = Effect.fn("ai.compaction.detachedAdapter")(function* ({
           }),
         ),
         Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-          createClaudeCode(userId, { runtime, affinityKey: conversationId }),
+          createClaudeCode(CredentialOwner.User({ userId }), {
+            runtime,
+            affinityKey: conversationId,
+          }),
         ),
         Match.option,
         Effect.flatten,

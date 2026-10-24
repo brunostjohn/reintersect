@@ -1,5 +1,4 @@
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
-import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { HttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
@@ -11,6 +10,7 @@ import {
 import { refreshCredentials } from "#services/userModelCredentials/refreshCredentials";
 import { credentialRefreshes } from "#services/userModelCredentials/refreshEvents";
 import { RedisTestLayer } from "#testFixtures/redis";
+import { CredentialOwner, type SpecificsWithoutDBAKeys } from "#types/modelAuth";
 
 const USER_ID = "usr_race";
 
@@ -108,7 +108,7 @@ describe("refreshCredentials under contention", () => {
       const results = yield* Effect.all(
         Array.from({ length: 6 }, () =>
           refreshCredentials({
-            userId: USER_ID,
+            owner: CredentialOwner.User({ userId: USER_ID }),
             accountId: AUTH_ID,
             provider: "OpenAICodex",
             adapter,
@@ -155,7 +155,7 @@ describe("refreshCredentials under contention", () => {
       } as unknown as UserModelCredentialsAdapter<"OpenAICodex">;
 
       const fiber = yield* refreshCredentials({
-        userId: "usr_interrupt",
+        owner: CredentialOwner.User({ userId: "usr_interrupt" }),
         accountId: "auth_interrupt",
         provider: "OpenAICodex",
         adapter,
@@ -187,7 +187,7 @@ describe("refreshCredentials under contention", () => {
 
       yield* Effect.sleep("100 millis");
       yield* refreshCredentials({
-        userId: USER_ID,
+        owner: CredentialOwner.User({ userId: USER_ID }),
         accountId: "auth_announced",
         provider: "OpenAICodex",
         adapter: rejectingAdapter(recorder),
@@ -226,14 +226,14 @@ describe("refreshCredentials under contention", () => {
       yield* Effect.all(
         [
           refreshCredentials({
-            userId: USER_ID,
+            owner: CredentialOwner.User({ userId: USER_ID }),
             accountId: "auth_first",
             provider: "OpenAICodex",
             adapter: meetingAdapter(first, firstEntered, secondEntered),
             specifics: initialSpecifics,
           }).pipe(Effect.provide(prismaLayer(first))),
           refreshCredentials({
-            userId: USER_ID,
+            owner: CredentialOwner.User({ userId: USER_ID }),
             accountId: "auth_second",
             provider: "OpenAICodex",
             adapter: meetingAdapter(second, secondEntered, firstEntered),

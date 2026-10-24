@@ -1,12 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { getMessagePermalink } from "@reintersect/effect/schema";
 import { appObjectsAccessFilter, MeilisearchService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { Audience, ToolAudience } from "#ai/tools/audience";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
+import {
+  type DirectMessagePair,
+  DirectMessageReach,
+  DirectMessageReadUnrecordedError,
+} from "#services/reintersectSearch/types";
 import { memberActorRow } from "#testFixtures/actors";
 
 const SUBJECT = {
@@ -26,6 +32,7 @@ interface LayerOptions {
   readonly activeCaller?: boolean;
   readonly appInstalls?: ReturnType<typeof vi.fn>;
   readonly conversations?: ReadonlyArray<unknown>;
+  readonly directMessages?: ReadonlyArray<unknown>;
   readonly federatedSearch: ReturnType<typeof vi.fn>;
   readonly replies?: ReadonlyArray<unknown>;
 }
@@ -36,6 +43,7 @@ const makeLayer = ({
   activeCaller = true,
   appInstalls = noAppInstalls(),
   conversations = [],
+  directMessages = [],
   federatedSearch,
   replies = [],
 }: LayerOptions) =>
@@ -53,6 +61,7 @@ const makeLayer = ({
             findFirst: () => Effect.succeed(activeCaller ? { id: SUBJECT.memberId } : null),
             findMany: () => Effect.succeed([]),
           },
+          memberChatMessage: { findMany: () => Effect.succeed(directMessages) },
         } as never),
       ),
     ),
@@ -73,6 +82,21 @@ const circleAudience = Audience.Circle({
   sourcePostId: "post-1",
   sourceReplyId: Option.none(),
 });
+
+const recordedPairs = () => vi.fn((_pairs: ReadonlyArray<DirectMessagePair>) => Effect.void);
+
+const askerReach =
+  (recordPairs: ReturnType<typeof recordedPairs>, askerMemberId = SUBJECT.memberId) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provideService(ToolAudience, circleAudience),
+      Effect.provideService(DirectMessageReach, { askerMemberId, recordPairs }),
+    );
+
+const directMessageFilters = (federatedSearch: ReturnType<typeof vi.fn>) =>
+  (federatedSearch.mock.calls as ReadonlyArray<ReadonlyArray<FederatedRequest>>).map(
+    ([request]) => request?.queries.find(({ indexUid }) => indexUid === "directMessages")?.filter,
+  );
 
 describe("ReintersectSearch", () => {
   it.effect("does not search after the caller is removed from the workspace", () => {
@@ -425,6 +449,150 @@ describe("ReintersectSearch", () => {
       expect(appInstalls).toHaveBeenCalledOnce();
       expect(appObjectsFilter(federatedSearch)).toBeUndefined();
     }).pipe(Effect.provide(makeLayer({ appInstalls, federatedSearch })));
+  });
+
+  it.effect("searches the asker's direct conversations only when the circle turn opts in", () => {
+    const federatedSearch = vi.fn(() => Effect.succeed({ hits: [] }));
+    const recordPairs = recordedPairs();
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      yield* search
+        .search({ input: { query: "invoice" }, subject: SUBJECT })
+        .pipe(askerReach(recordPairs));
+      yield* search
+        .search({ input: { query: "invoice", includeDirectMessages: true }, subject: SUBJECT })
+        .pipe(Effect.provideService(ToolAudience, circleAudience));
+      yield* search
+        .search({ input: { query: "invoice", includeDirectMessages: true }, subject: SUBJECT })
+        .pipe(askerReach(recordPairs, "member-2"));
+      yield* search
+        .search({ input: { query: "invoice", includeDirectMessages: true }, subject: SUBJECT })
+        .pipe(askerReach(recordPairs));
+      yield* search
+        .search({
+          input: { kinds: ["conversation"], query: "invoice", includeDirectMessages: true },
+          subject: SUBJECT,
+        })
+        .pipe(askerReach(recordPairs));
+
+      const askerFilter = 'orgId = "org-1" AND participantMemberIds = "member-1"';
+
+      expect(directMessageFilters(federatedSearch)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        askerFilter,
+        askerFilter,
+      ]);
+      expect(recordPairs).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(makeLayer({ federatedSearch })));
+  });
+
+  it.effect("records every direct conversation a search returns before returning it", () => {
+    const hit = (id: string) => ({
+      id,
+      _formatted: { text: `Matched ${id}` },
+      _federation: { indexUid: "directMessages", queriesPosition: 0, weightedRankingScore: 0.8 },
+    });
+    const federatedSearch = vi.fn(() =>
+      Effect.succeed({ hits: [hit("dm-1"), hit("dm-2"), hit("dm-3")] }),
+    );
+    const message = (id: string, fromMemberId: string, toMemberId: string) => ({
+      id,
+      createdAt: new Date("2026-08-20T09:00:00.000Z"),
+      fromMemberId,
+      toMemberId,
+      fromMember: { user: { firstName: "Ada", lastName: "Lovelace" } },
+    });
+    const directMessages = [
+      message("dm-1", "member-1", "member-2"),
+      message("dm-2", "member-3", "member-1"),
+      message("dm-3", "member-2", "member-1"),
+    ];
+    const recordPairs = recordedPairs();
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search
+        .search({
+          input: { kinds: ["directMessage"], query: "invoice", includeDirectMessages: true },
+          subject: SUBJECT,
+        })
+        .pipe(askerReach(recordPairs));
+
+      expect(recordPairs).toHaveBeenCalledOnce();
+      expect(recordPairs).toHaveBeenCalledWith([
+        ["member-1", "member-2"],
+        ["member-1", "member-3"],
+      ]);
+      expect(page.results).toEqual([
+        expect.objectContaining({
+          kind: "directMessage",
+          id: "dm-1",
+          url: getMessagePermalink({ origin: appUrl, personId: "member-2", messageId: "dm-1" }),
+        }),
+        expect.objectContaining({
+          kind: "directMessage",
+          id: "dm-2",
+          url: getMessagePermalink({ origin: appUrl, personId: "member-3", messageId: "dm-2" }),
+        }),
+        expect.objectContaining({
+          kind: "directMessage",
+          id: "dm-3",
+          url: getMessagePermalink({ origin: appUrl, personId: "member-2", messageId: "dm-3" }),
+        }),
+      ]);
+    }).pipe(Effect.provide(makeLayer({ directMessages, federatedSearch })));
+  });
+
+  it.effect("fails the search when the direct messages it found can't be recorded", () => {
+    const federatedSearch = vi.fn(() =>
+      Effect.succeed({
+        hits: [
+          {
+            id: "dm-1",
+            _federation: {
+              indexUid: "directMessages",
+              queriesPosition: 0,
+              weightedRankingScore: 0.8,
+            },
+          },
+        ],
+      }),
+    );
+    const directMessages = [
+      {
+        id: "dm-1",
+        createdAt: new Date("2026-08-20T09:00:00.000Z"),
+        fromMemberId: "member-1",
+        toMemberId: "member-2",
+        fromMember: { user: { firstName: "Ada", lastName: "Lovelace" } },
+      },
+    ];
+    const unrecorded = new DirectMessageReadUnrecordedError({ message: "Not recorded" });
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const exit = yield* search
+        .search({
+          input: { kinds: ["directMessage"], query: "invoice", includeDirectMessages: true },
+          subject: SUBJECT,
+        })
+        .pipe(
+          Effect.provideService(ToolAudience, circleAudience),
+          Effect.provideService(DirectMessageReach, {
+            askerMemberId: SUBJECT.memberId,
+            recordPairs: () => Effect.fail(unrecorded),
+          }),
+          Effect.exit,
+        );
+
+      expect(exit).toStrictEqual(Exit.fail(unrecorded));
+    }).pipe(Effect.provide(makeLayer({ directMessages, federatedSearch })));
   });
 
   it.effect("rejects malformed federated hits before hydration", () => {

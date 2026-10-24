@@ -1,22 +1,24 @@
-import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
-import type { SurfacedNotes } from "#ai/tools/surfacedNotes";
+import type { AgentMessage } from "#ai/agentMessages/index";
 import type { ChatEntryRow, ChatMessageRow, ConversationRow } from "./chatRows";
 import type { ReadableCircle } from "./types";
 import { getChatMessagePermalink } from "@reintersect/effect/schema";
+import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, Order, pipe, Record, String } from "effect";
+import { conversationTitlePlainText } from "@reintersect/tiptap/server";
+import { Array, Effect, HashMap, Option, pipe, String } from "effect";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  loadAgentMessages,
+  replyMessageInput,
+} from "#ai/agentMessages/index";
+import { ToolAudience } from "#ai/tools/audience";
 import { formatActorName } from "#ai/tools/lib";
-import { loadSurfacedNotes, surfacedFor } from "#ai/tools/surfacedNotes";
 import { attachmentKindOf } from "#circleChat/load/messages";
-import { reactionKeyToShortcode, resolveReactionEmoji } from "#emoji/reactionSignals";
-import { CONNECT_LOCAL_AUTHOR_KINDS } from "#services/connectedCircles";
-import { boundedText, excerptText } from "./text";
 
 const UNKNOWN_AUTHOR = "Someone";
 
-const UNKNOWN_CUSTOM_EMOJI = "[custom emoji]";
+const REACTION_SEPARATOR = "; ";
 
 const authorOf = (author: ChatMessageRow["author"]) => formatActorName(author) ?? UNKNOWN_AUTHOR;
 
@@ -52,82 +54,52 @@ const conversationRef = Effect.fn("ai.ReadCircleChat.conversationRef")(function*
 
 interface EntryContext {
   readonly circle: ReadableCircle;
-  readonly sharedOnly: boolean;
-  readonly emojiNames: ReadonlyMap<string, string>;
-  readonly surfaced: SurfacedNotes;
+  readonly messages: HashMap.HashMap<string, AgentMessage>;
 }
 
 const chatLink = (circle: ReadableCircle, messageId: string) =>
   getChatMessagePermalink({ origin: appUrl, teamSlug: circle.slug, messageId });
 
-const reactionSummary = (
-  reactions: ChatMessageRow["reactions"],
-  emojiNames: ReadonlyMap<string, string>,
-) =>
-  pipe(
-    Array.groupBy(reactions, ({ emoji }) => emoji),
-    Record.toEntries,
-    Array.map(([key, rows]) => ({
-      label: Option.getOrElse(reactionKeyToShortcode(key, emojiNames), () => UNKNOWN_CUSTOM_EMOJI),
-      count: rows.length,
-    })),
-    Array.sortWith(({ count }) => count, Order.reverse(Order.number)),
-    Array.map(({ label, count }) => `${label} ${count}`),
-    Array.join(", "),
-    Option.liftPredicate(String.isNonEmpty),
-  );
-
-const visibleTarget = (
-  target: NonNullable<ChatMessageRow["replyToMessage"]>,
-  { circle, sharedOnly }: EntryContext,
-) =>
-  target.teamId === circle.id &&
-  !(
-    sharedOnly &&
-    (target.internal || Array.contains<string>(CONNECT_LOCAL_AUTHOR_KINDS, target.author.kind))
-  );
-
-const replyTarget = (message: ChatMessageRow, context: EntryContext) =>
-  Effect.transposeMapOption(
-    Option.filter(Option.fromNullable(message.replyToMessage), (target) =>
-      visibleTarget(target, context),
-    ),
-    (target) =>
-      Effect.map(convertToPlainText("comments", target.content as JSONContent), (text) => ({
-        id: target.id,
-        author: authorOf(target.author),
-        excerpt: excerptText(text),
-      })),
-  );
-
-const messageEntry = Effect.fn("ai.ReadCircleChat.messageEntry")(function* (
-  message: ChatMessageRow,
-  context: EntryContext,
-) {
-  const plain = yield* convertToPlainText("comments", message.content as JSONContent, {
-    assetMarkers: true,
+const reactionSummary = (reactions: AgentMessage["reactions"]) =>
+  Array.match(reactions, {
+    onEmpty: () => ({}),
+    onNonEmpty: (present) => ({
+      reactions: Array.join(
+        Array.map(present, ({ label, names }) => `${label} ${Array.join(names, ", ")}`),
+        REACTION_SEPARATOR,
+      ),
+    }),
   });
-  const replyTo = yield* replyTarget(message, context);
+
+interface MessageEntryOptions {
+  readonly message: ChatMessageRow;
+  readonly rendered: AgentMessage;
+  readonly circle: ReadableCircle;
+}
+
+const messageEntry = Effect.fn("ai.ReadCircleChat.messageEntry")(function* ({
+  message,
+  rendered,
+  circle,
+}: MessageEntryOptions) {
   const conversation = yield* Effect.transposeMapOption(
     Option.fromNullable(message.post),
     conversationRef,
   );
-  const { text, truncated } = boundedText(plain);
-  const surfaced = surfacedFor(context.surfaced, message.id);
 
   return {
     kind: "message" as const,
     id: message.id,
     author: authorOf(message.author),
     sentAt: message.saidAt ?? message.createdAt,
-    text,
-    ...(truncated ? { truncated } : {}),
-    ...Option.match(replyTo, { onNone: () => ({}), onSome: (target) => ({ replyTo: target }) }),
-    conversation: Option.getOrNull(conversation),
-    ...Option.match(reactionSummary(message.reactions, context.emojiNames), {
+    text: rendered.body,
+    ...(rendered.truncated ? { truncated: true } : {}),
+    ...Option.match(rendered.replyTo, {
       onNone: () => ({}),
-      onSome: (reactions) => ({ reactions }),
+      onSome: ({ id, authorName, excerpt }) => ({ replyTo: { id, author: authorName, excerpt } }),
     }),
+    conversation: Option.getOrNull(conversation),
+    ...reactionSummary(rendered.reactions),
     ...Array.match(message.attachments, {
       onEmpty: () => ({}),
       onNonEmpty: (files) => ({
@@ -138,18 +110,22 @@ const messageEntry = Effect.fn("ai.ReadCircleChat.messageEntry")(function* (
         })),
       }),
     }),
-    ...Array.match(surfaced, {
+    ...Array.match(rendered.notes, {
       onEmpty: () => ({}),
       onNonEmpty: (notes) => ({ surfaced: notes }),
     }),
-    link: chatLink(context.circle, message.id),
+    link: chatLink(circle, message.id),
   };
 });
 
 const entryOf = (row: ChatEntryRow, context: EntryContext) =>
   pipe(
     [
-      Option.map(Option.fromNullable(row.message), (message) => messageEntry(message, context)),
+      Option.flatMap(Option.fromNullable(row.message), (message) =>
+        Option.map(HashMap.get(context.messages, message.id), (rendered) =>
+          messageEntry({ message, rendered, circle: context.circle }),
+        ),
+      ),
       Option.map(Option.fromNullable(row.call), (call) =>
         Effect.succeed({
           kind: "call" as const,
@@ -177,35 +153,28 @@ export interface ChatEntriesOptions {
   readonly rows: ReadonlyArray<ChatEntryRow>;
   readonly circle: ReadableCircle;
   readonly sharedOnly: boolean;
-  readonly orgId: string;
-  readonly circleWhere: Prisma.TeamWhereInput;
 }
 
 export const chatEntries = Effect.fn("ai.ReadCircleChat.entries")(function* ({
   rows,
   circle,
   sharedOnly,
-  orgId,
-  circleWhere,
 }: ChatEntriesOptions) {
-  const [emojiNames, surfaced] = yield* Effect.all(
-    [
-      resolveReactionEmoji({
-        orgId,
-        keys: Array.flatMap(rows, ({ message }) =>
-          Array.map(message?.reactions ?? [], ({ emoji }) => emoji),
-        ),
-      }),
-      loadSurfacedNotes({
-        messageIds: Array.filterMap(rows, ({ message }) =>
-          Option.map(Option.fromNullable(message), ({ id }) => id),
-        ),
-        circleWhere,
-      }),
-    ],
-    { concurrency: 2 },
+  const currentUser = yield* CurrentUser;
+  const audience = yield* ToolAudience;
+
+  const messageRows = Array.filterMap(rows, ({ message }) => Option.fromNullable(message));
+  const rendered = yield* loadAgentMessages({
+    rows: Array.map(messageRows, replyMessageInput),
+    audience,
+    viewer: Option.some(currentUser),
+    budget: AGENT_MESSAGE_BUDGETS.readCircleChat,
+    replyScope: { circleId: circle.id, sharedOnly },
+  });
+  const messages = HashMap.fromIterable(
+    Array.map(rendered, (message) => [message.id, message] as const),
   );
-  const context = { circle, sharedOnly, emojiNames, surfaced };
+  const context = { circle, messages };
 
   return yield* Effect.all(Array.filterMap(rows, (row) => entryOf(row, context)));
 });

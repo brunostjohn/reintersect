@@ -2,6 +2,7 @@ import { invalidateTeamPublicLinks } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   Cuid2Schema,
+  effectiveCircleAgentLevel,
   SettableCircleJoinPolicySchema,
   TeamKindSchema,
 } from "@reintersect/effect/schema";
@@ -14,6 +15,7 @@ import {
   CircleDescriptionSchema,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
+  SetCircleAgentLevelArgsSchema,
   SetCircleKindArgsSchema,
   teamClientMutators,
   UpdateCircleEmojiArgsSchema,
@@ -310,6 +312,37 @@ export const teamServerMutators = {
         .pipe(
           defer,
           Effect.when(() => previousKind !== kind),
+        );
+    }),
+  ),
+  setCircleAgentLevel: defineServerEffectMutator(
+    SetCircleAgentLevelArgsSchema,
+    Effect.fn("team.setCircleAgentLevel.server")(function* ({ args: { teamId, level }, ctx }) {
+      const tx = yield* TransactionService;
+      const analytics = yield* AnalyticsService;
+
+      const { previousLevel } = yield* teamClientMutators.setCircleAgentLevel.effect({
+        args: { teamId, level },
+        ctx,
+      });
+      const team = yield* tx
+        .run(builder.team.where("id", "=", teamId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+      const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
+
+      yield* session
+        .capture("circle_agent_level_changed", {
+          level: effectiveCircleAgentLevel({
+            stored: level,
+            visibility: team.visibility,
+            external: false,
+            connected: false,
+          }),
+          previous_level: previousLevel,
+        })
+        .pipe(
+          defer,
+          Effect.when(() => previousLevel !== level),
         );
     }),
   ),

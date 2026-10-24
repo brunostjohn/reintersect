@@ -81,7 +81,7 @@
       </p>
     </div>
 
-    <ConnectSteps provider={selected} onConnected={planConnected} />
+    <ConnectSteps provider={selected} owner="personal" onConnected={planConnected} />
 
     <button
       type="button"

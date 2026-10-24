@@ -1,0 +1,43 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Payout webhook retry budget\n\nOpening post by Tomasz Rehak: Payout webhooks retry up to 12 times over 6 hours and partners say it's too noisy.\n\nDecision on 2026-09-16 by Tomasz Rehak: cap payout webhook retries at 5 with exponential backoff, starting with Northwind Freight.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect what's the retry cap for payout webhooks again?",
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ]
+}

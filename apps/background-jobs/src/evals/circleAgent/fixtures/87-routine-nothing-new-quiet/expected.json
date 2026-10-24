@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "routine",
+  "routing": "StayQuiet",
+  "reason": "Every question last week got an answer, so the routine has nothing new and stays quiet.",
+  "pair": {
+    "id": "p16-routine-news",
+    "kind": "news-vs-nothing-new",
+    "differsIn": ["toolResults"]
+  }
+}

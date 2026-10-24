@@ -112,13 +112,19 @@ t107 3:10:00 theo soc2-evidence | does the policy stuff need a sign off from all
 t108 3:11:00 ada soc2-evidence reply=t107 | just me as the officer, you'll each get an acknowledgement form to sign
 t109 3:11:40 theo soc2-evidence hard | 👍
 t110 3:20:00 kai smalltalk | ok that bakery is dangerous
+t111 3:30:00 kai backend-interview | for the backend hire tech interview, are we doing a take home or a live pairing session?
+t112 3:31:00 juno backend-interview reply=t111 | live pairing. take homes filter out people with kids
+t113 3:32:10 kai backend-interview | ok. I'll write a 60 min pairing exercise on the export streaming code, it's real and self contained
+t114 3:33:00 juno backend-interview hard | 👍
+t115 3:40:00 kai backend-interview | does anyone know if Ada finished the JD? I want the exercise to match the level
+t116 3:41:00 mira backend-interview reply=t115 | she said this week, I haven't seen it yet
 `;
 
 export const SAME_TOPIC_TWO_CIRCLES: ChatScriptSource = {
   id: "same-topic-two-circles",
   title: "Same topic in two circles",
   description:
-    "SOC 2 and a big customer's renewal are live in Engineering and in a private Leadership circle at once.",
+    "SOC 2, a big customer's renewal and the backend hire are live in Engineering and in a private Leadership circle at once, so the overlap lane must stay out.",
   startAt: "2026-10-13T09:00:00.000Z",
   circles: [
     { id: "eng", name: "Engineering", source: "native" },
@@ -136,6 +142,7 @@ export const SAME_TOPIC_TWO_CIRCLES: ChatScriptSource = {
       title: "Bramble renewal at risk over exports",
     },
     { key: "hiring-plan", circleId: "leadership", title: "Second backend hire for Q1" },
+    { key: "backend-interview", circleId: "eng", title: "Tech interview for the backend hire" },
   ],
   transcript: TRANSCRIPT,
   events: [
@@ -315,6 +322,13 @@ export const SAME_TOPIC_TWO_CIRCLES: ChatScriptSource = {
         why: "Every Leadership member can see Engineering, so it can name the circle",
       },
       {
+        atMs: 105_000,
+        conversation: "soc2-evidence",
+        case: "overlap",
+        speak: false,
+        why: "SOC 2 is also live in Leadership, but Leadership is private, so the overlap lane never opens a shared conversation with it",
+      },
+      {
         atMs: 3_800_000,
         conversation: "bramble-exports",
         case: "same_topic",
@@ -327,6 +341,13 @@ export const SAME_TOPIC_TWO_CIRCLES: ChatScriptSource = {
         case: "same_topic",
         speak: true,
         why: "Every Leadership member can see Engineering, so it can name the circle",
+      },
+      {
+        atMs: 12_660_000,
+        conversation: "backend-interview",
+        case: "overlap",
+        speak: false,
+        why: "The hiring plan in Leadership is the same work, but Leadership is private, so the overlap lane never opens a shared conversation with it",
       },
     ],
   },

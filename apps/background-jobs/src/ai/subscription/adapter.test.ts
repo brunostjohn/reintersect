@@ -2,9 +2,10 @@ import type { ModelDetails } from "@reintersect/effect/schema";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
+import { CredentialOwner } from "@reintersect/effect/services";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { UserModelCredentialsTestLayer } from "@reintersect/effect/test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 
 const captured = vi.hoisted(() => ({
@@ -18,15 +19,15 @@ vi.mock("@reintersect/effect/ai", async (importOriginal) => {
 
   return {
     ...original,
-    createClaudeCode: (userId: string, options: Record<string, unknown>) =>
+    createClaudeCode: (owner: CredentialOwner, options: Record<string, unknown>) =>
       EffectRuntime.sync(() => {
-        captured.claudeCode = { userId, ...options };
+        captured.claudeCode = { owner, ...options };
 
         return (modelId: string) => `anthropic:${modelId}`;
       }),
-    createCodex: (userId: string, options: Record<string, unknown>) =>
+    createCodex: (owner: CredentialOwner, options: Record<string, unknown>) =>
       EffectRuntime.sync(() => {
-        captured.codex = { userId, ...options };
+        captured.codex = { owner, ...options };
 
         return (modelId: string) => `codex:${modelId}`;
       }),
@@ -55,6 +56,10 @@ const CODEX_MODEL: ModelDetails = {
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
 };
 
+const MEMBER = CredentialOwner.User({ userId: "usr_1" });
+
+const WORKSPACE = CredentialOwner.Workspace({ organizationId: "org_1" });
+
 const RuntimeStub = Layer.mergeAll(
   Layer.succeed(RedisClientService, {} as never),
   KeyValueStore.layerMemory,
@@ -69,7 +74,8 @@ describe("subscriptionAdapter", () => {
         model: CLAUDE_MODEL,
         modelProvider: ModelProvider.AnthropicClaudeCode,
         reasoningEffort: "low",
-        userId: "usr_1",
+        owner: MEMBER,
+        accountId: Option.none(),
       });
 
       expect(settings.providerOptions.anthropic).toStrictEqual({
@@ -89,7 +95,8 @@ describe("subscriptionAdapter", () => {
         model: CLAUDE_MODEL,
         modelProvider: ModelProvider.AnthropicClaudeCode,
         reasoningEffort: "max",
-        userId: "usr_1",
+        owner: MEMBER,
+        accountId: Option.none(),
       });
 
       expect(settings.reasoning).toBeUndefined();
@@ -109,11 +116,12 @@ describe("subscriptionAdapter", () => {
         model: CODEX_MODEL,
         modelProvider: ModelProvider.OpenAICodex,
         reasoningEffort: "max",
-        userId: "usr_1",
+        owner: MEMBER,
+        accountId: Option.none(),
       });
 
       expect(captured.codex).toStrictEqual({
-        userId: "usr_1",
+        owner: MEMBER,
         instructions: INSTRUCTIONS,
         reasoningEffort: "max",
         reasoningSummary: "auto",
@@ -124,6 +132,46 @@ describe("subscriptionAdapter", () => {
       expect(settings.providerOptions).toStrictEqual({ openai: { strictJsonSchema: false } });
       expect(settings.maxOutputTokens).toBe(CODEX_MODEL.maxOutputTokens);
       expect(settings.model).toBe(`codex:${CODEX_MODEL.id}`);
+    }).pipe(Effect.provide(RuntimeStub)),
+  );
+
+  it.effect("passes a member's own subscription without pinning an account", () =>
+    Effect.gen(function* () {
+      yield* subscriptionAdapter({
+        instructions: INSTRUCTIONS,
+        model: CLAUDE_MODEL,
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        reasoningEffort: "medium",
+        owner: MEMBER,
+        accountId: Option.none(),
+      });
+
+      expect(captured.claudeCode?.owner).toStrictEqual(MEMBER);
+      expect(captured.claudeCode).not.toHaveProperty("accountId");
+    }).pipe(Effect.provide(RuntimeStub)),
+  );
+
+  it.effect("pins the workspace account it was given on Claude Code and Codex", () =>
+    Effect.gen(function* () {
+      yield* subscriptionAdapter({
+        instructions: INSTRUCTIONS,
+        model: CLAUDE_MODEL,
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        reasoningEffort: "medium",
+        owner: WORKSPACE,
+        accountId: Option.some("acct_pool_1"),
+      });
+      yield* subscriptionAdapter({
+        instructions: INSTRUCTIONS,
+        model: CODEX_MODEL,
+        modelProvider: ModelProvider.OpenAICodex,
+        reasoningEffort: "medium",
+        owner: WORKSPACE,
+        accountId: Option.some("acct_pool_2"),
+      });
+
+      expect(captured.claudeCode).toMatchObject({ owner: WORKSPACE, accountId: "acct_pool_1" });
+      expect(captured.codex).toMatchObject({ owner: WORKSPACE, accountId: "acct_pool_2" });
     }).pipe(Effect.provide(RuntimeStub)),
   );
 

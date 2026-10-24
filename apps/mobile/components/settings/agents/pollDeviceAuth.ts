@@ -6,7 +6,7 @@ interface DeviceAuthPollingOptions {
   poll: () => Promise<DeviceAuthProgress>;
   onAuthorized: () => void;
   onExpired: () => void;
-  onFailure: () => void;
+  onFailure: (error: unknown) => void;
 }
 
 export const pollDeviceAuth = ({
@@ -43,8 +43,8 @@ export const pollDeviceAuth = ({
           expire();
         }
       },
-      () => {
-        if (!controller.signal.aborted) onFailure();
+      (error: unknown) => {
+        if (!controller.signal.aborted) onFailure(error);
       },
     );
   }, intervalSeconds * 1000);

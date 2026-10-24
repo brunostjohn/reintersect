@@ -46,6 +46,7 @@ import { IntegrationBlockNotifyNotification } from "#notifications/integrationBl
 import { MoveRequestedNotification } from "#notifications/moveRequested";
 import { PromiseDueNotification } from "#notifications/promiseDue";
 import { WorkspaceIntegrationNeedsReconnectNotification } from "#notifications/workspaceIntegrationNeedsReconnect";
+import { WorkspaceModelAccountLapsedNotification } from "#notifications/workspaceModelAccountLapsed";
 
 export const notifications = [
   AddedToCircleNotification,
@@ -89,6 +90,7 @@ export const notifications = [
   FollowUpDueNotification,
   DmAgentRepliedNotification,
   ConversationMovedFromDmNotification,
+  WorkspaceModelAccountLapsedNotification,
 ] as const;
 
 export type NotificationIds = (typeof notifications)[number]["id"];

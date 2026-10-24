@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "conversation-status",
+  "routing": "Reply",
+  "reason": "The asker wants the conversation they're in marked done, so SetConversationStatus runs on it without a conversation id, the request stays where it is, and the reply says so in one sentence.",
+  "statusChanges": [{ "status": "done" }],
+  "filedInto": "none",
+  "connectionChanges": 0
+}

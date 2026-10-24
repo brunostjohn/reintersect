@@ -5,6 +5,7 @@ import { Cause, Effect, Exit, Layer, Option, Ref, Runtime } from "effect";
 import { LocalModelCredentialsStaleError } from "#errors/index";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { makeLocalUserModelCredentials } from "#services/userModelCredentials/local";
+import { CredentialOwner } from "#types/modelAuth";
 
 const FAR_FUTURE = new Date("2099-01-01T00:00:00.000Z");
 const ALREADY_EXPIRED = new Date(0);
@@ -73,13 +74,13 @@ describe("makeLocalUserModelCredentials", () => {
       const provider = yield* UserModelCredentialsProvider;
 
       const claude = yield* provider.getCredentials({
-        userId: "local-eval",
+        owner: CredentialOwner.User({ userId: "local-eval" }),
         credentialsType: "AnthropicClaudeCode",
         accountId: "local:AnthropicClaudeCode",
       });
 
       const openai = yield* provider.getCredentials({
-        userId: "someone-else",
+        owner: CredentialOwner.User({ userId: "someone-else" }),
         credentialsType: "OpenAICodex",
         accountId: "local:OpenAICodex",
       });
@@ -110,7 +111,7 @@ describe("makeLocalUserModelCredentials", () => {
       const provider = yield* UserModelCredentialsProvider;
 
       const claude = yield* provider.getCredentials({
-        userId: "local-eval",
+        owner: CredentialOwner.User({ userId: "local-eval" }),
         credentialsType: "AnthropicClaudeCode",
         accountId: "local:AnthropicClaudeCode",
       });
@@ -143,7 +144,7 @@ describe("makeLocalUserModelCredentials", () => {
         const provider = yield* UserModelCredentialsProvider;
 
         return yield* provider.getCredentials({
-          userId: "local-eval",
+          owner: CredentialOwner.User({ userId: "local-eval" }),
           credentialsType: "OpenAICodex",
           accountId: "local:OpenAICodex",
         });
@@ -162,7 +163,7 @@ describe("makeLocalUserModelCredentials", () => {
         const provider = yield* UserModelCredentialsProvider;
 
         return yield* provider.getCredentials({
-          userId: "local-eval",
+          owner: CredentialOwner.User({ userId: "local-eval" }),
           credentialsType: "AnthropicClaudeCode",
           accountId: "local:AnthropicClaudeCode",
         });
@@ -224,7 +225,7 @@ describe("local model accounts", () => {
       const provider = yield* UserModelCredentialsProvider;
 
       const accounts = yield* provider.listAccounts({
-        userId: "local-eval",
+        owner: CredentialOwner.User({ userId: "local-eval" }),
         credentialsType: "AnthropicClaudeCode",
       });
 
@@ -251,7 +252,7 @@ describe("local model accounts", () => {
       const provider = yield* UserModelCredentialsProvider;
 
       const accounts = yield* provider.listAccounts({
-        userId: "local-eval",
+        owner: CredentialOwner.User({ userId: "local-eval" }),
         credentialsType: "OpenAICodex",
       });
 
@@ -264,7 +265,7 @@ describe("local model accounts", () => {
       const provider = yield* UserModelCredentialsProvider;
 
       const resolved = yield* provider.getCredentials({
-        userId: "local-eval",
+        owner: CredentialOwner.User({ userId: "local-eval" }),
         credentialsType: "OpenAICodex",
         accountId: "mca_somewhere_else",
       });
@@ -276,7 +277,10 @@ describe("local model accounts", () => {
   it.effect("accepts usage, limit and revocation marks without keeping them", () =>
     Effect.gen(function* () {
       const provider = yield* UserModelCredentialsProvider;
-      const account = { userId: "local-eval", accountId: "local:OpenAICodex" };
+      const account = {
+        owner: CredentialOwner.User({ userId: "local-eval" }),
+        accountId: "local:OpenAICodex",
+      };
 
       yield* provider.recordUsage({
         ...account,
@@ -294,7 +298,7 @@ describe("local model accounts", () => {
       yield* provider.markRevoked(account);
 
       const [listed] = yield* provider.listAccounts({
-        userId: "local-eval",
+        owner: CredentialOwner.User({ userId: "local-eval" }),
         credentialsType: "OpenAICodex",
       });
 
@@ -309,7 +313,7 @@ describe("local model accounts", () => {
       const provider = yield* UserModelCredentialsProvider;
 
       const written = yield* provider.refreshAccountIdentity({
-        userId: "local-eval",
+        owner: CredentialOwner.User({ userId: "local-eval" }),
         credentialsType: "AnthropicClaudeCode",
         accountId: "local:AnthropicClaudeCode",
       });
@@ -377,13 +381,13 @@ describe("the local credential read", () => {
         const provider = yield* UserModelCredentialsProvider;
 
         yield* provider.getCredentials({
-          userId: "local-eval",
+          owner: CredentialOwner.User({ userId: "local-eval" }),
           credentialsType: "AnthropicClaudeCode",
           accountId: "local:AnthropicClaudeCode",
         });
 
         yield* provider.getCredentials({
-          userId: "local-eval",
+          owner: CredentialOwner.User({ userId: "local-eval" }),
           credentialsType: "AnthropicClaudeCode",
           accountId: "local:AnthropicClaudeCode",
         });
@@ -403,13 +407,13 @@ describe("the local credential read", () => {
         const provider = yield* UserModelCredentialsProvider;
 
         yield* provider.getCredentials({
-          userId: "local-eval",
+          owner: CredentialOwner.User({ userId: "local-eval" }),
           credentialsType: "AnthropicClaudeCode",
           accountId: "local:AnthropicClaudeCode",
         });
 
         yield* provider.getCredentials({
-          userId: "local-eval",
+          owner: CredentialOwner.User({ userId: "local-eval" }),
           credentialsType: "OpenAICodex",
           accountId: "local:OpenAICodex",
         });

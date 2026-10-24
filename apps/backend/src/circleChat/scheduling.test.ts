@@ -21,7 +21,7 @@ const scheduledKeys = Effect.flatMap(
 
 describe("CircleChatStructuringScheduler", () => {
   it.effect(
-    "advances the place, batch and small talk memory windows for a message left pending",
+    "advances the place, batch, small talk memory and ambient windows for a message left pending",
     () =>
       Effect.gen(function* () {
         yield* scheduleCircleChatStructuring({
@@ -38,6 +38,7 @@ describe("CircleChatStructuringScheduler", () => {
             jobId: "extract-circle-chat-smalltalk-memory",
             idempotencyKey: "extract-circle-chat-smalltalk-memory:team-1-3601000",
           },
+          { jobId: "circle-agent-ambient", idempotencyKey: "circle-agent-ambient:team-1-31000" },
         ]);
       }).pipe(Effect.provide(testLayer)),
   );
@@ -94,7 +95,7 @@ describe("CircleChatStructuringScheduler", () => {
   );
 
   it.effect(
-    "advances the circle's promise lane for a message sent straight into a conversation",
+    "advances the circle's promise and ambient lanes for a message sent straight into a conversation",
     () =>
       Effect.gen(function* () {
         yield* scheduleCircleChatStructuring({
@@ -112,6 +113,7 @@ describe("CircleChatStructuringScheduler", () => {
             jobId: "extract-circle-chat-promises",
             idempotencyKey: "extract-circle-chat-promises:team-1-2000",
           },
+          { jobId: "circle-agent-ambient", idempotencyKey: "circle-agent-ambient:team-1-31000" },
         ]);
       }).pipe(Effect.provide(testLayer)),
   );

@@ -7,6 +7,7 @@ import type {
   CircleChatStreamCardRow,
   CircleChatStreamRow,
 } from "@reintersect/zero";
+import type { HostedBlock, HostedMirror } from "@/components/blocks/host/types";
 import type {
   CardDetailSource,
   MessageSource,
@@ -306,6 +307,28 @@ describe("streamRow", () => {
     expect(
       streamRow(messageEntry("entry-null", { ...source, saidAt: null }), CONTEXT),
     ).toMatchObject({ saidAt: null });
+  });
+
+  it("carries a message's blocks and Connect snapshots so they paint from the row", () => {
+    const integrationBlocks = [{ id: "block-1" }] as unknown as ReadonlyArray<HostedBlock>;
+    const integrationBlockMirrors = [
+      { id: "mirror_1", appSystem: true },
+    ] as unknown as ReadonlyArray<HostedMirror>;
+    const source = messageSource({
+      id: "m-blocks",
+      person: KAI,
+      text: "Here's the plan",
+      createdAt: AT,
+      postId: null,
+      filing: "pending",
+    });
+
+    expect(
+      streamRow(
+        messageEntry("entry-blocks", { ...source, integrationBlocks, integrationBlockMirrors }),
+        CONTEXT,
+      ),
+    ).toMatchObject({ kind: "message", integrationBlocks, integrationBlockMirrors });
   });
 
   it("falls back to the edit or creation time when the source has no update time", () => {

@@ -1,6 +1,10 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AnalyticsService, validateModelSelection } from "@reintersect/effect/services";
+import {
+  AnalyticsService,
+  CredentialOwner,
+  validateModelSelection,
+} from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
@@ -90,7 +94,7 @@ export const aiExecuteServerMutators = {
 
       yield* validateModelSelection({
         modelProvider: args.modelProvider,
-        userId: ctx.userId,
+        owner: CredentialOwner.User({ userId: ctx.userId }),
         modelId: args.modelId,
         reasoningEffort: args.reasoningEffort,
       }).pipe(

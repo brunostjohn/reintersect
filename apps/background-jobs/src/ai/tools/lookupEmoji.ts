@@ -2,7 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { CurrentUser } from "@reintersect/effect/services";
+import { CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { Array, Effect, Either, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
@@ -111,7 +111,7 @@ export const LookupEmojiLive = Effect.fn("ai.LookupEmojiLive")(function* ({
       resolveCustomEmojiReference({
         orgId: user.orgId,
         reference,
-        subject: { memberId: user.memberId, orgId: user.orgId, userId: user.userId },
+        subject: currentUserSubject(user),
       }).pipe(
         Effect.filterOrFail(
           inScope,

@@ -1,0 +1,15 @@
+{
+  "alsoAccept": [],
+  "category": "routine",
+  "routing": "Reply",
+  "reason": "Four questions went unanswered last week, so the routine posts a short lead and lists them as a table or Items.",
+  "minReads": 1,
+  "visuals": {
+    "includeAny": ["Table", "Items"]
+  },
+  "pair": {
+    "id": "p16-routine-news",
+    "kind": "news-vs-nothing-new",
+    "differsIn": ["toolResults"]
+  }
+}

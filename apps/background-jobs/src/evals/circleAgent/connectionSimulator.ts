@@ -1,15 +1,12 @@
+import type { RecordedConnectionItem } from "#evals/circleAgent/observationTypes";
 import type { SimulatedResult, SimulatorState } from "#evals/circleAgent/simulatorState";
-import type {
-  CircleAgentEvalConnectionTool,
-  CircleAgentEvalInput,
-  RecordedConnectionItem,
-} from "#evals/circleAgent/types";
+import type { CircleAgentEvalConnectionTool, CircleAgentEvalInput } from "#evals/circleAgent/types";
 import {
   DEFAULT_SEARCH_TUNING,
   SEARCH_MAX_QUERIES,
   toolGoneMessage,
 } from "@reintersect/effect/services";
-import { Array, Effect, Either, Option, pipe, Record, Ref, Schema } from "effect";
+import { Array, Effect, Either, Match, Option, pipe, Record, Ref, Schema } from "effect";
 import { connectedToolDescriptions } from "#ai/connectedTools/toolsDescriptions";
 import {
   ExecuteConnectorToolsInput,
@@ -17,14 +14,15 @@ import {
   SearchConnectorToolsInput,
 } from "#ai/connectedTools/toolsSchemas";
 import { actionEffect, toolkitOfSlug } from "#circleAgent/actionClassification";
-import { MAX_CONNECTION_WRITES } from "#circleAgent/ledgerTools";
+import { connectionLimitMessage, UNREADABLE_REQUEST_MESSAGE } from "#circleAgent/ledgerLimits";
+import { circleAgentModeTraits } from "#circleAgent/modes";
+import { taintRefusalFor } from "#evals/circleAgent/dmSimulator";
 import {
   appendCall,
-  CONNECTION_LIMIT_MESSAGE,
   connectionRejection,
+  readPrivately,
   recordCall,
   succeedWith,
-  UNREADABLE_REQUEST_MESSAGE,
 } from "#evals/circleAgent/simulatorState";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
@@ -32,7 +30,7 @@ import {
   CONNECTION_SEARCH_TOOL_NAME,
 } from "#evals/circleAgent/toolNames";
 
-export const CONNECTION_SIMULATOR_VERSION = "2026-10-16.1";
+export const CONNECTION_SIMULATOR_VERSION = "2026-10-22.2";
 
 export const CONNECTION_TOOL_DESCRIPTIONS = connectedToolDescriptions({
   mode: "unattended",
@@ -236,27 +234,37 @@ export const simulateConnectionExecute = (
       ({ tool_slug }) => ({ slug: tool_slug, effect: itemEffect(input, tool_slug) }),
     );
     const requestedWrites = Array.filter(items, ({ effect }) => effect === "write").length;
+    const limit = circleAgentModeTraits(input.mode).connectionWriteLimit;
 
-    const admitted = yield* Ref.modify(state, (current) => {
-      const allowed = current.connectionWrites + requestedWrites <= MAX_CONNECTION_WRITES;
-      const call = {
+    const admission = yield* Ref.modify(state, (current) => {
+      const tainted = requestedWrites > 0 && readPrivately(current);
+      const allowed = !tainted && current.connectionWrites + requestedWrites <= limit;
+      const refusal = Match.value({ tainted, allowed }).pipe(
+        Match.when({ tainted: true }, () => "tainted" as const),
+        Match.when({ allowed: false }, () => "limit" as const),
+        Match.orElse(() => null),
+      );
+      const recorded = appendCall(current, {
         tool: CONNECTION_EXECUTE_TOOL_NAME,
-        kind: "connectionExecute" as const,
+        kind: "connectionExecute",
         args,
         items,
-        refusal: allowed ? null : ("limit" as const),
-      };
-      const recorded = appendCall(current, call);
+        refusal,
+      });
 
       return [
-        allowed,
+        refusal,
         allowed
           ? { ...recorded, connectionWrites: current.connectionWrites + requestedWrites }
           : recorded,
       ] as const;
     });
 
-    if (!admitted) return Either.right<unknown>(connectionRejection(CONNECTION_LIMIT_MESSAGE));
+    if (admission === "tainted") return Either.left(taintRefusalFor(input));
+
+    if (admission === "limit") {
+      return Either.right<unknown>(connectionRejection(connectionLimitMessage(limit)));
+    }
 
     const results = Array.map(items, ({ slug }, index) => itemResult(input, slug, index));
 

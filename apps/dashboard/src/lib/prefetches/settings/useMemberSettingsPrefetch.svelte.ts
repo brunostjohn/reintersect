@@ -73,6 +73,10 @@ export const useMemberSettingsPrefetch = (getOptions: () => MemberSettingsPrefet
     ttl: options.ttl,
   }));
   usePrefetch(() => ({
+    queries: circleAgentModels ? queries.modelPool.status() : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
     queries: reads("agentsEnvVars") ? queries.agentEnvironmentVariables.personal({}) : undefined,
     ttl: options.ttl,
   }));

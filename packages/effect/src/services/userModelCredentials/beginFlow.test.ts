@@ -6,6 +6,7 @@ import { ClaudeCodeAdapter } from "#services/userModelCredentials/adapters/claud
 import { CodexAdapter } from "#services/userModelCredentials/adapters/codex/adapter";
 import { startFlow } from "#services/userModelCredentials/beginFlow";
 import { RedisTestLayer } from "#testFixtures/redis";
+import { CredentialOwner } from "#types/modelAuth";
 
 const TestLayer = Layer.merge(RedisTestLayer, FetchHttpClient.layer);
 
@@ -17,6 +18,7 @@ describe("startFlow", () => {
       const flow = yield* startFlow({
         provider: "AnthropicClaudeCode",
         userId: USER_ID,
+        owner: CredentialOwner.User({ userId: USER_ID }),
         adapter: ClaudeCodeAdapter,
         preferredFlow: undefined,
       });
@@ -31,6 +33,7 @@ describe("startFlow", () => {
       const flow = yield* startFlow({
         provider: "OpenAICodex",
         userId: USER_ID,
+        owner: CredentialOwner.User({ userId: USER_ID }),
         adapter: CodexAdapter,
         preferredFlow: "Paste",
       });

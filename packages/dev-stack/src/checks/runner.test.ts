@@ -1,7 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Either, Option, Schema } from "effect";
-import { runsRootChecks, shardInputs, turboRunArgs } from "#checks/runner";
-import { Shard } from "#checks/types";
+import {
+  checkRunGroups,
+  MAX_RELATED_INPUT_CHARS,
+  relatedInputsFit,
+  runsRootChecks,
+  shardInputs,
+  turboRunArgs,
+} from "#checks/runner";
+import { type CheckSelection, Shard } from "#checks/types";
 
 const decodeShard = Schema.decodeUnknownEither(Shard);
 
@@ -115,5 +122,47 @@ describe("turboRunArgs", () => {
       "--shard=2/8",
       "/repo/packages/app/src/index.ts",
     ]);
+  });
+});
+
+describe("checkRunGroups", () => {
+  const selection = (related: ReadonlyArray<string>): CheckSelection => ({
+    base: "origin/dev",
+    changed: related,
+    related,
+    full: [],
+    projects: [
+      {
+        name: "@fixture/app",
+        path: "apps/app",
+        directory: "/repo/apps/app",
+        scripts: { "test:ci": "vitest run", "test:changed:ci": "vitest related" },
+      },
+    ],
+    reasons: [],
+  });
+  const groups = (related: ReadonlyArray<string>) =>
+    checkRunGroups({
+      selection: selection(related),
+      task: "test:ci",
+      relatedTask: "test:changed:ci",
+      tests: true,
+      shard: Option.some({ index: 1, count: 12 }),
+    }).map((group) => ({ task: group.task, inputs: group.inputs.length }));
+
+  it("runs related tests while the changed files fit on one command line", () => {
+    expect(groups(["/repo/app/src/a.ts", "/repo/app/src/b.ts"])).toEqual([
+      { task: "test:changed:ci", inputs: 3 },
+    ]);
+  });
+
+  it("runs the full suite once the changed files would overflow the command line", () => {
+    const related = Array.from(
+      { length: Math.ceil(MAX_RELATED_INPUT_CHARS / 40) + 1 },
+      (_, index) => `/repo/app/src/generated/module-number-${index}.ts`,
+    );
+
+    expect(relatedInputsFit(related)).toBe(false);
+    expect(groups(related)).toEqual([{ task: "test:ci", inputs: 1 }]);
   });
 });

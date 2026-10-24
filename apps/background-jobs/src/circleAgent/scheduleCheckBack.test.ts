@@ -14,6 +14,7 @@ import { Array, Duration, Effect, Either, Layer, Option, Ref, TestClock } from "
 import { AddJobError } from "#exports/errors/index";
 import { CircleAgentCheckBackScheduling } from "./checkBackTypes";
 import { CircleAgentWriteLedger } from "./ledgerTypes";
+import { circleAgentModeTraits } from "./modes";
 import { checkBackDue, checkBackOffered, ScheduleCheckBackLive } from "./scheduleCheckBack";
 import { CircleAgentToolTurn } from "./toolkitTypes";
 import { circleAgentSourceKey, claimTurn, listActions } from "./turnState";
@@ -67,6 +68,7 @@ const checkBackServices = Effect.fn("test.checkBackServices")(function* (
     Layer.succeed(CircleAgentCheckBackScheduling, {
       scheduleCheckBack: (options) => Ref.update(scheduled, Array.append(options)),
       scheduleCheckBackAfterBusyThread: () => Effect.die("a check back retry is not expected"),
+      scheduleVideoWait: () => Effect.die("a video wait is not expected"),
     }),
   );
 
@@ -163,6 +165,7 @@ describe("ScheduleCheckBack", () => {
               new AddJobError({ jobId: "circle-agent-check-back", originalError: Option.none() }),
             ),
           scheduleCheckBackAfterBusyThread: () => Effect.die("a check back retry is not expected"),
+          scheduleVideoWait: () => Effect.die("a video wait is not expected"),
         });
 
         yield* ScheduleCheckBackLive({ at: "2026-10-01T09:00", about: "the rollback" }).pipe(
@@ -233,8 +236,9 @@ describe("ScheduleCheckBack", () => {
 
 describe("checkBackOffered", () => {
   it("never offers a check back from inside a check back", () => {
-    expect(checkBackOffered("explicit")).toBe(true);
-    expect(checkBackOffered("implicit")).toBe(true);
-    expect(checkBackOffered("checkBack")).toBe(false);
+    expect(checkBackOffered(circleAgentModeTraits("explicit"))).toBe(true);
+    expect(checkBackOffered(circleAgentModeTraits("implicit"))).toBe(true);
+    expect(checkBackOffered(circleAgentModeTraits("checkBack"))).toBe(false);
+    expect(checkBackOffered(circleAgentModeTraits("watch"))).toBe(false);
   });
 });

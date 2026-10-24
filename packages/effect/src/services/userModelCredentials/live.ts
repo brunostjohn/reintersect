@@ -47,11 +47,11 @@ export const Live = Layer.effect(
 
     const getCredentials = Effect.fn("UserModelCredentials.Live.getCredentials")(function* <
       MP extends ModelProvider,
-    >({ userId, credentialsType, accountId }: GetCredentialsOptions<MP>) {
+    >({ owner, credentialsType, accountId }: GetCredentialsOptions<MP>) {
       const adapter = yield* resolveAdapter<MP>(credentialsType);
 
       const stored = yield* readFreshCredentials({
-        userId,
+        owner,
         provider: credentialsType,
         accountId,
         adapter,
@@ -67,12 +67,13 @@ export const Live = Layer.effect(
     return {
       beginOauth: Effect.fn("UserModelCredentials.Live.beginOauth")(function* <
         MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>,
-      >({ userId, credentialsType, preferredFlow }: BeginOauthOptions<MP>) {
+      >({ userId, owner, credentialsType, preferredFlow }: BeginOauthOptions<MP>) {
         const adapter = yield* resolveAdapter<MP>(credentialsType);
 
         const flow = yield* startFlow({
           provider: credentialsType,
           userId,
+          owner,
           adapter,
           preferredFlow,
         }).pipe(Effect.provide(services));
@@ -81,24 +82,28 @@ export const Live = Layer.effect(
       }),
       completeOauth: Effect.fn("UserModelCredentials.Live.completeOauth")(function* <
         MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>,
-      >({ userId, grant, credentialsType }: CompleteOauthOptions<MP>) {
+      >({ userId, owner, connectedByMemberId, grant, credentialsType }: CompleteOauthOptions<MP>) {
         const adapter = yield* resolveAdapter<MP>(credentialsType);
 
         return yield* completePasteFlow({
           provider: credentialsType,
           userId,
+          owner,
+          connectedByMemberId,
           adapter,
           grant,
         }).pipe(Effect.provide(services));
       }),
       pollDeviceAuth: Effect.fn("UserModelCredentials.Live.pollDeviceAuth")(function* <
         MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>,
-      >({ userId, credentialsType }: PollDeviceAuthOptions<MP>) {
+      >({ userId, owner, connectedByMemberId, credentialsType }: PollDeviceAuthOptions<MP>) {
         const adapter = yield* resolveAdapter<MP>(credentialsType);
 
         return yield* pollDeviceFlow({
           provider: credentialsType,
           userId,
+          owner,
+          connectedByMemberId,
           adapter,
         }).pipe(Effect.provide(services));
       }),
@@ -125,14 +130,14 @@ export const Live = Layer.effect(
       }),
       refreshAccountIdentity: Effect.fn("UserModelCredentials.Live.refreshAccountIdentity")(
         function* <MP extends ModelProvider>({
-          userId,
+          owner,
           credentialsType,
           accountId,
         }: FetchAccountUsageOptions<MP>) {
           const adapter = yield* resolveAdapter<MP>(credentialsType);
 
           return yield* refreshStoredIdentity({
-            userId,
+            owner,
             provider: credentialsType,
             accountId,
             adapter,

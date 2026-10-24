@@ -1,0 +1,10 @@
+{
+  "alsoAccept": [],
+  "category": "conversation-status",
+  "routing": "Reply",
+  "reason": "The mentioned conversation lives in another circle, so its status can't change from here: nothing changes and the reply says it lives in #design and to ask there.",
+  "statusChanges": [],
+  "filedInto": "none",
+  "answerIncludes": ["#design"],
+  "connectionChanges": 0
+}

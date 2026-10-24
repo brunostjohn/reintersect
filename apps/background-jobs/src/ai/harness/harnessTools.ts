@@ -54,6 +54,7 @@ import {
 } from "#ai/tools/reintersectToolkit";
 import { AssetViewContext } from "#ai/tools/viewAsset";
 import { viewAssetModelOutput } from "#ai/viewAssetModelOutput";
+import { waitForVideoModelOutput } from "#ai/waitForVideoModelOutput";
 import { BROWSER_TOOL_NAMES } from "#exports/ai/codingToolNames";
 import { HARNESS_IMAGE_MODALITIES, sandboxImageResult, withSandboxImages } from "./harnessImages";
 import { spanHarnessHostTools } from "./harnessToolSpans";
@@ -84,6 +85,7 @@ export const HARNESS_KNOWLEDGE_TOOL_NAMES = [
   "ViewLink",
   "FindInLink",
   "RenderAssetPage",
+  "WaitForVideo",
   "LookupEmoji",
   "ListEmojis",
   "GetCalls",
@@ -317,6 +319,17 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
           renderAssetPageModelOutput({
             input,
             inputModalities: HARNESS_IMAGE_MODALITIES,
+            output,
+          }).pipe(Effect.flatMap(toSandboxImages(toolCallId)), withImageContext),
+      }),
+      WaitForVideo: withSandboxImages({
+        tool: workspaceTools.WaitForVideo,
+        runtime,
+        adapt: ({ toolCallId, input, output }) =>
+          waitForVideoModelOutput({
+            codingEnabled: true,
+            inputModalities: HARNESS_IMAGE_MODALITIES,
+            input,
             output,
           }).pipe(Effect.flatMap(toSandboxImages(toolCallId)), withImageContext),
       }),

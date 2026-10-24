@@ -140,3 +140,13 @@
     <CircleAgentModelSetting />
   </CircleAgentModelStoryProvider>
 </Story>
+
+<Story name="Workspace subscription available">
+  <CircleAgentModelStoryProvider
+    models={EVERY_MODEL}
+    workspace={WORKSPACE}
+    pool={{ claudeUsable: true, codexUsable: false }}
+  >
+    <CircleAgentModelSetting />
+  </CircleAgentModelStoryProvider>
+</Story>

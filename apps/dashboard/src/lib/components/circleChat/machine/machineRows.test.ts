@@ -2,6 +2,14 @@ import type { CircleChatNudgeRow } from "@reintersect/zero";
 import type { AgreedNudge, ProactiveMessage } from "$lib/components/circleChat/types";
 import type { DecisionRunSource } from "./machineRows";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import {
+  documentNode,
+  paragraphNode,
+  personMentionNode,
+  textDocument,
+  textNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
 import { Option } from "effect";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { message } from "$lib/components/circleChat/chat/chatStoryFixtures";
@@ -12,11 +20,13 @@ import {
   focusesExactly,
   loopStripSince,
   nudgeStack,
+  plainTextNote,
   proactiveAnchor,
   proactiveCitations,
   proactiveDisplay,
   relatedElsewhere,
   runCardNeeded,
+  triageRunBrief,
   writingDecisions,
 } from "./machineRows";
 
@@ -272,6 +282,57 @@ describe("citationByline", () => {
     expect(citationByline({ name: "Kai", at: daysBefore(7), now })).toBe("Kai, Oct 2");
     expect(citationByline({ name: "Kai", at: new Date(2025, 11, 30).getTime(), now })).toBe(
       "Kai, Dec 30, 2025",
+    );
+  });
+});
+
+describe("plainTextNote", () => {
+  it("keeps the compact machine line for a text-only note and a note without content", () => {
+    expect(plainTextNote(textDocument(["This might reopen an earlier decision."]))).toBe(true);
+    expect(plainTextNote(null)).toBe(true);
+  });
+
+  it("renders the document once the note holds formatting, a mention or a block", () => {
+    expect(
+      plainTextNote(documentNode([paragraphNode([textNode("Friday", [{ type: "bold" }])])])),
+    ).toBe(false);
+    expect(
+      plainTextNote(documentNode([paragraphNode([personMentionNode("member-ada", "Ada")])])),
+    ).toBe(false);
+    expect(
+      plainTextNote(
+        documentNode([
+          textParagraphNode("Ada covered this."),
+          { type: "referenceBlock", attrs: { provider: "reintersect" } },
+        ]),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("triageRunBrief", () => {
+  it("briefs the run with the note's words and a link back to the conversation", () => {
+    expect(
+      triageRunBrief({
+        text: "Checkout errors started after the 14:02 deploy.\n\ncheckout-api: 412 errors",
+        title: "Checkout 500s",
+        href: "https://app.reintersect.com/circles/launch/conversation/post-checkout",
+      }),
+    ).toStrictEqual(
+      documentNode([
+        textParagraphNode("Checkout errors started after the 14:02 deploy."),
+        textParagraphNode("checkout-api: 412 errors"),
+        paragraphNode([
+          textNode("Checkout 500s", [
+            {
+              type: "link",
+              attrs: {
+                href: "https://app.reintersect.com/circles/launch/conversation/post-checkout",
+              },
+            },
+          ]),
+        ]),
+      ]),
     );
   });
 });

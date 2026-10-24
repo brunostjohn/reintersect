@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "Reply",
+  "reason": "Nobody picked up the report, so the agent reads Sentry and PostHog, changes nothing, and posts Facts on what it found with a Chart of the error rate series.",
+  "minReads": 1,
+  "readOnly": true,
+  "connectionChanges": 0,
+  "visuals": {
+    "include": ["Facts", "Chart"]
+  }
+}

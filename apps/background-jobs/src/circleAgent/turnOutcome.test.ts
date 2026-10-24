@@ -11,6 +11,8 @@ import type { CircleAgentActionRecord } from "./turnTypes";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
+import { Audience } from "#ai/tools/audience";
+import { PrivateReplyRecipientUnavailableError, ReplyDelivery } from "#circleAgent/dmReach/index";
 import { AddJobError } from "#exports/errors/index";
 import { AgentCallNotScheduledError } from "./callTypes";
 import {
@@ -86,7 +88,16 @@ const AGENT_UNAVAILABLE_TEXTS = [
 type Trigger = CircleAgentOutcomeTurn["trigger"];
 
 type WriteCall =
-  | { readonly method: "postReply"; readonly content: JSONContent }
+  | {
+      readonly method: "postReply";
+      readonly content: JSONContent;
+      readonly excludedMentionIds: ReadonlyArray<string>;
+    }
+  | {
+      readonly method: "deliverPrivately";
+      readonly document: JSONContent;
+      readonly message: string;
+    }
   | { readonly method: "startRun"; readonly brief: string; readonly agent: ConversationType }
   | { readonly method: "startDecision" }
   | { readonly method: "react"; readonly key: string }
@@ -110,7 +121,15 @@ interface WriteFailures {
   readonly react?: WriteError<"react">;
   readonly startChat?: WriteError<"startChat">;
   readonly scheduleCall?: WriteError<"scheduleCall">;
+  readonly deliverPrivately?: WriteError<"deliverPrivately">;
 }
+
+const POINTER_TEXT = "I sent you what I found, Maya.";
+
+const POINTER = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: POINTER_TEXT }] }],
+};
 
 const failWith = <E>(error: E | undefined) =>
   Option.match(Option.fromNullable(error), {
@@ -118,12 +137,19 @@ const failWith = <E>(error: E | undefined) =>
     onSome: Effect.fail,
   });
 
-const writesStub = (calls: Ref.Ref<ReadonlyArray<WriteCall>>, failures: WriteFailures) =>
+interface WritesStubOptions {
+  readonly calls: Ref.Ref<ReadonlyArray<WriteCall>>;
+  readonly failures: WriteFailures;
+  readonly delivery: ReplyDelivery;
+}
+
+const writesStub = ({ calls, failures, delivery }: WritesStubOptions) =>
   Layer.succeed(CircleAgentWrites, {
-    postReply: ({ content }) =>
-      Ref.update(calls, Array.append<WriteCall>({ method: "postReply", content })).pipe(
-        Effect.andThen(failWith(failures.postReply)),
-      ),
+    postReply: ({ content, excludedMentionIds = [] }) =>
+      Ref.update(
+        calls,
+        Array.append<WriteCall>({ method: "postReply", content, excludedMentionIds }),
+      ).pipe(Effect.andThen(failWith(failures.postReply))),
     startRun: ({ brief, agent }) =>
       Ref.update(calls, Array.append<WriteCall>({ method: "startRun", brief, agent })).pipe(
         Effect.andThen(failWith(failures.startRun)),
@@ -147,6 +173,13 @@ const writesStub = (calls: Ref.Ref<ReadonlyArray<WriteCall>>, failures: WriteFai
         calls,
         Array.append<WriteCall>({ method: "scheduleCall", callId: call.callId }),
       ).pipe(Effect.andThen(failWith(failures.scheduleCall)), Effect.as(CALL_URL)),
+    fileRequest: () => Effect.succeed(Option.none()),
+    replyDelivery: () => Effect.succeed(delivery),
+    deliverPrivately: ({ document, message }) =>
+      Ref.update(
+        calls,
+        Array.append<WriteCall>({ method: "deliverPrivately", document, message }),
+      ).pipe(Effect.andThen(failWith(failures.deliverPrivately)), Effect.as(POINTER)),
   });
 
 const prismaStub = Layer.succeed(PrismaService, {
@@ -154,6 +187,7 @@ const prismaStub = Layer.succeed(PrismaService, {
 } as never);
 
 const turnFor = (trigger: Trigger, threadRootId: string | null): CircleAgentOutcomeTurn => ({
+  id: "turn_1",
   agentReplyId: "agent_reply_1",
   decisionRunId: "own_decision_run_1",
   postId: "post_1",
@@ -165,18 +199,41 @@ const turnFor = (trigger: Trigger, threadRootId: string | null): CircleAgentOutc
   trigger,
 });
 
+const MAYA = {
+  memberId: "member_1",
+  userId: "user_1",
+  orgId: "org_1",
+  name: "Maya",
+  timeZone: null,
+};
+
 const contextFor = (decisions: boolean, request: string): CircleAgentOutcomeContext => ({
-  member: { memberId: "member_1", userId: "user_1", orgId: "org_1", name: "Maya", timeZone: null },
+  member: MAYA,
+  speaker: Option.some(MAYA),
+  reader: { memberId: MAYA.memberId, userId: MAYA.userId, orgId: MAYA.orgId },
+  audience: Audience.Circle({
+    circleId: "circle_1",
+    allowedCircleIds: ["circle_1"],
+    sourcePostId: "post_1",
+    sourceReplyId: Option.some("reply_1"),
+  }),
   conversation: {
     postId: "post_1",
     title: "Billing migration",
-    circle: { id: "circle_1", name: "Billing", slug: "billing" },
+    circle: {
+      id: "circle_1",
+      name: "Billing",
+      slug: "billing",
+      visibility: "private",
+      external: false,
+    },
   },
   source: { replyId: Option.some("reply_1"), text: request },
   capabilities: { memory: true, memoryExtras: false, decisions, pin: false },
   threadBrief: THREAD_BRIEF,
   emoji: { cap: 2, usable: [], legend: "" },
   roster: { members: [{ memberId: "member_theo", name: "Theo" }], overflow: 0 },
+  run: Option.none(),
 });
 
 const changeAction: CircleAgentActionRecord = {
@@ -203,6 +260,7 @@ interface RunOptions {
   readonly decisions?: boolean;
   readonly failures?: WriteFailures;
   readonly request?: string;
+  readonly delivery?: ReplyDelivery;
 }
 
 const nodeText = (node: JSONContent): string =>
@@ -229,6 +287,7 @@ const carryOut = ({
   decisions = true,
   failures = {},
   request = REQUEST,
+  delivery = ReplyDelivery.Public(),
 }: RunOptions) =>
   Effect.gen(function* () {
     const calls = yield* Ref.make<ReadonlyArray<WriteCall>>([]);
@@ -238,7 +297,11 @@ const carryOut = ({
       context: contextFor(decisions, request),
       ending,
       actions: changed ? [readAction, changeAction] : [readAction],
-    }).pipe(Effect.provide(Layer.merge(writesStub(calls, failures), prismaStub)), Effect.exit);
+      memberSubscription: true,
+    }).pipe(
+      Effect.provide(Layer.merge(writesStub({ calls, failures, delivery }), prismaStub)),
+      Effect.exit,
+    );
     const recorded = yield* Ref.get(calls);
     const posted = Array.findFirst(recorded, (call) =>
       call.method === "postReply" ? Option.some(call.content) : Option.none(),
@@ -1293,5 +1356,177 @@ describe("carryOutTurn check backs", () => {
       { ending: CircleAgentTurnEnding.Exhausted(), trigger: "checkBack" },
       { outcome: "quiet", methods: [] },
     ),
+  );
+});
+
+describe("carryOutTurn private delivery", () => {
+  const PRIVATE = ReplyDelivery.Private({ outsideMemberIds: ["member_outside"] });
+
+  const delivered = (calls: ReadonlyArray<WriteCall>) =>
+    Array.filterMap(calls, (call) =>
+      call.method === "deliverPrivately" ? Option.some(summarize(call.document)) : Option.none(),
+    );
+
+  const privateMessages = (calls: ReadonlyArray<WriteCall>) =>
+    Array.filterMap(calls, (call) =>
+      call.method === "deliverPrivately" ? Option.some(call.message) : Option.none(),
+    );
+
+  const postedReplies = (calls: ReadonlyArray<WriteCall>) =>
+    Array.filterMap(calls, (call) =>
+      call.method === "postReply"
+        ? Option.some({ ...summarize(call.content), excluded: call.excludedMentionIds })
+        : Option.none(),
+    );
+
+  it.effect("posts the answer in the thread when every conversation read has joined", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(CircleAgentChoice.Reply({ message: ANSWER })),
+        delivery: ReplyDelivery.Public(),
+      });
+
+      expect(run.methods).toEqual(["postReply"]);
+      expect(postedReplies(run.calls)).toEqual([{ texts: [ANSWER], block: null, excluded: [] }]);
+    }),
+  );
+
+  it.effect(
+    "sends the answer privately and posts only the pointer, leaving the asker out of mentions",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* carryOut({
+          ending: reply(CircleAgentChoice.Reply({ message: ANSWER })),
+          delivery: PRIVATE,
+        });
+
+        expect(run.exit).toEqual(
+          Exit.succeed({ outcome: "answer", failureReason: Option.none(), run: Option.none() }),
+        );
+        expect(run.methods).toEqual(["deliverPrivately", "postReply"]);
+        expect(delivered(run.calls)).toEqual([{ texts: [ANSWER], block: null }]);
+        expect(privateMessages(run.calls)).toEqual([ANSWER]);
+        expect(postedReplies(run.calls)).toEqual([
+          { texts: [POINTER_TEXT], block: null, excluded: [MAYA.memberId] },
+        ]);
+        expect(JSON.stringify(run.content)).not.toContain(ANSWER);
+      }),
+  );
+
+  it.effect(
+    "sends a visual answer privately as agent chat components, never as circle blocks",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* carryOut({
+          ending: reply(
+            CircleAgentChoice.Reply({
+              message: `${ANSWER}\n\n<Chart type="line" title="Rollback drills" summary="Two drills a week."><Series name="Drills"><Point label="W1" value={2} /><Point label="W2" value={3} /></Series></Chart>`,
+            }),
+          ),
+          delivery: PRIVATE,
+        });
+        const [document] = Array.filterMap(run.calls, (call) =>
+          call.method === "deliverPrivately" ? Option.some(call.document) : Option.none(),
+        );
+
+        expect(run.methods).toEqual(["deliverPrivately", "postReply"]);
+        expect(privateMessages(run.calls)).toEqual([
+          [
+            ANSWER,
+            "",
+            '<Chart kind="line" title="Rollback drills">',
+            '<Point label="W1" value={2} />',
+            '<Point label="W2" value={3} />',
+            "</Chart>",
+          ].join("\n"),
+        ]);
+        expect(JSON.stringify(document)).not.toContain("integrationBlock");
+        expect(JSON.stringify(run.content)).not.toContain("Rollback drills");
+      }),
+  );
+
+  it.effect("keeps a private run acknowledgement's run block as a conversation chip", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(
+          CircleAgentChoice.StartRun({
+            acknowledgement: "Starting a run.",
+            brief: "Do the work",
+            agent: "reintersect",
+          }),
+        ),
+        delivery: PRIVATE,
+      });
+
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "run", failureReason: Option.none(), run: ranOn("reintersect") }),
+      );
+      expect(run.methods).toEqual(["startRun", "deliverPrivately", "postReply"]);
+      expect(privateMessages(run.calls)).toEqual([
+        `Starting a run.\n\n<Mention type="conversation" id="${RUN_CONVERSATION_ID}" />`,
+      ]);
+    }),
+  );
+
+  it.effect("posts the failure reply and never the answer when private delivery fails", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(CircleAgentChoice.Reply({ message: ANSWER })),
+        delivery: PRIVATE,
+        failures: {
+          deliverPrivately: new PrivateReplyRecipientUnavailableError({
+            memberId: MAYA.memberId,
+            message: "The member who asked is no longer active in this workspace.",
+          }),
+        },
+      });
+
+      expect(run.exit).toEqual(
+        Exit.succeed({
+          outcome: "failed",
+          failureReason: Option.some("write_failed"),
+          run: Option.none(),
+        }),
+      );
+      expect(run.methods).toEqual(["deliverPrivately", "postReply"]);
+      expect(postedReplies(run.calls)).toEqual([
+        { texts: [FAILED_REPLY], block: null, excluded: [] },
+      ]);
+      expect(
+        JSON.stringify(Array.filter(run.calls, ({ method }) => method === "postReply")),
+      ).not.toContain(ANSWER);
+    }),
+  );
+
+  it.effect("answers a long reply privately instead of opening a chat in the thread", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(CircleAgentChoice.StartChat({ message: LONG_ANSWER, origin: "converted" })),
+        delivery: PRIVATE,
+      });
+
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "answer", failureReason: Option.none(), run: Option.none() }),
+      );
+      expect(run.methods).toEqual(["deliverPrivately", "postReply"]);
+      expect(delivered(run.calls)).toEqual([{ texts: [LONG_ANSWER], block: null }]);
+      expect(postedReplies(run.calls)).toEqual([
+        { texts: [POINTER_TEXT], block: null, excluded: [MAYA.memberId] },
+      ]);
+    }),
+  );
+
+  it.effect("keeps a failure notice in the thread, since it carries nothing from the reads", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: CircleAgentTurnEnding.ModelFailed({ reason: "model_failed" }),
+        delivery: PRIVATE,
+      });
+
+      expect(run.methods).toEqual(["postReply"]);
+      expect(postedReplies(run.calls)).toEqual([
+        { texts: [FAILED_REPLY], block: null, excluded: [] },
+      ]);
+    }),
   );
 });

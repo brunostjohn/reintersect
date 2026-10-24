@@ -3,7 +3,7 @@ import { Array, HashSet, Option, Order, pipe } from "effect";
 
 const EXTRA_USAGE_PENALTY = 1000;
 
-const FULL_PERCENT = 100;
+export const FULL_PERCENT = 100;
 
 const byAge = Order.combine(
   Order.mapInput(Order.Date, (account: ModelAccount) => account.createdAt),
@@ -87,7 +87,7 @@ export interface PickByHeadroomOptions {
   readonly family: Option.Option<string>;
 }
 
-export const pickByHeadroom = ({ accounts, now, family }: PickByHeadroomOptions) =>
+export const rankByHeadroom = ({ accounts, now, family }: PickByHeadroomOptions) =>
   pipe(
     accounts,
     Array.sort(
@@ -98,8 +98,10 @@ export const pickByHeadroom = ({ accounts, now, family }: PickByHeadroomOptions)
         byAge,
       ),
     ),
-    Array.head,
   );
+
+export const pickByHeadroom = (options: PickByHeadroomOptions) =>
+  Array.head(rankByHeadroom(options));
 
 export const blockedUntil = (account: ModelAccount, family: Option.Option<string>) => {
   const scoped = familyLimit(account, family);

@@ -2,6 +2,7 @@ import type { PlacementFollowUps } from "#circleChat/types";
 import { createUlid } from "@reintersect/database/ulid";
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import { scheduleAppMessageFiled } from "#apps/events/structureHooks";
+import { steerRunsForFiling } from "#circleChat/runSteer/schedule";
 import { scheduleChatBurstNotifications } from "#notifications/circleChat/burst";
 import { StructuringScheduling } from "./scheduling.ts";
 
@@ -48,6 +49,10 @@ export const schedulePlacementFollowUps = Effect.fn("circleChat.jobs.followUps")
         key: requestKey,
         payload: { teamId, filing: "machine", changes: followUps.filed },
       }),
+      steerRunsForFiling({
+        filed: followUps.filed,
+        activity: { id: createUlid(nowMs), occurredAt: nowMs },
+      }).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(followUps.filed))),
     ],
     { concurrency: "unbounded", discard: true },
   );

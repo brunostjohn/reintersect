@@ -2,7 +2,9 @@ import type { MultiSearchQuery } from "meilisearch";
 import type { RunnableScope } from "./catalogTypes";
 import { Array, pipe } from "effect";
 import { internalToolkitSlug } from "#schema/integrations";
+import { isReadOnlyTool, KNOWN_READ_ONLY_TOOL_SLUGS } from "#services/connectedTools/execute/refs";
 import { EMBEDDER_NAME_BY_INDEX } from "#types/index";
+import { composioDocumentId } from "./catalogDocuments";
 import { inList, quoted } from "./catalogIndex";
 
 export interface ConnectorSearchTuning {
@@ -34,6 +36,17 @@ export const scopedToolkits = (toolkits: ReadonlyArray<string>) =>
 const scopeClause = (toolkits: ReadonlyArray<string>) =>
   Array.isNonEmptyReadonlyArray(toolkits) ? [inList("toolkit", toolkits)] : [];
 
+const KNOWN_READ_ONLY_DOCUMENT_IDS = Array.map(KNOWN_READ_ONLY_TOOL_SLUGS, composioDocumentId);
+
+const readOnlyClause = (scope: RunnableScope) =>
+  scope.readOnly === true
+    ? [`(readOnly = true OR ${inList("id", KNOWN_READ_ONLY_DOCUMENT_IDS)})`]
+    : [];
+
+export const readOnlyAllows =
+  (scope: RunnableScope) => (tool: { readonly slug: string; readonly readOnly: boolean }) =>
+    scope.readOnly !== true || isReadOnlyTool(tool);
+
 const composioClause = (scope: RunnableScope) => {
   const connected = [...scope.composio.keys()];
   const runnable = Array.isNonEmptyReadonlyArray(connected)
@@ -48,6 +61,7 @@ export const runnableMcpDocumentIds = (scope: RunnableScope) =>
     scope.mcp,
     Array.flatMap((connector) => connector.tools),
     Array.filter((tool) => scope.mode === "attended" || !tool.requiresApproval),
+    Array.filter(readOnlyAllows(scope)),
     Array.map((tool) => tool.documentId),
   );
 
@@ -66,6 +80,7 @@ export const runnableFilter = ({ scope, toolkits }: ScopedFilterOptions) =>
   Array.join(
     [
       `(${Array.join([composioClause(scope), ...mcpClauses(scope)], " OR ")})`,
+      ...readOnlyClause(scope),
       ...scopeClause(toolkits),
     ],
     " AND ",

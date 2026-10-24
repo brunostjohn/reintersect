@@ -1,6 +1,6 @@
-import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { FinishedActionOutcome } from "./ledgerTypes";
+import type { CircleAgentModeTraits } from "./modes";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
@@ -15,6 +15,7 @@ import {
 } from "./checkBackTypes";
 import { CircleAgentWriteLedger } from "./ledgerTypes";
 import { localTimeLabel, memberTimeZone, parseLocalTime } from "./localTime";
+import { allowsWrite } from "./modes";
 import { CircleAgentToolTurn } from "./toolkitTypes";
 
 const CHECK_BACK_LIMIT_MESSAGE =
@@ -32,7 +33,7 @@ const TOO_SOON_MESSAGE =
 const TOO_LATE_MESSAGE =
   "That time is more than 30 days away. Pick a time within the next 30 days.";
 
-export const checkBackOffered = (mode: CircleAgentTrigger) => mode !== "checkBack";
+export const checkBackOffered = (traits: CircleAgentModeTraits) => allowsWrite(traits, "checkBack");
 
 export const ScheduleCheckBack = Tool.make("ScheduleCheckBack", {
   description:
@@ -96,6 +97,58 @@ export const checkBackDue = ({ at, timeZone, now }: CheckBackDueOptions) =>
     },
   });
 
+export interface CreateCheckBackOptions {
+  readonly organizationId: string;
+  readonly postId: string;
+  readonly threadRootId: string;
+  readonly requestedByMemberId: string;
+  readonly promiseReplyId: string;
+  readonly about: string;
+  readonly dueAt: Date;
+  readonly now: number;
+}
+
+export const createCheckBack = Effect.fn("circleAgent.checkBack.create")(function* ({
+  organizationId,
+  postId,
+  threadRootId,
+  requestedByMemberId,
+  promiseReplyId,
+  about,
+  dueAt,
+  now,
+}: CreateCheckBackOptions) {
+  const db = yield* PrismaService;
+  const scheduling = yield* CircleAgentCheckBackScheduling;
+
+  const created = yield* db.circleAgentCheckBack.create({
+    data: {
+      organizationId,
+      postId,
+      threadRootId,
+      requestedByMemberId,
+      promiseReplyId,
+      about,
+      dueAt,
+      createdAt: new Date(now),
+    },
+    select: { id: true },
+  });
+
+  yield* scheduling
+    .scheduleCheckBack({ checkBackId: created.id, delay: Duration.millis(dueAt.getTime() - now) })
+    .pipe(
+      Effect.tapError(() =>
+        db.circleAgentCheckBack.updateMany({
+          where: { id: created.id, status: "pending" },
+          data: { status: "cancelled" },
+        }),
+      ),
+    );
+
+  return created.id;
+});
+
 interface WriteCheckBackOptions {
   readonly about: string;
   readonly dueAt: Date;
@@ -108,47 +161,35 @@ const writeCheckBack = Effect.fn("circleAgent.checkBack.write")(function* ({
   now,
 }: WriteCheckBackOptions) {
   const db = yield* PrismaService;
-  const scheduling = yield* CircleAgentCheckBackScheduling;
   const analytics = yield* AnalyticsService;
   const member = yield* CurrentUser;
   const turn = yield* CircleAgentToolTurn;
 
   const threadRootId = turn.threadRootId ?? turn.promiseReplyId;
-  const created = yield* db.circleAgentCheckBack.create({
-    data: {
-      organizationId: turn.organizationId,
-      postId: turn.postId,
-      threadRootId,
-      requestedByMemberId: member.memberId,
-      promiseReplyId: turn.promiseReplyId,
-      about,
-      dueAt,
-      createdAt: new Date(now),
-    },
-    select: { id: true },
+  const checkBackId = yield* createCheckBack({
+    organizationId: turn.organizationId,
+    postId: turn.postId,
+    threadRootId,
+    requestedByMemberId: member.memberId,
+    promiseReplyId: turn.promiseReplyId,
+    about,
+    dueAt,
+    now,
   });
   const delay = Duration.millis(dueAt.getTime() - now);
 
-  yield* scheduling.scheduleCheckBack({ checkBackId: created.id, delay }).pipe(
-    Effect.tapError(() =>
-      db.circleAgentCheckBack.updateMany({
-        where: { id: created.id, status: "pending" },
-        data: { status: "cancelled" },
-      }),
-    ),
-  );
   yield* db.circleAgentCheckBack.updateMany({
-    where: { postId: turn.postId, threadRootId, status: "pending", id: { not: created.id } },
+    where: { postId: turn.postId, threadRootId, status: "pending", id: { not: checkBackId } },
     data: { status: "cancelled" },
   });
   yield* analytics
     .forSubject({ circleId: turn.circleId, ...member })
     .capture("circle_agent_check_back_scheduled", {
       lead_minutes: Math.round(Duration.toMinutes(delay)),
-      $insert_id: `circle-agent-check-back-scheduled-${created.id}`,
+      $insert_id: `circle-agent-check-back-scheduled-${checkBackId}`,
     });
 
-  return created.id;
+  return checkBackId;
 });
 
 const checkBackOutcome = (attempt: Either.Either<string, string>): FinishedActionOutcome =>

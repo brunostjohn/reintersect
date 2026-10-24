@@ -16,6 +16,7 @@ import {
 } from "#ai/adapters/claudeCode/constants";
 import { createClaudeCodeFetch } from "#ai/adapters/claudeCode/fetch";
 import { claudeCodeProviderOptions } from "#ai/adapters/claudeCode/providerOptions";
+import { honoursRequiredToolChoice } from "#ai/adapters/claudeCode/toolChoice";
 
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const SESSION_ID = "11111111-2222-4333-8444-555555555555";
@@ -520,6 +521,46 @@ describe("createClaudeCodeFetch", () => {
     expect(sent.tool_choice).toEqual({ type: "auto" });
     expect(sent.output_config.format).toEqual({ type: "json_schema", schema });
     expect(seen[0].headers.get("anthropic-beta")).toContain("structured-outputs-2025-11-13");
+  });
+
+  it.each([
+    ...CLAUDE_5_5_MODELS.flatMap((model) =>
+      (["low", "medium", "high", "xhigh", "max"] as const).map((effort) => ({ model, effort })),
+    ),
+    { model: "claude-sonnet-5", effort: "medium" as const },
+    { model: "claude-sonnet-4-6", effort: "medium" as const },
+  ])(
+    "predicts the tool choice the adapter sends for $model at $effort effort",
+    async ({ model, effort }) => {
+      const { claudeFetch, seen } = harness();
+
+      await claudeCodeAnthropic(claudeFetch)(model).doGenerate({
+        prompt: [{ role: "user", content: [{ type: "text", text: "Declare the outcome." }] }],
+        tools: [{ type: "function", name: "Reply", inputSchema: { type: "object" } }],
+        toolChoice: { type: "required" },
+        reasoning: effort === "max" ? undefined : effort,
+        providerOptions: claudeCodeProviderOptions(effort),
+      });
+
+      const sent = await sentBody(seen[0]);
+      const honoured = honoursRequiredToolChoice({
+        modelProvider: "AnthropicClaudeCode",
+        modelId: model,
+      });
+
+      expect(sent.tool_choice.type).toBe(honoured ? "any" : "auto");
+    },
+  );
+
+  it("treats every Claude 5.5 model as unable to force a tool call, and Codex as able", () => {
+    expect(
+      CLAUDE_5_5_MODELS.map((modelId) =>
+        honoursRequiredToolChoice({ modelProvider: "AnthropicClaudeCode", modelId }),
+      ),
+    ).toEqual([false, false]);
+    expect(
+      honoursRequiredToolChoice({ modelProvider: "OpenAICodex", modelId: "gpt-5.6-luna" }),
+    ).toBe(true);
   });
 
   it.each(CLAUDE_5_5_MODELS)("streams %s reasoning and tools", async (model) => {

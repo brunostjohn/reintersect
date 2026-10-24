@@ -38,6 +38,7 @@ const LOOPBACK_URL =
 const renderStep = (props: Record<string, unknown> = {}) =>
   render(StepPasteCode, {
     provider: "AnthropicClaudeCode",
+    owner: "personal",
     flow: PASTE_FLOW,
     failure: null,
     onConnected: vi.fn(),

@@ -3,26 +3,29 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option } from "effect";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  AGENT_MESSAGE_REPLY_SELECT,
+  loadAgentMessages,
+  replyMessageInput,
+} from "#ai/agentMessages/index";
+import { Audience } from "#ai/tools/audience";
 
 const CONTEXT_MESSAGES = 12;
-const MESSAGE_CHAR_CAP = 700;
+const MESSAGE_CHAR_CAP = AGENT_MESSAGE_BUDGETS.replyHint.perMessage;
 const SEARCH_MESSAGES = 4;
 const SEARCH_CHAR_CAP = 2000;
 const SEARCH_TITLE_CHAR_CAP = 300;
 const SEARCH_PARENT_CHAR_CAP = 400;
 
-const MESSAGE_SELECT = {
-  id: true,
-  content: true,
-  createdAt: true,
-  author: {
-    select: {
-      id: true,
-      displayName: true,
-      member: { select: { user: { select: { name: true } } } },
-    },
-  },
-} satisfies Prisma.TeamMessageBoardPostCommentSelect;
+type ContextMessageRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
+  select: typeof AGENT_MESSAGE_REPLY_SELECT;
+}>;
+
+interface RenderedLines {
+  readonly text: ReadonlyArray<string>;
+  readonly search: ReadonlyArray<string>;
+}
 
 export interface ReplyHintContextOptions {
   readonly replyId: string;
@@ -66,7 +69,7 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
         where: { teamId, internal: false, AND: [beforeTarget] },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: CONTEXT_MESSAGES,
-        select: MESSAGE_SELECT,
+        select: AGENT_MESSAGE_REPLY_SELECT,
       }),
       conversationId === null
         ? Effect.succeed([])
@@ -74,7 +77,7 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
             where: { postId: conversationId, internal: false, AND: [beforeTarget] },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             take: CONTEXT_MESSAGES,
-            select: MESSAGE_SELECT,
+            select: AGENT_MESSAGE_REPLY_SELECT,
           }),
       Array.isEmptyReadonlyArray(parentIds)
         ? Effect.succeed([])
@@ -85,7 +88,7 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
               createdAt: { lte: target.createdAt },
               AND: [circleWhere],
             },
-            select: MESSAGE_SELECT,
+            select: AGENT_MESSAGE_REPLY_SELECT,
           }),
     ],
     { concurrency: 3 },
@@ -94,16 +97,28 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
   const rows = Array.reverse(
     Array.filter(nearby, (message) => !Array.some(conversation, ({ id }) => id === message.id)),
   );
-  const renderMessages = (messages: typeof rows) =>
-    Effect.forEach(messages, (message) =>
-      convertToPlainText("comments", message.content as JSONContent).pipe(
-        Effect.map(
-          (text) =>
-            `${message.author.displayName ?? message.author.member?.user.name ?? message.author.id}: ${text.slice(0, MESSAGE_CHAR_CAP)}`,
+  const renderMessages = (messages: ReadonlyArray<ContextMessageRow>) => {
+    const inputs = Array.map(messages, replyMessageInput);
+
+    return Effect.map(
+      loadAgentMessages({
+        rows: inputs,
+        audience: Audience.Caller(),
+        viewer: Option.none(),
+        budget: AGENT_MESSAGE_BUDGETS.replyHint,
+        replyScope: { circleId: teamId, sharedOnly: false },
+      }),
+      (rendered): RenderedLines => ({
+        text: Array.map(rendered, ({ text }) => text),
+        search: Array.zipWith(
+          inputs,
+          rendered,
+          (input, { body }) => `${input.authorName}: ${body}`,
         ),
-      ),
+      }),
     );
-  const [recentLines, conversationLines, parentLines, opener] = yield* Effect.all([
+  };
+  const [recent, inConversation, parentMessages, opener] = yield* Effect.all([
     renderMessages(rows),
     renderMessages(Array.reverse(conversation)),
     renderMessages(parents),
@@ -121,23 +136,23 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
         onEmpty: () => [],
         onNonEmpty: (lines) => ["Conversation opener:", ...lines],
       }),
-      ...Array.match(parentLines, {
+      ...Array.match(parentMessages.text, {
         onEmpty: () => [],
         onNonEmpty: (lines) => ["Replying to:", ...lines],
       }),
       "Earlier messages (oldest first):",
-      ...recentLines,
-      ...Array.match(conversationLines, {
+      ...recent.text,
+      ...Array.match(inConversation.text, {
         onEmpty: () => [],
         onNonEmpty: (lines) => ["Earlier in this conversation (oldest first):", ...lines],
       }),
     ].join("\n"),
     searchText: [
       ...Array.map(Array.take(opener, 1), (line) => line.slice(0, SEARCH_TITLE_CHAR_CAP)),
-      ...Array.map(parentLines, (line) => line.slice(0, SEARCH_PARENT_CHAR_CAP)),
+      ...Array.map(parentMessages.search, (line) => line.slice(0, SEARCH_PARENT_CHAR_CAP)),
       ...Array.reverse(
         Array.takeRight(
-          conversationLines.length > 0 ? conversationLines : recentLines,
+          inConversation.search.length > 0 ? inConversation.search : recent.search,
           SEARCH_MESSAGES,
         ),
       ),

@@ -100,6 +100,11 @@ export const runCardRefreshJob = Effect.fn("circleChat.jobs.cardRefresh")(functi
       Effect.tap((result) =>
         scheduling.syncPosts([postId]).pipe(Effect.when(() => result._tag === "Refreshed")),
       ),
+      Effect.tap((result) =>
+        scheduling
+          .findOverlap({ teamId, postId })
+          .pipe(Effect.when(() => result._tag === "Refreshed")),
+      ),
       Effect.tap(scheduleSettledWake),
       Effect.tap((result) =>
         Effect.transposeMapOption(lineRetry(result), ({ atMs, revision }) =>

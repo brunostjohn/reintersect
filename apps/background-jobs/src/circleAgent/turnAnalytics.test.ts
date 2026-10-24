@@ -20,7 +20,7 @@ import {
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Clock, Effect, Exit, Layer, Option, Ref, TestClock } from "effect";
 import { ensureAgentActor } from "./actor";
-import { recordCircleAgentTurnAnalytics } from "./turnAnalytics";
+import { recordCircleAgentTurnAnalytics, toolkitSlug } from "./turnAnalytics";
 import {
   circleAgentSourceKey,
   claimTurn,
@@ -42,7 +42,13 @@ const SUMMARY: CircleAgentTurnSummary = {
   outcome: "answer",
   failureReason: Option.none(),
   run: Option.none(),
-  model: Option.some({ provider: ModelProvider.OpenAICodex, steps: 4, toolCalls: 3 }),
+  model: Option.some({
+    provider: ModelProvider.OpenAICodex,
+    steps: 4,
+    toolCalls: 3,
+    owner: "member" as const,
+    poolFallbackReason: Option.none(),
+  }),
   connectionsAvailable: true,
 };
 
@@ -242,6 +248,7 @@ describe("recordCircleAgentTurnAnalytics", () => {
           outcome: "answer",
           failure_reason: undefined,
           model_provider: ModelProvider.OpenAICodex,
+          model_owner: "member",
           step_count: 4,
           tool_call_count: 3,
           connection_action_count: 1,
@@ -440,6 +447,61 @@ describe("recordCircleAgentTurnAnalytics", () => {
   );
 
   it.effect(
+    "reports who owns the subscription that answered and why the pool was skipped",
+    () =>
+      Effect.gen(function* () {
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+
+        const { turn } = yield* seedTurn;
+
+        yield* recordCircleAgentTurnAnalytics({
+          turn,
+          circleId: "circle-1",
+          summary: {
+            ...SUMMARY,
+            model: Option.some({
+              provider: ModelProvider.AnthropicClaudeCode,
+              steps: 2,
+              toolCalls: 1,
+              owner: "workspace" as const,
+              poolFallbackReason: Option.some("pool_limited" as const),
+            }),
+          },
+          startedAt: 0,
+        }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        const [completed] = yield* Ref.get(captures);
+
+        expect(completed?.properties).toMatchObject({
+          trigger: "implicit",
+          model_owner: "workspace",
+          pool_fallback_reason: "pool_limited",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "captures nothing for a turn whose asker is gone",
+    () =>
+      Effect.gen(function* () {
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+
+        const { turn } = yield* seedTurn;
+
+        yield* recordCircleAgentTurnAnalytics({
+          turn: { ...turn, requester: Option.none() },
+          circleId: "circle-1",
+          summary: SUMMARY,
+          startedAt: 0,
+        }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        expect(yield* Ref.get(captures)).toStrictEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "never fails when capture fails",
     () =>
       Effect.gen(function* () {
@@ -458,4 +520,44 @@ describe("recordCircleAgentTurnAnalytics", () => {
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
+});
+
+describe("toolkitSlug", () => {
+  it("names notepad, routine and watch writes by their own slugs", () => {
+    const action = (kind: "note" | "routine" | "watch") => ({
+      id: `action-${kind}`,
+      kind,
+      effect: "write" as const,
+      toolkit: Option.none(),
+      toolName: kind,
+      status: "succeeded" as const,
+      targetUrl: Option.none(),
+      targetRef: Option.none(),
+      failureCategory: Option.none(),
+      createdAt: new Date(0),
+      completedAt: Option.none(),
+    });
+
+    expect(
+      Array.map(["note", "routine", "watch"] as const, (kind) => toolkitSlug(action(kind))),
+    ).toEqual(["notes", "routines", "watches"]);
+  });
+
+  it("names a direct message read by its own slug", () => {
+    expect(
+      toolkitSlug({
+        id: "action-dm-read",
+        kind: "dmRead",
+        effect: "read",
+        toolkit: Option.none(),
+        toolName: "ReadMyDirectMessages",
+        status: "succeeded",
+        targetUrl: Option.none(),
+        targetRef: Option.none(),
+        failureCategory: Option.none(),
+        createdAt: new Date(0),
+        completedAt: Option.none(),
+      }),
+    ).toBe("direct_messages");
+  });
 });

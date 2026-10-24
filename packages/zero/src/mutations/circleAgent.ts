@@ -1,20 +1,33 @@
-import { decodeUlidTime, withUlidTimestamp } from "@reintersect/database/ulid";
+import {
+  clampSortPath,
+  decodeUlidTime,
+  deterministicUlid,
+  withUlidTimestamp,
+} from "@reintersect/database/ulid";
 import { isActiveDecisionRunStatus } from "@reintersect/decisions/utils";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { CIRCLE_AGENT_ACTOR_ID, Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { teamHead } from "#helpers/index";
 import { circleAgentChatMutators } from "#mutations/circleAgent.chat";
 import { circleAgentReactMutators } from "#mutations/circleAgent.react";
+import { lockSystemCircle } from "#mutations/circleChat/access";
+import { insertStreamEntry } from "#mutations/circleChat/surface";
 import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
 import { DecisionPostNotFoundError, decisionClientMutators } from "#mutations/decision";
+import { rejectUnfiledPolls } from "#mutations/documentPolls";
 import {
   assertCircleWritable,
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
 } from "#mutations/lockedEntities";
+
+export class UnpromptedChatCircleNotChatError extends Schema.TaggedError<UnpromptedChatCircleNotChatError>()(
+  "UnpromptedChatCircleNotChatError",
+  { teamId: Schema.String },
+) {}
 
 const millisecondAfterUlid = (id: string | null | undefined) =>
   Option.fromNullable(id).pipe(
@@ -34,9 +47,19 @@ export const circleAgentMutators = {
       content: Schema.Any,
       createdAt: Schema.Int,
       eventId: UlidSchema,
+      unattributed: Schema.optional(Schema.Boolean),
     }),
     Effect.fn("circleAgent.postReply.client")(function* ({
-      args: { id, postId, repliesToId, replyToMessageId, content, createdAt, eventId },
+      args: {
+        id,
+        postId,
+        repliesToId,
+        replyToMessageId,
+        content,
+        createdAt,
+        eventId,
+        unattributed,
+      },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -88,7 +111,7 @@ export const circleAgentMutators = {
         createdAt: effectiveAt,
         eventId: stampedEventId,
         authorId: CIRCLE_AGENT_ACTOR_ID,
-        triggeredByMemberId: ctx.memberId,
+        triggeredByMemberId: unattributed === true ? null : ctx.memberId,
         streamEntry: "whenSurfaceActive",
       });
 
@@ -155,6 +178,82 @@ export const circleAgentMutators = {
             ctx,
           }),
       });
+    }),
+  ),
+};
+
+export const circleAgentSystemMutators = {
+  postUnpromptedChatMessage: defineEffectMutator(
+    Schema.Struct({
+      teamId: Schema.String,
+      messageId: Cuid2Schema,
+      content: Schema.Any,
+      turnId: Schema.String,
+      replyToMessageId: Schema.optional(Schema.String),
+    }),
+    Effect.fn("circleAgent.postUnpromptedChatMessage.client")(function* ({
+      args: { teamId, messageId, content, turnId, replyToMessageId },
+    }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* Effect.annotateCurrentSpan({ turnId });
+
+      const team = yield* lockSystemCircle(teamId);
+
+      if (team.kind !== "chat") return yield* new UnpromptedChatCircleNotChatError({ teamId });
+
+      yield* assertCircleWritable(team.id);
+
+      const existing = yield* tx.run(
+        builder.teamMessageBoardPostComment.where("id", "=", messageId).one(),
+      );
+
+      yield* Effect.annotateCurrentSpan({ messageExisted: existing !== undefined });
+      if (existing !== undefined) return { messageId };
+
+      yield* Effect.transposeMapOption(Option.fromNullable(replyToMessageId), (targetId) =>
+        tx
+          .run(
+            builder.teamMessageBoardPostComment
+              .where("id", "=", targetId)
+              .where("teamId", "=", team.id)
+              .one(),
+          )
+          .pipe(Effect.andThen(Option.fromNullable)),
+      );
+      yield* rejectUnfiledPolls(content);
+
+      const candidateEntryId = deterministicUlid(now, messageId);
+      const entryId = clampSortPath({
+        candidate: candidateEntryId,
+        lastSortPath: teamHead(team).latestStreamEntryId ?? null,
+        nowMs: now,
+      });
+      const createdAt = entryId === candidateEntryId ? now : decodeUlidTime(entryId);
+
+      yield* tx.mutate.teamMessageBoardPostComment.insert({
+        id: messageId,
+        content,
+        postId: null,
+        teamId: team.id,
+        replyToMessageId: replyToMessageId ?? null,
+        filing: "pending",
+        createdAt,
+        updatedAt: createdAt,
+        authorId: CIRCLE_AGENT_ACTOR_ID,
+        triggeredByMemberId: null,
+        internal: false,
+      });
+      yield* insertStreamEntry({
+        id: entryId,
+        teamId: team.id,
+        kind: "message",
+        messageId,
+        createdAt,
+      });
+
+      return { messageId };
     }),
   ),
 };

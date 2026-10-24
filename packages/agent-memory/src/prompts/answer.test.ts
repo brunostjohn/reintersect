@@ -167,6 +167,18 @@ describe("buildReplyHintPrompt", () => {
     expect(prompt).not.toContain("[l:<id>]");
   });
 
+  it("keeps the renderer's tags out of the hint", () => {
+    const prompt = buildReplyHintPrompt({
+      context: 'Mira: see <Image assetId="asset_1" title="error.png" />',
+      facts: [{ date: FACT_DATE, id: "mem_1", text: "The export job retries twice." }],
+      passages: [],
+      query: "Why did the export fail?",
+    });
+
+    expect(prompt).toContain("tags such as Image, Reference or Poll");
+    expect(prompt).toContain("never copy a tag into the answer");
+  });
+
   it("never asks the search answer question about people", () => {
     const prompt = buildReplyHintPrompt({ facts: [], passages: [], query: "who owns billing?" });
 

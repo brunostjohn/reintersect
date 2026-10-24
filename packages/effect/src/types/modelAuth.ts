@@ -4,10 +4,23 @@ import type {
   ModelProvider,
   OpenAICodexAuth,
 } from "@reintersect/database";
-import type { Option } from "effect";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { PKCE } from "#schema/index";
 import type { SetupFlow, SetupFlowKind } from "#schema/modelSetupFlow";
+import { Data, type Option } from "effect";
+
+export type CredentialOwner = Data.TaggedEnum<{
+  User: { readonly userId: string };
+  Workspace: { readonly organizationId: string };
+}>;
+
+export const CredentialOwner = Data.taggedEnum<CredentialOwner>();
+
+export const credentialOwnerWhere = (owner: CredentialOwner) =>
+  CredentialOwner.$match(owner, {
+    User: ({ userId }) => ({ userId }),
+    Workspace: ({ organizationId }) => ({ organizationId }),
+  });
 
 export type AllModelAuthTypes = {
   [ModelProvider.OpenAICodex]: {
@@ -95,28 +108,33 @@ export interface OauthReturn {
 export interface CompleteOauthOptions<MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>> {
   credentialsType: MP;
   userId: string;
+  owner: CredentialOwner;
+  connectedByMemberId: Option.Option<string>;
   grant: AuthorizationGrant;
 }
 
 export interface BeginOauthOptions<MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>> {
   credentialsType: MP;
   userId: string;
+  owner: CredentialOwner;
   preferredFlow?: SetupFlowKind;
 }
 
 export interface PollDeviceAuthOptions<MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>> {
   credentialsType: MP;
   userId: string;
+  owner: CredentialOwner;
+  connectedByMemberId: Option.Option<string>;
 }
 
 export interface GetCredentialsOptions<MP extends ModelProvider> {
-  userId: string;
+  owner: CredentialOwner;
   credentialsType: MP;
   accountId: string;
 }
 
 export interface ListAccountsOptions<MP extends ModelProvider> {
-  userId: string;
+  owner: CredentialOwner;
   credentialsType: MP;
 }
 
@@ -171,13 +189,13 @@ export interface AccountIdentity {
 }
 
 export interface FetchAccountUsageOptions<MP extends ModelProvider> {
-  userId: string;
+  owner: CredentialOwner;
   credentialsType: MP;
   accountId: string;
 }
 
 export interface RecordUsageOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly usage: UsageSnapshot;
   readonly clearsLimit: boolean;
@@ -185,13 +203,13 @@ export interface RecordUsageOptions {
 }
 
 export interface MarkLimitedOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly until: Date;
   readonly family: Option.Option<string>;
 }
 
 export interface MarkRevokedOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
 }

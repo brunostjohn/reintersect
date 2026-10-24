@@ -206,7 +206,6 @@ export const createE2eEnvironment = (
     AI_STRUCTURING_PROMISE_CHECK_MODEL: "reintersect-e2e/promise_check",
     AI_STRUCTURING_REOPENS_MODEL: "reintersect-e2e/reopens",
     AI_STRUCTURING_SAME_TOPIC_MODEL: "reintersect-e2e/same_topic",
-    AI_STRUCTURING_ANSWERABLE_MODEL: "reintersect-e2e/answerable",
     AI_STRUCTURING_STATUS_PROPOSAL_MODEL: "reintersect-e2e/status_proposal",
     AI_STRUCTURING_CONSOLIDATE_MODEL: "reintersect-e2e/consolidate",
     AI_STRUCTURING_PLACEMENT_PRIMARY: "frontier",

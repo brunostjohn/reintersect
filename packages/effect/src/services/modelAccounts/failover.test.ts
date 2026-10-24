@@ -1,5 +1,4 @@
 import type { AIProviderLimitScope } from "#errors/index";
-import type { MarkLimitedOptions, ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { Duration, Effect, Layer, Option, TestClock } from "effect";
 import {
@@ -21,14 +20,17 @@ import {
 } from "#services/modelAccounts/failover";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { RedisTestLayer } from "#testFixtures/redis";
+import { CredentialOwner, type MarkLimitedOptions, type ModelAccount } from "#types/modelAuth";
 
 const NOW = Date.parse("2026-09-30T12:00:00Z");
 const RESET_SECONDS = Date.parse("2026-09-30T17:00:00Z") / 1000;
 const RESET = new Date(RESET_SECONDS * 1000);
 const LATER = new Date("2026-10-02T12:00:00Z");
 
+const OWNER = CredentialOwner.User({ userId: "user-1" });
+
 const BINDING = {
-  userId: "user-1",
+  owner: OWNER,
   provider: "AnthropicClaudeCode",
   affinityKey: "conversation-1",
 } as const;
@@ -196,7 +198,7 @@ describe("usageLimitUntil", () => {
 describe("markBoundAccount", () => {
   const mark = (decision: AccountFailover, family = Option.none<string>()) =>
     markBoundAccount({
-      userId: BINDING.userId,
+      owner: BINDING.owner,
       provider: BINDING.provider,
       accountId: "account-a",
       affinityKey: Option.some(BINDING.affinityKey),
@@ -212,7 +214,7 @@ describe("markBoundAccount", () => {
       yield* mark(AccountFailover.Limit({ until: RESET }));
 
       expect(fixture.limited).toEqual([
-        { userId: "user-1", accountId: "account-a", until: RESET, family: Option.none() },
+        { owner: OWNER, accountId: "account-a", until: RESET, family: Option.none() },
       ]);
       expect(yield* readBinding(BINDING)).toEqual(Option.none());
     }).pipe(Effect.provide(fixture.layer));
@@ -261,7 +263,7 @@ describe("markBoundAccount", () => {
       yield* mark(AccountFailover.LimitModel({ until: RESET }), Option.some("fable"));
 
       expect(fixture.limited).toEqual([
-        { userId: "user-1", accountId: "account-a", until: LATER, family: Option.some("fable") },
+        { owner: OWNER, accountId: "account-a", until: LATER, family: Option.some("fable") },
       ]);
     }).pipe(Effect.provide(fixture.layer));
   });
@@ -282,7 +284,7 @@ describe("markBoundAccount", () => {
 describe("markBoundAccountAfterFailure", () => {
   const afterFailure = (cause: Parameters<typeof failoverDecision>[0]) =>
     markBoundAccountAfterFailure({
-      userId: BINDING.userId,
+      owner: BINDING.owner,
       provider: BINDING.provider,
       modelId: "claude-fable-5-1",
       affinityKey: BINDING.affinityKey,
@@ -298,7 +300,7 @@ describe("markBoundAccountAfterFailure", () => {
       yield* afterFailure(usageLimitReached(RESET_SECONDS, "model"));
 
       expect(fixture.limited).toEqual([
-        { userId: "user-1", accountId: "account-b", until: RESET, family: Option.some("fable") },
+        { owner: OWNER, accountId: "account-b", until: RESET, family: Option.some("fable") },
       ]);
       expect(yield* readBinding(BINDING)).toEqual(Option.none());
     }).pipe(Effect.provide(fixture.layer));

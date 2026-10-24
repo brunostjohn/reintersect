@@ -34,7 +34,10 @@ export const loadManagedApp = Effect.fn("apps.loadManagedApp")(function* ({
 
   const current = yield* requireAppsAccess;
   const app = yield* db.app
-    .findFirst({ where: { id: appId, organizationId: current.org.id }, select: APP_ROW_SELECT })
+    .findFirst({
+      where: { id: appId, organizationId: current.org.id, system: false },
+      select: APP_ROW_SELECT,
+    })
     .pipe(
       Effect.mapError(dbFailure("Failed to load the app")),
       Effect.andThen(Option.fromNullable),

@@ -2,7 +2,7 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { CurrentUser } from "@reintersect/effect/services";
+import { CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Effect, Ref, Schema } from "effect";
 import { promptMemoryText } from "#ai/prompts/index";
@@ -68,7 +68,7 @@ export const FindPeopleLive = Effect.fn("ai.FindPeopleLive")(function* ({
   const found = yield* withSafeToolFailure(
     agentMemory.entities.findPeople({
       scopes,
-      subject: { memberId: user.memberId, orgId: user.orgId, userId: user.userId },
+      subject: currentUserSubject(user),
       topic,
     }),
   );

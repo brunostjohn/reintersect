@@ -54,6 +54,7 @@ const loadReconsentInstall = Effect.fn("apps.install.loadReconsent")(function* (
         organizationId: consent.current.org.id,
         kind: "Workspace",
         status: { not: "Revoked" },
+        app: { system: false },
       },
       select: RECONSENT_INSTALL_SELECT,
     })

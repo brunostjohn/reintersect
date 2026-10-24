@@ -2,7 +2,8 @@ import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Schema } from "effect";
+import { Array, Option, Schema } from "effect";
+import { imageTagAssetIds } from "#ai/imageTags";
 import { AttachmentSummary } from "#ai/tools/attachmentSummaries";
 import { CardDetail } from "#ai/tools/conversationCard";
 import { ConversationPosition } from "#ai/tools/conversationMessagePages";
@@ -118,3 +119,22 @@ export const ReadConversation = Tool.make("ReadConversation", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
+
+interface ImageSource {
+  readonly content: string;
+  readonly attachments: ReadonlyArray<typeof AttachmentSummary.Encoded>;
+}
+
+const sourceImageIds = ({ content, attachments }: ImageSource) => [
+  ...imageTagAssetIds(content),
+  ...Array.filterMap(attachments, ({ assetId, mediaCategory }) =>
+    Option.liftPredicate(assetId, () => mediaCategory === "image"),
+  ),
+];
+
+export const readConversationImageIds = ({
+  content,
+  attachments,
+  messages,
+}: Tool.SuccessEncoded<typeof ReadConversation>) =>
+  Array.flatMap([...Array.reverse(messages), { content, attachments }], sourceImageIds);

@@ -26,7 +26,7 @@ export interface ProviderSummary {
   readonly nextAccountId: string | null;
 }
 
-const POOL_FROM = 2;
+export const POOL_FROM = 2;
 
 const poolMeter = (window: MeterWindow, meters: readonly AccountMeter[]) =>
   Option.liftPredicate(
@@ -44,28 +44,25 @@ const poolMeter = (window: MeterWindow, meters: readonly AccountMeter[]) =>
 const familyWindows = (meters: readonly AccountMeter[]) =>
   Array.map(inFamilyOrder(Array.filter(meters, (meter) => meter.kind === "scoped")), scopedWindow);
 
-const soonest = (limited: readonly AccountUsage[]) =>
-  Array.match(
-    Array.filterMap(limited, (usage) => Option.fromNullable(usage.limitedUntil)),
-    {
-      onEmpty: () => null,
-      onNonEmpty: (dates) => Array.min(dates, Order.Date),
-    },
-  );
+const soonest = (dates: readonly Date[]) =>
+  Array.match(dates, {
+    onEmpty: () => null,
+    onNonEmpty: (nonEmpty) => Array.min(nonEmpty, Order.Date),
+  });
 
 interface ProviderPoolOptions {
   readonly ready: readonly AccountUsage[];
-  readonly limited: readonly AccountUsage[];
+  readonly limitedUntil: readonly Date[];
 }
 
-const providerPool = ({ ready, limited }: ProviderPoolOptions) => {
+export const providerPool = ({ ready, limitedUntil }: ProviderPoolOptions) => {
   const meters = Array.flatMap(ready, (usage) => usage.meters);
   const pool: ProviderPool = {
     meters: Array.filterMap(
       Array.appendAll([SESSION_WINDOW, WEEKLY_WINDOW], familyWindows(meters)),
       (window) => poolMeter(window, meters),
     ),
-    soonestReset: soonest(limited),
+    soonestReset: soonest(limitedUntil),
   };
 
   return pool.meters.length > 0 || pool.soonestReset !== null ? pool : null;
@@ -83,7 +80,14 @@ export const summarizeProvider = (rows: readonly ProviderRow[], now: Date) => {
     ready: ready.length,
     limited: limited.length,
     needsReconnect: reconnecting.length,
-    pool: pooled ? providerPool({ ready, limited }) : null,
+    pool: pooled
+      ? providerPool({
+          ready,
+          limitedUntil: Array.filterMap(limited, (usage) =>
+            Option.fromNullable(usage.limitedUntil),
+          ),
+        })
+      : null,
     nextAccountId: pooled ? nextAccountId(rows, now) : null,
   };
 };

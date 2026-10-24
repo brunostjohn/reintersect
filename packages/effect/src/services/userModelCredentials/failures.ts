@@ -1,6 +1,8 @@
 import type {
+  ModelAccountConnectedPersonallyError,
   UserModelCredentialsAdapterError,
   UserModelCredentialsProviderError,
+  WorkspaceModelAccountLimitError,
 } from "#errors/index";
 import { Effect, Match, Option } from "effect";
 import {
@@ -50,14 +52,24 @@ export const toModelOauthError = (
     Match.orElse(() => Option.none()),
   );
 
+const refineFailure = (failure: UserModelCredentialsFailure) =>
+  Option.match(toModelOauthError(failure), {
+    onNone: () => Effect.die(failure),
+    onSome: Effect.fail,
+  });
+
 export const refineModelOauthFailure = <A, R>(
-  effect: Effect.Effect<A, UserModelCredentialsFailure, R>,
+  effect: Effect.Effect<
+    A,
+    | UserModelCredentialsFailure
+    | WorkspaceModelAccountLimitError
+    | ModelAccountConnectedPersonallyError,
+    R
+  >,
 ) =>
   effect.pipe(
-    Effect.catchAll((failure) =>
-      Option.match(toModelOauthError(failure), {
-        onNone: () => Effect.die(failure),
-        onSome: Effect.fail,
-      }),
-    ),
+    Effect.catchTags({
+      UserModelCredentialsAdapterError: refineFailure,
+      UserModelCredentialsProviderError: refineFailure,
+    }),
   );

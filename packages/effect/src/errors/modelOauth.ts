@@ -1,4 +1,8 @@
 import { Schema } from "effect";
+import {
+  ModelAccountConnectedPersonallyError,
+  WorkspaceModelAccountLimitError,
+} from "#errors/userModelCredentialsProvider";
 
 export class ModelOauthInvalidGrant extends Schema.TaggedError<ModelOauthInvalidGrant>()(
   "ModelOauthInvalidGrant",
@@ -25,6 +29,8 @@ export const ModelOauthError = Schema.Union(
   ModelOauthGrantRejected,
   ModelOauthSessionExpired,
   ModelOauthProviderUnreachable,
+  WorkspaceModelAccountLimitError,
+  ModelAccountConnectedPersonallyError,
 );
 
 export type ModelOauthError = Schema.Schema.Type<typeof ModelOauthError>;

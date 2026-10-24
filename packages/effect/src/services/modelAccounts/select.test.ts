@@ -1,5 +1,4 @@
 import type { ModelDetails } from "#schema/index";
-import type { AccountScopedLimit, ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { Effect, HashSet, Layer, Option, TestClock } from "effect";
@@ -7,6 +6,7 @@ import { readBinding, writeBinding } from "#services/modelAccounts/binding";
 import { selectAccount } from "#services/modelAccounts/select";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { RedisTestLayer, runRedisCommand } from "#testFixtures/redis";
+import { type AccountScopedLimit, CredentialOwner, type ModelAccount } from "#types/modelAuth";
 
 const PROVIDER = ModelProvider.AnthropicClaudeCode;
 const MODEL_ID = "claude-opus-4-5";
@@ -15,7 +15,11 @@ const NOW = new Date("2026-09-30T12:00:00Z");
 const SOON = new Date("2026-09-30T13:00:00Z");
 const LATER = new Date("2026-09-30T15:00:00Z");
 
-const BINDING = { userId: "user-1", provider: PROVIDER, affinityKey: "conversation-1" } as const;
+const BINDING = {
+  owner: CredentialOwner.User({ userId: "user-1" }),
+  provider: PROVIDER,
+  affinityKey: "conversation-1",
+} as const;
 
 const account = (id: string, overrides?: Partial<ModelAccount>): ModelAccount => ({
   id,
@@ -61,7 +65,7 @@ const cacheModels = (accountId: string, models: readonly ModelDetails[]) =>
 
 const select = (exclude = HashSet.empty<string>(), modelId = MODEL_ID) =>
   selectAccount({
-    userId: BINDING.userId,
+    owner: BINDING.owner,
     provider: PROVIDER,
     modelId: Option.some(modelId),
     affinityKey: Option.some(BINDING.affinityKey),
@@ -248,7 +252,7 @@ describe("selectAccount", () => {
   it.effect("picks only a usable account outside the tried ones when asked to", () => {
     const selectUsable = (exclude: HashSet.HashSet<string>) =>
       selectAccount({
-        userId: BINDING.userId,
+        owner: BINDING.owner,
         provider: PROVIDER,
         modelId: Option.some(MODEL_ID),
         affinityKey: Option.some(BINDING.affinityKey),

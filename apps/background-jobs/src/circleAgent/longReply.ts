@@ -1,16 +1,25 @@
 import { Array, pipe, String } from "effect";
 
-export const LONG_REPLY_MIN_SENTENCES = 4;
+export const LONG_REPLY_MIN_SENTENCES = 10;
 
 const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
 
 const FENCED_CODE = /```[\s\S]*?```/g;
 
+const SELF_CLOSING_TAG = /<[A-Za-z][\w.]*\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^"'{}<>])*\/>/g;
+
+const BLOCK_TAG =
+  /<(Chart|Stats|Facts|Steps|Items|Callout|Quote)\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^"'{}<>])*>[\s\S]*?<\/\1\s*>/g;
+
 const MARKDOWN_LINK = /\[([^\]]*)\]\([^)]*\)/g;
 
 const INLINE_TAG = /<[^>]+>/g;
 
-const LIST_ITEM_START = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm;
+const TABLE_ROW = /^[ \t]*\|.*$/gm;
+
+const QUOTE_LINE = /^[ \t]*>.*$/gm;
+
+const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+.*(?:\n[ \t]+\S.*)*$/gm;
 
 const BLOCK_BREAK = /\n[ \t]*\n/;
 
@@ -23,9 +32,13 @@ export const countSentences = (markdown: string) =>
   pipe(
     markdown
       .replace(FENCED_CODE, " ")
+      .replace(SELF_CLOSING_TAG, " ")
+      .replace(BLOCK_TAG, " ")
       .replace(MARKDOWN_LINK, "$1")
       .replace(INLINE_TAG, " ")
-      .replace(LIST_ITEM_START, "\n\n"),
+      .replace(TABLE_ROW, "")
+      .replace(QUOTE_LINE, "")
+      .replace(LIST_ITEM, ""),
     String.split(BLOCK_BREAK),
     Array.map((block) => String.trim(block.replaceAll("\n", " "))),
     Array.filter(String.isNonEmpty),

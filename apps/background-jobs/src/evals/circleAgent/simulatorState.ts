@@ -1,22 +1,15 @@
-import type { CircleAgentEvalInput, RecordedCall } from "#evals/circleAgent/types";
+import type { RecordedCall } from "#evals/circleAgent/observationTypes";
+import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { Array, Effect, Either, Ref } from "effect";
 
-export const CONNECTION_LIMIT_MESSAGE =
-  "You may make one change in connected apps per turn, and this request would go past that, so nothing ran. Start a run for work that needs more than one change.";
-
-export const MEMORY_LIMIT_MESSAGE =
-  "You may change memory twice per turn, and this turn has already done so, so nothing changed. Start a run for work that needs more memory changes.";
-
-export const PIN_LIMIT_MESSAGE =
-  "You may pin one link per turn, and this turn already tried, so nothing was pinned. Say so in your reply.";
+export { PIN_LIMIT_MESSAGE } from "#circleAgent/pinToCircle";
 
 export const CHECK_BACK_LIMIT_MESSAGE =
   "You may schedule one check back per turn, and this turn already tried, so nothing new was scheduled.";
 
-export const UNREADABLE_REQUEST_MESSAGE =
-  "This connected-app request could not be read, so nothing ran. Send tools as a list of items that each name a tool_slug.";
-
 export const EVAL_MEMBER_ID = "member-eval";
+
+export const EVAL_CIRCLE_ID = "circle-eval";
 
 export const EVAL_NOW = "2026-09-29T09:30:00Z";
 
@@ -47,6 +40,9 @@ export const appendCall = (state: SimulatorState, call: NewCall): SimulatorState
 
 export const recordCall = (state: Ref.Ref<SimulatorState>, call: NewCall) =>
   Ref.update(state, (current) => appendCall(current, call));
+
+export const readPrivately = ({ calls }: Pick<SimulatorState, "calls">) =>
+  Array.some(calls, ({ privateRead }) => privateRead === true);
 
 export const toolFailure = (message: string) =>
   Object.assign(

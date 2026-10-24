@@ -1,3 +1,4 @@
+import { Record } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   viewerBlockAssetUrl,
@@ -22,6 +23,14 @@ const CANARY_PATH = `/connect/asset/conn_1/key_1/${CANARY_ASSET_ID}`;
 
 const resources = integrationBlockResources(CANARY_PATH);
 
+const agentResources = {
+  ...resources,
+  integrationBlocks: Record.map(resources.integrationBlocks ?? {}, (block) => ({
+    ...block,
+    app: { ...block.app, name: "Reintersect", system: true },
+  })),
+};
+
 describe("viewerBlockRow", () => {
   it("serves a block snapshot as a row nobody can reopen or refresh", () => {
     expect(viewerBlockRow({ resources, blockId: DEPLOY_BLOCK_ID })).toMatchObject({
@@ -41,6 +50,12 @@ describe("viewerBlockRow", () => {
       final: true,
       attribution: { name: "Rocicorp Deploys", iconUrl: APP_ICON_URL, workspace: "Rocicorp" },
     });
+  });
+
+  it("flags a block Reintersect's agent made so the frame drops its attribution", () => {
+    expect(
+      viewerBlockRow({ resources: agentResources, blockId: DEPLOY_BLOCK_ID })?.attribution,
+    ).toStrictEqual({ name: "Reintersect", system: true });
   });
 
   it("has no row for a block the page does not carry", () => {
@@ -76,6 +91,7 @@ describe("viewerIntegrationApp", () => {
   it("names the app of a block on the page", () => {
     expect(viewerIntegrationApp(resources, { appId: BLOCK_APP.id })).toStrictEqual({
       name: "Acme Deploys",
+      system: false,
     });
     expect(viewerIntegrationApp(resources, { appId: "app_other" })).toBeUndefined();
     expect(viewerIntegrationApp(resources, undefined)).toBeUndefined();

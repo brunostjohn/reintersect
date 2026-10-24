@@ -155,7 +155,7 @@ export const accountIdentity = (record: ProviderAccountRecord) => {
   };
 };
 
-const summarizeAccount = (record: ProviderAccountRecord, now: number): ProviderAccount => {
+export const summarizeAccount = (record: ProviderAccountRecord, now: number): ProviderAccount => {
   const extraUsage = record.usingExtraUsage === true;
   const scopedLimits = record.scopedLimits ?? [];
   const modelLimited = scopedLimits.some((scoped) =>

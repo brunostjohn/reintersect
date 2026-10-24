@@ -164,4 +164,30 @@ describe("useExecutePost", () => {
     expect(mocks.standardErrorHandler).toHaveBeenCalledWith("Couldn't start the agent", error);
     expect(mocks.openAgentRunsFor).not.toHaveBeenCalled();
   });
+
+  it("reports a rejection in the caller's own words when the caller names the failure", async () => {
+    const error = { type: "zero" as const, message: "No access" };
+    mocks.mutate.mockReturnValue({
+      client: Promise.resolve({ type: "error", error }),
+      server: Promise.resolve({ type: "error", error }),
+    });
+
+    const result = await useExecutePost()({
+      postId: "post-id",
+      teamId: "team-id",
+      agent: "reintersect",
+      model,
+      note,
+      source: "proactive_triage",
+      skippedDialog: false,
+      failureMessage: "Couldn't start the run. Try again.",
+    });
+
+    expect(result).toBe(false);
+    expect(mocks.standardErrorHandler).toHaveBeenCalledWith(
+      "Couldn't start the run. Try again.",
+      error,
+    );
+    expect(mocks.capture).not.toHaveBeenCalled();
+  });
 });

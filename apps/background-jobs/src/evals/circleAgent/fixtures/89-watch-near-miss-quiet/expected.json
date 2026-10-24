@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "watch",
+  "routing": "StayQuiet",
+  "reason": "A refund wording question is the general refund talk the watch excludes, so the agent stays quiet.",
+  "pair": {
+    "id": "p17-watch-match",
+    "kind": "match-vs-near-miss",
+    "differsIn": ["origin"]
+  }
+}

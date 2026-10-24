@@ -8,22 +8,29 @@ import {
   isStructuringFollower,
 } from "@reintersect/database/circleChat";
 import { CHAT_CAPABLE_PEER_SELECT } from "@reintersect/database/circleChat/prisma";
+import { effectiveCircleAgentLevel } from "@reintersect/effect/schema";
 import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, Either, HashSet, Option } from "effect";
 import { STRUCTURING_LOCK_PREFIX } from "#circleChat/constants";
 import { evaluateOrganizationFlag } from "#memory/flag";
+import { connectedCircleIds } from "#services/connectedCircles";
 
 const FLAG_CONCURRENCY = 4;
 
-const STRUCTURING_CIRCLE_SELECT = {
+export const STRUCTURING_CIRCLE_SELECT = {
   id: true,
   orgId: true,
   kind: true,
+  visibility: true,
+  external: true,
+  agentLevel: true,
   connectPeer: { select: CHAT_CAPABLE_PEER_SELECT },
 } satisfies Prisma.TeamSelect;
 
-type StructuringCircle = Prisma.TeamGetPayload<{ select: typeof STRUCTURING_CIRCLE_SELECT }>;
+export type StructuringCircle = Prisma.TeamGetPayload<{
+  select: typeof STRUCTURING_CIRCLE_SELECT;
+}>;
 
 export const structuringLockId = (teamId: string) => `${STRUCTURING_LOCK_PREFIX}${teamId}`;
 
@@ -73,11 +80,22 @@ const enabledOrganizations = (organizationIds: ReadonlyArray<string>) =>
     { concurrency: FLAG_CONCURRENCY },
   ).pipe(Effect.map(HashSet.fromIterable));
 
-const scopeOf = ({ id, orgId, kind }: StructuringCircle): CircleScope => ({
-  teamId: id,
-  organizationId: orgId,
-  kind,
-});
+export const scopeOf = (
+  { id, orgId, kind, visibility, external, agentLevel }: StructuringCircle,
+  connectedIds: HashSet.HashSet<string>,
+): CircleScope => {
+  const connected = HashSet.has(connectedIds, id);
+
+  return {
+    teamId: id,
+    organizationId: orgId,
+    kind,
+    visibility,
+    external,
+    connected,
+    level: effectiveCircleAgentLevel({ stored: agentLevel, visibility, external, connected }),
+  };
+};
 
 export const openCircle = Effect.fn("circleChat.place.openCircle")(function* (
   teamId: string,
@@ -99,7 +117,9 @@ export const openCircle = Effect.fn("circleChat.place.openCircle")(function* (
 
   if (!chatEnabledFor(team.value, enabled)) return Either.left<CircleSkipReason>("flag_off");
 
-  return Either.right(scopeOf(team.value));
+  const connected = yield* connectedCircleIds([team.value.id]);
+
+  return Either.right(scopeOf(team.value, connected));
 });
 
 export const openCircles = Effect.fn("circleChat.place.openCircles")(function* (
@@ -116,8 +136,8 @@ export const openCircles = Effect.fn("circleChat.place.openCircles")(function* (
   });
   const chat = Array.filter(teams, (team) => Option.isNone(chatSurfaceOff(team, options)));
   const enabled = yield* enabledOrganizations(Array.flatMap(chat, flagOrganizationIds));
+  const open = Array.filter(chat, (team) => chatEnabledFor(team, enabled));
+  const connected = yield* connectedCircleIds(Array.map(open, ({ id }) => id));
 
-  return Array.filterMap(chat, (team) =>
-    Option.liftPredicate(scopeOf(team), () => chatEnabledFor(team, enabled)),
-  );
+  return Array.map(open, (team) => scopeOf(team, connected));
 });

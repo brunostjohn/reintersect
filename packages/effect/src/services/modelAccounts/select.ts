@@ -1,5 +1,5 @@
 import type { ModelProvider } from "@reintersect/database";
-import type { ModelAccount } from "#types/modelAuth";
+import type { CredentialOwner, ModelAccount } from "#types/modelAuth";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
 import { readBinding, writeBinding } from "#services/modelAccounts/binding";
 import { modelFamily } from "#services/modelAccounts/modelFamily";
@@ -9,7 +9,7 @@ import { UserModelCredentialsProvider } from "#services/userModelCredentials/con
 import { cachedAccountModels } from "#services/userModelCredentials/modelList";
 
 export interface SelectAccountOptions {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly provider: ModelProvider;
   readonly modelId: Option.Option<string>;
   readonly affinityKey: Option.Option<string>;
@@ -57,7 +57,7 @@ const keepsBinding = (bound: ModelAccount, usable: readonly ModelAccount[]) =>
 const selection = (reason: SelectionReason) => (account: ModelAccount) => ({ reason, account });
 
 export const selectAccount = Effect.fn("ModelAccounts.selectAccount")(function* ({
-  userId,
+  owner,
   provider,
   modelId,
   affinityKey,
@@ -66,7 +66,7 @@ export const selectAccount = Effect.fn("ModelAccounts.selectAccount")(function* 
 }: SelectAccountOptions) {
   const umc = yield* UserModelCredentialsProvider;
 
-  const accounts = yield* umc.listAccounts({ userId, credentialsType: provider });
+  const accounts = yield* umc.listAccounts({ owner, credentialsType: provider });
   const unsupported = yield* unsupportedAccountIds({ provider, accounts, modelId });
   const now = new Date(yield* Clock.currentTimeMillis);
   const supportsModel = (accountId: string) => !HashSet.has(unsupported, accountId);
@@ -75,7 +75,7 @@ export const selectAccount = Effect.fn("ModelAccounts.selectAccount")(function* 
 
   const bound = yield* Option.match(affinityKey, {
     onNone: () => Effect.succeedNone,
-    onSome: (key) => readBinding({ userId, provider, affinityKey: key }),
+    onSome: (key) => readBinding({ owner, provider, affinityKey: key }),
   });
 
   const chosen = pipe(
@@ -104,7 +104,7 @@ export const selectAccount = Effect.fn("ModelAccounts.selectAccount")(function* 
   yield* Option.match(rebind, {
     onNone: () => Effect.void,
     onSome: ({ key, choice }) =>
-      writeBinding({ userId, provider, affinityKey: key, accountId: choice.account.id }),
+      writeBinding({ owner, provider, affinityKey: key, accountId: choice.account.id }),
   });
 
   yield* Effect.annotateCurrentSpan({

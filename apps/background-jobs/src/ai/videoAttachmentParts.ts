@@ -36,7 +36,7 @@ const unavailableNote = (video: VideoAttachmentCandidate, state: VideoAttachment
     Match.when(
       "processing",
       () =>
-        `This video is still processing, so its transcript is not available yet. Call ViewAsset with asset id ${id} later to read the transcript and see frames.`,
+        `This video is still processing, so its transcript is not available yet. If the answer depends on its contents, call WaitForVideo with asset id ${id} to wait for it and then read the transcript and see frames.`,
     ),
     Match.when(
       "failed",

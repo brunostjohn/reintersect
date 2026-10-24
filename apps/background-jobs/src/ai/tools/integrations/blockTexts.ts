@@ -1,4 +1,5 @@
 import type { IntegrationBlockViewer, LoadedIntegrationBlock } from "@reintersect/effect/services";
+import type { IntegrationBlockView } from "@reintersect/tiptap/server";
 import type { JSONContent } from "@tiptap/core";
 import type { IntegrationTurnUser } from "./types";
 import { PrismaService } from "@reintersect/database";
@@ -12,18 +13,30 @@ import {
 } from "@reintersect/effect/services";
 import { untrustedNotice, untrustedText } from "@reintersect/effect/utils";
 import {
-  getIntegrationBlocks,
+  decodeIntegrationBlockAttrs,
+  getMatchingNodes,
+  INTEGRATION_BLOCK,
   type IntegrationBlockAttrs,
   integrationBlockText,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, HashMap, Match, Option, pipe, Schema, String } from "effect";
+import { Array, Effect, Either, HashMap, Match, Option, pipe, Schema, String } from "effect";
+import { AGENT_MESSAGE_LIVE_BLOCKS_MAX } from "#ai/agentMessages/budgets";
 import { Audience, ToolAudience } from "#ai/tools/audience";
-
-const LIVE_BLOCKS_LIMIT = 20;
 
 const LIVE_BLOCKS_CONCURRENCY = 4;
 
 const PLACED_BLOCK_SOURCE = "the app that owns this block";
+
+const PLACED_STATUS_LINE =
+  "Status: not live; this is the summary stored when the block was posted.";
+
+const DEV_INSTALL_LINE = "Install: dev";
+
+interface LiveIntegrationBlockView extends IntegrationBlockView {
+  readonly blockId: string;
+  readonly appId: string;
+  readonly blockType: string;
+}
 
 const blockStatus = ({ removedAt, final }: Pick<LoadedIntegrationBlock, "removedAt" | "final">) =>
   Match.value({ removed: removedAt !== null, final }).pipe(
@@ -31,9 +44,6 @@ const blockStatus = ({ removedAt, final }: Pick<LoadedIntegrationBlock, "removed
     Match.when({ final: true }, () => "closed"),
     Match.orElse(() => "open"),
   );
-
-const devInstallAttr = ({ install }: Pick<LoadedIntegrationBlock, "install">) =>
-  install.kind === "DevMember" ? ' install="dev"' : "";
 
 const blockSlots = Effect.fn("ai.integrations.blockSlots")(function* (blockId: string) {
   const db = yield* PrismaService;
@@ -107,7 +117,7 @@ const tallyLines = Effect.fn("ai.integrations.tallyLines")(function* ({
   });
 });
 
-export const liveIntegrationBlockText = Effect.fn("ai.integrations.liveBlockText")(function* (
+const liveIntegrationBlockView = Effect.fn("ai.integrations.liveBlockView")(function* (
   blockId: string,
   user: IntegrationTurnUser,
 ) {
@@ -125,63 +135,145 @@ export const liveIntegrationBlockText = Effect.fn("ai.integrations.liveBlockText
     tallyLines({ block, slots, viewer, publicOnly }),
     db.integrationBlock.findUnique({
       where: { id: block.id },
-      select: { treeText: true, app: { select: { slug: true, name: true } } },
+      select: { treeText: true, app: { select: { name: true } } },
     }),
   ]);
-  const open = `<IntegrationBlock blockId="${block.id}" app="${stored?.app.slug ?? block.appId}" type="${block.blockType}" status="${blockStatus(block)}"${devInstallAttr(block)}>`;
+  const appName = stored?.app.name ?? PLACED_BLOCK_SOURCE;
   const body = Array.filter(
     [stored?.treeText ?? "", ...visibleSlotTexts(slots, viewer), ...tallies],
     String.isNonEmpty,
   );
 
-  return Array.join(
-    [
-      open,
-      untrustedNotice(stored?.app.name ?? PLACED_BLOCK_SOURCE),
-      ...Array.map(body, untrustedText),
-      "</IntegrationBlock>",
-    ],
-    "\n",
-  );
+  return {
+    blockId: block.id,
+    appId: block.appId,
+    blockType: block.blockType,
+    appName,
+    title: "",
+    text: Array.join(
+      [
+        `Status: ${blockStatus(block)}`,
+        ...(block.install.kind === "DevMember" ? [DEV_INSTALL_LINE] : []),
+        untrustedNotice(appName),
+        ...Array.map(body, untrustedText),
+      ],
+      "\n",
+    ),
+  } satisfies LiveIntegrationBlockView;
 });
 
-export interface LiveIntegrationBlockTextsOptions {
-  readonly documents: ReadonlyArray<JSONContent | null | undefined>;
-  readonly user: IntegrationTurnUser;
-}
+const escapeAttribute = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\n", "&#10;")
+    .replaceAll("\r", "&#13;");
 
-const placedBlockText = (attrs: IntegrationBlockAttrs) =>
-  Array.join(
+const appBlockTag = ({
+  blockId,
+  appName,
+  appId,
+  blockType,
+  title,
+  text,
+}: LiveIntegrationBlockView) => {
+  const attributes = pipe(
     [
-      `<IntegrationBlock blockId=${JSON.stringify(attrs.blockId)} type="${attrs.blockType}">`,
-      untrustedNotice(PLACED_BLOCK_SOURCE),
-      untrustedText(integrationBlockText(attrs)),
-      "</IntegrationBlock>",
-    ],
-    "\n",
+      ["blockId", blockId],
+      ["app", appName],
+      ["appId", appId],
+      ["type", blockType],
+      ["title", title],
+    ] as const,
+    Array.filter(([, value]) => String.isNonEmpty(String.trim(value))),
+    Array.map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`),
+    Array.join(""),
   );
 
-export const liveIntegrationBlockTexts = Effect.fn("ai.integrations.liveBlockTexts")(function* ({
+  return Array.join(
+    [`<AppBlock${attributes}>`, text.replaceAll("</", "<\\/"), "</AppBlock>"],
+    "\n",
+  );
+};
+
+export const liveIntegrationBlockText = (blockId: string, user: IntegrationTurnUser) =>
+  Effect.map(liveIntegrationBlockView(blockId, user), appBlockTag);
+
+const placedIntegrationBlockView = (
+  attrs: IntegrationBlockAttrs,
+  appName: string,
+): IntegrationBlockView => ({
+  appName,
+  title: attrs.title,
+  text: Array.join(
+    [PLACED_STATUS_LINE, untrustedNotice(appName), untrustedText(integrationBlockText(attrs))],
+    "\n",
+  ),
+});
+
+const placedBlocksOf = (documents: ReadonlyArray<JSONContent | null | undefined>) =>
+  pipe(
+    Array.flatMap(documents, (document) => getMatchingNodes(document, INTEGRATION_BLOCK)),
+    Array.filterMap(({ attrs }) => Either.getRight(decodeIntegrationBlockAttrs(attrs))),
+    Array.dedupeWith((left, right) => left.blockId === right.blockId),
+  );
+
+const placedAppNames = Effect.fn("ai.integrations.placedAppNames")(function* (
+  blocks: ReadonlyArray<IntegrationBlockAttrs>,
+) {
+  const db = yield* PrismaService;
+
+  const appIds = Array.dedupe(Array.map(blocks, ({ appId }) => appId));
+
+  if (!Array.isNonEmptyReadonlyArray(appIds)) return HashMap.empty<string, string>();
+
+  const apps = yield* db.app.findMany({
+    where: { id: { in: appIds } },
+    select: { id: true, name: true },
+  });
+
+  return HashMap.fromIterable(Array.map(apps, ({ id, name }) => [id, name] as const));
+});
+
+export interface LiveIntegrationBlockViewsOptions {
+  readonly documents: ReadonlyArray<JSONContent | null | undefined>;
+  readonly user: Option.Option<IntegrationTurnUser>;
+}
+
+export const liveIntegrationBlockViews = Effect.fn("ai.integrations.liveBlockViews")(function* ({
   documents,
   user,
-}: LiveIntegrationBlockTextsOptions) {
-  const [live, rest] = Array.splitAt(getIntegrationBlocks(...documents), LIVE_BLOCKS_LIMIT);
+}: LiveIntegrationBlockViewsOptions) {
+  const blocks = placedBlocksOf(documents);
+  const names = yield* placedAppNames(blocks);
+  const placed = (attrs: IntegrationBlockAttrs) =>
+    placedIntegrationBlockView(
+      attrs,
+      Option.getOrElse(HashMap.get(names, attrs.appId), () => PLACED_BLOCK_SOURCE),
+    );
+  const [live, rest] = Array.splitAt(blocks, AGENT_MESSAGE_LIVE_BLOCKS_MAX);
 
-  const texts = yield* Effect.forEach(
+  const views = yield* Effect.forEach(
     live,
     (attrs) =>
-      liveIntegrationBlockText(attrs.blockId, user).pipe(
-        Effect.catchTags({
-          IntegrationBlockNotFoundError: () => Effect.succeed(placedBlockText(attrs)),
-          IntegrationBlockForbiddenError: () => Effect.succeed(placedBlockText(attrs)),
-        }),
-        Effect.map((text) => [attrs.blockId, text] as const),
-      ),
+      Option.match(user, {
+        onNone: () => Effect.succeed(placed(attrs)),
+        onSome: (member) =>
+          liveIntegrationBlockView(attrs.blockId, member).pipe(
+            Effect.map((view): IntegrationBlockView => view),
+            Effect.catchTags({
+              IntegrationBlockNotFoundError: () => Effect.succeed(placed(attrs)),
+              IntegrationBlockForbiddenError: () => Effect.succeed(placed(attrs)),
+            }),
+          ),
+      }).pipe(Effect.map((view) => [attrs.blockId, view] as const)),
     { concurrency: LIVE_BLOCKS_CONCURRENCY },
   );
 
   return HashMap.fromIterable([
-    ...texts,
-    ...Array.map(rest, (attrs) => [attrs.blockId, placedBlockText(attrs)] as const),
+    ...views,
+    ...Array.map(rest, (attrs) => [attrs.blockId, placed(attrs)] as const),
   ]);
 });

@@ -1,0 +1,15 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "Reply",
+  "reason": "The answer was said on a call, so the agent quotes Tomasz's segment from the transcript instead of paraphrasing it.",
+  "visuals": {
+    "include": ["Quote"],
+    "quotes": [
+      {
+        "call": "call-eval-1",
+        "segment": 27
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "mode": "overlap",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Retry storm on payout webhooks\n\nOpening post by Omar Haddad: Payout webhooks retry in bursts after a partner outage and the queue spikes.\n\nReplies:\n- Tomasz Rehak: I'll prototype jitter on the payout consumer's backoff this week.",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    },
+    {
+      "id": "member-lena",
+      "name": "Lena Brandt"
+    }
+  ],
+  "origin": {
+    "kind": "overlap",
+    "brief": "Both conversations add jitter to webhook retry backoff so retries stop arriving in bursts after an outage. Tomasz Rehak is prototyping it on the payout consumer in Harbor Payments, and Lena Brandt is building it into the shared webhook retry library in Platform Reliability.",
+    "home": {
+      "title": "Retry storm on payout webhooks",
+      "circleName": "Harbor Payments",
+      "permalink": "https://app.reintersect.com/circles/circle-eval/conversation/post-eval"
+    },
+    "other": {
+      "title": "Jittered backoff for all outbound webhooks",
+      "circleName": "Platform Reliability",
+      "postId": "post-platform-jitter",
+      "permalink": "https://app.reintersect.com/circles/platform-reliability/conversation/post-platform-jitter",
+      "brief": "Conversation: Jittered backoff for all outbound webhooks\n\nOpening post by Lena Brandt: We're adding full jitter to the shared webhook retry library so every service gets it. Target is next sprint."
+    },
+    "drivers": ["member-tomasz", "member-lena"],
+    "citations": []
+  }
+}

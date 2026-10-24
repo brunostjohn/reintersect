@@ -13,6 +13,7 @@ import {
 import { createUlid } from "@reintersect/database/ulid";
 import { AnalyticsProductSchema, CurrentProduct } from "@reintersect/effect/product";
 import { RedisClientService } from "@reintersect/effect/services/redis";
+import { isForwardedSteerRow } from "@reintersect/zero/mutations";
 import { Clock, Duration, Effect, Layer, Option, Schema } from "effect";
 import { insertAssistantPlaceholder } from "#ai/persistAssistantResponse";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -22,7 +23,11 @@ import {
   dispatchDrainCompaction,
   manualCompactionInFlight,
 } from "#services/queuedCompactionDrain";
-import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
+import {
+  QUEUE_DRAIN_SAFETY_DELAY,
+  QueuedMessageScheduling,
+  type ScheduleQueueDrainSafetyNetOptions,
+} from "#services/queuedMessageScheduling";
 import { reapDeadStream } from "#services/queuedRunReaping";
 
 const STALE_QUEUED_CLAIM_TIMEOUT = Duration.minutes(10);
@@ -255,13 +260,14 @@ export const QueuedMessageSchedulerLive = Layer.effect(
       const userEventId = delivered ? undefined : createUlid(now);
       const assistantMessageId = createId();
       const generationRequestedAt = new Date(now);
+      const generationMemberId = isForwardedSteerRow(row) ? conversation.memberId : row.authorId;
 
       yield* updateConversationState({
         conversationId,
-        data: { generationRequestedAt, generationRequestedById: row.authorId },
+        data: { generationRequestedAt, generationRequestedById: generationMemberId },
       });
 
-      if (row.authorId !== conversation.memberId && !conversation.hasMultipleParticipants) {
+      if (generationMemberId !== conversation.memberId && !conversation.hasMultipleParticipants) {
         yield* db.memberAgentConversation.updateMany({
           where: { id: conversationId, hasMultipleParticipants: false },
           data: { hasMultipleParticipants: true },
@@ -273,7 +279,7 @@ export const QueuedMessageSchedulerLive = Layer.effect(
           chatId: conversationId,
           assistantMessageId,
           startedAt: now,
-          triggeredById: row.authorId,
+          triggeredById: generationMemberId,
           modelProvider: conversation.modelProvider,
           modelId: conversation.modelId,
           reasoningEffort: conversation.reasoningEffort ?? undefined,
@@ -284,7 +290,7 @@ export const QueuedMessageSchedulerLive = Layer.effect(
       yield* schedule("run-generation", {
         idempotencyKey: `queued-message-${row.id}-${streamId}`,
         payload: {
-          memberId: row.authorId,
+          memberId: generationMemberId,
           queuedMessageId: row.id,
           chatId: conversationId,
           conversationType: conversation.conversationType,
@@ -369,6 +375,13 @@ export const QueuedMessageSchedulerLive = Layer.effect(
       );
     });
 
-    return { scheduleQueueDrain };
+    return {
+      scheduleQueueDrain,
+      scheduleQueueDrainSafetyNet: ({
+        conversationId,
+        idempotencyKey,
+      }: ScheduleQueueDrainSafetyNetOptions) =>
+        scheduleDrainJob(conversationId, idempotencyKey, QUEUE_DRAIN_SAFETY_DELAY),
+    };
   }),
 );

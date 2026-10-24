@@ -11,6 +11,7 @@ export const appInstallQueries = {
       .where("kind", "=", "Workspace")
       .where("status", "!=", "Revoked")
       .whereExists("organization", activeWorkspace(ctx), { scalar: true })
+      .whereExists("app", (app) => app.where("system", "=", false))
       .related("app", (app) =>
         app.related("versions", (version) => version.where("status", "=", "Published").one()),
       )

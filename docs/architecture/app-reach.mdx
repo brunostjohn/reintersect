@@ -15,13 +15,45 @@ pure:
 | `Workspace` | A public circle, or a private circle with a `circle.invited` invitation for this install. |
 | `DevMember` | A circle the developer (`install.memberId`) is an active member of. |
 | Any | Never a circle with `external` set (connected to another workspace or a Slack channel). |
+| System (`App.system`) | Every circle of its workspace: public, private and connected. Only Reintersect's own agent writes through it, so the rule above does not apply. |
 
 `appMayNotify(install)(memberId)` is the notification rule: a workspace install may notify any
 member, a dev install only its developer.
 
 `reach.ts` loads what the rule needs for one circle and a set of installs (`loadAppCircleReach`:
 developer memberships and invitations), and wraps the single-install checks
-(`appInstallReachesCircle`, `appInstallMayNotify`).
+(`appInstallReachesCircle`, `appInstallMayNotify`). `AppReachInstall.system` is optional; the
+single-install loader fills it from `App.system`, and a caller that builds installs from its own
+query treats them as ordinary installs.
+
+## The system app
+
+Each workspace gets one hidden first-party app, "Reintersect", with id, slug and client id
+`reintersect-system-<organizationId>`, one published version and one `Workspace` install that share
+that id (`ensureSystemAppInstall`, `services/apps/registry/systemApp.ts`). It is created lazily,
+inside the transaction that stores the first agent-authored block (`insertAgentBlock`), with
+`createMany` and `skipDuplicates`, so concurrent turns agree. It has no endpoint, secret, scopes,
+events or manifest blocks, never goes through consent or reconsent, and is filtered out of every
+list and management path: Zero `appQueries.mine`, `appQueries.byId` and
+`appInstallQueries.workspace`; backend `listApps`, `loadManagedApp`, `findLiveApp` (install by app
+id or client id), `uninstallApp` and the reconsent loader; and the worker's `loadAgentApps`.
+Attaching its blocks to a reply skips `announceAttachedIntegrationBlock` and the
+`integration_block_inserted` capture. See
+[Circle agent: Visual replies](/architecture/circle-agent#visual-replies).
+
+Its blocks carry no "via Reintersect" line, on the web or on mobile. `App.system` reaches the frame
+as `BlockUiAttribution.system`, set by `integrationBlockAppFields` from the block row's app, by the
+dashboard's installed-app lookup and by the Connect viewer's block `app.system`. Another workspace's
+snapshot carries it too: the Connect applier copies `App.system` into `IntegrationBlockMirror.appSystem`
+when it drafts the mirror (`draftBlockMirrors`), `integrationBlockMirrorRow` reads it back as
+`attribution.system`, and the read-only view sends it as the mirror's `app.system`. `BlockFrame` on
+the web and `BlockRoot`'s footer on mobile then skip the attribution, and draw no footer when nothing
+else (an author `uiFooter`, an inactive notice) is left in it; mobile's `IntegrationBlockView` gives
+its fallback no footer in the same case. Never key this off the name or the id prefix. A block whose
+row hasn't loaded can't know the flag, because the installed-app lookups leave the system app out, so
+a pending agent block reads "via an app" until its row arrives. Mobile chat rows, DMs, thread
+bodies, replies and feed previews preload their blocks and mirrors, so they paint the final frame
+first.
 
 ## Invitations
 

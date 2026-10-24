@@ -10,7 +10,7 @@ import type {
 } from "@reintersect/effect/schema";
 import type { DmCallPhase } from "@reintersect/zero/mutations";
 import type { JSONContent } from "@tiptap/core";
-import type { HostedBlock } from "@/components/blocks/host/types";
+import type { HostedBlock, HostedMirror } from "@/components/blocks/host/types";
 import type { ReactionGroup } from "@/components/reactions/reactionActors";
 import type { ActorIdentity } from "./actorIdentityTypes";
 
@@ -216,6 +216,7 @@ export interface ChatMessageRow {
   readonly hint: ChatReplyHint | null;
   readonly run: RunCard | null;
   readonly integrationBlocks?: ReadonlyArray<HostedBlock> | undefined;
+  readonly integrationBlockMirrors?: ReadonlyArray<HostedMirror> | undefined;
 }
 
 export interface ChatAnchorRow {

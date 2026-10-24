@@ -1,6 +1,7 @@
 import type { ChatMessage } from "@reintersect/chat-structuring/contract";
 import type { Option } from "effect";
 import type { IrcSplit } from "#evals/structuring/irc/manifest";
+import type { LaneCommand } from "#evals/structuring/lanes/types";
 import type { PromiseCommand } from "#evals/structuring/promise/types";
 import type { ReplayCommand } from "#evals/structuring/replay/types";
 import { Schema } from "effect";
@@ -83,6 +84,7 @@ export type StructuringCommand =
   | { readonly _tag: "cardTaskRescore"; readonly options: CardTaskRescoreOptions }
   | { readonly _tag: "shadowReport"; readonly options: ShadowReportOptions }
   | PromiseCommand
+  | LaneCommand
   | ReplayCommand;
 
 export const WeightSettingSchema = Schema.Struct({

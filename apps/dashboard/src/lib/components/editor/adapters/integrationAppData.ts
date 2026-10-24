@@ -32,10 +32,11 @@ export const provideIntegrationAppData = (apps: IntegrationInstalledApps) => {
       attributionQuery(() =>
         Option.getOrUndefined(
           Option.flatMap(Option.fromNullable(args()), ({ appId }) =>
-            Option.map(apps.byAppId(appId), ({ name, iconUrl, iconSrcset }) => ({
+            Option.map(apps.byAppId(appId), ({ name, iconUrl, iconSrcset, system }) => ({
               name,
               iconUrl,
               iconSrcset,
+              system,
             })),
           ),
         ),

@@ -134,6 +134,7 @@ const team = ({ id, name, slug, emoji }: TeamOptions): TeamRow => ({
   visibility: "public",
   joinPolicy: "default",
   external: false,
+  agentLevel: null,
   legacyPostCount: 12,
   legacyEventCount: 240,
   orgId: ORG,

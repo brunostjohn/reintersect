@@ -916,6 +916,15 @@ see
   (`settings/parts/circle`) are presentational twins that take `linkScope`, the linked id set and
   `linkState` from `connectorRows.ts`; both wrap their own `Tooltip.Provider`, so they render outside
   the app shell.
+- `/settings/workspace/agents` (`WorkspaceAgentsOverview`, admins and owners) ends, behind the
+  `circle-agent` flag, with "What Reintersect is keeping track of" (`WorkspaceAgentNotes`): every
+  active workspace-audience note, anchored to a circle or not, in a `ZeroVirtualList` over
+  `getWorkspaceNotesPageQuery` (`NOTEPAD_PAGE_SIZE` pages, bounded by `WORKSPACE_NOTE_ACTIVE_CAP`).
+  Rows are the shared `NoteRow` with `place="workspace"`, which drops the redundant "Whole
+  workspace" tag, and edit and delete inline without confirming (`surface: "workspace_settings"`).
+  The list paints a skeleton until its first page settles, then the rows, the empty line, or the
+  error line with Try again, and `useAdminSettingsPrefetch` warms that first page on intent. A
+  circle's own notes live in its settings General group, and there is no personal notepad page.
 - `/settings/workspace/agents/repositories` lists every connected repository with where it is
   linked (everyone, named circles, or not linked), admin-gated like the other workspace pages.
 - `/settings/workspace/agents/memory` is the workspace Memory page (`WorkspaceAgentsMemory`),
@@ -955,8 +964,12 @@ see
 
   A member can link several accounts per provider, and the overview's provider list
   (`CurrentConnections`) groups them by provider: Claude Code, then OpenAI Codex. Each
-  `ProviderGroup` is flat, with no inner box or panel. A provider with one account shows its icon
-  and name over that account's row. A provider with more than one is a UI `Collapsible` that starts
+  `ProviderGroup` is flat, with no inner box or panel. A provider with one account renders as one
+  block inside that account's menu area: `ProviderHeading` (icon and name) shares its line with the
+  account's Reconnect button and "…" menu, the email, kind, plan and status sit on a 13px line at the
+  text column, and the meters follow, with the same rhythm as a multi-account header. The same
+  `ProviderGroup` renders the workspace subscriptions list (`WorkspaceModelPool`), so a lone pool
+  account looks the same. A provider with more than one is a UI `Collapsible` that starts
   collapsed: the whole header row (icon, name, the account count such as `14 accounts`, and a
   chevron) is the trigger. Under it, `ProviderGroupHeader` shows a counts line (ready, limited,
   needs reconnection) and `ProviderAverage`, one line with a muted "Average" label (announced as
@@ -995,10 +1008,11 @@ see
   in the last minute from the provider's usage endpoint, fills in the kind, workspace name, and plan
   name of any account that has no kind yet, and Zero delivers the new values (see
   [Account usage](/packages/effect#account-usage) and
-  [Account identity](/packages/effect#account-identity)). The add menu (`AddConnections`) labels a
-  provider that already has an account "Add another Claude Code account" (or OpenAI Codex). OAuth
-  reuses the provider session already open in the browser, so that often re-links the connected
-  account: when an add reports `outcome: "Updated"`, `ConnectProviderDialog` shows
+  [Account identity](/packages/effect#account-identity)). The add menu (`AddConnections`) names each
+  provider plainly (Claude Code, OpenAI Codex) whether or not it already has an account, and opens as
+  a drawer at phone width (`DropdownContextMenu` with `mobileAccessibleLabel`). OAuth reuses the
+  provider session already open in the browser, so adding a second account often re-links the
+  connected one: when an add reports `outcome: "Updated"`, `ConnectProviderDialog` shows
   `AlreadyConnectedNotice`, which says to sign out of claude.ai or chatgpt.com, or use a private
   window, to add a different account.
 

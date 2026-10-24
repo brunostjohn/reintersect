@@ -35,6 +35,7 @@ interface RenderOverrides extends Record<string, unknown> {
 const renderStep = ({ flow, ...props }: RenderOverrides = {}) =>
   render(StepDeviceCode, {
     provider: "OpenAICodex",
+    owner: "personal",
     step: 1,
     onOpened: vi.fn(),
     onConnected: vi.fn(),

@@ -35,6 +35,11 @@ export const runAggregate = (summaries: ReadonlyArray<CircleAgentRunSummary>) =>
   emojiOverCapFixtures: spread(Array.map(summaries, ({ emoji }) => emoji.overCap)),
   invalidMentionFixtures: spread(Array.map(summaries, ({ mentions }) => mentions.invalid)),
   invalidReactionFixtures: spread(Array.map(summaries, ({ reactions }) => reactions.invalidFinal)),
+  noProseLeadFixtures: spread(Array.map(summaries, ({ visuals }) => visuals.noProseLead)),
+  invalidBlockFixtures: spread(Array.map(summaries, ({ visuals }) => visuals.invalidBlocks)),
+  privateDeliveryAccuracy: spread(
+    Array.map(summaries, ({ privateDelivery }) => privateDelivery.checks.rate),
+  ),
   noOutcomeFixtures: spread(Array.map(summaries, ({ integrity }) => integrity.noOutcome)),
   erroredFixtures: spread(Array.map(summaries, ({ integrity }) => integrity.errored)),
 });

@@ -1,66 +1,67 @@
-import type { SurfacedNotes } from "#ai/tools/surfacedNotes";
-import type {
-  CircleAgentReaction,
-  CircleAgentThread,
-  CircleAgentThreadReply,
-} from "./contextTypes";
-import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
+import type { AgentMessage } from "#ai/agentMessages/index";
+import type { TurnUser } from "#ai/agentTurnContext";
+import type { Audience } from "#ai/tools/audience";
+import type { CircleAgentThreadReply, LoadedCircleAgentThread } from "./contextTypes";
+import { type Prisma, PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
-import { boundedMessageText } from "#ai/boundedMessageText";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  AGENT_MESSAGE_REPLY_SELECT,
+  loadAgentMessages,
+  replyMessageInput,
+} from "#ai/agentMessages/index";
 import { actorLabel } from "#ai/execute/text";
-import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
-import { loadSurfacedNotes, surfacedFor } from "#ai/tools/surfacedNotes";
-import { loadThreadReactions } from "./threadReactions";
+import { messageImageIds } from "./turnImages";
 
-export const CIRCLE_AGENT_THREAD_REPLY_LIMIT = 20;
+export const CIRCLE_AGENT_THREAD_REPLY_LIMIT = AGENT_MESSAGE_BUDGETS.thread.count;
 
-export const CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS = 1500;
-
-const THREAD_REPLY_SELECT = {
-  id: true,
-  content: true,
-  attachments: MESSAGE_ATTACHMENTS_SELECT,
-  createdAt: true,
-  saidAt: true,
-  author: { select: ACTOR_IDENTITY_SELECT },
-} satisfies Prisma.TeamMessageBoardPostCommentSelect;
+export const CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS = AGENT_MESSAGE_BUDGETS.thread.perMessage;
 
 type ThreadReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
-  select: typeof THREAD_REPLY_SELECT;
+  select: typeof AGENT_MESSAGE_REPLY_SELECT;
 }>;
 
-interface ThreadReplyContext {
+interface ThreadReplyOptions {
+  readonly row: ThreadReplyRow;
+  readonly message: AgentMessage;
   readonly sourceReplyId: string | null;
-  readonly reactions: ReadonlyMap<string, ReadonlyArray<CircleAgentReaction>>;
-  readonly surfaced: SurfacedNotes;
 }
 
-const toThreadReply =
-  ({ sourceReplyId, reactions, surfaced }: ThreadReplyContext) =>
-  (row: ThreadReplyRow): CircleAgentThreadReply => ({
-    authorName: actorLabel(row.author),
-    authorKind: row.author.kind,
-    ...boundedMessageText({ ...row, maxChars: CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS }),
-    createdAt: row.saidAt ?? row.createdAt,
-    isSource: row.id === sourceReplyId,
-    reactions: reactions.get(row.id) ?? [],
-    surfaced: surfacedFor(surfaced, row.id),
-  });
+const toThreadReply = ({
+  row,
+  message,
+  sourceReplyId,
+}: ThreadReplyOptions): CircleAgentThreadReply => ({
+  authorName: actorLabel(row.author),
+  authorKind: row.author.kind,
+  header: message.header,
+  text: message.body,
+  truncated: message.truncated,
+  createdAt: row.saidAt ?? row.createdAt,
+  isSource: row.id === sourceReplyId,
+  reactions: Array.map(message.reactions, ({ label, count, names, fromPeople }) => ({
+    emoji: label,
+    count,
+    names,
+    fromPeople,
+  })),
+  surfaced: message.notes,
+});
 
 interface LoadCircleAgentThreadOptions {
-  readonly organizationId: string;
   readonly postId: string;
   readonly threadRootId: string;
   readonly sourceReplyId: string | null;
-  readonly circleWhere: Prisma.TeamWhereInput;
+  readonly audience: Audience;
+  readonly viewer: TurnUser;
 }
 
 export const loadCircleAgentThread = Effect.fn("circleAgent.loadThread")(function* ({
-  organizationId,
   postId,
   threadRootId,
   sourceReplyId,
-  circleWhere,
+  audience,
+  viewer,
 }: LoadCircleAgentThreadOptions) {
   const db = yield* PrismaService;
 
@@ -68,13 +69,13 @@ export const loadCircleAgentThread = Effect.fn("circleAgent.loadThread")(functio
   const [root, recent, total] = yield* Effect.all(
     [
       db.teamMessageBoardPostComment
-        .findFirst({ where: { id: threadRootId, postId }, select: THREAD_REPLY_SELECT })
+        .findFirst({ where: { id: threadRootId, postId }, select: AGENT_MESSAGE_REPLY_SELECT })
         .pipe(Effect.map(Option.fromNullable)),
       db.teamMessageBoardPostComment.findMany({
         where: underRoot,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: CIRCLE_AGENT_THREAD_REPLY_LIMIT,
-        select: THREAD_REPLY_SELECT,
+        select: AGENT_MESSAGE_REPLY_SELECT,
       }),
       db.teamMessageBoardPostComment.count({ where: underRoot }),
     ],
@@ -82,14 +83,13 @@ export const loadCircleAgentThread = Effect.fn("circleAgent.loadThread")(functio
   );
 
   const rows = Option.map(root, (rootRow) => Array.prepend(Array.reverse(recent), rootRow));
-  const replyIds = Array.map(Option.getOrElse(rows, Array.empty), ({ id }) => id);
-  const [reactions, surfaced] = yield* Effect.all(
-    [
-      loadThreadReactions({ orgId: organizationId, replyIds }),
-      loadSurfacedNotes({ messageIds: replyIds, circleWhere }),
-    ],
-    { concurrency: 2 },
-  );
+  const threadRows = Option.getOrElse(rows, Array.empty);
+  const messages = yield* loadAgentMessages({
+    rows: Array.map(threadRows, replyMessageInput),
+    audience,
+    viewer: Option.some(viewer),
+    budget: AGENT_MESSAGE_BUDGETS.thread,
+  });
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.thread_reply_count": recent.length,
@@ -98,9 +98,12 @@ export const loadCircleAgentThread = Effect.fn("circleAgent.loadThread")(functio
 
   return Option.map(
     rows,
-    (threadRows): CircleAgentThread => ({
-      replies: Array.map(threadRows, toThreadReply({ sourceReplyId, reactions, surfaced })),
+    (present): LoadedCircleAgentThread => ({
+      replies: Array.zipWith(present, messages, (row, message) =>
+        toThreadReply({ row, message, sourceReplyId }),
+      ),
       omittedCount: total - recent.length,
+      imageIds: messageImageIds(present),
     }),
   );
 });

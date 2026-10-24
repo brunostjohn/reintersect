@@ -145,3 +145,26 @@ describe("apps.byId", () => {
     ]);
   });
 });
+
+describe("apps hide the system app", () => {
+  it.effect(
+    "leaves the workspace's system app out of mine and byId, even for admins",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const system = yield* seedApp({ ownerMemberId: BRUNO_MEMBER_ID });
+
+        yield* db.app.update({
+          where: { id: system.appId },
+          data: { system: true, ownerMemberId: null },
+        });
+
+        const mine = yield* runZQL(appQueries.mine.fn({ args: {}, ctx: BRUNO_CTX }));
+
+        expect(mine.map(({ id }) => id)).not.toContain(system.appId);
+        expect(yield* appFor(system.appId, BRUNO_CTX)).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

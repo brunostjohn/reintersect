@@ -1,6 +1,6 @@
 import type { CircleSettingsPrefetchOptions, CircleSettingsTab } from "./types";
 import { isChatCapableCircle } from "@reintersect/database/circleChat";
-import { isEveryoneCircle } from "@reintersect/effect/schema";
+import { CIRCLE_AGENT_FLAG, isEveryoneCircle } from "@reintersect/effect/schema";
 import {
   CIRCLE_MEMBERS_PAGE_SIZE,
   CUSTOM_EMOJI_PAGE_SIZE,
@@ -14,9 +14,14 @@ import { Array } from "effect";
 import { useZeroQuery } from "$lib/components/zero";
 import { hasCurrentRole } from "$lib/hooks/rolePermissions";
 import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
+import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
 
 export const useCircleSettingsPrefetch = (getOptions: () => CircleSettingsPrefetchOptions) => {
   const chatFlag = useCircleChatFlag();
+  const circleAgentFlag = useFeatureFlag(
+    () => CIRCLE_AGENT_FLAG,
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
   const options = $derived(getOptions());
   const slug = $derived(options.slug);
   const reads = (...tabs: ReadonlyArray<CircleSettingsTab>) => Array.contains(tabs, options.tab);
@@ -144,6 +149,20 @@ export const useCircleSettingsPrefetch = (getOptions: () => CircleSettingsPrefet
     queries:
       teamId !== undefined && reads("memory")
         ? queries.memories.profile({ scopeKind: "circle", teamId })
+        : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
+    queries:
+      teamId !== undefined && reads("general") && circleAgentFlag.flagValue === true
+        ? queries.modelPool.status()
+        : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
+    queries:
+      teamId !== undefined && reads("general") && circleAgentFlag.flagValue === true
+        ? queries.circleAgentNotepad.circleNotes({ teamId })
         : undefined,
     ttl: options.ttl,
   }));

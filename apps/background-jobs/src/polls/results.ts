@@ -74,8 +74,3 @@ export const loadPollResults = Effect.fn("polls.loadResults")(function* ({
     ];
   });
 });
-
-export const appendPollResults = (
-  content: string,
-  results: ReadonlyArray<{ readonly text: string }>,
-) => [content, ...results.map(({ text }) => text)].filter(Boolean).join("\n\n");

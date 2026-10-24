@@ -297,6 +297,35 @@ empty paragraph for the cursor. DMs, editors, and agent chat render the player w
   `toSeconds` select a range. When the model accepts images and the duration is known, up to six
   evenly spaced 640 px frames are fetched through `VideoMedia.fetchFrame` in the same turn and
   attached as images. Processing and failed videos return `unsupported` with a note.
+- **WaitForVideo** (`ai/tools/waitForVideo.ts`, `assets/videoReadiness.ts`). Every agent kind gets it:
+  the main agent and harnesses wait up to 300 seconds by default and 600 at most, circle and direct
+  message turns at most 60 (exempt from the 20 second read timeout, `UNTIMED_READ_TOOL_NAMES`).
+  `awaitVideoReady` checks access once with the turn's audience, then reads the `VideoAsset` row
+  every 3 seconds (jittered) until processing settles: asset `Ready` with the transcript `Ready`,
+  `None` or `Failed` and the static rendition `Ready`, `Skipped` or `Errored`, or asset `Errored`. A
+  ready video returns exactly the `ViewAsset` view, frames included; a failed one a short note; an
+  unsettled one `still_processing` with `waitedSeconds`. Codex harnesses call it as an MCP tool,
+  whose 60 second default tool timeout can cut a longer wait short.
+- **Coming back to a video** (`circleAgent/videoWaitTool.ts`, `circleAgent/videoWait.ts`). When a
+  prompted circle turn (`explicit`, `implicit` or `checkBack`) gets `still_processing`, the tool
+  enqueues `circle-agent-video-wait` 30 seconds out, keyed `{turnId}-{assetId}`. The job re-reads
+  the row every 30 seconds (jittered, a fresh key per hop) for up to 60 attempts; once the video
+  settles and the waiting turn has completed, it creates a check back due now on the same thread
+  through `createCheckBack`, so the ordinary check back turn looks at the video. The check back's
+  `about` comes from `videoReadyAbout` and names the video's title (or "the video") and its asset
+  id, so a thread with several videos stays unambiguous; a pending check back for the same promise
+  and asset id is reused. Unprompted turns never enqueue one.
+- **Coming back in a direct message** (`dmExtras/agent/videoWait.ts`). `askDmAgent` provides
+  `DmAgentVideoWaitTurn`, so a DM turn that gets `still_processing` enqueues `dm-agent-video-wait`
+  with the same 30 second, 60 attempt, attempt-in-key scheme and tells the agent to say it will come
+  back. Once the video settles and the waiting DM turn has completed, the job re-checks the pair
+  with `openPair` (both members active, same workspace, flag on) and runs a new DM turn on the
+  original request through `runTriggeredDmAgentTurn`, keyed `dm-agent-video:{turnId}:{assetId}`
+  so each video comes back at most once. That turn's message ends with a "Why you're back" section
+  carrying the same `videoReadyAbout` text.
+- **Request frames** (`circleAgent/requestImages.ts`). A ready video in a circle or direct message
+  request adds up to two evenly spaced frames to the turn's six image budget, after the request's
+  own images and before thread and window images.
 - **DownloadAsset** (`ai/tools/coding/downloadAsset.ts`, `assets/videoDownloadSource.ts`). A `Ready`
   video with a `Ready` rendition streams the signed `highest.mp4` into the sandbox (`source: "mux"`),
   capped at `MAX_PUBLISHED_FILE_BYTES`. When the rendition is pending, too large, or unavailable, an
@@ -307,7 +336,7 @@ empty paragraph for the cursor. DMs, editors, and agent chat render the player w
 - **Native attachments** (`ai/videoAttachmentParts.ts`). Up to five videos on a user message are taken
   out of the byte budget and never read from storage. A ready transcript becomes an
   `<attachment>` text part with the same header and lines capped at 32 KB; otherwise the part says
-  the video is processing or failed and to call `ViewAsset` later.
+  the video is processing (call `WaitForVideo`) or failed.
 - **MDX tags.** `<Video assetId start? />` (block) is in the agent tag catalog
   (`ai/markdown/mediaTags.ts`). A moment is cited with the one citation primitive,
   `<AssetRef assetId time label? />` (`inlineTags.ts`), where `time` is whole seconds from the start;
@@ -316,8 +345,10 @@ empty paragraph for the cursor. DMs, editors, and agent chat render the player w
   conversation, which `provideConversationVideo.svelte.ts` consumes like `providePostVideo`). The
   older `<VideoMoment assetId time label? />` tag stays in `AGENT_SUPERSEDED_MDX_TAGS` so stored
   messages still render through `MdxVideoMoment`, but the model is no longer taught it.
-  `agentDocToMarkdown` writes tiptap `video` nodes as `<Video>` and `videoMoment` nodes as
-  `<AssetRef time>`. Images and files follow the same rule as `<Image>` and `<FileDownload>`.
+  `agentDocToMarkdown` (agent conversations) and `renderAgentDocument` (circle, DM and read-tool
+  paths, with `status` and `transcript` on `<Video>`) write tiptap `video` nodes as `<Video>` and
+  `videoMoment` nodes as `<AssetRef time>`. Images and files follow the same rule as `<Image>` and
+  `<FileDownload>`.
 - **Plain-text markers.** `convertToPlainText(..., { assetMarkers: true })` writes
   `[video "title" (m:ss) asset:ID]` and `[moment m:ss "label" asset:ID]`.
 - **Memory.** `memory/sourceAttachments.ts` renders a video attachment as a `transcript:` block of

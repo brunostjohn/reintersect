@@ -22,6 +22,7 @@ export interface ExecutePostOptions {
   focusReplyId?: string;
   source: ExecuteSource;
   skippedDialog: boolean;
+  failureMessage?: string;
 }
 
 export const useExecutePost = () => {
@@ -37,10 +38,10 @@ export const useExecutePost = () => {
     focusReplyId,
     source,
     skippedDialog,
+    failureMessage = m.errors_execute_post_failed({ noun: agentNoun.lower }),
   }: ExecutePostOptions) => {
     const now = Date.now();
     const conversationId = createId();
-    const failureMessage = m.errors_execute_post_failed({ noun: agentNoun.lower });
     const posthogSessionId = currentAnalyticsSessionId();
     const { client, server } = z.mutate(
       mutators.ai.executePost({

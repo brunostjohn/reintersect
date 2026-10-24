@@ -1,10 +1,14 @@
 <script module lang="ts">
+  import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
+  import type { StoryAccounts } from "./CurrentConnectionsStoryProvider.svelte";
   import type { ConnectedProviderRecord } from "./providerRow";
+  import type { StoryShare } from "./storyPool";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { userEvent, within } from "storybook/test";
+  import { expect, userEvent, within } from "storybook/test";
   import CurrentConnections from "./CurrentConnections.svelte";
   import CurrentConnectionsStoryProvider from "./CurrentConnectionsStoryProvider.svelte";
   import { fableLimit, nextFridayEvening, truckloadAccounts } from "./storyAccounts";
+  import { STORY_POOL_VIEWER, storyShare } from "./storyPool";
 
   const { Story } = defineMeta({
     title: "Dashboard/Settings/Model providers",
@@ -226,16 +230,60 @@
   });
 
   const SEVERAL = [CODEX_BUSINESS, CLAUDE_TEAM, CODEX_PRO, CLAUDE_MAX_20X];
+  const BESIDE_A_GROUP = [CLAUDE_MAX_20X, CLAUDE_TEAM, CODEX_PRO];
   const PERSONAL_AND_WORK = [CLAUDE_MAX_20X, CLAUDE_WORK, CODEX_PERSONAL, CODEX_WORK_UNNAMED];
   const PHONE_VIEWPORT = { viewport: { value: "mobile2", isRotated: false } };
   const TRUCKLOAD = truckloadAccounts(NOW);
+
+  const SHARED_MAX = [
+    storyShare({
+      auth: CLAUDE_MAX_20X,
+      memberId: STORY_POOL_VIEWER,
+      name: "Bruno St John",
+      reservePercent: 50,
+    }),
+  ];
+
+  const openAccountMenu = async (canvasElement: HTMLElement) => {
+    const page = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(
+      await page.findByRole("button", { name: "Actions for bruno@reintersect.com (Personal)" }),
+    );
+  };
 
   const expandClaude = async (canvasElement: HTMLElement) => {
     await userEvent.click(
       within(canvasElement).getByRole("button", { name: /^Claude Code\s*14 accounts$/ }),
     );
   };
+
+  const rightClickProviderTitle = async (canvasElement: HTMLElement) => {
+    const row = await within(canvasElement).findByTestId("account-row");
+
+    await userEvent.pointer({
+      keys: "[MouseRight]",
+      target: within(row).getByText("Claude Code", { selector: "span" }),
+    });
+  };
+
+  const openAddProvider = async (canvasElement: HTMLElement) => {
+    const page = within(canvasElement.ownerDocument.body);
+
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Add provider" }),
+    );
+    await expect(await page.findByRole("menuitem", { name: "Claude Code" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "OpenAI Codex" })).toBeVisible();
+    await expect(page.queryByText(/Add another/)).toBeNull();
+  };
 </script>
+
+{#snippet themed(accounts: StoryAccounts, theme: StoryTheme, shares: readonly StoryShare[] = [])}
+  <CurrentConnectionsStoryProvider {accounts} {shares} {theme}>
+    <CurrentConnections />
+  </CurrentConnectionsStoryProvider>
+{/snippet}
 
 <Story name="Loading">
   <CurrentConnectionsStoryProvider accounts="loading">
@@ -346,4 +394,82 @@
   <CurrentConnectionsStoryProvider accounts={TRUCKLOAD}>
     <CurrentConnections />
   </CurrentConnectionsStoryProvider>
+</Story>
+
+<Story name="Shared with the workspace">
+  <CurrentConnectionsStoryProvider accounts={[CLAUDE_MAX_20X]} shares={SHARED_MAX}>
+    <CurrentConnections />
+  </CurrentConnectionsStoryProvider>
+</Story>
+
+<Story name="Share with the workspace" play={({ canvasElement }) => openAccountMenu(canvasElement)}>
+  <CurrentConnectionsStoryProvider accounts={[CLAUDE_MAX_20X]}>
+    <CurrentConnections />
+  </CurrentConnectionsStoryProvider>
+</Story>
+
+<Story name="Shared account menu" play={({ canvasElement }) => openAccountMenu(canvasElement)}>
+  <CurrentConnectionsStoryProvider accounts={[CLAUDE_MAX_20X]} shares={SHARED_MAX}>
+    <CurrentConnections />
+  </CurrentConnectionsStoryProvider>
+</Story>
+
+<Story name="One account, dark">{@render themed([CLAUDE_MAX_20X], "dark")}</Story>
+
+<Story name="One account, light">{@render themed([CLAUDE_MAX_20X], "light")}</Story>
+
+<Story name="One account needs reconnection, dark">
+  {@render themed([NEEDS_RECONNECTION], "dark")}
+</Story>
+
+<Story name="One account needs reconnection, light">
+  {@render themed([NEEDS_RECONNECTION], "light")}
+</Story>
+
+<Story name="One limited account, dark">{@render themed([LIMITED], "dark")}</Story>
+
+<Story name="One limited account, light">{@render themed([LIMITED], "light")}</Story>
+
+<Story name="One account with no usage yet, dark">{@render themed([NO_USAGE_YET], "dark")}</Story>
+
+<Story name="One account with no usage yet, light">
+  {@render themed([NO_USAGE_YET], "light")}
+</Story>
+
+<Story name="One shared account, dark">
+  {@render themed([CLAUDE_MAX_20X], "dark", SHARED_MAX)}
+</Story>
+
+<Story name="One shared account, light">
+  {@render themed([CLAUDE_MAX_20X], "light", SHARED_MAX)}
+</Story>
+
+<Story name="One account beside a group, dark">{@render themed(BESIDE_A_GROUP, "dark")}</Story>
+
+<Story name="One account beside a group, light">{@render themed(BESIDE_A_GROUP, "light")}</Story>
+
+<Story name="One account beside a group on a phone" globals={PHONE_VIEWPORT}>
+  {@render themed(BESIDE_A_GROUP, "dark")}
+</Story>
+
+<Story
+  name="Add provider, a second account reads as the provider name"
+  play={({ canvasElement }) => openAddProvider(canvasElement)}
+>
+  {@render themed([CLAUDE_MAX_20X], "dark")}
+</Story>
+
+<Story
+  name="Add provider opens a drawer on a phone"
+  globals={PHONE_VIEWPORT}
+  play={({ canvasElement }) => openAddProvider(canvasElement)}
+>
+  {@render themed(BESIDE_A_GROUP, "dark")}
+</Story>
+
+<Story
+  name="One account, right-click the provider"
+  play={({ canvasElement }) => rightClickProviderTitle(canvasElement)}
+>
+  {@render themed([CLAUDE_MAX_20X], "dark", SHARED_MAX)}
 </Story>

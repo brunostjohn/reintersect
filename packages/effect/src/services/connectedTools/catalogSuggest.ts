@@ -1,7 +1,7 @@
 import type { RunnableScope } from "./catalogTypes";
 import { Array, Effect, Order, pipe } from "effect";
 import { searchConnectorToolHits } from "./catalogIndex";
-import { runnableFilter } from "./searchQuery";
+import { readOnlyAllows, runnableFilter } from "./searchQuery";
 
 export const DID_YOU_MEAN_LIMIT = 3;
 
@@ -84,8 +84,11 @@ export const suggestRunnableSlugs = Effect.fn("connectedTools.catalog.suggest")(
       matchingStrategy: "last",
     },
   ]);
-  const mcpSlugs = Array.flatMap(scope.mcp, (connector) =>
-    Array.map(connector.tools, (tool) => tool.slug),
+  const mcpSlugs = pipe(
+    scope.mcp,
+    Array.flatMap((connector) => connector.tools),
+    Array.filter(readOnlyAllows(scope)),
+    Array.map((tool) => tool.slug),
   );
 
   return nearestSlugs(slug, [...Array.map(hits ?? [], (hit) => hit.slug), ...mcpSlugs]);

@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import {
   AGENT_MESSAGE_TEXT_MAX_CHARS,
   assistantMessageText,
+  messageAssetText,
   safeMessageText,
   userMessageText,
 } from "./agentMessageText";
@@ -13,6 +14,14 @@ const paragraph = (text: string) => ({
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
+
+const LOGO_MESSAGE = {
+  type: "doc",
+  content: [
+    ...paragraph("The new logo").content,
+    { type: "image", attrs: { id: "asset-logo", title: "logo.png" } },
+  ],
+};
 
 describe("safeMessageText", () => {
   it("redacts a named secret assignment", () => {
@@ -75,4 +84,16 @@ describe("userMessageText", () => {
       );
     }),
   );
+
+  it.effect("keeps file markers out of the message text", () =>
+    Effect.gen(function* () {
+      expect(yield* userMessageText(LOGO_MESSAGE)).toBe("The new logo");
+    }),
+  );
+});
+
+describe("messageAssetText", () => {
+  it("names the message's images without their asset ids", () => {
+    expect(messageAssetText({ content: LOGO_MESSAGE })).toBe('[image "logo.png"]');
+  });
 });

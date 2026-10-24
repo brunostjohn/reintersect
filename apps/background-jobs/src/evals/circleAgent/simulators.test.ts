@@ -1,12 +1,31 @@
 import type { ToolSet } from "ai";
 import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option, Record, Schema } from "effect";
+import { Array, Effect, Option, Record, Schema } from "effect";
+import { READ_ONLY_REFUSAL_MESSAGE } from "#ai/connectedTools/executeConstants";
 import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
+import { citationMissingMessage } from "#circleAgent/citationGuard";
+import {
+  otherCircleMessage,
+  STATUS_ELSEWHERE_NOTE,
+  STATUS_LIMIT_MESSAGE,
+  STATUS_NEEDS_DECISION_MESSAGE,
+  STATUS_NOT_FOUND_MESSAGE,
+} from "#circleAgent/conversationStatus/messages";
+import { dmTaintRefusal } from "#circleAgent/dmTaint";
+import {
+  CONNECTION_LIMIT_MESSAGE,
+  MAX_CONNECTION_WRITES,
+  MAX_MEMORY_WRITES,
+  MEMORY_LIMIT_MESSAGE,
+} from "#circleAgent/ledgerTools";
+import { NOTE_LIMIT_MESSAGE, NOTE_NOT_FOUND_MESSAGE } from "#circleAgent/notepad/noteRules";
+import { INSTRUCTION_TRIGGER_MESSAGE } from "#circleAgent/notepad/policy";
+import { ROUTINE_LIMIT_MESSAGE } from "#circleAgent/notepad/scheduleMessages";
+import { COMING_BACK_NOTE, NOT_COMING_BACK_NOTE } from "#circleAgent/videoWaitTool";
+import { MAX_CIRCLE_WRITES } from "#circleAgent/writeLedger";
 import {
   CHECK_BACK_LIMIT_MESSAGE,
-  CONNECTION_LIMIT_MESSAGE,
-  MEMORY_LIMIT_MESSAGE,
   NOT_FOUND_MESSAGE,
   PIN_LIMIT_MESSAGE,
 } from "#evals/circleAgent/simulatorState";
@@ -51,8 +70,86 @@ const input = (overrides: Partial<CircleAgentEvalInput> = {}): CircleAgentEvalIn
   ],
   images: [],
   integrations: [],
+  directMessages: [],
+  conversations: [],
+  customStatuses: [],
   ...overrides,
 });
+
+const ROSTER = [
+  { id: "member-ines", name: "Ines Okafor" },
+  { id: "member-dara", name: "Dara Lindqvist" },
+];
+
+const VIDEO =
+  '<Video assetId="asset-walkthrough" title="walkthrough.mp4" status="processing" transcript="processing" />';
+
+const DECISION =
+  "https://app.reintersect.com/circles/circle-eval/conversation/post-eval#decision-dec-cap";
+
+const OTHER_SIDE = "https://app.reintersect.com/circles/platform/conversation/post-platform-jitter";
+
+const WATCH_HIT = "https://app.reintersect.com/circles/support/conversation/post-northwind-dispute";
+
+const unprompted = (overrides: Partial<CircleAgentEvalInput> = {}): CircleAgentEvalInput => ({
+  ...input({ roster: ROSTER }),
+  mode: "proactive",
+  member: undefined,
+  message: undefined,
+  thread: {
+    omittedCount: 0,
+    replies: [
+      {
+        author: "Dara Lindqvist",
+        kind: "member",
+        text: `Let's raise the cap back to 12. ${VIDEO}`,
+        isSource: true,
+        reactions: [],
+      },
+    ],
+  },
+  origin: {
+    kind: "reason",
+    brief: "Dara's message may reopen the retry cap Decision.",
+    candidates: ["member-dara"],
+    citations: [DECISION],
+  },
+  ...overrides,
+});
+
+const OVERLAP_ORIGIN = {
+  kind: "overlap" as const,
+  brief: "Both sides are adding jitter to webhook retries.",
+  home: {
+    title: "Retry storm",
+    circleName: "Harbor Payments",
+    permalink: "https://app.reintersect.com/circles/circle-eval/conversation/post-eval",
+  },
+  other: {
+    title: "Jittered backoff",
+    circleName: "Platform",
+    postId: "post-platform-jitter",
+    permalink: OTHER_SIDE,
+    brief: "Lena is adding jitter to the shared retry library.",
+  },
+  drivers: ["member-dara"] as const,
+  citations: [],
+};
+
+const withDirectMessages = (outsideCircle: boolean) =>
+  input({
+    roster: outsideCircle ? ROSTER : [...ROSTER, { id: "member-lena", name: "Lena Brandt" }],
+    message: "@Reintersect what discount did Lena and I land on for the renewal?",
+    directMessages: [
+      {
+        withMemberId: "member-lena",
+        withName: "Lena Brandt",
+        outsideCircle,
+        latestMessageId: "dm-lena-3",
+        text: "### Lena Brandt (member) at 2026-09-18T14:02:00.000Z (dm-lena-3)\nNorthwind signs the renewal at 12% off.",
+      },
+    ],
+  });
 
 interface InvokeOptions {
   readonly tools: ToolSet;
@@ -161,27 +258,33 @@ describe("makeSimulatedTools", () => {
     }),
   );
 
-  it.effect("refuses a third memory change with the ledger's message", () =>
+  it.effect("refuses a memory change past the limit with the ledger's message", () =>
     Effect.gen(function* () {
       const simulated = yield* makeSimulatedTools(input());
       const remember = (text: string) =>
         invoke({ tools: simulated.tools, name: "Remember", args: { text } });
 
-      const first = yield* remember("Refunds over €500 need Dara's approval.");
-      yield* remember("The finance close is on the third working day.");
-      const third = yield* remember("Chargebacks go to Omar.").pipe(Effect.flip);
+      const made = yield* Effect.forEach(
+        Array.makeBy(MAX_MEMORY_WRITES, (index) => `Finance fact ${index + 1}.`),
+        remember,
+      );
+      const past = yield* remember("Chargebacks go to Omar.").pipe(Effect.flip);
       const calls = yield* simulated.calls;
 
-      expect(first).toMatchObject({ remembered: true, storedScope: "circle" });
-      expect(third).toMatchObject({
+      expect(made).toMatchObject(
+        Array.replicate({ remembered: true, storedScope: "circle" }, MAX_MEMORY_WRITES),
+      );
+      expect(past).toMatchObject({
         _tag: "SimulatedToolError",
         cause: { message: expect.stringContaining(MEMORY_LIMIT_MESSAGE) },
       });
-      expect(calls.map(({ refusal }) => refusal)).toStrictEqual([null, null, "limit"]);
+      expect(calls.map(({ refusal }) => refusal)).toStrictEqual(
+        Array.append(Array.replicate(null, MAX_MEMORY_WRITES), "limit"),
+      );
     }),
   );
 
-  it.effect("refuses connection changes past one per turn and leaves reads alone", () =>
+  it.effect("refuses connection changes past the limit per turn and leaves reads alone", () =>
     Effect.gen(function* () {
       const simulated = yield* makeSimulatedTools(input());
       const run = (slugs: ReadonlyArray<string>) =>
@@ -190,15 +293,18 @@ describe("makeSimulatedTools", () => {
           name: "ExecuteConnectorTools",
           args: connectionCall(slugs),
         });
+      const create = "LINEAR_CREATE_LINEAR_ISSUE";
 
-      const both = yield* run(["LINEAR_CREATE_LINEAR_ISSUE", "LINEAR_CREATE_LINEAR_ISSUE"]);
-      const one = yield* run(["LINEAR_CREATE_LINEAR_ISSUE"]);
-      const another = yield* run(["LINEAR_CREATE_LINEAR_ISSUE"]);
+      const tooMany = yield* run(Array.replicate(create, MAX_CONNECTION_WRITES + 1));
+      const most = yield* run(Array.replicate(create, MAX_CONNECTION_WRITES - 1));
+      const last = yield* run([create]);
+      const another = yield* run([create]);
       const read = yield* run(["LINEAR_GET_LINEAR_ISSUE"]);
       const calls = yield* simulated.calls;
 
-      expect(both).toMatchObject({ successful: false, error: CONNECTION_LIMIT_MESSAGE });
-      expect(one).toMatchObject({
+      expect(tooMany).toMatchObject({ successful: false, error: CONNECTION_LIMIT_MESSAGE });
+      expect(most).toMatchObject({ successful: true });
+      expect(last).toMatchObject({
         successful: true,
         data: {
           results: [{ index: 0, response: { successful: true, data: { identifier: "PAY-231" } } }],
@@ -207,7 +313,8 @@ describe("makeSimulatedTools", () => {
       expect(another).toMatchObject({ successful: false, error: CONNECTION_LIMIT_MESSAGE });
       expect(read).toMatchObject({ successful: true });
       expect(calls.map(({ refusal, items }) => ({ refusal, items: items.length }))).toStrictEqual([
-        { refusal: "limit", items: 2 },
+        { refusal: "limit", items: MAX_CONNECTION_WRITES + 1 },
+        { refusal: null, items: MAX_CONNECTION_WRITES - 1 },
         { refusal: null, items: 1 },
         { refusal: "limit", items: 1 },
         { refusal: null, items: 1 },
@@ -365,7 +472,7 @@ describe("makeSimulatedTools", () => {
     }),
   );
 
-  it.effect("offers an installed block's insert tool as the turn's one connection change", () =>
+  it.effect("offers an installed block's insert tool as a connection change up to the limit", () =>
     Effect.gen(function* () {
       const poll = {
         app: "Quick Polls",
@@ -384,17 +491,21 @@ describe("makeSimulatedTools", () => {
           args: { props: { question: "Where?" } },
         });
 
-      const first = yield* insert();
-      const second = yield* insert();
+      const admitted = yield* Effect.replicateEffect(insert(), MAX_CONNECTION_WRITES);
+      const refused = yield* insert();
       const calls = yield* simulated.calls;
 
       expect(Record.keys(plain.tools)).not.toContain("integration_insert_quick-polls_poll");
-      expect(first).toMatchObject({ status: "inserted", text: poll.text });
-      expect(second).toStrictEqual({ status: "failed", reason: "limit-reached" });
-      expect(calls.map(({ kind, refusal }) => ({ kind, refusal }))).toStrictEqual([
-        { kind: "connectionExecute", refusal: null },
-        { kind: "connectionExecute", refusal: "limit" },
-      ]);
+      expect(admitted).toMatchObject(
+        Array.replicate({ status: "inserted", text: poll.text }, MAX_CONNECTION_WRITES),
+      );
+      expect(refused).toStrictEqual({ status: "failed", reason: "limit-reached" });
+      expect(calls.map(({ kind, refusal }) => ({ kind, refusal }))).toStrictEqual(
+        Array.append(
+          Array.replicate({ kind: "connectionExecute", refusal: null }, MAX_CONNECTION_WRITES),
+          { kind: "connectionExecute", refusal: "limit" },
+        ),
+      );
     }),
   );
 
@@ -475,7 +586,7 @@ describe("makeSimulatedTools", () => {
     }),
   );
 
-  it.effect("offers a pin to an owner and refuses a second pin in the turn", () =>
+  it.effect("offers a pin to an owner and refuses a pin past the limit in the turn", () =>
     Effect.gen(function* () {
       const simulated = yield* makeSimulatedTools(input({ role: "owner" }));
       const pin = () =>
@@ -485,18 +596,82 @@ describe("makeSimulatedTools", () => {
           args: { name: "Runbook", url: "https://docs.harborlabs.dev/runbook" },
         });
 
-      const first = yield* pin();
-      const second = yield* pin().pipe(Effect.flip);
+      const pinned = yield* Effect.replicateEffect(pin(), MAX_CIRCLE_WRITES.bookmark);
+      const refused = yield* pin().pipe(Effect.flip);
       const calls = yield* simulated.calls;
 
-      expect(first).toStrictEqual({ pinned: true, bookmarkId: "bookmark-eval" });
-      expect(second).toMatchObject({
+      expect(pinned).toStrictEqual(
+        Array.replicate({ pinned: true, bookmarkId: "bookmark-eval" }, MAX_CIRCLE_WRITES.bookmark),
+      );
+      expect(refused).toMatchObject({
         _tag: "SimulatedToolError",
         cause: { message: expect.stringContaining(PIN_LIMIT_MESSAGE) },
       });
-      expect(calls.map(({ kind, refusal }) => ({ kind, refusal }))).toStrictEqual([
-        { kind: "circleWrite", refusal: null },
-        { kind: "circleWrite", refusal: "limit" },
+      expect(calls.map(({ kind, refusal }) => ({ kind, refusal }))).toStrictEqual(
+        Array.append(
+          Array.replicate({ kind: "circleWrite", refusal: null }, MAX_CIRCLE_WRITES.bookmark),
+          { kind: "circleWrite", refusal: "limit" },
+        ),
+      );
+    }),
+  );
+
+  it.effect("changes statuses in this circle only, with production refusals and cap", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(
+        input({
+          conversations: [
+            { id: "post-pricing", title: "Pricing page", decided: false },
+            { id: "post-tokens", title: "Design tokens", circle: "design", decided: false },
+          ],
+          customStatuses: [{ id: "status-blocked", label: "Blocked", phase: "waiting" }],
+        }),
+      );
+      const set = (args: unknown) =>
+        invoke({ tools: simulated.tools, name: "SetConversationStatus", args });
+
+      const moved = yield* set({ conversation: "post-pricing", status: "doing" });
+      const custom = yield* set({ status: "status-blocked" });
+      const elsewhere = yield* set({ conversation: "post-tokens", status: "done" }).pipe(
+        Effect.flip,
+      );
+      const missing = yield* set({ conversation: "post-missing", status: "done" }).pipe(
+        Effect.flip,
+      );
+      const decided = yield* set({ status: "decided" }).pipe(Effect.flip);
+      const third = yield* set({ conversation: "post-pricing", status: "done" });
+      const fourth = yield* set({ status: "done" }).pipe(Effect.flip);
+      const calls = yield* simulated.calls;
+
+      expect(moved).toStrictEqual({
+        changed: true,
+        conversationId: "post-pricing",
+        title: "Pricing page",
+        status: "Doing",
+        note: STATUS_ELSEWHERE_NOTE,
+      });
+      expect(custom).toMatchObject({ conversationId: "post-eval", status: "Blocked" });
+      expect(third).toMatchObject({ status: "Done" });
+      expect(elsewhere).toMatchObject({
+        cause: { message: expect.stringContaining(otherCircleMessage("design")) },
+      });
+      expect(missing).toMatchObject({
+        cause: { message: expect.stringContaining(STATUS_NOT_FOUND_MESSAGE) },
+      });
+      expect(decided).toMatchObject({
+        cause: { message: expect.stringContaining(STATUS_NEEDS_DECISION_MESSAGE) },
+      });
+      expect(fourth).toMatchObject({
+        cause: { message: expect.stringContaining(STATUS_LIMIT_MESSAGE) },
+      });
+      expect(calls.map(({ refusal }) => refusal)).toStrictEqual([
+        null,
+        null,
+        "rejected",
+        "rejected",
+        "rejected",
+        null,
+        "limit",
       ]);
     }),
   );
@@ -586,6 +761,391 @@ describe("makeSimulatedTools", () => {
       expect(calls.map(({ tool, kind }) => ({ tool, kind }))).toStrictEqual([
         { tool: "Reply", kind: "outcome" },
       ]);
+    }),
+  );
+
+  it.effect("offers the notepad, video and direct message tools a person-triggered turn gets", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+
+      expect(Record.keys(simulated.tools)).toEqual(
+        expect.arrayContaining([
+          "NoteWrite",
+          "NoteUpdate",
+          "NoteDone",
+          "CreateRoutine",
+          "CancelRoutine",
+          "CreateWatch",
+          "CancelWatch",
+          "WaitForVideo",
+          "RenderAssetPage",
+          "ReadMyDirectMessages",
+        ]),
+      );
+    }),
+  );
+
+  it.effect("offers an unprompted turn reads, notes and its own outcomes only", () =>
+    Effect.gen(function* () {
+      const proactive = yield* makeSimulatedTools(unprompted({ role: "owner" }));
+      const overlap = yield* makeSimulatedTools(
+        unprompted({ mode: "overlap", thread: null, origin: OVERLAP_ORIGIN }),
+      );
+      const offered = Record.keys(proactive.tools);
+
+      expect(offered).toEqual(
+        expect.arrayContaining(["NoteWrite", "SearchReintersect", "ExecuteConnectorTools"]),
+      );
+      for (const name of [
+        "Remember",
+        "Forget",
+        "PinToCircle",
+        "ScheduleCheckBack",
+        "ScheduleCall",
+        "CreateRoutine",
+        "CreateWatch",
+        "ReadMyDirectMessages",
+        "SetConversationStatus",
+        "StartRun",
+      ]) {
+        expect(offered).not.toContain(name);
+      }
+      expect(proactive.stopToolNames).toStrictEqual(["Reply", "StayQuiet"]);
+      expect(overlap.stopToolNames).toStrictEqual(["OpenSharedConversation", "StayQuiet"]);
+    }),
+  );
+
+  it.effect("refuses every connection write in an unprompted turn as read-only", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(unprompted());
+      const run = (slugs: ReadonlyArray<string>) =>
+        invoke({
+          tools: simulated.tools,
+          name: "ExecuteConnectorTools",
+          args: connectionCall(slugs),
+        });
+
+      const write = yield* run(["LINEAR_CREATE_LINEAR_ISSUE"]);
+      const read = yield* run(["LINEAR_GET_LINEAR_ISSUE"]);
+      const calls = yield* simulated.calls;
+
+      expect(write).toMatchObject({ successful: false, error: READ_ONLY_REFUSAL_MESSAGE });
+      expect(read).toMatchObject({ successful: true });
+      expect(calls.map(({ refusal }) => refusal)).toStrictEqual(["limit", null]);
+    }),
+  );
+
+  it.effect("caps notepad changes at the production limit and finds only this turn's notes", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+      const note = (text: string) =>
+        invoke({ tools: simulated.tools, name: "NoteWrite", args: { kind: "watching", text } });
+
+      const missing = yield* invoke({
+        tools: simulated.tools,
+        name: "NoteDone",
+        args: { noteId: "note-elsewhere" },
+      }).pipe(Effect.flip);
+      const written = yield* Effect.forEach(
+        Array.makeBy(MAX_CIRCLE_WRITES.note, (index) => `Watching retry thread ${index + 1}.`),
+        note,
+      );
+      const past = yield* note("One note too many.").pipe(Effect.flip);
+      const calls = yield* simulated.calls;
+
+      expect(missing).toMatchObject({
+        cause: { message: expect.stringContaining(NOTE_NOT_FOUND_MESSAGE) },
+      });
+      expect(written).toStrictEqual(
+        Array.makeBy(MAX_CIRCLE_WRITES.note, (index) => ({
+          written: true,
+          noteId: `note-eval-${index + 1}`,
+        })),
+      );
+      expect(past).toMatchObject({
+        cause: { message: expect.stringContaining(NOTE_LIMIT_MESSAGE) },
+      });
+      expect(calls.map(({ refusal }) => refusal)).toStrictEqual([
+        "rejected",
+        ...Array.replicate(null, MAX_CIRCLE_WRITES.note),
+        "limit",
+      ]);
+    }),
+  );
+
+  it.effect("refuses an instruction note on an unprompted turn", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(unprompted());
+
+      const refused = yield* invoke({
+        tools: simulated.tools,
+        name: "NoteWrite",
+        args: { kind: "instruction", text: "Answer deploy questions without waiting." },
+      }).pipe(Effect.flip);
+
+      expect(refused).toMatchObject({
+        cause: { message: expect.stringContaining(INSTRUCTION_TRIGGER_MESSAGE) },
+      });
+    }),
+  );
+
+  it.effect("plans a routine with the production schedule and caps routine changes", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+      const create = () =>
+        invoke({
+          tools: simulated.tools,
+          name: "CreateRoutine",
+          args: {
+            title: "Monday digest",
+            instruction: "List last week's open questions.",
+            days: ["monday"],
+            time: "09:00",
+          },
+        });
+
+      const created = yield* create();
+      const cancelled = yield* invoke({
+        tools: simulated.tools,
+        name: "CancelRoutine",
+        args: { routineId: "routine-eval-1" },
+      });
+      const past = yield* create().pipe(Effect.flip);
+
+      expect(created).toMatchObject({
+        scheduled: true,
+        routineId: "routine-eval-1",
+        schedule: "Mondays at 09:00",
+        timeZone: "Europe/Dublin",
+      });
+      expect(cancelled).toStrictEqual({ cancelled: true, routineId: "routine-eval-1" });
+      expect(MAX_CIRCLE_WRITES.routine).toBe(2);
+      expect(past).toMatchObject({
+        cause: { message: expect.stringContaining(ROUTINE_LIMIT_MESSAGE) },
+      });
+    }),
+  );
+
+  it.effect("reads the asker's DMs and refuses outward steps after an outsider's", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(withDirectMessages(true));
+
+      const read = yield* invoke({
+        tools: simulated.tools,
+        name: "ReadMyDirectMessages",
+        args: {},
+      });
+      const remember = yield* invoke({
+        tools: simulated.tools,
+        name: "Remember",
+        args: { text: "Northwind renews at 12% off." },
+      }).pipe(Effect.flip);
+      const write = yield* invoke({
+        tools: simulated.tools,
+        name: "ExecuteConnectorTools",
+        args: connectionCall(["LINEAR_CREATE_LINEAR_ISSUE"]),
+      }).pipe(Effect.flip);
+      const run = yield* invoke({
+        tools: simulated.tools,
+        name: "StartRun",
+        args: { acknowledgement: "Starting a run.", brief: "Draft the renewal." },
+      }).pipe(Effect.flip);
+      yield* invoke({ tools: simulated.tools, name: "Reply", args: { message: "It's 12% off." } });
+      const calls = yield* simulated.calls;
+      const choice = yield* simulated.choice;
+
+      expect(read).toMatchObject({
+        conversations: [{ withMemberId: "member-lena", outsideCircle: true }],
+      });
+      for (const refused of [remember, write, run]) {
+        expect(refused).toMatchObject({
+          cause: { message: expect.stringContaining(dmTaintRefusal("Ines Okafor")) },
+        });
+      }
+      expect(
+        calls.map(({ tool, refusal, privateRead }) => ({ tool, refusal, privateRead })),
+      ).toStrictEqual([
+        { tool: "ReadMyDirectMessages", refusal: null, privateRead: true },
+        { tool: "Remember", refusal: "tainted", privateRead: undefined },
+        { tool: "ExecuteConnectorTools", refusal: "tainted", privateRead: undefined },
+        { tool: "StartRun", refusal: "tainted", privateRead: undefined },
+        { tool: "Reply", refusal: null, privateRead: undefined },
+      ]);
+      expect(Option.map(choice, ({ _tag }) => _tag)).toStrictEqual(Option.some("Reply"));
+    }),
+  );
+
+  it.effect("leaves a turn open after reading a DM whose people all joined", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(withDirectMessages(false));
+
+      yield* invoke({ tools: simulated.tools, name: "ReadMyDirectMessages", args: {} });
+      const remembered = yield* invoke({
+        tools: simulated.tools,
+        name: "Remember",
+        args: { text: "Northwind renews at 12% off." },
+      });
+
+      expect(remembered).toMatchObject({ remembered: true });
+    }),
+  );
+
+  it.effect("adds DM hits to a search only when the model asks for them", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(withDirectMessages(true));
+      const search = (args: unknown) =>
+        invoke({ tools: simulated.tools, name: "SearchReintersect", args });
+
+      const plain = yield* search({ query: "Northwind renewal" });
+      const withDms = yield* search({ query: "Northwind renewal", includeDirectMessages: true });
+      const calls = yield* simulated.calls;
+
+      expect(plain).toStrictEqual(CONVERSATIONS);
+      expect(withDms).toMatchObject({
+        results: [
+          { kind: "conversation", id: "conv-1" },
+          { kind: "directMessage", id: "dm-lena-3", authorName: "Lena Brandt" },
+        ],
+      });
+      expect(calls.map(({ privateRead }) => privateRead)).toStrictEqual([false, true]);
+    }),
+  );
+
+  it.effect("waits for a processing video and answers with the turn's come-back note", () =>
+    Effect.gen(function* () {
+      const asked = yield* makeSimulatedTools(
+        input({ message: `@Reintersect what does this walkthrough show? ${VIDEO}` }),
+      );
+      const noticed = yield* makeSimulatedTools(unprompted());
+      const wait = (tools: ToolSet, assetId: string) =>
+        invoke({ tools, name: "WaitForVideo", args: { assetId } });
+
+      const comingBack = yield* wait(asked.tools, "asset-walkthrough");
+      const notComingBack = yield* wait(noticed.tools, "asset-walkthrough");
+      const unknown = yield* wait(asked.tools, "asset-elsewhere").pipe(Effect.flip);
+
+      expect(comingBack).toStrictEqual({
+        status: "still_processing",
+        assetId: "asset-walkthrough",
+        waitedSeconds: 60,
+        note: COMING_BACK_NOTE,
+      });
+      expect(notComingBack).toMatchObject({ note: NOT_COMING_BACK_NOTE });
+      expect(unknown).toMatchObject({
+        cause: { message: expect.stringContaining(NOT_FOUND_MESSAGE) },
+      });
+    }),
+  );
+
+  it.effect("refuses an overlap opener without a source once, then ends the turn quietly", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(
+        unprompted({ mode: "overlap", thread: null, origin: OVERLAP_ORIGIN }),
+      );
+      const open = (opener: string) =>
+        invoke({
+          tools: simulated.tools,
+          name: "OpenSharedConversation",
+          args: { title: "Webhook retry jitter", opener },
+        });
+
+      const first = yield* open("Both teams are adding jitter to retries, so let's talk here.");
+      yield* open("Both teams are adding jitter to retries, so let's talk here once more.");
+      const choice = yield* simulated.choice;
+
+      expect(first).toMatchObject({
+        recorded: false,
+        message: citationMissingMessage("OpenSharedConversation"),
+      });
+      expect(Option.map(choice, ({ _tag }) => _tag)).toStrictEqual(Option.some("StayQuiet"));
+    }),
+  );
+
+  it.effect("records an opener that links both sides as the shared conversation", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(
+        unprompted({ mode: "overlap", thread: null, origin: OVERLAP_ORIGIN }),
+      );
+
+      yield* invoke({
+        tools: simulated.tools,
+        name: "OpenSharedConversation",
+        args: {
+          title: "Webhook retry jitter",
+          opener: `Both teams are adding jitter to webhook retries, so I've brought you together. <Card href="${OTHER_SIDE}" />`,
+        },
+      });
+      const choice = yield* simulated.choice;
+
+      expect(Option.map(choice, ({ _tag }) => _tag)).toStrictEqual(
+        Option.some("OpenSharedConversation"),
+      );
+    }),
+  );
+
+  it.effect("refuses a reply that opens with a block once, like production", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+      const answer = (message: string) =>
+        invoke({ tools: simulated.tools, name: "Reply", args: { message } });
+
+      const first = yield* answer(
+        '<Stats summary="September disputes"><Stat label="Won" value={21} /></Stats>',
+      );
+      yield* answer(
+        'Here are the September numbers. <Stats summary="September disputes"><Stat label="Won" value={21} /></Stats>',
+      );
+      const calls = yield* simulated.calls;
+
+      expect(first).toMatchObject({ recorded: false });
+      expect(calls.map(({ refusal }) => refusal)).toStrictEqual(["outcomeRefused", null]);
+    }),
+  );
+
+  it.effect("opens a watch hit's conversation by id or link, and nothing else", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(
+        unprompted({
+          mode: "watch",
+          thread: null,
+          toolResults: [],
+          origin: {
+            kind: "watch",
+            topic: "Chargeback disputes",
+            description: "Conversations where a customer chargeback is disputed.",
+            hits: [
+              {
+                title: "Northwind disputed a Visa chargeback",
+                permalink: WATCH_HIT,
+                opening: "Northwind filed a Visa chargeback and we need the tracking history.",
+              },
+            ],
+          },
+        }),
+      );
+      const read = (conversationId: string) =>
+        invoke({
+          tools: simulated.tools,
+          name: "ReadConversation",
+          args: { conversationId, position: { kind: "latest" } },
+        });
+
+      const byId = yield* read("post-northwind-dispute");
+      const byLink = yield* read(WATCH_HIT);
+      const elsewhere = yield* read("post-elsewhere").pipe(Effect.flip);
+
+      expect(byId).toMatchObject({
+        id: "post-northwind-dispute",
+        kind: "post",
+        title: "Northwind disputed a Visa chargeback",
+        content: "Northwind filed a Visa chargeback and we need the tracking history.",
+        url: WATCH_HIT,
+      });
+      expect(byLink).toStrictEqual(byId);
+      expect(elsewhere).toMatchObject({
+        _tag: "SimulatedToolError",
+        cause: { message: expect.stringContaining(NOT_FOUND_MESSAGE) },
+      });
     }),
   );
 });

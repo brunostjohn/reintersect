@@ -54,7 +54,8 @@ type HiddenAgentConversationField =
   | "circleIds"
   | "messageIds"
   | "postId"
-  | "teamSlug";
+  | "teamSlug"
+  | "assetText";
 
 type HiddenCallField = "orgId" | "circleIds" | "speakerMemberId" | "startMs";
 
@@ -72,7 +73,7 @@ type HiddenLinkField =
 
 type HiddenImportedMessageField = "orgId" | "importId" | "threadText";
 
-type HiddenDirectMessageField = "orgId" | "participantMemberIds";
+type HiddenDirectMessageField = "orgId" | "participantMemberIds" | "assetText";
 
 type HiddenAppObjectField =
   | "orgId"
@@ -288,7 +289,7 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     showMatchesPosition: true,
   },
   agentConversations: {
-    attributesToSearchOn: ["title", "summary"],
+    attributesToSearchOn: ["title", "summary", "assetText"],
     attributesToRetrieve: Record.keys(RETRIEVED_AGENT_CONVERSATION_FIELDS),
     attributesToCrop: ["summary"],
     cropLength: SNIPPET_CROP_LENGTH,

@@ -48,6 +48,7 @@ import {
 } from "#ai/tools/conversationContext";
 import { clearCompletedTodos } from "#ai/tools/todoState";
 import { turnFailure } from "#ai/turnResult";
+import { scheduleRunReport, scheduleSetupFailureReport } from "#circleAgent/runReport/schedule";
 import { scheduleRunFinished } from "#circleChat/status/runs";
 import {
   directRunPrompt,
@@ -372,6 +373,14 @@ export const RunGeneration = implementJob(RunGenerationDefinition, {
       return;
     }
 
+    const turnReportArmed = yield* Ref.make(false);
+
+    yield* Effect.addFinalizer((exit) =>
+      scheduleSetupFailureReport({ runId: chatId, streamId, exit }).pipe(
+        Effect.unlessEffect(Ref.get(turnReportArmed)),
+      ),
+    );
+
     yield* Effect.addFinalizer((exit) =>
       Effect.gen(function* () {
         const failed = Exit.isFailure(exit) && !Cause.isInterruptedOnly(exit.cause);
@@ -650,6 +659,13 @@ export const RunGeneration = implementJob(RunGenerationDefinition, {
           Effect.when(() => !(cancelled || failed)),
         );
         yield* clearCompletedTodos(chatId).pipe(Effect.ignore);
+        yield* scheduleRunReport({
+          runId: chatId,
+          streamId,
+          postId: initiatedFromPostId,
+          failed: failed || Option.isSome(failure),
+          cancelled,
+        }).pipe(Effect.when(() => purpose === "execute" && !responseAlreadyPersisted));
 
         if (cancelled) return;
 
@@ -730,6 +746,7 @@ export const RunGeneration = implementJob(RunGenerationDefinition, {
         ),
       ),
     );
+    yield* Ref.set(turnReportArmed, true);
 
     const queuedMessage =
       queuedMessageId === undefined

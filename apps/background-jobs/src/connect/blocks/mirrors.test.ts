@@ -150,6 +150,7 @@ describe("integration block snapshots for a Reintersect peer", () => {
         commentId: null,
         appId: app.appId,
         appName: "Acme Deploys",
+        appSystem: false,
         originWorkspaceName: expect.any(String),
         title: BLOCK_TITLE,
         summary: SUMMARY_AT_SEND,
@@ -162,6 +163,21 @@ describe("integration block snapshots for a Reintersect peer", () => {
       expect(tree).not.toContain("uiAudienceSlot");
       expect(tree).not.toContain(SLOT_TEXT);
     }).pipe(Effect.provide(reintersectApplyLayer)),
+  );
+
+  it.effect(
+    "marks the snapshot of a block Reintersect's agent made, so peers drop its attribution",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { app, postId, mirrorId } = yield* sourcePostWithBlock();
+
+        yield* db.app.update({ where: { id: app.appId }, data: { system: true } });
+        yield* applyToGuest(postId, "insert");
+
+        expect(yield* mirrorRow(mirrorId)).toMatchObject({ appId: app.appId, appSystem: true });
+      }).pipe(Effect.provide(reintersectApplyLayer)),
   );
 
   it.effect("refreshes the snapshot through the post's lane without marking the copy edited", () =>

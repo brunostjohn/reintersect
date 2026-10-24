@@ -3,6 +3,7 @@ import type {
   ClaudeCodeSendWithAccount,
   CreateClaudeCodeOptions,
 } from "#ai/adapters/claudeCode/types";
+import type { CredentialOwner } from "#types/modelAuth";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createId } from "@paralleldrive/cuid2";
 import { Array, Cause, Effect, Option } from "effect";
@@ -17,14 +18,14 @@ import { sendWithFailover } from "#ai/adapters/sendWithFailover";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 
 export const createClaudeCode = Effect.fn("createClaudeCode")(function* (
-  userId: string,
+  owner: CredentialOwner,
   { runtime, affinityKey, accountId }: CreateClaudeCodeOptions,
 ) {
   const umc = yield* UserModelCredentialsProvider;
   const credentialsRuntime = yield* Effect.runtime<UserModelCredentialsProvider>();
 
   yield* umc
-    .listAccounts({ userId, credentialsType: "AnthropicClaudeCode" })
+    .listAccounts({ owner, credentialsType: "AnthropicClaudeCode" })
     .pipe(
       Effect.filterOrFail(Array.isNonEmptyReadonlyArray, () => new Cause.NoSuchElementException()),
     );
@@ -35,7 +36,7 @@ export const createClaudeCode = Effect.fn("createClaudeCode")(function* (
     sendWithFailover({
       ...request,
       provider: "AnthropicClaudeCode",
-      userId,
+      owner,
       affinityKey: affinity,
       pinnedAccountId,
       send: (account) =>

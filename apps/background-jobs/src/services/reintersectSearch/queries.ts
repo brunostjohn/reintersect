@@ -15,7 +15,7 @@ const CALL_MOMENT_EXCERPT_WORDS = 40;
 interface BuildSearchQueriesOptions {
   readonly appInstallIds?: ReadonlyArray<string>;
   readonly circleIds: ReadonlyArray<string>;
-  readonly directMessagesBetween?: readonly [string, string];
+  readonly directMessageParticipants?: ReadonlyArray<string>;
   readonly keywordOnly: boolean;
   readonly kinds: ReadonlyArray<ReintersectSearchKind>;
   readonly memberFiles?: boolean;
@@ -157,18 +157,27 @@ const appObjectSearchQuery = ({
 
 interface DirectMessageSearchQueryOptions
   extends Pick<BuildSearchQueriesOptions, "keywordOnly" | "orgId" | "query"> {
-  readonly between: readonly [string, string];
+  readonly participants: Array.NonEmptyReadonlyArray<string>;
 }
 
 const directMessageSearchQuery = ({
-  between: [first, second],
+  participants,
   keywordOnly,
   orgId,
   query,
 }: DirectMessageSearchQueryOptions) => ({
   indexUid: "directMessages",
   q: query,
-  filter: `orgId = ${JSON.stringify(orgId)} AND participantMemberIds = ${JSON.stringify(first)} AND participantMemberIds = ${JSON.stringify(second)}`,
+  filter: Array.join(
+    [
+      `orgId = ${JSON.stringify(orgId)}`,
+      ...Array.map(
+        participants,
+        (memberId) => `participantMemberIds = ${JSON.stringify(memberId)}`,
+      ),
+    ],
+    " AND ",
+  ),
   rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
   attributesToCrop: ["text"],
   cropLength: 80,
@@ -310,8 +319,10 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
     Array.isNonEmptyReadonlyArray(options.circleIds);
   const searchesCalls =
     Array.contains(options.kinds, "call") && Array.isNonEmptyReadonlyArray(options.circleIds);
-  const directMessages = Option.filter(Option.fromNullable(options.directMessagesBetween), () =>
-    Array.contains(options.kinds, "directMessage"),
+  const directMessages = pipe(
+    Option.fromNullable(options.directMessageParticipants),
+    Option.filter(Array.isNonEmptyReadonlyArray),
+    Option.filter(() => Array.contains(options.kinds, "directMessage")),
   );
   const appInstallIds = pipe(
     Option.fromNullable(options.appInstallIds),
@@ -325,7 +336,9 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
     ...(searchesImported ? [importedMessageSearchQuery(options)] : []),
     ...(searchesCalls ? [callSearchQuery(options)] : []),
     ...Option.toArray(
-      Option.map(directMessages, (between) => directMessageSearchQuery({ ...options, between })),
+      Option.map(directMessages, (participants) =>
+        directMessageSearchQuery({ ...options, participants }),
+      ),
     ),
     ...Option.toArray(
       Option.map(appInstallIds, (installIds) => appObjectSearchQuery({ ...options, installIds })),

@@ -9,20 +9,21 @@ import { ConversationType } from "@reintersect/database";
 import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import { Array, Data, Effect, identity, Match, Option, Record, Ref } from "effect";
 import { proseFeedback, proseViolations } from "#voice/check";
+import { citationRefusal, citationVerdict } from "./citationGuard";
 import { SLOW_APP_ACKNOWLEDGEMENT } from "./copy";
 import { isLongReply } from "./longReply";
+import { type CircleAgentOutcomeName, circleAgentModeTraits, offersOutcome } from "./modes";
 import { unnamedRunAgentMessage } from "./namedRunAgents";
 import {
+  OpenSharedConversation,
   OutcomeToolkit,
-  React,
   Reply,
   StartChat,
-  StartDecision,
   StartRun,
-  StayQuiet,
 } from "./outcomeToolkit";
 import { reactionKeyFor } from "./reactionKey";
 import { continuedBrief } from "./slowCalls";
+import { guardVisualReply } from "./visualReply";
 
 export type CircleAgentChatOrigin = "requested" | "converted";
 
@@ -37,6 +38,7 @@ export type CircleAgentChoice = Data.TaggedEnum<{
     readonly agent: ConversationType;
   };
   StartDecision: Record.ReadonlyRecord<never, never>;
+  OpenSharedConversation: { readonly title: string; readonly opener: string };
   StayQuiet: Record.ReadonlyRecord<never, never>;
 }>;
 
@@ -48,6 +50,7 @@ export interface OutcomeToolNamesOptions {
   readonly mode: CircleAgentTrigger;
   readonly decisions: boolean;
   readonly handoff: CircleAgentChatOffer;
+  readonly memberSubscription?: boolean;
 }
 
 export interface MakeOutcomeToolsOptions extends OutcomeToolNamesOptions {
@@ -56,6 +59,7 @@ export interface MakeOutcomeToolsOptions extends OutcomeToolNamesOptions {
   readonly request: string;
   readonly requestAsks: boolean;
   readonly requestNamesAgents: ReadonlyArray<CircleRunAgent>;
+  readonly citations?: ReadonlyArray<string>;
 }
 
 export const withStagedCall = (
@@ -96,24 +100,44 @@ const CONTINUES_IN_RUN_MESSAGE =
 const UNKNOWN_EMOJI_MESSAGE =
   "That emoji is not available here, so nothing was recorded. Use a unicode emoji, a standard shortcode such as :thumbsup:, or a custom emoji this circle can use.";
 
-export const outcomeToolNames = ({ mode, decisions, handoff }: OutcomeToolNamesOptions) =>
-  Match.value(mode).pipe(
-    Match.when("checkBack", () => [Reply.name, StayQuiet.name]),
-    Match.orElse(() =>
-      Array.flatten<ReadonlyArray<ReadonlyArray<string>>>([
-        [Reply.name, React.name],
-        handoff === "unavailable" ? [] : [StartChat.name],
-        [StartRun.name],
-        decisions ? [StartDecision.name] : [],
-        mode === "implicit" ? [StayQuiet.name] : [],
-      ]),
-    ),
+const OUTCOME_TOOL_ORDER: ReadonlyArray<CircleAgentOutcomeName> = [
+  "Reply",
+  "React",
+  "StartChat",
+  "StartRun",
+  "StartDecision",
+  "OpenSharedConversation",
+  "StayQuiet",
+];
+
+export const outcomeToolNames = ({
+  mode,
+  decisions,
+  handoff,
+  memberSubscription = true,
+}: OutcomeToolNamesOptions) => {
+  const traits = circleAgentModeTraits(mode);
+  const available = (name: CircleAgentOutcomeName) =>
+    Match.value(name).pipe(
+      Match.when("StartChat", () => handoff !== "unavailable" && memberSubscription),
+      Match.when("StartRun", () => memberSubscription),
+      Match.when("StartDecision", () => decisions),
+      Match.orElse(() => true),
+    );
+
+  const names: ReadonlyArray<string> = Array.filter(
+    OUTCOME_TOOL_ORDER,
+    (name) => offersOutcome(traits, name) && available(name),
   );
+
+  return names;
+};
 
 interface OutcomeState {
   readonly recorded: Option.Option<CircleAgentChoice>;
   readonly pending: Option.Option<CircleAgentChoice>;
   readonly agentNudged: boolean;
+  readonly citationMissed: boolean;
   readonly slowCalls: ReadonlyArray<SlowConnectionItem>;
 }
 
@@ -121,6 +145,7 @@ const INITIAL_STATE: OutcomeState = {
   recorded: Option.none(),
   pending: Option.none(),
   agentNudged: false,
+  citationMissed: false,
   slowCalls: [],
 };
 
@@ -129,6 +154,12 @@ type OutcomeDecision = (current: OutcomeState) => readonly [OutcomeRecorded, Out
 const ALREADY_ENDED: OutcomeRecorded = { recorded: false, message: ALREADY_ENDED_MESSAGE };
 
 const CONTINUES_IN_RUN: OutcomeRecorded = { recorded: false, message: CONTINUES_IN_RUN_MESSAGE };
+
+interface RequireCitationOptions {
+  readonly text: string;
+  readonly toolName: string;
+  readonly proceed: Effect.Effect<OutcomeRecorded>;
+}
 
 interface DraftOptions {
   readonly choice: CircleAgentChoice;
@@ -257,6 +288,35 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
           ] as const);
     });
 
+  const requireCitation = ({ text, toolName, proceed }: RequireCitationOptions) =>
+    Effect.flatMap(Ref.get(state), ({ citationMissed }) =>
+      Match.value(
+        citationVerdict({
+          text,
+          citations: Option.fromNullable(options.citations),
+          missedBefore: citationMissed,
+        }),
+      ).pipe(
+        Match.when("cited", () => proceed),
+        Match.when("retry", (verdict) =>
+          settle(
+            (current) =>
+              [citationRefusal(verdict, toolName), { ...current, citationMissed: true }] as const,
+          ),
+        ),
+        Match.when("quiet", (verdict) =>
+          settle(
+            (current) =>
+              [
+                citationRefusal(verdict, toolName),
+                { ...current, recorded: Option.some(CircleAgentChoice.StayQuiet()) },
+              ] as const,
+          ),
+        ),
+        Match.exhaustive,
+      ),
+    );
+
   const handOffSlowCall = (items: ReadonlyArray<SlowConnectionItem>) =>
     Ref.modify(state, (current) =>
       runsOffered && Option.isNone(current.recorded)
@@ -272,7 +332,17 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
     Effect.provide(
       OutcomeToolkit.toLayer(
         Effect.succeed({
-          Reply: ({ message }) => reply(message),
+          Reply: ({ message }) =>
+            requireCitation({
+              text: message,
+              toolName: Reply.name,
+              proceed: guardVisualReply({
+                message,
+                state,
+                pending: CircleAgentChoice.Reply({ message }),
+                reply: reply(message),
+              }),
+            }),
           React: ({ emoji }) => react(emoji),
           StartChat: ({ message }) =>
             draft({
@@ -283,6 +353,22 @@ export const makeOutcomeTools = Effect.fn("circleAgent.makeOutcomeTools")(functi
             }),
           StartRun: startRun,
           StartDecision: () => record(CircleAgentChoice.StartDecision()),
+          OpenSharedConversation: ({ title, opener }) =>
+            requireCitation({
+              text: opener,
+              toolName: OpenSharedConversation.name,
+              proceed: guardVisualReply({
+                message: opener,
+                state,
+                pending: CircleAgentChoice.OpenSharedConversation({ title, opener }),
+                reply: draft({
+                  choice: CircleAgentChoice.OpenSharedConversation({ title, opener }),
+                  text: opener,
+                  toolName: OpenSharedConversation.name,
+                  message: RECORDED_MESSAGE,
+                }),
+              }),
+            }),
           StayQuiet: () => record(CircleAgentChoice.StayQuiet()),
         } satisfies Toolkit.HandlersFrom<(typeof OutcomeToolkit)["tools"]>),
       ),

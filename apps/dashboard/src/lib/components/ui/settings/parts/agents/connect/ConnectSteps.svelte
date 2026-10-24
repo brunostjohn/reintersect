@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ModelConnectOwner } from "@reintersect/backend/client";
   import type { ModelProvider } from "@reintersect/database";
   import type { ConnectOutcome } from "@reintersect/effect/schema";
   import KeyRound from "@lucide/svelte/icons/key-round";
@@ -20,10 +21,11 @@
 
   interface Props {
     provider: ModelProvider;
+    owner: ModelConnectOwner;
     onConnected: (outcome: ConnectOutcome) => void;
   }
 
-  const { provider, onConnected }: Props = $props();
+  const { provider, owner, onConnected }: Props = $props();
 
   const auth = useAuthContext();
   const queryClient = useQueryClient();
@@ -42,16 +44,18 @@
 
   const handleConnected = (reported: ConnectOutcome) => {
     outcome = reported;
-    refreshModels();
+
+    if (owner === "workspace") onConnected(reported);
+    else refreshModels();
   };
 
   const beginMutation = createMutation(() =>
     eq.mutationOptions({
-      mutationKey: ["model-provider", "begin-oauth", provider],
+      mutationKey: ["model-provider", "begin-oauth", provider, owner],
       mutationFn: Effect.fnUntraced(function* (preferredFlow: "Paste" | undefined) {
         const client = yield* ModelRPCClient;
 
-        return yield* client.BeginOauth({ provider, preferredFlow });
+        return yield* client.BeginOauth({ provider, preferredFlow, owner });
       }),
     }),
   );
@@ -140,6 +144,7 @@
     {:else if flowState.flow._tag === "Device"}
       <StepDeviceCode
         {provider}
+        {owner}
         flow={flowState.flow}
         step={flowState.step === 2 ? 2 : 1}
         onOpened={() => flowState.advance()}
@@ -153,6 +158,7 @@
     {:else}
       <StepPasteCode
         {provider}
+        {owner}
         flow={flowState.flow}
         failure={flowState.failure}
         onConnected={handleConnected}

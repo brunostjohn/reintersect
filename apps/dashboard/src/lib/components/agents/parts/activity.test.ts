@@ -18,6 +18,7 @@ import {
   getFindInAssetActivity,
   getRenderAssetPageActivity,
   getViewAssetActivity,
+  getWaitForVideoActivity,
 } from "$lib/components/agents/parts/assetActivity";
 import {
   getListEmojisActivity,
@@ -83,6 +84,15 @@ const viewAssetPart = (
           }
         : undefined,
   }) as unknown as Parameters<typeof getViewAssetActivity>[0];
+
+const waitForVideoPart = (state: string, output: unknown = { fileName: "demo.mp4" }) =>
+  ({
+    type: "tool-WaitForVideo",
+    state,
+    toolCallId: "wait-1",
+    input: { assetId: "tz9wq3k1m7x5c0bd82jvhr4n" },
+    output: state === "output-available" ? output : undefined,
+  }) as unknown as Parameters<typeof getWaitForVideoActivity>[0];
 
 const findInAssetPart = (state: string, resultCount = 2) =>
   ({
@@ -419,6 +429,47 @@ describe("getViewAssetActivity", () => {
   ])("names the part of the file that was read", (view, label) => {
     expect(getViewAssetActivity(viewAssetPart("output-available", "report.pdf", view)).label).toBe(
       label,
+    );
+  });
+});
+
+describe("getWaitForVideoActivity", () => {
+  it("waits open-endedly while the video is processing", () => {
+    expect(getWaitForVideoActivity(waitForVideoPart("input-available"))).toEqual({
+      icon: { type: "eye" },
+      label: "Waiting for a video…",
+    });
+  });
+
+  it("names the watched video once it is ready", () => {
+    expect(getWaitForVideoActivity(waitForVideoPart("output-available"))).toEqual({
+      icon: { type: "eye" },
+      label: "Watched demo.mp4.",
+    });
+    expect(getWaitForVideoActivity(waitForVideoPart("output-available", {})).label).toBe(
+      "Watched a video.",
+    );
+  });
+
+  it.each([
+    [
+      { status: "still_processing", assetId: "a", waitedSeconds: 60, note: "n" },
+      "Waited for a video that's still processing.",
+    ],
+    [
+      { status: "failed", assetId: "a", note: "n" },
+      "Waited for a video that couldn't be processed.",
+    ],
+  ])("never claims to have watched a video it couldn't see", (output, label) => {
+    expect(getWaitForVideoActivity(waitForVideoPart("output-available", output)).label).toBe(label);
+  });
+
+  it("reports a failed or declined wait", () => {
+    expect(getWaitForVideoActivity(waitForVideoPart("output-error")).label).toBe(
+      "Couldn't wait for the video.",
+    );
+    expect(getWaitForVideoActivity(waitForVideoPart("output-denied")).label).toBe(
+      "You declined to wait for the video.",
     );
   });
 });
@@ -863,6 +914,7 @@ const EVERY_STEP_LABEL = [
     },
     { name: `viewAsset.${state}`, activity: getViewAssetActivity(viewAssetPart(state)) },
     { name: `findInAsset.${state}`, activity: getFindInAssetActivity(findInAssetPart(state)) },
+    { name: `waitForVideo.${state}`, activity: getWaitForVideoActivity(waitForVideoPart(state)) },
     { name: `viewLink.${state}`, activity: getViewLinkActivity(viewLinkPart(state)) },
     { name: `findInLink.${state}`, activity: getFindInLinkActivity(findInLinkPart(state)) },
     {

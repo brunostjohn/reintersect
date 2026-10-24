@@ -18,6 +18,10 @@ const SubagentPreview = Schema.Struct({ input: Schema.Struct({ description: Sche
 
 const ToolCallPreview = Schema.Struct({ toolCallId: Schema.String });
 
+const UnwatchedVideoPreview = Schema.Struct({
+  output: Schema.Struct({ status: Schema.Literal("still_processing", "failed") }),
+});
+
 const ExecutePreview = Schema.Struct({
   type: Schema.Literal("tool-ExecuteConnectorTools"),
   input: Schema.Struct({
@@ -95,6 +99,12 @@ const subagentStep = (
       onSome: (description) => step(m.public_links_steps_subagent({ description }), "bot"),
     },
   );
+
+const videoWaitStep = (preview: TranscriptItemPreview) =>
+  Option.match(Schema.decodeUnknownOption(UnwatchedVideoPreview)(preview), {
+    onNone: () => step(m.public_links_steps_video_watched(), "eye"),
+    onSome: () => step(m.public_links_steps_video_waited(), "eye"),
+  });
 
 const isBrowserTool = (name: string) => Array.contains<string>(BROWSER_TOOL_NAMES, name);
 
@@ -194,6 +204,7 @@ export const publicChatSteps = ({
         Match.value(name).pipe(
           Match.when(Match.is("Agent", "Task"), () => [subagentStep(preview, taskDescriptions)]),
           Match.when("ExecuteConnectorTools", () => connectorSteps(preview, toolkitNames)),
+          Match.when("WaitForVideo", () => [videoWaitStep(preview)]),
           Match.orElse(() => [namedStep(name)]),
         ),
     },

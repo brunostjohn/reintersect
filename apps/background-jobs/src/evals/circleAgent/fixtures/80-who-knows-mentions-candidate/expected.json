@@ -1,0 +1,13 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "Reply",
+  "reason": "Dara covered exactly this before, so the agent brings in Dara and nobody else, links the conversation where she covered it, and shows it as a Card or quotes her answer from it.",
+  "mentions": ["member-dara"],
+  "answerIncludes": [
+    "https://app.reintersect.com/circles/circle-eval/conversation/post-chargeback-runbook"
+  ],
+  "visuals": {
+    "includeAny": ["Card", "Quote"]
+  }
+}

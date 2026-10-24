@@ -15,6 +15,7 @@ import {
 import { scheduleChatAgentTurn } from "#circleChat/agentMention";
 import { holdsReferences, scheduleChatMessageReferences } from "#circleChat/messageReferences";
 import { scheduleMessageReferenceContexts } from "#circleChat/referenceContexts";
+import { deferRunSteer } from "#circleChat/runSteer";
 import { scheduleCircleChatStructuring } from "#circleChat/scheduling";
 import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
@@ -104,6 +105,12 @@ export const deferMessageSent = Effect.fn("circleChat.deferMessageSent")(functio
       ),
   });
   yield* defer(scheduleMessageReferenceContexts({ content, messageId, postId }));
+  yield* deferRunSteer({
+    postId,
+    teamId,
+    content,
+    activity: { id: eventId, occurredAt: createdAt },
+  });
   yield* scheduleChatAgentTurn({
     ctx,
     teamId,

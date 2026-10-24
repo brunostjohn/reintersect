@@ -110,6 +110,7 @@ interface SteerRowsOptions {
   readonly userMessage: { readonly id: string; readonly content: ReadonlyJSONValue };
   readonly attachmentIds?: readonly string[];
   readonly participantId: string | undefined;
+  readonly forwarded?: boolean;
   readonly conversation: ConversationSendFields & { readonly memberId: string };
   readonly now: number;
 }
@@ -123,6 +124,7 @@ export const insertSteerRows = Effect.fn("ai.queue.insertSteerRows")(function* (
   userMessage,
   attachmentIds = [],
   participantId,
+  forwarded = false,
   conversation,
   now,
 }: SteerRowsOptions) {
@@ -176,7 +178,7 @@ export const insertSteerRows = Effect.fn("ai.queue.insertSteerRows")(function* (
   });
   yield* updateConversationOnSend({
     conversation,
-    joinsAnotherMember: conversation.memberId !== memberId,
+    joinsAnotherMember: !forwarded && conversation.memberId !== memberId,
     now,
   });
   yield* clearActivityItemOnAct({

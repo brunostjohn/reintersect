@@ -250,3 +250,75 @@ describe("promise eval arguments", () => {
     expect(withModel(["rescore", "--artifact=run.json", "--min-confidence=0.8"])).toBe(false);
   });
 });
+
+describe("proactive lane eval arguments", () => {
+  it("parses dry-run, run and the no-call grid or rescore of each suite", () => {
+    expect(Either.getOrThrow(parsed("ambient", ["dry-run"]))).toEqual({
+      _tag: "laneDryRun",
+      suite: "ambient",
+    });
+    expect(
+      Either.getOrThrow(parsed("overlap", ["run", "--allow-paid", "--out=tmp/overlap"])),
+    ).toEqual({
+      _tag: "laneRun",
+      suite: "overlap",
+      options: { allowPaid: true, out: Option.some("tmp/overlap") },
+    });
+    expect(Either.getOrThrow(parsed("ambient", ["run"]))).toEqual({
+      _tag: "laneRun",
+      suite: "ambient",
+      options: { allowPaid: false, out: Option.none() },
+    });
+    expect(Either.getOrThrow(parsed("ambient", ["grid", "--artifact=run.json"]))).toEqual({
+      _tag: "laneRescore",
+      suite: "ambient",
+      options: { artifact: "run.json" },
+    });
+    expect(Either.getOrThrow(parsed("overlap", ["rescore", "--artifact=run.json"]))).toEqual({
+      _tag: "laneRescore",
+      suite: "overlap",
+      options: { artifact: "run.json" },
+    });
+  });
+
+  it("refuses the other suite's no-call command, stray arguments and unknown flags", () => {
+    expect(messageOf("ambient", ["rescore", "--artifact=run.json"])).toContain(
+      'Unknown ambient command "rescore --artifact=run.json"',
+    );
+    expect(messageOf("overlap", ["grid", "--artifact=run.json"])).toContain(
+      "Unknown overlap command",
+    );
+    expect(messageOf("overlap", ["dry-run", "--allow-paid"])).toContain(
+      "overlap dry-run takes no arguments",
+    );
+    expect(messageOf("ambient", ["run", "--level=low"])).toContain("Invalid flags");
+    expect(messageOf("overlap", ["rescore"])).toContain("Invalid flags");
+  });
+
+  it.each(["ambient", "overlap"])("%s makes no paid call without --allow-paid", (suite) => {
+    const withoutModel = (paths: ReadonlyArray<string>) =>
+      Option.isSome<unknown>(structuringCommandWithoutModel(suite, paths));
+    const withModel = (paths: ReadonlyArray<string>) =>
+      Option.isSome<unknown>(structuringCommandWithModel(suite, paths));
+
+    expect(withoutModel(["dry-run"])).toBe(true);
+    expect(withModel(["dry-run"])).toBe(false);
+    expect(withoutModel(["run"])).toBe(true);
+    expect(withModel(["run"])).toBe(false);
+    expect(withModel(["run", "--allow-paid"])).toBe(true);
+    expect(withoutModel(["run", "--allow-paid"])).toBe(false);
+  });
+
+  it("grids and rescores stored answers without a model", () => {
+    expect(
+      Option.isSome<unknown>(
+        structuringCommandWithoutModel("ambient", ["grid", "--artifact=run.json"]),
+      ),
+    ).toBe(true);
+    expect(
+      Option.isSome<unknown>(
+        structuringCommandWithModel("overlap", ["rescore", "--artifact=run.json"]),
+      ),
+    ).toBe(false);
+  });
+});

@@ -16,6 +16,9 @@ export const replayStructuringLayer = (mode: StructuringMode) =>
     Effect.map(CircleChatStructuringScheduler, (live) =>
       runsRealStructuring(mode)
         ? live
-        : CircleChatStructuringScheduler.of({ schedule: () => Effect.void }),
+        : CircleChatStructuringScheduler.of({
+            schedule: () => Effect.void,
+            steerRun: () => Effect.void,
+          }),
     ),
   );

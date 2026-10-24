@@ -165,7 +165,7 @@ const keywordPayloads = {
   agentConversations: {
     ...base,
     indexUid: "agentConversations",
-    attributesToSearchOn: ["title", "summary"],
+    attributesToSearchOn: ["title", "summary", "assetText"],
     attributesToRetrieve: AGENT_CONVERSATION_FIELDS,
     attributesToCrop: ["summary"],
     cropLength: 40,

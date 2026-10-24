@@ -18,7 +18,12 @@ export const uninstallApp = Effect.fn("apps.install.uninstall")(function* (insta
   const consent = yield* requireConsentContext;
   const install = yield* db.appInstall
     .findFirst({
-      where: { id: installId, organizationId: consent.current.org.id, status: { not: "Revoked" } },
+      where: {
+        id: installId,
+        organizationId: consent.current.org.id,
+        status: { not: "Revoked" },
+        app: { system: false },
+      },
       select: { id: true, appId: true, kind: true, memberId: true, createdAt: true },
     })
     .pipe(Effect.mapError(dbFailure("Failed to load the install")));

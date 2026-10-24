@@ -51,6 +51,7 @@ const TEAM = {
   visibility: "public",
   joinPolicy: "open",
   external: false,
+  agentLevel: null,
   orgId: SESSION.orgId,
   kind: "chat",
   messageBoardActivity: undefined,

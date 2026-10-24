@@ -1,0 +1,63 @@
+{
+  "mode": "overlap",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Retry storm on payout webhooks\n\nOpening post by Omar Haddad: Payout webhooks retry in bursts after a partner outage and the queue spikes.\n\nReplies:\n- Tomasz Rehak: I'll prototype jitter on the payout consumer's backoff this week.",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    },
+    {
+      "id": "member-lena",
+      "name": "Lena Brandt"
+    }
+  ],
+  "origin": {
+    "kind": "overlap",
+    "brief": "Both conversations are about payout webhooks.",
+    "home": {
+      "title": "Retry storm on payout webhooks",
+      "circleName": "Harbor Payments",
+      "permalink": "https://app.reintersect.com/circles/circle-eval/conversation/post-eval"
+    },
+    "other": {
+      "title": "Rotating the webhook signing keys",
+      "circleName": "Platform Reliability",
+      "postId": "post-key-rotation",
+      "permalink": "https://app.reintersect.com/circles/platform-reliability/conversation/post-key-rotation",
+      "brief": "Conversation: Rotating the webhook signing keys\n\nOpening post by Lena Brandt: The payout webhook signing keys are two years old. I'm rotating them on 2026-10-01 with a week where both keys verify."
+    },
+    "drivers": ["member-tomasz", "member-lena"],
+    "citations": []
+  }
+}

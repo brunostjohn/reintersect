@@ -69,3 +69,17 @@ export class UserModelCredentialsProviderError extends Schema.TaggedError<UserMo
     cause: UserModelCredentialsProviderErrorCause,
   },
 ) {}
+
+export class WorkspaceModelAccountLimitError extends Schema.TaggedError<WorkspaceModelAccountLimitError>()(
+  "WorkspaceModelAccountLimitError",
+  {
+    limit: Schema.Number,
+  },
+) {}
+
+export class ModelAccountConnectedPersonallyError extends Schema.TaggedError<ModelAccountConnectedPersonallyError>()(
+  "ModelAccountConnectedPersonallyError",
+  {
+    memberName: Schema.String,
+  },
+) {}

@@ -68,6 +68,7 @@ describe("loadCommentDocument", () => {
       expect(document).not.toHaveProperty("authorName");
       expect(document).not.toHaveProperty("authorAvatarUrl");
       expect(document).not.toHaveProperty("appStreamId");
+      expect(document).not.toHaveProperty("assetText");
       expect(document).toMatchObject({
         kind: "reply",
         conversationId: "post-1",
@@ -217,5 +218,37 @@ describe("loadCommentDocument", () => {
         ),
       ),
     ),
+  );
+
+  it.effect(
+    "names embedded images and tray uploads in assetText and keeps them out of the text",
+    () =>
+      Effect.gen(function* () {
+        const document = yield* loadCommentDocument("comment-1").pipe(
+          Effect.map(Option.getOrThrow),
+        );
+
+        expect(document).toMatchObject({
+          contentWithoutMarkdown: "Build passed",
+          assetText: '[image "chart.png"]\n[file "spec.pdf" (application/pdf)]',
+        });
+      }).pipe(
+        Effect.provide(
+          commentLayer({
+            ...makeComment(ADA, null),
+            content: {
+              type: "doc",
+              content: [
+                ...CONTENT.content,
+                { type: "image", attrs: { id: "asset-chart", title: "chart.png" } },
+              ],
+            },
+            attachments: [
+              { id: "asset-chart", fileName: "chart.png", mimeType: "image/png" },
+              { id: "asset-spec", fileName: "spec.pdf", mimeType: "application/pdf" },
+            ],
+          }),
+        ),
+      ),
   );
 });

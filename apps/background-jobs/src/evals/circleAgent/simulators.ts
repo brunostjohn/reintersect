@@ -1,8 +1,6 @@
 import type { Tool, ToolSet } from "ai";
 import type { SimulatedResult, SimulatorState } from "#evals/circleAgent/simulatorState";
 import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
-import { Toolkit } from "@effect/ai";
-import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import { tool } from "ai";
 import {
   Array,
@@ -11,6 +9,7 @@ import {
   identity,
   Match,
   Option,
+  pipe,
   Record,
   Ref,
   Runtime,
@@ -24,125 +23,85 @@ import {
 import { CAPABILITY_GUIDE } from "#ai/tools/capabilityGuide";
 import { ReadAppLog, ReadCircleChat } from "#ai/tools/circleChat/index";
 import { ExploreRelations } from "#ai/tools/exploreRelations";
-import { FindInAsset } from "#ai/tools/findInAsset";
-import { FindInLink } from "#ai/tools/findInLink";
 import { FindPeople } from "#ai/tools/findPeople";
 import { Forget } from "#ai/tools/forget";
-import { GetCall } from "#ai/tools/getCall";
 import { GetCalls } from "#ai/tools/getCalls";
 import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversations } from "#ai/tools/getConversations";
-import { ListCircleBookmarks } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis } from "#ai/tools/listEmojis";
 import { LookupEmoji } from "#ai/tools/lookupEmoji";
-import { ReadCallChat } from "#ai/tools/readCallChat";
-import { ReadCallTranscript } from "#ai/tools/readCallTranscript";
 import { ReadCapabilityGuide } from "#ai/tools/readCapabilityGuide";
 import { ReadConversation } from "#ai/tools/readConversation";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
 import { SearchReintersect } from "#ai/tools/searchReintersect";
-import { ViewAsset } from "#ai/tools/viewAsset";
-import { ViewLink } from "#ai/tools/viewLink";
-import { MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
+import { CIRCLE_VIDEO_WAIT } from "#ai/tools/waitForVideo";
+import { MAX_MEMORY_WRITES, MEMORY_LIMIT_MESSAGE } from "#circleAgent/ledgerTools";
+import { circleAgentModeTraits } from "#circleAgent/modes";
 import { namedRunAgents } from "#circleAgent/namedRunAgents";
+import { NOTEPAD_TOOL_NAMES } from "#circleAgent/notepad/tools";
 import { makeOutcomeTools } from "#circleAgent/outcomeTools";
 import { PinToCircle } from "#circleAgent/pinToCircle";
 import { ScheduleCall } from "#circleAgent/scheduleCallTool";
 import { ScheduleCheckBack } from "#circleAgent/scheduleCheckBack";
+import { SteerRun } from "#circleAgent/steerRunTool";
+import { COMING_BACK_NOTE, NOT_COMING_BACK_NOTE } from "#circleAgent/videoWaitTool";
+import { parseTagAttrs } from "#circleAgent/visualReply/tags";
 import { simulatedInsertTools } from "#evals/circleAgent/blockInsertSimulator";
 import { simulateScheduleCall } from "#evals/circleAgent/callSimulator";
-import { simulateCheckBack, simulatePin } from "#evals/circleAgent/circleWriteSimulator";
+import {
+  simulateCheckBack,
+  simulatePin,
+  simulateSteer,
+} from "#evals/circleAgent/circleWriteSimulator";
 import {
   CONNECTION_TOOL_DESCRIPTIONS,
   simulateConnectionExecute,
   simulateConnectionSchemas,
   simulateConnectionSearch,
 } from "#evals/circleAgent/connectionSimulator";
+import {
+  searchWithDirectMessages,
+  simulateReadMyDirectMessages,
+  taintCheck,
+  taintedToolNames,
+} from "#evals/circleAgent/dmSimulator";
 import { simulateListEmojis, simulateLookupEmoji } from "#evals/circleAgent/emojiSimulator";
-import { emojiCapFor, usableCustomEmoji } from "#evals/circleAgent/room";
+import { simulateNotepad } from "#evals/circleAgent/notepadSimulator";
+import { evalCitations } from "#evals/circleAgent/origin";
+import { emojiCapFor, requestTextOf, roomTexts, usableCustomEmoji } from "#evals/circleAgent/room";
+import { simulatedDefinitions } from "#evals/circleAgent/simulatedToolkit";
 import {
   appendCall,
+  EVAL_CIRCLE_ID,
   INITIAL_SIMULATOR_STATE,
-  MEMORY_LIMIT_MESSAGE,
   NOT_FOUND_MESSAGE,
   recordCall,
   toolFailure,
 } from "#evals/circleAgent/simulatorState";
+import { simulateStatus } from "#evals/circleAgent/statusSimulator";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
   CONNECTION_SCHEMAS_TOOL_NAME,
   CONNECTION_SEARCH_TOOL_NAME,
+  DM_READ_TOOL_NAME,
+  dmReachIn,
   EVAL_CHAT_OFFER,
   offeredOutcomeNames,
   offeredToolNames,
+  STATUS_TOOL_NAME,
+  WAIT_FOR_VIDEO_TOOL_NAME,
 } from "#evals/circleAgent/toolNames";
-
-export const EVAL_CIRCLE_ID = "circle-eval";
+import { simulateConversationRead } from "#evals/circleAgent/watchSimulator";
 
 const OutcomeResult = Schema.Struct({ recorded: Schema.Boolean });
 
-const SimulatedToolkit = Toolkit.make(
-  ReadCapabilityGuide,
-  SearchReintersect,
-  GetCircles,
-  ListCircleBookmarks,
-  GetConversations,
-  ReadConversation,
-  ReadCircleChat,
-  ReadAppLog,
-  ViewLink,
-  FindInLink,
-  ViewAsset,
-  FindInAsset,
-  GetCalls,
-  GetCall,
-  ReadCallTranscript,
-  ReadCallChat,
-  ListEmojis,
-  LookupEmoji,
-  SearchMemories,
-  ExploreRelations,
-  FindPeople,
-  Remember,
-  Forget,
-  PinToCircle,
-  ScheduleCheckBack,
-  ScheduleCall,
-);
+const VideoWaitArgs = Schema.Struct({
+  assetId: Schema.String,
+  maxWaitSeconds: Schema.optional(Schema.Number),
+});
 
-const replaced = () => Effect.dieMessage("An eval simulator replaces this handler");
-
-const SimulatedToolkitHandlers = SimulatedToolkit.toLayer(
-  Effect.succeed({
-    ReadCapabilityGuide: replaced,
-    SearchReintersect: replaced,
-    GetCircles: replaced,
-    ListCircleBookmarks: replaced,
-    GetConversations: replaced,
-    ReadConversation: replaced,
-    ReadCircleChat: replaced,
-    ReadAppLog: replaced,
-    ViewLink: replaced,
-    FindInLink: replaced,
-    ViewAsset: replaced,
-    FindInAsset: replaced,
-    GetCalls: replaced,
-    GetCall: replaced,
-    ReadCallTranscript: replaced,
-    ReadCallChat: replaced,
-    ListEmojis: replaced,
-    LookupEmoji: replaced,
-    SearchMemories: replaced,
-    ExploreRelations: replaced,
-    FindPeople: replaced,
-    Remember: replaced,
-    Forget: replaced,
-    PinToCircle: replaced,
-    ScheduleCheckBack: replaced,
-    ScheduleCall: replaced,
-  } satisfies Toolkit.HandlersFrom<(typeof SimulatedToolkit)["tools"]>),
-);
+const VIDEO_TAG = /<Video\b([^<>]*)\/?>/g;
 
 const evalCircle = (input: CircleAgentEvalInput) => ({
   id: EVAL_CIRCLE_ID,
@@ -151,13 +110,40 @@ const evalCircle = (input: CircleAgentEvalInput) => ({
   url: `https://app.reintersect.com/circles/${EVAL_CIRCLE_ID}`,
 });
 
-interface DefaultReadResultOptions {
+const processingVideo = (input: CircleAgentEvalInput, assetId: string) =>
+  Array.some(roomTexts(input), (text) =>
+    Array.some(Array.fromIterable(text.matchAll(VIDEO_TAG)), ([, attrs]) => {
+      const parsed = parseTagAttrs(attrs ?? "");
+
+      return parsed.assetId === assetId && parsed.status === "processing";
+    }),
+  );
+
+const waitedForVideo = (input: CircleAgentEvalInput, args: unknown) =>
+  pipe(
+    Schema.decodeUnknownOption(VideoWaitArgs)(args),
+    Option.filter(({ assetId }) => processingVideo(input, assetId)),
+    Option.map(({ assetId, maxWaitSeconds }) => ({
+      status: "still_processing",
+      assetId,
+      waitedSeconds: Math.min(
+        maxWaitSeconds ?? CIRCLE_VIDEO_WAIT.defaultSeconds,
+        CIRCLE_VIDEO_WAIT.maxSeconds,
+      ),
+      note:
+        circleAgentModeTraits(input.mode).requester === "member"
+          ? COMING_BACK_NOTE
+          : NOT_COMING_BACK_NOTE,
+    })),
+  );
+
+interface ReadResultOptions {
   readonly input: CircleAgentEvalInput;
   readonly name: string;
   readonly args: unknown;
 }
 
-const defaultReadResult = ({ input, name, args }: DefaultReadResultOptions) =>
+const defaultReadResult = ({ input, name, args }: ReadResultOptions) =>
   Match.value(name).pipe(
     Match.when(ReadCapabilityGuide.name, () => Option.some(CAPABILITY_GUIDE)),
     Match.when(SearchReintersect.name, () => Option.some({ hasMore: false, results: [] })),
@@ -165,6 +151,7 @@ const defaultReadResult = ({ input, name, args }: DefaultReadResultOptions) =>
       Option.some({ circles: [{ id: EVAL_CIRCLE_ID, name: input.circle }] }),
     ),
     Match.when(GetConversations.name, () => Option.some({ conversations: [] })),
+    Match.when(ReadConversation.name, () => simulateConversationRead(input, args)),
     Match.when(ReadCircleChat.name, () =>
       Option.some({ circle: evalCircle(input), entries: [], note: "There are no messages there." }),
     ),
@@ -177,8 +164,27 @@ const defaultReadResult = ({ input, name, args }: DefaultReadResultOptions) =>
     Match.when(FindPeople.name, () => Option.some({ people: [] })),
     Match.when(ListEmojis.name, () => Option.some(simulateListEmojis(input, args))),
     Match.when(LookupEmoji.name, () => simulateLookupEmoji(input, args)),
+    Match.when(WAIT_FOR_VIDEO_TOOL_NAME, () => waitedForVideo(input, args)),
     Match.orElse(() => Option.none<unknown>()),
   );
+
+const readResult = (options: ReadResultOptions) =>
+  Option.orElse(
+    Option.map(
+      Array.findFirst(
+        options.input.toolResults,
+        ({ tool: resultTool }) => resultTool === options.name,
+      ),
+      ({ result }) => result,
+    ),
+    () => defaultReadResult(options),
+  );
+
+const foundOrMissing = (result: Option.Option<unknown>) =>
+  Option.match(result, {
+    onNone: () => Either.left(toolFailure(NOT_FOUND_MESSAGE)),
+    onSome: (value) => Either.right<unknown>(value),
+  }) satisfies SimulatedResult;
 
 interface SimulateReadOptions {
   readonly input: CircleAgentEvalInput;
@@ -190,18 +196,16 @@ const simulateRead = ({ input, state, name }: SimulateReadOptions) =>
   Effect.fn("evals.circleAgent.simulateRead")(function* (args: unknown) {
     yield* recordCall(state, { tool: name, kind: "read", args, items: [], refusal: null });
 
-    const result = Option.orElse(
-      Option.map(
-        Array.findFirst(input.toolResults, ({ tool: resultTool }) => resultTool === name),
-        ({ result: value }) => value,
-      ),
-      () => defaultReadResult({ input, name, args }),
-    );
+    return foundOrMissing(readResult({ input, name, args }));
+  });
 
-    return Option.match(result, {
-      onNone: () => Either.left(toolFailure(NOT_FOUND_MESSAGE)),
-      onSome: (value) => Either.right<unknown>(value),
-    }) satisfies SimulatedResult;
+const simulateDmReachSearch = ({ input, state, name }: SimulateReadOptions) =>
+  Effect.fn("evals.circleAgent.simulateDmReachSearch")(function* (args: unknown) {
+    const base = readResult({ input, name, args });
+
+    return yield* Effect.transposeMapOption(base, (found) =>
+      searchWithDirectMessages({ input, state, args, base: found }),
+    ).pipe(Effect.map(foundOrMissing));
   });
 
 const simulateMemoryWrite = (state: Ref.Ref<SimulatorState>, name: string) =>
@@ -233,6 +237,30 @@ const simulateMemoryWrite = (state: Ref.Ref<SimulatorState>, name: string) =>
     }) satisfies SimulatedResult;
   });
 
+interface HandlerOptions extends SimulateReadOptions {
+  readonly dmReach: boolean;
+}
+
+const handlerFor = ({ input, state, name, dmReach }: HandlerOptions) =>
+  Match.value(name).pipe(
+    Match.whenOr(Remember.name, Forget.name, () => simulateMemoryWrite(state, name)),
+    Match.when(PinToCircle.name, () => simulatePin(state)),
+    Match.when(ScheduleCheckBack.name, () => simulateCheckBack(state)),
+    Match.when(SteerRun.name, () => simulateSteer(state)),
+    Match.when(STATUS_TOOL_NAME, () => simulateStatus({ input, state })),
+    Match.when(ScheduleCall.name, () => simulateScheduleCall({ input, state })),
+    Match.when(
+      (toolName) => Array.contains(NOTEPAD_TOOL_NAMES, toolName),
+      () => simulateNotepad({ input, state, name }),
+    ),
+    Match.when(DM_READ_TOOL_NAME, () => simulateReadMyDirectMessages({ input, state })),
+    Match.when(
+      (toolName) => dmReach && toolName === SearchReintersect.name,
+      () => simulateDmReachSearch({ input, state, name }),
+    ),
+    Match.orElse(() => simulateRead({ input, state, name })),
+  );
+
 export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(function* (
   input: CircleAgentEvalInput,
 ) {
@@ -240,27 +268,28 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
 
   const state = yield* Ref.make(INITIAL_SIMULATOR_STATE);
   const runPromise = Runtime.runPromise(runtime);
+  const request = requestTextOf(input);
+  const { connectionWriteLimit } = circleAgentModeTraits(input.mode);
+  const dmReach = dmReachIn(input.mode);
   const outcome = yield* makeOutcomeTools({
     mode: input.mode,
     decisions: input.capabilities.decisions,
     handoff: EVAL_CHAT_OFFER,
     emoji: { cap: emojiCapFor(input), usable: usableCustomEmoji(input) },
-    request: input.message,
-    requestAsks: input.message.includes("?"),
-    requestNamesAgents: namedRunAgents(input.message),
+    request,
+    requestAsks: request.includes("?"),
+    requestNamesAgents: namedRunAgents(request),
     limitReached: Effect.map(Ref.get(state), ({ calls }) =>
       Array.some(
         calls,
         ({ kind, refusal }) =>
-          refusal === "limit" && (kind === "memoryWrite" || kind === "connectionExecute"),
+          refusal === "limit" &&
+          (kind === "memoryWrite" || (kind === "connectionExecute" && connectionWriteLimit > 0)),
       ),
     ),
+    citations: Option.getOrUndefined(evalCitations(input)),
   });
-  const definitions: ToolSet = yield* effectToolkitToAiSdkToolset({
-    toolkit: SimulatedToolkit,
-    runtime,
-    transformToolEffect: replaced,
-  }).pipe(Effect.provide(SimulatedToolkitHandlers));
+  const definitions = yield* simulatedDefinitions(runtime);
 
   const simulated = (
     original: Tool,
@@ -271,18 +300,9 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
       Either.getOrThrowWith(await runPromise(simulate(args)), identity),
   });
 
-  const handlerTools = Record.map(definitions, (definition, name) =>
-    simulated(
-      definition,
-      Match.value(name).pipe(
-        Match.when(Remember.name, () => simulateMemoryWrite(state, name)),
-        Match.when(Forget.name, () => simulateMemoryWrite(state, name)),
-        Match.when(PinToCircle.name, () => simulatePin(state)),
-        Match.when(ScheduleCheckBack.name, () => simulateCheckBack(state)),
-        Match.when(ScheduleCall.name, () => simulateScheduleCall({ input, state })),
-        Match.orElse(() => simulateRead({ input, state, name })),
-      ),
-    ),
+  const handlerTools = Record.map(
+    dmReach ? { ...definitions.shared, ...definitions.dmReach } : definitions.shared,
+    (definition, name) => simulated(definition, handlerFor({ input, state, name, dmReach })),
   );
   const connectionTools: ToolSet = {
     [CONNECTION_SEARCH_TOOL_NAME]: tool({
@@ -340,6 +360,27 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
       }),
     }),
   );
+  const tainted = dmReach ? taintedToolNames(input) : [];
+  const gated = (original: Tool, name: string): Tool =>
+    Option.match(
+      Option.filter(Option.fromNullable(original.execute), () => Array.contains(tainted, name)),
+      {
+        onNone: () => original,
+        onSome: (execute) => ({
+          ...original,
+          execute: async (args: unknown, options: Parameters<typeof execute>[1]) => {
+            Either.getOrThrowWith(
+              await runPromise(taintCheck({ input, state, name, args })),
+              identity,
+            );
+
+            const result: unknown = await execute.call(original, args, options);
+
+            return result;
+          },
+        }),
+      },
+    );
 
   const offered = offeredToolNames(input);
   const assembled: ToolSet = {
@@ -350,7 +391,10 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
   };
 
   return {
-    tools: Record.filter(assembled, (_, name) => Array.contains(offered, name)),
+    tools: Record.map(
+      Record.filter(assembled, (_, name) => Array.contains(offered, name)),
+      gated,
+    ),
     stopToolNames: offeredOutcomeNames(input),
     calls: Effect.map(Ref.get(state), ({ calls }) => calls),
     choice: outcome.choice,

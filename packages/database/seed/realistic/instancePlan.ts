@@ -1,3 +1,4 @@
+import type { ProactiveCase } from "@reintersect/chat-structuring/script";
 import type { CardState } from "./cards";
 import type { Assignment } from "./labels";
 import type { InstanceContext, PlannedMessage } from "./messages";
@@ -17,7 +18,7 @@ export interface ProactivePlan {
   readonly id: string;
   readonly messageId: string;
   readonly key: string;
-  readonly kind: "reopens" | "same_topic" | "stuck";
+  readonly kind: ProactiveCase;
   readonly createdAt: number;
 }
 
@@ -47,18 +48,21 @@ const promotionOf = (sentReplies: ReadonlyArray<FiledMessage>) =>
       : post,
   ).by;
 
-const PROACTIVE_TEXT = {
+const PROACTIVE_TEXT: Readonly<Record<ProactiveCase, string>> = {
   reopens: "This might reopen an earlier decision.",
   same_topic: "This is being talked about somewhere else too.",
   stuck: "This sounded agreed a while ago and nobody has made it a decision yet.",
-} as const;
+  who_knows: "Nobody has answered this yet, and someone who worked on it before might know.",
+  triage: "This looks like a problem report. Here's what's known so far and who might look.",
+  call_recall: "This came up on a call, and the call has more on it.",
+  follow_up: "There's an open follow-up on this conversation.",
+  overlap: "Another circle is working on this too, so there's a shared conversation for both.",
+};
 
 const proactiveMessages = (context: InstanceContext, keys: HashSet.HashSet<string>) =>
   Array.filterMap(context.instance.script.expectations.proactive, (expectation) => {
     if (!expectation.speak || expectation.atMs > untilMs(context)) return Option.none();
-    if (expectation.case === "answerable" || !HashSet.has(keys, expectation.conversation)) {
-      return Option.none();
-    }
+    if (!HashSet.has(keys, expectation.conversation)) return Option.none();
 
     const kind = expectation.case;
     const messageKey = `proactive:${expectation.conversation}:${expectation.atMs}`;

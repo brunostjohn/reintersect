@@ -107,6 +107,7 @@ export interface CommentsIndexDocument {
   content: JsonValue;
   contentMarkdown: string;
   contentWithoutMarkdown: string;
+  assetText?: string;
 }
 
 export interface MemoriesIndexDocument {
@@ -267,6 +268,7 @@ export interface AgentMessagesIndexDocument {
   createdAt: number;
   title: string;
   parentReplyId: string | null;
+  assetText?: string;
 }
 
 export interface DirectMessagesIndexDocument {
@@ -279,6 +281,7 @@ export interface DirectMessagesIndexDocument {
   text: string;
   createdAt: number;
   editedAt: number | null;
+  assetText?: string;
 }
 
 export interface AgentConversationsIndexDocument {
@@ -295,6 +298,7 @@ export interface AgentConversationsIndexDocument {
   purpose: "chat" | "execute";
   createdAt: number;
   updatedAt: number;
+  assetText?: string;
 }
 
 export interface LinksIndexDocument {

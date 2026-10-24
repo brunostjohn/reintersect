@@ -1,7 +1,7 @@
 import type { MemoryEvalHaltReason } from "#evals/memory/runs/halt";
 import type { MemoryModelRoute, MemorySubscriptionServices } from "#memory/types";
 import { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
-import { UserModelCredentialsProvider } from "@reintersect/effect/services";
+import { CredentialOwner, UserModelCredentialsProvider } from "@reintersect/effect/services";
 import { Array, Effect, Either, Option, Schema } from "effect";
 import { REASONING_EFFORTS } from "#ai";
 
@@ -64,14 +64,14 @@ const subscriptionRoute = Effect.fn("evals.memory.campaign.sweep.subscriptionRou
   const services = yield* Effect.context<MemorySubscriptionServices>();
 
   const accounts = yield* umc.listAccounts({
-    userId: LOCAL_EVAL_USER_ID,
+    owner: CredentialOwner.User({ userId: LOCAL_EVAL_USER_ID }),
     credentialsType: config.provider,
   });
   const credentials = yield* Option.match(Array.head(accounts), {
     onNone: () => Effect.succeedNone,
     onSome: (account) =>
       umc.getCredentials({
-        userId: LOCAL_EVAL_USER_ID,
+        owner: CredentialOwner.User({ userId: LOCAL_EVAL_USER_ID }),
         credentialsType: config.provider,
         accountId: account.id,
       }),

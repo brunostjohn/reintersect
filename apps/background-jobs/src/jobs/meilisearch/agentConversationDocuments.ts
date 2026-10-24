@@ -14,7 +14,8 @@ import {
   conversationMessageDocuments,
   readershipMemberIds,
 } from "./agentConversationMessageDocuments";
-import { userMessageText } from "./agentMessageText";
+import { messageAssetText, userMessageText } from "./agentMessageText";
+import { assetTextField } from "./assetText";
 
 const UNTITLED_CONVERSATION = "Untitled conversation";
 
@@ -57,7 +58,8 @@ const toEpochSeconds = (value: Date) => Math.floor(value.getTime() / 1000);
 export const buildAgentConversationDocument = Effect.fn(
   "meilisearch.buildAgentConversationDocument",
 )(function* (row: AgentConversationRow) {
-  const summary = yield* Option.match(firstUserMessageContent(row), {
+  const firstContent = firstUserMessageContent(row);
+  const summary = yield* Option.match(firstContent, {
     onNone: () => Effect.succeed(""),
     onSome: (content) => userMessageText(content),
   });
@@ -77,6 +79,12 @@ export const buildAgentConversationDocument = Effect.fn(
     purpose: row.purpose,
     createdAt: toEpochSeconds(row.createdAt),
     updatedAt: toEpochSeconds(row.updatedAt),
+    ...assetTextField(
+      Option.match(firstContent, {
+        onNone: () => "",
+        onSome: (content) => messageAssetText({ content }),
+      }),
+    ),
   } satisfies AgentConversationsIndexDocument;
 });
 

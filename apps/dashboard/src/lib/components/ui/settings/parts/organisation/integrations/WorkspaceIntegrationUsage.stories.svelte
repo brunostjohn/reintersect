@@ -30,6 +30,7 @@
     visibility: "public",
     joinPolicy: "open",
     external: false,
+    agentLevel: null,
     legacyPostCount: 12,
     legacyEventCount: 3,
     orgId: ORGANIZATION_ID,

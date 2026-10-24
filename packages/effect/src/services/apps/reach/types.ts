@@ -5,6 +5,7 @@ export interface AppReachInstall {
   readonly id: string;
   readonly kind: AppInstallKind;
   readonly memberId: string | null;
+  readonly system?: boolean;
 }
 
 export interface AppReachCircle {

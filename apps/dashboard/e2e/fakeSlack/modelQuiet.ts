@@ -13,9 +13,6 @@ export const reopensAnswer = (prompt: string): FakeAnswer =>
 export const sameTopicAnswer = (): FakeAnswer =>
   Either.right({ relation: "different", confidence: FAKE_CONFIDENCE });
 
-export const answerableAnswer = (): FakeAnswer =>
-  Either.right({ answerable: false, answer: "", citations: [] });
-
 export const statusProposalAnswer = (): FakeAnswer => Either.right({ proposals: [] });
 
 export const consolidateAnswer = (): FakeAnswer =>

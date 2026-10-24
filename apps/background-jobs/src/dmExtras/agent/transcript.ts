@@ -1,41 +1,42 @@
 import type { Prisma } from "@reintersect/database";
-import type { JSONContent } from "@tiptap/core";
+import type { TurnUser } from "#ai/agentTurnContext";
+import type { Audience } from "#ai/tools/audience";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Match, Option } from "effect";
-import { boundedMessageText } from "#ai/boundedMessageText";
-import { personLabel } from "#ai/execute/text";
-import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  AGENT_MESSAGE_DIRECT_SELECT,
+  directMessageInput,
+  loadAgentMessages,
+} from "#ai/agentMessages/index";
 import { pairMessageWhere } from "#ai/tools/audience";
+import { surfacedLines } from "#ai/tools/surfacedNotes";
 
-export const DM_AGENT_MESSAGE_MAX_CHARS = 2000;
+const TRANSCRIPT_KINDS = ["message", "agent", "call", "system", "moveLink"] as const;
 
-const REINTERSECT_AUTHOR = "Reintersect";
-
-const TRANSCRIPT_KINDS = ["message", "agent"] as const;
-
-const TRANSCRIPT_SELECT = {
-  id: true,
-  kind: true,
-  content: true,
-  attachments: MESSAGE_ATTACHMENTS_SELECT,
-  createdAt: true,
-  fromMember: { select: { user: { select: { firstName: true, lastName: true } } } },
-} satisfies Prisma.MemberChatMessageSelect;
-
-type TranscriptRow = Prisma.MemberChatMessageGetPayload<{ select: typeof TRANSCRIPT_SELECT }>;
+type TranscriptRow = Prisma.MemberChatMessageGetPayload<{
+  select: typeof AGENT_MESSAGE_DIRECT_SELECT;
+}>;
 
 export interface DmAgentTranscriptEntry {
   readonly id: string;
   readonly author: string;
   readonly createdAt: Date;
+  readonly header: string;
   readonly text: string;
-  readonly truncated: boolean;
+  readonly reactionsLine: Option.Option<string>;
+  readonly notes: ReadonlyArray<string>;
   readonly fromReintersect: boolean;
 }
 
 export interface DmTranscriptConversation {
   readonly memberIds: readonly [string, string];
   readonly organizationId: string;
+}
+
+export interface DmTranscriptReader {
+  readonly audience: Audience;
+  readonly viewer: TurnUser;
 }
 
 export type DmTranscriptAnchor = Pick<DmAgentTranscriptEntry, "id" | "createdAt">;
@@ -49,21 +50,38 @@ export const transcriptWhere = ({ memberIds, organizationId }: DmTranscriptConve
     ...pairMessageWhere({ memberIds }),
   }) satisfies Prisma.MemberChatMessageWhereInput;
 
-const entryOf = (row: TranscriptRow): DmAgentTranscriptEntry => {
-  const fromReintersect = row.kind === "agent";
+interface TranscriptEntriesOptions {
+  readonly rows: ReadonlyArray<TranscriptRow>;
+  readonly reader: DmTranscriptReader;
+}
 
-  return {
-    id: row.id,
-    author: fromReintersect ? REINTERSECT_AUTHOR : personLabel(row.fromMember.user),
-    createdAt: row.createdAt,
-    ...boundedMessageText({
-      content: row.content as JSONContent,
-      attachments: row.attachments,
-      maxChars: DM_AGENT_MESSAGE_MAX_CHARS,
+const transcriptEntries = Effect.fn("dmExtras.agent.transcript.entries")(function* ({
+  rows,
+  reader,
+}: TranscriptEntriesOptions) {
+  const inputs = Array.map(rows, directMessageInput);
+  const messages = yield* loadAgentMessages({
+    rows: inputs,
+    audience: reader.audience,
+    viewer: Option.some(reader.viewer),
+    budget: AGENT_MESSAGE_BUDGETS.direct,
+  });
+
+  return Array.zipWith(
+    inputs,
+    messages,
+    (input, message): DmAgentTranscriptEntry => ({
+      id: input.id,
+      author: input.authorName,
+      createdAt: input.createdAt,
+      header: message.header,
+      text: message.body,
+      reactionsLine: message.reactionsLine,
+      notes: message.notes,
+      fromReintersect: input.kind === "agent",
     }),
-    fromReintersect,
-  };
-};
+  );
+});
 
 const sideWhere = (side: DmTranscriptSide, { id, createdAt }: DmTranscriptAnchor) =>
   Match.value(side).pipe(
@@ -81,6 +99,7 @@ export interface LoadTranscriptSliceOptions {
   readonly side: DmTranscriptSide;
   readonly anchor: Option.Option<DmTranscriptAnchor>;
   readonly take: number;
+  readonly reader: DmTranscriptReader;
 }
 
 export const loadTranscriptSlice = Effect.fn("dmExtras.agent.transcript.slice")(function* ({
@@ -88,6 +107,7 @@ export const loadTranscriptSlice = Effect.fn("dmExtras.agent.transcript.slice")(
   side,
   anchor,
   take,
+  reader,
 }: LoadTranscriptSliceOptions) {
   const db = yield* PrismaService;
 
@@ -101,38 +121,42 @@ export const loadTranscriptSlice = Effect.fn("dmExtras.agent.transcript.slice")(
     },
     orderBy: [{ createdAt: direction }, { id: direction }],
     take: take + 1,
-    select: TRANSCRIPT_SELECT,
+    select: AGENT_MESSAGE_DIRECT_SELECT,
   });
-  const page = Array.map(Array.take(rows, take), entryOf);
+  const pageRows = Array.take(rows, take);
+  const page = yield* transcriptEntries({
+    rows: side === "before" ? Array.reverse(pageRows) : pageRows,
+    reader,
+  });
 
   yield* Effect.annotateCurrentSpan({
     "dm_agent.transcript_side": side,
     "dm_agent.transcript_messages": page.length,
   });
 
-  return {
-    entries: side === "before" ? Array.reverse(page) : page,
-    more: rows.length > take,
-  };
+  return { entries: page, more: rows.length > take };
 });
 
 export interface FindTranscriptEntryOptions {
   readonly conversation: DmTranscriptConversation;
   readonly messageId: string;
+  readonly reader: DmTranscriptReader;
 }
 
 export const findTranscriptEntry = Effect.fn("dmExtras.agent.transcript.entry")(function* ({
   conversation,
   messageId,
+  reader,
 }: FindTranscriptEntryOptions) {
   const db = yield* PrismaService;
 
   const row = yield* db.memberChatMessage.findFirst({
     where: { AND: [{ id: messageId }, transcriptWhere(conversation)] },
-    select: TRANSCRIPT_SELECT,
+    select: AGENT_MESSAGE_DIRECT_SELECT,
   });
+  const entries = yield* transcriptEntries({ rows: Array.fromNullable(row), reader });
 
-  return Option.map(Option.fromNullable(row), entryOf);
+  return Array.head(entries);
 });
 
 export const countTranscript = Effect.fn("dmExtras.agent.transcript.count")(function* (
@@ -143,8 +167,7 @@ export const countTranscript = Effect.fn("dmExtras.agent.transcript.count")(func
   return yield* db.memberChatMessage.count({ where: transcriptWhere(conversation) });
 });
 
-export const transcriptEntryHeading = ({ author, createdAt }: DmAgentTranscriptEntry) =>
-  `### ${author} at ${createdAt.toISOString()}`;
+export const transcriptEntryHeading = ({ header }: DmAgentTranscriptEntry) => header;
 
-export const transcriptEntryBody = ({ text, truncated }: DmAgentTranscriptEntry) =>
-  `${text}${truncated ? " [… truncated]" : ""}`;
+export const transcriptEntryBody = ({ text, reactionsLine, notes }: DmAgentTranscriptEntry) =>
+  Array.join([text, ...Option.toArray(reactionsLine), ...surfacedLines(notes)], "\n");

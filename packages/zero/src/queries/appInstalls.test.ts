@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { AUSTIN_MEMBER_ID, FABIA_MEMBER_ID } from "@reintersect/database";
+import { AUSTIN_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
 import {
   AUSTIN_CTX,
@@ -57,6 +57,35 @@ describe("appInstalls.mine", () => {
 
         expect(fabia.map(({ id }) => id)).toStrictEqual([fabiaInstall]);
         expect(austin.map(({ id }) => id)).not.toContain(fabiaInstall);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("appInstalls hide the system app", () => {
+  it.effect(
+    "leaves the workspace's system install out of the workspace list",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const visible = yield* seedApp();
+        const system = yield* seedApp();
+        const visibleInstall = yield* seedAppInstall(visible);
+        const systemInstall = yield* seedAppInstall(system);
+
+        yield* db.app.update({
+          where: { id: system.appId },
+          data: { system: true, ownerMemberId: null },
+        });
+
+        const installs = yield* runZQL(
+          appInstallQueries.workspace.fn({ args: {}, ctx: FABIA_CTX }),
+        );
+        const ids = installs.map(({ id }) => id);
+
+        expect(ids).toContain(visibleInstall);
+        expect(ids).not.toContain(systemInstall);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

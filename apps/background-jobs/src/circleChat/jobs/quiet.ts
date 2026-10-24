@@ -8,7 +8,7 @@ import {
   QUIET_UNENGAGED_AFTER,
 } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
-import { Array, Duration, Effect, Option } from "effect";
+import { Array, Duration, Effect, HashMap, Option } from "effect";
 import { captureCardOutcomes } from "#circleChat/cards/analytics";
 import { applyCardChanges } from "#circleChat/cards/apply";
 import { loadCardState } from "#circleChat/cards/load";
@@ -94,7 +94,7 @@ const sweepConversation = Effect.fn("circleChat.sweep.conversation")(function* (
   return applied.phaseChanged;
 });
 
-const openCircleIds = Effect.fn("circleChat.sweep.openCircleIds")(function* (
+const openSweepCircles = Effect.fn("circleChat.sweep.openCircles")(function* (
   where: Prisma.ConversationCardWhereInput,
 ) {
   const db = yield* PrismaService;
@@ -106,13 +106,12 @@ const openCircleIds = Effect.fn("circleChat.sweep.openCircleIds")(function* (
   });
   const open = yield* openCircles(Array.map(circles, ({ teamId }) => teamId));
 
-  return Array.map(open, ({ teamId }) => teamId);
+  return HashMap.fromIterable(Array.map(open, (scope) => [scope.teamId, scope] as const));
 });
 
 const SWEPT_CARD_SELECT = {
   id: true,
   teamId: true,
-  team: { select: { orgId: true } },
 } satisfies Prisma.ConversationCardSelect;
 
 export const sweepQuietConversations = Effect.fn("circleChat.sweep.quiet")(function* (
@@ -131,27 +130,23 @@ export const sweepQuietConversations = Effect.fn("circleChat.sweep.quiet")(funct
     post: { mergedIntoPostId: null },
     statusChanges: { none: { cause: "call_agreed", evidenceAt: { gte: since } } },
   } satisfies Prisma.ConversationCardWhereInput;
-  const teamIds = yield* openCircleIds(idle);
+  const circles = yield* openSweepCircles(idle);
 
-  if (!Array.isNonEmptyReadonlyArray(teamIds)) return 0;
+  if (HashMap.isEmpty(circles)) return 0;
 
   const cards = yield* db.conversationCard.findMany({
-    where: { ...idle, teamId: { in: teamIds } },
+    where: { ...idle, teamId: { in: Array.fromIterable(HashMap.keys(circles)) } },
     select: SWEPT_CARD_SELECT,
     orderBy: { lastMessageAt: "asc" },
     take: QUIET_SWEEP_LIMIT,
   });
-  const quieted = yield* Effect.forEach(cards, ({ id, teamId, team }) =>
-    sweepConversation({
-      circle: { teamId, organizationId: team.orgId, kind: "chat" },
-      postId: id,
-      atMs: nowMs,
-      workAtMs: [],
-      engaged: true,
-    }),
+  const quieted = yield* Effect.forEach(cards, ({ id, teamId }) =>
+    Effect.transposeMapOption(HashMap.get(circles, teamId), (circle) =>
+      sweepConversation({ circle, postId: id, atMs: nowMs, workAtMs: [], engaged: true }),
+    ),
   );
 
-  return Array.filter(quieted, (changed) => changed).length;
+  return Array.filter(Array.getSomes(quieted), (changed) => changed).length;
 });
 
 export const sweepUnengagedConversations = Effect.fn("circleChat.sweep.unengaged")(function* (
@@ -171,27 +166,23 @@ export const sweepUnengagedConversations = Effect.fn("circleChat.sweep.unengaged
     post: { mergedIntoPostId: null },
     statusChanges: { none: { cause: "call_agreed", evidenceAt: { gte: since } } },
   } satisfies Prisma.ConversationCardWhereInput;
-  const teamIds = yield* openCircleIds(idle);
+  const circles = yield* openSweepCircles(idle);
 
-  if (!Array.isNonEmptyReadonlyArray(teamIds)) return 0;
+  if (HashMap.isEmpty(circles)) return 0;
 
   const cards = yield* db.conversationCard.findMany({
-    where: { ...idle, teamId: { in: teamIds } },
+    where: { ...idle, teamId: { in: Array.fromIterable(HashMap.keys(circles)) } },
     select: SWEPT_CARD_SELECT,
     orderBy: { lastMessageAt: "asc" },
     take: QUIET_SWEEP_LIMIT,
   });
-  const quieted = yield* Effect.forEach(cards, ({ id, teamId, team }) =>
-    sweepConversation({
-      circle: { teamId, organizationId: team.orgId, kind: "chat" },
-      postId: id,
-      atMs: nowMs,
-      workAtMs: [],
-      engaged: false,
-    }),
+  const quieted = yield* Effect.forEach(cards, ({ id, teamId }) =>
+    Effect.transposeMapOption(HashMap.get(circles, teamId), (circle) =>
+      sweepConversation({ circle, postId: id, atMs: nowMs, workAtMs: [], engaged: false }),
+    ),
   );
 
-  return Array.filter(quieted, (changed) => changed).length;
+  return Array.filter(Array.getSomes(quieted), (changed) => changed).length;
 });
 
 export const expireIdleDoing = Effect.fn("circleChat.sweep.doing")(function* (nowMs: number) {
@@ -214,12 +205,12 @@ export const expireIdleDoing = Effect.fn("circleChat.sweep.doing")(function* (no
       },
     },
   } satisfies Prisma.ConversationCardWhereInput;
-  const teamIds = yield* openCircleIds(stale);
+  const circles = yield* openSweepCircles(stale);
 
-  if (!Array.isNonEmptyReadonlyArray(teamIds)) return 0;
+  if (HashMap.isEmpty(circles)) return 0;
 
   const cards = yield* db.conversationCard.findMany({
-    where: { ...stale, teamId: { in: teamIds } },
+    where: { ...stale, teamId: { in: Array.fromIterable(HashMap.keys(circles)) } },
     select: {
       ...SWEPT_CARD_SELECT,
       post: {
@@ -240,23 +231,25 @@ export const expireIdleDoing = Effect.fn("circleChat.sweep.doing")(function* (no
     orderBy: { lastMessageAt: "asc" },
     take: QUIET_SWEEP_LIMIT,
   });
-  const expired = yield* Effect.forEach(cards, ({ id, teamId, team, post }) =>
-    sweepConversation({
-      circle: { teamId, organizationId: team.orgId, kind: "chat" },
-      postId: id,
-      atMs: nowMs,
-      engaged: true,
-      workAtMs: Array.map(
-        [
-          ...Array.map(post.memberAgentConversations, ({ updatedAt }) => updatedAt),
-          ...Array.filterMap(post.resources, ({ resource }) =>
-            Option.fromNullable(resource.externalUpdatedAt),
-          ),
-        ],
-        (at) => at.getTime(),
-      ),
-    }),
+  const expired = yield* Effect.forEach(cards, ({ id, teamId, post }) =>
+    Effect.transposeMapOption(HashMap.get(circles, teamId), (circle) =>
+      sweepConversation({
+        circle,
+        postId: id,
+        atMs: nowMs,
+        engaged: true,
+        workAtMs: Array.map(
+          [
+            ...Array.map(post.memberAgentConversations, ({ updatedAt }) => updatedAt),
+            ...Array.filterMap(post.resources, ({ resource }) =>
+              Option.fromNullable(resource.externalUpdatedAt),
+            ),
+          ],
+          (at) => at.getTime(),
+        ),
+      }),
+    ),
   );
 
-  return Array.filter(expired, (changed) => changed).length;
+  return Array.filter(Array.getSomes(expired), (changed) => changed).length;
 });

@@ -429,31 +429,43 @@ export class PushRPC extends RpcGroup.make(
     error: DbError,
   }),
 ).middleware(AuthRpcMiddleware) {}
+
+export const ModelConnectOwnerSchema = Schema.Literal("personal", "workspace");
+
+export type ModelConnectOwner = typeof ModelConnectOwnerSchema.Type;
+
+const modelConnectOwner = Schema.optionalWith(ModelConnectOwnerSchema, {
+  default: () => "personal" as const,
+});
+
 export class ModelRPC extends RpcGroup.make(
   Rpc.make("BeginOauth", {
     payload: {
       provider: ModelProviderSchema,
       preferredFlow: Schema.optional(SetupFlowKindSchema),
+      owner: modelConnectOwner,
     },
     success: Schema.Struct({
       flow: SetupFlowSchema,
     }),
-    error: ModelOauthError,
+    error: Schema.Union(ModelOauthError, UnauthorizedError),
   }),
   Rpc.make("PollDeviceAuth", {
     payload: {
       provider: ModelProviderSchema,
+      owner: modelConnectOwner,
     },
     success: DeviceAuthProgressSchema,
-    error: ModelOauthError,
+    error: Schema.Union(ModelOauthError, UnauthorizedError),
   }),
   Rpc.make("CompleteOauth", {
     payload: {
       provider: ModelProviderSchema,
       grant: Schema.String,
+      owner: modelConnectOwner,
     },
     success: CompletedOauthSchema,
-    error: ModelOauthError,
+    error: Schema.Union(ModelOauthError, UnauthorizedError),
   }),
   Rpc.make("RefreshAccountUsage", {
     payload: Schema.Struct({}),
@@ -474,6 +486,13 @@ export class ModelRPC extends RpcGroup.make(
       availableVendors: Schema.Record({ key: ModelProviderSchema, value: Schema.Boolean }),
     }),
     error: Schema.Union(DbError, GenericError, RedisError, ModelError),
+  }),
+  Rpc.make("GetWorkspacePoolModels", {
+    success: Schema.Struct({
+      models: Schema.Array(ModelDetails),
+      availableVendors: Schema.Record({ key: ModelProviderSchema, value: Schema.Boolean }),
+    }),
+    error: Schema.Union(UnauthorizedError, GenericError),
   }),
 ).middleware(PaidRpcMiddleware) {}
 

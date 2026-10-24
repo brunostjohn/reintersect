@@ -1,5 +1,4 @@
 import type { ModelDetails } from "#schema/index";
-import type { ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { ConfigProvider, Effect, Layer, Option } from "effect";
@@ -7,6 +6,9 @@ import { RedisError, RedisGenericCause } from "#errors/index";
 import { RedisClientService } from "#services/redis";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { validateModelSelection } from "#services/userModelCredentials/validateModelSelection";
+import { CredentialOwner, type ModelAccount } from "#types/modelAuth";
+
+const MEMBER = CredentialOwner.User({ userId: "usr_1" });
 
 const ACCOUNT_ID = "mca_01JQZX9K2M4N6P8R";
 
@@ -106,7 +108,7 @@ const DefaultingProviderStub = Layer.succeed(UserModelCredentialsProvider, {
 );
 
 const effortFor = (modelId: string) =>
-  validateModelSelection({ modelProvider: ModelProvider.OpenAICodex, userId: "usr_1", modelId });
+  validateModelSelection({ modelProvider: ModelProvider.OpenAICodex, owner: MEMBER, modelId });
 
 const SiblingedProviderStub = Layer.succeed(UserModelCredentialsProvider, {
   getCredentials: () => Effect.succeed(Option.some({ accessToken: "access-1", id: ACCOUNT_ID })),
@@ -146,7 +148,7 @@ const countingProviderStub = (calls: string[], models: readonly ModelDetails[]) 
 
 const validateCodex = validateModelSelection({
   modelProvider: ModelProvider.OpenAICodex,
-  userId: "usr_1",
+  owner: MEMBER,
   modelId: CODEX_MODEL.id,
   reasoningEffort: "high",
 });
@@ -159,7 +161,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const { reasoningEffortToUse } = yield* validateModelSelection({
         modelProvider: ModelProvider.OpenAICodex,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: CODEX_MODEL.id,
         reasoningEffort: "max",
       });
@@ -172,7 +174,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const { reasoningEffortToUse } = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: CLAUDE_MODEL.id,
         reasoningEffort: "max",
       });
@@ -185,7 +187,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const { reasoningEffortToUse } = yield* validateModelSelection({
         modelProvider: ModelProvider.OpenAICodex,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: CODEX_MODEL.id,
         reasoningEffort: "high",
       });
@@ -212,7 +214,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const { reasoningEffortToUse } = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: CLAUDE_MODEL.id,
       });
 
@@ -224,7 +226,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const error = yield* validateModelSelection({
         modelProvider: ModelProvider.OpenAICodex,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: CODEX_MODEL.id,
         reasoningEffort: "ultra" as never,
       }).pipe(Effect.flip);
@@ -242,7 +244,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const { contextWindow, cheapModel } = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: CLAUDE_MODEL.id,
         reasoningEffort: "high",
       });
@@ -256,7 +258,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const { contextWindow, cheapModel } = yield* validateModelSelection({
         modelProvider: ModelProvider.OpenAICodex,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: CODEX_MODEL.id,
         reasoningEffort: "high",
       });
@@ -270,7 +272,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const { reasoningEffortToUse } = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: "fixture:echo",
         reasoningEffort: "medium",
       });
@@ -286,7 +288,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const error = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: "fixture:not-a-model",
       }).pipe(Effect.flip);
 
@@ -301,7 +303,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const error = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: "fixture:echo",
       }).pipe(Effect.flip);
 
@@ -313,7 +315,7 @@ describe("validateModelSelection", () => {
     Effect.gen(function* () {
       const error = yield* validateModelSelection({
         modelProvider: ModelProvider.AnthropicClaudeCode,
-        userId: "usr_1",
+        owner: MEMBER,
         modelId: "fixture:echo",
       }).pipe(Effect.flip);
 

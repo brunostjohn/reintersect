@@ -15,7 +15,7 @@ import { DEFAULT_STATUS_SET } from "@reintersect/chat-structuring/status";
 import { Array, Effect, Layer, Option, Ref, Schema } from "effect";
 import { CardTaskModel } from "#circleChat/cards/model";
 import { derivedAsks } from "#circleChat/load/cards";
-import { BASE_MS, chatMessage, minutesAfter } from "#circleChat/testFixtures";
+import { BASE_MS, chatMessage, circleScope, minutesAfter } from "#circleChat/testFixtures";
 
 export const REACTED_AT_MS = BASE_MS + 90_000;
 
@@ -49,7 +49,7 @@ export const cardContextOf = (
   messages: Array.NonEmptyReadonlyArray<ChatMessage>,
   timedReactions: ReadonlyArray<TimedReaction>,
 ): CardContext => ({
-  circle: { teamId: "team-1", organizationId: "org-1", kind: "chat" },
+  circle: circleScope({ teamId: "team-1", organizationId: "org-1" }),
   state: {
     titleText: "Pricing page launch",
     titleSource: "machine",

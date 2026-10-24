@@ -33,6 +33,7 @@ export const listApps = Effect.gen(function* () {
     .findMany({
       where: {
         organizationId: org.id,
+        system: false,
         ...(isWorkspaceManager(member) ? {} : { ownerMemberId: member.id }),
       },
       orderBy: { createdAt: "desc" },

@@ -7,6 +7,7 @@ import {
   Ban,
   CircleCheck,
   CodeXml,
+  Eye,
   FileCode,
   FlaskConical,
   FolderSearch,
@@ -71,6 +72,34 @@ export const searchToolsTitle = (options: SearchToolsTitleOptions) => {
     : m.agents_activity_tool_search_searching({ subject });
 };
 
+const WaitForVideoOutput = Schema.Struct({
+  status: Schema.optional(Schema.String),
+  fileName: Schema.optional(Schema.String),
+});
+
+const waitedForVideoTitle = (output: unknown) => {
+  const settled = decoded(WaitForVideoOutput, output);
+  const fileName = settled?.fileName?.trim();
+
+  if (settled?.status === "still_processing") {
+    return m.agents_activity_wait_for_video_still_processing();
+  }
+  if (settled?.status === "failed") return m.agents_activity_wait_for_video_unprocessed();
+
+  return fileName
+    ? m.agents_activity_wait_for_video_watched_named({ fileName })
+    : m.agents_activity_wait_for_video_watched();
+};
+
+const waitForVideoTitle = ({ output, state }: SearchToolsTitleOptions) => {
+  if (state === "output-error") return m.agents_activity_wait_for_video_failed();
+  if (state === "output-denied") return m.agents_activity_wait_for_video_declined();
+
+  return state === "output-available"
+    ? waitedForVideoTitle(output)
+    : m.agents_activity_wait_for_video_waiting();
+};
+
 interface ActivityMeta {
   title: string;
   icon: LucideIcon;
@@ -80,6 +109,8 @@ export const activityMeta = (name: string): ActivityMeta => {
   switch (name) {
     case "ViewAsset":
       return { title: m.agents_activity_view_asset_viewing(), icon: FileCode };
+    case "WaitForVideo":
+      return { title: m.agents_activity_wait_for_video_waiting(), icon: Eye };
     case SEARCH_CONNECTOR_TOOLS:
       return {
         title: m.agents_activity_tool_search_searched({
@@ -189,6 +220,7 @@ interface ActivityTitleOptions extends SearchToolsTitleOptions {
 
 const ownTitle = ({ name, input, output, state }: ActivityTitleOptions) => {
   if (isConnectorSearchTool(name)) return searchToolsTitle({ input, output, state });
+  if (name === "WaitForVideo") return waitForVideoTitle({ input, output, state });
   if (state === "output-available") {
     const hosted = hostedRepositoryTitle({ name, output });
 

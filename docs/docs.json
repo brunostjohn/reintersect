@@ -222,6 +222,15 @@
               "operations/mobile-eas",
               "operations/desktop-release"
             ]
+          },
+          {
+            "group": "Handovers",
+            "icon": "handshake",
+            "pages": [
+              "handovers/agent-skill-consolidation",
+              "handovers/backfill-central-retool-prompt",
+              "handovers/waitlist-retool-prompt"
+            ]
           }
         ]
       }

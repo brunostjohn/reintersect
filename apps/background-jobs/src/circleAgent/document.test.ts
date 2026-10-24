@@ -2,9 +2,10 @@ import type { JSONContent } from "@tiptap/core";
 import type { CircleAgentReplyDocumentOptions } from "./document.ts";
 import type { ReplyActionEntry } from "./replyTypes.ts";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import { TiptapDocumentValidationSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { MAX_MARKDOWN_CHARS } from "@reintersect/tiptap/server";
-import { Effect, Either, Option, Schema } from "effect";
+import { Effect, Either, Layer, Option, Schema } from "effect";
 import { OUT_OF_TIME_LINE } from "./copy.ts";
 import { agentReplyDocument } from "./document.ts";
 import { ReplyFooterEntry } from "./replyTypes.ts";
@@ -42,6 +43,8 @@ const action = (overrides: Partial<ReplyActionEntry>) =>
     ...overrides,
   });
 
+const unusedPrisma = Layer.succeed(PrismaService, {} as never);
+
 const build = (options: Partial<CircleAgentReplyDocumentOptions>) =>
   agentReplyDocument({
     markdown: Option.none(),
@@ -49,6 +52,7 @@ const build = (options: Partial<CircleAgentReplyDocumentOptions>) =>
     footer: [],
     ...options,
   }).pipe(
+    Effect.provide(unusedPrisma),
     Effect.tap((document) =>
       Effect.sync(() =>
         expect(
@@ -421,6 +425,68 @@ describe("agentReplyDocument footer", () => {
         paragraph(text(OUT_OF_TIME_LINE)),
         paragraph(text("Couldn't make the change because Linear took too long.")),
         { type: "agentBlock", attrs: runBlock },
+      ]);
+    }),
+  );
+});
+
+const appBlock = {
+  blockId: "block_1",
+  appId: "app_1",
+  blockType: "go-no-go",
+  title: "Ship web?",
+  summary: "Ship web?",
+};
+
+describe("agentReplyDocument fallback", () => {
+  it.effect("keeps the footer and every block when the rich document fails validation", () =>
+    Effect.gen(function* () {
+      const document = yield* build({
+        markdown: Option.some("Shipped :broken:"),
+        room: {
+          usableEmoji: [{ id: "", name: "broken", aliases: [], meaning: null }],
+          roster: [],
+          askerMemberId: "member_1",
+        },
+        footer: [
+          ReplyFooterEntry.line({ text: OUT_OF_TIME_LINE }),
+          ReplyFooterEntry.integrationBlock({ attrs: appBlock }),
+        ],
+        block: Option.some(runBlock),
+      });
+
+      expect(document.content).toEqual([
+        paragraph(text("Shipped")),
+        paragraph(text(OUT_OF_TIME_LINE)),
+        { type: "integrationBlock", attrs: appBlock },
+        { type: "agentBlock", attrs: runBlock },
+      ]);
+    }),
+  );
+});
+
+describe("agentReplyDocument visual tags without an audience", () => {
+  it.effect("keeps cards as links, drops quotes and writes blocks as text", () =>
+    Effect.gen(function* () {
+      const document = yield* build({
+        markdown: Option.some(
+          `Here it is.\n\n<Card href="${conversationUrl}" />\n\n<Quote message="reply_1" />\n\n<Facts summary="Facts"><Fact label="Owner">Theo</Fact></Facts>`,
+        ),
+        room,
+      });
+
+      expect(document.content).toEqual([
+        paragraph(text("Here it is.")),
+        paragraph({
+          type: "externalReference",
+          attrs: {
+            provider: "reintersect",
+            identifier: "post:post_1",
+            url: conversationUrl,
+            title: null,
+          },
+        }),
+        paragraph(text("Owner: Theo")),
       ]);
     }),
   );

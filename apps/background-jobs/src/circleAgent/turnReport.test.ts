@@ -1,3 +1,4 @@
+import type { CircleAgentCircle } from "./contextTypes";
 import type { CircleAgentActionRecord } from "./turnTypes";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaConnectionError, PrismaService } from "@reintersect/database";
@@ -14,7 +15,13 @@ const member = {
   name: "Maya",
   timeZone: "Europe/Dublin",
 };
-const circle = { id: "circle_1", name: "Billing", slug: "billing" };
+const circle: CircleAgentCircle = {
+  id: "circle_1",
+  name: "Billing",
+  slug: "billing",
+  visibility: "public",
+  external: false,
+};
 const replyMember = { id: "member_1", name: "Maya" };
 const replyCircle = { id: "circle_1", name: "Billing" };
 
@@ -145,6 +152,48 @@ describe("loadTurnReport", () => {
       ),
       Effect.provide(storedPrisma),
     ),
+  );
+
+  it.effect(
+    "reports only a note, routine or watch that failed or never finished, and never a direct message read",
+    () =>
+      report([
+        action({ kind: "note", toolkit: Option.none(), toolName: "WriteNote" }),
+        action({ kind: "note", toolkit: Option.none(), status: "failed" }),
+        action({ kind: "note", toolkit: Option.none(), status: "started" }),
+        action({ kind: "routine", toolkit: Option.none(), toolName: "StartRoutine" }),
+        action({ kind: "routine", toolkit: Option.none(), status: "failed" }),
+        action({ kind: "routine", toolkit: Option.none(), status: "started" }),
+        action({ kind: "watch", toolkit: Option.none(), toolName: "StartWatch" }),
+        action({ kind: "watch", toolkit: Option.none(), status: "failed" }),
+        action({ kind: "watch", toolkit: Option.none(), status: "started" }),
+        action({
+          kind: "dmRead",
+          effect: "read",
+          toolkit: Option.none(),
+          toolName: "ReadMyDirectMessages",
+        }),
+      ]).pipe(
+        Effect.tap((entries) =>
+          Effect.sync(() =>
+            expect(entries).toEqual([
+              ReplyFooterEntry.line({ text: "Couldn't save that note." }),
+              ReplyFooterEntry.line({
+                text: "A note may not have been saved. Check the notepad before asking again.",
+              }),
+              ReplyFooterEntry.line({ text: "Couldn't set up that routine." }),
+              ReplyFooterEntry.line({
+                text: "A routine may not have been set up. Check the notepad before asking again.",
+              }),
+              ReplyFooterEntry.line({ text: "Couldn't start that watch." }),
+              ReplyFooterEntry.line({
+                text: "A watch may not have started. Check the notepad before asking again.",
+              }),
+            ]),
+          ),
+        ),
+        Effect.provide(storedPrisma),
+      ),
   );
 
   it.effect("reports connection writes by state and never reports reads", () =>

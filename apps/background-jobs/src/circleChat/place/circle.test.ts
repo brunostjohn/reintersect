@@ -100,8 +100,96 @@ describe("openCircle", () => {
 
         expect(Either.isRight(yield* openCircle(ALL_HANDS_TEAM_ID))).toBe(true);
         expect(yield* openCircle(slack)).toEqual(
-          Either.right({ teamId: slack, organizationId: REINTERSECT_ORG_ID, kind: "chat" }),
+          Either.right({
+            teamId: slack,
+            organizationId: REINTERSECT_ORG_ID,
+            kind: "chat",
+            visibility: "private",
+            external: false,
+            connected: true,
+            level: "mentions",
+          }),
         );
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "carries visibility, connection and the effective agent level",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const publicCircle = yield* circle();
+        const privateCircle = yield* circle();
+        const tuned = yield* circle();
+        const externalCircle = yield* circle();
+        const slack = yield* connectedCircle({ kind: "slack", chatChannelKind: "text" });
+
+        yield* db.team.update({ where: { id: publicCircle }, data: { visibility: "public" } });
+        yield* db.team.update({ where: { id: tuned }, data: { agentLevel: "high" } });
+        yield* db.team.update({
+          where: { id: externalCircle },
+          data: { visibility: "public", external: true, agentLevel: "high" },
+        });
+        yield* db.team.update({ where: { id: slack }, data: { agentLevel: "high" } });
+
+        const scopes = yield* openCircles([
+          publicCircle,
+          privateCircle,
+          tuned,
+          externalCircle,
+          slack,
+        ]);
+
+        expect(
+          Array.map(scopes, ({ teamId, visibility, external, connected, level }) => ({
+            teamId,
+            visibility,
+            external,
+            connected,
+            level,
+          })),
+        ).toEqual(
+          expect.arrayContaining([
+            {
+              teamId: publicCircle,
+              visibility: "public",
+              external: false,
+              connected: false,
+              level: "medium",
+            },
+            {
+              teamId: privateCircle,
+              visibility: "private",
+              external: false,
+              connected: false,
+              level: "low",
+            },
+            {
+              teamId: tuned,
+              visibility: "private",
+              external: false,
+              connected: false,
+              level: "high",
+            },
+            {
+              teamId: externalCircle,
+              visibility: "public",
+              external: true,
+              connected: false,
+              level: "mentions",
+            },
+            {
+              teamId: slack,
+              visibility: "private",
+              external: false,
+              connected: true,
+              level: "mentions",
+            },
+          ]),
+        );
+        expect(scopes).toHaveLength(5);
       }).pipe(withFlagOn, Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

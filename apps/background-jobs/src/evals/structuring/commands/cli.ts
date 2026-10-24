@@ -23,6 +23,12 @@ import {
 } from "#evals/structuring/cardTasks/run";
 import { IRC_CACHE_DIRECTORY } from "#evals/structuring/irc/cache";
 import { importIrc } from "#evals/structuring/irc/import";
+import {
+  laneDryRun,
+  laneEstimate,
+  lanePaidRun,
+  laneRescore,
+} from "#evals/structuring/lanes/commands";
 import { estimateCheckReplay, runCheckReplay } from "#evals/structuring/promise/checkReplay";
 import { runPromiseDryRun } from "#evals/structuring/promise/dryRun";
 import { estimatePromiseReplay, runPromiseReplay } from "#evals/structuring/promise/replay";
@@ -48,13 +54,16 @@ type PromiseReplayCommand = Extract<StructuringCommand, { readonly _tag: "promis
 
 type CheckReplayCommand = Extract<StructuringCommand, { readonly _tag: "promiseCheckReplay" }>;
 
+type LaneRunCommand = Extract<StructuringCommand, { readonly _tag: "laneRun" }>;
+
 type PaidCommand =
   | CardTaskCommand
   | AssignRunCommand
   | PromiseRunCommand
   | ReplayRunCommand
   | PromiseReplayCommand
-  | CheckReplayCommand;
+  | CheckReplayCommand
+  | LaneRunCommand;
 
 const isPaidRun = (parsed: StructuringCommand): parsed is PaidCommand => {
   if (parsed._tag === "cardTaskRun") {
@@ -64,7 +73,8 @@ const isPaidRun = (parsed: StructuringCommand): parsed is PaidCommand => {
     parsed._tag === "promiseRun" ||
     parsed._tag === "cardReplay" ||
     parsed._tag === "promiseReplay" ||
-    parsed._tag === "promiseCheckReplay"
+    parsed._tag === "promiseCheckReplay" ||
+    parsed._tag === "laneRun"
   ) {
     return parsed.options.allowPaid;
   }
@@ -84,6 +94,7 @@ const withModel = (parsed: PaidCommand) => {
   if (parsed._tag === "cardReplay") {
     return runReplay(parsed.options).pipe(Effect.provide(CardTaskModel.Default));
   }
+  if (parsed._tag === "laneRun") return lanePaidRun(parsed.suite, parsed.options);
 
   return parsed._tag === "cardTaskRun"
     ? runCardTaskFrontier(parsed.options)
@@ -127,6 +138,9 @@ export const structuringCommandWithoutModel = (command: string, paths: readonly 
             promiseReplay: ({ options }) => estimatePromiseReplay(options),
             promiseCheckReplay: ({ options }) => estimateCheckReplay(options),
             cardReplay: ({ options }) => estimateReplay(options),
+            laneDryRun: ({ suite }) => laneDryRun(suite),
+            laneRun: ({ suite }) => laneEstimate(suite),
+            laneRescore: ({ suite, options }) => laneRescore(suite, options),
           }),
         ),
     }),

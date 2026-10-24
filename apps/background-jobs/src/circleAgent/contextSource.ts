@@ -4,15 +4,18 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
 import { checkBackIdFromSourceKey } from "./checkBackTypes";
+import { circleAgentModeTraits } from "./modes";
+
+const followsPromise = (turn: CircleAgentContextTurn) =>
+  circleAgentModeTraits(turn.trigger).source === "checkBackPromise";
 
 const loadCheckBackPromise = Effect.fn("circleAgent.loadCheckBackPromise")(function* (
   turn: CircleAgentContextTurn,
 ) {
   const db = yield* PrismaService;
 
-  const checkBackId = Option.filter(
-    checkBackIdFromSourceKey(turn.sourceKey),
-    () => turn.trigger === "checkBack",
+  const checkBackId = Option.filter(checkBackIdFromSourceKey(turn.sourceKey), () =>
+    followsPromise(turn),
   );
 
   return yield* Effect.transposeMapOption(checkBackId, (id) =>
@@ -66,11 +69,29 @@ export const loadCircleAgentSource = Effect.fn("circleAgent.loadSource")(functio
         ),
       ),
   );
+  const postAttachments = yield* Effect.if(Option.isNone(sourceReplyId), {
+    onTrue: () =>
+      db.fileUpload.findMany({
+        where: {
+          ...MESSAGE_ATTACHMENTS_SELECT.where,
+          uploadLocation: "Post",
+          locationId: turn.postId,
+        },
+        select: MESSAGE_ATTACHMENTS_SELECT.select,
+      }),
+    onFalse: () => Effect.succeed([]),
+  });
   const missing =
-    (turn.trigger === "checkBack" && Option.isNone(checkBack)) ||
+    (followsPromise(turn) && Option.isNone(checkBack)) ||
     Option.exists(replyContent, Option.isNone);
   const document = Option.match(Option.flatten(replyContent), {
-    onNone: () => ({ type: "posts" as const, content: postContent as JSONContent }),
+    onNone: () => ({
+      type: "posts" as const,
+      content: withMessageAttachments({
+        content: postContent as JSONContent,
+        attachments: postAttachments,
+      }),
+    }),
     onSome: (content) => ({ type: "comments" as const, content: content as JSONContent }),
   });
 

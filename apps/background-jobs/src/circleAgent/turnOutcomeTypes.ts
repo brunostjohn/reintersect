@@ -5,8 +5,19 @@ import type {
 } from "@reintersect/database/generatedClient";
 import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
 import type { Option, Record } from "effect";
+import type { FiledRequest, FileStatusRequestOptions } from "#circleAgent/conversationStatus/types";
+import type {
+  DeliverPrivatelyOptions,
+  ReplyDelivery,
+  ResolveReplyDeliveryOptions,
+} from "#circleAgent/dmReach/index";
 import type { ScheduleCircleCallOptions, StagedCall } from "./callTypes";
-import type { CircleAgentCircle, CircleAgentContext, CircleAgentMember } from "./contextTypes";
+import type {
+  CircleAgentCircle,
+  CircleAgentMember,
+  CircleAgentPromptedContext,
+} from "./contextTypes";
+import type { CircleAgentModelUnavailableReason } from "./loopTypes";
 import type { CircleAgentChatOrigin, CircleAgentChoice } from "./outcomeTools";
 import type { CircleAgentActionRecord } from "./turnTypes";
 import type {
@@ -19,6 +30,8 @@ import type {
   StartCircleRunOptions,
 } from "./writeTypes";
 import { Context, Data, Effect, Layer } from "effect";
+import { fileStatusRequest } from "#circleAgent/conversationStatus/filing";
+import { deliverPrivately, resolveReplyDelivery } from "#circleAgent/dmReach/index";
 import { scheduleCircleCall } from "./callWrite";
 import { startCircleChat } from "./chatWrite";
 import { reactToSource } from "./reactionWrite";
@@ -30,7 +43,7 @@ export type CircleAgentTurnEnding = Data.TaggedEnum<{
   Exhausted: Record.ReadonlyRecord<never, never>;
   Silent: Record.ReadonlyRecord<never, never>;
   ModelFailed: { readonly reason: "model_failed" | "model_timeout" };
-  ModelUnavailable: { readonly reason: "none" | "stale" };
+  ModelUnavailable: { readonly reason: CircleAgentModelUnavailableReason };
   Paused: Record.ReadonlyRecord<never, never>;
   ThreadBusy: Record.ReadonlyRecord<never, never>;
   Recovered: Record.ReadonlyRecord<never, never>;
@@ -39,11 +52,21 @@ export type CircleAgentTurnEnding = Data.TaggedEnum<{
 
 export const CircleAgentTurnEnding = Data.taggedEnum<CircleAgentTurnEnding>();
 
-export type CircleAgentOutcomeTurn = ChatWriteTurn & Pick<CircleAgentTurn, "trigger">;
+export type CircleAgentOutcomeTurn = ChatWriteTurn & Pick<CircleAgentTurn, "id" | "trigger">;
 
 export type CircleAgentOutcomeContext = Pick<
-  CircleAgentContext,
-  "member" | "conversation" | "source" | "capabilities" | "threadBrief" | "emoji" | "roster"
+  CircleAgentPromptedContext,
+  | "member"
+  | "speaker"
+  | "reader"
+  | "audience"
+  | "conversation"
+  | "source"
+  | "capabilities"
+  | "threadBrief"
+  | "emoji"
+  | "roster"
+  | "run"
 >;
 
 export interface CarryOutTurnOptions {
@@ -51,6 +74,7 @@ export interface CarryOutTurnOptions {
   readonly context: CircleAgentOutcomeContext;
   readonly ending: CircleAgentTurnEnding;
   readonly actions: ReadonlyArray<CircleAgentActionRecord>;
+  readonly memberSubscription: boolean;
 }
 
 export interface CircleAgentRunAttempt {
@@ -75,7 +99,10 @@ export const ReplyLead = Data.taggedEnum<ReplyLead>();
 export type TurnStep = Data.TaggedEnum<{
   PostNothing: Record.ReadonlyRecord<never, never>;
   PostReply: { readonly lead: ReplyLead; readonly report: boolean };
-  PostNoModel: { readonly reason: "none" | "stale"; readonly report: boolean };
+  PostNoModel: {
+    readonly reason: CircleAgentModelUnavailableReason;
+    readonly report: boolean;
+  };
   StartRun: {
     readonly lead: ReplyLead;
     readonly brief: string;
@@ -91,6 +118,7 @@ export type TurnStep = Data.TaggedEnum<{
     readonly report: boolean;
   };
   PostPointer: { readonly chatId: string };
+  PostRunReport: Record.ReadonlyRecord<never, never>;
   ScheduleCall: { readonly lead: ReplyLead; readonly call: StagedCall; readonly report: boolean };
 }>;
 
@@ -102,6 +130,7 @@ export interface TurnPlan extends Pick<CircleAgentTurnResult, "outcome" | "failu
 
 export interface TurnFacts {
   readonly trigger: CircleAgentTurn["trigger"];
+  readonly memberSubscription: boolean;
   readonly changed: boolean;
   readonly decisions: boolean;
   readonly request: string;
@@ -121,6 +150,11 @@ type StartCircleDecisionEffect = ReturnType<typeof startCircleDecision>;
 type ReactToSourceEffect = ReturnType<typeof reactToSource>;
 type StartCircleChatEffect = ReturnType<typeof startCircleChat>;
 type ScheduleCircleCallEffect = ReturnType<typeof scheduleCircleCall>;
+type ResolveReplyDeliveryEffect = ReturnType<typeof resolveReplyDelivery>;
+type DeliverPrivatelyEffect = ReturnType<typeof deliverPrivately>;
+type FileStatusRequestEffect = ReturnType<typeof fileStatusRequest>;
+
+export type ReplyDeliveryError = Effect.Effect.Error<ResolveReplyDeliveryEffect>;
 
 export interface CircleAgentWritesService {
   readonly postReply: (
@@ -141,6 +175,18 @@ export interface CircleAgentWritesService {
   readonly scheduleCall: (
     options: ScheduleCircleCallOptions,
   ) => Effect.Effect<string, Effect.Effect.Error<ScheduleCircleCallEffect>>;
+  readonly replyDelivery: (
+    options: ResolveReplyDeliveryOptions,
+  ) => Effect.Effect<ReplyDelivery, ReplyDeliveryError>;
+  readonly deliverPrivately: (
+    options: DeliverPrivatelyOptions,
+  ) => Effect.Effect<
+    Effect.Effect.Success<DeliverPrivatelyEffect>,
+    Effect.Effect.Error<DeliverPrivatelyEffect>
+  >;
+  readonly fileRequest: (
+    options: FileStatusRequestOptions,
+  ) => Effect.Effect<Option.Option<FiledRequest>, Effect.Effect.Error<FileStatusRequestEffect>>;
 }
 
 export class CircleAgentWrites extends Context.Tag(
@@ -153,7 +199,10 @@ type CircleAgentWritesRequirements =
   | Effect.Effect.Context<StartCircleDecisionEffect>
   | Effect.Effect.Context<ReactToSourceEffect>
   | Effect.Effect.Context<StartCircleChatEffect>
-  | Effect.Effect.Context<ScheduleCircleCallEffect>;
+  | Effect.Effect.Context<ScheduleCircleCallEffect>
+  | Effect.Effect.Context<ResolveReplyDeliveryEffect>
+  | Effect.Effect.Context<DeliverPrivatelyEffect>
+  | Effect.Effect.Context<FileStatusRequestEffect>;
 
 export const CircleAgentWritesLive = Layer.effect(
   CircleAgentWrites,
@@ -164,5 +213,8 @@ export const CircleAgentWritesLive = Layer.effect(
     react: (options) => Effect.provide(reactToSource(options), services),
     startChat: (options) => Effect.provide(startCircleChat(options), services),
     scheduleCall: (options) => Effect.provide(scheduleCircleCall(options), services),
+    replyDelivery: (options) => Effect.provide(resolveReplyDelivery(options), services),
+    deliverPrivately: (options) => Effect.provide(deliverPrivately(options), services),
+    fileRequest: (options) => Effect.provide(fileStatusRequest(options), services),
   })),
 );

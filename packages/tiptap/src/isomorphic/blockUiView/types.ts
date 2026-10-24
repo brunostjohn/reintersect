@@ -37,6 +37,7 @@ export interface BlockUiAttribution {
   readonly iconTransformedAt?: number | null;
   readonly href?: string;
   readonly workspace?: string;
+  readonly system?: boolean;
 }
 
 export type BlockUiAttributionIcon = Pick<

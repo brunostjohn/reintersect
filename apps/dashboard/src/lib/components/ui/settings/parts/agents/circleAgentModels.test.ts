@@ -29,6 +29,13 @@ const FIXTURE: ModelDetails = {
   reasoningEfforts: ["low"],
 };
 const PLAIN: ModelDetails = { provider: "OpenAICodex", id: "gpt-4.1", displayName: "GPT-4.1" };
+const TERRA: ModelDetails = {
+  provider: "OpenAICodex",
+  id: "gpt-5.6-terra",
+  displayName: "GPT-5.6-Terra",
+  reasoningEfforts: ["high", "xhigh"],
+  defaultReasoningEffort: "high",
+};
 
 const MODELS = [OPUS, SOL, FIXTURE, PLAIN];
 
@@ -48,13 +55,14 @@ describe("effectiveEffort", () => {
     expect(effectiveEffort(OPUS, "high")).toBe("high");
   });
 
-  it("falls back to low when the stored effort is missing or unsupported", () => {
-    expect(effectiveEffort(OPUS, null)).toBe("low");
-    expect(effectiveEffort(OPUS, undefined)).toBe("low");
+  it("falls back to medium when the stored effort is missing or unsupported", () => {
+    expect(effectiveEffort(OPUS, null)).toBe("medium");
+    expect(effectiveEffort(OPUS, undefined)).toBe("medium");
+    expect(effectiveEffort(SOL, "low")).toBe("medium");
   });
 
-  it("uses the model default when low is not offered", () => {
-    expect(effectiveEffort(SOL, "low")).toBe("high");
+  it("uses the model default when medium is not offered", () => {
+    expect(effectiveEffort(TERRA, "low")).toBe("high");
   });
 
   it("has no effort for a model without effort levels", () => {
@@ -73,7 +81,7 @@ describe("choiceFor", () => {
 
   it("never saves an effort the model would reject", () => {
     expect(choiceFor(PLAIN, "high").reasoningEffort).toBeNull();
-    expect(choiceFor(SOL, "max").reasoningEffort).toBe("high");
+    expect(choiceFor(SOL, "max").reasoningEffort).toBe("medium");
   });
 });
 
@@ -109,7 +117,7 @@ describe("resolveWorkspaceDefault", () => {
   it("tries Claude first when the workspace has no provider preference", () => {
     expect(
       resolveWorkspaceDefault({ models: MODELS, workspaceModels, preferredProvider: null }),
-    ).toEqual({ model: OPUS, reasoningEffort: "low" });
+    ).toEqual({ model: OPUS, reasoningEffort: "medium" });
   });
 
   it("follows the provider the workspace prefers", () => {

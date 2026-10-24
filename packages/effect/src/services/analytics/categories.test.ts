@@ -1,4 +1,7 @@
-import type { ConversationPhase, TeamKind } from "#schema/circleChat";
+import type { ModelProvider } from "@reintersect/database/browser";
+import type { CircleAgentLevel } from "#schema/circleAgentLevel";
+import type { CircleAgentNoteAudience, CircleAgentNoteKind } from "#schema/circleAgentNotepad";
+import type { ConversationPhase, ProactiveCase, TeamKind } from "#schema/circleChat";
 import type {
   BackendAnalyticsEventProperties,
   ChatImportProviderValue,
@@ -277,4 +280,124 @@ it("keeps profile updates to the closed list of field names, never their content
   expectTypeOf<BackendAnalyticsEventProperties["member_profile_updated"]>().toEqualTypeOf<{
     fields: readonly ("banner" | "bio" | "links" | "phone" | "email" | "share_email")[];
   }>();
+});
+
+it("tells a personal model connect from a workspace one in the connect funnel", () => {
+  expectTypeOf<
+    BackendAnalyticsEventProperties["model_provider_connect_started"]["owner"]
+  >().toEqualTypeOf<"personal" | "workspace">();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["model_provider_connect_failed"]["owner"]
+  >().toEqualTypeOf<"personal" | "workspace">();
+});
+
+it("keeps workspace model pool outcomes to providers and closed categories", () => {
+  expectTypeOf<
+    BackendAnalyticsEventProperties["workspace_model_account_connected"]
+  >().toEqualTypeOf<{
+    model_provider: ModelProvider;
+    flow_kind: "Paste" | "Device";
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["workspace_model_account_shared"]>().toEqualTypeOf<{
+    model_provider: ModelProvider;
+    reserve_percent: 25 | 50 | 75;
+  }>();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["workspace_model_account_unshared"]["by"]
+  >().toEqualTypeOf<"sharer" | "admin">();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["workspace_model_account_lapsed"]["owner_kind"]
+  >().toEqualTypeOf<"workspace" | "shared">();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["workspace_model_account_removed"]["model_provider"]
+  >();
+});
+
+it("keeps circle agent turns and proactive posts to closed categories and counts", () => {
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_agent_turn_completed"]["trigger"]
+  >().toEqualTypeOf<
+    | "explicit"
+    | "implicit"
+    | "checkBack"
+    | "runReport"
+    | "proactive"
+    | "overlap"
+    | "routine"
+    | "watch"
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_agent_run_reported"]>().toEqualTypeOf<{
+    outcome: "complete" | "failed" | "waiting" | "undeclared";
+    mentioned: boolean;
+    fallback: boolean;
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_agent_run_steered"]>().toEqualTypeOf<{
+    via: "auto" | "asked";
+    from_owner: boolean;
+  }>();
+  expectTypeOf<
+    NonNullable<BackendAnalyticsEventProperties["circle_agent_turn_completed"]["model_owner"]>
+  >().toEqualTypeOf<"workspace" | "shared" | "member">();
+  expectTypeOf<string>().not.toExtend<
+    NonNullable<
+      BackendAnalyticsEventProperties["circle_agent_turn_completed"]["pool_fallback_reason"]
+    >
+  >();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_chat_proactive_posted"]["lane"]
+  >().toEqualTypeOf<"ambient" | "sweep" | "overlap">();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_chat_proactive_posted"]["effective_level"]
+  >().toEqualTypeOf<CircleAgentLevel>();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_chat_proactive_posted"]["proactive_case"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_chat_proactive_scored"]>().toEqualTypeOf<{
+    proactive_id: string;
+    proactive_case: ProactiveCase;
+    lane: "ambient" | "sweep" | "overlap";
+    outcome: "acted" | "replied" | "dismissed" | "ignored";
+    mention_count: number;
+  }>();
+  expectTypeOf<"overlap">().toExtend<
+    BackendAnalyticsEventProperties["circle_chat_conversation_started"]["pass"]
+  >();
+});
+
+it("keeps notepad, routine, watch and level outcomes free of note text", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["circle_agent_note_written"]>().toEqualTypeOf<{
+    kind: CircleAgentNoteKind;
+    audience: CircleAgentNoteAudience;
+    anchored: boolean;
+    expires: boolean;
+    trigger: BackendAnalyticsEventProperties["circle_agent_turn_completed"]["trigger"];
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_agent_note_deleted"]>().toEqualTypeOf<
+    BackendAnalyticsEventProperties["circle_agent_note_edited"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_agent_note_edited"]>().toEqualTypeOf<{
+    kind: CircleAgentNoteKind;
+    audience: CircleAgentNoteAudience;
+    author_kind: "agent" | "member";
+    note_surface: "about_panel" | "circle_settings" | "workspace_settings";
+  }>();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_agent_routine_created"]["cadence"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_agent_routine_fired"]["outcome"]
+  >();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_agent_watch_cancelled"]["via"]
+  >().toEqualTypeOf<"agent" | "dashboard">();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_agent_level_changed"]>().toEqualTypeOf<{
+    level: CircleAgentLevel;
+    previous_level: CircleAgentLevel | null;
+  }>();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_agent_proactive_read_toggled"]["source"]
+  >().toEqualTypeOf<"composio" | "mcp" | "integration">();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_agent_reply_delivered_privately"]
+  >().toEqualTypeOf<{ reason: "dm_participants" }>();
 });

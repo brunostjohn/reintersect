@@ -8,6 +8,7 @@ import { Array, Effect, Match, Option } from "effect";
 import { ensureAgentActor } from "./actor";
 import { CircleAgentHandoff } from "./contextTypes";
 import { handoffFromThread, loadCircleAgentHandoff } from "./handoffGate";
+import { LONG_REPLY_MIN_SENTENCES } from "./longReply";
 import { CIRCLE_AGENT_THREAD_REPLY_LIMIT } from "./transcript";
 
 const TEST_TIMEOUT = { timeout: 60_000 };
@@ -18,7 +19,13 @@ const paragraphs = (...texts: ReadonlyArray<string>): JSONContent => ({
 });
 
 const LONG = paragraphs(
-  "The rollout starts Friday. Theo owns the rollback. Maya watches the error rate. We pause if it doubles.",
+  Array.join(
+    Array.makeBy(
+      LONG_REPLY_MIN_SENTENCES,
+      (index) => `Rollout check ${index + 1} passed on Friday.`,
+    ),
+    " ",
+  ),
 );
 
 const SHORT = paragraphs("Theo owns it.");

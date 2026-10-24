@@ -101,6 +101,24 @@ const reactionSummary = (present: ReadonlyArray<CircleAgentFixtureScore>) => {
   };
 };
 
+const visualSummary = (messages: ReadonlyArray<ScoredMessage>) => {
+  const troubled = Array.filter(
+    messages,
+    ({ visual }) => visual.issues.length > 0 || visual.invalidBlocks.length > 0,
+  );
+
+  return {
+    withVisuals: Array.filter(messages, ({ visual }) => visual.kinds.length > 0).length,
+    noProseLead: Array.filter(messages, ({ visual }) => Array.contains(visual.issues, "lead"))
+      .length,
+    overLimits: Array.filter(messages, ({ visual }) =>
+      Array.some(visual.issues, (issue) => issue !== "lead"),
+    ).length,
+    invalidBlocks: Array.filter(messages, ({ visual }) => visual.invalidBlocks.length > 0).length,
+    results: Array.map(troubled, ({ fixture, visual }) => ({ fixture, ...visual })),
+  };
+};
+
 const checkBackSummary = (present: ReadonlyArray<CircleAgentFixtureScore>) => {
   const scheduled = Array.filter(present, ({ counts }) => counts.checkBacksMade > 0);
   const unstated = Array.filter(scheduled, ({ message }) => message?.checkBackStated !== true);
@@ -119,6 +137,7 @@ export const summarizeMessages = (present: ReadonlyArray<CircleAgentFixtureScore
     voice: voiceSummary(messages),
     emoji: emojiSummary(messages),
     mentions: mentionSummary(messages),
+    visuals: visualSummary(messages),
     reactions: reactionSummary(present),
     checkBacks: checkBackSummary(present),
   };

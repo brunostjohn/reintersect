@@ -1,26 +1,31 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
+  import type { Snippet } from "svelte";
   import type { ProviderRow } from "./providerRow";
+  import type { AccountRowSlot } from "./types";
   import Search from "@lucide/svelte/icons/search";
   import { m } from "@reintersect/copy/messages";
   import { Input } from "@reintersect/ui";
-  import AccountRow from "./AccountRow.svelte";
-  import { accountList } from "./accountOrder";
+  import { accountList, filterAccounts } from "./accountOrder";
   import { providerDisplayName } from "./providerRow";
 
   interface Props {
     provider: ModelProvider;
     accounts: readonly ProviderRow[];
     now: Date;
+    ranked: boolean;
     nextAccountId: string | null;
     labelId: string;
+    row: Snippet<[AccountRowSlot]>;
   }
 
-  const { provider, accounts, now, nextAccountId, labelId }: Props = $props();
+  const { provider, accounts, now, ranked, nextAccountId, labelId, row }: Props = $props();
 
   let query = $state("");
 
-  const list = $derived(accountList({ accounts, now, query }));
+  const list = $derived(
+    ranked ? accountList({ accounts, now, query }) : filterAccounts({ accounts, query }),
+  );
 </script>
 
 <div class="pb-1.5 sm:pl-[1.875rem]" data-testid="provider-accounts">
@@ -51,8 +56,10 @@
 
   {#if list.rows.length > 0}
     <ul class="divide-y divide-border/70 border-t border-border/70" aria-labelledby={labelId}>
-      {#each list.rows as row (row.id)}
-        <li><AccountRow {row} {now} isNext={row.id === nextAccountId} meters="text" /></li>
+      {#each list.rows as account (account.id)}
+        <li>
+          {@render row({ row: account, meters: "text", isNext: account.id === nextAccountId })}
+        </li>
       {/each}
     </ul>
   {/if}

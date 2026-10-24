@@ -68,7 +68,6 @@ Fix the reported cause, remove only the invalid index, and resolve the failed mi
 The duplicate check is a snapshot. The unique index build itself verifies any writes that race
 with deployment. A conflict fails the migration rather than renaming or deleting existing circles.
 
-
 The `@reintersect/database/zero` export composes the generated schema with hand-maintained
 relationships in `src/zero/schema.ts`. Feed events relate directly to post activity and subscribers
 through `postId`, allowing sidebar activity queries to synchronize read markers without post bodies.
@@ -122,7 +121,10 @@ Package exports include:
   `loadtestProfile` and its options), for `scripts/loadtest-circle-chat.ts`. See
   [Realistic workspace seed](#realistic-workspace-seed)
 - `@reintersect/database/circleAgent`: `CIRCLE_AGENT_ACTOR_ID` and `CIRCLE_AGENT_DISPLAY_NAME`, an
-  import-free leaf that `@reintersect/effect/schema` re-exports
+  import-free leaf that `@reintersect/effect/schema` re-exports, plus the agent reader:
+  `circleAgentReader({ orgId, grantCircleId? })`, the session unprompted circle agent turns read
+  as, and `isCircleAgentReader`. The reader's circle predicate, `circleAgentReaderCircleWhere`, is
+  exported from the main entrypoint (see [Memory access predicates](#memory-access-predicates))
 - `@reintersect/database/circleChat`: conversation surface rows, plus the chat promotion rule
   (`promotesChatConversation` and `chatPromotionRows`) that the Zero reply writer and the realistic
   seed share, and `initialChatReadEntryId`, the chat read watermark every new or re-enabled
@@ -1581,17 +1583,27 @@ extraction without promoting it, so it adds no feed event or activity row.
 tables sync so the settings pages can read them.
 
 - `CircleAgentTurn` is one turn's idempotency row, unique on `sourceKey`
-  (`circle-agent-post-{postId}` or `circle-agent-reply-{replyId}`). It records the post, the source
-  reply, the thread root, the triggering member, `trigger` (`explicit` or `implicit`), `status`
-  (`pending`, `acting`, `completed`), `outcome`, `attempts`, and the four ids allocated once per
-  turn: `agentReplyId`, `runConversationId`, `decisionRunId`, and `resultDecisionId`. `plan`
-  (`Json?`) holds the chosen outcome, encoded with `CircleAgentPlanSchema` from the worker's
-  `circleAgent/turnState.ts`, written before the first outcome write so a retry can replay it
-  without calling the model.
-- `CircleAgentAction` is the action ledger, one row per connection call or memory write, written
-  before the call runs: `kind` (`connection`, `remember`, `forget`), `effect` (`read` or `write`),
-  `toolkit`, `toolName`, `status` (`started`, `succeeded`, `failed`), `targetUrl`, `targetRef`, and
-  `failureCategory`. Tool arguments are never stored. `bookmark` and `checkBack` are also kinds.
+  (`circle-agent-post-{postId}` or `circle-agent-reply-{replyId}` for a person-triggered turn,
+  `circle-agent-{kind}-{key}` for an unprompted one). It records the post, the source reply, the
+  thread root, the triggering member, `trigger` (`explicit`, `implicit`, `checkBack`, `proactive`,
+  `overlap`, `routine` or `watch`), `status` (`pending`, `acting`, `completed`), `outcome`,
+  `attempts`, and the ids allocated once per turn: `agentReplyId`, `runConversationId`,
+  `chatConversationId`, `decisionRunId`, `resultDecisionId`, and `plannedPostId` for an overlap's
+  shared conversation. `plan` (`Json?`) holds the chosen outcome, encoded with
+  `CircleAgentPlanSchema` from the worker's `circleAgent/turnState.ts`, written before the first
+  outcome write so a retry can replay it without calling the model.
+- Unprompted turns have no requester, so `triggeredByMemberId` is nullable and set exactly for
+  `explicit`, `implicit` and `checkBack` (`CircleAgentTurn_requester_check`). `postId` is nullable
+  for a turn that starts a new message, with `teamId` set instead (Cascade;
+  `CircleAgentTurn_anchor_check` requires one of the two). `origin` (`Json?`) is the turn's
+  `CircleAgentOriginSchema` value from `@reintersect/effect/schema`, and `connectionMemberId`
+  (`SetNull`) is the member whose opted-in tools a triage turn may read.
+- `CircleAgentAction` is the action ledger, one row per connection call, memory write or circle
+  write, written before the call runs: `kind` (`connection`, `remember`, `forget`, `bookmark`,
+  `checkBack`, `note`, `routine`, `watch` or `dmRead`), `effect` (`read` or `write`), `toolkit`,
+  `toolName`, `status` (`started`, `succeeded`, `failed`), `targetUrl`, `targetRef`,
+  `failureCategory`, and `participantMemberIds` for a `dmRead`, which the guarded DM delivery
+  reads. Tool arguments are never stored.
 - `CircleAgentCheckBack` is a promise to look at a thread again: the post, thread root, asking
   member, the agent reply that made the promise, `about`, `dueAt`, `status` (`pending`, `done`,
   `cancelled`) and `firedAt`. A delayed `circle-agent-check-back` job fires it.
@@ -1616,11 +1628,72 @@ member reaction mutators always set the team member, and `circleAgentMutators.re
 the actor, each covered by its tests.
 Decision and memory readers filter to member reactions.
 
+`20261222100000_circle_agent_enum_values` adds the new trigger, action kind, `CircleTaskKind`
+(`ambient`, `overlap`), `ProactiveCase` and `ReferenceContextReason.voice_taken` values in a folder
+of their own, and
+`20261222100200_circle_agent_unprompted_turns` adds the turn columns and both CHECKs.
+`20261222100300_circle_agent_levels_and_outcomes` adds `Team.agentLevel` (`CircleAgentLevel`,
+nullable: the default is derived by `effectiveCircleAgentLevel`), the `ProactiveMessage` columns
+`anchorMessageId`, `turnId`, `mentionedMemberIds`, `outcome` and `scoredAt`, the
+`ProactiveFeedbackEvent.signal` column with a nullable `memberId`, and `App.system`.
+`20261222100600_voice_ledger_indexes` indexes `CircleAgentTurn.sourceReplyId` and
+`ProactiveMessage.anchorMessageId` for the voice arbiter.
+`20261222101100_circle_agent_status_write` adds `status` to `CircleAgentActionKind`, the ledger
+row a `SetConversationStatus` change writes, in a folder of its own.
+
+### Circle agent notepad, routines and watches
+
+`prisma/circleAgentNotepad.prisma` (migration `20261222100400_circle_agent_notepad`):
+
+- `CircleAgentNote`: `organizationId`, `audience` (`workspace` or `circle`) with `teamId` for a
+  circle note, `kind` (`watching`, `hunch`, `followUp`, `fact`, `instruction`, `preference`),
+  `text`, `status` (`active` or `done`) with `doneAt`, `expiresAt`, the anchors `anchorPostId`,
+  `anchorTeamId` and `anchorMemberId`, and provenance (`sourceTurnId`, `sourcePostId`,
+  `requestedByMemberId`, `authorKind`, `authorMemberId`, `editedAt`). It syncs to Zero; the
+  `sourceTurn` relationship doesn't, because the turn table is excluded.
+- `CircleAgentRoutine`: `teamId`, `title`, `instruction`, `weekdays[]` or `monthDay`,
+  `minuteOfDay`, `timeZone`, `status` (`active` or `paused`), `pausedReason` (`circleShared`),
+  `nextRunAt`, `lastRunAt`, `lastPostedAt`, `runCount`, `createdByMemberId` (`SetNull`, so a routine
+  survives its creator) and its source turn and post. Synced.
+- `CircleAgentWatch`: `teamId`, `topic`, `description`, `terms[]`, `status`, `pausedReason`,
+  `lastHitAt`, `hitCount` and the same creator and source columns. Synced.
+- `CircleAgentWatchHit` (unique `[watchId, postId]`, the verdict, scores and `firedAt`) and
+  `CircleAgentWatchSweep` (one cursor per workspace, `checkedThroughAt`) are in `excludeTables`.
+- `MemberProactiveReadGrant` (`@@id([memberId, source, key])`, `source` `composio`, `mcp` or
+  `integration`, `enabled`) is the opt-in that lets an unprompted turn read one of a member's
+  personal connections. Synced, written by `proactiveRead.set`.
+
+Back-relations: `Team.circleAgentNotes`, `circleAgentAnchoredNotes`, `circleAgentRoutines`,
+`circleAgentWatches` and `circleAgentTurns`; `Organization.proactiveReadGrants`;
+`Member.authoredCircleAgentNotes` and `proactiveReadGrants`.
+
 ## Model provider accounts
 
 `prisma/modelAuth.prisma` holds one `ThirdPartyModelAuth` row per linked Claude Code or Codex
 account, so a user can connect several accounts per provider. The tokens stay in
 `AnthropicClaudeCodeAuth` and `OpenAICodexAuth`, which never reach Zero; the parent row syncs.
+
+**Owners.** A row belongs to a user or to a workspace: `userId` is nullable beside
+`organizationId` (Cascade), and `ThirdPartyModelAuth_owner_check` requires exactly one of the two.
+`connectedByMemberId` (`SetNull`) records which admin connected a workspace-owned row, for display
+only. The unique key is one per owner: `[userId, provider, providerAccountId]` and
+`[organizationId, provider, providerAccountId]`, with `@@index([organizationId, provider])` for the
+pool listing. Every credential query scopes through `credentialOwnerWhere` in
+`@reintersect/effect` (see [Model provider credentials](/packages/effect#model-provider-credentials)).
+
+- `WorkspaceModelShare` puts a personal account into a workspace's pool: `organizationId`, `authId`
+  (Cascade), `sharedByMemberId` (Cascade), `reservePercent` (25, 50 or 75, default 50,
+  `WorkspaceModelShare_reservePercent_check`) and `createdAt`, keyed `@@id([organizationId,
+  authId])`, so an account is shared at most once per workspace. A workspace owns at most 10
+  accounts (`WORKSPACE_MODEL_ACCOUNT_LIMIT`), so the pool list needs no paging.
+- `WorkspaceModelPoolStatus` (`organizationId` as the id, `claudeUsable`, `codexUsable`,
+  `updatedAt`) is the member-safe summary of the pool, synced to Zero because `ThirdPartyModelAuth`
+  holds emails and usage that members may not read. `refreshWorkspacePoolStatus` keeps it.
+
+`20261222100100_workspace_model_pool` adds the owner columns, the per-owner unique keys,
+`WorkspaceModelShare` and both CHECKs, and `20261222100500_workspace_model_pool_status` adds the
+status table. Back-relations: `Organization.workspaceModelAccounts` and `workspaceModelShares`;
+`Member.connectedModelAccounts` and `sharedModelAccounts`.
 
 - `providerAccountId` (required) names the provider account: the provider's account id, else the
   account email, else a generated cuid. A Claude key is `<account uuid>:<org uuid>` once the
@@ -1857,6 +1930,14 @@ Zero for the block's line. The four hand-written migrations are
 - `agentMemoryAccessibleBy(session)` is the four-armed read predicate: the caller's own member-scope
   rows, circle rows through `teamAccessibleBy`, workspace rows for an active member of the
   organization, and repository rows for an active member while `repositoryAvailable` is true.
+- `teamAccessibleBy(session)` is an active, non-disabled membership of the circle, except for the
+  circle agent reader (`isCircleAgentReader`), which gets `circleAgentReaderCircleWhere`: the
+  workspace's public, non-external chat circles whose own Connect peer row is missing or has a
+  status other than `active` or `paused` (`READER_PUBLIC_CIRCLE_WHERE`), plus `id = grantCircleId`
+  when the session carries one. The
+  workspace arm (`activeSessionWorkspaceWhere`) matches the reader's own organization. Member-scope
+  rows never match the reader, because its `memberId` is `CIRCLE_AGENT_ACTOR_ID`. Callers AND
+  these with the audience's `allowedCircleIds`.
 - `agentMemoryDeletableBy(session)` is the same predicate with the circle arm narrowed to an active
   `TeamMember` whose role is `owner` or `admin`. Plain circle members read the circle memory tab and
   cannot delete from it, so the tool and the Zero mutator both use this arm rather than the read one.
@@ -1888,7 +1969,9 @@ Each feature declares a `DbObjectGroup` (`functions`, `triggers`, `checks`, `par
 own module and appends it to the static `DB_OBJECT_GROUPS` array in `src/dbObjects/index.ts`. The
 groups are `member_actor_profile` (projects `user.name` into member actors on insertion and name
 changes; its migration backfills existing rows for privacy-safe connected-circle roster reads),
-`actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `call_scope`
+`actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `model_auth_shape`
+(`ThirdPartyModelAuth_owner_check` and `WorkspaceModelShare_reservePercent_check`),
+`circle_agent_turn_shape` (`CircleAgentTurn_requester_check` and `CircleAgentTurn_anchor_check`), `call_scope`
 (`Call_scope_check`, migration `20261116130000_dm_calls`), `connect_capture` (the
 Connect capture functions and triggers for posts, replies, calls and call participants,
 `TeamConnectionPeer_live_chat_channel_key` and `ConnectDelivery_pending_coalesce_idx`),
@@ -2316,7 +2399,9 @@ and `ASSET_SOURCES`. Whole groups stay behind:
   which a manifest test asserts, so a partial restore reads in dependency order even though the load
   itself runs with triggers off.
 - Model auth: `ThirdPartyModelAuth`, `OpenAICodexAuth`, `AnthropicClaudeCodeAuth`, plus
-  `AgentEnvironmentVariable` and its secret table.
+  `AgentEnvironmentVariable` and its secret table. The workspace model pool goes with them:
+  `WorkspaceModelShare` points at the dropped accounts and `WorkspaceModelPoolStatus` is derived
+  from them.
 - MCP and OAuth provider state: `OAuthApplication`, `OAuthAccessToken`, `OAuthConsent`,
   `McpWorkspaceSelection`.
 - Telemetry and raw command output: `SearchQuery`, `UserWebPushSubscription`, sandbox secrets,
@@ -2351,6 +2436,11 @@ Kept tables are scrubbed inside the `SELECT`, so a replaced value never leaves p
 - Call links: `Call.shareToken` becomes a fresh random value per call, and `Call.recapShareToken`
   and both `CallInvite` token hashes are null, so no production join or recap link opens a
   restored call.
+- Reintersect's notepad: notes, routines and watches are kept with a null `sourceTurnId`, because
+  `CircleAgentTurn` stays behind. A routine's `nextRunAt` is null, so no restored routine runs
+  locally; create a new routine to exercise the schedule. Watches keep their hits and the
+  workspace's `CircleAgentWatchSweep` cursor, so a local sweep resumes where production stopped
+  instead of rescanning the backlog.
 - Agent tasks: `MemberAgentConversationTask` is exported scoped by conversation, its continuation is
   reset to `Disabled` with a null `continuationClaimId`, `continuationClaimedAt`, and
   `continuationConsumedAt`, and a `Running` task becomes `Lost`. Nothing survives the export to
@@ -2489,7 +2579,7 @@ Zero-excluded satellite tables so a synced row never carries one.
 | `IntegrationBlockData`, `IntegrationBlockActionRef` | Props and state; the action table per revision. | excluded |
 | `IntegrationBlockViewerValue`, `IntegrationBlockTally` | Per-member picks; server-maintained counts with voters, `restricted` and `slotId`. | synced |
 | `IntegrationBlockAudienceSlot`, `IntegrationBlockAudienceMember` | Audience-restricted subtrees and their member lists. | synced |
-| `IntegrationBlockMirror` | Read-only copies for Connect peers. | synced |
+| `IntegrationBlockMirror` | Read-only copies for Connect peers: the origin app's id, name, icon key and `appSystem` (its `App.system`, added by `20261222100800_integration_block_mirror_app_system` with no backfill), the origin workspace's name, block type and title, and the shared tree, summary, `revision` and `final`. | synced |
 | `McpConnector`, `McpConnection`, `AgentToolApproval` | Custom MCP servers (registration mode, tool snapshot, allowlist), member connections, agent approval rows. | synced |
 | `McpConnectorSecret`, `McpConnectionSecret`, `McpClientRegistration` | Static client secrets, member tokens, DCR registrations. | excluded |
 

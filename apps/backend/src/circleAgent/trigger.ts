@@ -1,4 +1,3 @@
-import type { CircleAgentTriggerMode } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type {
   CircleAgentEditSource,
@@ -12,7 +11,7 @@ import { Effect, Option } from "effect";
 
 const NO_TRIGGER = Option.none<CircleAgentTriggered>();
 
-const triggered = (mode: CircleAgentTriggerMode, repliesToId: string | null) =>
+const triggered = (mode: CircleAgentTriggered["mode"], repliesToId: string | null) =>
   Option.some<CircleAgentTriggered>({ mode, repliesToId });
 
 const belongsToAgent = (root: CircleAgentThreadRoot) =>

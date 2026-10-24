@@ -38,7 +38,6 @@ export const DEFAULT_TASK_ROUTES: Readonly<Record<StructuringTask, ProviderRoute
   status_proposal: openrouter(STRUCTURING_FRONTIER_FLEX_MODEL, "medium"),
   reopens: openrouter(STRUCTURING_FRONTIER_MODEL, "low"),
   same_topic: openrouter(STRUCTURING_FRONTIER_MODEL, "low"),
-  answerable: openrouter(STRUCTURING_FRONTIER_MODEL, "low"),
   consolidate: openrouter(STRUCTURING_FRONTIER_FLEX_MODEL, "medium"),
   promise: openrouter(STRUCTURING_CARD_MODEL, "low"),
   promise_check: openrouter(STRUCTURING_FRONTIER_MODEL, "medium"),

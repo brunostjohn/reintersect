@@ -13,10 +13,12 @@ export const EVAL_TIME_ZONE = "Europe/Dublin";
 
 export const EVAL_NOW = Date.parse("2026-09-21T10:00:00.000Z");
 
+export const requestTextOf = ({ message }: Pick<CircleAgentEvalInput, "message">) => message ?? "";
+
 export const roomTexts = (input: CircleAgentEvalInput) => [
   input.brief,
   ...Array.map(input.thread?.replies ?? [], ({ text }) => text),
-  input.message,
+  ...Option.toArray(Option.fromNullable(input.message)),
 ];
 
 export const roomReactions = (input: CircleAgentEvalInput) =>
@@ -35,7 +37,7 @@ const peopleSignals = (input: CircleAgentEvalInput) => {
     ...Array.filterMap(replies, ({ kind, text }) =>
       Option.liftPredicate(text, () => kind !== "agent"),
     ),
-    input.message,
+    ...Option.toArray(Option.fromNullable(input.message)),
     ...Array.flatMap(replies, ({ reactions }) =>
       Array.filterMap(reactions, ({ emoji, names }) =>
         Option.liftPredicate(emoji, () => reactedByPeople(names)),
@@ -80,8 +82,10 @@ export const emojiLegendFor = (input: CircleAgentEvalInput) =>
   );
 
 export const askerIdOf = (input: CircleAgentEvalInput) =>
-  pipe(
-    Array.findFirst(input.roster, ({ name }) => name === input.member),
-    Option.map(({ id }) => id),
-    Option.getOrElse(() => EVAL_ASKER_ID),
+  Option.map(Option.fromNullable(input.member), (member) =>
+    pipe(
+      Array.findFirst(input.roster, ({ name }) => name === member),
+      Option.map(({ id }) => id),
+      Option.getOrElse(() => EVAL_ASKER_ID),
+    ),
   );

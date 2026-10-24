@@ -71,6 +71,13 @@ export; counsel cleared it. The export is append-only with a cursor per feed, a 
 redacted inside the rows that read it rather than dropping them, and seven feeds are new:
 `message-updates`, `message-acts`, `placement-inputs`, `circle-tasks`, `circle-statuses`,
 `proactive` and `why-lines`. See §5.4 and §7.
+
+Amended 2026-10-22 (contract version `2026-10-22.1`): the `answerable` task is removed, so the
+contract has thirteen tasks. Proactive speaking moved to the circle agent: `reopens` and
+`same_topic` stay as candidate judges, now called by the circle agent's detection and overlap
+lanes, and those lanes log to `CircleTaskLog` (tasks `ambient` and `overlap`), which exports
+through `circle-tasks/`. The `ProactiveCase` enum keeps `answerable` for stored rows. See
+[Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns).
 </Note>
 
 ## 1. The product in one paragraph
@@ -82,8 +89,10 @@ Every circle becomes a group chat. In the background Reintersect:
 - assigns a **status** from the loop: Discussing, Waiting on \{person\}, Agreed, Decided (only with
   a Decision record), Doing, Done, Quiet, plus generated per-circle statuses pinned to those phases;
 - detects when something sounds **agreed**;
-- speaks up rarely, in four cases: a message reopens a Decision, the same topic is live in another
-  circle, a question is unanswered and it knows the answer, or a loop is stuck.
+- speaks up as a teammate, at a level each circle sets: when a message reopens a Decision, when it
+  knows who can answer, on an incident, to recall a call, to follow up, when a loop is stuck, and,
+  when the same work is live in two public circles, by opening a shared conversation (amended
+  2026-10-22).
 
 People can correct anything (move, merge, split, rename, override status), and every correction is
 a label. Labels appear within seconds and can be refined a few messages later.
@@ -120,7 +129,7 @@ message arrives
   │
   └─ per conversation, debounced:  TITLE, LINE, STATUS, SETTLED
      rare / batch:                 STATUS_PROPOSAL, nightly CONSOLIDATE
-     proactive candidates:         REOPENS, SAME_TOPIC, ANSWERABLE  (+ STUCK is a pure rule)
+     proactive candidates:         REOPENS, SAME_TOPIC  (+ STUCK is a pure rule)
 ```
 
 **Statuses are mostly rules over the `act` tags and product events:**
@@ -202,9 +211,8 @@ interface StatusSet {
 | `status` | card + latest messages + events + StatusSet | `{ statusId, waitingOn: string[], evidenceMessageIds: string[], confidence }` | 5 s | per conversation change |
 | `settled` | card + messages since the last proposal | `{ proposals: [{ proposalId, kind, commits, acceptanceIds, objectionIds, statement }] }`, at most 3; code decides Agreed from them (see [Agreed](/architecture/circle-chat#waiting-on-and-agreed)) | 5 s | candidates from act rules, or agreement signals (agreement words or emoji, an agreeing reaction, a short affirmative reply); the logged input carries the `ask` that triggered it |
 | `status_proposal` | a circle's last N conversations + current StatusSet | `{ proposals: { label, phase, exampleConversationIds }[] }` | batch | weekly per circle |
-| `reopens` | message + nearest Decisions (retrieved) | `{ relation: "reopens" \| "contradicts" \| "consistent" \| "unrelated", decisionId, evidence }` | 5 s | candidates only |
-| `same_topic` | card A + card B (different circles) | `{ relation: "same" \| "related" \| "different", confidence }` | 5 s | candidates only |
-| `answerable` | question + retrieved memory and Decisions | `{ answerable: boolean, answer?, citations: string[] }` | 10 s | unanswered questions after a delay |
+| `reopens` | message + nearest Decisions (retrieved) | `{ relation: "reopens" \| "contradicts" \| "consistent" \| "unrelated", decisionId, evidence }` | 5 s | candidates only: the circle agent's decision tripwire |
+| `same_topic` | card A + card B (different circles) | `{ relation: "same" \| "related" \| "different", confidence }` | 5 s | candidates only: the circle agent's overlap lane |
 | `consolidate` | a circle's day of messages + assignments | `{ merges, splits, renames }` | batch | nightly |
 | `promise` | source (`dm`, `circleChat` or `call`), now, people, each person's time zone, ≤ 8 targets of `{ message, context ≤ 12, canChange, canRelease }`, ≤ 12 open promises by alias | `{ promises: [{ key, messageId, ownerId, counterpartIds, text, due: { date, time } \| null, confidence, replaces }], withdrawals: [{ messageId, promise, confidence }] }` | 5 s | messages the act tagger marks `commitment`, and lines that could change or release an open promise (§4.7) |
 | `promise_check` | source, now, people, each person's time zone, one stored promise, and 1 to 44 messages: ≤ 3 before its line, its line, and the newest 40 said since, with a count of any left out | `{ verdict, evidenceMessageId, text, due, kind, confidence }` | not latency-bound (runs up to 2 h before the due time) | one per promise coming due, one more if it goes overdue after something new was said, and at most one a day for an undated promise (§4.8) |
@@ -600,7 +608,7 @@ again whenever it changes, keep the latest `updatedAt`. See
 | `placement-inputs/` | Exactly what each placement call saw: the stream window, lookahead, labels and candidate cards. Joins to `placements/` on `requestKey`. |
 | `corrections/` | kind, actor role (not identity), before, after, createdAt. Renames carry `fromTitle` and `toTitle`; card corrections carry the `cardRevision` they overrode. A correction's person rows in `placements/` carry `overridesPlacementId`, the machine placement row the person overrode, so every correction joins to the exact machine output. |
 | `cards/` | conversation card snapshots at each status change, with who or what made it: `source`, a pseudonymised `actorId` for a person, `cause` (person, rules, model, a run, a PR, Linear, a Decision, a call, the quiet sweep or a reopening message), `waitingOnRoom`, and for a model change the `cardTaskRequestKey` and `cardTask` that join to `card-tasks/`, plus `confidence`, `promptVersion` and `rulesVersion`. Hand-set and detected statuses are told apart by `source` and `cause`. |
-| `card-tasks/` | One row per card-task run per role, from `CardTaskLog`: task (title, line, status, settled, status_proposal, proactive), role, cardRevision, provider, pipeline, model, promptVersion, rulesVersion, contractVersion, the exact serialised input, the first answer and its problems, the output and its problems, outcome, latencyMs, costUsd. Joins to `corrections/` on the card and `cardRevision`. The `proactive` rows are the proactive verdicts. |
+| `card-tasks/` | One row per card-task run per role, from `CardTaskLog`: task (title, line, status, settled, status_proposal, proactive), role, cardRevision, provider, pipeline, model, promptVersion, rulesVersion, contractVersion, the exact serialised input, the first answer and its problems, the output and its problems, outcome, latencyMs, costUsd. Joins to `corrections/` on the card and `cardRevision`. The `proactive` rows are the old pipeline's proactive verdicts, written until 2026-10-22; the circle agent's detections since then are `ambient` and `overlap` rows in `circle-tasks/`. |
 | `circle-tasks/` | One row per `status_proposal` or `consolidate` run, from `CircleTaskLog`, with the input, both answers, what code kept (`reviewed`) and the outcome. |
 | `circle-statuses/` | Each circle status as proposed, accepted, renamed, dismissed or removed, with `proposedLabel` and the `requestKey` that joins to `circle-tasks/`. |
 | `events/` | agent runs, calls, PR / Linear state changes and Decisions, each with its conversation id. |
@@ -675,7 +683,7 @@ while the cascade runs in shadow.
 - **Pseudonymise** names and ids in training exports, using stable placeholders per window. This
   also helps the model generalise.
 - **Cross-workspace leakage:** heads that score and tag may train across workspaces. Heads that
-  generate text (title, line, answerable, consolidate renames) can memorise another workspace's
+  generate text (title, line, consolidate renames) can memorise another workspace's
   words. Train them on internal, synthetic and scrubbed data. Plant canary strings and test for
   memorisation before every release.
 - **Deletion:** honour `deletions/` at every retrain, and keep a retrain cadence of 30 days or less
@@ -707,7 +715,7 @@ while the cascade runs in shadow.
 ### Stage 2: our own multi-task 4B model (distilled)
 
 - **Base:** Qwen3.5-4B or Gemma 4 E4B (both reported Apache 2.0 as of 2026; verify).
-- **Tasks:** assign, title, line, status, settled, reopens, same_topic, answerable. One base model
+- **Tasks:** assign, title, line, status, settled, reopens, same_topic. One base model
   with a LoRA per task, served by vLLM multi-LoRA.
 - **Data:** about 150-200k examples.
   - 40% ASSIGN: Ubuntu IRC, synthetic, and teacher-labelled real.
@@ -748,7 +756,7 @@ while the cascade runs in shadow.
 | ACT | Macro-F1 | Per-act confusion matrix, addressee accuracy | 0.8 |
 | STATUS | Macro-F1 | Waiting-on person accuracy, evidence precision, lag behind the triggering event | Beat the API cascade |
 | SETTLED | **Precision** | Recall, evidence supports the statement | Precision ≥ 0.9 |
-| REOPENS, SAME_TOPIC, ANSWERABLE | **Precision** (a false positive is public) | Rate per 1k messages | Precision ≥ 0.9 |
+| REOPENS, SAME_TOPIC | **Precision** (a false positive is public) | Rate per 1k messages | Precision ≥ 0.9 |
 | TITLE / LINE | Judge score (pinned `openai/gpt-5.6-sol`, low reasoning; never Sonnet as judge), calibrated against human ratings | Factual consistency, staleness | No regression |
 | Generative heads | Canary memorisation test | | Zero canaries reproduced |
 | Online | Corrections per 100 messages, status overrides, Agreed confirm rate | | Trend down |

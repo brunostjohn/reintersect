@@ -10,9 +10,10 @@ import {
 } from "#services/modelAccounts/binding";
 import { RedisClientService } from "#services/redis";
 import { RedisTestLayer, runRedisCommand } from "#testFixtures/redis";
+import { CredentialOwner } from "#types/modelAuth";
 
 const BINDING = {
-  userId: "user-1",
+  owner: CredentialOwner.User({ userId: "user-1" }),
   provider: "AnthropicClaudeCode",
   affinityKey: "conversation-1",
 } as const;
@@ -113,6 +114,24 @@ describe("model account binding", () => {
 
       expect(yield* readBinding(BINDING)).toEqual(Option.none());
       expect(yield* readBinding(other)).toEqual(Option.some("account-b"));
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.effect("keeps a workspace binding apart from a member binding with the same id", () =>
+    Effect.gen(function* () {
+      const workspace = {
+        ...BINDING,
+        owner: CredentialOwner.Workspace({ organizationId: "user-1" }),
+      };
+
+      yield* writeBinding({ ...BINDING, accountId: "account-a" });
+      yield* writeBinding({ ...workspace, accountId: "account-b" });
+
+      expect(bindingKey(workspace)).toBe(
+        "reintersect::{model-account}::ws::user-1::AnthropicClaudeCode::conversation-1",
+      );
+      expect(yield* readBinding(BINDING)).toEqual(Option.some("account-a"));
+      expect(yield* readBinding(workspace)).toEqual(Option.some("account-b"));
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 });

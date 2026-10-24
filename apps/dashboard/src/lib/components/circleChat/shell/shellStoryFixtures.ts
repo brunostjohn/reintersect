@@ -42,6 +42,7 @@ export const storyTeam = ({
   visibility: "public" as const,
   joinPolicy: "open" as const,
   external: false,
+  agentLevel: null,
   orgId: STORY_SESSION.orgId,
   ...teamHeadFixture({
     id: `team-${slug}`,

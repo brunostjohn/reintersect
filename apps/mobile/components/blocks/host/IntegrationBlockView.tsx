@@ -29,6 +29,23 @@ export interface IntegrationBlockViewProps {
   readonly interactive: boolean;
 }
 
+const fallbackFooter = ({ attribution, fromDevInstall, inactive }: BlockFrameHost) => {
+  const attributed = attribution?.system !== true;
+
+  if (!attributed && inactive === undefined) return undefined;
+
+  return (
+    <>
+      {attributed ? (
+        <BlockAttribution attribution={attribution} fromDevInstall={fromDevInstall} />
+      ) : null}
+      {inactive === undefined ? null : (
+        <BlockInactiveLine reason={inactive} app={attribution?.name} />
+      )}
+    </>
+  );
+};
+
 const LiveIntegrationBlock = ({ attrs, interactive }: IntegrationBlockViewProps) => {
   const host = useBlockRowHost(attrs.blockId, interactive);
   const { row, viewer, viewerValues, tallies, failed } = useIntegrationBlockData(
@@ -84,14 +101,7 @@ const LiveIntegrationBlock = ({ attrs, interactive }: IntegrationBlockViewProps)
     row?.final && row.reopenable && row.canReopen && mode.kind === "interactive"
       ? () => actions.reopen(row.id)
       : undefined;
-  const footer = (
-    <>
-      <BlockAttribution attribution={frame.attribution} fromDevInstall={frame.fromDevInstall} />
-      {frame.inactive === undefined ? null : (
-        <BlockInactiveLine reason={frame.inactive} app={frame.attribution?.name} />
-      )}
-    </>
-  );
+  const footer = fallbackFooter(frame);
   const rememberHeight = ({ nativeEvent }: LayoutChangeEvent) =>
     rememberBlockHeight(heightKey, nativeEvent.layout.height);
 

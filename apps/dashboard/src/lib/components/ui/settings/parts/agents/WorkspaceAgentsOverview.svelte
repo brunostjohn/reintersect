@@ -13,7 +13,9 @@
   import { useSettingsRoutePrefetch } from "$lib/prefetches/settings/useSettingsRoutePrefetch.svelte";
   import { createRouteIntent } from "$lib/prefetches/slotIntent.svelte";
   import WorkspaceAgentChatSharing from "./WorkspaceAgentChatSharing.svelte";
+  import WorkspaceAgentNotes from "./WorkspaceAgentNotes.svelte";
   import WorkspaceCircleAgentModels from "./WorkspaceCircleAgentModels.svelte";
+  import WorkspaceModelPool from "./WorkspaceModelPool.svelte";
 
   const CONNECTORS_HREF = "/settings/workspace/agents/connectors";
   const MEMORY_HREF = "/settings/workspace/agents/memory";
@@ -140,6 +142,8 @@
   {/if}
 
   {#if circleAgentFlag.flagValue}
+    <WorkspaceModelPool />
     <WorkspaceCircleAgentModels />
+    <WorkspaceAgentNotes />
   {/if}
 </section>

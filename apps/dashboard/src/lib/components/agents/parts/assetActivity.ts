@@ -131,6 +131,38 @@ export const getFindInAssetActivity = (part: PartByType<"tool-FindInAsset">): Pa
   };
 };
 
+type WaitForVideoOutput = Extract<
+  PartByType<"tool-WaitForVideo">,
+  { state: "output-available" }
+>["output"];
+
+const waitedLabel = (output: WaitForVideoOutput) => {
+  const status = output !== undefined && "status" in output ? output.status : undefined;
+  const fileName = output !== undefined && "fileName" in output ? output.fileName?.trim() : "";
+
+  if (status === "still_processing") return m.agents_activity_wait_for_video_still_processing();
+  if (status === "failed") return m.agents_activity_wait_for_video_unprocessed();
+  if (!fileName) return m.agents_activity_wait_for_video_watched();
+
+  return m.agents_activity_wait_for_video_watched_named({ fileName });
+};
+
+export const getWaitForVideoActivity = (part: PartByType<"tool-WaitForVideo">): PartActivity => {
+  const icon = { type: "eye" } as const;
+
+  if (part.state === "output-error") {
+    return { icon: ALERT_ICON, label: m.agents_activity_wait_for_video_failed() };
+  }
+  if (part.state === "output-denied") {
+    return { icon: BAN_ICON, label: m.agents_activity_wait_for_video_declined() };
+  }
+  if (part.state !== "output-available") {
+    return { icon, label: ongoingLabel(m.agents_activity_wait_for_video_waiting()) };
+  }
+
+  return { icon, label: settledLabel(waitedLabel(part.output)) };
+};
+
 export const getRenderAssetPageActivity = (
   part: PartByType<"tool-RenderAssetPage">,
 ): PartActivity => {

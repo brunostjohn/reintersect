@@ -24,6 +24,7 @@ const scheduledUnder = (mode: Mode) =>
       Effect.provide(replayStructuringLayer(mode)),
       Effect.provideService(CircleChatStructuringScheduler, {
         schedule: () => Ref.update(calls, (count) => count + 1),
+        steerRun: () => Effect.void,
       }),
     );
 

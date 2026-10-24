@@ -14,12 +14,11 @@ export type AgentWriteTurn = Pick<
   CircleAgentTurn,
   | "agentReplyId"
   | "decisionRunId"
-  | "postId"
   | "resultDecisionId"
   | "runConversationId"
   | "sourceReplyId"
   | "threadRootId"
->;
+> & { readonly postId: string; readonly trigger?: CircleAgentTurn["trigger"] };
 
 export interface AgentWriteMember {
   readonly memberId: string;
@@ -31,6 +30,7 @@ export interface PostAgentReplyOptions {
   readonly turn: AgentWriteTurn;
   readonly member: AgentWriteMember;
   readonly content: JSONContent;
+  readonly excludedMentionIds?: ReadonlyArray<string>;
 }
 
 export interface StartCircleRunOptions {
@@ -97,6 +97,11 @@ export class AgentRunAgentUnavailableError extends Schema.TaggedError<AgentRunAg
     agent: CircleRunAgentSchema,
     reason: AgentRunAgentUnavailableReason,
   },
+) {}
+
+export class PrivateReplyUndeliveredError extends Schema.TaggedError<PrivateReplyUndeliveredError>()(
+  "PrivateReplyUndeliveredError",
+  { turnId: Schema.String },
 ) {}
 
 export class AgentDecisionRunMissingError extends Schema.TaggedError<AgentDecisionRunMissingError>()(

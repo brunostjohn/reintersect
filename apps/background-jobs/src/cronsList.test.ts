@@ -61,4 +61,35 @@ describe("scheduledCrons", () => {
       ),
     );
   });
+
+  it("sweeps circle agent routines, watches and notes in both registries", () => {
+    const registries: ReadonlyArray<CronJobEntry> = [...scheduledCrons, ...localDevelopmentCrons];
+    const schedulesOf = (jobId: string) =>
+      Array.map(
+        Array.filter(registries, (entry) => entry.jobId === jobId),
+        ({ schedule, schedulerId }) => ({ pattern: schedule.pattern, schedulerId }),
+      );
+
+    expect(schedulesOf("sweep-circle-agent-routines")).toStrictEqual(
+      Array.replicate(
+        { pattern: EVERY_MINUTE, schedulerId: "sweep-circle-agent-routines-minutely" },
+        2,
+      ),
+    );
+    expect(schedulesOf("sweep-circle-agent-watches")).toStrictEqual(
+      Array.replicate(
+        {
+          pattern: "0,5,10,15,20,25,30,35,40,45,50,55 * * * *",
+          schedulerId: "sweep-circle-agent-watches-frequent",
+        },
+        2,
+      ),
+    );
+    expect(schedulesOf("sweep-circle-agent-notes")).toStrictEqual(
+      Array.replicate(
+        { pattern: "0,10,20,30,40,50 * * * *", schedulerId: "sweep-circle-agent-notes-frequent" },
+        2,
+      ),
+    );
+  });
 });

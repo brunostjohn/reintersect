@@ -115,7 +115,10 @@ export const providerRoute = Effect.fn("memory.route.provider")(function* ({
   turnModelId,
   userId,
 }: ProviderRouteOptions) {
-  const resolution = yield* UserModelCredentials.listUserModels({ provider, userId }).pipe(
+  const resolution = yield* UserModelCredentials.listUserModels({
+    provider,
+    owner: UserModelCredentials.CredentialOwner.User({ userId }),
+  }).pipe(
     Effect.flatMap(({ models }) =>
       subscriptionRoute({ models, modelProvider: provider, turnModelId, userId }),
     ),

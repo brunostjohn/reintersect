@@ -117,6 +117,7 @@ model App {
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
   archivedAt         DateTime?
+  system             Boolean                @default(false)
   sourceRepositoryId String?                @unique
   sourceRepository   HostedRepository?      @relation("AppSourceRepository", fields: [sourceRepositoryId], references: [id], onDelete: SetNull)
   secret             AppSecret?
@@ -497,6 +498,7 @@ model IntegrationBlockMirror {
   appId               String
   appName             String
   appIconKey          String?
+  appSystem           Boolean                      @default(false)
   originWorkspaceName String
   blockType           String
   title               String

@@ -4,6 +4,7 @@ import {
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  type ModelProvider,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -11,6 +12,7 @@ import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import { runInServerTransaction } from "#__test__/serverTransaction";
 import { memberServerMutators } from "#mutations/server/member";
 import { orgServerMutators } from "#mutations/server/org";
 
@@ -34,10 +36,12 @@ describe("[zero.server] org circle agent model settings", () => {
       function* () {
         const db = yield* PrismaService;
 
-        yield* runMutator(orgServerMutators.setCircleAgentModel, {
-          args: { provider: "OpenAICodex", modelId: "gpt-5.5", reasoningEffort: null },
-          ctx: BRUNO_CTX,
-        });
+        yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: { provider: "OpenAICodex", modelId: "gpt-5.5", reasoningEffort: null },
+            ctx: BRUNO_CTX,
+          }),
+        );
 
         expect(
           yield* db.circleAgentWorkspaceModel.findMany({
@@ -68,14 +72,18 @@ describe("[zero.server] org circle agent model settings", () => {
       function* () {
         const db = yield* PrismaService;
 
-        const unknownModel = yield* runMutator(orgServerMutators.setCircleAgentModel, {
-          args: { provider: "OpenAICodex", modelId: "gpt-unknown", reasoningEffort: null },
-          ctx: BRUNO_CTX,
-        }).pipe(Effect.exit);
-        const unsupportedEffort = yield* runMutator(orgServerMutators.setCircleAgentModel, {
-          args: { provider: "OpenAICodex", modelId: "gpt-5.5", reasoningEffort: "high" },
-          ctx: BRUNO_CTX,
-        }).pipe(Effect.exit);
+        const unknownModel = yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: { provider: "OpenAICodex", modelId: "gpt-unknown", reasoningEffort: null },
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+        const unsupportedEffort = yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: { provider: "OpenAICodex", modelId: "gpt-5.5", reasoningEffort: "high" },
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
 
         expect(unknownModel).toStrictEqual(
           Exit.fail(
@@ -131,14 +139,16 @@ describe("[zero.server] org circle agent model settings", () => {
     "captures a cleared model once and the winning provider choice",
     Effect.fn(
       function* () {
-        yield* runMutator(orgServerMutators.setCircleAgentModel, {
-          args: {
-            provider: "AnthropicClaudeCode",
-            modelId: "claude-opus-4-5",
-            reasoningEffort: null,
-          },
-          ctx: BRUNO_CTX,
-        });
+        yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: {
+              provider: "AnthropicClaudeCode",
+              modelId: "claude-opus-4-5",
+              reasoningEffort: null,
+            },
+            ctx: BRUNO_CTX,
+          }),
+        );
         yield* Effect.forEach([1, 2], () =>
           runMutator(orgServerMutators.clearCircleAgentModel, {
             args: { provider: "AnthropicClaudeCode" },
@@ -252,6 +262,120 @@ describe("[zero.server] member circle agent model override", () => {
         );
         expect(yield* db.circleAgentMemberModel.count({})).toBe(0);
         expect(yield* settingEvents).toStrictEqual([]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+});
+
+const seedPoolAccount = (provider: ModelProvider) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.thirdPartyModelAuth.create({
+      data: {
+        organizationId: REINTERSECT_ORG_ID,
+        connectedByMemberId: BRUNO_MEMBER_ID,
+        provider,
+        providerAccountId: `circle-agent-pool-${provider}`,
+      },
+    });
+  });
+
+describe("[zero.server] workspace circle agent model on the workspace pool", () => {
+  it.effect(
+    "saves a model a workspace subscription lists",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedPoolAccount("OpenAICodex");
+        yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: { provider: "OpenAICodex", modelId: "gpt-5.5", reasoningEffort: null },
+            ctx: BRUNO_CTX,
+          }),
+        );
+
+        expect(
+          yield* db.circleAgentWorkspaceModel.findMany({
+            where: { organizationId: REINTERSECT_ORG_ID },
+            select: { provider: true, modelId: true },
+          }),
+        ).toStrictEqual([{ provider: "OpenAICodex", modelId: "gpt-5.5" }]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "rejects a model or effort the workspace subscriptions can't run",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedPoolAccount("OpenAICodex");
+
+        const unknownModel = yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: { provider: "OpenAICodex", modelId: "gpt-unknown", reasoningEffort: null },
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+        const unsupportedEffort = yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: { provider: "OpenAICodex", modelId: "gpt-5.5", reasoningEffort: "high" },
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(unknownModel).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "This model isn't available on the workspace's subscriptions.",
+            }),
+          ),
+        );
+        expect(unsupportedEffort).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "This model doesn't support the selected reasoning effort.",
+            }),
+          ),
+        );
+        expect(yield* db.circleAgentWorkspaceModel.count({})).toBe(0);
+        expect(yield* settingEvents).toStrictEqual([]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "checks the admin's own models when the pool has no account for that provider",
+    Effect.fn(
+      function* () {
+        yield* seedPoolAccount("AnthropicClaudeCode");
+
+        const result = yield* runInServerTransaction(
+          orgServerMutators.setCircleAgentModel.effect({
+            args: { provider: "OpenAICodex", modelId: "gpt-unknown", reasoningEffort: null },
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "This model isn't available on your subscription.",
+            }),
+          ),
+        );
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

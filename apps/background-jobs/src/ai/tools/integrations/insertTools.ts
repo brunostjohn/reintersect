@@ -10,6 +10,7 @@ import type {
 import { untrustedContent, untrustedText } from "@reintersect/effect/utils";
 import { type JSONSchema7, jsonSchema, tool } from "ai";
 import { Array, Effect, Match, Option, Record, Runtime } from "effect";
+import { MAX_CONNECTION_WRITES } from "#circleAgent/ledgerTools";
 import { approvalValue } from "./actionTools";
 import { insertAgentBlock } from "./insertBlock";
 import { describedSchema, modelJsonSchema, objectSchema } from "./jsonSchema";
@@ -79,8 +80,7 @@ const INSERT_FAILURE_TEXT: Record<
   "invalid-props": "The settings did not match what the block accepts.",
   "circle-not-found": "The member is not in that circle, so the block was not prepared.",
   "read-only-circle": "That circle is read-only, so the block was not prepared.",
-  "limit-reached":
-    "You may make one change in connected apps per turn, and this turn already made one, so the block was not added. Start a run for work that needs more than one change.",
+  "limit-reached": `You may make up to ${MAX_CONNECTION_WRITES} changes in connected apps per turn, and this turn already made ${MAX_CONNECTION_WRITES}, so the block was not added. Start a run for work that needs more than ${MAX_CONNECTION_WRITES} changes.`,
   unavailable: "The app is unavailable right now, so the block was not prepared.",
   failed: "The app could not prepare the block.",
 };

@@ -28,6 +28,7 @@ import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
+import { VideoMedia } from "#services/videoMedia";
 import { ensureAgentActor } from "./actor";
 import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
 import { loadCircleAgentContext } from "./context";
@@ -121,6 +122,7 @@ const stubLayer = (retrieve: Retrieve) =>
     agentMemoryLayer(retrieve),
     environmentLayer,
     Layer.succeed(S3Service, {} as never),
+    Layer.succeed(VideoMedia, {} as never),
   );
 
 const doc = (text: string) => ({
@@ -143,7 +145,7 @@ const turnFor = ({
   postId: POST_ID,
   sourceReplyId,
   threadRootId,
-  triggeredByMemberId: BRUNO_MEMBER_ID,
+  requester: Option.some({ memberId: BRUNO_MEMBER_ID, userId: BRUNO_USER_ID }),
   trigger: checkBackId === undefined ? "explicit" : "checkBack",
   agentReplyId: "agent-reply-allocated",
   sourceKey:
@@ -268,7 +270,7 @@ describe("loadCircleAgentContext", () => {
           '<Image assetId="request-image" title="screenshot.png" />',
         );
         expect(context.source.text).toContain(
-          '<FileDownload attachmentId="request-file" label="spec.pdf" />',
+          '<FileDownload attachmentId="request-file" label="spec.pdf" mime="application/pdf" size="3 B" />',
         );
         expect(context.source.text).not.toContain("pending-image");
         expect(context.requestImages).toEqual([
@@ -293,11 +295,18 @@ describe("loadCircleAgentContext", () => {
         expect(context.member.name).toContain("Bruno");
         expect(context.conversation.postId).toBe(POST_ID);
         expect(context.conversation.title).toBe("Test Post 1");
-        expect(context.conversation.circle).toEqual({
+        expect(context.conversation.circle).toMatchObject({
           id: FRENS_TEAM_ID,
           name: "Frens",
           slug: "frens",
         });
+        expect(context.speaker).toEqual(Option.some(context.member));
+        expect(context.reader).toEqual({
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        });
+        expect(Option.isNone(context.unprompted)).toBe(true);
         expect(Option.isNone(context.source.replyId)).toBe(true);
         expect(context.source.text).toBe("This is a test post 1");
         expect(context.brief).toContain("Test Post 1");
@@ -354,7 +363,7 @@ describe("loadCircleAgentContext", () => {
         expect(
           Array.every(
             thread.replies,
-            ({ text }) => text.length <= CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS,
+            ({ text }) => text.length <= CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS + "\n\n…".length,
           ),
         ).toBe(true);
       }).pipe(Effect.provide(stubLayer(returningMemories))),
@@ -453,6 +462,68 @@ describe("loadCircleAgentContext", () => {
         );
         expect(Option.isSome(context.thread)).toBe(true);
         expect(context.agentReply.threadRootId).toBe(THREAD_ROOT_ID);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "loads the request's images on a check back turn",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const imageBytes = new Uint8Array([4, 5, 6]);
+        const readFile = vi.fn(() => Effect.succeed(imageBytes));
+
+        yield* ensureAgentActor;
+        yield* createReply({ id: THREAD_ROOT_ID, text: "Who owns the rollback?", minute: 0 });
+        yield* createReply({
+          id: "thread-promise",
+          text: "I'll check back Friday morning.",
+          minute: 1,
+          repliesToId: THREAD_ROOT_ID,
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+        });
+        yield* db.fileUpload.create({
+          data: {
+            id: "promise-image",
+            fileName: "rollback.png",
+            mimeType: "image/png",
+            status: "Uploaded",
+            fileSize: 3,
+            memberId: BRUNO_MEMBER_ID,
+            uploadLocation: "Comment",
+            locationId: "thread-promise",
+            commentId: "thread-promise",
+            teamId: FRENS_TEAM_ID,
+            bucket: "aphrodite",
+            objectUrl: "promise-image",
+            width: 800,
+            transformStatus: "Completed",
+            transformRevision: LADDER_REVISION,
+          },
+        });
+        yield* db.circleAgentCheckBack.create({
+          data: {
+            id: "check-back-1",
+            organizationId: REINTERSECT_ORG_ID,
+            postId: POST_ID,
+            threadRootId: THREAD_ROOT_ID,
+            requestedByMemberId: BRUNO_MEMBER_ID,
+            promiseReplyId: "thread-promise",
+            about: "whether Theo shared the rollback plan",
+            dueAt: new Date("2026-10-02T08:00:00.000Z"),
+          },
+        });
+
+        const context = yield* loadCircleAgentContext({
+          turn: turnFor({ checkBackId: "check-back-1" }),
+        }).pipe(Effect.provideService(S3Service, { readFile } as never));
+
+        expect(context.requestImages).toEqual([
+          { assetId: "promise-image", image: imageBytes, mediaType: "image/jpeg" },
+        ]);
+        expect(readFile).toHaveBeenCalledTimes(1);
       }).pipe(Effect.provide(stubLayer(returningMemories))),
     TEST_TIMEOUT,
   );

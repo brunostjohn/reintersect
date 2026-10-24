@@ -50,7 +50,7 @@ const sweepSchedule = Effect.fn("modelWarmup.sweepSchedule")(function* ({
       provider: { in: [...providers] },
       OR: [{ warmupDayLocal: null }, { warmupDayLocal: { lt: dayLocal } }],
     },
-    select: { id: true, userId: true, provider: true },
+    select: { id: true, provider: true },
   });
 
   yield* Effect.annotateCurrentSpan({
@@ -62,7 +62,7 @@ const sweepSchedule = Effect.fn("modelWarmup.sweepSchedule")(function* ({
     onTrue: () =>
       Effect.forEach(accounts, (account) =>
         recordWarmupOutcome({
-          account,
+          account: { ...account, userId },
           dayLocal,
           plannedAt,
           outcome: "Missed",

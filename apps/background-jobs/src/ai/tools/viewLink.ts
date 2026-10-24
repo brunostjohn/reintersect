@@ -44,7 +44,7 @@ export const ViewLink = Tool.make("ViewLink", {
     ),
   },
   description:
-    'Read a web page that was shared in this workspace, from the copy Reintersect stored when the link was pasted. Use it when a <ExternalReference provider="web"> marker or a shared link matters to the answer. A short page comes back whole as text with [section N: label] markers; a long page first comes back as a summary and a list of sections, and you then read sections by number or search with FindInLink. Pages nobody shared here cannot be read.',
+    'Read a web page that was shared in this workspace, from the copy Reintersect stored when the link was pasted. Use it when a <Reference provider="web"> tag or a shared link matters to the answer. A short page comes back whole as text with [section N: label] markers; a long page first comes back as a summary and a list of sections, and you then read sections by number or search with FindInLink. Pages nobody shared here cannot be read.',
   dependencies: [CurrentUser, PrismaService, WebReferences],
   success: Schema.Struct({
     url: Schema.String,

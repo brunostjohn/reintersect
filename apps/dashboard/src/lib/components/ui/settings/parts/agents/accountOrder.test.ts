@@ -2,6 +2,7 @@ import type { ProviderRow } from "$lib/components/ui/settings/parts/agents/provi
 import { describe, expect, it } from "vitest";
 import {
   accountList,
+  filterAccounts,
   matchesAccountQuery,
   nextAccountId,
   orderAccounts,
@@ -287,5 +288,26 @@ describe("accountList", () => {
     );
 
     expect(accountList({ accounts, now: NOW, query: "" }).searchable).toBe(true);
+  });
+});
+
+describe("filterAccounts", () => {
+  it("keeps the order it was given", () => {
+    const accounts = [row("expired", { needsReconnect: true }), ...readyRows(2)].reverse();
+
+    expect(ids(filterAccounts({ accounts, query: "" }).rows)).toStrictEqual([
+      "ready_1",
+      "ready_0",
+      "expired",
+    ]);
+  });
+
+  it("filters in the given order once it is searchable", () => {
+    const accounts = readyRows(11).reverse();
+
+    expect(ids(filterAccounts({ accounts, query: "ready_1" }).rows)).toStrictEqual([
+      "ready_10",
+      "ready_1",
+    ]);
   });
 });

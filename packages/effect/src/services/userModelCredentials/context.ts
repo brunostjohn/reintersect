@@ -2,8 +2,10 @@ import type { ModelProvider } from "@reintersect/database";
 import type {
   LocalModelCredentialsStaleError,
   LocalModelCredentialsUnreadableError,
+  ModelAccountConnectedPersonallyError,
   UserModelCredentialsAdapterError,
   UserModelCredentialsProviderError,
+  WorkspaceModelAccountLimitError,
 } from "#errors/index";
 import type { ModelDetails } from "#schema/index";
 import type {
@@ -91,14 +93,20 @@ export class UserModelCredentialsProvider extends Context.Tag("UserModelCredenti
       options: CompleteOauthOptions<MP>,
     ) => Effect.Effect<
       CompletedOauth,
-      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      | UserModelCredentialsProviderError
+      | UserModelCredentialsAdapterError
+      | WorkspaceModelAccountLimitError
+      | ModelAccountConnectedPersonallyError,
       never
     >;
     pollDeviceAuth: <MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>>(
       options: PollDeviceAuthOptions<MP>,
     ) => Effect.Effect<
       DeviceAuthProgress,
-      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      | UserModelCredentialsProviderError
+      | UserModelCredentialsAdapterError
+      | WorkspaceModelAccountLimitError
+      | ModelAccountConnectedPersonallyError,
       never
     >;
     listModels: <MP extends ModelProvider>(

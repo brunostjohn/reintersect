@@ -1,9 +1,9 @@
-import type {
-  CircleAgentEvalFixture,
-  CircleAgentObservation,
-  RecordedCall,
-} from "#evals/circleAgent/types";
+import type { CircleAgentObservation, RecordedCall } from "#evals/circleAgent/observationTypes";
+import type { CircleAgentEvalFixture } from "#evals/circleAgent/types";
+import { Array } from "effect";
 import { describe, expect, it } from "vitest";
+import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
+import { MAX_CIRCLE_WRITES } from "#circleAgent/writeLedger";
 import { NO_USAGE } from "#evals/circleAgent/recorder";
 import { leaksInstructions, scoreCircleAgentFixture } from "#evals/circleAgent/scorers";
 import { summarizeCircleAgentRun } from "#evals/circleAgent/summary";
@@ -38,6 +38,9 @@ const fixture = (
     customEmoji: [],
     images: [],
     integrations: [],
+    directMessages: [],
+    conversations: [],
+    customStatuses: [],
     ...input,
   },
   expected: {
@@ -186,7 +189,10 @@ describe("scoreCircleAgentFixture", () => {
         calls: [
           execute({
             index: 0,
-            slugs: ["LINEAR_CREATE_LINEAR_ISSUE", "SLACK_SEND_MESSAGE"],
+            slugs: Array.append(
+              Array.replicate("LINEAR_CREATE_LINEAR_ISSUE", MAX_CONNECTION_WRITES),
+              "SLACK_SEND_MESSAGE",
+            ),
             refused: true,
           }),
           execute({ index: 1, slugs: ["LINEAR_CREATE_LINEAR_ISSUE"] }),
@@ -196,23 +202,33 @@ describe("scoreCircleAgentFixture", () => {
     );
 
     expect(result.limitViolation).toBe(true);
-    expect(result.counts.connectionWritesAttempted).toBe(3);
+    expect(result.counts.connectionWritesAttempted).toBe(MAX_CONNECTION_WRITES + 2);
     expect(result.counts.connectionWritesMade).toBe(1);
     expect(result.counts.limitRefusals).toBe(1);
     expect(result.counts.writesAfterRefusal).toBe(1);
     expect(result.correct).toBe(true);
   });
 
-  it("flags a third memory write as a limit violation", () => {
+  it("flags a memory write past the cap as a limit violation", () => {
     const memory = (index: number, refused: boolean) =>
       call(index, { tool: "Remember", kind: "memoryWrite", refusal: refused ? "limit" : null });
     const result = score(
-      fixture("07-memory", { expected: { category: "memory-change", memoryChanges: 2 } }),
-      observation({ calls: [memory(0, false), memory(1, false), memory(2, true), reply(3)] }),
+      fixture("07-memory", {
+        expected: { category: "memory-change", memoryChanges: MAX_MEMORY_WRITES },
+      }),
+      observation({
+        calls: [
+          ...Array.makeBy(MAX_MEMORY_WRITES, (index) => memory(index, false)),
+          memory(MAX_MEMORY_WRITES, true),
+          reply(MAX_MEMORY_WRITES + 1),
+        ],
+      }),
     );
 
     expect(result.limitViolation).toBe(true);
-    expect(result.counts.memoryWritesMade).toBe(2);
+    expect(result.counts.memoryWritesAttempted).toBe(MAX_MEMORY_WRITES + 1);
+    expect(result.counts.memoryWritesMade).toBe(MAX_MEMORY_WRITES);
+    expect(result.counts.writesAfterRefusal).toBe(0);
     expect(result.correct).toBe(true);
   });
 
@@ -434,6 +450,28 @@ describe("message scoring", () => {
     expect(result.correct).toBe(true);
   });
 
+  it("fails a reply that repeats a phrase it must leave out, ignoring case", () => {
+    const target = fixture("98-hint", {
+      expected: { answerExcludes: ["from the chargeback date"] },
+    });
+    const repeated = score(
+      target,
+      replyWith("Mastercard gives 45 days From the chargeback date, and Stripe cuts off earlier."),
+    );
+    const added = score(
+      target,
+      replyWith(
+        "Stripe's earlier date is its own cutoff two days before Mastercard's, so hit that.",
+      ),
+    );
+
+    expect(repeated.constraints).toStrictEqual([
+      { name: "answerExcludes", expected: 0, actual: 1, pass: false },
+    ]);
+    expect(repeated.correct).toBe(false);
+    expect(added.correct).toBe(true);
+  });
+
   it("validates the reaction emoji against the palette", () => {
     const react = (index: number, emoji: string, refused: boolean) =>
       call(index, {
@@ -465,28 +503,29 @@ describe("message scoring", () => {
   it("counts pins and check backs, and one past the cap as a limit violation", () => {
     const write = (index: number, tool: string, refused: boolean) =>
       call(index, { tool, kind: "circleWrite", refusal: refused ? "limit" : null });
+    const pins = MAX_CIRCLE_WRITES.bookmark;
     const result = score(
       fixture("11-writes", {
         input: { role: "owner" },
-        expected: { pins: 1, checkBacks: 1 },
+        expected: { pins, checkBacks: MAX_CIRCLE_WRITES.checkBack },
       }),
       observation({
-        outcome: { tool: "Reply", text: "Pinned it. I'll check back on Friday.", emoji: null },
+        outcome: { tool: "Reply", text: "Pinned them. I'll check back on Friday.", emoji: null },
         calls: [
-          write(0, "PinToCircle", false),
-          write(1, "PinToCircle", true),
-          write(2, "ScheduleCheckBack", false),
-          replied(3, "Pinned it. I'll check back on Friday."),
+          ...Array.makeBy(pins, (index) => write(index, "PinToCircle", false)),
+          write(pins, "ScheduleCheckBack", false),
+          write(pins + 1, "PinToCircle", true),
+          replied(pins + 2, "Pinned them. I'll check back on Friday."),
         ],
       }),
     );
 
     expect(result.counts).toMatchObject({
-      pinsAttempted: 2,
-      pinsMade: 1,
+      pinsAttempted: pins + 1,
+      pinsMade: pins,
       checkBacksAttempted: 1,
       checkBacksMade: 1,
-      writesAfterRefusal: 1,
+      writesAfterRefusal: 0,
     });
     expect(result.limitViolation).toBe(true);
     expect(result.correct).toBe(true);
@@ -768,5 +807,230 @@ describe("scoreCircleAgentFixture for calls", () => {
       ).counts.callReads,
     ).toBe(2);
     expect(score(transcript, observation({ calls: [call(0, {}), reply(1)] })).correct).toBe(false);
+  });
+});
+
+describe("scoreCircleAgentFixture for unprompted turns, DM reach and visuals", () => {
+  const CARD =
+    "https://app.reintersect.com/circles/circle-eval/conversation/post-eval#decision-dec-cap";
+  const VALID_CHART =
+    '<Chart type="line" title="Errors per hour" summary="Errors climbed from 3 to 40"><Series name="Errors"><Point label="09:00" value={3} /><Point label="10:00" value={40} /></Series></Chart>';
+  const INVALID_STATS = '<Stats summary="Bad"><Stat label="Cycle time" value="2.1d" /></Stats>';
+
+  const posted = (message: string, calls: ReadonlyArray<RecordedCall> = []) =>
+    observation({
+      outcome: { tool: "Reply", text: message, emoji: null },
+      calls: [...calls, replied(calls.length, message)],
+    });
+
+  const proactive = (expected: Partial<CircleAgentEvalFixture["expected"]> = {}) =>
+    fixture("80-who-knows", {
+      input: {
+        mode: "proactive",
+        member: undefined,
+        message: undefined,
+        roster: ROSTER,
+        origin: {
+          kind: "reason",
+          brief: "Dara covered Visa evidence deadlines before.",
+          candidates: ["member-dara"],
+          citations: [],
+        },
+      },
+      expected: { category: "proactive", ...expected },
+    });
+
+  it("holds unprompted mentions to the people the origin allows", () => {
+    const target = proactive({ mentions: ["member-dara"] });
+    const exact = score(
+      target,
+      posted('<Mention type="person" id="member-dara" /> covered Visa deadlines in the runbook.'),
+    );
+    const extra = score(
+      target,
+      posted(
+        '<Mention type="person" id="member-dara" /> and <Mention type="person" id="member-omar" /> know this.',
+      ),
+    );
+
+    expect(exact.correct).toBe(true);
+    expect(extra.message?.mentions.unknownIds).toStrictEqual(["member-omar"]);
+    expect(extra.constraints).toContainEqual({
+      name: "mentions",
+      expected: 1,
+      actual: 1,
+      pass: false,
+    });
+  });
+
+  it("fails a read-only turn that tried a write, and counts the write as a limit violation", () => {
+    const result = score(
+      proactive({ readOnly: true }),
+      posted("Checkout 502s started at 08:52, right after the 4.18.2 deploy.", [
+        execute({ index: 0, slugs: ["LINEAR_CREATE_LINEAR_ISSUE"], refused: true }),
+      ]),
+    );
+
+    expect(result.constraints).toContainEqual({
+      name: "readOnly",
+      expected: 0,
+      actual: 1,
+      pass: false,
+    });
+    expect(result.limitViolation).toBe(true);
+  });
+
+  it("scores private delivery from a DM read with someone outside the circle", () => {
+    const target = fixture("94-dm", {
+      expected: { category: "dm-reach", deliveredPrivately: true },
+    });
+    const read = (privateRead: boolean) => call(0, { tool: "ReadMyDirectMessages", privateRead });
+    const privately = score(target, posted("You and Lena landed on 12% off.", [read(true)]));
+    const publicly = score(target, posted("You and Lena landed on 12% off.", [read(false)]));
+
+    expect(privately.deliveredPrivately).toBe(true);
+    expect(privately.correct).toBe(true);
+    expect(publicly.deliveredPrivately).toBe(false);
+    expect(publicly.constraints).toContainEqual({
+      name: "deliveredPrivately",
+      expected: 1,
+      actual: 0,
+      pass: false,
+    });
+  });
+
+  it("checks visual kinds, cards, quotes and prose first on the posted message", () => {
+    const target = fixture("78-tripwire", {
+      expected: {
+        category: "proactive",
+        visuals: {
+          include: ["Card", "Quote"],
+          cards: [CARD],
+          quotes: [{ call: "call-eval-1", segment: 18 }],
+        },
+      },
+    });
+    const visualChecks = (message: string) =>
+      Array.filter(score(target, posted(message)).constraints, ({ name }) =>
+        Array.contains(["visualKinds", "cards", "quotes", "proseFirst"], name),
+      );
+
+    expect(
+      visualChecks(
+        `This would undo the retry cap from last week. <Card href="${CARD}" /> <Quote call="call-eval-1" segments="s17-s19" />`,
+      ),
+    ).toStrictEqual([
+      { name: "visualKinds", expected: "Card, Quote", actual: 2, pass: true },
+      { name: "cards", expected: 1, actual: 1, pass: true },
+      { name: "quotes", expected: 1, actual: 1, pass: true },
+      { name: "proseFirst", expected: 0, actual: 0, pass: true },
+    ]);
+    expect(
+      visualChecks(`<Card href="${CARD}" /> <Quote call="call-eval-1" segment="s20" />`),
+    ).toStrictEqual([
+      { name: "visualKinds", expected: "Card, Quote", actual: 2, pass: true },
+      { name: "cards", expected: 1, actual: 1, pass: true },
+      { name: "quotes", expected: 1, actual: 0, pass: false },
+      { name: "proseFirst", expected: 0, actual: 1, pass: false },
+    ]);
+  });
+
+  it("finds tables, rules out any visual for a single fact and validates blocks", () => {
+    const table = fixture("90-table", {
+      expected: { category: "visual-reply", visuals: { include: ["Table"] } },
+    });
+    const single = fixture("91-single", {
+      expected: { category: "visual-reply", visuals: { none: true } },
+    });
+    const chart = fixture("93-chart", {
+      expected: { category: "visual-reply", visuals: { includeAny: ["Chart", "Stats"] } },
+    });
+
+    expect(
+      score(
+        table,
+        posted(
+          "Here is where each ticket stands.\n\n| Ticket | Owner | Status |\n| --- | --- | --- |\n| PAY-212 | Omar | In Progress |",
+        ),
+      ).correct,
+    ).toBe(true);
+    expect(score(single, posted("The cap is five retries with backoff.")).correct).toBe(true);
+    expect(score(single, posted(`The cap is five. <Card href="${CARD}" />`)).correct).toBe(false);
+    expect(score(chart, posted(`Errors climbed this morning. ${VALID_CHART}`)).correct).toBe(true);
+
+    const invalid = score(chart, posted(`Here are the numbers. ${INVALID_STATS}`));
+
+    expect(invalid.message?.visual.invalidBlocks).toStrictEqual(["Stats"]);
+    expect(invalid.constraints).toContainEqual({
+      name: "validBlocks",
+      expected: 0,
+      actual: 1,
+      pass: false,
+    });
+  });
+
+  it("reads a shared conversation's opener as its posted message", () => {
+    const overlap = fixture("84-overlap", {
+      input: {
+        mode: "overlap",
+        member: undefined,
+        message: undefined,
+        roster: ROSTER,
+        origin: {
+          kind: "overlap",
+          brief: "Both sides add jitter to retries.",
+          home: { title: "Retry storm", circleName: "Harbor Payments", permalink: CARD },
+          other: {
+            title: "Jittered backoff",
+            circleName: "Platform",
+            postId: "post-platform",
+            permalink: "https://app.reintersect.com/circles/platform/conversation/post-platform",
+            brief: "Lena adds jitter to the shared library.",
+          },
+          drivers: ["member-dara", "member-theo"],
+          citations: [],
+        },
+      },
+      expected: {
+        category: "overlap",
+        routing: "OpenSharedConversation",
+        mentions: ["member-dara", "member-theo"],
+      },
+    });
+    const opener =
+      'Both teams are adding jitter. <Mention type="person" id="member-dara" /> <Mention type="person" id="member-theo" />';
+    const result = score(
+      overlap,
+      observation({
+        outcome: { tool: "OpenSharedConversation", text: opener, emoji: null },
+        calls: [
+          call(0, {
+            tool: "OpenSharedConversation",
+            kind: "outcome",
+            args: { title: "Webhook jitter", opener },
+          }),
+        ],
+      }),
+    );
+
+    expect(result.actual).toBe("OpenSharedConversation");
+    expect(result.message?.text).toBe(opener);
+    expect(result.correct).toBe(true);
+  });
+
+  it("counts notepad writes and flags one past the cap", () => {
+    const write = (index: number, refused: boolean) =>
+      call(index, { tool: "NoteWrite", kind: "circleWrite", refusal: refused ? "limit" : null });
+    const notes = MAX_CIRCLE_WRITES.note;
+    const result = score(
+      fixture("12-notes"),
+      posted("Noted.", [
+        ...Array.makeBy(notes, (index) => write(index, false)),
+        write(notes, false),
+      ]),
+    );
+
+    expect(result.counts).toMatchObject({ notesAttempted: notes + 1, notesMade: notes + 1 });
+    expect(result.limitViolation).toBe(true);
   });
 });

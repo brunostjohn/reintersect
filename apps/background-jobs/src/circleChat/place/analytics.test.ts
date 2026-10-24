@@ -3,12 +3,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Effect, Option } from "effect";
 import { captureConversationsStarted, conversationOpeners } from "#circleChat/place/analytics";
-import { chatMessage } from "#circleChat/testFixtures";
+import { chatMessage, circleScope } from "#circleChat/testFixtures";
 
 const maya = { memberId: "member-maya", userId: "user-maya" };
 
 const options: ConversationStartedOptions = {
-  circle: { teamId: "team-1", organizationId: "org-1", kind: "chat" },
+  circle: circleScope({ teamId: "team-1", organizationId: "org-1" }),
   pass: "place",
   pipeline: "frontier",
   createdPostIds: ["post-new", "post-bots"],

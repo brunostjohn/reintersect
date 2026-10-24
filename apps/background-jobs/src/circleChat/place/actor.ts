@@ -8,7 +8,7 @@ export class StructuringActorMissingError extends Schema.TaggedError<Structuring
 ) {}
 
 export interface StructuringCtxOptions {
-  readonly circle: CircleScope;
+  readonly circle: Pick<CircleScope, "organizationId">;
   readonly targets: ReadonlyArray<StructuringMessage>;
 }
 

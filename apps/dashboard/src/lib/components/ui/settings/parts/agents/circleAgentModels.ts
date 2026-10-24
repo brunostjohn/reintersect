@@ -9,7 +9,7 @@ export const CIRCLE_AGENT_PROVIDERS = [
 ] as const satisfies ReadonlyArray<ModelProvider>;
 
 const FALLBACK_PROVIDER: ModelProvider = "AnthropicClaudeCode";
-const PREFERRED_EFFORT: ReasoningEffort = "low";
+const PREFERRED_EFFORT: ReasoningEffort = "medium";
 
 export interface CircleAgentModelChoice {
   readonly provider: ModelProvider;

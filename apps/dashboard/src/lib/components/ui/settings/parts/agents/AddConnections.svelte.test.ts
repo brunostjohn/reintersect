@@ -43,8 +43,8 @@ beforeEach(() => setConnectedProviders([]));
 
 afterEach(cleanup);
 
-const openMenu = async () => {
-  const trigger = screen.getByText("Add provider");
+const openMenu = async (label = "Add provider") => {
+  const trigger = screen.getByText(label);
 
   await fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 });
   await fireEvent.pointerUp(trigger, { pointerType: "mouse", button: 0 });
@@ -68,19 +68,16 @@ describe("AddConnections", () => {
     expect(screen.getByText("Add provider")).toBeTruthy();
   });
 
-  it("offers another account for a connected provider and a first one for the rest", async () => {
+  it("names each provider plainly, even one that already has an account", async () => {
     setConnectedProviders([{ provider: "AnthropicClaudeCode" }]);
 
     render(AddConnections, { hasAnyProvidersConnected: true });
 
     await openMenu();
 
-    expect(
-      await screen.findByRole("menuitem", { name: /Add another Claude Code account/ }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("menuitem", { name: /OpenAI Codex/ }).textContent?.includes("Add another"),
-    ).toBe(false);
+    expect(await screen.findByRole("menuitem", { name: "Claude Code" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "OpenAI Codex" })).toBeTruthy();
+    expect(screen.queryByText(/Add another/)).toBeNull();
   });
 
   it("offers every provider by name when nothing is connected", async () => {
@@ -115,5 +112,29 @@ describe("AddConnections", () => {
     await waitFor(() => expect(screen.getByText("Add provider")).toBeTruthy());
 
     expect(screen.queryByText("Connect Claude Code")).toBeNull();
+  });
+
+  it("names each provider plainly when adding a workspace subscription", async () => {
+    setConnectedProviders([{ provider: "OpenAICodex" }]);
+
+    render(AddConnections, { hasAnyProvidersConnected: true, owner: "workspace" });
+
+    await openMenu("Add a subscription");
+
+    expect(await screen.findByRole("menuitem", { name: "Claude Code" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "OpenAI Codex" })).toBeTruthy();
+    expect(screen.queryByText(/Add another/)).toBeNull();
+  });
+
+  it("disables adding a workspace subscription at the limit", () => {
+    render(AddConnections, {
+      hasAnyProvidersConnected: true,
+      owner: "workspace",
+      disabled: true,
+    });
+
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Add a subscription" }).disabled,
+    ).toBe(true);
   });
 });

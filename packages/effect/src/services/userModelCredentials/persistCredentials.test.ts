@@ -1,5 +1,4 @@
 import type { ModelAccountKind, ModelProvider } from "@reintersect/database";
-import type { AccountIdentity, SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { isCuid } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
@@ -8,6 +7,11 @@ import {
   findLegacyAccount,
   persistCredentials,
 } from "#services/userModelCredentials/persistCredentials";
+import {
+  type AccountIdentity,
+  CredentialOwner,
+  type SpecificsWithoutDBAKeys,
+} from "#types/modelAuth";
 
 const definedFields = <A extends object>(value: A) =>
   Object.fromEntries(
@@ -164,13 +168,15 @@ describe("persistCredentials", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         const first = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "OpenAICodex",
           specifics: codex({}),
           identity: Option.none(),
         });
         const second = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "OpenAICodex",
           specifics: codex({ accessToken: "rotated", email: "renamed@example.com" }),
           identity: Option.none(),
@@ -192,13 +198,15 @@ describe("persistCredentials", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         const first = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "OpenAICodex",
           specifics: codex({}),
           identity: Option.none(),
         });
         const second = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "OpenAICodex",
           specifics: codex({ accountId: "acct-2", email: "second@example.com" }),
           identity: Option.none(),
@@ -216,14 +224,16 @@ describe("persistCredentials", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "OpenAICodex",
           specifics: codex({}),
           identity: Option.none(),
         });
 
         const other = yield* persistCredentials({
-          userId: "usr_2",
+          owner: CredentialOwner.User({ userId: "usr_2" }),
+          connectedByMemberId: Option.none(),
           provider: "OpenAICodex",
           specifics: codex({}),
           identity: Option.none(),
@@ -239,13 +249,15 @@ describe("persistCredentials", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         const first = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: claudeCode({}),
           identity: Option.none(),
         });
         const second = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: claudeCode({ accessToken: "rotated" }),
           identity: Option.none(),
@@ -265,13 +277,15 @@ describe("persistCredentials", () => {
         const anonymous = claudeCode({ email: null });
 
         const first = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: anonymous,
           identity: Option.none(),
         });
         const second = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: anonymous,
           identity: Option.none(),
@@ -291,13 +305,15 @@ describe("persistCredentials with an account identity", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         const personal = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: CLAUDE_ACCOUNT,
           identity: personalMax,
         });
         const team = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: CLAUDE_ACCOUNT,
           identity: acmeTeam,
@@ -318,13 +334,15 @@ describe("persistCredentials with an account identity", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         const first = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: CLAUDE_ACCOUNT,
           identity: acmeTeam,
         });
         const second = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: claudeCode({ accountId: "uuid-1", accessToken: "rotated" }),
           identity: acmeTeam,
@@ -343,7 +361,8 @@ describe("persistCredentials with an account identity", () => {
       (rows) =>
         Effect.gen(function* () {
           const connected = yield* persistCredentials({
-            userId: "usr_1",
+            owner: CredentialOwner.User({ userId: "usr_1" }),
+            connectedByMemberId: Option.none(),
             provider: "AnthropicClaudeCode",
             specifics: CLAUDE_ACCOUNT,
             identity: acmeTeam,
@@ -365,7 +384,8 @@ describe("persistCredentials with an account identity", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: CLAUDE_ACCOUNT,
           identity: acmeTeam,
@@ -392,13 +412,15 @@ describe("persistCredentials with an account identity", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: CLAUDE_ACCOUNT,
           identity: acmeTeam,
         });
         yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "AnthropicClaudeCode",
           specifics: CLAUDE_ACCOUNT,
           identity: identity({
@@ -423,7 +445,8 @@ describe("persistCredentials with an account identity", () => {
     withRows((rows) =>
       Effect.gen(function* () {
         const workspace = yield* persistCredentials({
-          userId: "usr_1",
+          owner: CredentialOwner.User({ userId: "usr_1" }),
+          connectedByMemberId: Option.none(),
           provider: "OpenAICodex",
           specifics: codex({}),
           identity: identity({
@@ -455,7 +478,7 @@ describe("findLegacyAccount", () => {
       () =>
         Effect.gen(function* () {
           const legacy = yield* findLegacyAccount({
-            userId: "usr_1",
+            owner: CredentialOwner.User({ userId: "usr_1" }),
             provider: "AnthropicClaudeCode",
             specifics: CLAUDE_ACCOUNT,
             identity: acmeTeam,
@@ -472,13 +495,13 @@ describe("findLegacyAccount", () => {
       () =>
         Effect.gen(function* () {
           const unknown = yield* findLegacyAccount({
-            userId: "usr_1",
+            owner: CredentialOwner.User({ userId: "usr_1" }),
             provider: "AnthropicClaudeCode",
             specifics: CLAUDE_ACCOUNT,
             identity: Option.none(),
           });
           const codexAccount = yield* findLegacyAccount({
-            userId: "usr_1",
+            owner: CredentialOwner.User({ userId: "usr_1" }),
             provider: "OpenAICodex",
             specifics: codex({ accountId: "uuid-1" }),
             identity: acmeTeam,

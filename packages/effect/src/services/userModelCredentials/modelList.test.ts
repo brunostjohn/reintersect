@@ -1,5 +1,4 @@
 import type { ModelDetails } from "#schema/index";
-import type { ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { Effect, Either, Layer, Option, Ref } from "effect";
@@ -12,6 +11,7 @@ import {
 import { RedisClientService } from "#services/redis";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { cachedAccountModels, listUserModels } from "#services/userModelCredentials/modelList";
+import { CredentialOwner, type ModelAccount } from "#types/modelAuth";
 
 const PROVIDER = ModelProvider.AnthropicClaudeCode;
 
@@ -95,7 +95,10 @@ const listFor = (options: Omit<ProviderStubOptions, "listed">, store = new Map<s
   Effect.gen(function* () {
     const listed = yield* Ref.make<ReadonlyArray<string>>([]);
 
-    const result = yield* listUserModels({ provider: PROVIDER, userId: "usr_1" }).pipe(
+    const result = yield* listUserModels({
+      provider: PROVIDER,
+      owner: CredentialOwner.User({ userId: "usr_1" }),
+    }).pipe(
       Effect.provide(Layer.merge(providerStub({ ...options, listed }), redisStub(store))),
       Effect.either,
     );

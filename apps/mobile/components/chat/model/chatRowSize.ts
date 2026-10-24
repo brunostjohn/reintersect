@@ -1,5 +1,7 @@
+import type { JSONContent } from "@tiptap/core";
 import type { ChatNeighbour } from "./chatGrouping";
 import type { ChatMessageRow, ChatRow, ChatSystemEvent } from "./types";
+import { Array } from "effect";
 import { runCardNeeded } from "@/components/chat/rows/runCard";
 import { trayHeight } from "@/components/chat/tray/trayHeight";
 import { charsPerLine, chatBodyHeight, runLines } from "./chatBodySize";
@@ -65,10 +67,18 @@ const systemHeight = (event: ChatSystemEvent) => {
   return event.kind === "unsupported" ? CHAT_SIZE.unsupported : CHAT_SIZE.callFrame;
 };
 
-const proactiveHeight = (row: ChatMessageRow, width: number) =>
-  CHAT_SIZE.proactive +
-  (smallLines(row.plainText, Math.max(0, width - CHAT_SIZE.proactiveInset)) - 1) *
-    CHAT_SIZE.smallLine;
+const holdsRichBlocks = (content: JSONContent) =>
+  Array.some(content.content ?? [], (node) => node.type !== "paragraph");
+
+const proactiveHeight = (row: ChatMessageRow, width: number) => {
+  const bodyWidth = Math.max(0, width - CHAT_SIZE.proactiveInset);
+
+  if (row.content !== null && holdsRichBlocks(row.content)) {
+    return CHAT_SIZE.proactive - CHAT_SIZE.smallLine + chatBodyHeight(row.content, bodyWidth);
+  }
+
+  return CHAT_SIZE.proactive + (smallLines(row.plainText, bodyWidth) - 1) * CHAT_SIZE.smallLine;
+};
 
 export interface ChatRowSizeOptions {
   readonly row: ChatRow;

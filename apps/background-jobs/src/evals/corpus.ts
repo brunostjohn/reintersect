@@ -25,7 +25,7 @@ const matchesSelector = (name: string, selectors: readonly string[]) =>
   selectors.length === 0 ||
   Array.some(selectors, (selector) => name === selector || name.startsWith(`${selector}-`));
 
-const numberedFixtureDirectoryPattern = /^\d{2}-.+$/;
+const numberedFixtureDirectoryPattern = /^\d{2,3}-.+$/;
 
 export const readJsonFixture = Effect.fn("evals.corpus.readJson")(function* <A, I>(
   path: string,

@@ -55,7 +55,13 @@ jest.mock("@/components/blocks/core/BlockUiTree", () => {
   const { useBlockWidth } = require("@/components/blocks/core/width");
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
 
-  const BlockUiTree = ({ tree }: { tree: { title: string } }) => {
+  const BlockUiTree = ({
+    tree,
+    fallback,
+  }: {
+    tree: { title: string; invalid?: boolean };
+    fallback?: ReactNode;
+  }) => {
     const frame = useBlockFrame();
     const session = useBlockSession();
     const live = useBlockLive();
@@ -66,6 +72,7 @@ jest.mock("@/components/blocks/core/BlockUiTree", () => {
     }, []);
 
     if (mockCrash.current) throw new Error("render failed");
+    if (tree.invalid) return fallback;
 
     return (
       <>
@@ -205,6 +212,47 @@ describe("IntegrationBlockView", () => {
     expect(screen.getByTestId("fallback")).toHaveTextContent(
       "Where should the offsite be?|Poll: 7 votes|This block didn't load. Here's its summary.",
     );
+  });
+
+  it("leaves the attribution and its footer off an invalid agent block's fallback", () => {
+    mockData.current = {
+      row: row({
+        tree: { title: "Broken", invalid: true },
+        attribution: { name: "Reintersect", system: true },
+      }),
+      failed: false,
+    };
+    show();
+
+    expect(screen.getByTestId("fallback")).toHaveTextContent(
+      "Where should the offsite be?|Poll: 8 votes|This block didn't load. Here's its summary.",
+    );
+    expect(screen.queryByTestId("attribution")).toBeNull();
+  });
+
+  it("keeps an agent block's inactive notice in its fallback without the attribution", () => {
+    mockData.current = {
+      row: row({
+        tree: { title: "Broken", invalid: true },
+        attribution: { name: "Reintersect", system: true },
+        inactive: "retired",
+      }),
+      failed: false,
+    };
+    show();
+
+    expect(screen.getByTestId("integrationBlockInactive")).toBeTruthy();
+    expect(screen.queryByTestId("attribution")).toBeNull();
+  });
+
+  it("still attributes an invalid third-party block's fallback", () => {
+    mockData.current = {
+      row: row({ tree: { title: "Broken", invalid: true }, attribution: { name: "Mirror App" } }),
+      failed: false,
+    };
+    show();
+
+    expect(screen.getByTestId("attribution")).toHaveTextContent("Mirror App|installed");
   });
 
   it("renders the live tree with the installed app's attribution", () => {

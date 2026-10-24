@@ -5,8 +5,9 @@ import { scrubSecretShapes } from "@reintersect/agent-memory";
 import { assistantTextParts } from "@reintersect/database/agentTranscript/prisma";
 import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect } from "effect";
+import { Effect, flow } from "effect";
 import { assistantText } from "#memory/transcript";
+import { assetText } from "./assetText";
 
 export const AGENT_MESSAGE_TEXT_MAX_CHARS = 4000;
 
@@ -21,6 +22,8 @@ const convertSafely = (span: string, kind: TiptapContentType) =>
   });
 
 export const userMessageText = convertSafely("meilisearch.agentUserMessageText", "messages");
+
+export const messageAssetText = flow(assetText, safeMessageText);
 
 export const assistantMessageText = (row: AssistantTextMessageRow) =>
   safeMessageText(assistantText(assistantTextParts(row)));

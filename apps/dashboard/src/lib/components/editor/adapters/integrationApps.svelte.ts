@@ -20,6 +20,7 @@ interface AppRow {
   readonly id: string;
   readonly slug: string;
   readonly name: string;
+  readonly system: boolean;
   readonly iconAssetId?: string | null;
   readonly iconTransformedAt?: number | null;
   readonly archivedAt?: number | null;
@@ -53,6 +54,7 @@ const appIdentityOf = (app: AppRow): IntegrationAppIdentity => ({
   appId: app.id,
   slug: app.slug,
   name: app.name,
+  system: app.system,
   iconAssetId: app.iconAssetId ?? null,
   iconTransformedAt: app.iconTransformedAt ?? null,
   ...appIconSources(app),
@@ -162,10 +164,11 @@ export class IntegrationInstalledApps {
 
   attributionOf = (appId: string | undefined): BlockUiAttribution | undefined =>
     Option.getOrUndefined(
-      Option.map(this.byAppId(appId), ({ name, iconUrl, iconSrcset }) => ({
+      Option.map(this.byAppId(appId), ({ name, iconUrl, iconSrcset, system }) => ({
         name,
         iconUrl,
         iconSrcset,
+        system,
       })),
     );
 }

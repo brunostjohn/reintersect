@@ -146,7 +146,7 @@ export const DownloadAssetLive = Effect.fn("ai.DownloadAssetLive")(function* (
           code: "ASSET_NOT_FOUND",
           message: "No accessible attachment has that asset ID.",
           suggestedRecovery:
-            "Use an asset ID from an asset:ID marker in a message or from an attachments list.",
+            "Use an asset ID from a tag's assetId or attachmentId, an asset:ID marker, or an attachments list.",
         }),
       ),
     ),

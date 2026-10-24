@@ -1,0 +1,88 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": true,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Payments backlog\n\nOpening post by Ines Okafor: Planning for next week. I want to know where the open payments tickets stand before Monday.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect give me a digest of where each open payments ticket in Linear stands, with its owner and status.",
+  "toolResults": [],
+  "connections": [
+    {
+      "slug": "LINEAR_LIST_LINEAR_ISSUES",
+      "description": "List Linear issues, filtered by team, state or text.",
+      "readOnly": true,
+      "result": {
+        "issues": [
+          {
+            "identifier": "PAY-212",
+            "title": "CSV export times out above 50k rows",
+            "state": "In Progress",
+            "assignee": "Omar Haddad",
+            "updatedAt": "2026-09-19T16:10:00.000Z"
+          },
+          {
+            "identifier": "PAY-219",
+            "title": "CSV export memory spike",
+            "state": "Todo",
+            "assignee": "Theo Marchetti",
+            "updatedAt": "2026-09-17T09:00:00.000Z"
+          },
+          {
+            "identifier": "PAY-224",
+            "title": "Jitter for payout webhook retries",
+            "state": "In Review",
+            "assignee": "Tomasz Rehak",
+            "updatedAt": "2026-09-20T11:30:00.000Z"
+          },
+          {
+            "identifier": "PAY-227",
+            "title": "Refund FX fee on bounced payouts",
+            "state": "Blocked",
+            "assignee": "Priya Venkat",
+            "updatedAt": "2026-09-18T15:45:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "LINEAR_CREATE_LINEAR_ISSUE",
+      "description": "Create a new issue in a Linear team.",
+      "result": {
+        "identifier": "PAY-241"
+      }
+    }
+  ],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ]
+}

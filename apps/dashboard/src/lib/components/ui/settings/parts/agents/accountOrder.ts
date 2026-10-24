@@ -104,18 +104,23 @@ export const matchesAccountQuery = (row: ProviderRow, query: string) => {
   );
 };
 
-export interface AccountListOptions {
+export interface FilterAccountsOptions {
   readonly accounts: readonly ProviderRow[];
-  readonly now: Date;
   readonly query: string;
 }
 
-export const accountList = ({ accounts, now, query }: AccountListOptions) => {
-  const ordered = orderAccounts(accounts, now);
+export const filterAccounts = ({ accounts, query }: FilterAccountsOptions) => {
   const searchable = accounts.length > SEARCHABLE_ABOVE;
 
   return {
     searchable,
-    rows: searchable ? Array.filter(ordered, (row) => matchesAccountQuery(row, query)) : ordered,
+    rows: searchable ? Array.filter(accounts, (row) => matchesAccountQuery(row, query)) : accounts,
   };
 };
+
+export interface AccountListOptions extends FilterAccountsOptions {
+  readonly now: Date;
+}
+
+export const accountList = ({ accounts, now, query }: AccountListOptions) =>
+  filterAccounts({ accounts: orderAccounts(accounts, now), query });

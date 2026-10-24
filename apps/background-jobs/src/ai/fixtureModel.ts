@@ -164,18 +164,25 @@ const COMPACTION_REQUEST_OPEN_TAG = `<${SYSTEM_MESSAGE_TAG} kind="${COMPACTION_R
 
 const isCompactionRequest = (text: string) => text.startsWith(COMPACTION_REQUEST_OPEN_TAG);
 
-const externalReferenceLinks = (text: string) =>
-  text.replaceAll(
-    /<ExternalReference provider="(linear|github)" identifier="([^"<>]+)" url="([^"]+)"(?: title="[^"]*")? \/>/g,
-    (token, provider: string, identifier: string, encodedUrl: string) => {
-      const url = encodedUrl.replaceAll("&amp;", "&");
-      const target = parseExternalReferenceUrl(url);
+const AGENT_CHAT_REFERENCE =
+  /<ExternalReference provider="(linear|github)" identifier="([^"<>]+)" url="([^"]+)"(?: title="[^"]*")? \/>/g;
 
-      return target?.provider === provider && target.identifier === identifier && target.url === url
-        ? `[${identifier}](<${url}>)`
-        : token;
-    },
-  );
+const RENDERED_REFERENCE =
+  /<Reference(?: kind="[^"]*")? provider="(linear|github)" identifier="([^"<>]+)"(?: title="[^"]*")?(?: status="[^"]*")? url="([^"]+)"(?: stale="true")? \/>/g;
+
+const referenceLink = (token: string, provider: string, identifier: string, encodedUrl: string) => {
+  const url = encodedUrl.replaceAll("&amp;", "&");
+  const target = parseExternalReferenceUrl(url);
+
+  return target?.provider === provider && target.identifier === identifier && target.url === url
+    ? `[${identifier}](<${url}>)`
+    : token;
+};
+
+const externalReferenceLinks = (text: string) =>
+  text
+    .replaceAll(AGENT_CHAT_REFERENCE, referenceLink)
+    .replaceAll(RENDERED_REFERENCE, referenceLink);
 
 const promptText = (prompt: LanguageModelV4Prompt) =>
   pipe(

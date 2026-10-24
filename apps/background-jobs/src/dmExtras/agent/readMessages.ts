@@ -4,12 +4,14 @@ import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, pipe, Schema } from "effect";
+import { imageTagAssetIds } from "#ai/imageTags";
 import { Audience, ToolAudience } from "#ai/tools/audience";
 import { EntityId, ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 import { SECTION_SEPARATOR } from "#circleAgent/promptMaterial";
 import {
   type DmAgentTranscriptEntry,
   type DmTranscriptConversation,
+  type DmTranscriptReader,
   findTranscriptEntry,
   loadTranscriptSlice,
   transcriptEntryBody,
@@ -75,13 +77,18 @@ export const ReadDirectMessages = Tool.make("ReadDirectMessages", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
+export const readDirectMessagesImageIds = ({
+  text,
+}: Tool.SuccessEncoded<typeof ReadDirectMessages>) => Array.reverse(imageTagAssetIds(text));
+
 const refused = (message: string) => new ToolExecutionFailedError({ guidance: message, message });
 
 const entryText = (entry: DmAgentTranscriptEntry) =>
-  `${transcriptEntryHeading(entry)} (message id ${entry.id})\n${transcriptEntryBody(entry)}`;
+  `${transcriptEntryHeading(entry)}\n${transcriptEntryBody(entry)}`;
 
 interface ReadWindowOptions {
   readonly conversation: DmTranscriptConversation;
+  readonly reader: DmTranscriptReader;
   readonly anchor: Option.Option<DmAgentTranscriptEntry>;
   readonly direction: typeof Direction.Type;
   readonly limit: number;
@@ -89,12 +96,13 @@ interface ReadWindowOptions {
 
 const readWindow = Effect.fn("dmExtras.agent.readMessages.window")(function* ({
   conversation,
+  reader,
   anchor,
   direction,
   limit,
 }: ReadWindowOptions) {
   const slice = (side: "before" | "after", take: number) =>
-    loadTranscriptSlice({ conversation, side, anchor, take });
+    loadTranscriptSlice({ conversation, side, anchor, take, reader });
 
   if (Option.isNone(anchor)) {
     const latest = yield* slice("before", limit);
@@ -153,8 +161,9 @@ export const ReadDirectMessagesLive = Effect.fn("dmExtras.agent.ReadDirectMessag
     if (Option.isNone(pair)) return yield* refused(OUTSIDE_DIRECT_MESSAGE);
 
     const conversation = { memberIds: pair.value.memberIds, organizationId: member.orgId };
+    const reader = { audience, viewer: member };
     const anchor = yield* Effect.transposeMapOption(Option.fromNullable(messageId), (id) =>
-      withSafeToolFailure(findTranscriptEntry({ conversation, messageId: id })),
+      withSafeToolFailure(findTranscriptEntry({ conversation, messageId: id, reader })),
     );
 
     if (Option.exists(anchor, Option.isNone)) return yield* refused(UNKNOWN_MESSAGE);
@@ -162,6 +171,7 @@ export const ReadDirectMessagesLive = Effect.fn("dmExtras.agent.ReadDirectMessag
     const window = yield* withSafeToolFailure(
       readWindow({
         conversation,
+        reader,
         anchor: Option.flatten(anchor),
         direction: direction ?? "around",
         limit: limit ?? READ_DIRECT_MESSAGES_DEFAULT_LIMIT,

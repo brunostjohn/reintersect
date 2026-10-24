@@ -1,42 +1,56 @@
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
+import type {
+  CircleAgentPoolFallbackReason,
+  ConnectedToolsSearchActor,
+} from "@reintersect/effect/services";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { MemoryScheduling } from "#memory/scheduling";
 import type { PageRender } from "#services/pageRender";
+import type { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import type { CircleAgentCheckBackScheduling } from "./checkBackTypes";
-import type { CircleAgentModelRoute } from "./loopTypes";
+import type { CircleAgentContext } from "./contextTypes";
+import type {
+  CircleAgentModelResolution,
+  CircleAgentModelRoute,
+  CircleAgentPoolAccountFailedError,
+} from "./loopTypes";
 import type { CircleAgentOutcomeTurn } from "./turnOutcomeTypes";
 import type {
+  CircleAgentConnections,
   CircleAgentLoadedContext,
   CircleAgentModelRouteResolution,
   CircleAgentModelTurn,
   CircleAgentWorkspace,
   RunCircleAgentModelOptions,
 } from "./turnRunTypes";
-import type { CircleAgentPlan } from "./turnState";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Either, Layer, Match, Option, Ref } from "effect";
+import { Effect, Either, Layer, Option, Ref } from "effect";
 import { ToolAudience } from "#ai/tools/audience";
 import { loadIntegrationAgentTools } from "#ai/tools/integrations/index";
+import { conversationStatusOffer } from "#circleAgent/conversationStatus/offer";
 import { agentWritesPaused } from "#services/agentWriteGate";
 import { usableTimeZone } from "./callStaging";
 import { loadCircleAgentConnections } from "./connections";
 import { loadCircleAgentContext } from "./context";
 import { CircleAgentHandoff } from "./contextTypes";
 import { runCircleAgentOutcomeLoop } from "./loop";
-import { resolveCircleAgentModel } from "./model";
+import { nextCircleAgentRoute, resolveCircleAgentModel } from "./model";
+import { circleAgentModeTraits, offersOutcome } from "./modes";
 import { namedRunAgents } from "./namedRunAgents";
+import { circleNotepadTurn } from "./notepadTurn";
 import {
   type CircleAgentChatOffer,
-  CircleAgentChoice,
   makeOutcomeTools,
   outcomeToolNames,
   withStagedCall,
 } from "./outcomeTools";
 import { circleAgentInstructions, circleAgentMessage } from "./prompt";
 import { makeScheduleCallTool, requestTexts } from "./scheduleCallTool";
+import { steerRunOffer } from "./steerRunTool";
 import { buildCircleAgentTools } from "./toolkit";
 import { CircleAgentToolPlace } from "./toolkitTypes";
+import { endingFromChoice } from "./turnEndings";
 import { CircleAgentTurnEnding } from "./turnOutcomeTypes";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
 
@@ -56,7 +70,7 @@ export const findCircleAgentWorkspace = Effect.fn("circleAgent.findWorkspace")(f
   );
 });
 
-type ChatOfferContext = Pick<CircleAgentLoadedContext, "agentReply" | "handoff" | "checkBack">;
+type ChatOfferContext = Pick<CircleAgentContext, "agentReply" | "handoff" | "checkBack">;
 
 export const circleAgentChatOffer = (
   mode: CircleAgentTrigger,
@@ -65,7 +79,7 @@ export const circleAgentChatOffer = (
   Option.match(
     Option.filter(
       Option.fromNullable(agentReply.threadRootId),
-      () => mode !== "checkBack" && Option.isNone(checkBack),
+      () => offersOutcome(circleAgentModeTraits(mode), "StartChat") && Option.isNone(checkBack),
     ),
     {
       onNone: (): CircleAgentChatOffer => "unavailable",
@@ -84,55 +98,82 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
   context,
   route,
   connections,
+  connectionActor,
+  memberSubscription,
 }: RunCircleAgentModelOptions) {
-  const { member, capabilities } = context;
+  const { reader, capabilities } = context;
   const { connectedCircle } = context.toolConversation.memory;
+  const traits = circleAgentModeTraits(mode);
+  const timeZone = Option.getOrNull(
+    Option.flatMapNullable(context.speaker, (speaker) => speaker.timeZone),
+  );
   const limitReached = yield* Ref.make(false);
   const outcomeOptions = {
     mode,
     decisions: capabilities.decisions,
     handoff: circleAgentChatOffer(mode, context),
+    memberSubscription,
     emoji: context.emoji,
     limitReached: Ref.get(limitReached),
     request: context.source.text,
     requestAsks: context.source.text.includes("?"),
     requestNamesAgents: namedRunAgents(context.source.text),
+    citations: Option.getOrUndefined(
+      Option.filter(
+        Option.map(context.unprompted, ({ citations }) => citations),
+        () => traits.citationRequired,
+      ),
+    ),
   };
   const offeredOutcomes = outcomeToolNames(outcomeOptions);
   const outcome = yield* makeOutcomeTools(outcomeOptions);
   const schedule = yield* makeScheduleCallTool({
-    member: { memberId: member.memberId, orgId: member.orgId },
+    member: { memberId: reader.memberId, orgId: reader.orgId },
     circleId: context.conversation.circle.id,
-    timeZone: usableTimeZone(Option.fromNullable(member.timeZone)),
+    timeZone: usableTimeZone(Option.fromNullable(timeZone)),
     writtenTexts: requestTexts(context),
     relationships: capabilities.memoryExtras,
     connectedCircle,
   });
-  const currentUser = { memberId: member.memberId, orgId: member.orgId, userId: member.userId };
-  const integrationTools = yield* loadIntegrationAgentTools({
-    user: currentUser,
-    mode: "unattended",
-    insertHost: {
-      kind: "reply",
-      circleId: context.conversation.circle.id,
-      conversationId: context.audience.sourcePostId,
-    },
-  }).pipe(Effect.provideService(ToolAudience, context.audience));
+  const integrationTools = yield* Effect.if(traits.integrationTools, {
+    onTrue: () =>
+      loadIntegrationAgentTools({
+        user: reader,
+        mode: "unattended",
+        insertHost: {
+          kind: "reply",
+          circleId: context.conversation.circle.id,
+          conversationId: context.audience.sourcePostId,
+        },
+      }).pipe(Effect.provideService(ToolAudience, context.audience)),
+    onFalse: () => Effect.succeed({}),
+  });
+  const notepad = yield* circleNotepadTurn({ turnId, mode, context });
+  const steerRun = steerRunOffer({
+    trigger: mode,
+    liveRun: context.liveRun,
+    sourceMessageId: context.source.replyId,
+  });
+  const conversationStatus = yield* conversationStatusOffer({ mode, context });
   const tools = yield* buildCircleAgentTools({
     turnId,
     place: CircleAgentToolPlace.Circle({
       audience: context.audience,
       mode,
       agentReply: context.agentReply,
+      notepad,
+      connectionActor,
+      steerRun: Option.getOrUndefined(steerRun),
+      conversationStatus: Option.getOrUndefined(conversationStatus),
     }),
     capabilities,
     memoryPermissions: context.toolConversation.memory,
-    currentUser,
+    currentUser: reader,
     connections,
     integrationTools,
     outcomeTools: outcome.tools,
     callTools: schedule.tools,
-    timeZone: member.timeZone,
+    timeZone,
     inputModalities: route.model.inputModalities ?? [],
     onLimitReached: Ref.set(limitReached, true),
     onSlowCall: outcome.handOffSlowCall,
@@ -142,14 +183,21 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     route,
     instructions: circleAgentInstructions({
       mode,
-      memberName: member.name,
+      traits,
+      speaker: Option.map(context.speaker, ({ name }) => ({ name })),
       circleName: context.conversation.circle.name,
       capabilities: { ...capabilities, memory: capabilities.memory && !connectedCircle },
       connectionsAvailable: Option.isSome(connections),
       emojiCap: context.emoji.cap,
       outcomeToolNames: offeredOutcomes,
+      liveRun: Option.getOrUndefined(Option.map(steerRun, ({ liveRun }) => liveRun)),
+      conversationStatus: Option.isSome(conversationStatus),
     }),
-    message: circleAgentMessage(context),
+    message: circleAgentMessage(context, {
+      customStatuses: Option.getOrUndefined(
+        Option.map(conversationStatus, ({ statuses }) => statuses),
+      ),
+    }),
     images: context.requestImages,
     tools,
     stopToolNames: offeredOutcomes,
@@ -162,6 +210,7 @@ type CircleAgentTurnStepsServices =
   | MemoryScheduling
   | SearchSyncScheduler
   | CircleAgentCheckBackScheduling
+  | QueuedMessageScheduling
   | PageRender;
 
 export const CircleAgentTurnStepsLive = Layer.effect(
@@ -171,118 +220,147 @@ export const CircleAgentTurnStepsLive = Layer.effect(
     agentsPaused: Effect.provide(agentWritesPaused, services),
     loadContext: (options) => Effect.provide(loadCircleAgentContext(options), services),
     resolveModel: (options) => Effect.provide(resolveCircleAgentModel(options), services),
+    nextRoute: (options) => Effect.provide(nextCircleAgentRoute(options), services),
     loadConnections: (options) => Effect.provide(loadCircleAgentConnections(options), services),
     runModel: (options) => Effect.provide(runCircleAgentModel(options), services),
   })),
 );
 
-type ModelTurn = CircleAgentOutcomeTurn & { readonly id: string };
+type ModelTurn = Pick<CircleAgentOutcomeTurn, "trigger"> & { readonly id: string };
 
-interface ModelTurnOptions {
+export interface ModelLoopTurnOptions {
   readonly turn: ModelTurn;
-  readonly context: CircleAgentLoadedContext;
+  readonly context: CircleAgentContext;
+  readonly resolution: CircleAgentModelResolution;
+  readonly connections: CircleAgentConnections;
+  readonly connectionActor: ConnectedToolsSearchActor;
 }
 
-export const endingFromChoice = (choice: Option.Option<CircleAgentChoice>, exhausted: boolean) =>
-  Option.match(choice, {
-    onSome: (chosen) => CircleAgentTurnEnding.Chose({ choice: chosen }),
-    onNone: () => (exhausted ? CircleAgentTurnEnding.Exhausted() : CircleAgentTurnEnding.Silent()),
-  });
+export const memberSubscriptionOf = ({ primary, fallback }: CircleAgentModelResolution) =>
+  primary.modelOwner === "member" || Option.isSome(fallback);
 
-const planForChoice = (choice: CircleAgentChoice) =>
-  CircleAgentChoice.$match(choice, {
-    Reply: ({ message }) => Option.some<CircleAgentPlan>({ kind: "answer", message }),
-    React: ({ key }) => Option.some<CircleAgentPlan>({ kind: "react", key }),
-    StartChat: ({ message, origin }) =>
-      Option.some<CircleAgentPlan>({ kind: "chat", message, origin }),
-    ScheduleCall: ({ message, call }) =>
-      Option.some<CircleAgentPlan>({ kind: "call", message, call }),
-    StartRun: ({ acknowledgement, brief, agent }) =>
-      Option.some<CircleAgentPlan>({ kind: "run", acknowledgement, brief, agent }),
-    StartDecision: () => Option.some<CircleAgentPlan>({ kind: "decision" }),
-    StayQuiet: () => Option.none<CircleAgentPlan>(),
-  });
-
-export const planForEnding = (ending: CircleAgentTurnEnding) =>
-  Match.value(ending).pipe(
-    Match.tag("Chose", ({ choice }) => planForChoice(choice)),
-    Match.tag("Moved", ({ chatId }) => Option.some<CircleAgentPlan>({ kind: "pointer", chatId })),
-    Match.orElse(() => Option.none<CircleAgentPlan>()),
-  );
-
-const chose = (choice: CircleAgentChoice) => CircleAgentTurnEnding.Chose({ choice });
-
-export const endingFromPlan = (plan: CircleAgentPlan) =>
-  Match.value(plan).pipe(
-    Match.discriminatorsExhaustive("kind")({
-      answer: ({ message }) => chose(CircleAgentChoice.Reply({ message })),
-      react: ({ key }) => chose(CircleAgentChoice.React({ key })),
-      chat: ({ message, origin }) => chose(CircleAgentChoice.StartChat({ message, origin })),
-      call: ({ message, call }) => chose(CircleAgentChoice.ScheduleCall({ message, call })),
-      run: ({ acknowledgement, brief, agent }) =>
-        chose(CircleAgentChoice.StartRun({ acknowledgement, brief, agent })),
-      decision: () => chose(CircleAgentChoice.StartDecision()),
-      pointer: ({ chatId }) => CircleAgentTurnEnding.Moved({ chatId }),
-    }),
-  );
-
-export const movedEnding = ({ handoff }: CircleAgentLoadedContext) =>
-  CircleAgentHandoff.$match(handoff, {
-    Moved: ({ chatId }) => Option.some(CircleAgentTurnEnding.Moved({ chatId })),
-    None: () => Option.none<CircleAgentTurnEnding>(),
-    Ready: () => Option.none<CircleAgentTurnEnding>(),
-  });
-
-interface ModelLoopTurnOptions extends ModelTurnOptions {
-  readonly route: CircleAgentModelRoute;
-}
-
-const modelLoopTurn = Effect.fn("circleAgent.turn.modelLoop")(function* ({
+export const modelLoopTurn = Effect.fn("circleAgent.turn.modelLoop")(function* ({
   turn,
   context,
-  route,
+  resolution,
+  connections,
+  connectionActor,
 }: ModelLoopTurnOptions) {
   const steps = yield* CircleAgentTurnSteps;
 
-  const { memberId, orgId, userId } = context.member;
-  const connections = yield* steps.loadConnections({
-    user: { memberId, orgId, userId },
-    connectedCircle: context.toolConversation.memory.connectedCircle,
-  });
   const connectionsAvailable = Option.isSome(connections);
+  const memberSubscription = memberSubscriptionOf(resolution);
+  const poolFailed = Option.some<CircleAgentPoolFallbackReason>("pool_failed");
+  const statsOn = (
+    route: CircleAgentModelRoute,
+    poolFallbackReason: Option.Option<CircleAgentPoolFallbackReason>,
+  ) => ({ owner: route.modelOwner, poolFallbackReason });
 
-  return yield* steps
-    .runModel({ turnId: turn.id, mode: turn.trigger, context, route, connections })
-    .pipe(
-      Effect.map(
-        ({ loop, choice }): CircleAgentModelTurn => ({
-          ending: endingFromChoice(choice, loop.exhausted),
-          model: Option.some({
-            provider: loop.modelProvider,
-            steps: loop.steps,
-            toolCalls: loop.toolCalls,
+  const attempt = (
+    route: CircleAgentModelRoute,
+    poolFallbackReason: Option.Option<CircleAgentPoolFallbackReason>,
+  ) =>
+    steps
+      .runModel({
+        turnId: turn.id,
+        mode: turn.trigger,
+        context,
+        route,
+        connections,
+        connectionActor,
+        memberSubscription,
+      })
+      .pipe(
+        Effect.map(
+          ({ loop, choice }): CircleAgentModelTurn => ({
+            ending: endingFromChoice(choice, loop.exhausted),
+            model: Option.some({
+              provider: loop.modelProvider,
+              steps: loop.steps,
+              toolCalls: loop.toolCalls,
+              ...statsOn(route, poolFallbackReason),
+            }),
+            connectionsAvailable,
           }),
-          connectionsAvailable,
+        ),
+        Effect.catchTags({
+          CircleAgentModelFailedError: ({ reason, provider, steps: stepCount, toolCalls }) =>
+            Effect.succeed<CircleAgentModelTurn>({
+              ending: CircleAgentTurnEnding.ModelFailed({ reason }),
+              model: Option.some({
+                provider,
+                steps: stepCount,
+                toolCalls,
+                ...statsOn(route, poolFallbackReason),
+              }),
+              connectionsAvailable,
+            }),
+          CircleAgentModelUnavailableError: ({ reason }) =>
+            Effect.succeed<CircleAgentModelTurn>({
+              ending: CircleAgentTurnEnding.ModelUnavailable({ reason }),
+              model: Option.some({
+                provider: route.modelProvider,
+                steps: 0,
+                toolCalls: 0,
+                ...statsOn(route, poolFallbackReason),
+              }),
+              connectionsAvailable,
+            }),
         }),
-      ),
-      Effect.catchTags({
-        CircleAgentModelFailedError: ({ reason, provider, steps: stepCount, toolCalls }) =>
-          Effect.succeed<CircleAgentModelTurn>({
-            ending: CircleAgentTurnEnding.ModelFailed({ reason }),
-            model: Option.some({ provider, steps: stepCount, toolCalls }),
-            connectionsAvailable,
-          }),
-        CircleAgentModelUnavailableError: ({ reason }) =>
-          Effect.succeed<CircleAgentModelTurn>({
-            ending: CircleAgentTurnEnding.ModelUnavailable({ reason }),
-            model: Option.some({ provider: route.modelProvider, steps: 0, toolCalls: 0 }),
-            connectionsAvailable,
-          }),
-      }),
-    );
+      );
+  const accountFailed =
+    (
+      route: CircleAgentModelRoute,
+      poolFallbackReason: Option.Option<CircleAgentPoolFallbackReason>,
+    ) =>
+    ({ provider, steps: stepCount }: CircleAgentPoolAccountFailedError) =>
+      Effect.succeed<CircleAgentModelTurn>({
+        ending: CircleAgentTurnEnding.ModelFailed({ reason: "model_failed" }),
+        model: Option.some({
+          provider,
+          steps: stepCount,
+          toolCalls: 0,
+          ...statsOn(route, poolFallbackReason),
+        }),
+        connectionsAvailable,
+      });
+
+  return yield* attempt(resolution.primary, resolution.poolFallbackReason).pipe(
+    Effect.catchTag("CircleAgentPoolAccountFailedError", (failed) =>
+      steps
+        .nextRoute({
+          organizationId: context.reader.orgId,
+          failedAccountId: failed.accountId,
+          fallback: resolution.fallback,
+        })
+        .pipe(
+          Effect.tap((next) =>
+            Effect.annotateCurrentSpan({
+              "circle_agent.turn.retry_reason": failed.reason,
+              "circle_agent.turn.retried": Option.isSome(next),
+            }),
+          ),
+          Effect.flatMap(
+            Option.match({
+              onNone: () =>
+                accountFailed(resolution.primary, resolution.poolFallbackReason)(failed),
+              onSome: (next) =>
+                attempt(next, poolFailed).pipe(
+                  Effect.catchTag(
+                    "CircleAgentPoolAccountFailedError",
+                    accountFailed(next, poolFailed),
+                  ),
+                ),
+            }),
+          ),
+        ),
+    ),
+  );
 });
 
-interface RunModelTurnOptions extends ModelTurnOptions {
+interface RunModelTurnOptions {
+  readonly turn: ModelTurn;
+  readonly context: CircleAgentLoadedContext;
   readonly route: CircleAgentModelRouteResolution;
 }
 
@@ -291,6 +369,11 @@ export const runModelTurn = Effect.fn("circleAgent.turn.model")(function* ({
   context,
   route,
 }: RunModelTurnOptions) {
+  const steps = yield* CircleAgentTurnSteps;
+
+  const { memberId, orgId, userId } = context.member;
+  const { connectedCircle } = context.toolConversation.memory;
+
   return yield* Either.match(route, {
     onLeft: ({ reason }) =>
       Effect.succeed<CircleAgentModelTurn>({
@@ -298,6 +381,17 @@ export const runModelTurn = Effect.fn("circleAgent.turn.model")(function* ({
         model: Option.none(),
         connectionsAvailable: false,
       }),
-    onRight: (resolved) => modelLoopTurn({ turn, context, route: resolved }),
+    onRight: (resolution) =>
+      steps.loadConnections({ user: { memberId, orgId, userId }, connectedCircle }).pipe(
+        Effect.flatMap((connections) =>
+          modelLoopTurn({
+            turn,
+            context,
+            resolution,
+            connections,
+            connectionActor: { memberId, orgId, personalConnections: !connectedCircle },
+          }),
+        ),
+      ),
   });
 });

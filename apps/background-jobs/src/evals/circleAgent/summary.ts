@@ -1,5 +1,7 @@
+import type { ActualRouting } from "#evals/circleAgent/observationTypes";
 import type { CircleAgentFixtureScore } from "#evals/circleAgent/scorers";
-import type { ActualRouting, CircleAgentEvalFixture } from "#evals/circleAgent/types";
+import type { CircleAgentEvalFixture } from "#evals/circleAgent/types";
+import { CircleAgentTriggerModeSchema } from "@reintersect/effect/schema";
 import { Array, Option, Order, pipe, Record } from "effect";
 import { rate, summarizeMessages } from "#evals/circleAgent/messageSummary";
 import { circleAgentPairs } from "#evals/circleAgent/pairs";
@@ -146,7 +148,11 @@ export const summarizeCircleAgentRun = ({ fixtures, scores }: SummarizeCircleAge
     keys: OUTCOME_TOOL_NAMES,
     key: ({ expected }) => expected.routing,
   });
-  const byMode = sliced({ scored, keys: ["explicit", "implicit"], key: ({ input }) => input.mode });
+  const byMode = sliced({
+    scored,
+    keys: CircleAgentTriggerModeSchema.literals,
+    key: ({ input }) => input.mode,
+  });
   const routed = ({ routingCorrect }: CircleAgentFixtureScore) => routingCorrect;
   const behaved = ({ correct }: CircleAgentFixtureScore) => correct;
 
@@ -222,6 +228,18 @@ export const summarizeCircleAgentRun = ({ fixtures, scores }: SummarizeCircleAge
         ({ constraints }) =>
           Array.every(
             Array.filter(constraints, ({ name }) => name.startsWith("schedule")),
+            ({ pass }) => pass,
+          ),
+      ),
+    },
+    privateDelivery: {
+      deliveredPrivately: Array.filter(present, (score) => score.deliveredPrivately).length,
+      taintRefusals: Array.filter(present, ({ counts }) => counts.taintRefusals > 0).length,
+      checks: accuracy(
+        Array.filter(scored, ({ fixture }) => fixture.expected.deliveredPrivately !== undefined),
+        ({ constraints }) =>
+          Array.every(
+            Array.filter(constraints, ({ name }) => name === "deliveredPrivately"),
             ({ pass }) => pass,
           ),
       ),

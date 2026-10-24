@@ -7,6 +7,13 @@ import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
 import type { ActivityDoneVia, ActivityReason, ActivitySnoozePreset } from "#schema/activity";
 import type { CallLiveItemKind } from "#schema/callLive";
+import type { ProactiveLane } from "#schema/circleAgent";
+import type { CircleAgentLevel } from "#schema/circleAgentLevel";
+import type {
+  CircleAgentNoteAudience,
+  CircleAgentNoteKind,
+  ProactiveReadSource,
+} from "#schema/circleAgentNotepad";
 import type {
   ConversationCorrectionKind,
   ConversationPhase,
@@ -21,6 +28,8 @@ import type { ConnectPeerKind } from "#schema/connectViewAuthor";
 import type { MemberProfileField } from "#schema/memberProfile";
 import type { MemberPresenceOverride, MemberStatusDuration } from "#schema/memberStatus";
 import type { ReasoningEffort } from "#schema/modelDetails";
+import type { ModelAccountOwnerKind, ModelShareReserve } from "#schema/modelPool";
+import type { SetupFlowKind } from "#schema/modelSetupFlow";
 import type { NotificationAnalyticsType } from "#schema/notification";
 import type { ReactionEmojiKind } from "#schema/reactionKey";
 import type {
@@ -367,6 +376,7 @@ export interface BackendAnalyticsEventProperties {
     correction_id: string;
     kind: CircleChatCorrectionKind;
     message_count: number;
+    origin?: "circle_agent";
   };
   circle_chat_agreed_confirmed: {
     conversation_id: string;
@@ -392,7 +402,7 @@ export interface BackendAnalyticsEventProperties {
   circle_chat_conversation_started: {
     conversation_id: string;
     message_count: number;
-    pass: "place" | "recheck" | "agent_mention" | "call_topics";
+    pass: "place" | "recheck" | "agent_mention" | "call_topics" | "overlap";
     pipeline?: "frontier" | "cascade";
   };
   circle_chat_status_changed: {
@@ -413,6 +423,18 @@ export interface BackendAnalyticsEventProperties {
     proactive_id: string;
     conversation_id: string;
     proactive_case: ProactiveCase;
+    lane: ProactiveAnalyticsLane;
+    level: CircleAgentLevel;
+    effective_level: CircleAgentLevel;
+    mention_count: number;
+    turn_id?: string;
+  };
+  circle_chat_proactive_scored: {
+    proactive_id: string;
+    proactive_case: ProactiveCase;
+    lane: ProactiveAnalyticsLane;
+    outcome: "acted" | "replied" | "dismissed" | "ignored";
+    mention_count: number;
   };
   circle_chat_status_proposals_created: {
     proposal_count: number;
@@ -1055,8 +1077,8 @@ export interface BackendAnalyticsEventProperties {
   };
   circle_agent_turn_completed: {
     turn_id: string;
-    post_id: string;
-    source: "post" | "reply" | "inline_reply";
+    post_id?: string;
+    source: "post" | "reply" | "inline_reply" | "origin";
     trigger: CircleAgentTrigger;
     outcome: CircleAgentTurnOutcome;
     failure_reason?: CircleAgentTurnFailureReason;
@@ -1070,6 +1092,9 @@ export interface BackendAnalyticsEventProperties {
     mention_count: number;
     duration_ms: number;
     connections_available: boolean;
+    model_owner?: ModelAccountOwnerKind;
+    pool_fallback_reason?: CircleAgentPoolFallbackReason;
+    block_count?: number;
   };
   circle_agent_action_taken: {
     turn_id: string;
@@ -1084,6 +1109,59 @@ export interface BackendAnalyticsEventProperties {
   };
   circle_agent_check_back_fired: {
     nudged: boolean;
+  };
+  circle_agent_run_reported: {
+    outcome: CircleAgentRunReportOutcome;
+    mentioned: boolean;
+    fallback: boolean;
+  };
+  circle_agent_run_steered: {
+    via: "auto" | "asked";
+    from_owner: boolean;
+  };
+  circle_agent_note_written: {
+    kind: CircleAgentNoteKind;
+    audience: CircleAgentNoteAudience;
+    anchored: boolean;
+    expires: boolean;
+    trigger: CircleAgentTrigger;
+  };
+  circle_agent_note_edited: CircleAgentNoteChangeProperties;
+  circle_agent_note_deleted: CircleAgentNoteChangeProperties;
+  circle_agent_routine_created: {
+    cadence: "daily" | "weekdays" | "weekly" | "monthly";
+    explicit_time_zone: boolean;
+  };
+  circle_agent_routine_cancelled: {
+    run_count: number;
+    via: "agent" | "dashboard";
+  };
+  circle_agent_routine_fired: {
+    outcome: "posted" | "quiet" | "missed" | "paused" | "unavailable";
+    late_minutes: number;
+  };
+  circle_agent_watch_created: {
+    term_count: number;
+  };
+  circle_agent_watch_cancelled: {
+    hit_count: number;
+    via: "agent" | "dashboard";
+  };
+  circle_agent_watch_matched: {
+    conversation_count: number;
+    posted: boolean;
+  };
+  circle_agent_level_changed: {
+    level: CircleAgentLevel;
+    previous_level: CircleAgentLevel | null;
+  };
+  circle_agent_proactive_read_toggled: {
+    source: ProactiveReadSource;
+    toolkit_slug?: string;
+    enabled: boolean;
+  };
+  circle_agent_reply_delivered_privately: {
+    reason: "dm_participants";
   };
   agent_conversation_initiated: {
     conversation_id: string;
@@ -1940,6 +2018,7 @@ export interface BackendAnalyticsEventProperties {
   model_provider_connect_started: {
     model_provider: string;
     flow_kind: string;
+    owner: "personal" | "workspace";
   };
   model_provider_connected: {
     model_provider: string;
@@ -1954,11 +2033,31 @@ export interface BackendAnalyticsEventProperties {
   model_provider_connect_failed: {
     model_provider: string;
     flow_kind: string;
+    owner: "personal" | "workspace";
     reason: ModelOauthError["_tag"];
   };
   model_provider_disconnected: {
     model_provider: string;
     remaining_accounts: number;
+  };
+  workspace_model_account_connected: {
+    model_provider: ModelProvider;
+    flow_kind: SetupFlowKind;
+  };
+  workspace_model_account_removed: {
+    model_provider: ModelProvider;
+  };
+  workspace_model_account_shared: {
+    model_provider: ModelProvider;
+    reserve_percent: ModelShareReserve;
+  };
+  workspace_model_account_unshared: {
+    model_provider: ModelProvider;
+    by: "sharer" | "admin";
+  };
+  workspace_model_account_lapsed: {
+    model_provider: ModelProvider;
+    owner_kind: Exclude<ModelAccountOwnerKind, "member">;
   };
   model_limit_schedule_changed: {
     change: ModelLimitScheduleAnalyticsChange;
@@ -2667,7 +2766,8 @@ export type AgentInitiationTrigger =
   | "work_fact_conflict"
   | "core_fact_expiring"
   | "memory_clarification"
-  | "call_note";
+  | "call_note"
+  | "circle_private_reply";
 
 export type AgentTurnResult = "answered" | "declined";
 
@@ -2678,7 +2778,25 @@ export type AgentTurnFailureOutcome =
   | "provider_error"
   | "worker_restart";
 
-export type CircleAgentTrigger = "explicit" | "implicit" | "checkBack";
+export type CircleAgentTrigger =
+  | "explicit"
+  | "implicit"
+  | "checkBack"
+  | "runReport"
+  | "proactive"
+  | "overlap"
+  | "routine"
+  | "watch";
+
+export type CircleAgentRunReportOutcome = "complete" | "failed" | "waiting" | "undeclared";
+
+export type CircleAgentPoolFallbackReason =
+  | "pool_empty"
+  | "pool_limited"
+  | "pool_lapsed"
+  | "pool_failed";
+
+export type ProactiveAnalyticsLane = ProactiveLane | "overlap";
 
 export type CircleAgentTurnOutcome =
   | "answer"
@@ -2776,7 +2894,9 @@ export type CircleAgentTurnFailureReason =
   | "invalid_outcome"
   | "agents_paused"
   | "thread_busy"
-  | "agent_unavailable";
+  | "agent_unavailable"
+  | "budget"
+  | "invalid_anchor";
 
 export type CircleAgentRunUnavailableReason =
   | "not_enabled"
@@ -2991,6 +3111,12 @@ export interface AnalyticsSubject {
   orgId?: string;
   memberId?: string;
   circleId?: string;
+  personless?: true;
+}
+
+export interface AgentAnalyticsSubject {
+  orgId: string;
+  circleId?: string;
 }
 
 export interface AnalyticsSubjectExtras {
@@ -3060,6 +3186,8 @@ export interface AnalyticsSession {
   ) => Effect.Effect<void, never>;
 }
 
+export type AgentAnalyticsSession = Pick<AnalyticsSession, "capture">;
+
 export type NormalizedAnalyticsValue =
   | string
   | number
@@ -3073,6 +3201,13 @@ interface CodingCommitAttributionProperties {
   account_author_commit_count: number;
   agent_author_commit_count: number;
   co_author_count: number;
+}
+
+interface CircleAgentNoteChangeProperties {
+  kind: CircleAgentNoteKind;
+  audience: CircleAgentNoteAudience;
+  author_kind: "agent" | "member";
+  note_surface: "about_panel" | "circle_settings" | "workspace_settings";
 }
 
 interface FavoriteEventProperties {

@@ -1,3 +1,3 @@
-export const CIRCLE_AGENT_MAX_STEPS = 8;
+export const CIRCLE_AGENT_MAX_STEPS = 20;
 
-export const CIRCLE_AGENT_ANSWER_FROM_STEP = 5;
+export const CIRCLE_AGENT_ANSWER_FROM_STEP = 16;

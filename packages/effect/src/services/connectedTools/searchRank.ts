@@ -13,6 +13,7 @@ import { namedBy, orderHits, scoreOf } from "./searchOrder";
 import {
   DEFAULT_SEARCH_TUNING,
   hybridQuery,
+  readOnlyAllows,
   runnableFilter,
   scopedToolkits,
   suggestionFilter,
@@ -137,7 +138,10 @@ export const rankConnectorTools = Effect.fn("connectedTools.search.rank")(functi
     ],
     { concurrency: 2 },
   );
-  const pinned = Array.filter(pinnedDocuments, (hit) => !hit.deprecated);
+  const pinned = Array.filter(
+    pinnedDocuments,
+    (hit) => !hit.deprecated && readOnlyAllows(scope)(hit),
+  );
   const reranked = yield* Effect.forEach(
     queries,
     (query, index) =>

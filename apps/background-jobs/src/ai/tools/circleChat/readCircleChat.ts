@@ -2,7 +2,8 @@ import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Schema } from "effect";
+import { Array, Option, pipe, Schema } from "effect";
+import { imageTagAssetIds } from "#ai/imageTags";
 import { EntityId, ToolExecutionFailedError } from "#ai/tools/lib";
 import { ChatEntry, CircleSummary } from "./chatSchemas";
 import {
@@ -82,3 +83,20 @@ export const ReadCircleChat = Tool.make("ReadCircleChat", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
+
+const IMAGE_ATTACHMENT_KINDS = ["image", "gif"];
+
+export const readCircleChatImageIds = ({ entries }: Tool.SuccessEncoded<typeof ReadCircleChat>) =>
+  pipe(
+    Array.reverse(entries),
+    Array.flatMap((entry) =>
+      entry.kind === "message"
+        ? [
+            ...imageTagAssetIds(entry.text),
+            ...Array.filterMap(entry.attachments ?? [], ({ assetId, kind }) =>
+              Option.liftPredicate(assetId, () => Array.contains(IMAGE_ATTACHMENT_KINDS, kind)),
+            ),
+          ]
+        : [],
+    ),
+  );

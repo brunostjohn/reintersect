@@ -16,6 +16,7 @@ export const appQueries = {
     builder.app
       .where("organizationId", "=", ctx.orgId)
       .where("ownerMemberId", "=", ctx.memberId)
+      .where("system", "=", false)
       .where("archivedAt", "IS", null)
       .orderBy("createdAt", "desc"),
   ),
@@ -23,6 +24,7 @@ export const appQueries = {
     builder.app
       .where("id", "=", appId)
       .where("organizationId", "=", ctx.orgId)
+      .where("system", "=", false)
       .where(({ cmp, exists, or }) =>
         or(
           cmp("ownerMemberId", "=", ctx.memberId),

@@ -59,6 +59,7 @@ const structuringAfterEdit = Effect.fn("test.structuringAfterEdit")(function* (i
   }).pipe(
     Effect.provideService(CircleChatStructuringScheduler, {
       schedule: (request) => Ref.update(requests, Array.append(request)),
+      steerRun: () => Effect.void,
     }),
   );
 

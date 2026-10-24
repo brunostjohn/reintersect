@@ -5,6 +5,7 @@ import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { ModelCredentialsMissingError } from "@reintersect/effect/errors";
+import { CredentialOwner } from "@reintersect/effect/services";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { UserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import { APICallError } from "ai";
@@ -25,9 +26,9 @@ vi.mock("@reintersect/effect/ai", async (importOriginal) => {
 
   return {
     ...original,
-    createClaudeCode: (userId: string, options: Record<string, unknown>) =>
+    createClaudeCode: (owner: CredentialOwner, options: Record<string, unknown>) =>
       EffectRuntime.suspend(() => {
-        stub.adapters.push({ userId, ...options });
+        stub.adapters.push({ owner, ...options });
 
         return stub.accountsListed
           ? EffectRuntime.succeed(() => stub.model)
@@ -116,7 +117,9 @@ describe("WarmupSenderLive", () => {
       expect(sent.sentAt).toBe(NOW);
       expect(sent.headers).toBeInstanceOf(Headers);
       expect(sent.headers.get("anthropic-ratelimit-unified-5h-reset")).toBe(String(NOW_SECONDS));
-      expect(stub.adapters).toMatchObject([{ userId: USER_ID, accountId: ACCOUNT_ID }]);
+      expect(stub.adapters).toMatchObject([
+        { owner: CredentialOwner.User({ userId: USER_ID }), accountId: ACCOUNT_ID },
+      ]);
       expect((model.doGenerateCalls[0] as LanguageModelV4CallOptions).maxOutputTokens).toBe(16);
     }).pipe(Effect.provide(TestLayer));
   });

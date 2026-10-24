@@ -1,10 +1,15 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { SessionCtx } from "@reintersect/zero/helpers";
-import { validateModelSelection } from "@reintersect/effect/services";
+import {
+  CredentialOwner,
+  readWorkspacePool,
+  validateModelSelection,
+  validatePoolModelSelection,
+} from "@reintersect/effect/services";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { requireWorkspaceAdmin } from "@reintersect/zero/mutations";
-import { Effect } from "effect";
+import { Array, Effect, Option } from "effect";
 
 interface ValidateCircleAgentModelOptions {
   readonly provider: ModelProvider;
@@ -35,7 +40,7 @@ export const validateCircleAgentModel = ({
     modelProvider: provider,
     modelId,
     reasoningEffort: reasoningEffort ?? undefined,
-    userId,
+    owner: CredentialOwner.User({ userId }),
   }).pipe(
     Effect.catchTags({
       ModelCredentialsMissingError: () =>
@@ -53,3 +58,35 @@ export const validateCircleAgentModel = ({
     }),
     Effect.asVoid,
   );
+
+export interface ValidateWorkspaceCircleAgentModelOptions extends ValidateCircleAgentModelOptions {
+  readonly organizationId: string;
+}
+
+export const validateWorkspaceCircleAgentModel = Effect.fn("circleAgentModel.validateWorkspace")(
+  function* (options: ValidateWorkspaceCircleAgentModelOptions) {
+    const { organizationId, provider, modelId, reasoningEffort } = options;
+
+    const pool = yield* readWorkspacePool({ organizationId, provider });
+
+    if (Array.isEmptyReadonlyArray(pool)) return yield* validateCircleAgentModel(options);
+
+    const model = yield* validatePoolModelSelection({ organizationId, provider, modelId });
+
+    if (Option.isNone(model)) {
+      return yield* new NotAllowedException({
+        message: "This model isn't available on the workspace's subscriptions.",
+      });
+    }
+
+    const effortSupported =
+      reasoningEffort === null ||
+      Array.contains(model.value.reasoningEfforts ?? [], reasoningEffort);
+
+    if (!effortSupported) {
+      return yield* new NotAllowedException({
+        message: "This model doesn't support the selected reasoning effort.",
+      });
+    }
+  },
+);

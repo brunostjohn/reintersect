@@ -2,6 +2,7 @@ import type { ConnectorExecuteEnvelope } from "@reintersect/database/agentTransc
 import type {
   ComposioExecution,
   ComposioRawResponse,
+  ComposioToolRef,
   ConnectedToolRef,
   McpToolInvocation,
   McpToolOutput,
@@ -15,10 +16,12 @@ import {
   AnalyticsService,
   Composio,
   ComposioExecuteClient,
+  ConnectedToolCatalogUnavailableError,
   ConnectedToolExecuteCatalog,
   ConnectedToolNotFoundError,
   ConnectorCatalogComposio,
   GITHUB_MUTATION_REJECTION,
+  isWriteItem,
   McpAppClients,
   RedisClientService,
   resolveMcpInputRequest,
@@ -43,6 +46,7 @@ import {
 import { beforeEach, vi } from "vitest";
 import { UNATTENDED_APPROVAL_MESSAGE } from "#ai/approvals/index";
 import { executeConnectorTools } from "./execute";
+import { READ_ONLY_REFUSAL_MESSAGE } from "./executeConstants";
 import { ITEM_OUTPUT_MAX_CHARS } from "./executeTruncation";
 import { executeConnectedTools } from "./toolsExecute";
 import { executeModelOutput } from "./toolsModelOutput";
@@ -84,7 +88,7 @@ vi.mock("@reintersect/effect/services", async (importOriginal) => {
   };
 });
 
-const composioRef = (slug: string, toolkit: string, readOnly: boolean): ConnectedToolRef => ({
+const composioRef = (slug: string, toolkit: string, readOnly: boolean): ComposioToolRef => ({
   source: "composio",
   slug,
   toolkit,
@@ -97,7 +101,17 @@ const composioRef = (slug: string, toolkit: string, readOnly: boolean): Connecte
 
 const MCP_SLUG = "mcp_linear__create_issue";
 
+const UNCHECKED_SLUG = "LINEAR_UNCHECKED_TOOL";
+
+const webRef = (slug: string): ConnectedToolRef => ({
+  ...composioRef(slug, "composio_search", false),
+  noAuth: true,
+});
+
 const REFS: Readonly<Record<string, ConnectedToolRef>> = {
+  COMPOSIO_SEARCH_WEB: webRef("COMPOSIO_SEARCH_WEB"),
+  COMPOSIO_SEARCH_FETCH_URL_CONTENT: webRef("COMPOSIO_SEARCH_FETCH_URL_CONTENT"),
+  COMPOSIO_SEARCH_TRENDS: webRef("COMPOSIO_SEARCH_TRENDS"),
   LINEAR_LIST_ISSUES: composioRef("LINEAR_LIST_ISSUES", "linear", true),
   LINEAR_CREATE_ISSUE: composioRef("LINEAR_CREATE_ISSUE", "linear", false),
   GITHUB_LIST_ISSUES: composioRef("GITHUB_LIST_ISSUES", "github", true),
@@ -239,11 +253,20 @@ const makeHarness = ({
     };
     const catalog = {
       resolve: (slug: string) =>
-        Option.match(Option.fromNullable(REFS[slug]), {
-          onNone: () =>
-            Effect.fail(new ConnectedToolNotFoundError({ slug, didYouMean: ["LINEAR_GET_ISSUE"] })),
-          onSome: Effect.succeed,
-        }),
+        slug === UNCHECKED_SLUG
+          ? Effect.fail(
+              new ConnectedToolCatalogUnavailableError({
+                dependency: "search-index",
+                message: "Tool search is unavailable right now.",
+              }),
+            )
+          : Option.match(Option.fromNullable(REFS[slug]), {
+              onNone: () =>
+                Effect.fail(
+                  new ConnectedToolNotFoundError({ slug, didYouMean: ["LINEAR_GET_ISSUE"] }),
+                ),
+              onSome: Effect.succeed,
+            }),
       suggest: () => Effect.succeed(["mcp_linear__search_issues"]),
       removeTool: (ref: ConnectedToolRef) => Ref.update(removed, (all) => [...all, ref.slug]),
       updateToolVersion: () => Effect.void,
@@ -478,6 +501,91 @@ describe("executeConnectorTools", () => {
         error: "This tool no longer exists. Retrying won't help. Did you mean LINEAR_GET_ISSUE?",
       });
       expect(final.data.results[1]).toMatchObject({ status: "succeeded" });
+    }),
+  );
+
+  it.effect("says a Reintersect service didn't answer when the catalog can't check a tool", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({});
+
+      const final = finalOf(
+        yield* collect({ ...OPTIONS, items: [item(UNCHECKED_SLUG)] }).pipe(
+          Effect.provide(harness.layer),
+        ),
+      );
+
+      expect(final.data.results[0]).toMatchObject({
+        status: "failed",
+        error:
+          "Couldn't run this tool because a Reintersect service didn't answer. Retrying may help.",
+      });
+    }),
+  );
+
+  it.effect(
+    "runs only reads in a read-only turn and refuses writes, missing and unchecked tools",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({});
+
+        const final = finalOf(
+          yield* collect({
+            ...OPTIONS,
+            mode: "unattended",
+            agentKind: "circle_agent",
+            conversationId: undefined,
+            readOnly: true,
+            items: [
+              item("LINEAR_LIST_ISSUES"),
+              item("LINEAR_CREATE_ISSUE", { title: "Fix" }),
+              item(MCP_SLUG, { title: "Fix" }),
+              item("LINEAR_LIST_ISSUE"),
+              item(UNCHECKED_SLUG),
+            ],
+          }).pipe(Effect.provide(harness.layer)),
+        );
+
+        expect(statusesOf(final)).toEqual(["succeeded", "failed", "failed", "failed", "failed"]);
+        expect(Array.map(Array.drop(final.data.results, 1), ({ response }) => response)).toEqual(
+          Array.replicate({ successful: false, data: null, error: READ_ONLY_REFUSAL_MESSAGE }, 4),
+        );
+        expect(Array.map(yield* Ref.get(harness.executed), ({ slug }) => slug)).toEqual([
+          "LINEAR_LIST_ISSUES",
+        ]);
+        expect(yield* Ref.get(harness.mcpCalls)).toEqual([]);
+        expect(yield* Ref.get(harness.removed)).toEqual([]);
+      }),
+  );
+
+  it.effect("runs the known web reads in a read-only turn without a read-only tag", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({});
+
+      const final = finalOf(
+        yield* collect({
+          ...OPTIONS,
+          mode: "unattended",
+          agentKind: "circle_agent",
+          conversationId: undefined,
+          readOnly: true,
+          items: [
+            item("COMPOSIO_SEARCH_WEB", { query: "postgres release" }),
+            item("COMPOSIO_SEARCH_FETCH_URL_CONTENT", { url: "https://example.com" }),
+            item("COMPOSIO_SEARCH_TRENDS", { query: "postgres" }),
+          ],
+        }).pipe(Effect.provide(harness.layer)),
+      );
+
+      expect(isWriteItem(webRef("COMPOSIO_SEARCH_WEB"))).toBe(false);
+      expect(isWriteItem(webRef("COMPOSIO_SEARCH_TRENDS"))).toBe(true);
+      expect(statusesOf(final)).toEqual(["succeeded", "succeeded", "failed"]);
+      expect(final.data.results[2]).toMatchObject({ error: READ_ONLY_REFUSAL_MESSAGE });
+      const executed = Array.map(yield* Ref.get(harness.executed), ({ slug }) => slug);
+
+      expect(executed).toHaveLength(2);
+      expect(executed).toEqual(
+        expect.arrayContaining(["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"]),
+      );
     }),
   );
 

@@ -4,7 +4,14 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX } from "@reintersect/effect/services";
 import { Effect, Option, pipe } from "effect";
-import { messageTitleText, postBodyText, replyBodyText } from "./agentMessageText";
+import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
+import {
+  messageAssetText,
+  messageTitleText,
+  postBodyText,
+  replyBodyText,
+} from "./agentMessageText";
+import { assetTextField } from "./assetText";
 
 export const POST_MESSAGE_SELECT = {
   authorId: true,
@@ -17,6 +24,7 @@ export const POST_MESSAGE_SELECT = {
 } as const;
 
 export const REPLY_MESSAGE_SELECT = {
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   authorId: true,
   content: true,
   createdAt: true,
@@ -47,6 +55,7 @@ export const replyMessageDocumentId = (replyId: string) =>
   `${AGENT_MESSAGE_DOCUMENT_ID_PREFIX.reply}${replyId}`;
 
 interface PostMessageDocumentOptions {
+  readonly assetText: string;
   readonly authorMemberId: string;
   readonly circleId: string;
   readonly createdAt: Date;
@@ -59,6 +68,7 @@ interface PostMessageDocumentOptions {
 }
 
 const postMessageDocument = ({
+  assetText,
   authorMemberId,
   circleId,
   createdAt,
@@ -85,6 +95,7 @@ const postMessageDocument = ({
         createdAt: Math.floor(createdAt.getTime() / 1000),
         title,
         parentReplyId,
+        ...assetTextField(assetText),
       }),
     ),
   );
@@ -95,9 +106,11 @@ export const buildPostMessageDocument = Effect.fn("meilisearch.buildPostMessageD
       title: post.title as JSONContent,
       aiGeneratedTitle: post.aiGeneratedTitle,
     });
-    const text = yield* postBodyText(post.content as JSONContent);
+    const content = post.content as JSONContent;
+    const text = yield* postBodyText(content);
 
     return postMessageDocument({
+      assetText: messageAssetText({ content }),
       authorMemberId: post.authorId,
       circleId: post.team.id,
       createdAt: post.createdAt,
@@ -121,9 +134,11 @@ export const buildReplyMessageDocument = Effect.fn("meilisearch.buildReplyMessag
       title: post.value.title as JSONContent,
       aiGeneratedTitle: post.value.aiGeneratedTitle,
     });
-    const text = yield* replyBodyText(reply.content as JSONContent);
+    const content = reply.content as JSONContent;
+    const text = yield* replyBodyText(content);
 
     return postMessageDocument({
+      assetText: messageAssetText({ content, attachments: reply.attachments }),
       authorMemberId: reply.authorId,
       circleId: post.value.team.id,
       createdAt: reply.createdAt,

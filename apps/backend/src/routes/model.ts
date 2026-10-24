@@ -1,27 +1,23 @@
-import type { ModelProvider } from "@reintersect/database";
-import {
-  type ConnectOutcome,
-  type ModelDetails,
-  parseAuthorizationGrant,
-} from "@reintersect/effect/schema";
+import { type ModelDetails, parseAuthorizationGrant } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
   GenericError,
+  listPoolModels,
   readToolkitMetadata,
   readToolMetadata,
+  readWorkspacePool,
   UserModelCredentials,
 } from "@reintersect/effect/services";
-import { Array, Effect, Layer, Option } from "effect";
-import {
-  listAndCacheModels,
-  readAvailableModels,
-  refreshAvailableModels,
-} from "#availableModelsCache";
+import { Array, Effect, Layer, Option, pipe } from "effect";
+import { listAndCacheModels, readAvailableModels } from "#availableModelsCache";
 import { CurrentPaid } from "#client";
-import { scheduleActivation } from "#marketing/scheduling";
 import { PaidRpcMiddlewareLive } from "#middleware/index";
 import { refreshAccountUsage } from "#refreshAccountUsage";
+import { requireAdminOrOwner } from "#routes/integrations.utils";
+import { recordConnected, resolveConnectOwner } from "#routes/modelConnect";
 import { ModelRPC } from "#rpc";
+
+const POOL_LISTING_CONCURRENCY = 4;
 
 const summarizeVendors = (models: readonly ModelDetails[]) => ({
   models,
@@ -48,36 +44,6 @@ const readToolMeta = Effect.fn("model.readToolMeta")(
   },
   Effect.onError((cause) => Effect.logError("Failed to handle model.readToolMeta", { cause })),
 );
-
-interface ConnectedAccountsOptions {
-  readonly userId: string;
-  readonly provider: ModelProvider;
-  readonly outcome: ConnectOutcome;
-}
-
-const connectedAccounts = Effect.fn("ModelRPCLive.connectedAccounts")(function* ({
-  userId,
-  provider,
-  outcome,
-}: ConnectedAccountsOptions) {
-  const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
-
-  const accountCount = yield* umc.listAccounts({ userId, credentialsType: provider }).pipe(
-    Effect.map(Array.length),
-    Effect.tapError((error) =>
-      Effect.logWarning("Failed to count model accounts for analytics", {
-        provider,
-        reason: error._tag,
-      }),
-    ),
-    Effect.orElseSucceed(() => 1),
-  );
-
-  return {
-    is_additional_account: outcome === "Added" && accountCount > 1,
-    account_count: accountCount,
-  };
-});
 
 export const ModelRPCLive = ModelRPC.toLayer(
   Effect.gen(function* () {
@@ -122,20 +88,61 @@ export const ModelRPCLive = ModelRPC.toLayer(
           fixtureModels ? [...models, ...UserModelCredentials.FIXTURE_MODEL_DETAILS] : models,
         );
       }),
+      GetWorkspacePoolModels: Effect.fn("ModelRPCLive.GetWorkspacePoolModels")(function* () {
+        const { org, member } = yield* CurrentPaid;
 
-      BeginOauth: Effect.fn("ModelRPCLive.BeginOauth")(function* ({ provider, preferredFlow }) {
+        yield* requireAdminOrOwner(member);
+
+        const entries = yield* readWorkspacePool({ organizationId: org.id }).pipe(
+          Effect.catchTag("UserModelCredentialsProviderError", (error) =>
+            Effect.logError("Failed to read the workspace pool", { reason: error.cause._tag }).pipe(
+              Effect.zipRight(
+                Effect.fail(new GenericError({ message: "Failed to read the workspace pool" })),
+              ),
+            ),
+          ),
+        );
+        const listings = yield* Effect.forEach(
+          entries,
+          ({ owner, provider, authId }) => listPoolModels({ owner, provider, accountId: authId }),
+          { concurrency: POOL_LISTING_CONCURRENCY },
+        );
+
+        return summarizeVendors(
+          pipe(
+            listings,
+            Array.flatten,
+            Array.dedupeWith(
+              (left, right) => left.provider === right.provider && left.id === right.id,
+            ),
+          ),
+        );
+      }),
+
+      BeginOauth: Effect.fn("ModelRPCLive.BeginOauth")(function* ({
+        provider,
+        preferredFlow,
+        owner,
+      }) {
         const { org, member, user } = yield* CurrentPaid;
 
         const session = analytics.sessionFromAuth({ user, member, org });
+        const { credentialOwner } = yield* resolveConnectOwner(owner);
 
         const begun = yield* umc
-          .beginOauth({ credentialsType: provider, userId: user.id, preferredFlow })
+          .beginOauth({
+            credentialsType: provider,
+            userId: user.id,
+            owner: credentialOwner,
+            preferredFlow,
+          })
           .pipe(
             UserModelCredentials.refineModelOauthFailure,
             Effect.tapError((failure) =>
               session.capture("model_provider_connect_failed", {
                 model_provider: provider,
                 flow_kind: preferredFlow ?? "Unknown",
+                owner,
                 reason: failure._tag,
               }),
             ),
@@ -144,58 +151,64 @@ export const ModelRPCLive = ModelRPC.toLayer(
         yield* session.capture("model_provider_connect_started", {
           model_provider: provider,
           flow_kind: begun.flow._tag,
+          owner,
         });
 
         return begun;
       }),
-      PollDeviceAuth: Effect.fn("ModelRPCLive.PollDeviceAuth")(function* ({ provider }) {
+      PollDeviceAuth: Effect.fn("ModelRPCLive.PollDeviceAuth")(function* ({ provider, owner }) {
         const { org, member, user } = yield* CurrentPaid;
 
         const session = analytics.sessionFromAuth({ user, member, org });
+        const { credentialOwner, connectedByMemberId } = yield* resolveConnectOwner(owner);
 
         const progress = yield* umc
-          .pollDeviceAuth({ credentialsType: provider, userId: user.id })
+          .pollDeviceAuth({
+            credentialsType: provider,
+            userId: user.id,
+            owner: credentialOwner,
+            connectedByMemberId,
+          })
           .pipe(
             UserModelCredentials.refineModelOauthFailure,
             Effect.tapError((failure) =>
               session.capture("model_provider_connect_failed", {
                 model_provider: provider,
                 flow_kind: "Device",
+                owner,
                 reason: failure._tag,
               }),
             ),
           );
 
         if (progress._tag === "Authorized") {
-          yield* refreshAvailableModels(user.id);
-
-          const accounts = yield* connectedAccounts({
-            userId: user.id,
+          yield* recordConnected({
+            owner,
             provider,
+            flowKind: "Device",
             outcome: progress.outcome,
+            email: progress.email,
           });
-
-          yield* session.capture("model_provider_connected", {
-            model_provider: provider,
-            flow_kind: "Device",
-            ...accounts,
-            $set_once: { first_model_provider_connected_at: new Date() },
-          });
-
-          yield* scheduleActivation("providerConnected", user.id);
         }
 
         return progress;
       }),
-      CompleteOauth: Effect.fn("ModelRPCLive.CompleteOauth")(function* ({ provider, grant }) {
+      CompleteOauth: Effect.fn("ModelRPCLive.CompleteOauth")(function* ({
+        provider,
+        grant,
+        owner,
+      }) {
         const { org, member, user } = yield* CurrentPaid;
 
         const session = analytics.sessionFromAuth({ user, member, org });
+        const { credentialOwner, connectedByMemberId } = yield* resolveConnectOwner(owner);
 
         const completed = yield* umc
           .completeOauth({
             credentialsType: provider,
             userId: user.id,
+            owner: credentialOwner,
+            connectedByMemberId,
             grant: parseAuthorizationGrant(grant),
           })
           .pipe(
@@ -204,30 +217,19 @@ export const ModelRPCLive = ModelRPC.toLayer(
               session.capture("model_provider_connect_failed", {
                 model_provider: provider,
                 flow_kind: "Paste",
+                owner,
                 reason: failure._tag,
               }),
             ),
           );
 
-        yield* refreshAvailableModels(user.id);
-
-        const accounts = yield* connectedAccounts({
-          userId: user.id,
+        yield* recordConnected({
+          owner,
           provider,
+          flowKind: "Paste",
           outcome: completed.outcome,
+          email: completed.email,
         });
-
-        yield* session.capture("model_provider_connected", {
-          model_provider: provider,
-          flow_kind: "Paste",
-          email_domain: Option.getOrUndefined(
-            Option.flatMap(completed.email, (email) => Array.get(email.split("@"), 1)),
-          ),
-          ...accounts,
-          $set_once: { first_model_provider_connected_at: new Date() },
-        });
-
-        yield* scheduleActivation("providerConnected", user.id);
 
         return completed;
       }),

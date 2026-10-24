@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ProactiveReadState } from "./proactiveReads";
   import type { MyMcpConnectionRow } from "./types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -11,13 +12,15 @@
   import { CONNECTION_TONE_CLASS, formatConnectionDate } from "$lib/components/connections";
   import McpServerTile from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpServerTile.svelte";
   import { RECONNECT_PILL_CLASS } from "./connectionRowStyles";
+  import ProactiveReadSwitch from "./ProactiveReadSwitch.svelte";
 
   interface Props {
     connection: MyMcpConnectionRow;
+    proactiveRead?: ProactiveReadState;
     onRequestDisconnect: (connection: MyMcpConnectionRow) => void;
   }
 
-  const { connection, onRequestDisconnect }: Props = $props();
+  const { connection, proactiveRead, onRequestDisconnect }: Props = $props();
 
   const reconnectHref = $derived(
     connection.reconnectable
@@ -40,11 +43,8 @@
 </script>
 
 <DropdownContextMenu.Root>
-  <DropdownContextMenu.Area>
-    <div
-      class="group @container flex items-center gap-3.5 px-4 py-4 sm:px-5"
-      data-testid="mcp-connection-row"
-    >
+  <DropdownContextMenu.Area class="block px-4 py-4 sm:px-5">
+    <div class="group @container flex items-center gap-3.5" data-testid="mcp-connection-row">
       {#if connection.appId === null}
         <McpServerTile />
       {:else}
@@ -90,6 +90,11 @@
         {/snippet}
       </DropdownContextMenu.Button>
     </div>
+    {#if proactiveRead}
+      <div class="mt-3 pl-[2.375rem]">
+        <ProactiveReadSwitch read={proactiveRead} />
+      </div>
+    {/if}
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content>
     {#if reconnectHref !== null}

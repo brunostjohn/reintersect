@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, userEvent, within } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import CircleGeneralPlayground from "./CircleGeneralPlayground.svelte";
   import CircleSettingsGeneral from "./CircleSettingsGeneral.svelte";
   import CircleSettingsSkeleton from "./CircleSettingsSkeleton.svelte";
@@ -41,6 +41,104 @@
     ).toHaveTextContent("😀");
   };
 
+  const showsSubscriptionGap = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(
+      await within(canvasElement).findByText(m.circle_agent_notepad_level_needs_subscription()),
+    ).toBeVisible();
+  };
+
+  const MANY_NOTES = 10;
+
+  const noteRows = (canvasElement: HTMLElement) =>
+    canvasElement.querySelectorAll("[data-circle-agent-settings] [data-notepad-note]");
+
+  const capsNotesAtFive = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(5));
+    await expect(
+      canvas.getByRole("heading", { name: m.circle_agent_notepad_section_label() }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: m.circle_agent_notepad_see_all() }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.queryByRole("link", { name: m.circle_agent_notepad_see_all() })).toBeNull();
+    await expect(
+      canvas.getAllByRole("button", { name: m.circle_agent_notepad_note_options() })[0],
+    ).toBeVisible();
+  };
+
+  const expandsInPlace = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(5));
+
+    const toggle = canvas.getByRole("button", { name: m.circle_agent_notepad_see_all() });
+    const list = canvasElement.ownerDocument.getElementById(
+      toggle.getAttribute("aria-controls") ?? "",
+    );
+
+    await expect(list?.tagName).toBe("UL");
+    await userEvent.click(toggle);
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(MANY_NOTES));
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toHaveTextContent(m.common_actions_show_fewer());
+    await userEvent.click(toggle);
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(5));
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveTextContent(m.circle_agent_notepad_see_all());
+  };
+
+  const showsAFewNotes = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(3));
+    await expect(
+      within(canvasElement).queryByRole("button", { name: m.circle_agent_notepad_see_all() }),
+    ).toBeNull();
+  };
+
+  const showsNoNotesYet = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByText(m.circle_agent_notepad_notes_empty())).toBeVisible();
+    await expect(canvas.getByText(m.circle_agent_notepad_level_label())).toBeVisible();
+  };
+
+  const waitsForNotes = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelector('[data-testid="circle-settings-skeleton-emoji"]'),
+      ).not.toBeNull(),
+    );
+    await expect(canvasElement.querySelector("[data-circle-agent-settings]")).toBeNull();
+  };
+
+  const showsNotesFailure = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByText(m.circle_agent_notepad_notes_load_failed())).toBeVisible();
+    await expect(canvas.getByText(m.circle_agent_notepad_level_label())).toBeVisible();
+  };
+
+  const readsOnlyCircleNotes = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(5));
+    await expect(canvasElement.querySelector('[data-notepad-note="cstorynotedate"]')).toBeNull();
+  };
+
+  const deletesANote = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(3));
+    await userEvent.click(
+      within(canvasElement).getAllByRole("button", {
+        name: m.circle_agent_notepad_note_options(),
+      })[0],
+    );
+    await userEvent.click(
+      await body.findByRole("menuitem", { name: m.circle_agent_notepad_note_delete() }),
+    );
+    await waitFor(() => expect(noteRows(canvasElement)).toHaveLength(2));
+  };
+
   const failsToChangeEmoji = async (context: { canvasElement: HTMLElement }) => {
     await pickEmoji(context);
     await expect(
@@ -53,14 +151,73 @@
   };
 </script>
 
-<Story name="Populated" asChild>
-  <CircleGeneralPlayground bannerImage="storybook/banners/design-systems.png">
+<Story name="Populated" asChild play={capsNotesAtFive}>
+  <CircleGeneralPlayground bannerImage="storybook/banners/design-systems.png" notes="many">
     <CircleSettingsGeneral slug="design-systems" />
   </CircleGeneralPlayground>
 </Story>
 
-<Story name="Populated, light" asChild parameters={light}>
-  <CircleGeneralPlayground bannerImage="storybook/banners/design-systems.png">
+<Story name="Populated, light" asChild parameters={light} play={capsNotesAtFive}>
+  <CircleGeneralPlayground bannerImage="storybook/banners/design-systems.png" notes="many">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Reintersect notes, See all expands in place" asChild play={expandsInPlace}>
+  <CircleGeneralPlayground notes="many">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story
+  name="Reintersect notes, See all expands in place, light"
+  asChild
+  parameters={light}
+  play={expandsInPlace}
+>
+  <CircleGeneralPlayground notes="many">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Reintersect notes, a few" asChild play={showsAFewNotes}>
+  <CircleGeneralPlayground notes="few">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Reintersect notes, none yet" asChild play={showsNoNotesYet}>
+  <CircleGeneralPlayground notes="none">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Reintersect notes, none yet, light" asChild parameters={light} play={showsNoNotesYet}>
+  <CircleGeneralPlayground notes="none">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Reintersect notes still loading" asChild play={waitsForNotes}>
+  <CircleGeneralPlayground notes="loading">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Reintersect notes failed to load" asChild play={showsNotesFailure}>
+  <CircleGeneralPlayground notes="error">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Reintersect notes, deletes without confirming" asChild play={deletesANote}>
+  <CircleGeneralPlayground notes="few">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
+<Story name="Connected circle shows only its own notes" asChild play={readsOnlyCircleNotes}>
+  <CircleGeneralPlayground external connection="slack" connectedPeer notes="many">
     <CircleSettingsGeneral slug="design-systems" />
   </CircleGeneralPlayground>
 </Story>
@@ -113,6 +270,12 @@
   </CircleGeneralPlayground>
 </Story>
 
+<Story name="Reintersect needs a workspace subscription" asChild play={showsSubscriptionGap}>
+  <CircleGeneralPlayground level="medium" pool="missing">
+    <CircleSettingsGeneral slug="design-systems" />
+  </CircleGeneralPlayground>
+</Story>
+
 <Story name="Emoji changed" asChild play={changesEmoji}>
   <CircleGeneralPlayground>
     <CircleSettingsGeneral slug="design-systems" />
@@ -126,7 +289,7 @@
 </Story>
 
 <Story name="Phone" asChild globals={phone}>
-  <CircleGeneralPlayground bannerImage="storybook/banners/design-systems.png">
+  <CircleGeneralPlayground bannerImage="storybook/banners/design-systems.png" notes="many">
     <CircleSettingsGeneral slug="design-systems" />
   </CircleGeneralPlayground>
 </Story>

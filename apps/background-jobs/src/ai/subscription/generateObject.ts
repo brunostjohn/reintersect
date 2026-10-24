@@ -1,8 +1,8 @@
 import type { GenerateSubscriptionObjectOptions } from "./types";
 import { generateText } from "@reintersect/effect/ai";
-import { usageFromAiSdk } from "@reintersect/effect/services";
+import { CredentialOwner, usageFromAiSdk } from "@reintersect/effect/services";
 import { Output } from "ai";
-import { Duration, Effect } from "effect";
+import { Duration, Effect, Option } from "effect";
 import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
 import { subscriptionAdapter } from "./adapter";
 import { subscriptionObjectSchema } from "./jsonSchema";
@@ -27,7 +27,8 @@ export const generateSubscriptionObject = Effect.fn("ai.generateSubscriptionObje
     model,
     modelProvider,
     reasoningEffort,
-    userId,
+    owner: CredentialOwner.User({ userId }),
+    accountId: Option.none(),
   });
 
   return yield* Effect.gen(function* () {

@@ -26,6 +26,7 @@ export const ReferenceContextReasonSchema = Schema.Literal(
   "invariant_title",
   "invariant_banned",
   "invariant_empty",
+  "voice_taken",
 );
 
 export type ReferenceContextReason = Schema.Schema.Type<typeof ReferenceContextReasonSchema>;

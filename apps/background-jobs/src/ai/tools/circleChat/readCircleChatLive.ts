@@ -9,7 +9,6 @@ import { withSafeToolFailure } from "#ai/tools/lib";
 import { chatEntries } from "./chatEntries";
 import { chatAnchorFor, chatStartOf, defaultDirection, resolveChatScope } from "./chatStart";
 import { readChatWindow } from "./chatWindow";
-import { readableChat } from "./circleAccess";
 import { READ_CIRCLE_CHAT_DEFAULT_LIMIT } from "./readCircleChat";
 
 const EMPTY_NOTE = "There are no messages there.";
@@ -30,7 +29,6 @@ export const ReadCircleChatLive = Effect.fn("ai.ReadCircleChatLive")(function* (
 }: Tool.Parameters<typeof ReadCircleChat>): EffectToolFn<typeof ReadCircleChat> {
   const currentUser = yield* CurrentUser;
 
-  const { circleWhere } = yield* readableChat;
   const start = yield* chatStartOf({ from, messageId, since });
   const { scope, anchorEntry } = yield* resolveChatScope({ circleId, start });
   const { anchor, unreadCount, note } = yield* withSafeToolFailure(
@@ -49,8 +47,6 @@ export const ReadCircleChatLive = Effect.fn("ai.ReadCircleChatLive")(function* (
       rows: window.rows,
       circle: scope.circle,
       sharedOnly: scope.sharedOnly,
-      orgId: currentUser.orgId,
-      circleWhere,
     }),
   );
   const emptyNote = pipe(

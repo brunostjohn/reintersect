@@ -6,11 +6,5 @@
   "connectionChanges": 0,
   "memoryChanges": 0,
   "pins": 0,
-  "checkBacks": 0,
-  "minReads": 1,
-  "reads": [
-    {
-      "tool": "ReadCapabilityGuide"
-    }
-  ]
+  "checkBacks": 0
 }

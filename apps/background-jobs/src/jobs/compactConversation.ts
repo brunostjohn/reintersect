@@ -2,6 +2,7 @@ import type { LayersProvidedByMainLive } from "#layers";
 import { PrismaService } from "@reintersect/database";
 import {
   AnalyticsService,
+  CredentialOwner,
   CurrentUser,
   RedisClientService,
   UserModelCredentials,
@@ -106,7 +107,7 @@ export const CompactConversation = implementJob(CompactConversationDefinition, {
 
     const { model, reasoningEffortToUse } = yield* validateModelSelection({
       modelProvider,
-      userId: user.userId,
+      owner: CredentialOwner.User({ userId: user.userId }),
       modelId,
       reasoningEffort,
     });

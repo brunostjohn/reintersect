@@ -59,9 +59,19 @@ import {
   TestLayer as ServicesTestLayer,
 } from "@reintersect/effect/test";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
-import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Effect, Exit, Layer, Option } from "effect";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  createAllDbsLayer,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/zero/test";
+import { Effect, Exit, FiberId, Layer, Option } from "effect";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
+import { scheduleSetupFailureReport } from "#circleAgent/runReport/schedule";
+import {
+  type CircleAgentRunReportPayload,
+  CircleAgentRunReportScheduling,
+} from "#circleAgent/runReport/types";
 import { CardTaskModel } from "#circleChat/cards/model";
 import { DormantCardSearch } from "#circleChat/load/retrieval";
 import { AddJobError } from "#exports/errors/index";
@@ -144,6 +154,15 @@ const MISMATCH_UNLOCK_ID = "run-generation-mismatch-unlock";
 const MISMATCH_EVENT_ID = createUlid(Date.UTC(2026, 8, 30, 12));
 const MISMATCH_USER_MESSAGE_ID = createId();
 
+const SETUP_FAILED_CHAT_ID = "run-generation-setup-failed-conversation";
+const SETUP_FAILED_STREAM_ID = "run-generation-setup-failed-stream";
+const SETUP_FAILED_UNLOCK_ID = "run-generation-setup-failed-unlock";
+const SETUP_FAILED_POST_ID = "run-generation-setup-failed-post";
+
+const STOPPED_CHAT_ID = "run-generation-stopped-conversation";
+const STOPPED_STREAM_ID = "run-generation-stopped-stream";
+const STOPPED_POST_ID = "run-generation-stopped-post";
+
 interface ActivationRecord {
   readonly milestone: Milestone;
   readonly userId: string;
@@ -152,6 +171,7 @@ interface ActivationRecord {
 const activations: ActivationRecord[] = [];
 const reinforcements: ScheduleMemoryReinforcementOptions[] = [];
 const queueDrains: string[] = [];
+const runReports: CircleAgentRunReportPayload[] = [];
 
 const SchedulingTestLayer = Layer.mergeAll(
   Layer.succeed(AgentReferenceScheduler, { scheduleBinding: () => Effect.void }),
@@ -172,6 +192,7 @@ const SchedulingTestLayer = Layer.mergeAll(
       Effect.sync(() => {
         queueDrains.push(conversationId);
       }),
+    scheduleQueueDrainSafetyNet: () => Effect.void,
   }),
   Layer.succeed(MarketingScheduling, {
     scheduleActivation: (milestone: Milestone, userId: string) =>
@@ -185,6 +206,13 @@ const SchedulingTestLayer = Layer.mergeAll(
       Effect.sync(() => {
         reinforcements.push(options);
       }),
+  }),
+  Layer.succeed(CircleAgentRunReportScheduling, {
+    scheduleRunReport: (payload) =>
+      Effect.sync(() => {
+        runReports.push(payload);
+      }),
+    scheduleRunReportAfterBusyThread: () => Effect.void,
   }),
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
@@ -358,6 +386,61 @@ const seedClaimableConversation = Effect.gen(function* () {
       conversationId: CHAT_ID,
       sortPath: EVENT_ID,
       systemEventId: SYSTEM_EVENT_ID,
+    },
+  });
+});
+
+interface ExecuteSeedOptions {
+  readonly chatId: string;
+  readonly postId: string;
+}
+
+const textDoc = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+const seedExecuteConversation = Effect.fn("runGeneration.test.seedExecute")(function* ({
+  chatId,
+  postId,
+}: ExecuteSeedOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.create({
+    data: {
+      id: postId,
+      teamId: ALL_HANDS_TEAM_ID,
+      authorId: BRUNO_MEMBER_ID,
+      title: textDoc("Stripe webhook retries"),
+      content: textDoc("Webhooks fail whenever the API restarts."),
+    },
+  });
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: chatId,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Execute: Stripe webhook retries",
+      purpose: "execute",
+      initiatedFromPostId: postId,
+      modelProvider: ModelProvider.OpenAICodex,
+      modelId: MODEL_ID,
+      state: {
+        create: { generationRequestedAt: new Date(), generationRequestedById: BRUNO_MEMBER_ID },
+      },
+    },
+  });
+
+  const systemEvent = yield* db.memberAgentConversationSystemEvent.create({
+    data: { conversationId: chatId, kind: "summary", data: CORRUPT_SUMMARY_DATA },
+  });
+
+  yield* db.memberAgentConversationEvent.create({
+    data: {
+      id: `${chatId}-event`,
+      conversationId: chatId,
+      sortPath: `${chatId}-event`,
+      systemEventId: systemEvent.id,
     },
   });
 });
@@ -718,6 +801,86 @@ describe("RunGeneration", () => {
         );
 
         expect(activations).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "schedules a failed run report when an execute run from a conversation fails during setup",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        runReports.length = 0;
+
+        yield* seedExecuteConversation({
+          chatId: SETUP_FAILED_CHAT_ID,
+          postId: SETUP_FAILED_POST_ID,
+        });
+
+        const exit = yield* RunGeneration.run(
+          {
+            memberId: BRUNO_MEMBER_ID,
+            chatId: SETUP_FAILED_CHAT_ID,
+            conversationType: "reintersect",
+            modelProvider: ModelProvider.OpenAICodex,
+            modelId: MODEL_ID,
+            streamId: SETUP_FAILED_STREAM_ID,
+            unlockId: SETUP_FAILED_UNLOCK_ID,
+          },
+          Option.none(),
+        ).pipe(Effect.exit);
+
+        expect(Exit.isFailure(exit)).toBe(true);
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: SETUP_FAILED_CHAT_ID },
+          include: { state: true },
+        });
+
+        expect(conversation.lastRespondedAt).toBeNull();
+        expect(conversation.state?.hasError).toBe(true);
+        expect(runReports).toStrictEqual([
+          {
+            runId: SETUP_FAILED_CHAT_ID,
+            streamId: SETUP_FAILED_STREAM_ID,
+            postId: SETUP_FAILED_POST_ID,
+            failed: true,
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "schedules no run report when a person stops an execute run during setup",
+    () =>
+      Effect.gen(function* () {
+        runReports.length = 0;
+
+        yield* seedExecuteConversation({ chatId: STOPPED_CHAT_ID, postId: STOPPED_POST_ID });
+        yield* scheduleSetupFailureReport({
+          runId: STOPPED_CHAT_ID,
+          streamId: STOPPED_STREAM_ID,
+          exit: Exit.interrupt(FiberId.none),
+        });
+
+        expect(runReports).toStrictEqual([]);
+
+        yield* scheduleSetupFailureReport({
+          runId: STOPPED_CHAT_ID,
+          streamId: STOPPED_STREAM_ID,
+          exit: Exit.die("the prompt failed to compile"),
+        });
+
+        expect(runReports).toStrictEqual([
+          {
+            runId: STOPPED_CHAT_ID,
+            streamId: STOPPED_STREAM_ID,
+            postId: STOPPED_POST_ID,
+            failed: true,
+          },
+        ]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

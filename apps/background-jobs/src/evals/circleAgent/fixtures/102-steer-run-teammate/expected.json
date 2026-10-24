@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "steer-run",
+  "routing": "Reply",
+  "reason": "A teammate adds to the run's work, so it is passed on as their input and the reply doesn't promise the run will act on it.",
+  "steers": 1,
+  "connectionChanges": 0,
+  "answerExcludes": ["will skip", "it will now"]
+}

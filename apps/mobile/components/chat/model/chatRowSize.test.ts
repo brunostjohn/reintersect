@@ -18,6 +18,7 @@ const MINUTE = 60_000;
 const DAY = 86_400_000;
 const PHONE = 390;
 const LINE = CHAT_SIZE.bodyLine;
+const CARD_GAP = 12;
 
 const author = (id: string): ChatAuthor => ({
   actorId: id,
@@ -247,6 +248,36 @@ describe("message rows", () => {
     };
 
     expect(chatRowSize({ ...base, row })).toBe(CHAT_SIZE.proactive);
+  });
+
+  it("sizes a proactive annotation that holds a card or table by its body", () => {
+    const proactive = {
+      id: "p2",
+      case: "who_knows",
+      citationMessageIds: [],
+      decision: null,
+      related: null,
+      dismissed: false,
+      feedback: null,
+    } as const;
+    const plain = {
+      ...message({ id: "a", by: "agent", at: NOON }),
+      proactive,
+    } satisfies ChatMessageRow;
+    const carded = {
+      ...message({
+        id: "b",
+        by: "agent",
+        at: NOON,
+        content: doc(paragraph("Ada covered this on Tuesday."), { type: "referenceBlock" }),
+      }),
+      proactive,
+    } satisfies ChatMessageRow;
+
+    expect(chatRowSize({ ...base, row: plain })).toBe(CHAT_SIZE.proactive);
+    expect(chatRowSize({ ...base, row: carded })).toBe(
+      CHAT_SIZE.proactive - CHAT_SIZE.smallLine + LINE + CARD_GAP + CHAT_SIZE.card,
+    );
   });
 });
 

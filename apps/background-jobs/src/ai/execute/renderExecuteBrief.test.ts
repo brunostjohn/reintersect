@@ -153,6 +153,12 @@ const makeLayer = (options: LayerOptions = {}) => {
           },
         ]),
     },
+    teamMessageBoardPostCommentReaction: { findMany: () => Effect.succeed([]) },
+    teamMessageBoardPostReaction: { findMany: () => Effect.succeed([]) },
+    fileUpload: { findMany: () => Effect.succeed([]) },
+    postReplyHint: { findMany: () => Effect.succeed([]) },
+    proactiveMessage: { findMany: () => Effect.succeed([]) },
+    referenceContext: { findMany: () => Effect.succeed([]) },
   } as never);
 
   return {
@@ -260,7 +266,7 @@ describe("renderExecuteBrief", () => {
           expect(brief).toContain(`${appUrl}/circles/design/conversation/post-1`);
           expect(brief).toContain("posted by Grace Hopper");
           expect(brief).toContain("Ship the onboarding rewrite by Friday.");
-          expect(brief).toContain("### Reply reply-1 by Bob Smith");
+          expect(brief).toContain("### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)");
           expect(brief).toContain("## Decision (recorded 2026-08-27T09:00:00.000Z; context only)");
           expect(prisma.findMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { postId: post.id, createdAt: { lte: AS_OF } } }),
@@ -303,7 +309,7 @@ describe("renderExecuteBrief", () => {
       Effect.tap((brief) =>
         Effect.sync(() => {
           expect(brief).not.toContain("## Focus");
-          expect(brief).toContain("### Reply reply-1 by Bob Smith");
+          expect(brief).toContain("### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)");
         }),
       ),
       Effect.provide(prisma.layer),

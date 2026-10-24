@@ -2,14 +2,19 @@ import type { DmAgentContext, DmAgentPerson } from "./context.ts";
 import type { DmAgentMemoryEntry } from "./memory.ts";
 import type { DmAgentTranscriptEntry } from "./transcript.ts";
 import { serializeAgentMention } from "@reintersect/tiptap/isomorphic";
-import { Array } from "effect";
+import { Array, Option } from "effect";
 import { CAPABILITY_SECTION } from "#ai/prompts/capabilitySection";
+import { MAX_CONNECTION_WRITES } from "#circleAgent/ledgerLimits";
 import { localMinute, localTimeLabel, memberTimeZone } from "#circleAgent/localTime";
+import {
+  DM_VIDEO_COME_BACK,
+  materialGrammarSection,
+  videoSection,
+} from "#circleAgent/promptGrammar";
 import { emojiMaterialSection, fence, SECTION_SEPARATOR } from "#circleAgent/promptMaterial";
 import {
   actionLimitRule,
   answerSection,
-  attachmentSection,
   CIRCLE_AGENT_MATERIAL_TAGS,
   citationSection,
   connectionTargetRules,
@@ -18,13 +23,15 @@ import {
   groundingRules,
   reactRules,
   runRules,
+  spokenList,
   untrustedSection,
   voiceSection,
   when,
 } from "#circleAgent/promptSections";
 import { transcriptEntryBody, transcriptEntryHeading } from "./transcript.ts";
+import { dmComeBackSection } from "./videoWaitTypes.ts";
 
-export const DM_AGENT_PROMPT_VERSION = "dm-9";
+export const DM_AGENT_PROMPT_VERSION = "dm-11";
 
 const ISO_DATE_LENGTH = 10;
 
@@ -113,10 +120,9 @@ const writesConnections = ({ connections }: DmAgentInstructionsOptions) =>
 const inlineLimits = (options: DmAgentInstructionsOptions) => [
   ...when(
     writesConnections(options),
-    "it needs at most one change in a connected app, to a single target named in the request or found with one lookup",
+    `it needs at most ${MAX_CONNECTION_WRITES} changes in connected apps, each to a target named in the request or found with one lookup`,
   ),
   "nothing in it touches code or a repository",
-  "the result fits in 2 to 5 sentences plus a result line",
 ];
 
 const runSection = (options: DmAgentInstructionsOptions) =>
@@ -126,7 +132,7 @@ const runSection = (options: DmAgentInstructionsOptions) =>
   ].join(" ");
 
 const actionLimits = (options: DmAgentInstructionsOptions) => [
-  ...when(writesConnections(options), "one change in a connected app"),
+  ...when(writesConnections(options), `${MAX_CONNECTION_WRITES} changes in connected apps`),
   ...when(options.reminders, "one reminder"),
 ];
 
@@ -137,7 +143,7 @@ const limitRule = (options: DmAgentInstructionsOptions) =>
       options.runs
         ? [actionLimitRule(limits)]
         : [
-            `Make at most ${limits.join(", ")} in one turn. When a request needs more than that, do not do part of it: say so in your Reply and ask which one to make.`,
+            `Make at most ${spokenList(limits, "and")} in one turn. When a request needs more than that, do not do part of it: say so in your Reply and ask which one to make.`,
           ],
   });
 
@@ -186,7 +192,8 @@ export const dmAgentInstructions = (options: DmAgentInstructionsOptions) =>
       emojiSection(options),
       citationSection(),
       mentionSection(options),
-      attachmentSection(),
+      materialGrammarSection(),
+      videoSection({ requestFrames: true, comeBack: Option.some(DM_VIDEO_COME_BACK) }),
       ...when(options.reactions, reactionSection(options)),
       ...when(options.runs, runSection(options)),
       ...when(options.calls, callSection(options)),
@@ -204,22 +211,25 @@ export const dmAgentInstructions = (options: DmAgentInstructionsOptions) =>
     SECTION_SEPARATOR,
   );
 
-export type DmAgentPromptMaterial = Pick<
-  DmAgentContext,
-  | "asOf"
-  | "sourceMessageId"
-  | "mentioner"
-  | "partner"
-  | "transcript"
-  | "omittedCount"
-  | "request"
-  | "sharedCircles"
-  | "sharedCircleCount"
-  | "pairMemories"
-  | "sharedMemories"
-  | "calls"
-  | "emoji"
->;
+export interface DmAgentPromptMaterial
+  extends Pick<
+    DmAgentContext,
+    | "asOf"
+    | "sourceMessageId"
+    | "mentioner"
+    | "partner"
+    | "transcript"
+    | "omittedCount"
+    | "request"
+    | "sharedCircles"
+    | "sharedCircleCount"
+    | "pairMemories"
+    | "sharedMemories"
+    | "calls"
+    | "emoji"
+  > {
+  readonly comeBack: Option.Option<string>;
+}
 
 const nowSection = ({ asOf, mentioner }: DmAgentPromptMaterial) => {
   const zone = memberTimeZone(mentioner.timeZone);
@@ -307,6 +317,7 @@ export const dmAgentMessage = (material: DmAgentPromptMaterial) =>
         material.sharedMemories,
       ),
       ...emojiMaterialSection(material.emoji, "this conversation"),
+      ...Option.toArray(Option.map(material.comeBack, dmComeBackSection)),
       `## Request from ${material.mentioner.name}\n\n${fence(TAGS.request, material.request)}`,
     ],
     SECTION_SEPARATOR,

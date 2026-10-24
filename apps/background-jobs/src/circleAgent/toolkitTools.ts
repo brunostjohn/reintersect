@@ -4,6 +4,9 @@ import type { renderAssetPageModelOutput } from "#ai/renderAssetPageModelOutput"
 import type { AgentConversationContext } from "#ai/tools/conversationContext";
 import type { AssetViewContext } from "#ai/tools/viewAsset";
 import type { viewAssetModelOutput } from "#ai/viewAssetModelOutput";
+import type { waitForVideoModelOutput } from "#ai/waitForVideoModelOutput";
+import type { makeDmReachSearch, makeReadMyDirectMessages } from "#circleAgent/dmReach/index";
+import type { makeDmTaintGate } from "./dmTaint";
 import type { CircleAgentWriteLedger } from "./ledgerTypes";
 import type { CircleAgentToolTurn } from "./toolkitTypes";
 import { type Tool, Toolkit } from "@effect/ai";
@@ -39,6 +42,7 @@ import { ViewAsset, ViewAssetLive } from "#ai/tools/viewAsset";
 import { ViewLink, ViewLinkLive } from "#ai/tools/viewLink";
 import { PinToCircle, PinToCircleLive } from "./pinToCircle";
 import { ScheduleCheckBack, ScheduleCheckBackLive } from "./scheduleCheckBack";
+import { CircleWaitForVideo, CircleWaitForVideoLive } from "./videoWaitTool";
 
 export const READ_TOOL_NAMES: ReadonlyArray<string> = [
   ReadCapabilityGuide.name,
@@ -54,6 +58,7 @@ export const READ_TOOL_NAMES: ReadonlyArray<string> = [
   ViewAsset.name,
   FindInAsset.name,
   RenderAssetPage.name,
+  CircleWaitForVideo.name,
   GetCalls.name,
   GetCall.name,
   ReadCallTranscript.name,
@@ -71,12 +76,17 @@ export const MEMORY_EXTRAS_TOOL_NAMES: ReadonlyArray<string> = [FindPeople.name]
 
 export const MEMORY_WRITE_TOOL_NAMES: ReadonlyArray<string> = [Remember.name, Forget.name];
 
-export const TIMED_TOOL_NAMES = Array.flatten([
-  READ_TOOL_NAMES,
-  MEMORY_READ_TOOL_NAMES,
-  MEMORY_EXTRAS_TOOL_NAMES,
-  [CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS, CONNECTOR_TOOL_NAMES.COMPOSIO_GET_TOOL_SCHEMAS],
-]);
+const UNTIMED_READ_TOOL_NAMES: ReadonlyArray<string> = [CircleWaitForVideo.name];
+
+export const TIMED_TOOL_NAMES = Array.difference(
+  Array.flatten([
+    READ_TOOL_NAMES,
+    MEMORY_READ_TOOL_NAMES,
+    MEMORY_EXTRAS_TOOL_NAMES,
+    [CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS, CONNECTOR_TOOL_NAMES.COMPOSIO_GET_TOOL_SCHEMAS],
+  ]),
+  UNTIMED_READ_TOOL_NAMES,
+);
 
 export const SharedAgentToolkit = Toolkit.make(
   ReadCapabilityGuide,
@@ -92,6 +102,7 @@ export const SharedAgentToolkit = Toolkit.make(
   ViewAsset,
   FindInAsset,
   RenderAssetPage,
+  CircleWaitForVideo,
   GetCalls,
   GetCall,
   ReadCallTranscript,
@@ -114,12 +125,19 @@ type CircleWriteToolkitTools = (typeof CircleWriteToolkit)["tools"];
 type ModelOutputServices =
   | Effect.Effect.Context<ReturnType<typeof viewAssetModelOutput>>
   | Effect.Effect.Context<ReturnType<typeof renderAssetPageModelOutput>>
-  | Effect.Effect.Context<ReturnType<typeof lookupEmojiModelOutput>>;
+  | Effect.Effect.Context<ReturnType<typeof lookupEmojiModelOutput>>
+  | Effect.Effect.Context<ReturnType<typeof waitForVideoModelOutput>>;
+
+type DmReachServices =
+  | Effect.Effect.Context<ReturnType<typeof makeReadMyDirectMessages>>
+  | Effect.Effect.Context<ReturnType<typeof makeDmReachSearch>>
+  | Effect.Effect.Context<ReturnType<typeof makeDmTaintGate>>;
 
 export type CircleAgentToolServices = Exclude<
   | Tool.Requirements<SharedAgentToolkitTools[keyof SharedAgentToolkitTools]>
   | Tool.Requirements<CircleWriteToolkitTools[keyof CircleWriteToolkitTools]>
-  | ModelOutputServices,
+  | ModelOutputServices
+  | DmReachServices,
   | CurrentUser
   | AgentConversationContext
   | AssetViewContext
@@ -142,6 +160,7 @@ export const SharedAgentToolkitLive = SharedAgentToolkit.toLayer(
     ViewAsset: ViewAssetLive,
     FindInAsset: FindInAssetLive,
     RenderAssetPage: RenderAssetPageLive,
+    WaitForVideo: CircleWaitForVideoLive,
     GetCalls: GetCallsLive,
     GetCall: GetCallLive,
     ReadCallTranscript: ReadCallTranscriptLive,

@@ -15,7 +15,7 @@ const MEMORY_SUBSCRIPTION_MODEL_PREFERENCE = {
 
 const DATED_SNAPSHOT_PREFIX = "-20";
 
-const listedAs = (modelId: string) => (model: ModelDetails) =>
+export const listedAs = (modelId: string) => (model: ModelDetails) =>
   model.id === modelId || model.id.startsWith(`${modelId}${DATED_SNAPSHOT_PREFIX}`);
 
 const selectableModel = (models: ReadonlyArray<ModelDetails>, modelId: string) =>

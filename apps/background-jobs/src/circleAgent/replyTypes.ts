@@ -53,6 +53,7 @@ export type ReplyFooterEntry = Data.TaggedEnum<{
   line: { readonly text: string };
   call: { readonly url: string };
   integrationBlock: { readonly attrs: IntegrationBlockAttrs };
+  attention: { readonly member: ReplyMember };
 }>;
 
 export const ReplyFooterEntry = Data.taggedEnum<ReplyFooterEntry>();

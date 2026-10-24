@@ -4,10 +4,11 @@
 
   interface Props {
     description: string;
+    note?: string;
     children: Snippet<[string]>;
   }
 
-  const { description, children }: Props = $props();
+  const { description, note, children }: Props = $props();
 
   const headingId = $props.id();
 </script>
@@ -18,6 +19,9 @@
       {m.settings_agents_circle_agent_model_heading()}
     </h2>
     <p class="text-[13px] text-muted-foreground">{description}</p>
+    {#if note}
+      <p class="text-[13px] text-muted-foreground" data-testid="circle-agent-model-note">{note}</p>
+    {/if}
   </div>
 
   {@render children(headingId)}

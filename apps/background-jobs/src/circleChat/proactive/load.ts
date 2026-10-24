@@ -10,6 +10,7 @@ const PROACTIVE_CARD_SELECT = {
   revision: true,
   agreedMessageId: true,
   agreedAt: true,
+  agreedStatement: true,
   post: { select: { ...CARD_SELECT.post.select, currentDecisionId: true } },
 } satisfies Prisma.ConversationCardSelect;
 
@@ -44,6 +45,7 @@ export const loadProactiveCard = Effect.fn("circleChat.proactive.loadCard")(func
       agreedAtMs: Option.getOrNull(
         Option.map(Option.fromNullable(found.agreedAt), (at) => at.getTime()),
       ),
+      agreedStatement: found.agreedStatement,
     } satisfies ProactiveCard,
   }));
 });

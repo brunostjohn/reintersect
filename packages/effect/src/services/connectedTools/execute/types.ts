@@ -3,7 +3,10 @@ import type {
   ConnectedToolCatalogUnavailableError,
   ConnectorCatalogFetchError,
 } from "#services/connectedTools/catalogErrors";
-import type { ComposioConnections } from "#services/connectedTools/catalogTypes";
+import type {
+  ComposioConnections,
+  ConnectedToolsSearchActor,
+} from "#services/connectedTools/catalogTypes";
 import type {
   ComposioToolRef,
   ConnectedToolActor,
@@ -62,14 +65,14 @@ export interface ConnectionFailure {
 export interface ConnectedToolExecuteCatalogService {
   readonly resolve: (
     slug: string,
-    actor: ConnectedToolActor,
+    actor: ConnectedToolsSearchActor,
   ) => Effect.Effect<
     ConnectedToolRef,
     ConnectedToolNotFoundError | ConnectedToolCatalogUnavailableError
   >;
   readonly suggest: (
     slug: string,
-    actor: ConnectedToolActor,
+    actor: ConnectedToolsSearchActor,
   ) => Effect.Effect<ReadonlyArray<string>>;
   readonly removeTool: (ref: ConnectedToolRef) => Effect.Effect<void>;
   readonly updateToolVersion: (ref: ComposioToolRef, version: string) => Effect.Effect<void>;

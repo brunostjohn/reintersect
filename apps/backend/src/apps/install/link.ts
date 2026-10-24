@@ -35,7 +35,7 @@ const findLiveApp = Effect.fn("apps.install.findLiveApp")(function* (
   const db = yield* PrismaService;
 
   return yield* db.app
-    .findUnique({ where, select: LINKED_APP_SELECT })
+    .findUnique({ where: { ...where, system: false }, select: LINKED_APP_SELECT })
     .pipe(
       Effect.mapError(dbFailure("Failed to load the app")),
       Effect.map(Option.fromNullable),

@@ -13,6 +13,7 @@ import { callRecapQueries } from "#queries/callRecap";
 import { callQueries } from "#queries/calls";
 import { chatArchiveQueries } from "#queries/chatArchive";
 import { chatImportQueries } from "#queries/chatImports";
+import { circleAgentNotepadQueries, proactiveReadQueries } from "#queries/circleAgentNotepad";
 import { circleChatQueries } from "#queries/circleChat";
 import { circleChatLinkQueries } from "#queries/circleChatLinks";
 import { circleQueries } from "#queries/circles";
@@ -38,6 +39,7 @@ import { integrationQueries } from "#queries/integrations";
 import { agentToolApprovalQueries, mcpConnectionQueries, mcpConnectorQueries } from "#queries/mcp";
 import { memberProfileQueries } from "#queries/memberProfile";
 import { memoryQueries } from "#queries/memories";
+import { modelPoolQueries } from "#queries/modelPool";
 import { mySearches, mySearchHistory } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
@@ -55,6 +57,12 @@ import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
 export type { AgentAppPreviewsResult } from "#queries/agentAppPreviews";
 export type { MyAppInstallsResult, WorkspaceAppInstallsResult } from "#queries/appInstalls";
+export type {
+  CircleAgentNoteRow,
+  CircleAgentRoutineRow,
+  CircleAgentWatchRow,
+  ProactiveReadGrantRow,
+} from "#queries/circleAgentNotepad";
 export type { CustomEmojiPageRow } from "#queries/customEmoji";
 export type {
   DmJointDecisionRow,
@@ -76,6 +84,11 @@ export type {
   DmPromiseResult,
   DmPromisesResult,
 } from "#queries/dmExtras";
+export type {
+  WorkspaceModelAccountRow,
+  WorkspaceModelPoolStatusResult,
+  WorkspaceModelShareRow,
+} from "#queries/modelPool";
 export type {
   MemberRoleFilter,
   WorkspaceInvitationPageRow,
@@ -168,6 +181,7 @@ type QueryDefinitionTree = {
   appStreams: typeof appStreamQueries;
   citations: typeof citationQueries;
   circles: typeof circleQueries & typeof circleDiscoverQueries;
+  circleAgentNotepad: typeof circleAgentNotepadQueries;
   circleChat: typeof circleChatQueries;
   circleChatLinks: typeof circleChatLinkQueries;
   connect: typeof connectQueries;
@@ -205,6 +219,8 @@ type QueryDefinitionTree = {
   mcpConnections: typeof mcpConnectionQueries;
   mcpConnectors: typeof mcpConnectorQueries;
   memories: typeof memoryQueries;
+  modelPool: typeof modelPoolQueries;
+  proactiveReads: typeof proactiveReadQueries;
   videoAssets: typeof videoAssetQueries;
   videoMomentReactions: typeof videoMomentReactionQueries;
   chatArchive: typeof chatArchiveQueries;
@@ -225,6 +241,7 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   appStreams: appStreamQueries,
   citations: citationQueries,
   circles: { ...circleQueries, ...circleDiscoverQueries },
+  circleAgentNotepad: circleAgentNotepadQueries,
   circleChat: circleChatQueries,
   circleChatLinks: circleChatLinkQueries,
   connect: connectQueries,
@@ -262,6 +279,8 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   mcpConnections: mcpConnectionQueries,
   mcpConnectors: mcpConnectorQueries,
   memories: memoryQueries,
+  modelPool: modelPoolQueries,
+  proactiveReads: proactiveReadQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
   chatArchive: chatArchiveQueries,
@@ -908,3 +927,10 @@ export const getCustomEmojiPageQuery = ({
   start,
 }: Parameters<typeof queries.customEmoji.page>[0]) =>
   queries.customEmoji.page({ teamId, search, dir, limit, start });
+
+export const getWorkspaceNotesPageQuery = ({
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.circleAgentNotepad.workspaceNotesPage>[0]) =>
+  queries.circleAgentNotepad.workspaceNotesPage({ dir, limit, start });

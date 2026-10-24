@@ -50,7 +50,10 @@ const NO_MODELS: readonly ModelDetails[] = [];
 
 const providerModels = Effect.fn("model.providerModels")(
   (userId: string, provider: ModelProvider) =>
-    UserModelCredentials.listUserModels({ provider, userId }).pipe(
+    UserModelCredentials.listUserModels({
+      provider,
+      owner: UserModelCredentials.CredentialOwner.User({ userId }),
+    }).pipe(
       Effect.map(({ models }) => models),
       Effect.catchTag("ModelCredentialsMissingError", () => Effect.succeed(NO_MODELS)),
       Effect.tapError((error) =>

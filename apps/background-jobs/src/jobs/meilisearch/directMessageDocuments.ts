@@ -3,8 +3,10 @@ import type { DirectMessagesIndexDocument } from "@reintersect/effect/types";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Either, Option } from "effect";
+import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
 import { userDisplayName } from "#circleChat/load/messages";
-import { userMessageText } from "./agentMessageText";
+import { messageAssetText, userMessageText } from "./agentMessageText";
+import { assetTextField } from "./assetText";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 const MS_PER_SECOND = 1000;
@@ -13,6 +15,7 @@ export const DIRECT_MESSAGE_SEARCH_SELECT = {
   id: true,
   kind: true,
   content: true,
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   createdAt: true,
   editedAt: true,
   fromMemberId: true,
@@ -35,7 +38,8 @@ export const buildDirectMessageDocument = Effect.fn("meilisearch.buildDirectMess
   function* (row: DirectMessageSearchRow) {
     if (row.kind !== "message") return Option.none<DirectMessagesIndexDocument>();
 
-    const text = yield* userMessageText(row.content as JSONContent);
+    const content = row.content as JSONContent;
+    const text = yield* userMessageText(content);
 
     return Option.liftPredicate(
       {
@@ -48,6 +52,7 @@ export const buildDirectMessageDocument = Effect.fn("meilisearch.buildDirectMess
         text,
         createdAt: epochSeconds(row.createdAt),
         editedAt: Option.getOrNull(Option.map(Option.fromNullable(row.editedAt), epochSeconds)),
+        ...assetTextField(messageAssetText({ content, attachments: row.attachments })),
       } satisfies DirectMessagesIndexDocument,
       () => text !== "",
     );

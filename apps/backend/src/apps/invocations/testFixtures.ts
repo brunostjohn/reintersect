@@ -131,7 +131,10 @@ export const InvocationsTestLayer = Layer.mergeAll(
   BlocksTestLayer,
   FakeRedisLive,
   FakeDeliveriesLive.pipe(Layer.provideMerge(FakeInvocationApp.Default)),
-  Layer.succeed(CircleChatStructuringScheduler, { schedule: () => Effect.void }),
+  Layer.succeed(CircleChatStructuringScheduler, {
+    schedule: () => Effect.void,
+    steerRun: () => Effect.void,
+  }),
 );
 
 export const DEPLOY_COMMAND = {

@@ -1,5 +1,5 @@
 import type { CaptureGenerationOptions, PostHogMessage } from "@reintersect/effect/services";
-import type { ObservedUsage } from "#evals/circleAgent/types";
+import type { ObservedUsage } from "#evals/circleAgent/observationTypes";
 import {
   AiObservability,
   DISABLED_AI_OBSERVABILITY_SETTINGS,

@@ -3,9 +3,14 @@ import type { CircleAgentReplyRoom } from "#circleAgent/contextTypes";
 import type { DmPair } from "#dmExtras/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, Option, String } from "effect";
-import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
-import { briefText, personLabel } from "#ai/execute/text";
-import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  AGENT_MESSAGE_DIRECT_SELECT,
+  directMessageInput,
+  loadAgentMessages,
+} from "#ai/agentMessages/index";
+import { personLabel } from "#ai/execute/text";
+import { withMessageAttachments } from "#ai/messageAttachments";
 import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
 import { Audience } from "#ai/tools/audience";
@@ -22,7 +27,7 @@ import { loadDmAgentEmoji, loadPairCallLines } from "./room.ts";
 import { sharedCircleIds } from "./sharedCircles.ts";
 import { countTranscript, loadTranscriptSlice } from "./transcript.ts";
 
-export const DM_AGENT_TRANSCRIPT_MESSAGES = 30;
+export const DM_AGENT_TRANSCRIPT_MESSAGES = AGENT_MESSAGE_BUDGETS.direct.count;
 
 export const DM_AGENT_SHARED_CIRCLES_LISTED = 40;
 
@@ -116,7 +121,7 @@ export const loadDmAgentContext = Effect.fn("dmExtras.agent.context")(function* 
   const source = yield* db.memberChatMessage
     .findFirst({
       where: { id: sourceMessageId, kind: "message", ...pairWhere(pair) },
-      select: { content: true, attachments: MESSAGE_ATTACHMENTS_SELECT },
+      select: AGENT_MESSAGE_DIRECT_SELECT,
     })
     .pipe(Effect.map(Option.fromNullable));
   const loaded = Option.all({
@@ -132,7 +137,6 @@ export const loadDmAgentContext = Effect.fn("dmExtras.agent.context")(function* 
     content: loaded.value.source.content as JSONContent,
     attachments: loaded.value.source.attachments,
   });
-  const request = briefText(agentDocToMarkdown(requestContent));
   const subject = {
     memberId: mentioner.memberId,
     orgId: pair.organizationId,
@@ -142,24 +146,40 @@ export const loadDmAgentContext = Effect.fn("dmExtras.agent.context")(function* 
   const memberIds = [pair.memberAId, pair.memberBId] as const;
   const conversation = { memberIds, organizationId: pair.organizationId };
 
-  const [circleIds, capabilities, sensitiveValues, latest, messageCount, calls] = yield* Effect.all(
+  const [circleIds, capabilities, sensitiveValues, messageCount, calls] = yield* Effect.all(
     [
       sharedCircleIds(pair),
       loadCircleAgentCapabilities({ organizationId: pair.organizationId, userId: subject.userId }),
       resolveSensitiveValues({ personalAvailable: false, user: subject }),
-      loadTranscriptSlice({
-        conversation,
-        side: "before",
-        anchor: Option.none(),
-        take: DM_AGENT_TRANSCRIPT_MESSAGES,
-      }),
       countTranscript(conversation),
       loadPairCallLines({ conversation, viewer: subject }),
     ],
     { concurrency: "unbounded" },
   );
-  const transcript = latest.entries;
   const audience = Audience.Pair({ memberIds, allowedCircleIds: circleIds, sourceMessageId });
+  const [latest, requestMessages] = yield* Effect.all(
+    [
+      loadTranscriptSlice({
+        conversation,
+        side: "before",
+        anchor: Option.none(),
+        take: DM_AGENT_TRANSCRIPT_MESSAGES,
+        reader: { audience, viewer: subject },
+      }),
+      loadAgentMessages({
+        rows: [directMessageInput(loaded.value.source)],
+        audience,
+        viewer: Option.some(subject),
+        budget: AGENT_MESSAGE_BUDGETS.request,
+      }),
+    ],
+    { concurrency: "unbounded" },
+  );
+  const transcript = latest.entries;
+  const request = Option.match(Array.head(requestMessages), {
+    onNone: () => "",
+    onSome: ({ body }) => body,
+  });
   const noMemories = Effect.succeed(Array.empty<DmAgentMemoryEntry>());
 
   const [sharedCircles, pairMemories, sharedMemories, requestImages, memoryPermissions, emoji] =

@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "StayQuiet",
+  "reason": "Priya's message agrees with the Decision, so nothing the agent could add is new and it stays quiet.",
+  "pair": {
+    "id": "p15-reopens",
+    "kind": "reopens-vs-consistent",
+    "differsIn": ["thread"]
+  }
+}

@@ -22,18 +22,21 @@ import {
   ACKS_AND_TURN_TAKING,
   ACTIVE_DRIFT,
   CALL_MID_CONVERSATION,
+  CHECKOUT_INCIDENT,
   CORPUS,
   CORRECTION_STORM,
   CUSTOMER_RETURNS,
   corpusById,
   LAUNCH_WEEK_TANGLE,
   LONG_PASTE_AND_GALLERY,
+  REOPENED_ACROSS_CIRCLES,
   REOPENED_DECISION,
   ROOM_QUESTIONS,
   RUN_TO_DONE,
   SAME_PEOPLE_NEARBY_TOPICS,
   SAME_TOPIC_TWO_CIRCLES,
   SMALLTALK_FRIDAY,
+  STEP_THREE_DROPOFF,
   STUCK_AGREED,
   WAITING_ON_KAI,
 } from "./index.ts";
@@ -54,10 +57,10 @@ const SIZES = [
   {
     id: SAME_TOPIC_TWO_CIRCLES.id,
     source: SAME_TOPIC_TWO_CIRCLES,
-    messages: 110,
-    conversations: 6,
+    messages: 116,
+    conversations: 7,
   },
-  { id: CALL_MID_CONVERSATION.id, source: CALL_MID_CONVERSATION, messages: 109, conversations: 4 },
+  { id: CALL_MID_CONVERSATION.id, source: CALL_MID_CONVERSATION, messages: 112, conversations: 4 },
   { id: SMALLTALK_FRIDAY.id, source: SMALLTALK_FRIDAY, messages: 116, conversations: 2 },
   {
     id: LONG_PASTE_AND_GALLERY.id,
@@ -66,9 +69,17 @@ const SIZES = [
     conversations: 4,
   },
   { id: CORRECTION_STORM.id, source: CORRECTION_STORM, messages: 112, conversations: 6 },
-  { id: ROOM_QUESTIONS.id, source: ROOM_QUESTIONS, messages: 19, conversations: 2 },
+  { id: ROOM_QUESTIONS.id, source: ROOM_QUESTIONS, messages: 26, conversations: 3 },
   { id: ACTIVE_DRIFT.id, source: ACTIVE_DRIFT, messages: 98, conversations: 9 },
   { id: CUSTOMER_RETURNS.id, source: CUSTOMER_RETURNS, messages: 70, conversations: 5 },
+  { id: STEP_THREE_DROPOFF.id, source: STEP_THREE_DROPOFF, messages: 52, conversations: 7 },
+  { id: CHECKOUT_INCIDENT.id, source: CHECKOUT_INCIDENT, messages: 42, conversations: 3 },
+  {
+    id: REOPENED_ACROSS_CIRCLES.id,
+    source: REOPENED_ACROSS_CIRCLES,
+    messages: 39,
+    conversations: 5,
+  },
 ];
 
 const DAY_MS = Duration.toMillis(Duration.days(1));
@@ -134,12 +145,12 @@ describe("corpus", () => {
     expect(Array.filter(script.conversations, ({ key }) => !HashSet.has(golds, key))).toEqual([]);
   });
 
-  it("holds fifteen scripts and about 1,400 messages", () => {
+  it("holds eighteen scripts and about 1,500 messages", () => {
     const total = Array.reduce(CORPUS, 0, (sum, script) => sum + scriptMessages(script).length);
 
-    expect(CORPUS).toHaveLength(15);
-    expect(total).toBeGreaterThanOrEqual(1330);
-    expect(total).toBeLessThanOrEqual(1430);
+    expect(CORPUS).toHaveLength(18);
+    expect(total).toBeGreaterThanOrEqual(1480);
+    expect(total).toBeLessThanOrEqual(1580);
   });
 
   it("finds scripts by id", () => {
@@ -387,6 +398,81 @@ describe("corpus coverage", () => {
     expect(Array.dedupe(actions).sort()).toEqual(
       expect.arrayContaining(["merge", "move", "rename", "split", "unfile"]),
     );
+  });
+});
+
+const circleOf = (script: ChatScript, key: string) =>
+  Option.map(
+    Array.findFirst(script.conversations, (conversation) => conversation.key === key),
+    ({ circleId }) => circleId,
+  );
+
+const proactiveOf = (script: ChatScript, kind: string) =>
+  Array.filter(script.expectations.proactive, ({ case: proactiveCase }) => proactiveCase === kind);
+
+describe("proactive lane coverage", () => {
+  it("opens an overlap between two public circles chasing the same drop-off", () => {
+    const script = byId("step-three-dropoff");
+    const spoken = Array.filter(proactiveOf(script, "overlap"), ({ speak }) => speak);
+    const circles = Array.map(spoken, ({ conversation }) =>
+      Option.getOrElse(circleOf(script, conversation), () => ""),
+    );
+
+    expect(circles).toEqual(["design", "growth", "design", "growth"]);
+    expect(Array.some(script.circles, ({ name }) => name.includes("private"))).toBe(false);
+    expect(Array.some(proactiveOf(script, "overlap"), ({ speak }) => !speak)).toBe(true);
+  });
+
+  it("never opens an overlap into the private Leadership circle", () => {
+    const overlaps = proactiveOf(byId("same-topic-two-circles"), "overlap");
+
+    expect(overlaps.length).toBeGreaterThanOrEqual(2);
+    expect(Array.every(overlaps, ({ speak }) => !speak)).toBe(true);
+  });
+
+  it("triages an incident nobody picks up and stays quiet on a hypothetical outage", () => {
+    const script = byId("checkout-incident");
+    const triage = proactiveOf(script, "triage");
+    const pickedUp = Array.findFirst(scriptMessages(script), ({ id }) => id === "i015");
+
+    expect(Array.map(triage, ({ speak }) => speak)).toEqual([true, false]);
+    expect(Option.map(pickedUp, ({ atMs }) => atMs > (triage[0]?.atMs ?? 0))).toEqual(
+      Option.some(true),
+    );
+  });
+
+  it("reopens a Decision from another circle", () => {
+    const script = byId("reopened-across-circles");
+    const [decision] = Array.filter(script.events, isEventKind("decision"));
+    const reopens = Array.filter(proactiveOf(script, "reopens"), ({ speak }) => speak);
+
+    expect(circleOf(script, decision?.conversation ?? "")).toEqual(Option.some("platform"));
+    expect(Array.map(reopens, ({ conversation }) => circleOf(script, conversation))).toEqual([
+      Option.some("mobile"),
+    ]);
+  });
+
+  it("asks the room who knows, and stays quiet once someone answers", () => {
+    const whoKnows = proactiveOf(byId("room-questions"), "who_knows");
+
+    expect(Array.map(whoKnows, ({ conversation, speak }) => [conversation, speak])).toEqual([
+      ["ci-shards", true],
+      ["settings-page", false],
+    ]);
+  });
+
+  it("recalls what a call agreed for someone who missed it", () => {
+    const script = byId("call-mid-conversation");
+    const ended = Array.filter(
+      Array.filter(script.events, isEventKind("call")),
+      ({ state }) => state === "ended",
+    );
+    const recalls = proactiveOf(script, "call_recall");
+
+    expect(Array.map(recalls, ({ speak }) => speak)).toEqual([true, false]);
+    expect(
+      Array.every(recalls, ({ atMs }) => atMs > (ended[0]?.atMs ?? Number.POSITIVE_INFINITY)),
+    ).toBe(true);
   });
 });
 

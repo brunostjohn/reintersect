@@ -22,26 +22,45 @@ export interface CircleAgentThreadKey {
 export const circleAgentThreadLockId = ({ postId, threadRootId }: CircleAgentThreadKey) =>
   `circle-agent-thread:${postId}:${threadRootId ?? TOP_LEVEL_THREAD}`;
 
+export const circleAgentUnpromptedLockId = (postId: string) => `circle-agent-unprompted:${postId}`;
+
+interface HoldLockOptions {
+  readonly lockId: string;
+  readonly thread: CircleAgentThreadKey;
+}
+
+const holdLock = ({ lockId, thread }: HoldLockOptions) =>
+  Effect.flatMap(RedisClientService, (redis) =>
+    redis.synchronizedMutex(lockId).lock.pipe(
+      Effect.catchTag("MutexLockAlreadyHeldError", () =>
+        Effect.fail(
+          new CircleAgentThreadBusyError({
+            postId: thread.postId,
+            threadRootId: thread.threadRootId,
+          }),
+        ),
+      ),
+    ),
+  );
+
 export const holdCircleAgentThreadLock = Effect.fn("circleAgent.threadLock")(function* (
   thread: CircleAgentThreadKey,
 ) {
-  const redis = yield* RedisClientService;
-
-  const mutex = redis.synchronizedMutex(circleAgentThreadLockId(thread));
-
   yield* Effect.annotateCurrentSpan({
     "circle_agent.post_id": thread.postId,
     "circle_agent.thread_root_id": thread.threadRootId ?? TOP_LEVEL_THREAD,
   });
 
-  yield* mutex.lock.pipe(
-    Effect.catchTag("MutexLockAlreadyHeldError", () =>
-      Effect.fail(
-        new CircleAgentThreadBusyError({
-          postId: thread.postId,
-          threadRootId: thread.threadRootId,
-        }),
-      ),
-    ),
-  );
+  yield* holdLock({ lockId: circleAgentThreadLockId(thread), thread });
+});
+
+export const holdCircleAgentUnpromptedLock = Effect.fn("circleAgent.unpromptedLock")(function* (
+  postId: string,
+) {
+  yield* Effect.annotateCurrentSpan({ "circle_agent.post_id": postId });
+
+  yield* holdLock({
+    lockId: circleAgentUnpromptedLockId(postId),
+    thread: { postId, threadRootId: null },
+  });
 });

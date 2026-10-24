@@ -3,11 +3,14 @@ import type { JSONContent } from "@tiptap/core";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, Option, Struct } from "effect";
+import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
+import { assetText, assetTextField } from "./assetText";
 import { searchAuthorFields } from "./authorFields";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 export const COMMENT_SEARCH_INCLUDE = {
   author: { select: ACTOR_IDENTITY_SELECT },
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   team: { select: { id: true, orgId: true } },
   streamEntry: { select: { id: true } },
   post: {
@@ -59,6 +62,7 @@ export const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument"
     content: comment.content,
     contentMarkdown: yield* convertToMarkdown("comments", content),
     contentWithoutMarkdown: yield* convertToPlainText("comments", content),
+    ...assetTextField(assetText({ content, attachments: comment.attachments })),
   });
 });
 

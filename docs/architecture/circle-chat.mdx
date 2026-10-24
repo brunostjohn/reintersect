@@ -388,8 +388,14 @@ following the `circleAgent/writes.ts` precedent.
 | --- | --- |
 | `applyStructuring` | Placement passes and card refreshes. At most 50 messages per transaction, team lock first; model calls stay outside the transaction. Card updates apply first under the revision check, without their agreed fields; phase changes go next; then each agreement whose card update applied is recorded (`recordAgreement`), but only when its phase change wasn't skipped for a newer person-set status and the card is Agreed or Waiting on. |
 | `attachCallTopics` | `structure-call-topics` |
-| `postProactive` | `verify-proactive-candidate` |
+| `postProactive` | The circle agent's unprompted commit (`circleAgent/unpromptedWrites.ts`) for a proactive chime-in: the `ProactiveMessage` and its └ note through the shared `insertProactiveNote` (`mutations/circleChat/proactive.ts`), with `anchorMessageId`, `turnId` and `mentionedMemberIds`. The caller allocates `proactiveId`, `messageId`, `entryId` and `createdAt` |
+| `openSharedConversation` | An overlap turn's commit (`system.overlap.ts`, spread into `circleChatSystemMutators`). Locks both circles in id order, refuses another workspace's, a private, an external or connected, or a non-chat circle, creates the shared conversation in the home circle with the opener as a real message (a `ProactiveMessage` of kind `overlap`), and writes a └ pointer note in each source conversation. Ids come from `sharedConversationIds(plannedPostId)` |
 | `proposeStatuses` | `propose-circle-statuses` |
+
+`circleAgentSystemMutators.postUnpromptedChatMessage` (`mutations/circleAgent.ts`) is the circle
+agent's counterpart for a routine or watch post: a new unfiled chat message by Reintersect. It
+skips `circleChat.send`'s after-commit work, so the worker advances the place, batch and small talk
+windows itself. Neither system object is in the client mutator registry.
 
 ## Zero queries
 
@@ -1175,8 +1181,10 @@ pass its gate before design partners. A shadow failure never fails the job.
 | `structure-call-topics` | `recordCallSummary` once a chat circle's summary is stored; keyed `{callId}-{transcriptVersion}` | Topics to conversations; agreed items to Agreed |
 | `circle-chat-agent-mention` | `circleChat.send` for an unfiled message that mentions Reintersect or replies inline to a Reintersect message (`reason` `mention` or `inlineReply`), immediately | Shows Reintersect typing in the stream, waits up to 15 s for the place pass to file a mention that isn't an inline reply, files it, then queues the circle agent turn. See [Calls, agents and proactive messages](#calls-agents-and-proactive-messages) |
 | `bind-chat-message-references` | `circleChat.send` or an edit of an unfiled message that holds a link, chip or block, and a Connect mirror's unfiled message, 2 s later and debounced per message | Records the message's references against its circle; see [References](#references) |
-| `verify-proactive-candidate` | `sweep-chat-structuring`, through `scheduleProactiveCandidate` | A strict check, the rate limit, then a post (or a "would speak" log row). See [Proactive messages](#proactive-messages) |
-| `sweep-chat-structuring` | Cron, every 5 minutes | Restarts a circle's place window once a pending message has waited a minute with no place row, restarts the card window of a conversation with no card task since its last message (3 minutes to an hour old), moves Discussing, Waiting and Agreed conversations with no message and no call's agreed item for 5 days to Quiet (Done and Decided stay), and Discussing ones that are not [engaged](#engaged) after 3 days, and moves a Doing conversation with no run, linked pull request or message activity for 2 days back to Discussing (Decided when it has a Decision). It also queues proactive candidates: stuck loops, questions unanswered for 2 hours, Decided conversations with a new message, and conversations active in the last 15 minutes (same topic) |
+| `verify-proactive-candidate` | `sweep-chat-structuring`, through `CircleChatPeriodicScheduling.proactiveCheck` | A bridge into the circle agent's detection core with lane `sweep`, which logs and may schedule an unprompted turn. See [Proactive messages](#proactive-messages) |
+| `circle-agent-ambient` | Per circle: quiet 30 s, at most 120 s and 20 messages, after any person message | The ambient lane: Jev on at most two conversations, then detection. See [Proactive messages](#proactive-messages) |
+| `find-conversation-overlap` | A card describe refresh, 2 minutes later, once per post per 30 minutes | The overlap lane: the same work in two public circles opens a shared conversation |
+| `sweep-chat-structuring` | Cron, every 5 minutes | Restarts a circle's place window once a pending message has waited a minute with no place row, restarts the card window of a conversation with no card task since its last message (3 minutes to an hour old), moves Discussing, Waiting and Agreed conversations with no message and no call's agreed item for 5 days to Quiet (Done and Decided stay), and Discussing ones that are not [engaged](#engaged) after 3 days, and moves a Doing conversation with no run, linked pull request or message activity for 2 days back to Discussing (Decided when it has a Decision). It also queues proactive candidates, now only `stuck` conversations and `unanswered` questions, each due after the circle level's delay |
 | `propose-circle-statuses` | Weekly cron, fanned out per circle | At most three proposals, never applied automatically |
 | `consolidate-circle-structure` | Nightly cron, fanned out per circle with filed messages the previous UTC day | Logs merge, split and rename suggestions only |
 | `extract-circle-chat-smalltalk-memory` | Per circle: quiet an hour, at most 6 hours, after an unfiled message is sent or mirrored in, an unfiled message is edited, or a place pass applied something; plus a nightly sweep | Memory extraction over unfiled messages. See [Small talk memory](#small-talk-memory) |
@@ -1196,6 +1204,7 @@ is swallowed because the id is still retained.
 | Batch | `structure-chat-batch:{teamId}` | Quiet 20 s, max 45 s, at most 10 | The same sends |
 | Card state | `refresh-conversation-card-state:{postId}` | Quiet 300 ms, max 1.5 s | Everything that advances the card window: `advanceCards` advances both |
 | Card | `refresh-conversation-card:{postId}` | Quiet 15 s, max 90 s | A message filed into the conversation, a reaction on one of its messages (only in a chat circle with the flag on, the same gate as `circleChat.send`), a correction that touches it, a placement that moved messages into or out of it, and the settled wake when a signal ask's cooldown ends |
+| Ambient | `circle-agent-ambient:{teamId}` | Quiet 30 s, max 120 s, at most 20 | Every `circleChat.send` that files or leaves a person message (`StructuringScheduling.advanceAmbient`); the circle level is checked in the job |
 
 The backend's `CircleChatStructuringScheduler` advances the windows after the send commits. A
 window job works only while the window still holds its deadline and that deadline has passed;
@@ -1344,8 +1353,14 @@ exactly that revision.
 
 ### Circle task log
 
-`CircleTaskLog` is the same record for the two circle-level tasks, `status_proposal` and
-`consolidate`, written by `writeCircleTaskLog` (`circleChat/circleTaskLog.ts`). It is append-only:
+`CircleTaskLog` is the same record for the circle-level tasks, `status_proposal` and
+`consolidate`, written by `writeCircleTaskLog` (`circleChat/circleTaskLog.ts`), and for the circle
+agent's proactive detection: task `ambient` (pass `ambient` or `sweep`) and task `overlap`, with
+`costUsd` for the paid judges and an `output.verdict` of `look`, `below`, `budget`, `voice`,
+`judge_rejected`, `jev_failed` or `scheduled` (see
+[Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns)). A scheduled
+detection's row id is the turn's `origin.detectionId`, and the row's `outcome` moves to `applied`
+once its turn is scheduled, which is what the level budgets count. It is append-only:
 every run writes a row, a retry included. Each row has the request key, the day for
 consolidation, provider, model, reasoning, prompt name and version, `rulesVersion`,
 `contractVersion`, `privacy`, the `postIds` and `messageIds` the input read, the alias map
@@ -1668,7 +1683,10 @@ Promises, memory and chat import still use Jev.
   `circleChat/constants.ts`), and the chat import's spend total (`structureSpentUsd`) counts a
   frontier placement pass or an answered card task with no reported cost the same way. Neither
   limits anything.
-- Would-speak mode still runs the paid proactive checks, because they build the audit set.
+- Proactive detection is the exception: its paid judges stop at `STRUCTURING_PROACTIVE_DAILY_USD_CAP`
+  (5 USD per workspace per UTC day) and ambient Jev calls at `AMBIENT_JEV_DAILY_CALLS_CAP` (2,000),
+  both failing closed (`circleChat/proactive/spend.ts`). See the Spend section of
+  `apps/background-jobs/src/circleChat/JOBS.md`.
 - Model calls on Slack- or Discord-sourced chat run with AI observability privacy mode on.
 - Every embedding batch `ai/embeddings.ts` sends is captured as an `$ai_embedding` event through
   `AiObservability.captureEmbedding`, with its tokens, the cost OpenRouter reported, latency and
@@ -1884,49 +1902,71 @@ workspace are not detected.
   message, so it shows in the pane's run list only. Either way the run moves the conversation to
   Doing, then back where it was, or Done once its linked pull request merges, through status
   events.
-- **Proactive messages:** Reintersect speaks out loud in four cases: a message reopens a Decision,
-  the same topic is live elsewhere, a question is unanswered and it knows the answer, or a loop is
-  stuck. At most 3 per circle per day, at least an hour apart, and once per case per conversation
-  per 7 days; `reopens` fires once per Decision and `same_topic` once per pair. Same-topic names the
-  other circle only when every member of this circle can see it, otherwise it says "elsewhere".
-  Each trigger stays in "would speak" mode (logged, not posted) until it passes its eval gate.
+- **Proactive messages:** the circle agent speaks up on its own through three lanes: the ambient
+  lane (Jev reads a small per-circle window of new messages), the structuring sweep's stuck and
+  unanswered candidates, and the overlap lane, which opens a shared conversation when two public
+  circles are working on the same thing. Each lane logs to `CircleTaskLog` and schedules an
+  unprompted turn, and the turn decides whether to speak, as a └ note under the message or as the
+  shared conversation's opener. Per-circle levels (Mentions, Low, Medium, High), budgets and
+  learned calibration hold it back. See
+  [Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns).
 
 ### Proactive messages
 
-`scheduleProactiveCandidate` (`circleChat/proactive/candidate.ts`) queues
-`verify-proactive-candidate` with a key per message (`reopens`, `answerable`) or per conversation
-per UTC day (`same_topic`, `stuck`). The structuring sweep finds the candidates, and holds a
-circle's candidates back while that circle is rate limited, so a rate limit never uses one up:
+The four fixed-copy cases that used to post on their own (`reopens`, `same_topic`, `answerable` and
+`stuck`, each held in "would speak" mode by `STRUCTURING_PROACTIVE_<CASE>_MODE`) are retired.
+Reintersect now ships speaking, with no shadow period, and every proactive message is written by a
+circle agent turn in the agent's own words. What each old case became:
 
-| Case | Candidate | Strict check |
-| --- | --- | --- |
-| `stuck` | Agreed for 2 days since `agreedAt` with no Decision, or waiting on someone for 2 days, and idle for a day. A Waiting on round trip doesn't restart the Agreed clock (a new agreement replacing it does), and an Agreed conversation that waits on someone speaks only through the waiting branch | The rule itself, no model |
-| `answerable` | An open question on the card, asked 2 to 26 hours ago | `answerable` over this circle's memory, the workspace's, and the memory of the workspace's other public circles (only this circle's while it is connected or external), read own first (`retrieveCircleFirst`), and this circle's current Decisions only; it must answer and cite them |
-| `reopens` | The newest message from a person after the conversation's Decision, in the last 15 minutes | `reopens` against the conversation's Decisions; speaks on `reopens` or `contradicts` |
-| `same_topic` | A Discussing or Waiting conversation active in the last 15 minutes | Hybrid search for a live conversation in another chat-capable circle of the organisation, then `same_topic`; speaks on `same` at 0.8 or more |
+| Old case | Now |
+| --- | --- |
+| `reopens` | The decision tripwire: the ambient lane's `revisit` or `ask` act looks for reopened Decisions across the circle's audience, and the paid `reopens` judge (`proactive/judges.ts`) confirms one |
+| `same_topic` | The overlap lane (`circleChat/overlap/`), which opens a shared conversation instead of posting a note; the `same_topic` judge confirms the pair |
+| `answerable` | Removed, with its task in the [ML contract](/architecture/circle-chat-ml-contract) (contract `2026-10-22.1`). The `ProactiveCase` enum keeps the value for stored rows |
+| `stuck` | A sweep signal: the structuring sweep's `stuck` candidate, due after the circle level's stuck nudge |
 
-The job checks the per-circle limits before any model call, runs the check, then takes the
-`circle-chat:proactive:{teamId}` lock and checks the limits again, including the Decision and pair
-keys, before it logs and speaks. Every outcome is a `CardTaskLog` row with `task = proactive` keyed
-by the request key: `silent`, `failed`, `rate_limited`, `would_speak` or `posted`, with the case,
-the text, the citations and the dedupe keys in `output`. The `would_speak` and `posted` rows are the
-ledger the limits read, so a week of `would_speak` rows is the audit set for each gate.
+`ProactiveCase` also gained `who_knows`, `triage`, `call_recall`, `follow_up` and `overlap`.
 
-`STRUCTURING_PROACTIVE_<CASE>_MODE` (`REOPENS`, `SAME_TOPIC`, `ANSWERABLE`, `STUCK`) is
-`would_speak` by default. Only `speak` posts: the row is claimed as `posted` first, the message
-goes through `postProactive` filed into the conversation, the row settles to `applied`, and the job
-captures `circle_chat_proactive_posted`. A failed post marks the row `failed` so a retry can speak.
-The text for `reopens`, `same_topic` and `stuck` comes from `circle-chat-machine.json`; an
-`answerable` message is the model's answer, and its citations are the circle's messages behind the
-memories it used. A memory from the workspace or another public circle cites no message, because a
-citation can only jump to a message in this circle's chat. `publicCircleMemoryScopes`
-(`apps/background-jobs/src/memory/publicCircleScopes.ts`) picks those circles from the check's
-`privacy` flag, which `verify.ts` sets exactly when the circle is connected, so the probe the check
-already made decides both. A `same_topic` row logs only the other conversation's id, never its messages.
-Same-topic never names another circle while this circle is connected to anything, and links the
-other conversation only when it names the other circle;
-`postProactive` accepts a related conversation from any circle in the same organisation and drops
-one from anywhere else.
+**The lanes.** Two lanes run on top of structuring:
+
+- **Ambient.** Every person message sent into a chat circle advances the circle's
+  `circle-agent-ambient:{teamId}` window (quiet 30 seconds, at most 120 seconds and 20 messages)
+  through `StructuringScheduling.advanceAmbient`, next to the place and batch windows. The
+  `circle-agent-ambient` job asks Jev six questions about at most two conversations in the window
+  (`ask`, `revisit`, `incident`, `to_agent`, `handled`, `social`) and passes the best one to
+  detection. The level gate lives in the job, so the send path is the same in every circle.
+- **Overlap.** When a card's describe lane refreshes (`circleChat/jobs/card.ts`), it enqueues
+  `find-conversation-overlap` two minutes out, deduplicated per post for 30 minutes. The pass looks
+  for the same live work in another public circle, judges candidate pairs with `same_topic`, and
+  schedules an `overlap` turn whose opener mentions the people driving both sides.
+
+The sweep's `stuck` and `unanswered` candidates go through `verify-proactive-candidate`, which is
+now a bridge into the same detection core (`detectAndSchedule`, `proactive/detect.ts`). Detection
+writes one `CircleTaskLog` row per look before it schedules anything, so the limits and the audit
+both read that log. Levels, budgets, calibration, the spend cap and the voice arbiter are in
+[Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns).
+
+**One machine voice.** Reply hints, why-it-matters lines and the circle agent's own chime-ins share
+the voice arbiter (`circleChat/voice/`): an unprompted speaker needs the conversation free of
+other machine messages for 30 minutes, a message carries at most one machine annotation, and a
+person-triggered turn always wins. A why line that loses is stored `skipped` with `voice_taken`.
+Reply hints post as soon as they're ready. A proactive turn waits up to 20 seconds for a hint still
+being generated, reads it as `<hint>` material and adds only what it didn't say, so an answered
+hint doesn't hold the agent's own note, which may then sit under the same message (see
+[Circle agent: Reply hints and the agent](/architecture/circle-agent#reply-hints-and-the-agent)).
+
+**Rendering.** A chime-in is a `ProactiveMessage` rendered as a └ `ProactiveAnnotation` under the
+message, with dismiss and feedback controls. It shows its full document and blocks (cards, call
+quotes, charts), and a triage note carries a Start a run action that runs as the person who taps
+it (web only). The overlap opener is a real message in the new shared conversation, and each source
+conversation gets a └ pointer note (`circle_chat_machine_proactive_overlap_pointer`, "Started a
+shared conversation here." in the home conversation). Pointer notes
+don't count against the posting budgets.
+
+**Privacy.** Detection and the turn read as the circle agent's reader: public, non-external,
+unconnected chat circles, plus the turn's own circle when it is private. A private circle is
+proactive (default Low) but never part of overlap, and its notes stay circle-scoped. External and
+connected circles are always Mentions.
 
 ### Small talk memory
 
@@ -2248,8 +2288,8 @@ One `circle_chat_` taxonomy. No event carries message content.
 
 | Owner | Events |
 | --- | --- |
-| Backend | `circle_chat_message_sent { filed, has_inline_reply, attachment_count, quote_count }`, `circle_chat_correction_made { kind }`, `circle_chat_agreed_confirmed`, `circle_chat_status_proposal_resolved`, `circle_chat_custom_status_created { phase, has_icon }`, `circle_chat_proactive_feedback`, `circle_kind_changed { from_kind, to_kind, via }` (`settings` from `team.setKind`, `connect` when connecting changed it) |
-| Worker | `circle_chat_conversation_started`, `circle_chat_agreed_detected { source, trigger, latency_ms? }` (`latency_ms` is from the newest message the agreement cites to the write; `trigger` is `candidate` or `signal` for a chat agreement: whether a rules-tagged proposal or an agreement signal asked the settled model), `circle_chat_status_changed { from_phase, to_phase, cause, waiting_on_room, latency_ms? }` (`latency_ms` is from the evidence the change cites to the write, on worker card and status-event writes; `cause` is the change's `ConversationStatusCause`: `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; `waiting_on_room` is true for a Waiting for an answer that names nobody), `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case }`, `circle_chat_status_proposals_created { proposal_count }` |
+| Backend | `circle_chat_message_sent { filed, has_inline_reply, attachment_count, quote_count }`, `circle_chat_correction_made { kind, origin? }` (the worker captures it too, with `origin: circle_agent`, when Reintersect changes a status or files a request; see [Circle agent](/architecture/circle-agent#conversation-status)), `circle_chat_agreed_confirmed`, `circle_chat_status_proposal_resolved`, `circle_chat_custom_status_created { phase, has_icon }`, `circle_chat_proactive_feedback`, `circle_kind_changed { from_kind, to_kind, via }` (`settings` from `team.setKind`, `connect` when connecting changed it) |
+| Worker | `circle_chat_conversation_started { pass }` (`place`, `recheck`, `agent_mention`, `call_topics` or `overlap`), `circle_chat_agreed_detected { source, trigger, latency_ms? }` (`latency_ms` is from the newest message the agreement cites to the write; `trigger` is `candidate` or `signal` for a chat agreement: whether a rules-tagged proposal or an agreement signal asked the settled model), `circle_chat_status_changed { from_phase, to_phase, cause, waiting_on_room, latency_ms? }` (`latency_ms` is from the evidence the change cites to the write, on worker card and status-event writes; `cause` is the change's `ConversationStatusCause`: `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; `waiting_on_room` is true for a Waiting for an answer that names nobody), `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case, lane, level, effective_level, mention_count, turn_id }` (captured by the circle agent's unprompted commit, its only owner), `circle_chat_proactive_scored { proactive_id, proactive_case, lane, outcome, mention_count }` (`score-proactive-outcomes`), `circle_chat_status_proposals_created { proposal_count }` |
 | Dashboard | `video_moment_reply_started { target: chat_composer }` from a tray video's moment or transcript actions, `circle_chat_view_opened { view }`, `circle_chat_focus_used`, `circle_chat_conversation_opened { from }`, where `from` is `label`, `tag`, `anchor`, `reply_line`, `message_action`, `conversations_list` (a Conversations row), `pane_link` (landing on the canonical `conversation/[id]` URL) or `app_log` (a moved thread in App streams), `circle_about_opened { target_circle_id, from }`, where `from` is `header`, `hover_card` or `url` (a deep link or reload with `?about`), and `circle_bookmark_opened` with the `about` and `header` surfaces |
 
 The registries are `packages/effect/src/services/analytics/types.ts`,
@@ -2275,7 +2315,10 @@ The registries are `packages/effect/src/services/analytics/types.ts`,
 | `AI_STRUCTURING_TIER2_{PROVIDER,MODEL,REASONING}` | Env | Tier 2's route; default `openrouter`, `openai/gpt-6-luna`, `low`. Any provider other than `openrouter` logs `unavailable` until it serves the assign prompt |
 | `STRUCTURING_<TASK>_PROMPT_VERSION`, `RULES_VERSION`, `SCORER_VERSION`, `STRUCTURING_CONTRACT_VERSION` | Env and code | Stamped on every log row |
 | `PROMISE_DUE_NEEDS_YOU` | Env (worker) | Default `true`: a due or overdue promise is needs-you, with a push. `false` keeps it worth knowing with no push in that environment. On since the promise eval cleared 0.9 precision on the held-out set: on set `2026-10-13.1` through the production door (cue plus Jev), precision 0.930 and recall 0.952 (2026-10-13). |
-| `STRUCTURING_PROACTIVE_<CASE>_MODE` | Env | `would_speak` or `speak` per case (`REOPENS`, `SAME_TOPIC`, `ANSWERABLE`, `STUCK`); default `would_speak` |
+| `CIRCLE_AGENT_PROACTIVE` | Env (worker) | Default `true`. The kill switch for every unprompted circle agent lane: the ambient pass, detection, the overlap pass and the unprompted turn. `STRUCTURING_PROACTIVE_<CASE>_MODE` is gone |
+| `STRUCTURING_PROACTIVE_DAILY_USD_CAP` | Env (worker) | Default `5`. Per-workspace daily cap in USD on paid proactive judges; fails closed |
+| `AMBIENT_JEV_DAILY_CALLS_CAP` | Env (worker) | Default `2000`. Per-workspace daily cap on ambient Jev calls; fails closed |
+| `AI_CIRCLE_AGENT_AMBIENT_JEV_MODEL` | Env (worker) | Default `jev-1.13.0`. The Jev model the ambient pass asks |
 | `STRUCTURING_SOURCES_ALLOWED` | Env | Default `native,discord,slack`. The counsel kill switch: drop `slack` to stop structuring Slack-mirrored chat. |
 | `STRUCTURING_EXPORT_R2_*` | Env | The export bucket |
 | `STRUCTURING_EXPORT_HMAC_SECRET` | Env | The pseudonymisation key; the export skips without it |
@@ -2301,6 +2344,8 @@ prints its estimate and stops unless it gets `--allow-paid`.
 | `irc import [--splits=train,dev,test] [--force]` | No | Pinned SHA and sha256 into a gitignored cache, with CC BY attribution |
 | `shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]` | No | Agreement, EM-F1 against the frontier, escalation, cost per 1,000, first and final label latency, and accuracy against person corrections |
 | `promise dry-run`, `promise run --set=tuning\|heldout [--door=cue\|production] [--allow-paid] [--out=<dir>]`, `promise rescore --artifact=<run.json> [--min-confidence=<0..1>]` | Only `promise run` with `--allow-paid` | Promise detection through the production extractor against a hand-labelled set, with the gate that decides whether due promises may push. See [Promise eval](#promise-eval) |
+| `ambient dry-run`, `ambient run [--allow-paid] [--out=<dir>]`, `ambient grid --artifact=<run.json>` | Only `ambient run` with `--allow-paid` | The ambient lane's six Jev questions on labelled windows, and the grid that proposes each level's Jev thresholds. See [Structuring lane evals](#structuring-lane-evals) |
+| `overlap dry-run`, `overlap run [--allow-paid] [--out=<dir>]`, `overlap rescore --artifact=<run.json>` | Only `overlap run` with `--allow-paid` | The `same_topic` judge on labelled conversation pairs at each level's overlap confidence |
 
 Every model-calling eval reads its route from the task's production env
 (`AI_STRUCTURING_<TASK>_{MODEL,REASONING}`, the assign re-check reasoning and the tier 2 route),
@@ -2308,8 +2353,41 @@ with any `:floor` or `:nitro` suffix and `AI_STRUCTURING_<TASK>_TIER` stripped
 (`evals/structuring/routes.ts`), so a model bake-off arm is one env override and no eval ever runs
 on the flex, priority or ultrafast tiers.
 
-There is no `golden` corpus, no `compare` or `proactive run`, and no `interleave build` for
-internal threads yet.
+There is no `golden` corpus, no `compare`, and no `interleave build` for internal threads yet.
+
+### Structuring lane evals
+
+The two lane suites (`evals/structuring/{ambient,overlap}`, dispatched by
+`lanes/commands.ts`) share one shape. `dry-run` checks the labelled set's balance and prints the
+planned calls with no model call, and refuses to go on when the set fails its minimums. `run`
+prints the estimate and stops without `--allow-paid`; with it, it asks the model, writes `run.json`
+under `.claude/experiments/structuring-<suite>/` (or `--out`) and prints the report. The rescore
+command (`grid` for ambient, `rescore` for the others) re-reads an artifact with no network call
+and warns when the run used another dataset, question or prompt version than the code has. Every
+dataset is synthetic. The ambient windows and overlap pairs are cut from the
+[chat-structuring corpus](/packages/chat-structuring#corpus), whose `CORPUS_VERSION` their
+artifacts record.
+
+- **Ambient** (`AMBIENT_WINDOWS_VERSION` `2026-10-22.1`). Labelled windows cut from eight corpus
+  scripts, each with the expected `look` and its labels (`ask`, `revisit`, `incident`,
+  `to_agent`, `handled`, `social`), some carrying instruction notes. The set needs at least 120
+  windows, 10 per label, 8 with instructions and a look share between 40% and 60%. `run` asks each
+  window the production questions through `askJevAboutConversation` on
+  `AI_CIRCLE_AGENT_AMBIENT_JEV_MODEL`. The report scores each question at 0.5 against its label,
+  then the grid sweeps `look` against the `handled` and `social` maximums and, per level, proposes
+  the thresholds with the best recall at that level's look precision target (at least 5 looks; ties
+  go to the stricter point), printed as the `jevThresholds` to set in
+  `circleChat/proactive/levels.ts`.
+- **Overlap** (`OVERLAP_PAIRS_VERSION` `2026-10-22.1`). Conversation pairs across the corpus's
+  circles labelled `same`, `related` or `different`, at least 4 of each, plus at least 3 that touch
+  a private circle and stop at the lane's private circle gate without a call. The production
+  candidate search needs Meilisearch and the database, and `judgeSameTopic` loads both cards from
+  Prisma, so `run` sends the same prompt (`sameTopicPromptParts`), schema and production
+  `same_topic` route through `callModel` on cards built from the corpus. The report gives the
+  "same" confusion at 0.8, 0.85 and 0.9, the levels' overlap confidences, counting a failed judge
+  as no match, as production does.
+The ambient run calls Jev directly, so it never reads or adds to the
+`AMBIENT_JEV_DAILY_CALLS_CAP` counter.
 
 ### Assign runs
 
@@ -2327,7 +2405,8 @@ internal threads yet.
   - `both` runs the two side by side on one corpus. With `--offline` its cascade stays offline.
     `--offline` with `--pipeline=frontier` is an error.
 - **Corpora.**
-  - `fixtures` is the 12 corpus scripts.
+  - `fixtures` is the 16 corpus scripts. `CORPUS_VERSION` `2026-10-22.1` added three and extended
+    three, so assign baselines recorded on an earlier corpus version aren't comparable.
   - `interleave` interleaves the single-circle fixture threads three to a circle, with a fixed
     seed and small talk (`INTERLEAVE_VERSION`). It's synthetic, so it stands in for the internal
     thread interleave the gate names until that exists.
@@ -2359,7 +2438,7 @@ pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals structuring 
 | --- | --- |
 | Frontier visible | IRC EM-F1 ≥ 47.5; interleave EM-F1 ≥ 0.75; final per-message accuracy ≥ 0.9; small-talk precision ≥ 0.9; no explicit or person violations |
 | Agreed | Precision ≥ 0.9 |
-| Each proactive trigger | Precision ≥ 0.9 in eval and across an audited week of dogfood "would speak" rows |
+| Ambient lane, per level | The Jev look precision target: ≥ 0.9 at Low, ≥ 0.8 at Medium, ≥ 0.65 at High, set by the offline grid before deploy; calibration then backs a circle off from live outcomes |
 | Cascade, before design partners | Within 3 EM-F1 points of the frontier; at most 1 USD per 1,000 messages; tiers 0 and 1 p95 ≤ 2 s; escalation ≤ 40% |
 
 After the first baseline, every gate becomes "no regression of more than 2 points". Never gate on
@@ -3056,5 +3135,4 @@ The mobile chat screen follows on its own branch.
   conversation to Done even if another is still open.
 - **Line events beyond the Decision.** The line task sees a published Decision as an event; agent
   runs, pull requests, Linear issues and calls aren't loaded as events for it yet.
-- **Consolidation** only logs suggestions, and **proactive triggers** stay in "would speak" mode
-  until their gates pass.
+- **Consolidation** only logs suggestions.

@@ -509,10 +509,14 @@ carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by
 and an active app preview reaches the person only through a `Preview` tag
 carrying the tool's URL verbatim.
 
-Files already in the workspace reach the model through asset markers. Circle conversation content
-and recent-activity results render post, reply, and message bodies with
-`convertToPlainText(..., { assetMarkers: true })`, so an image reads as `[image "name" asset:ID]`
-and any other file as `[file "name" (type, size) asset:ID]`. `ReadConversation` returns an
+Files already in the workspace reach the model through asset tags and markers. Circle
+conversation content (`ReadConversation`, `ReadCircleChat`, `ReadAppLog`, the circle agent's thread
+and window, the Execute brief and DMs) renders through `loadAgentMessages` and
+`renderAgentDocument`, so an image reads as `<Image assetId … />` and a file as
+`<FileDownload …>` with its summary (see
+[Circle agent: Seeing everything](/architecture/circle-agent#seeing-everything)). Recent-activity
+results still render bodies with `convertToPlainText(..., { assetMarkers: true })`, so an image
+reads as `[image "name" asset:ID]` and any other file as `[file "name" (type, size) asset:ID]`. `ReadConversation` returns an
 `attachments` list (`assetId`, `fileName`, `mediaCategory`, `fileSize`) on Circle opening content
 and each Circle message; agent-chat messages carry the same list, while agent chats have no opening
 content attachments. These lists are limited to `Uploaded` files in the caller's workspace.
@@ -1731,6 +1735,12 @@ it" and one line of it for every message it cites; a message the viewer can't re
 "Earlier message". Hints written before these rows existed get them from the Backfill Central
 `post-reply-hint-sources` definition.
 
+An `answered` hint posts as soon as the job has it, through the voice arbiter (speaker `hint`).
+`posts.replyHint` returns only `answered` rows. A proactive turn on the same conversation doesn't
+hold it while the turn is still deciding: the turn waits up to 20 seconds for a hint still being
+generated, reads it as `<hint>` material and adds only what it didn't say. See
+[Circle agent: Reply hints and the agent](/architecture/circle-agent#reply-hints-and-the-agent).
+
 **Granola meetings.** Behind `memoryExtras`, a workspace connects Granola with an API key instead
 of OAuth. Meetings reach memory as a note pointer: a webhook delivery or the ten minute poll
 enqueues `extract-connector-memories` with `{ _tag: "granolaNotePointer", noteId, eventId,
@@ -2628,6 +2638,17 @@ routes: the Reintersect agent calls the provider from the worker through the ada
 Claude Code or Codex agent conversation runs the provider's own CLI in the sandbox
 ([Claude Code and Codex agents](#claude-code-and-codex-agents)).
 
+Every credential belongs to a `CredentialOwner`: a user, for a member's own subscription, or a
+workspace, for a subscription the workspace owns (`ThirdPartyModelAuth.userId` or
+`organizationId`, exactly one set). A member can also share a personal account into the
+workspace's pool with a reserve they keep for themselves. Personal agent chats, runs, harness
+turns, DMs with Reintersect and memory extraction run on the member's own accounts. Circle agent
+turns run pool first: `selectPoolAccounts` ranks the workspace-owned accounts by headroom, then
+the shared ones whose reserve still holds, the turn pins the first that lists the model it needs,
+and the member's own subscription is the fallback. See
+[Circle agent: Workspace subscriptions and sharing](/architecture/circle-agent#workspace-subscriptions-and-sharing)
+and [Workspace model pool](/packages/effect#workspace-model-pool).
+
 Codex requests go through `packages/effect/src/ai/adapters/codex`, an in-repo transport that mirrors
 the Codex CLI at 0.159.0 and sends that pin as the `version` header on every call. Each turn builds
 its own fetch instance, which replays the backend's `x-codex-turn-state` token for the rest of that
@@ -2768,7 +2789,13 @@ left or eight failovers are spent, so the rules above apply as they do with one 
 [Model account routing](/packages/effect#model-account-routing) for the router and the failover
 table.
 
-Scheduled warm-ups are the exception. Automatic limit management sends one short message per
+Circle agent turns on the workspace pool also pin their account (`accountId`). When that account
+fails with a usage limit, rejected credentials or billing before any tool call, the loop raises
+`CircleAgentPoolAccountFailedError` and the turn retries once on the next pool account or the
+member's own subscription (`nextCircleAgentRoute`); after a tool call it fails like any other
+model error, because a tool may already have changed something.
+
+Scheduled warm-ups are the other pinned case. Automatic limit management sends one short message per
 account, pinned to that account (`accountId`), and a pinned send never fails over: a usage limit or
 a rejected credential becomes that account's recorded outcome instead of spending another account's
 window. The schedule stores the member's time zone, and `member.setTimeZone`, which the dashboard

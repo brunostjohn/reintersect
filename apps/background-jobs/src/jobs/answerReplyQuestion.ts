@@ -6,7 +6,14 @@ import { PrismaService } from "@reintersect/database";
 import { questionText } from "@reintersect/effect/questionGrammar";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, HashSet, Option, pipe } from "effect";
+import { Clock, Effect, HashSet, Option, pipe } from "effect";
+import {
+  annotateVoiceHeld,
+  messageVoiceUnits,
+  voiceFree,
+  withVoice,
+} from "#circleChat/voice/claim";
+import { voiceSpoke } from "#circleChat/voice/types";
 import {
   ANSWER_REPLY_QUESTION_JOB,
   AnswerReplyQuestionDefinition,
@@ -28,10 +35,12 @@ const HINT_CIRCLE_SELECT = { select: { id: true, orgId: true } } as const;
 
 const HINT_REPLY_SELECT = {
   content: true,
+  postId: true,
   authorId: true,
   author: { select: { member: { select: { userId: true } } } },
   team: HINT_CIRCLE_SELECT,
   post: { select: { team: HINT_CIRCLE_SELECT } },
+  hint: { select: { id: true } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
 export const AnswerReplyQuestion = implementJob(AnswerReplyQuestionDefinition, {
@@ -75,6 +84,19 @@ export const AnswerReplyQuestion = implementJob(AnswerReplyQuestionDefinition, {
 
     if (Option.isNone(question)) return;
 
+    const own = Option.fromNullable(reply.hint).pipe(
+      Option.map(({ id }) => ({ by: "hint" as const, id })),
+      Option.getOrUndefined,
+    );
+    const voice = yield* voiceFree({
+      units: messageVoiceUnits({ messageId: replyId, postId: reply.postId }),
+      speaker: "hint",
+      now: new Date(yield* Clock.currentTimeMillis),
+      own,
+    });
+
+    if (voice._tag === "VoiceHeld") return yield* annotateVoiceHeld(voice);
+
     const context = yield* loadReplyHintContext({ replyId, teamId });
     const connected = HashSet.has(yield* connectedCircleIds([teamId]), teamId);
     const publicScopes = yield* publicCircleMemoryScopes({
@@ -114,11 +136,24 @@ export const AnswerReplyQuestion = implementJob(AnswerReplyQuestionDefinition, {
       modelId: REPLY_HINT_MODEL,
     };
 
-    yield* db.postReplyHint.upsert({
+    const upsertHint = db.postReplyHint.upsert({
       where: { replyId },
       create: { organizationId, replyId, ...hintRow, sources: { createMany: { data: sources } } },
       update: { ...hintRow, sources: { deleteMany: {}, createMany: { data: sources } } },
     });
+    const claim = yield* Effect.if(hint.status === "answered", {
+      onTrue: () =>
+        withVoice({
+          units: messageVoiceUnits({ messageId: replyId, postId }),
+          speaker: "hint",
+          write: upsertHint,
+          own,
+        }),
+      onFalse: () => Effect.map(upsertHint, voiceSpoke),
+    });
+
+    if (claim._tag === "VoiceHeld") return yield* annotateVoiceHeld(claim);
+
     yield* analytics
       .forSubject({
         circleId: teamId,

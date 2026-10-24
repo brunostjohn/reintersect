@@ -2,8 +2,14 @@ import { m } from "@reintersect/copy/messages";
 import { useMutation } from "@tanstack/react-query";
 import { Effect } from "effect";
 import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { useWindowDimensions } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { circleBannerSource } from "@/components/circles/circleBanner";
+import {
+  CircleAgentLevelSection,
+  useCircleAgentLevel,
+} from "@/components/circles/settings/CircleAgentLevelSection";
 import { CircleBannerUpload } from "@/components/circles/settings/CircleBannerUpload";
 import { CircleDescriptionField } from "@/components/circles/settings/CircleDescriptionField";
 import { CircleKindSection } from "@/components/circles/settings/CircleKindSection";
@@ -13,6 +19,7 @@ import {
   useCircleSettings,
 } from "@/components/circles/settings/useCircleSettings";
 import { NotFoundState } from "@/components/NotFoundState";
+import { presenceFadeIn } from "@/components/native/presenceMotion";
 import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
 import { APIClient } from "@/lib/effect/api";
@@ -31,8 +38,12 @@ export default function CircleGeneralSettingsScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { width } = useWindowDimensions();
   const authHeaders = useAuthHeaders();
-  const { circle, notFound, canManage } = useCircleSettings(slug);
+  const { circle, notFound, canManage, meMemberSettled } = useCircleSettings(slug);
   const chatSettings = useCircleChatSettings(circle?.id);
+  const agentLevel = useCircleAgentLevel({ circle, canManage, roleSettled: meMemberSettled });
+  const ready = circle !== undefined && agentLevel.kind !== "pending";
+  const [readyAtMount] = useState(ready);
+  const reduceMotion = useReducedMotion();
 
   const bannerMutation = useMutation(
     eq.mutationOptions({
@@ -61,8 +72,8 @@ export default function CircleGeneralSettingsScreen() {
   return (
     <SettingsScaffold testID="circleSettingsGeneralScreen" title={m.common_labels_general()}>
       {notFound ? <NotFoundState message={CIRCLE_NOT_FOUND_MESSAGE} /> : null}
-      {circle ? (
-        <>
+      {circle && ready ? (
+        <Animated.View entering={readyAtMount ? undefined : presenceFadeIn(reduceMotion)}>
           <CircleBannerUpload
             bannerSource={bannerSource}
             circleName={circle.name}
@@ -86,7 +97,15 @@ export default function CircleGeneralSettingsScreen() {
               lockedKind={chatSettings.kindLock}
             />
           ) : null}
-        </>
+          {agentLevel.kind === "ready" ? (
+            <CircleAgentLevelSection
+              teamId={agentLevel.teamId}
+              level={agentLevel.level}
+              canEdit={agentLevel.canEdit}
+              needsSubscription={agentLevel.needsSubscription}
+            />
+          ) : null}
+        </Animated.View>
       ) : null}
     </SettingsScaffold>
   );

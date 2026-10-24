@@ -19,6 +19,7 @@
 
   const integration = $derived(integrationDetailsOf(details));
   const app = useIntegrationApp(() => integration?.appId);
+  const attributed = $derived(app.current?.system !== true);
 
   provideBlockUiFrame(() => ({ attribution: app.current, bare: true }));
 
@@ -66,17 +67,23 @@
       />
     {/if}
 
-    <div
-      class="relative flex min-w-0 items-center gap-1.5 text-[12.5px] leading-5 text-muted-foreground"
-      data-integration-attribution
-    >
-      <BlockAttribution />
-      {#if updatedAt}
-        <span aria-hidden="true">·</span>
-        <span class="shrink-0 whitespace-nowrap tabular-nums"
-          >{m.common_status_updated_at({ time: timestamp.time })}</span
-        >
-      {/if}
-    </div>
+    {#if attributed || updatedAt}
+      <div
+        class="relative flex min-w-0 items-center gap-1.5 text-[12.5px] leading-5 text-muted-foreground"
+        data-integration-attribution
+      >
+        {#if attributed}
+          <BlockAttribution />
+        {/if}
+        {#if updatedAt}
+          {#if attributed}
+            <span aria-hidden="true">·</span>
+          {/if}
+          <span class="shrink-0 whitespace-nowrap tabular-nums"
+            >{m.common_status_updated_at({ time: timestamp.time })}</span
+          >
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}

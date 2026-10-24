@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID, testPostId } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
 import { circleAgentSourceKey, claimTurn, listActions, readTurnState } from "./turnState";
 import { MAX_CIRCLE_WRITES, makeCircleAgentWriteLedger } from "./writeLedger";
 
@@ -21,25 +21,68 @@ const claim = claimTurn({
 
 describe("makeCircleAgentWriteLedger", () => {
   it.effect(
-    "admits one pin and one check back per turn and marks the turn acting",
+    "admits three pins and one check back per turn and marks the turn acting",
     () =>
       Effect.gen(function* () {
         const turn = yield* claim;
         const ledger = yield* makeCircleAgentWriteLedger(turn.id);
 
-        const firstPin = yield* ledger.admit({ kind: "bookmark", toolName: "PinToCircle" });
-        const secondPin = yield* ledger.admit({ kind: "bookmark", toolName: "PinToCircle" });
+        const pins = yield* Effect.replicateEffect(
+          ledger.admit({ kind: "bookmark", toolName: "PinToCircle" }),
+          MAX_CIRCLE_WRITES.bookmark,
+        );
+        const pinPastLimit = yield* ledger.admit({ kind: "bookmark", toolName: "PinToCircle" });
         const checkBack = yield* ledger.admit({
+          kind: "checkBack",
+          toolName: "ScheduleCheckBack",
+        });
+        const secondCheckBack = yield* ledger.admit({
           kind: "checkBack",
           toolName: "ScheduleCheckBack",
         });
         const state = yield* readTurnState(turn.id);
 
-        expect(MAX_CIRCLE_WRITES).toEqual({ bookmark: 1, checkBack: 1 });
-        expect(Option.isSome(firstPin)).toBe(true);
-        expect(Option.isNone(secondPin)).toBe(true);
+        expect(MAX_CIRCLE_WRITES).toEqual({
+          bookmark: 3,
+          checkBack: 1,
+          note: 3,
+          routine: 2,
+          watch: 2,
+          steer: 1,
+          status: 3,
+        });
+        expect(Array.every(pins, (pin) => Option.isSome(pin))).toBe(true);
+        expect(Option.isNone(pinPastLimit)).toBe(true);
         expect(Option.isSome(checkBack)).toBe(true);
+        expect(Option.isNone(secondCheckBack)).toBe(true);
         expect(Option.map(state, ({ status }) => status)).toEqual(Option.some("acting"));
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "admits three status changes per turn, apart from every other circle write",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim;
+        const ledger = yield* makeCircleAgentWriteLedger(turn.id);
+
+        const pin = yield* ledger.admit({ kind: "bookmark", toolName: "PinToCircle" });
+        const changes = yield* Effect.replicateEffect(
+          ledger.admit({ kind: "status", toolName: "SetConversationStatus" }),
+          MAX_CIRCLE_WRITES.status,
+        );
+        const pastLimit = yield* ledger.admit({
+          kind: "status",
+          toolName: "SetConversationStatus",
+        });
+
+        expect(Option.isSome(pin)).toBe(true);
+        expect(Array.every(changes, (change) => Option.isSome(change))).toBe(true);
+        expect(Option.isNone(pastLimit)).toBe(true);
+        expect(
+          Array.filter(yield* listActions(turn.id), ({ kind }) => kind === "status"),
+        ).toHaveLength(MAX_CIRCLE_WRITES.status);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

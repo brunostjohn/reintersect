@@ -1,4 +1,4 @@
-import type { CircleChatStructuringRequest } from "#circleChat/types";
+import type { CircleChatRunSteerRequest, CircleChatStructuringRequest } from "#circleChat/types";
 import { StructuringScheduling } from "@reintersect/background-jobs";
 import { createUlid } from "@reintersect/database/ulid";
 import { Array, Clock, Context, Effect, Layer, Option } from "effect";
@@ -7,7 +7,10 @@ export class CircleChatStructuringScheduler extends Context.Tag(
   "@reintersect/backend/CircleChatStructuringScheduler",
 )<
   CircleChatStructuringScheduler,
-  { readonly schedule: (request: CircleChatStructuringRequest) => Effect.Effect<void> }
+  {
+    readonly schedule: (request: CircleChatStructuringRequest) => Effect.Effect<void>;
+    readonly steerRun: (request: CircleChatRunSteerRequest) => Effect.Effect<void>;
+  }
 >() {}
 
 const logScheduleFailure = (teamId: string, cause: unknown) =>
@@ -15,6 +18,12 @@ const logScheduleFailure = (teamId: string, cause: unknown) =>
     teamId,
     cause,
   });
+
+const logAmbientFailure = (teamId: string, cause: unknown) =>
+  Effect.logWarning("Couldn't advance the circle agent's ambient window", { teamId, cause });
+
+const logRunSteerFailure = (runId: string, cause: unknown) =>
+  Effect.logWarning("Couldn't advance a run's steering window", { runId, cause });
 
 export const CircleChatStructuringSchedulerLive = Layer.effect(
   CircleChatStructuringScheduler,
@@ -63,6 +72,16 @@ export const CircleChatStructuringSchedulerLive = Layer.effect(
         yield* scheduling
           .advancePromises(windows)
           .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(filedMessageIds)));
+        yield* scheduling.advanceAmbient(windows).pipe(
+          Effect.when(() =>
+            Array.isNonEmptyReadonlyArray(Array.appendAll(unfiledMessageIds, filedMessageIds)),
+          ),
+          Effect.catchTags({
+            RedisError: (cause) => logAmbientFailure(teamId, cause),
+            AddJobError: (cause) => logAmbientFailure(teamId, cause),
+            GetQueueError: (cause) => logAmbientFailure(teamId, cause),
+          }),
+        );
       },
       (effect, { teamId }) =>
         effect.pipe(
@@ -70,6 +89,19 @@ export const CircleChatStructuringSchedulerLive = Layer.effect(
             RedisError: (cause) => logScheduleFailure(teamId, cause),
             AddJobError: (cause) => logScheduleFailure(teamId, cause),
             GetQueueError: (cause) => logScheduleFailure(teamId, cause),
+          }),
+        ),
+    ),
+    steerRun: Effect.fn("circleChat.structuring.steerRun")(
+      function* (request: CircleChatRunSteerRequest) {
+        yield* scheduling.advanceRunSteer(request);
+      },
+      (effect, { runId }) =>
+        effect.pipe(
+          Effect.catchTags({
+            RedisError: (cause) => logRunSteerFailure(runId, cause),
+            AddJobError: (cause) => logRunSteerFailure(runId, cause),
+            GetQueueError: (cause) => logRunSteerFailure(runId, cause),
           }),
         ),
     ),

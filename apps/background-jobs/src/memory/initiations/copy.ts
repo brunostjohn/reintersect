@@ -8,6 +8,7 @@ export const INITIATION_TITLES = {
   work_fact_conflict: "From your agent: two work facts disagree",
   memory_clarification: "From your agent: who is handing this role over?",
   call_note: "From your agent: a note someone left you in a call",
+  circle_private_reply: "From your agent: what you asked about in a circle",
 } as const satisfies Record<AgentInitiationTrigger, string>;
 
 export const INITIATION_NOTIFICATION_BODIES = {
@@ -16,6 +17,7 @@ export const INITIATION_NOTIFICATION_BODIES = {
   work_fact_conflict: "two things the team recorded don't agree",
   memory_clarification: "your agent has a question about a handover",
   call_note: "someone left you a note in a call",
+  circle_private_reply: "your agent sent you what it found",
 } as const satisfies Record<AgentInitiationTrigger, string>;
 
 export const CLARIFICATION_QUOTE_MAX_CHARS = 240;
@@ -185,5 +187,6 @@ export const initiationBody = ({ facts, firstName, trigger }: InitiationBodyOpti
         callNoteBody({ facts: notes, firstName }),
       ),
     ),
+    Match.when("circle_private_reply", () => Option.none<string>()),
     Match.exhaustive,
   );

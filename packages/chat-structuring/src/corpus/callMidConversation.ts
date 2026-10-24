@@ -111,13 +111,16 @@ c106 2:20:30 mira webhook-docs hard | 🎉
 c107 2:30:00 kai smalltalk | is there cake left from yesterday
 c108 2:30:20 mira smalltalk hard | there was. past tense
 c109 2:31:00 kai smalltalk hard | 😔
+c110 2:40:00 juno pilot-scope | I missed the kickoff call. how many seats did Fernhill land on and when does the pilot start? setting up their workspace groups
+c111 2:41:30 mira pilot-scope | did their CTO say anything about the mobile apps on the call?
+c112 2:42:10 noor pilot-scope reply=c111 | not a word, it never came up
 `;
 
 export const CALL_MID_CONVERSATION: ChatScriptSource = {
   id: "call-mid-conversation",
   title: "A call mid-conversation",
   description:
-    "A design partner kickoff call lands in the middle of the pilot chat; its topics fan out to two existing conversations and open a new one.",
+    "A design partner kickoff call lands in the middle of the pilot chat; its topics fan out to two existing conversations and open a new one, and someone who missed it asks what it agreed.",
   startAt: "2026-10-14T14:00:00.000Z",
   circles: [{ id: "partners", name: "Design partners", source: "native" }],
   people: COMPANY_TEAM,
@@ -308,7 +311,22 @@ export const CALL_MID_CONVERSATION: ChatScriptSource = {
         evidenceMessageIds: ["c057", "c058", "c059", "c060"],
       },
     ],
-    proactive: [],
+    proactive: [
+      {
+        atMs: 9_600_000,
+        conversation: "pilot-scope",
+        case: "call_recall",
+        speak: true,
+        why: "Juno missed the kickoff and asks what it agreed; the call settled 40 seats for six weeks from Nov 3",
+      },
+      {
+        atMs: 9_730_000,
+        conversation: "pilot-scope",
+        case: "call_recall",
+        speak: false,
+        why: "Noor already answered Mira, and the call never covered the mobile apps",
+      },
+    ],
   },
   mistakes: [
     { messageId: "c060", assignedTo: "sso-loop", fixedBy: "recheck" },

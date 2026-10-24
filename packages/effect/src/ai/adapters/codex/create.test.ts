@@ -1,5 +1,4 @@
 import type { CodexFetch } from "#ai/adapters/codex/types";
-import type { AllPossibleModelAuthTypesWithIgnoredDBAKeys, ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Layer, Option, Schema } from "effect";
 import { afterEach, vi } from "vitest";
@@ -7,6 +6,11 @@ import { CODEX_BASE_URL, CODEX_PLACEHOLDER_API_KEY } from "#ai/adapters/codex/co
 import { createCodex } from "#ai/adapters/codex/create";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { RedisTestLayer, runRedisCommand } from "#testFixtures/redis";
+import {
+  type AllPossibleModelAuthTypesWithIgnoredDBAKeys,
+  CredentialOwner,
+  type ModelAccount,
+} from "#types/modelAuth";
 
 type CodexCredentials = AllPossibleModelAuthTypesWithIgnoredDBAKeys<"OpenAICodex">;
 
@@ -153,7 +157,7 @@ afterEach(() => {
 describe("createCodex", () => {
   it.effect("points the OpenAI SDK at the Codex backend through the adapter fetch", () =>
     Effect.gen(function* () {
-      yield* createCodex("usr_1");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_1" }));
 
       expect(captured.provider?.baseURL).toBe(CODEX_BASE_URL);
       expect(captured.provider?.apiKey).toBe(CODEX_PLACEHOLDER_API_KEY);
@@ -163,7 +167,7 @@ describe("createCodex", () => {
 
   it.effect("returns a responses model factory", () =>
     Effect.gen(function* () {
-      const adapter = yield* createCodex("usr_1");
+      const adapter = yield* createCodex(CredentialOwner.User({ userId: "usr_1" }));
 
       expect(adapter("gpt-5.6-sol")).toBe("model:gpt-5.6-sol");
     }).pipe(Effect.provide(providerStub().layer)),
@@ -171,7 +175,7 @@ describe("createCodex", () => {
 
   it.effect("fails when the user has no ChatGPT account", () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(createCodex("usr_1"));
+      const error = yield* Effect.flip(createCodex(CredentialOwner.User({ userId: "usr_1" })));
 
       expect(Cause.isNoSuchElementException(error)).toBe(true);
     }).pipe(Effect.provide(providerStub({ accounts: [] }).layer)),
@@ -183,7 +187,7 @@ describe("createCodex", () => {
     return Effect.gen(function* () {
       const seen = stubTransport(() => new Response('{"id":"resp_1","output":[]}'));
 
-      yield* createCodex("usr_1");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_1" }));
 
       expect(provider.lookups).toStrictEqual([]);
 
@@ -202,7 +206,7 @@ describe("createCodex", () => {
     Effect.gen(function* () {
       const seen = stubTransport(() => new Response("{}"));
 
-      yield* createCodex("usr_1");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_1" }));
 
       const { rejection } = yield* Effect.flip(adapterFetch());
 
@@ -224,7 +228,7 @@ describe("createCodex", () => {
         byBearer({ "Bearer access-auth_a": usageLimited, "Bearer access-auth_b": completedStream }),
       );
 
-      yield* createCodex("usr_1");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_1" }));
 
       const response = yield* adapterFetch();
 
@@ -255,7 +259,7 @@ describe("createCodex", () => {
         }),
       );
 
-      yield* createCodex("usr_1");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_1" }));
 
       const response = yield* adapterFetch();
 
@@ -271,7 +275,7 @@ describe("createCodex", () => {
         throw new DOMException("The operation was aborted.", "AbortError");
       });
 
-      yield* createCodex("usr_1");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_1" }));
 
       const { rejection } = yield* Effect.flip(adapterFetch());
 
@@ -286,13 +290,13 @@ describe("createCodex", () => {
 
       stubTransport(() => new Response("{}"));
 
-      yield* createCodex("usr_affinity");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_affinity" }));
       yield* adapterFetch();
       yield* adapterFetch();
 
       const first = yield* runRedisCommand((client) => client.keys(bindings));
 
-      yield* createCodex("usr_affinity");
+      yield* createCodex(CredentialOwner.User({ userId: "usr_affinity" }));
       yield* adapterFetch();
 
       const both = yield* runRedisCommand((client) => client.keys(bindings));
@@ -312,7 +316,7 @@ describe("createCodex", () => {
           }),
       );
 
-      yield* createCodex("usr_session", { sessionId: "chat-1" });
+      yield* createCodex(CredentialOwner.User({ userId: "usr_session" }), { sessionId: "chat-1" });
       yield* adapterFetch();
 
       const bound = yield* runRedisCommand((client) =>

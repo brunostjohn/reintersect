@@ -44,6 +44,8 @@ export const executeConnectedTools = ({
     items: input.tools,
     codingToolsActive: turn.codingToolsActive,
     personalConnections: turn.personalConnections,
+    personalAllowlist: turn.personalAllowlist,
+    readOnly: turn.readOnly,
     mcpConnectors: turn.mcpConnectors,
   }).pipe(
     Stream.zipWithNext,

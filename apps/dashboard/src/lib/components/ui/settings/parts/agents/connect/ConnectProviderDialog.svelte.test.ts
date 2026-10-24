@@ -72,6 +72,18 @@ describe("ConnectProviderDialog", () => {
     expect(screen.getByRole("heading", { name: "Connect Claude Code" })).toBeTruthy();
   });
 
+  it("steers a workspace subscription to a Team or Enterprise account", () => {
+    render(ConnectProviderDialog, {
+      provider: "AnthropicClaudeCode",
+      open: true,
+      owner: "workspace",
+    });
+
+    expect(
+      screen.getByText("Use a Team or Enterprise account set up for Reintersect."),
+    ).toBeTruthy();
+  });
+
   it("primes nothing until the dialog is open", async () => {
     const { rerender } = render(ConnectProviderDialog, { provider: "OpenAICodex", open: false });
 

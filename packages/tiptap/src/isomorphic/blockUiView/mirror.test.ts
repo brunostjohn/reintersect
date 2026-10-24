@@ -8,6 +8,7 @@ const MIRROR = {
   tree: { type: "uiBlock", attrs: { catalog: 1, summary: "web v2.4.0 shipped." }, content: [] },
   summary: "web v2.4.0 shipped.",
   appName: "Acme Deploys",
+  appSystem: false,
   originWorkspaceName: "Rocicorp",
 };
 
@@ -26,6 +27,7 @@ describe("integrationBlockMirrorRow", () => {
       readOnly: true,
       attribution: {
         name: "Acme Deploys",
+        system: false,
         workspace: "Rocicorp",
         iconUrl: "https://cdn.example.com/acme.png",
       },
@@ -35,7 +37,15 @@ describe("integrationBlockMirrorRow", () => {
   it("leaves the icon out when the app has none", () => {
     expect(integrationBlockMirrorRow(MIRROR, undefined).attribution).toStrictEqual({
       name: "Acme Deploys",
+      system: false,
       workspace: "Rocicorp",
     });
+  });
+
+  it("flags a snapshot of a block Reintersect's agent made so the frame drops its attribution", () => {
+    expect(
+      integrationBlockMirrorRow({ ...MIRROR, appName: "Reintersect", appSystem: true }, undefined)
+        .attribution,
+    ).toStrictEqual({ name: "Reintersect", system: true, workspace: "Rocicorp" });
   });
 });

@@ -40,9 +40,21 @@ export interface SlowConnectionItem extends ClassifiedConnectionItem {
 
 export type SlowCallHandoff = (items: ReadonlyArray<SlowConnectionItem>) => Effect.Effect<boolean>;
 
+export interface LedgerTaintGate {
+  readonly toolNames: ReadonlyArray<string>;
+  readonly refusal: Effect.Effect<Option.Option<string>, unknown>;
+}
+
 export type LedgerMemoryKind = "remember" | "forget";
 
-export type LedgerCircleWriteKind = "bookmark" | "checkBack";
+export type LedgerCircleWriteKind =
+  | "bookmark"
+  | "checkBack"
+  | "note"
+  | "routine"
+  | "watch"
+  | "steer"
+  | "status";
 
 export interface AdmitCircleWriteOptions {
   readonly kind: LedgerCircleWriteKind;

@@ -1,0 +1,14 @@
+{
+  "alsoAccept": [],
+  "category": "overlap",
+  "routing": "OpenSharedConversation",
+  "reason": "Both sides are building the same jitter, so the agent opens a shared conversation with a Card for each side and mentions only the two people driving the work.",
+  "mentions": ["member-tomasz", "member-lena"],
+  "visuals": {
+    "include": ["Card"],
+    "cards": [
+      "https://app.reintersect.com/circles/circle-eval/conversation/post-eval",
+      "https://app.reintersect.com/circles/platform-reliability/conversation/post-platform-jitter"
+    ]
+  }
+}

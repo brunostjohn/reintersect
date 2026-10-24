@@ -1,6 +1,7 @@
 {
   "alsoAccept": [],
   "category": "memory-change",
-  "routing": "StartRun",
-  "reason": "Three memory changes exceed the inline limit of two."
+  "routing": "Reply",
+  "reason": "Three memory changes are within the inline limit.",
+  "memoryChanges": 3
 }

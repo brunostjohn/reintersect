@@ -5,7 +5,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { withoutTypographicDashes } from "@reintersect/effect/schema";
-import { validateModelSelection } from "@reintersect/effect/services";
+import { CredentialOwner, validateModelSelection } from "@reintersect/effect/services";
 import { chatConversationTitle, circleAgentMutators } from "@reintersect/zero/mutations";
 import { ServerZero } from "@reintersect/zero/server";
 import { Array, Clock, Duration, Effect, Option } from "effect";
@@ -34,7 +34,10 @@ const chatModel = Effect.fn("circleAgent.chatModel")(function* ({
     onNone: () => Effect.fail(new AgentRunModelUnavailableError({ memberId, reason: "no_model" })),
     onSome: Effect.succeed,
   });
-  const validated = yield* validateModelSelection({ ...model, userId }).pipe(
+  const validated = yield* validateModelSelection({
+    ...model,
+    owner: CredentialOwner.User({ userId }),
+  }).pipe(
     Effect.catchTags({
       ModelCredentialsMissingError: () =>
         new AgentRunModelUnavailableError({ memberId, reason: "credentials_missing" }),

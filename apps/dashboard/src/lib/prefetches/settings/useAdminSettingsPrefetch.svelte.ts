@@ -1,9 +1,10 @@
 import type { AdminSettingsPage, AdminSettingsPrefetchOptions } from "./types";
-import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
+import { CIRCLE_AGENT_FLAG, NOTEPAD_PAGE_SIZE } from "@reintersect/effect/schema";
 import {
   getWorkspaceInvitesPageQuery,
   getWorkspaceMembersCountQuery,
   getWorkspaceMembersPageQuery,
+  getWorkspaceNotesPageQuery,
   getWorkspacePublicLinksPageQuery,
   PUBLIC_LINKS_PAGE_SIZE,
   queries,
@@ -31,6 +32,9 @@ export const useAdminSettingsPrefetch = (getOptions: () => AdminSettingsPrefetch
   const reads = (...pages: ReadonlyArray<AdminSettingsPage>) =>
     page !== undefined && Array.contains(pages, page);
   const listsMembers = $derived(reads("workspaceMembers", "workspaceInvites"));
+  const circleAgentSettings = $derived(
+    reads("workspaceAgents") && circleAgentFlag.flagValue === true,
+  );
   const org = useZeroQuery(
     () => (reads("workspace", "workspacePublicLinks") ? queries.orgs.current() : undefined),
     () => ({ ttl: options.ttl }),
@@ -114,10 +118,13 @@ export const useAdminSettingsPrefetch = (getOptions: () => AdminSettingsPrefetch
     ttl: options.ttl,
   }));
   usePrefetch(() => ({
-    queries:
-      reads("workspaceAgents") && circleAgentFlag.flagValue === true
-        ? queries.orgs.circleAgentModels()
-        : undefined,
+    queries: circleAgentSettings ? queries.orgs.circleAgentModels() : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
+    queries: circleAgentSettings
+      ? getWorkspaceNotesPageQuery({ dir: "backward", limit: NOTEPAD_PAGE_SIZE, start: null })
+      : undefined,
     ttl: options.ttl,
   }));
   usePrefetch(() => ({

@@ -122,6 +122,8 @@ const ViewAssetOutput = Schema.Struct({
 
 const FindInAssetOutput = Schema.Struct({ fileName: PreviewText, results: PreviewCount });
 
+const WaitForVideoOutput = Schema.Struct({ status: OptionalText, fileName: OptionalText });
+
 const RenderAssetPageOutput = Schema.Struct({
   fileName: PreviewText,
   page: Schema.Number,
@@ -257,6 +259,10 @@ const CONNECTOR_PAYLOADS: Record.ReadonlyRecord<
   "tool-RenderAssetPage": slimPayload(
     Schema.decodeUnknownOption(AssetInput),
     Schema.decodeUnknownOption(RenderAssetPageOutput),
+  ),
+  "tool-WaitForVideo": slimPayload(
+    Schema.decodeUnknownOption(AssetInput),
+    Schema.decodeUnknownOption(WaitForVideoOutput),
   ),
   "tool-ViewLink": slimPayload(
     Schema.decodeUnknownOption(LinkInput),

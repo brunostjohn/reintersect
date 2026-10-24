@@ -2,6 +2,11 @@ enum CircleAgentTrigger {
   explicit
   implicit
   checkBack
+  proactive
+  overlap
+  routine
+  watch
+  runReport
 }
 
 enum CircleAgentTurnStatus {
@@ -32,6 +37,12 @@ enum CircleAgentActionKind {
   forget
   bookmark
   checkBack
+  note
+  routine
+  watch
+  dmRead
+  steer
+  status
 }
 
 enum CircleAgentCheckBackStatus {
@@ -56,13 +67,19 @@ model CircleAgentTurn {
   sourceKey           String                @unique
   organizationId      String
   organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  postId              String
-  post                TeamMessageBoardPost  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId              String?
+  post                TeamMessageBoardPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teamId              String?
+  team                Team?                 @relation("CircleAgentTurnTeam", fields: [teamId], references: [id], onDelete: Cascade)
+  plannedPostId       String?
   sourceReplyId       String?
   threadRootId        String?
-  triggeredByMemberId String
-  triggeredByMember   Member                @relation(fields: [triggeredByMemberId], references: [id], onDelete: Cascade)
+  triggeredByMemberId String?
+  triggeredByMember   Member?               @relation(fields: [triggeredByMemberId], references: [id], onDelete: Cascade)
+  connectionMemberId  String?
+  connectionMember    Member?               @relation("CircleAgentTurnConnectionMember", fields: [connectionMemberId], references: [id], onDelete: SetNull)
   trigger             CircleAgentTrigger
+  origin              Json?
   status              CircleAgentTurnStatus @default(pending)
   outcome             CircleAgentOutcome?
   plan                Json?
@@ -73,29 +90,36 @@ model CircleAgentTurn {
   resultDecisionId    String
   attempts            Int                   @default(0)
   actions             CircleAgentAction[]
+  notes               CircleAgentNote[]
+  routines            CircleAgentRoutine[]  @relation("CircleAgentRoutineSourceTurn")
+  watches             CircleAgentWatch[]    @relation("CircleAgentWatchSourceTurn")
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
   completedAt         DateTime?
 
   @@index([postId, threadRootId, createdAt])
+  @@index([teamId, createdAt])
   @@index([organizationId])
   @@index([triggeredByMemberId])
+  @@index([connectionMemberId])
+  @@index([sourceReplyId])
 }
 
 model CircleAgentAction {
-  id              String                  @id @default(cuid())
-  turnId          String
-  turn            CircleAgentTurn         @relation(fields: [turnId], references: [id], onDelete: Cascade)
-  kind            CircleAgentActionKind
-  effect          CircleAgentActionEffect
-  toolkit         String?
-  toolName        String
-  status          CircleAgentActionStatus @default(started)
-  targetUrl       String?
-  targetRef       String?
-  failureCategory String?
-  createdAt       DateTime                @default(now())
-  completedAt     DateTime?
+  id                   String                  @id @default(cuid())
+  turnId               String
+  turn                 CircleAgentTurn         @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  kind                 CircleAgentActionKind
+  effect               CircleAgentActionEffect
+  toolkit              String?
+  toolName             String
+  status               CircleAgentActionStatus @default(started)
+  targetUrl            String?
+  targetRef            String?
+  failureCategory      String?
+  participantMemberIds String[]                @default([])
+  createdAt            DateTime                @default(now())
+  completedAt          DateTime?
 
   @@index([turnId, createdAt])
 }

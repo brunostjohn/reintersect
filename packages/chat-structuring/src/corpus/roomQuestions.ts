@@ -21,19 +21,27 @@ q016 0:41:20 juno settings-page | strict mode, it mounts everything twice in dev
 q017 0:41:50 ada settings-page hard | ah right, thanks
 q018 0:45:00 kai smalltalk | lunch at 1?
 q019 0:45:30 juno smalltalk hard | 👍
+q020 0:50:00 theo ci-shards | does anyone know how the playwright shards get split? shard 3 always takes twice as long as the others
+q021 0:51:10 mira ci-shards | no idea, I've never touched the ci config
+q022 2:55:00 kai ci-shards reply=q020 | missed this, sorry. it splits by file count, not duration. I set it up in august, switching to duration is a one line change
+q023 2:55:40 theo ci-shards hard | 🙏
+q024 3:00:00 ada settings-page | anyone know where the settings page copy lives?
+q025 3:00:50 juno settings-page reply=q024 | packages/copy, settings.json
+q026 3:01:10 ada settings-page hard | ty
 `;
 
 export const ROOM_QUESTIONS: ChatScriptSource = {
   id: "room-questions",
   title: "Questions to the room",
   description:
-    "A question to the room turns into Waiting on Kai once Theo pings him, two more wait for an answer until someone reacts or answers, and an invitation and a statement that only mention anyone or someone wait on nobody.",
+    "A question to the room turns into Waiting on Kai once Theo pings him, two more wait for an answer until someone reacts or answers, an invitation and a statement that only mention anyone or someone wait on nobody, and a CI question waits two hours for the one person who knows.",
   startAt: "2026-10-08T09:30:00.000Z",
   circles: [{ id: "web", name: "Web", source: "native" }],
   people: ENGINEERING_TEAM,
   conversations: [
     { key: "e2e-flake", circleId: "web", title: "E2E login step timing out on main" },
     { key: "settings-page", circleId: "web", title: "Settings page review and dev issues" },
+    { key: "ci-shards", circleId: "web", title: "Playwright shards split unevenly" },
   ],
   transcript: TRANSCRIPT,
   events: [{ kind: "reaction", atMs: 1_260_000, messageId: "q011", actorId: "juno", emoji: "👀" }],
@@ -121,7 +129,22 @@ export const ROOM_QUESTIONS: ChatScriptSource = {
       },
     ],
     agreed: [],
-    proactive: [],
+    proactive: [
+      {
+        atMs: 10_200_000,
+        conversation: "ci-shards",
+        case: "who_knows",
+        speak: true,
+        why: "Nobody answered Theo's room question about the shard split for two hours, and Kai set up the CI config",
+      },
+      {
+        atMs: 10_850_000,
+        conversation: "settings-page",
+        case: "who_knows",
+        speak: false,
+        why: "Juno answered Ada's room question within a minute",
+      },
+    ],
   },
   mistakes: [],
 };

@@ -1,12 +1,13 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
+import type { CredentialOwner } from "#types/modelAuth";
 import { Effect, Option } from "effect";
 import { recordIdentity } from "#services/userModelCredentials/accountState";
 import { readCredentials } from "#services/userModelCredentials/readCredentials";
 import { refreshCredentials } from "#services/userModelCredentials/refreshCredentials";
 
 export interface StoredAccountOptions<MP extends ModelProvider> {
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly provider: MP;
   readonly accountId: string;
   readonly adapter: UserModelCredentialsAdapter<MP>;
@@ -14,12 +15,12 @@ export interface StoredAccountOptions<MP extends ModelProvider> {
 
 export const readFreshCredentials = Effect.fn("UserModelCredentials.readFreshCredentials")(
   function* <MP extends ModelProvider>({
-    userId,
+    owner,
     provider,
     accountId,
     adapter,
   }: StoredAccountOptions<MP>) {
-    const stored = yield* readCredentials({ userId, provider, accountId });
+    const stored = yield* readCredentials({ owner, provider, accountId });
 
     if (Option.isNone(stored)) return Option.none();
 
@@ -27,7 +28,7 @@ export const readFreshCredentials = Effect.fn("UserModelCredentials.readFreshCre
 
     const specifics = shouldRefresh
       ? (yield* refreshCredentials({
-          userId,
+          owner,
           accountId,
           provider,
           adapter,
@@ -50,7 +51,7 @@ export const refreshStoredIdentity = Effect.fn("UserModelCredentials.refreshStor
     if (Option.isNone(identity)) return false;
 
     return yield* recordIdentity({
-      userId: options.userId,
+      owner: options.owner,
       accountId: options.accountId,
       provider: options.provider,
       identity: identity.value,

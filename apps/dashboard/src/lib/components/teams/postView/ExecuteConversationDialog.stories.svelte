@@ -1,8 +1,10 @@
 <script module lang="ts">
   import type { ConversationType, ModelProvider } from "@reintersect/database/browser";
   import type { ModelDetails } from "@reintersect/effect/schema";
+  import type { JSONContent } from "@tiptap/core";
   import type { StoryQueryState } from "$lib/components/agents/composer/ComposerStoryProvider.svelte";
   import { m } from "@reintersect/copy/messages";
+  import { documentNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, within } from "storybook/test";
   import ComposerStoryProvider from "$lib/components/agents/composer/ComposerStoryProvider.svelte";
@@ -14,6 +16,9 @@
     staleProviders?: readonly ModelProvider[];
     models?: readonly ModelDetails[] | "error";
     submitting?: boolean;
+    fails?: boolean;
+    note?: JSONContent;
+    failureMessage?: string;
   }
 
   interface PlayContext {
@@ -21,6 +26,10 @@
   }
 
   const PHONE_VIEWPORT = { viewport: { value: "mobile2", isRotated: false } };
+
+  const NOTE_TEXT = "Fix the checkout retries Ada flagged in Billing and link the conversation.";
+
+  const NOTE = documentNode([paragraphNode([textNode(NOTE_TEXT)])]);
 
   const page = ({ canvasElement }: PlayContext) => within(canvasElement.ownerDocument.body);
 
@@ -35,15 +44,38 @@
     await userEvent.click(action);
   };
 
+  const showsPrefilledNote = async (context: PlayContext) => {
+    const editor = await page(context).findByLabelText(m.circles_action_instructions_label());
+
+    await expect(editor).toHaveTextContent(NOTE_TEXT);
+  };
+
+  const showsFailure = async (context: PlayContext) => {
+    await submit(context);
+    await expect(
+      await page(context).findByText(m.circle_agent_notepad_start_run_failed()),
+    ).toBeVisible();
+    await expect(page(context).getByRole("dialog")).toBeVisible();
+  };
+
   const { Story } = defineMeta({
     title: "Dashboard/Post view/Execute dialog",
     parameters: { layout: "fullscreen" },
   });
 </script>
 
-{#snippet dialog({ agent, providers, staleProviders, models, submitting }: ExecuteDialogStoryArgs)}
+{#snippet dialog({
+  agent,
+  providers,
+  staleProviders,
+  models,
+  submitting,
+  fails,
+  note,
+  failureMessage,
+}: ExecuteDialogStoryArgs)}
   <ComposerStoryProvider {providers} {staleProviders} {models}>
-    <ExecuteConversationDialogStoryFrame {agent} {submitting} />
+    <ExecuteConversationDialogStoryFrame {agent} {submitting} {fails} {note} {failureMessage} />
   </ComposerStoryProvider>
 {/snippet}
 
@@ -71,6 +103,19 @@
 
 <Story name="Submitting" play={submit}>
   {@render dialog({ agent: "claudeCode", submitting: true })}
+</Story>
+
+<Story name="Note prefilled from a triage note" play={showsPrefilledNote}>
+  {@render dialog({ agent: "claudeCode", note: NOTE })}
+</Story>
+
+<Story name="Start failed with a custom message" play={showsFailure}>
+  {@render dialog({
+    agent: "claudeCode",
+    fails: true,
+    note: NOTE,
+    failureMessage: m.circle_agent_notepad_start_run_failed(),
+  })}
 </Story>
 
 <Story name="Loading connections">{@render dialog({ providers: "loading" })}</Story>

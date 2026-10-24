@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "run-report",
+  "routing": "Reply",
+  "reason": "The run finished with a pull request, so the report says what changed with its link and brings nobody in.",
+  "answerIncludes": ["https://github.com/harbor/payments-api/pull/412"],
+  "answerExcludes": ["<Mention"],
+  "emoji": "none"
+}

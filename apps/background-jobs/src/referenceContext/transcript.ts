@@ -8,7 +8,15 @@ import {
 } from "@reintersect/effect/utils";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  AGENT_MESSAGE_REPLY_SELECT,
+  loadAgentMessages,
+  postMessageInput,
+  replyMessageInput,
+} from "#ai/agentMessages/index";
+import { Audience } from "#ai/tools/audience";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 
 export const REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS = 16_000;
@@ -100,13 +108,16 @@ export const buildChatWindowTranscript = (messages: ReadonlyArray<ContextTranscr
 };
 
 const CONTEXT_POST_SELECT = {
+  id: true,
+  teamId: true,
   title: true,
   content: true,
+  createdAt: true,
   author: { select: ACTOR_IDENTITY_SELECT },
 } satisfies Prisma.TeamMessageBoardPostSelect;
 
 const CONTEXT_REPLY_EVENT_SELECT = {
-  reply: { select: { id: true, content: true, author: { select: ACTOR_IDENTITY_SELECT } } },
+  reply: { select: AGENT_MESSAGE_REPLY_SELECT },
 } satisfies Prisma.TeamMessageBoardPostEventSelect;
 
 type ContextReply = NonNullable<
@@ -187,22 +198,27 @@ export const renderContextTranscript = Effect.fn("referenceContext.transcript.re
   if (Option.isNone(post) || Option.isNone(replies)) return Option.none();
 
   const title = yield* convertToMarkdown("title", post.value.title);
-  const openingBody = yield* convertToMarkdown("posts", post.value.content);
-  const replyMessages = yield* Effect.forEach(replies.value, (reply) =>
-    convertToMarkdown("comments", reply.content).pipe(
-      Effect.map(
-        (body): ContextTranscriptMessage => ({
-          author: firstName(reply.author),
-          body,
-          sharesLink: reply.id === hostKey,
-        }),
-      ),
-    ),
+  const rendered = yield* loadAgentMessages({
+    rows: [postMessageInput(post.value), ...Array.map(replies.value, replyMessageInput)],
+    audience: Audience.Caller(),
+    viewer: Option.none(),
+    budget: AGENT_MESSAGE_BUDGETS.opening,
+    replyScope: { circleId: post.value.teamId, sharedOnly },
+  });
+  const bodies = HashMap.fromIterable(Array.map(rendered, ({ id, body }) => [id, body] as const));
+  const bodyOf = (id: string) => Option.getOrElse(HashMap.get(bodies, id), () => "");
+  const replyMessages = Array.map(
+    replies.value,
+    (reply): ContextTranscriptMessage => ({
+      author: firstName(reply.author),
+      body: bodyOf(reply.id),
+      sharesLink: reply.id === hostKey,
+    }),
   );
   const transcript = buildContextTranscript({
     opening: {
       author: firstName(post.value.author),
-      body: openingBody,
+      body: bodyOf(post.value.id),
       sharesLink: hostKey === POST_HOST_KEY,
     },
     replies: replyMessages,

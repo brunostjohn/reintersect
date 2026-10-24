@@ -165,6 +165,7 @@ const APP = {
   createdAt: STORY_INSTALLED_AT,
   updatedAt: STORY_INSTALLED_AT,
   archivedAt: null,
+  system: false,
   sourceRepositoryId: null,
 };
 

@@ -20,6 +20,7 @@
   const modelsQuery = createQuery(() => availableModelsQueryOptions(auth.userId));
   const overrideQuery = useZeroQuery(() => queries.people.myCircleAgentModel());
   const workspaceQuery = useZeroQuery(() => queries.orgs.circleAgentModels());
+  const poolQuery = useZeroQuery(() => queries.modelPool.status());
   const setModel = useZeroMutation(() => ({
     mutator: mutators.member.setCircleAgentModel,
     errorMessage: m.settings_agents_overview_save_setting_failed(),
@@ -40,7 +41,14 @@
   const saving = $derived(setModel.isPending || clearModel.isPending);
   const status = $derived.by(() => {
     if (modelsQuery.isError || overrideQuery.error || workspaceQuery.error) return "error";
-    if (modelsQuery.isPending || overrideQuery.loading || workspaceQuery.loading) return "loading";
+    if (
+      modelsQuery.isPending ||
+      overrideQuery.loading ||
+      workspaceQuery.loading ||
+      poolQuery.loading
+    ) {
+      return "loading";
+    }
     if (models.length === 0) return "noProvider";
 
     return "ready";
@@ -59,6 +67,11 @@
       : m.settings_agents_circle_agent_model_default_current({
           model: workspaceDefault.model.displayName,
         }),
+  );
+  const poolNote = $derived(
+    poolQuery.current?.claudeUsable || poolQuery.current?.codexUsable
+      ? m.settings_agents_circle_agent_model_pool_note()
+      : undefined,
   );
   const specificDescription = $derived(
     override !== undefined && choiceModel(models, override) === undefined
@@ -79,7 +92,10 @@
   };
 </script>
 
-<CircleAgentModelSection description={m.settings_agents_circle_agent_model_description()}>
+<CircleAgentModelSection
+  description={m.settings_agents_circle_agent_model_description()}
+  note={poolNote}
+>
   {#snippet children(headingId)}
     {#if status === "ready"}
       <RadioGroup.Root

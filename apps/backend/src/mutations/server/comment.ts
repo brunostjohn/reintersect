@@ -35,6 +35,7 @@ import { circleAgentEditTrigger, circleAgentTrigger, rejectAgentBlock } from "#c
 import { scheduleChatEditAssistance } from "#circleChat/agentMention";
 import { deferMessageEdited } from "#circleChat/effects";
 import { circleChatEnabled, circleChatFlagHook } from "#circleChat/flag";
+import { deferRunSteer } from "#circleChat/runSteer";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -383,6 +384,12 @@ export const commentServerMutators = {
         plainText,
         updatedAt: createdAt,
       }).pipe(defer);
+      yield* deferRunSteer({
+        postId,
+        teamId: post.teamId,
+        content,
+        activity: { id: eventId, occurredAt: createdAt },
+      });
       yield* defer(
         activity.record(memberId, {
           kind: "replyCreated",

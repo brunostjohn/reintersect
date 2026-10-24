@@ -2,7 +2,11 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { updateConversationState } from "@reintersect/database/turnState";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { RedisClientService, validateModelSelection } from "@reintersect/effect/services";
+import {
+  CredentialOwner,
+  RedisClientService,
+  validateModelSelection,
+} from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
@@ -96,7 +100,12 @@ export const aiCompactionServerMutators = {
 
       if (existing) return;
 
-      yield* validateModelSelection({ modelProvider, userId, modelId, reasoningEffort }).pipe(
+      yield* validateModelSelection({
+        modelProvider,
+        owner: CredentialOwner.User({ userId }),
+        modelId,
+        reasoningEffort,
+      }).pipe(
         Effect.catchTags({
           ModelCredentialsMissingError: () =>
             new NotAllowedException({

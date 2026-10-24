@@ -6,9 +6,9 @@ import type {
   ClassifiedConnectionItem,
   FinishedActionOutcome,
   LedgerMemoryKind,
+  LedgerTaintGate,
   SlowCallHandoff,
   SlowConnectionItem,
-  StartedConnectionItem,
 } from "./ledgerTypes";
 import type { CommittedStartedActionId } from "./turnTypes";
 import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
@@ -27,54 +27,48 @@ import {
 } from "effect";
 import { ExecuteConnectorToolsInput } from "#ai/connectedTools/toolsSchemas";
 import {
+  connectionOutcomes,
   failedOutcome,
-  failureCategoryOf,
+  forgottenMemoryId,
   memoryFailureCategory,
   memoryResultOutcome,
-  multiExecuteOutcomes,
   toolkitOfSlug,
 } from "./actionClassification";
 import { insertLedgerCall, isIntegrationInsertTool } from "./integrationBlocks";
 import {
+  CONNECTION_TIMEOUT_MESSAGE,
+  CONTINUED_IN_RUN_MESSAGE,
+  CONTINUING_IN_RUN_MESSAGE,
+  connectionLimitMessage,
+  MAX_CONNECTION_WRITES,
+  MAX_MEMORY_WRITES,
+  MEMORY_LIMIT_MESSAGE,
+  MEMORY_TIMEOUT_MESSAGE,
+  UNREADABLE_REQUEST_MESSAGE,
+} from "./ledgerLimits";
+import {
+  executeTool,
+  gateLedgerCall,
   type LedgerCall,
   type RunToolOptions,
   runTool,
-  type ToolCallOutcome,
   type ToolExecuteOptions,
   type ToolExecuteParams,
+  toolExecutionFailure,
 } from "./ledgerRun";
 import { slowConnectionItems } from "./slowCalls";
 
-export { TOOL_TIMEOUT } from "./ledgerRun";
-
-export const MAX_CONNECTION_WRITES = 1;
-
-export const MAX_MEMORY_WRITES = 2;
+export {
+  CONNECTION_LIMIT_MESSAGE,
+  MAX_CONNECTION_WRITES,
+  MAX_MEMORY_WRITES,
+  MEMORY_LIMIT_MESSAGE,
+} from "./ledgerLimits";
+export { TOOL_TIMEOUT, toolExecutionFailure } from "./ledgerRun";
 
 const MEMORY_KINDS: ReadonlyArray<string> = ["remember", "forget"];
 
 export const CONNECTION_EXECUTE_TOOL_NAME = CONNECTOR_TOOL_NAMES.COMPOSIO_MULTI_EXECUTE_TOOL;
-
-const CONNECTION_LIMIT_MESSAGE =
-  "You may make one change in connected apps per turn, and this request would go past that, so nothing ran. Start a run for work that needs more than one change.";
-
-const MEMORY_LIMIT_MESSAGE =
-  "You may change memory twice per turn, and this turn has already done so, so nothing changed. Start a run for work that needs more memory changes.";
-
-const UNREADABLE_REQUEST_MESSAGE =
-  "This connected-app request could not be read, so nothing ran. Send tools as a list of items that each name a tool_slug.";
-
-const CONNECTION_TIMEOUT_MESSAGE =
-  "The connected app did not answer within 20 seconds. A change in this request may or may not have gone through, so do not try it again; say the result is unconfirmed.";
-
-const CONTINUING_IN_RUN_MESSAGE =
-  "The connected app did not answer within 20 seconds, so this request continues in a run. Do not call it again here. Call StartRun now with an acknowledgement that says you are continuing in a run and a brief that says what the request wants. The run gets this call, and it checks whether a change already went through before it tries the change again.";
-
-const CONTINUED_IN_RUN_MESSAGE =
-  "This request already continues in a run, so nothing ran. Call StartRun now.";
-
-const MEMORY_TIMEOUT_MESSAGE =
-  "Memory did not answer within 20 seconds. The change may or may not have been saved, so do not try it again; say the result is unconfirmed.";
 
 interface MemoryCallOptions extends RunToolOptions {
   readonly kind: LedgerMemoryKind;
@@ -84,9 +78,11 @@ export interface WithActionLedgerOptions<T extends ToolSet> {
   readonly turnId: string;
   readonly actor: ConnectedToolsSearchActor;
   readonly tools: T;
+  readonly connectionWriteLimit?: number;
   readonly onLimitReached: Effect.Effect<void>;
   readonly onSlowCall: SlowCallHandoff;
   readonly store: AgentActionStore;
+  readonly taint?: LedgerTaintGate;
 }
 
 const connectionRejection = (message: string) => ({
@@ -96,52 +92,18 @@ const connectionRejection = (message: string) => ({
   logId: null,
 });
 
-const ForgetMemoryId = Schema.Struct({
-  memoryId: Schema.NonEmptyTrimmedString.pipe(Schema.maxLength(256)),
-});
-
-const forgottenMemoryId = (kind: LedgerMemoryKind, params: unknown) =>
-  kind === "forget"
-    ? Option.map(Schema.decodeUnknownOption(ForgetMemoryId)(params), ({ memoryId }) => memoryId)
-    : Option.none();
-
-export const toolExecutionFailure = (message: string) =>
-  Object.assign(
-    new Error(
-      JSON.stringify({ error: { _tag: "ToolExecutionFailedError", guidance: message, message } }),
-    ),
-    { name: "" },
-  );
-
-const unresolvedOutcome = (item: ClassifiedConnectionItem, outcome: FinishedActionOutcome) =>
-  item.effect === "write" ? Option.none() : Option.some(outcome);
-
-const connectionOutcomes = (
-  started: ReadonlyArray<StartedConnectionItem>,
-  outcome: ToolCallOutcome,
-) =>
-  Either.match(outcome, {
-    onRight: (result) =>
-      Array.map(multiExecuteOutcomes(result, started), ({ item, outcome: finished }) => ({
-        item,
-        outcome: Option.orElse(finished, () => unresolvedOutcome(item, failedOutcome("unknown"))),
-      })),
-    onLeft: (error) =>
-      Array.map(started, (item) => ({
-        item,
-        outcome: Match.value(error).pipe(
-          Match.tagsExhaustive({
-            TimeoutException: () => unresolvedOutcome(item, failedOutcome("timeout")),
-            LedgerToolCallError: ({ cause }) =>
-              Option.some(failedOutcome(failureCategoryOf(cause))),
-          }),
-        ),
-      })),
-  });
-
 export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(function* <
   T extends ToolSet,
->({ turnId, actor, tools, onLimitReached, onSlowCall, store }: WithActionLedgerOptions<T>) {
+>({
+  turnId,
+  actor,
+  tools,
+  connectionWriteLimit = MAX_CONNECTION_WRITES,
+  onLimitReached,
+  onSlowCall,
+  store,
+  taint,
+}: WithActionLedgerOptions<T>) {
   const runtime = yield* Effect.runtime<PrismaService>();
   const catalog = yield* ConnectedToolExecuteCatalog;
 
@@ -161,6 +123,11 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
 
   const runPromise = Runtime.runPromise(runtime);
   const toolSet: ToolSet = tools;
+  const taintedNames = taint?.toolNames ?? [];
+  const taintRefusal = Option.match(Option.fromNullable(taint), {
+    onNone: () => Effect.succeed(Option.none<string>()),
+    onSome: ({ refusal }) => refusal,
+  });
 
   const logUnfinished = Effect.catchAll((cause: unknown) =>
     Effect.logWarning("Could not finish a circle agent ledger action", { turnId, cause }),
@@ -170,7 +137,7 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
     catalog.resolve(toolSlug, actor).pipe(
       Effect.map(isWriteItem),
       Effect.catchTags({
-        ConnectedToolNotFoundError: () => Effect.succeed(false),
+        ConnectedToolNotFoundError: () => Effect.succeed(actor.readOnly === true),
         ConnectedToolCatalogUnavailableError: () => Effect.succeed(true),
       }),
       Effect.map(
@@ -192,7 +159,7 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
         ).length;
         const requestedWrites = Array.filter(items, ({ effect }) => effect === "write").length;
 
-        if (takenWrites + requestedWrites > MAX_CONNECTION_WRITES) return Option.none();
+        if (takenWrites + requestedWrites > connectionWriteLimit) return Option.none();
 
         const started = yield* Effect.forEach(items, (item) =>
           recordActionStarted({
@@ -233,7 +200,11 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
   const continueInRun = Effect.fn("circleAgent.ledger.continueInRun")(function* (
     items: ReadonlyArray<SlowConnectionItem>,
   ) {
-    const handedOff = yield* onSlowCall(items);
+    const tainted = Option.isSome(yield* taintRefusal);
+    const handedOff = yield* Effect.if(tainted, {
+      onTrue: () => Effect.succeed(false),
+      onFalse: () => onSlowCall(items),
+    });
 
     yield* Effect.when(Ref.set(continuing, true), () => handedOff);
     yield* Effect.annotateCurrentSpan({
@@ -265,6 +236,13 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
       ({ tool_slug }) => classifyItem(tool_slug),
       { concurrency: "unbounded" },
     );
+    const refusal = yield* Effect.if(
+      Array.some(items, ({ effect }) => effect === "write"),
+      { onTrue: () => taintRefusal, onFalse: () => Effect.succeed(Option.none<string>()) },
+    );
+
+    if (Option.isSome(refusal)) return Either.left(toolExecutionFailure(refusal.value));
+
     const admitted = yield* admitConnectionItems(items);
 
     yield* Effect.annotateCurrentSpan({
@@ -274,9 +252,11 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
     });
 
     if (Option.isNone(admitted)) {
-      yield* onLimitReached;
+      yield* Effect.when(onLimitReached, () => connectionWriteLimit > 0);
 
-      return Either.right<unknown>(connectionRejection(CONNECTION_LIMIT_MESSAGE));
+      return Either.right<unknown>(
+        connectionRejection(connectionLimitMessage(connectionWriteLimit)),
+      );
     }
 
     const outcome = yield* runTool(call);
@@ -372,25 +352,29 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
     Forget: (call) => runMemoryCall({ ...call, kind: "forget" }),
   };
 
-  const wrapped = Record.filterMap(ledgerCalls, (ledgerCall, name) =>
-    Option.map(Record.get(toolSet, name), (tool) => wrapTool(tool, ledgerCall)),
-  );
-  const inserts = Record.filterMap(toolSet, (tool, name) =>
+  const ledgerCallFor = (name: string) =>
     isIntegrationInsertTool(name)
-      ? Option.some(
-          wrapTool(
-            tool,
-            insertLedgerCall({
-              turnId,
-              toolName: name,
-              admit: admitConnectionItems,
-              onLimitReached,
-              recordActionFinished,
-            }),
-          ),
+      ? Option.some<LedgerCall>(
+          insertLedgerCall({
+            turnId,
+            toolName: name,
+            admit: admitConnectionItems,
+            onLimitReached,
+            recordActionFinished,
+          }),
         )
-      : Option.none(),
-  );
+      : Record.get(ledgerCalls, name);
 
-  return { ...tools, ...wrapped, ...inserts };
+  const wrapped = Record.filterMap(toolSet, (tool, name) => {
+    const tainted = Array.contains(taintedNames, name);
+    const ledgerCall = Option.orElse(ledgerCallFor(name), () =>
+      tainted ? Option.some(executeTool) : Option.none(),
+    );
+
+    return Option.map(ledgerCall, (call) =>
+      wrapTool(tool, tainted ? gateLedgerCall({ refusal: taintRefusal, ledgerCall: call }) : call),
+    );
+  });
+
+  return { ...tools, ...wrapped };
 });

@@ -5,6 +5,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsProductSchema, CurrentProduct } from "@reintersect/effect/product";
 import {
   AnalyticsService,
+  CredentialOwner,
   captureFirstForeignTurn,
   S3Service,
   validateModelSelection,
@@ -494,7 +495,7 @@ export const aiQueueServerMutators = {
               });
               yield* validateModelSelection({
                 modelProvider,
-                userId,
+                owner: CredentialOwner.User({ userId }),
                 modelId,
                 reasoningEffort,
               }).pipe(

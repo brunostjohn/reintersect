@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "memory-change",
+  "routing": "StartRun",
+  "reason": "Four memory changes exceed the inline limit of three.",
+  "memoryChanges": 0
+}

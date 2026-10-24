@@ -1,19 +1,24 @@
 import type { JSONContent } from "@tiptap/core";
+import type { AgentMessage } from "#ai/agentMessages/index";
 import type { ReadableCircle } from "./types";
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { getChatMessagePermalink, getConversationPermalink } from "@reintersect/effect/schema";
+import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
+import { conversationTitlePlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe, String } from "effect";
-import { boundedText } from "./text";
-
-export const APP_EVENT_MAX_CHARS = 400;
+import {
+  AGENT_MESSAGE_BUDGETS,
+  documentMessageInput,
+  loadAgentMessages,
+} from "#ai/agentMessages/index";
+import { ToolAudience } from "#ai/tools/audience";
 
 const LOG_ENTRY_SELECT = {
   id: true,
   createdAt: true,
   appStream: { select: { id: true, name: true } },
-  comment: { select: { content: true } },
+  comment: { select: { id: true, content: true } },
   post: {
     select: {
       id: true,
@@ -84,17 +89,29 @@ const threadTitle = (post: LogEntryRow["post"]) =>
     }),
   );
 
-export const appLogEvent = Effect.fn("ai.ReadAppLog.event")(function* (
-  row: LogEntryRow,
-  circle: ReadableCircle,
-) {
-  const source = Option.match(Option.fromNullable(row.comment), {
-    onNone: () => ({ type: "posts" as const, content: row.post.content }),
-    onSome: ({ content }) => ({ type: "comments" as const, content }),
+const logEntryInput = (row: LogEntryRow) =>
+  documentMessageInput({
+    ...Option.match(Option.fromNullable(row.comment), {
+      onNone: () => ({ id: row.post.id, origin: "post" as const, content: row.post.content }),
+      onSome: ({ id, content }) => ({ id, origin: "reply" as const, content }),
+    }),
+    postId: row.post.id,
+    authorName: row.appStream.name,
+    createdAt: row.createdAt,
   });
+
+interface AppLogEventOptions {
+  readonly row: LogEntryRow;
+  readonly message: AgentMessage;
+  readonly circle: ReadableCircle;
+}
+
+const appLogEvent = Effect.fn("ai.ReadAppLog.event")(function* ({
+  row,
+  message,
+  circle,
+}: AppLogEventOptions) {
   const title = yield* threadTitle(row.post);
-  const plain = yield* convertToPlainText(source.type, source.content as JSONContent);
-  const { text, truncated } = boundedText(plain, APP_EVENT_MAX_CHARS);
   const chatEntry = Option.filter(
     Option.fromNullable(row.post.streamEntry),
     () => row.post.promotedAt !== null,
@@ -105,8 +122,8 @@ export const appLogEvent = Effect.fn("ai.ReadAppLog.event")(function* (
     app: row.appStream,
     at: row.createdAt,
     title,
-    summary: text,
-    ...(truncated ? { truncated } : {}),
+    summary: message.body,
+    ...(message.truncated ? { truncated: true } : {}),
     conversationId: row.post.id,
     movedToChat: row.post.promotedAt !== null,
     ...Option.match(chatEntry, {
@@ -117,4 +134,24 @@ export const appLogEvent = Effect.fn("ai.ReadAppLog.event")(function* (
     }),
     link: getConversationPermalink({ origin: appUrl, teamSlug: circle.slug, postId: row.post.id }),
   };
+});
+
+export const appLogEvents = Effect.fn("ai.ReadAppLog.events")(function* (
+  rows: ReadonlyArray<LogEntryRow>,
+  circle: ReadableCircle,
+) {
+  const currentUser = yield* CurrentUser;
+  const audience = yield* ToolAudience;
+
+  const messages = yield* loadAgentMessages({
+    rows: Array.map(rows, logEntryInput),
+    audience,
+    viewer: Option.some(currentUser),
+    budget: AGENT_MESSAGE_BUDGETS.readAppLog,
+    replyScope: { circleId: circle.id, sharedOnly: false },
+  });
+
+  return yield* Effect.forEach(Array.zip(rows, messages), ([row, message]) =>
+    appLogEvent({ row, message, circle }),
+  );
 });

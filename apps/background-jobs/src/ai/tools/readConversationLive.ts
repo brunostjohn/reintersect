@@ -7,17 +7,22 @@ import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
+import { conversationTitlePlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe, String } from "effect";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  loadAgentMessages,
+  postMessageInput,
+  replyMessageInput,
+} from "#ai/agentMessages/index";
 import { agentWindow } from "#ai/tools/agentConversationWindow";
 import { attachmentSummaries } from "#ai/tools/attachmentSummaries";
-import { readableCircleWhere, sharedRepliesOnly } from "#ai/tools/audience";
+import { readableCircleWhere, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
 import { circleMessagePage } from "#ai/tools/circleConversationMessages";
 import { rawMessageId } from "#ai/tools/conversationAccess";
 import { CARD_DETAIL_SELECT, cardDetail, cardTitle } from "#ai/tools/conversationCard";
 import { type ReplyRow, resolveReply } from "#ai/tools/conversationReplies";
 import { conversationResources } from "#ai/tools/conversationResources";
-import { liveIntegrationBlockTexts } from "#ai/tools/integrations/blockTexts";
 import { formatConversationAuthor, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
 import {
   conversationNotFound,
@@ -26,7 +31,6 @@ import {
 } from "#ai/tools/readConversationGuards";
 import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
-import { appendPollResults, loadPollResults } from "#polls/results";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 
 const FROM_CHAT_BODY =
@@ -48,6 +52,7 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
 }: Tool.Parameters<typeof ReadConversation>): EffectToolFn<typeof ReadConversation> {
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
+  const audience = yield* ToolAudience;
 
   const circleWhere = yield* readableCircleWhere(currentUser);
   const sharedOnly = yield* sharedRepliesOnly;
@@ -114,13 +119,8 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
   );
 
   const card = Option.fromNullable(conversation.card);
-  const integrationBlocks = yield* withSafeToolFailure(
-    liveIntegrationBlockTexts({
-      documents: [conversation.content as JSONContent],
-      user: currentUser,
-    }),
-  );
-  const [title, writtenContent] = yield* withSafeToolFailure(
+  const messageScope = { circleId: conversation.team.id, sharedOnly };
+  const [title, opening] = yield* withSafeToolFailure(
     Effect.all([
       Option.match(Option.flatMap(card, cardTitle), {
         onSome: Effect.succeed,
@@ -133,12 +133,19 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
             { assetMarkers: true },
           ),
       }),
-      convertToPlainText("posts", conversation.content as JSONContent, {
-        assetMarkers: true,
-        integrationBlocks,
+      loadAgentMessages({
+        rows: [postMessageInput(conversation)],
+        audience,
+        viewer: Option.some(currentUser),
+        budget: AGENT_MESSAGE_BUDGETS.opening,
+        replyScope: messageScope,
       }),
     ]),
   );
+  const writtenContent = Option.match(Array.head(opening), {
+    onNone: () => "",
+    onSome: ({ body }) => body,
+  });
   const content =
     conversation.fromChat && String.isEmpty(String.trim(writtenContent))
       ? fromChatBody(Option.getOrUndefined(card)?.whereStands)
@@ -232,26 +239,19 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
           content: reply.content as JSONContent,
         })),
       ]);
-      const replyBlocks = yield* liveIntegrationBlockTexts({
-        documents: Array.map(rows, (reply) => reply.content as JSONContent),
-        user: currentUser,
+      const rendered = yield* loadAgentMessages({
+        rows: Array.map(rows, replyMessageInput),
+        audience,
+        viewer: Option.some(currentUser),
+        budget: AGENT_MESSAGE_BUDGETS.readConversation,
+        replyScope: messageScope,
       });
-      const pollResults = yield* loadPollResults({
-        postId: conversation.id,
-        documents: [conversation, ...rows].map(({ id, content: document }) => ({
-          id,
-          content: document as JSONContent,
-        })),
-      });
-      const replies = yield* Effect.forEach(rows, (reply, index) =>
+      const replies = Array.map(Array.zip(rows, rendered), ([reply, message], index) =>
         resolveReply({
           attachments: replyAttachments[index] ?? [],
-          circleId: conversation.team.id,
-          integrationBlocks: replyBlocks,
-          pollResults: pollResults.filter(({ messageId }) => messageId === reply.id),
           postId: conversation.id,
           reply,
-          sharedOnly,
+          rendered: message,
           teamSlug: conversation.team.slug,
         }),
       );
@@ -259,10 +259,6 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
       return {
         attachments,
         messages: replies.map((reply) => ({ ...reply, role: "person" as const })),
-        content: appendPollResults(
-          result.content,
-          pollResults.filter(({ messageId }) => messageId === conversation.id),
-        ),
       };
     }).pipe(Effect.withSpan("ai.ReadConversation.hydrateAttachments"), withSafeToolFailure);
 

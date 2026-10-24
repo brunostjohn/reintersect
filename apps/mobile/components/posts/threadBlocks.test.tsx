@@ -146,6 +146,7 @@ const mirrorOf = (id: string, title: string) =>
     id,
     appName: "Acme Polls",
     appIconKey: null,
+    appSystem: false,
     originWorkspaceName: "Acme",
     title,
     summary: "Poll",

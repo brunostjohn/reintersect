@@ -25,16 +25,17 @@ export const scheduleCircleAgentTurn = Effect.fn("circleAgent.scheduleTurn")(fun
     onSome: (replyId) => `circle-agent-reply-${replyId}`,
   });
 
-  yield* schedule("circle-agent-turn", {
+  return yield* schedule("circle-agent-turn", {
     payload,
     idempotencyKey,
     ...CIRCLE_AGENT_TURN_RETRY,
   }).pipe(
+    Effect.as(true),
     Effect.catchAll((error) =>
       Effect.logError("Failed to schedule the circle agent turn", {
         cause: error,
         postId: payload.postId,
-      }),
+      }).pipe(Effect.as(false)),
     ),
   );
 });
@@ -79,10 +80,10 @@ export const scheduleReplyAssistance = Effect.fn("circleAgent.scheduleReplyAssis
     onFalse: () => Effect.succeed(false),
   });
 
-  yield* Option.match(
+  return yield* Option.match(
     Option.filter(trigger, () => enabled),
     {
-      onNone: () => scheduleQuestionHint({ replyId, plainText, updatedAt }),
+      onNone: () => scheduleQuestionHint({ replyId, plainText, updatedAt }).pipe(Effect.as(false)),
       onSome: ({ mode, repliesToId }) =>
         scheduleCircleAgentTurn({
           postId,

@@ -47,13 +47,14 @@ for circle grouping and `titles-validate|titles-run|titles-score` for thread tit
 [Slack grouping and titles](#slack-grouping-and-titles)), `chat-import` (member matching and
 Discord reply chains; see [Chat import matching and reply chains](#chat-import-matching-and-reply-chains)),
 `circle-agent` (routing of the agent
-that answers in circle conversations; see `circle-agent-commands-and-fixtures.md`), `app-builder`
+that answers and speaks up in circle conversations; see `circle-agent-commands-and-fixtures.md`), `app-builder`
 (the agent app builder; see `apps/background-jobs/src/evals/appBuilder`), `connected-tools`
 (connected tool search against a stack's Meilisearch; see [Connected tools search](#connected-tools-search)) and
 `structuring` (how circle chat is filed into conversations: `validate`, `assign run|tune-scorer`,
-`status run|rescore`, `settled run|rescore`, `cards run`, `irc import` and `shadow-report`; and
-the promise detection eval, `promise dry-run|run|rescore`, which gates whether due promises may
-push; see `apps/background-jobs/src/evals/structuring/baselines/README.md` and the Evals section
+`status run|rescore`, `settled run|rescore`, `cards run`, `irc import` and `shadow-report`; the
+promise detection eval, `promise dry-run|run|rescore`, which gates whether due promises may
+push; and the circle agent's structuring lanes, see [Structuring lane evals](#structuring-lane-evals);
+see `apps/background-jobs/src/evals/structuring/baselines/README.md` and the Evals section
 of `docs/architecture/circle-chat.mdx`). Because they
 share command names such as `validate`, `run`, `extract`, `replay` and `record-baseline`, always
 prefix the domain (`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
@@ -281,6 +282,41 @@ pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals:connected-to
   (about 275 calls and $0.04 for `--set=all`), using the `AI_KEY` that the script's Infisical run
   injects. `--rerank=off` makes no model calls. `--baseline=composio` calls Composio's search API
   for each synthetic query.
+
+## Structuring lane evals
+
+Two `structuring` suites measure the circle agent's unprompted lanes on synthetic sets
+(`apps/background-jobs/src/evals/structuring/{ambient,overlap}`, dispatched by
+`lanes/commands.ts`, flags parsed by `lanes/args.ts`). The ambient windows and overlap pairs are
+cut from the chat-structuring corpus.
+
+```bash
+cd apps/background-jobs
+pnpm evals structuring ambient dry-run
+pnpm evals structuring ambient run --allow-paid --out=<dir>
+pnpm evals structuring ambient grid --artifact=<run.json>
+```
+
+`overlap` takes the same `dry-run` and `run [--allow-paid] [--out=<dir>]`, and
+`rescore --artifact=<run.json>` in place of `grid`.
+
+- `dry-run` makes no model call: it prints the dataset balance and the planned calls, and fails
+  with `LaneDatasetError` when the set misses its minimums.
+- `run` prints its estimate and stops unless it gets `--allow-paid`, then asks the model, writes
+  `run.json` to `../../.claude/experiments/structuring-<suite>/<timestamped name>/` (or `--out`)
+  and prints the report.
+- `grid` (ambient) and `rescore` (overlap) re-read an artifact with no network call and
+  warn when its dataset, question or prompt version differs from the code's.
+
+| Suite | Dataset | Model | Reports |
+| --- | --- | --- | --- |
+| `ambient` | `AMBIENT_WINDOWS` (`AMBIENT_WINDOWS_VERSION`): labelled windows with the expected `look` and labels, at least 120 windows, 10 per label, 8 with instructions, look share 40% to 60% | Jev through `askJevAboutConversation` on `AI_CIRCLE_AGENT_AMBIENT_JEV_MODEL`, the production questions | Each question at 0.5 against its label, then per level the `jevThresholds` with the best recall at the level's look precision target (at least 5 looks, ties to the stricter point), to apply in `circleChat/proactive/levels.ts` |
+| `overlap` | `OVERLAP_PAIRS` (`OVERLAP_PAIRS_VERSION`): pairs labelled `same`, `related` or `different`, at least 4 each, plus at least 3 stopped by the private circle gate | The production `same_topic` route, prompt (`sameTopicPromptParts`) and schema through `callModel` on cards built from the corpus, because `judgeSameTopic` reads Prisma | The "same" confusion at 0.8, 0.85 and 0.9 (each level's overlap confidence), a failed judge counting as no match |
+
+The ambient run calls Jev directly, so it never reads or adds to the
+`AMBIENT_JEV_DAILY_CALLS_CAP` counter, and it refuses to start a paid run without
+`TYPESAFE_API_KEY` (`requireJev`). Ambient and overlap artifacts record `CORPUS_VERSION`, because
+a corpus bump changes the windows and pairs.
 
 ## Before any run
 

@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "conversation-status",
+  "routing": "Reply",
+  "reason": "The request mentions another conversation in this circle by its mention tag, so its id goes to SetConversationStatus with doing, and the request and reply are filed into that conversation.",
+  "statusChanges": [{ "conversation": "post-pricing-page", "status": "doing" }],
+  "filedInto": "post-pricing-page",
+  "connectionChanges": 0
+}

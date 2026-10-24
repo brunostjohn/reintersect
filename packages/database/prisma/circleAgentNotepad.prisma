@@ -1,0 +1,197 @@
+enum CircleAgentNoteAudience {
+  workspace
+  circle
+}
+
+enum CircleAgentNoteKind {
+  watching
+  hunch
+  followUp
+  fact
+  instruction
+  preference
+}
+
+enum CircleAgentNoteStatus {
+  active
+  done
+}
+
+enum CircleAgentNoteAuthorKind {
+  agent
+  member
+}
+
+enum CircleAgentScheduleStatus {
+  active
+  paused
+}
+
+enum CircleAgentSchedulePauseReason {
+  circleShared
+}
+
+enum CircleAgentWatchVerdict {
+  match
+  noMatch
+  unavailable
+}
+
+enum ProactiveReadSource {
+  composio
+  mcp
+  integration
+}
+
+model CircleAgentNote {
+  id                  String                    @id @default(cuid())
+  organizationId      String
+  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  audience            CircleAgentNoteAudience
+  teamId              String?
+  team                Team?                     @relation("CircleAgentNoteTeam", fields: [teamId], references: [id], onDelete: Cascade)
+  kind                CircleAgentNoteKind
+  text                String
+  status              CircleAgentNoteStatus     @default(active)
+  doneAt              DateTime?
+  anchorPostId        String?
+  anchorPost          TeamMessageBoardPost?     @relation("CircleAgentNoteAnchorPost", fields: [anchorPostId], references: [id], onDelete: SetNull)
+  anchorTeamId        String?
+  anchorTeam          Team?                     @relation("CircleAgentNoteAnchorTeam", fields: [anchorTeamId], references: [id], onDelete: SetNull)
+  anchorMemberId      String?
+  anchorMember        Member?                   @relation("CircleAgentNoteAnchorMember", fields: [anchorMemberId], references: [id], onDelete: SetNull)
+  expiresAt           DateTime?
+  sourceTurnId        String?
+  sourceTurn          CircleAgentTurn?          @relation(fields: [sourceTurnId], references: [id], onDelete: SetNull)
+  sourcePostId        String?
+  sourcePost          TeamMessageBoardPost?     @relation("CircleAgentNoteSourcePost", fields: [sourcePostId], references: [id], onDelete: SetNull)
+  requestedByMemberId String?
+  requestedByMember   Member?                   @relation("CircleAgentNoteRequestedBy", fields: [requestedByMemberId], references: [id], onDelete: SetNull)
+  authorKind          CircleAgentNoteAuthorKind
+  authorMemberId      String?
+  authorMember        Member?                   @relation("CircleAgentNoteAuthor", fields: [authorMemberId], references: [id], onDelete: SetNull)
+  editedAt            DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  @@index([teamId, status, createdAt, id])
+  @@index([organizationId, audience, status, createdAt, id])
+  @@index([anchorTeamId, status])
+  @@index([status, expiresAt])
+  @@index([status, doneAt])
+  @@index([anchorPostId])
+  @@index([anchorMemberId])
+  @@index([sourceTurnId])
+  @@index([sourcePostId])
+  @@index([requestedByMemberId])
+  @@index([authorMemberId])
+}
+
+model CircleAgentRoutine {
+  id                String                          @id @default(cuid())
+  organizationId    String
+  organization      Organization                    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team                            @relation("CircleAgentRoutineTeam", fields: [teamId], references: [id], onDelete: Cascade)
+  title             String
+  instruction       String
+  weekdays          Int[]                           @default([])
+  monthDay          Int?
+  minuteOfDay       Int
+  timeZone          String
+  status            CircleAgentScheduleStatus       @default(active)
+  pausedReason      CircleAgentSchedulePauseReason?
+  nextRunAt         DateTime?
+  lastRunAt         DateTime?
+  lastPostedAt      DateTime?
+  runCount          Int                             @default(0)
+  createdByMemberId String?
+  createdByMember   Member?                         @relation("CircleAgentRoutineCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  sourceTurnId      String?
+  sourceTurn        CircleAgentTurn?                @relation("CircleAgentRoutineSourceTurn", fields: [sourceTurnId], references: [id], onDelete: SetNull)
+  sourcePostId      String?
+  sourcePost        TeamMessageBoardPost?           @relation("CircleAgentRoutineSourcePost", fields: [sourcePostId], references: [id], onDelete: SetNull)
+  createdAt         DateTime                        @default(now())
+  updatedAt         DateTime                        @updatedAt
+
+  @@index([status, nextRunAt])
+  @@index([teamId, createdAt, id])
+  @@index([organizationId, createdAt, id])
+  @@index([createdByMemberId])
+  @@index([sourceTurnId])
+  @@index([sourcePostId])
+}
+
+model CircleAgentWatch {
+  id                String                          @id @default(cuid())
+  organizationId    String
+  organization      Organization                    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team                            @relation("CircleAgentWatchTeam", fields: [teamId], references: [id], onDelete: Cascade)
+  topic             String
+  description       String
+  terms             String[]                        @default([])
+  status            CircleAgentScheduleStatus       @default(active)
+  pausedReason      CircleAgentSchedulePauseReason?
+  lastHitAt         DateTime?
+  hitCount          Int                             @default(0)
+  createdByMemberId String?
+  createdByMember   Member?                         @relation("CircleAgentWatchCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  sourceTurnId      String?
+  sourceTurn        CircleAgentTurn?                @relation("CircleAgentWatchSourceTurn", fields: [sourceTurnId], references: [id], onDelete: SetNull)
+  sourcePostId      String?
+  sourcePost        TeamMessageBoardPost?           @relation("CircleAgentWatchSourcePost", fields: [sourcePostId], references: [id], onDelete: SetNull)
+  createdAt         DateTime                        @default(now())
+  updatedAt         DateTime                        @updatedAt
+  hits              CircleAgentWatchHit[]
+
+  @@index([organizationId, status])
+  @@index([teamId, createdAt, id])
+  @@index([organizationId, createdAt, id])
+  @@index([createdByMemberId])
+  @@index([sourceTurnId])
+  @@index([sourcePostId])
+}
+
+model CircleAgentWatchHit {
+  id               String                  @id @default(cuid())
+  watchId          String
+  watch            CircleAgentWatch        @relation(fields: [watchId], references: [id], onDelete: Cascade)
+  postId           String
+  post             TeamMessageBoardPost    @relation("CircleAgentWatchHitPost", fields: [postId], references: [id], onDelete: Cascade)
+  teamId           String
+  messageIds       String[]                @default([])
+  searchScore      Float
+  verdict          CircleAgentWatchVerdict
+  jevScore         Float?
+  questionsVersion String
+  firedAt          DateTime?
+  turnSourceKey    String?
+  createdAt        DateTime                @default(now())
+
+  @@unique([watchId, postId])
+  @@index([watchId, createdAt])
+  @@index([postId])
+}
+
+model CircleAgentWatchSweep {
+  organizationId   String       @id
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  checkedThroughAt DateTime
+  updatedAt        DateTime     @updatedAt
+}
+
+model MemberProactiveReadGrant {
+  memberId       String
+  member         Member              @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  source         ProactiveReadSource
+  key            String
+  enabled        Boolean             @default(true)
+  updatedAt      DateTime            @updatedAt
+  createdAt      DateTime            @default(now())
+
+  @@id([memberId, source, key])
+  @@index([organizationId])
+}

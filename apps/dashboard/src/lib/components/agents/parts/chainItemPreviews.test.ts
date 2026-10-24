@@ -18,6 +18,7 @@ import {
   getFindInAssetActivity,
   getRenderAssetPageActivity,
   getViewAssetActivity,
+  getWaitForVideoActivity,
 } from "./assetActivity";
 import { previewOf } from "./chainPreviewFixtures";
 import { getListEmojisActivity, getLookupEmojiActivity } from "./emojiActivity";
@@ -95,6 +96,25 @@ const VIEW_ASSET_OUTPUTS = {
     text: LONG_TEXT,
     video: { fromMs: 60_000, toMs: 90_000, durationMs: 300_000 },
   },
+};
+
+const WAIT_FOR_VIDEO_OUTPUTS = {
+  watched: {
+    assetId: "asset-video",
+    fileName: "demo.mp4",
+    mediaCategory: "video",
+    fileSize: 4096,
+    delivery: "text",
+    text: LONG_TEXT,
+    video: { fromMs: 0, toMs: 90_000, durationMs: 90_000 },
+  },
+  stillProcessing: {
+    status: "still_processing",
+    assetId: "asset-video",
+    waitedSeconds: 60,
+    note: LONG_TEXT,
+  },
+  failed: { status: "failed", assetId: "asset-video", note: LONG_TEXT },
 };
 
 const VIEW_LINK_OUTPUTS = {
@@ -254,6 +274,17 @@ const LABEL_CASES = [
       output: { fileName: "report.pdf", page: 4, pageCount: 12, delivery: "native" },
     }),
   }),
+  ...Object.entries(WAIT_FOR_VIDEO_OUTPUTS).flatMap(([name, output]) =>
+    labelCases({
+      name: `WaitForVideo ${name}`,
+      activity: getWaitForVideoActivity,
+      fixture: toolPart<PartByType<"tool-WaitForVideo">>({
+        type: "tool-WaitForVideo",
+        input: { assetId: "asset-video", maxWaitSeconds: 300 },
+        output,
+      }),
+    }),
+  ),
   ...Object.entries(VIEW_LINK_OUTPUTS).flatMap(([name, view]) =>
     labelCases({
       name: `ViewLink ${name}`,

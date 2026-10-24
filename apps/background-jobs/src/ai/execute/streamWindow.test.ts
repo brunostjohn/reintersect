@@ -1,12 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Option } from "effect";
+import { Audience } from "#ai/tools/audience";
 import {
   minute,
   seedCardConversation,
@@ -19,6 +21,10 @@ import { loadPostBrief } from "./postBrief";
 import { loadStreamWindow } from "./streamWindow";
 
 const TEST_TIMEOUT = { timeout: 60_000 };
+
+const VIEWER = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const READER = { audience: Audience.Caller(), viewer: VIEWER };
 
 const AS_OF = minute(500);
 
@@ -97,6 +103,7 @@ describe("loadStreamWindow", () => {
           messageId: "mention",
           sharedRepliesOnly: false,
           teamId: TOOL_CIRCLE.id,
+          ...READER,
         });
 
         expect(Array.map(window, ({ id }) => id)).toEqual(["attachment-only", "mixed-attachments"]);
@@ -104,9 +111,11 @@ describe("loadStreamWindow", () => {
           expect(message.body).toContain(
             `<Image assetId="${message.id}-image" title="image.png" />`,
           );
-          expect(message.body).toContain(`<Video assetId="${message.id}-video" />`);
           expect(message.body).toContain(
-            `<FileDownload attachmentId="${message.id}-file" label="notes.pdf" />`,
+            `<Video assetId="${message.id}-video" title="video.mp4" />`,
+          );
+          expect(message.body).toContain(
+            `<FileDownload attachmentId="${message.id}-file" label="notes.pdf" mime="application/pdf" size="1 KB" />`,
           );
           expect(message.body.match(/<Image /g)).toHaveLength(1);
         }
@@ -126,6 +135,7 @@ describe("loadStreamWindow", () => {
           messageId: "mention",
           sharedRepliesOnly: false,
           teamId: TOOL_CIRCLE.id,
+          ...READER,
         });
 
         expect(window).toHaveLength(EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES);
@@ -169,6 +179,7 @@ describe("loadStreamWindow", () => {
           messageId: "mention",
           sharedRepliesOnly: true,
           teamId: TOOL_CIRCLE.id,
+          ...READER,
         });
 
         expect(Array.map(window, ({ id }) => id)).toEqual(["shared"]);
@@ -194,6 +205,7 @@ describe("loadStreamWindow", () => {
           messageId: "board-reply",
           sharedRepliesOnly: false,
           teamId: TOOL_CIRCLE.id,
+          ...READER,
         });
 
         expect(window).toEqual([]);
@@ -220,13 +232,15 @@ describe("loadPostBrief for a chat mention", () => {
 
         expect(brief).toContain("## Conversation\n\nPricing page");
         expect(brief).toContain("## Where it stands");
+        const [chat = "", replies = ""] = brief.split("## Replies (");
+
         expect(brief).toContain("## Circle chat before the request");
-        expect(brief).toContain("### Message chat-20 by");
-        expect(brief).not.toContain("### Message chat-5 by");
+        expect(chat).toMatch(/\(chat-20[,)]/u);
+        expect(chat).not.toMatch(/\(chat-5[,)]/u);
         expect(brief).not.toContain("Later chatter");
         expect(brief).toContain("## Replies (7 of 7 as of the request)");
-        expect(brief).toContain("### Reply chat-3 by");
-        expect(brief).toContain("### Reply mention by");
+        expect(replies).toMatch(/\(chat-3[,)]/u);
+        expect(replies).toMatch(/\(mention[,)]/u);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     TEST_TIMEOUT,
   );

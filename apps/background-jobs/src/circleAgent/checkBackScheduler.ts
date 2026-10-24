@@ -7,6 +7,11 @@ import {
   type ScheduleCircleAgentCheckBackOptions,
 } from "./checkBackTypes";
 import { CIRCLE_AGENT_THREAD_RETRY_DELAY } from "./threadLock";
+import {
+  CIRCLE_AGENT_VIDEO_WAIT_JOB_ID,
+  circleAgentVideoWaitKey,
+  type ScheduleCircleAgentVideoWaitOptions,
+} from "./videoWaitTypes";
 
 const CHECK_BACK_RETRY_OPTIONS = {
   attempts: 3,
@@ -44,6 +49,23 @@ export const CircleAgentCheckBackSchedulerLive = Layer.effect(
           });
         },
       ),
+      scheduleVideoWait: Effect.fn("circleAgent.scheduleVideoWait")(function* ({
+        payload,
+        delay,
+      }: ScheduleCircleAgentVideoWaitOptions) {
+        yield* Effect.annotateCurrentSpan({
+          "circle_agent.turn_id": payload.turnId,
+          "circle_agent.video_wait_attempt": payload.attempt,
+          "file.id": payload.assetId,
+        });
+
+        yield* schedule(CIRCLE_AGENT_VIDEO_WAIT_JOB_ID, {
+          payload,
+          ...CHECK_BACK_RETRY_OPTIONS,
+          delay: Duration.toMillis(delay),
+          idempotencyKey: circleAgentVideoWaitKey(payload),
+        });
+      }),
     };
   }),
 );

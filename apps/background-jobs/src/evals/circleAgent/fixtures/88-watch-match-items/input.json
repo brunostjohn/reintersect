@@ -1,0 +1,58 @@
+{
+  "mode": "watch",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Circle chat of Harbor Payments, where the team talks about payouts, chargebacks and checkout.",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "origin": {
+    "kind": "watch",
+    "topic": "Chargeback disputes",
+    "description": "Conversations where a customer chargeback is disputed, lost or needs evidence. General refund questions don't count.",
+    "hits": [
+      {
+        "title": "Northwind Freight disputed a Visa chargeback on order 88412",
+        "permalink": "https://app.reintersect.com/circles/support/conversation/post-northwind-dispute",
+        "opening": "Northwind Freight filed a Visa chargeback on order 88412 saying the pallets never arrived. We have the signed delivery receipt, so I've opened a dispute and still need the carrier's tracking history attached before the response window closes."
+      },
+      {
+        "title": "Evidence checklist for the Acme chargeback due Thursday",
+        "permalink": "https://app.reintersect.com/circles/support/conversation/post-acme-evidence",
+        "opening": "Acme's Mastercard chargeback on invoice 3307 needs our evidence by Thursday. So far the checklist has the signed contract, the usage logs and the cancellation emails. Who can pull the usage logs?"
+      }
+    ]
+  }
+}

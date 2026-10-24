@@ -4,7 +4,7 @@ import type { RedisClientService } from "@reintersect/effect/services/redis";
 import type { SubscriptionAdapterOptions } from "./types";
 import { ModelProvider } from "@reintersect/database";
 import { claudeCodeProviderOptions, createClaudeCode, createCodex } from "@reintersect/effect/ai";
-import { Effect, Match } from "effect";
+import { Effect, Match, Option } from "effect";
 
 const OPENAI_PROVIDER_OPTIONS: ProviderOptions = { openai: { strictJsonSchema: false } };
 
@@ -13,12 +13,15 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
   instructions,
   model,
   modelProvider,
+  owner,
   reasoningEffort,
-  userId,
 }: SubscriptionAdapterOptions) {
   const runtime = yield* Effect.runtime<RedisClientService | KeyValueStore.KeyValueStore>();
 
-  const pinned = accountId === undefined ? {} : { accountId };
+  const pinned = Option.match(accountId, {
+    onNone: () => ({}),
+    onSome: (pinnedAccountId) => ({ accountId: pinnedAccountId }),
+  });
   const sharedSettings = {
     maxOutputTokens: model.maxOutputTokens,
     reasoning: reasoningEffort === "max" ? undefined : reasoningEffort,
@@ -26,7 +29,7 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
 
   return yield* Match.value(modelProvider).pipe(
     Match.when(Match.is(ModelProvider.OpenAICodex), () =>
-      createCodex(userId, {
+      createCodex(owner, {
         instructions,
         reasoningEffort,
         reasoningSummary: "auto",
@@ -42,7 +45,7 @@ export const subscriptionAdapter = Effect.fn("ai.subscriptionAdapter")(function*
       ),
     ),
     Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-      createClaudeCode(userId, { runtime, ...pinned }).pipe(
+      createClaudeCode(owner, { runtime, ...pinned }).pipe(
         Effect.map((anthropic) => ({
           ...sharedSettings,
           instructions,

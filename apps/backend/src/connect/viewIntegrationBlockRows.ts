@@ -17,7 +17,7 @@ const ORIGIN_BLOCK_SELECT = {
   summary: true,
   revision: true,
   final: true,
-  app: { select: { id: true, name: true, iconAssetId: true } },
+  app: { select: { id: true, name: true, iconAssetId: true, system: true } },
   tallies: { select: { input: true, value: true, count: true } },
 } satisfies Prisma.IntegrationBlockSelect;
 
@@ -32,6 +32,7 @@ const MIRROR_SELECT = {
   appId: true,
   appName: true,
   appIconKey: true,
+  appSystem: true,
   originWorkspaceName: true,
 } satisfies Prisma.IntegrationBlockMirrorSelect;
 
@@ -48,6 +49,7 @@ export interface ShownViewApp {
   readonly name: string;
   readonly iconKey: string | null;
   readonly workspaceName: string | null;
+  readonly system: boolean;
 }
 
 export interface ShownViewBlock {
@@ -146,6 +148,7 @@ export const loadShownViewBlocks = Effect.fn("connect.view.shownBlocks")(functio
             name: row.app.name,
             iconKey: row.app.iconAssetId,
             workspaceName: null,
+            system: row.app.system,
           },
           tree,
           summary: row.summary,
@@ -167,6 +170,7 @@ export const loadShownViewBlocks = Effect.fn("connect.view.shownBlocks")(functio
             name: row.appName,
             iconKey: row.appIconKey,
             workspaceName: row.originWorkspaceName,
+            system: row.appSystem,
           },
           tree,
           summary: row.summary,

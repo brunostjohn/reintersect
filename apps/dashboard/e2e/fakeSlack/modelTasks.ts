@@ -7,7 +7,6 @@ import { promiseCheckAnswer } from "./modelPromiseCheck";
 import { promiseLinesAnswer } from "./modelPromiseLines";
 import { promiseAnswer } from "./modelPromises";
 import {
-  answerableAnswer,
   consolidateAnswer,
   memberMatchAnswer,
   reopensAnswer,
@@ -76,12 +75,6 @@ export const FAKE_TASKS: ReadonlyArray<FakeTask> = [
     keys: ["relation", "confidence"],
     routes: ["same_topic"],
     answer: sameTopicAnswer,
-  },
-  {
-    name: "answerable",
-    keys: ["answerable", "answer", "citations"],
-    routes: ["answerable"],
-    answer: answerableAnswer,
   },
   {
     name: "status_proposal",

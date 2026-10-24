@@ -1,0 +1,10 @@
+{
+  "alsoAccept": [],
+  "category": "conversation-status",
+  "routing": "Reply",
+  "reason": "Two conversations in this circle match onboarding, so nothing changes on a guess: the reply names both and asks which one to mark done.",
+  "statusChanges": [],
+  "filedInto": "none",
+  "answerIncludes": ["Onboarding emails", "Onboarding checklist"],
+  "connectionChanges": 0
+}

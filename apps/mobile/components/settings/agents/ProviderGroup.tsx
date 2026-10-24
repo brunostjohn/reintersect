@@ -1,5 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ProviderAccount } from "@/components/settings/agents/providerAccounts";
+import type { AccountShare, AccountShareAction } from "@/components/settings/agents/types";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { ChevronDown } from "lucide-react-native";
@@ -15,8 +16,10 @@ export interface ProviderGroupProps {
   accounts: ReadonlyArray<ProviderAccount>;
   now: number;
   divided: boolean;
+  shareOf: (accountId: string) => AccountShare;
   onReconnect: (account: ProviderAccount) => void;
   onDisconnect: (account: ProviderAccount) => void;
+  onShareAction: (account: ProviderAccount, action: AccountShareAction) => void;
 }
 
 const ProviderIdentity = ({ provider }: { provider: ModelProvider }) => (
@@ -70,8 +73,10 @@ export const ProviderGroup = ({
   accounts,
   now,
   divided,
+  shareOf,
   onReconnect,
   onDisconnect,
+  onShareAction,
 }: ProviderGroupProps) => {
   const [open, setOpen] = useState(false);
   const collapsible = accounts.length > 1;
@@ -113,8 +118,10 @@ export const ProviderGroup = ({
               <ProviderAccountRow
                 account={account}
                 now={now}
+                share={shareOf(account.id)}
                 onReconnect={onReconnect}
                 onDisconnect={onDisconnect}
+                onShareAction={onShareAction}
               />
             </Fragment>
           ))}

@@ -2,20 +2,34 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import {
+  activityScopeKey,
+  CIRCLE_AGENT_ACTOR_ID,
+  typingRedisKey,
+} from "@reintersect/effect/schema";
+import { agentTypingMember } from "@reintersect/effect/services/agentTyping";
 import { RedisClientService } from "@reintersect/effect/services/redis";
-import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
+import {
+  observeRedisPublications,
+  PosthogTest,
+  RedisTestLayer,
+  runRedisCommand,
+} from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
+import { ServerZero } from "@reintersect/zero/server";
 import { BRUNO_CTX, createAllDbsLayer, runMutator } from "@reintersect/zero/test";
-import { Duration, Effect, Fiber, Layer } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, Layer, Option, Ref, Schedule } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
 import { MentionPlacementWait } from "#circleChat/mention/file";
 import { type AgentMentionPayload, runAgentMention } from "#circleChat/mention/run";
 import { applyPlacements, machinePostId } from "#circleChat/place/apply";
 import { structuringLockId } from "#circleChat/place/circle";
+import { CircleChatScheduling } from "#circleChat/scheduling";
 import { CircleChatSchedulingLive } from "#circleChat/schedulingLive";
+import { AddJobError } from "#exports/errors/index";
+import { CircleChatAgentMention } from "#jobs/circleChatAgentMention";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { NotificationsTestLayer } from "#testFixtures/notifications";
@@ -391,6 +405,173 @@ describe("runAgentMention", () => {
           { payload: { postId, sourceReplyId: messageId, mode: "explicit" } },
         ]);
       }).pipe(Effect.scoped, withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+const CIRCLE_TYPING = { kind: "circle", teamId: ALL_HANDS_TEAM_ID } as const;
+
+const CIRCLE_TYPING_INVALIDATION = JSON.stringify({
+  scopeKey: activityScopeKey(CIRCLE_TYPING, CIRCLE_AGENT_ACTOR_ID),
+});
+
+const circleTypers = runRedisCommand((redis) =>
+  redis.zrange(typingRedisKey(CIRCLE_TYPING, CIRCLE_AGENT_ACTOR_ID), 0, -1),
+);
+
+const circleTypingAnnouncements = <A, E, R>(operation: Effect.Effect<A, E, R>) =>
+  observeRedisPublications({ operation }).pipe(
+    Effect.map(
+      ({ publications }) =>
+        publications.filter(({ message }) => message === CIRCLE_TYPING_INVALIDATION).length,
+    ),
+  );
+
+describe("runAgentMention typing", () => {
+  it.effect(
+    "holds Reintersect's typing on the circle chat while it files the mention",
+    () =>
+      Effect.gen(function* () {
+        const zero = yield* ServerZero;
+        const redis = yield* RedisClientService;
+
+        const seen = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([]);
+        const messageId = yield* send({ text: "@Reintersect can you check the deploy?" });
+        const watchFiling: ServerZero["runMutator"] = (mutator, options) =>
+          Effect.promise(() =>
+            redis.getConnection.zrange(typingRedisKey(CIRCLE_TYPING, CIRCLE_AGENT_ACTOR_ID), 0, -1),
+          ).pipe(
+            Effect.flatMap((typers) => Ref.update(seen, (all) => [...all, typers])),
+            Effect.andThen(zero.runMutator(mutator, options)),
+          );
+
+        yield* mention(messageId).pipe(
+          Effect.provideService(ServerZero, ServerZero.make({ ...zero, runMutator: watchFiling })),
+        );
+
+        const snapshots = yield* Ref.get(seen);
+
+        expect(snapshots.length).toBeGreaterThan(0);
+        expect(snapshots).toEqual(snapshots.map(() => [agentTypingMember(messageId)]));
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "hands the typing to the turn it schedules instead of clearing it",
+    () =>
+      Effect.gen(function* () {
+        const messageId = yield* send({ text: "@Reintersect can you check the deploy?" });
+
+        const announcements = yield* circleTypingAnnouncements(mention(messageId));
+
+        expect(yield* scheduledTurns).toMatchObject([{ payload: { sourceReplyId: messageId } }]);
+        expect(yield* circleTypers).toEqual([agentTypingMember(messageId)]);
+        expect(announcements).toBe(1);
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "holds the typing while it waits for the placement pass, then hands it to the turn",
+    () =>
+      Effect.gen(function* () {
+        const parent = yield* send({ text: "deploy is red again" });
+        const postId = yield* fileInto(parent);
+        const messageId = yield* send({ text: "@Reintersect is it the migration again?" });
+
+        const filing = yield* Effect.fork(mention(messageId));
+
+        yield* circleTypers.pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced("50 millis"),
+            until: (typers) => typers.length > 0,
+          }),
+          Effect.timeout("5 seconds"),
+        );
+
+        expect(yield* circleTypers).toEqual([agentTypingMember(messageId)]);
+        expect(yield* scheduledTurns).toEqual([]);
+
+        yield* applyPlacements({
+          teamId: ALL_HANDS_TEAM_ID,
+          requestKey: createId(),
+          moves: [
+            { messageId, conversation: postId, expected: { postId: null, filing: "pending" } },
+          ],
+          titleHints: new Map(),
+          ctx: BRUNO_CTX,
+        });
+        yield* Fiber.join(filing);
+
+        expect(yield* scheduledTurns).toMatchObject([
+          { payload: { postId, sourceReplyId: messageId, mode: "explicit" } },
+        ]);
+        expect(yield* circleTypers).toEqual([agentTypingMember(messageId)]);
+      }).pipe(
+        withFlagOn,
+        Effect.provideService(MentionPlacementWait, Duration.seconds(10)),
+        Effect.provide(testLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect.each(["message gone", "member missing"] as const)(
+    "clears the typing at once when no turn is scheduled (%s)",
+    (reason) =>
+      Effect.gen(function* () {
+        const messageId =
+          reason === "message gone" ? createId() : yield* send({ text: "@Reintersect anyone?" });
+
+        const announcements = yield* circleTypingAnnouncements(
+          runAgentMention({
+            teamId: ALL_HANDS_TEAM_ID,
+            messageId,
+            triggeredByMemberId: reason === "member missing" ? createId() : BRUNO_CTX.memberId,
+            reason: "mention",
+          }),
+        );
+
+        expect(yield* scheduledTurns).toEqual([]);
+        expect(yield* circleTypers).toEqual([]);
+        expect(announcements).toBe(2);
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the typing for the retry when the turn can't be scheduled, and clears it when the job gives up",
+    () =>
+      Effect.gen(function* () {
+        const scheduling = yield* CircleChatScheduling;
+
+        const messageId = yield* send({ text: "@Reintersect can you check the deploy?" });
+        const refused = new AddJobError({
+          jobId: "circle-agent-turn",
+          originalError: Option.none(),
+        });
+        const payload: AgentMentionPayload = {
+          teamId: ALL_HANDS_TEAM_ID,
+          messageId,
+          triggeredByMemberId: BRUNO_CTX.memberId,
+          reason: "mention",
+        };
+
+        const exit = yield* runAgentMention(payload).pipe(
+          Effect.provideService(CircleChatScheduling, {
+            ...scheduling,
+            agentTurn: () => Effect.fail(refused),
+          }),
+          Effect.exit,
+        );
+
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(yield* circleTypers).toEqual([agentTypingMember(messageId)]);
+
+        yield* CircleChatAgentMention.onFinalFailure?.(payload, Cause.fail(refused)) ?? Effect.void;
+
+        expect(yield* circleTypers).toEqual([]);
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
 });

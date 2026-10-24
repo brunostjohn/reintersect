@@ -1,7 +1,5 @@
 export { ConsolidateAnswerSchema, consolidatePrompt } from "#circleChat/consolidate/prompt";
 export {
-  AnswerableAnswerSchema,
-  answerablePrompt,
   ReopensAnswerSchema,
   reopensPrompt,
   SameTopicAnswerSchema,

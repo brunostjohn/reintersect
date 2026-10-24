@@ -12,6 +12,11 @@
     UNKNOWN,
   } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import {
+    STORY_NOTEPAD_CIRCLES,
+    storyCircleRoutines,
+    storyCircleWatches,
+  } from "$lib/components/circleAgentNotepad/notepadStoryFixtures";
   import { STORY_SESSION } from "$lib/components/circleChat/shell/shellStoryFixtures";
   import { makeStoryCustomEmojiAdapter, STORY_CUSTOM_EMOJI } from "$lib/customEmoji";
   import { setPresenceContext } from "$lib/presence";
@@ -63,6 +68,17 @@
       ? { current: undefined, details: UNKNOWN }
       : { current: storyAboutMembership(options.role), details: COMPLETE };
 
+  const NOTEPAD_ROUTINES = storyCircleRoutines(STORY_NOTEPAD_CIRCLES.launch);
+  const NOTEPAD_WATCHES = storyCircleWatches(STORY_NOTEPAD_CIRCLES.launch);
+
+  const notepadView = (rows: ReadonlyArray<unknown>) => (): StoryZeroView => {
+    if (options.state === "loading") return { current: [], details: UNKNOWN };
+    if (options.state === "error") return { current: [], details: ERRORED };
+    if (options.state === "empty") return NONE;
+
+    return { current: rows, details: COMPLETE };
+  };
+
   const VIEWS: Readonly<Record<string, () => StoryZeroView>> = {
     "circles.thisCircle": circleView,
     "circles.memberPage": memberCountView,
@@ -70,6 +86,8 @@
     "circles.myCircles": () => NONE,
     "people.meMember": () => ({ current: STORY_SELF_MEMBER, details: COMPLETE }),
     "connectorResources.byRefs": () => NONE,
+    "circleAgentNotepad.circleRoutines": notepadView(NOTEPAD_ROUTINES),
+    "circleAgentNotepad.circleWatches": notepadView(NOTEPAD_WATCHES),
   };
 
   setStoryZero((queryName) => (VIEWS[queryName ?? ""] ?? (() => MISSING))());

@@ -83,7 +83,7 @@ describe("connect read-only view integration blocks", () => {
 
       expect(conversation.content.content).toStrictEqual([viewBlockNode(app, blockId)]);
       expect(block).toMatchObject({
-        app: { id: app.appId, name: "Acme Deploys" },
+        app: { id: app.appId, name: "Acme Deploys", system: false },
         summary: BLOCK_SUMMARY,
         revision: 3,
         final: false,
@@ -95,6 +95,20 @@ describe("connect read-only view integration blocks", () => {
       expect(tree).not.toContain("Acquisition shortlist");
       expect(tree).toContain("Open in Vercel");
       expect(JSON.stringify(block)).not.toContain(BRUNO_MEMBER_ID);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("flags a block Reintersect's agent made, so the viewer drops its attribution", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { connectionId, key, app, blockId, post } = yield* seedSharedBlock;
+
+      yield* db.app.update({ where: { id: app.appId }, data: { system: true } });
+
+      const conversation = yield* loadViewConversation({ connectionId, key, postId: post.id });
+
+      expect(conversation.resources.integrationBlocks[blockId]?.app.system).toBe(true);
     }).pipe(Effect.provide(TestLayer)),
   );
 
@@ -217,12 +231,42 @@ describe("connect read-only view block snapshots and icons", () => {
           name: "Rocicorp Deploys",
           iconUrl: expect.stringContaining("apps/rocicorp.png"),
           workspaceName: "Rocicorp",
+          system: false,
         },
         revision: 5,
         tallies: [],
         assets: { [image.id]: viewAssetPath({ connectionId, linkNonce, fileId: image.id }) },
       });
       expect(Option.isSome(HashMap.get(files, image.id))).toBe(true);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("flags another workspace's snapshot of a block Reintersect's agent made", () =>
+    Effect.gen(function* () {
+      const { connectionId, key, teamId, app } = yield* seedSharedBlock;
+      const mirrorId = `mirror_${createId()}`;
+      const copy = yield* seedPost({
+        teamId,
+        authorId: BRUNO_MEMBER_ID,
+        title: "From Rocicorp",
+        createdAt: minutesAfterBase(5),
+        content: documentOf(viewBlockNode(app, mirrorId)),
+      });
+
+      yield* seedViewBlockMirror({
+        id: mirrorId,
+        teamId,
+        postId: copy.id,
+        tree: viewBlockTree(createId()),
+        appSystem: true,
+      });
+
+      const mirrored = yield* loadViewConversation({ connectionId, key, postId: copy.id });
+
+      expect(mirrored.resources.integrationBlocks[mirrorId]?.app).toMatchObject({
+        workspaceName: "Rocicorp",
+        system: true,
+      });
     }).pipe(Effect.provide(TestLayer)),
   );
 });

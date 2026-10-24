@@ -1,7 +1,11 @@
+import type { OverlapFind } from "#circleChat/overlap/job";
+import type { CircleRunSteerPayload } from "#circleChat/runSteer/window";
 import type { QuietWindowActivity, QuietWindowTarget } from "#lib/jobs/quietWindow";
 import type {
   AdvanceCardWindowsOptions,
   AdvanceCircleWindowOptions,
+  AdvanceRunSteerOptions,
+  AmbientWindowJob,
   CardRefresh,
   CirclePass,
   CirclePromisesJob,
@@ -11,7 +15,25 @@ import type {
   RewindSmalltalkOptions,
 } from "./types.ts";
 import { RedisClientService } from "@reintersect/effect/services/redis";
-import { Array, Clock, Effect, Layer, Option } from "effect";
+import { Array, Clock, Duration, Effect, Layer, Option } from "effect";
+import {
+  AMBIENT_JOB,
+  AMBIENT_JOB_OPTIONS,
+  AMBIENT_WINDOW,
+  ambientWindowKey,
+} from "#circleChat/ambient/window";
+import {
+  FIND_CONVERSATION_OVERLAP_JOB,
+  OVERLAP_FIND_DELAY,
+  OVERLAP_FIND_JOB_OPTIONS,
+  overlapFindKey,
+} from "#circleChat/overlap/job";
+import {
+  RUN_STEER_JOB,
+  RUN_STEER_JOB_OPTIONS,
+  RUN_STEER_WINDOW,
+  runSteerWindowKey,
+} from "#circleChat/runSteer/window";
 import { markSmalltalkRewind } from "#circleChat/smalltalk/cursor";
 import {
   SMALLTALK_MEMORY_TIMING,
@@ -127,6 +149,27 @@ export const StructuringSchedulingLive = Layer.effect(
         delay: delayMs,
         ...CIRCLE_CHAT_PROMISES_JOB_OPTIONS,
       }).pipe(Effect.asVoid);
+    const ambient = ({ payload, delayMs }: DelayedJob<AmbientWindowJob>) =>
+      schedule(AMBIENT_JOB, {
+        payload,
+        idempotencyKey: quietWindowJobKey({
+          key: ambientWindowKey(payload.teamId),
+          deadlineAt: payload.deadlineAt,
+        }),
+        delay: delayMs,
+        ...AMBIENT_JOB_OPTIONS,
+      }).pipe(Effect.asVoid);
+
+    const runSteer = ({ payload, delayMs }: DelayedJob<CircleRunSteerPayload>) =>
+      schedule(RUN_STEER_JOB, {
+        payload,
+        idempotencyKey: quietWindowJobKey({
+          key: runSteerWindowKey(payload.runId),
+          deadlineAt: payload.deadlineAt,
+        }),
+        delay: delayMs,
+        ...RUN_STEER_JOB_OPTIONS,
+      }).pipe(Effect.asVoid);
 
     const bindConversation = Effect.fn("circleChat.schedule.bindConversation")(function* (
       postId: string,
@@ -218,6 +261,16 @@ export const StructuringSchedulingLive = Layer.effect(
           ...STRUCTURING_JOB_OPTIONS,
         }).pipe(Effect.asVoid),
       cardRefresh,
+      findOverlap: Effect.fn("circleChat.schedule.findOverlap")(function* (payload: OverlapFind) {
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        yield* schedule(FIND_CONVERSATION_OVERLAP_JOB, {
+          payload,
+          idempotencyKey: overlapFindKey(payload.postId, nowMs),
+          delay: Duration.toMillis(OVERLAP_FIND_DELAY),
+          ...OVERLAP_FIND_JOB_OPTIONS,
+        });
+      }),
       syncMessages: (messageIds: ReadonlyArray<string>) =>
         Effect.forEach(
           Array.dedupe(messageIds),
@@ -281,6 +334,42 @@ export const StructuringSchedulingLive = Layer.effect(
         );
       }),
       promises,
+      advanceAmbient: Effect.fn("circleChat.schedule.advanceAmbient")(function* ({
+        teamId,
+        activity,
+      }: Omit<AdvanceCircleWindowOptions, "restartKey">) {
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        const windows = yield* advance(activity, [
+          { key: ambientWindowKey(teamId), timing: AMBIENT_WINDOW },
+        ]);
+
+        yield* Effect.forEach(
+          windows,
+          ({ deadlineAt }) =>
+            ambient({ payload: { teamId, deadlineAt }, delayMs: delayUntil(deadlineAt, nowMs) }),
+          { discard: true },
+        );
+      }),
+      ambient,
+      advanceRunSteer: Effect.fn("circleChat.schedule.advanceRunSteer")(function* ({
+        runId,
+        activity,
+      }: AdvanceRunSteerOptions) {
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        const windows = yield* advance(activity, [
+          { key: runSteerWindowKey(runId), timing: RUN_STEER_WINDOW },
+        ]);
+
+        yield* Effect.forEach(
+          windows,
+          ({ deadlineAt }) =>
+            runSteer({ payload: { runId, deadlineAt }, delayMs: delayUntil(deadlineAt, nowMs) }),
+          { discard: true },
+        );
+      }),
+      runSteer,
     };
   }),
 );

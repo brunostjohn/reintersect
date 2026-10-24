@@ -3,6 +3,8 @@ import type { CircleAgentTriggerMode } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { Option } from "effect";
 
+export type CircleAgentMentionMode = Extract<CircleAgentTriggerMode, "explicit" | "implicit">;
+
 export interface CircleAgentThreadRoot {
   readonly id: string;
   readonly authorKind: ActorKind;
@@ -42,7 +44,7 @@ export interface BoardReplySourceOptions {
 }
 
 export interface CircleAgentTriggered {
-  readonly mode: CircleAgentTriggerMode;
+  readonly mode: CircleAgentMentionMode;
   readonly repliesToId: string | null;
 }
 
@@ -62,7 +64,7 @@ export interface ScheduleCircleAgentTurnOptions {
   readonly postId: string;
   readonly sourceReplyId: string | null;
   readonly triggeredByMemberId: string;
-  readonly mode: CircleAgentTriggerMode;
+  readonly mode: CircleAgentMentionMode;
   readonly repliesToId: string | null;
 }
 

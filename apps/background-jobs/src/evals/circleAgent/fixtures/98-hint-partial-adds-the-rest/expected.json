@@ -1,0 +1,15 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "Reply",
+  "reason": "The hint only gives Mastercard's 45 days. The agent adds the half it left out, that Stripe's earlier date is its own cutoff two days before the network deadline and is the one to hit, with a link to the runbook conversation, and doesn't repeat the hint's sentence.",
+  "answerIncludes": [
+    "https://app.reintersect.com/circles/circle-eval/conversation/post-chargeback-runbook"
+  ],
+  "answerExcludes": ["from the chargeback date"],
+  "pair": {
+    "id": "p19-hint",
+    "kind": "hint-full-vs-partial",
+    "differsIn": ["origin"]
+  }
+}

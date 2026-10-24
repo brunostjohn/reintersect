@@ -2,10 +2,26 @@
 
 // biome-ignore-all lint/correctness/noUndeclaredVariables: the jest object is injected by the jest-expo runtime (typed via the reference above)
 
-import { AGREED, fixtureMessage, PROACTIVE, WAITING } from "./machineFixtures";
+import { CHAT_SIZE } from "@/components/chat/model/chatSize";
 import {
+  AGREED,
+  CALL_RECALL,
+  FOLLOW_UP,
+  fixtureMessage,
+  OVERLAP_POINTER,
+  PLAIN_NOTE,
+  PROACTIVE,
+  RICH_NOTE,
+  SHARED_CONVERSATION,
+  TRIAGE,
+  WAITING,
+  WHO_KNOWS,
+} from "./machineFixtures";
+import {
+  annotationBodyInset,
   annotationCitations,
   citationByline,
+  plainTextNote,
   proactiveAnchor,
   proactiveCitations,
   proactiveDisplay,
@@ -149,5 +165,75 @@ describe("citationByline", () => {
     expect(citationByline({ name: "Kai", at: new Date(2025, 11, 30).getTime(), now })).toBe(
       "Kai, Dec 30, 2025",
     );
+  });
+});
+
+describe("plainTextNote", () => {
+  it("keeps the plain line for a text-only note and for a note without content", () => {
+    expect(plainTextNote(PLAIN_NOTE)).toBe(true);
+    expect(plainTextNote(null)).toBe(true);
+  });
+
+  it("renders the document when it holds formatting, mentions or blocks", () => {
+    expect(plainTextNote(RICH_NOTE)).toBe(false);
+    expect(
+      plainTextNote({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "mention", attrs: { id: "member-ada", text: "Ada" } }],
+          },
+        ],
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("annotationBodyInset", () => {
+  it("leaves room for the feedback buttons beside the note", () => {
+    expect(annotationBodyInset({ proactive: TRIAGE, hooked: false })).toBe(
+      CHAT_SIZE.proactiveInset + 80,
+    );
+    expect(annotationBodyInset({ proactive: TRIAGE, hooked: true })).toBe(
+      CHAT_SIZE.proactiveInset + 100,
+    );
+  });
+
+  it("narrows the room once the note is marked useful and frees it once dismissed", () => {
+    expect(
+      annotationBodyInset({ proactive: { ...TRIAGE, feedback: "helpful" }, hooked: false }),
+    ).toBe(CHAT_SIZE.proactiveInset + 54);
+    expect(annotationBodyInset({ proactive: { ...TRIAGE, dismissed: true }, hooked: false })).toBe(
+      CHAT_SIZE.proactiveInset,
+    );
+  });
+});
+
+describe("overlap pointer notes", () => {
+  it("link to the shared conversation through the related citation", () => {
+    expect(
+      annotationCitations({
+        proactive: OVERLAP_POINTER,
+        anchor: null,
+        conversation: null,
+      }).map(({ key }) => key),
+    ).toStrictEqual(["conversation:post-shared"]);
+    expect(relatedElsewhere(SHARED_CONVERSATION, "launch")).toBe(true);
+  });
+});
+
+describe("notes for the newer cases", () => {
+  it("name their conversation first when they stand alone", () => {
+    const notes = [TRIAGE, WHO_KNOWS, CALL_RECALL, FOLLOW_UP].map((proactive) =>
+      annotationCitations({ proactive, anchor: null, conversation: WAITING }).map(({ key }) => key),
+    );
+
+    expect(notes).toStrictEqual([
+      ["conversation:post-waiting", "message:message-alert"],
+      ["conversation:post-waiting"],
+      ["conversation:post-waiting"],
+      ["conversation:post-waiting"],
+    ]);
   });
 });

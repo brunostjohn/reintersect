@@ -123,6 +123,11 @@ export interface IntegrationBlockInstall {
 
 export type IntegrationBlockOrigin = "insert" | "clone" | "agent";
 
+export interface AgentBlockHost {
+  readonly kind: "reply";
+  readonly circleId: string;
+}
+
 export interface PrepareRenderOptions {
   readonly blockId: string;
   readonly organizationId: string;

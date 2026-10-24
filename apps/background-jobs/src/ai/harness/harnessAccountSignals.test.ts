@@ -1,6 +1,7 @@
 import type { ObserveHarnessAccountSignalOptions } from "./harnessAccountSignals";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  CredentialOwner,
   readBinding,
   UserModelCredentialsProvider,
   writeBinding,
@@ -19,8 +20,10 @@ const CONVERSATION_ID = "conversation-1";
 const SESSION_RESET = 1_791_312_600;
 const WEEKLY_RESET = 1_791_367_200;
 
+const MEMBER = CredentialOwner.User({ userId: "user-1" });
+
 const CLAUDE_BINDING = {
-  userId: "user-1",
+  owner: MEMBER,
   provider: "AnthropicClaudeCode",
   affinityKey: CONVERSATION_ID,
 } as const;
@@ -149,7 +152,7 @@ describe("observeHarnessAccountSignal for Claude", () => {
       expect(decision).toStrictEqual(HarnessAccountDecision.SwitchEarly());
       expect(fixture.recorded).toStrictEqual([
         {
-          userId: "user-1",
+          owner: MEMBER,
           accountId: "claude-a",
           usage: {
             session: Option.some({ usedPercent: 55, resetsAt: Option.some(at(SESSION_RESET)) }),
@@ -208,7 +211,7 @@ describe("observeHarnessAccountSignal for Claude", () => {
       );
       expect(fixture.limited).toStrictEqual([
         {
-          userId: "user-1",
+          owner: MEMBER,
           accountId: "claude-a",
           until: at(SESSION_RESET),
           family: Option.none(),
@@ -346,7 +349,7 @@ describe("observeHarnessAccountSignal for Codex", () => {
         }),
       );
       expect(fixture.limited).toStrictEqual([
-        { userId: "user-1", accountId: "codex-a", until: at(WEEKLY_RESET), family: Option.none() },
+        { owner: MEMBER, accountId: "codex-a", until: at(WEEKLY_RESET), family: Option.none() },
       ]);
       expect(fixture.recorded).toMatchObject([
         {

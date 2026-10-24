@@ -478,6 +478,7 @@ const structuringAfterReaction = Effect.fn("test.structuringAfterReaction")(func
   }).pipe(
     Effect.provideService(CircleChatStructuringScheduler, {
       schedule: (request) => Ref.update(requests, Array.append(request)),
+      steerRun: () => Effect.void,
     }),
   );
 

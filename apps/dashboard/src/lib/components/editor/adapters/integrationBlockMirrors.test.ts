@@ -13,6 +13,7 @@ const MIRROR = {
   appId: "app_acme",
   appName: "Acme Deploys",
   appIconKey: "apps/acme.png",
+  appSystem: false,
   originWorkspaceName: "Rocicorp",
   blockType: "deploy",
   title: "Deploy web",
@@ -47,6 +48,7 @@ describe("integrationBlockMirrorRow", () => {
   it("leaves the icon out when the app has none", () => {
     expect(integrationBlockMirrorRow({ ...MIRROR, appIconKey: null }).attribution).toStrictEqual({
       name: "Acme Deploys",
+      system: false,
       workspace: "Rocicorp",
     });
   });

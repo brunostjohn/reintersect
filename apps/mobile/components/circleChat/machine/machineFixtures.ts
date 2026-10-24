@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type { AgreedNudge } from "@/components/chat/model/cardTypes";
 import type {
   ChatAuthor,
@@ -5,6 +6,7 @@ import type {
   ConversationLabel,
   ConversationPhase,
   ProactiveMessage,
+  RelatedConversation,
 } from "@/components/chat/model/types";
 
 export const ADA: ChatAuthor = {
@@ -55,11 +57,89 @@ export const PROACTIVE: ProactiveMessage = {
   feedback: null,
 };
 
+export const TRIAGE: ProactiveMessage = {
+  ...PROACTIVE,
+  id: "proactive-triage",
+  case: "triage",
+  citationMessageIds: ["message-alert"],
+  decision: null,
+};
+
+export const WHO_KNOWS: ProactiveMessage = {
+  ...PROACTIVE,
+  id: "proactive-who-knows",
+  case: "who_knows",
+  citationMessageIds: [],
+  decision: null,
+};
+
+export const CALL_RECALL: ProactiveMessage = {
+  ...WHO_KNOWS,
+  id: "proactive-call-recall",
+  case: "call_recall",
+};
+
+export const FOLLOW_UP: ProactiveMessage = {
+  ...WHO_KNOWS,
+  id: "proactive-follow-up",
+  case: "follow_up",
+};
+
+export const SHARED_CONVERSATION: RelatedConversation = {
+  postId: "post-shared",
+  title: "Billing retries",
+  circleName: "Platform",
+  circleEmoji: null,
+  href: "/circles/platform/conversation/post-shared",
+};
+
+export const OVERLAP_POINTER: ProactiveMessage = {
+  ...WHO_KNOWS,
+  id: "proactive-overlap",
+  case: "overlap",
+  related: SHARED_CONVERSATION,
+};
+
+export const RICH_NOTE: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Checkout errors jumped after " },
+        { type: "text", text: "the 14:02 deploy", marks: [{ type: "bold" }] },
+        { type: "text", text: "." },
+      ],
+    },
+    {
+      type: "integrationBlock",
+      attrs: {
+        blockId: "block-triage",
+        appId: "app-reintersect",
+        blockType: "agent",
+        title: "Checkout errors",
+        summary: "412 errors since 14:02 on checkout-api.",
+      },
+    },
+  ],
+};
+
+export const PLAIN_NOTE: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [{ type: "text", text: "This might reopen an earlier decision." }],
+    },
+  ],
+};
+
 interface FixtureMessageOptions {
   readonly id: string;
   readonly conversation?: ConversationLabel | null;
   readonly proactive?: ProactiveMessage | null;
   readonly hinted?: boolean;
+  readonly content?: JSONContent | null;
 }
 
 export const fixtureMessage = ({
@@ -67,6 +147,7 @@ export const fixtureMessage = ({
   conversation = null,
   proactive = null,
   hinted = false,
+  content = null,
 }: FixtureMessageOptions): ChatMessageRow => ({
   kind: "message",
   entryId: `entry-${id}`,
@@ -75,8 +156,8 @@ export const fixtureMessage = ({
   updatedAt: 0,
   editedAt: null,
   author: ADA,
-  content: null,
-  sourceContent: { type: "doc" },
+  content,
+  sourceContent: content ?? { type: "doc" },
   plainText: id,
   isGif: false,
   replyTo: null,

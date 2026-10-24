@@ -4,9 +4,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import CurrentConnections from "$lib/components/ui/settings/parts/agents/CurrentConnections.test.svelte";
 import { resetConnectedProviders } from "$lib/components/ui/settings/parts/agents/connectedProviders.test-state.svelte";
 
+const pool = vi.hoisted(() => ({
+  shares: { current: [] as unknown[], loading: false, error: undefined, refetch: () => {} },
+  workspace: { current: { name: "Acme" }, loading: false, error: undefined, refetch: () => {} },
+}));
+
 vi.mock("@reintersect/zero", () => ({
-  queries: { ai: { modelProviders: vi.fn() } },
-  mutators: { ai: { disconnectProvider: vi.fn() } },
+  queries: {
+    ai: { modelProviders: vi.fn(() => "ai.modelProviders") },
+    modelPool: { shares: vi.fn(() => "modelPool.shares") },
+    orgs: { current: vi.fn(() => "orgs.current") },
+  },
+  mutators: {
+    ai: { disconnectProvider: vi.fn() },
+    modelPool: { share: vi.fn(), setReserve: vi.fn(), unshare: vi.fn() },
+  },
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
@@ -20,8 +32,20 @@ vi.mock("$lib/components/zero", async () => {
     "$lib/components/ui/settings/parts/agents/connectedProviders.test-state.svelte"
   );
 
-  return { useZeroQuery: () => connectedProviders };
+  return {
+    useZeroQuery: (query: () => unknown) => {
+      const name = query();
+
+      if (name === "modelPool.shares") return pool.shares;
+      if (name === "orgs.current") return pool.workspace;
+
+      return connectedProviders;
+    },
+    useZeroMutation: () => ({ isPending: false, isPendingFor: () => false, mutate: vi.fn() }),
+  };
 });
+
+vi.mock("$lib/hooks", () => ({ useFeatureFlag: () => ({ flagValue: true }) }));
 
 vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ userId: "user_1" }),
@@ -94,6 +118,9 @@ const withUsage = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const follows = (first: Node, second: Node) =>
+  first.compareDocumentPosition(second) === Node.DOCUMENT_POSITION_FOLLOWING;
+
 const disclosure = (provider = "Claude Code") =>
   screen.getByRole("button", { name: new RegExp(`^${provider}\\s*\\d+ accounts$`) });
 
@@ -103,6 +130,7 @@ beforeEach(() => {
   cleanup();
   mocks.mutate.mockReset();
   resetConnectedProviders();
+  pool.shares.current = [];
 });
 
 describe("CurrentConnections", () => {
@@ -212,7 +240,10 @@ describe("CurrentConnections", () => {
 
     render(CurrentConnections);
 
-    expect(within(screen.getByTestId("account-row")).getByText("Claude Code")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Actions for Claude Code" })).toBeTruthy();
+    expect(
+      within(screen.getByTestId("account-row")).getAllByText("Claude Code", { selector: "span" }),
+    ).toHaveLength(2);
   });
 
   it("flags a provider whose refresh was rejected", () => {
@@ -241,6 +272,23 @@ describe("CurrentConnections", () => {
     render(CurrentConnections);
 
     expect(screen.getByRole("button", { name: "Reconnect bruno@reintersect.com" })).toBeTruthy();
+  });
+
+  it("marks an account its owner shared with the workspace", () => {
+    resetConnectedProviders({ current: CONNECTED });
+    pool.shares.current = [{ authId: "auth_claude_1", reservePercent: 50 }];
+
+    render(CurrentConnections);
+
+    expect(screen.getByTestId("account-shared").textContent).toBe("Shared");
+  });
+
+  it("leaves an account that isn't shared unmarked", () => {
+    resetConnectedProviders({ current: CONNECTED });
+
+    render(CurrentConnections);
+
+    expect(screen.queryByTestId("account-shared")).toBeNull();
   });
 
   it("does not offer Reconnect on a healthy row", () => {
@@ -508,6 +556,35 @@ describe("CurrentConnections provider summary", () => {
     expect(screen.queryByTestId("next-account")).toBeNull();
     expect(screen.queryByRole("button", { name: /accounts$/ })).toBeNull();
     expect(screen.getAllByTestId("account-row")).toHaveLength(1);
+  });
+
+  it("puts a lone account's Reconnect and menu on the provider title line, above the email", () => {
+    resetConnectedProviders({ current: [withUsage({ refreshFailedAt: Date.now() })] });
+
+    render(CurrentConnections);
+
+    const row = screen.getByTestId("account-row");
+    const title = within(row).getByText("Claude Code", { selector: "span" });
+    const reconnect = within(row).getByRole("button", { name: "Reconnect bruno@reintersect.com" });
+    const menu = within(row).getByRole("button", { name: "Actions for bruno@reintersect.com" });
+    const email = within(row).getByText("bruno@reintersect.com");
+
+    expect(screen.getByRole("list", { name: "Claude Code" }).contains(row)).toBe(true);
+    expect(follows(title, reconnect)).toBe(true);
+    expect(follows(reconnect, menu)).toBe(true);
+    expect(follows(menu, email)).toBe(true);
+  });
+
+  it("opens a lone account's menu from a right-click on the provider title", async () => {
+    resetConnectedProviders({ current: [withUsage()] });
+
+    render(CurrentConnections);
+
+    await fireEvent.contextMenu(
+      within(screen.getByTestId("account-row")).getByText("Claude Code", { selector: "span" }),
+    );
+
+    expect(await screen.findByRole("menuitem", { name: "Disconnect" })).toBeTruthy();
   });
 
   it("averages the ready accounts on one line and names the soonest reset", () => {

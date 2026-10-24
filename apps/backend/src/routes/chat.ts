@@ -13,6 +13,7 @@ import {
 import { toSSEStream } from "@reintersect/effect";
 import { GenericError, InvalidTiptapContentError, NotFoundError } from "@reintersect/effect/errors";
 import {
+  CredentialOwner,
   generationTraceLinks,
   RedisClientService,
   ResumableStreams,
@@ -114,7 +115,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
 
         yield* validateModelSelection({
           modelProvider,
-          userId: user.id,
+          owner: CredentialOwner.User({ userId: user.id }),
           modelId,
           reasoningEffort,
         });

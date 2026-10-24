@@ -22,6 +22,7 @@ import { Array, ConfigProvider, Effect, type HashSet, Option } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { structuringSettings } from "#circleChat/config";
 import { loadTargets } from "#circleChat/load/request";
+import { circleScope } from "#circleChat/testFixtures";
 import {
   BLOCK_SUMMARY_AT_INSERT,
   connectBlockNode,
@@ -746,7 +747,11 @@ describe("STRUCTURING_SOURCES_ALLOWED and Slack-mirrored chat", () => {
         const [message] = yield* chatMessages;
         const load = (sources: HashSet.HashSet<MessageSource>) =>
           loadTargets({
-            circle: { teamId: HOST_TEAM_ID, organizationId: REINTERSECT_ORG_ID, kind: "chat" },
+            circle: circleScope({
+              teamId: HOST_TEAM_ID,
+              organizationId: REINTERSECT_ORG_ID,
+              connected: true,
+            }),
             requestKey: "kill-switch",
             pass: "place",
             targetIds: [],

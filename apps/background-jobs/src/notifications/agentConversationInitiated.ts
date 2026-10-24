@@ -17,12 +17,14 @@ const FALLBACK_BODY = "Open the conversation to take a look.";
 
 const CIRCLE_THREAD_SUBJECT = "Reintersect moved your thread into a chat";
 
+const PRIVATE_REPLY_SUBJECT = "Reintersect sent you what it found";
+
 const WHITESPACE_RUN = /\s+/gu;
 
 const AgentConversationInitiatedPayloadSchema = Schema.Struct({
   conversationId: Schema.String,
   body: Schema.String,
-  reason: Schema.optionalWith(Schema.Literal("clarification", "circleThread"), {
+  reason: Schema.optionalWith(Schema.Literal("clarification", "circleThread", "privateReply"), {
     default: () => "clarification",
   }),
 });
@@ -100,6 +102,9 @@ export const agentConversationInitiatedContent = Effect.fn("agentConversationIni
           subject: CIRCLE_THREAD_SUBJECT,
           body: notificationBody(title ?? "", body),
         }),
+      ),
+      Match.when("privateReply", () =>
+        Effect.succeed({ subject: PRIVATE_REPLY_SUBJECT, body: notificationBody(body, title) }),
       ),
       Match.when("clarification", () =>
         Option.match(Option.fromNullable(initiatedFromPost), {

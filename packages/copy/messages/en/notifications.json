@@ -28,5 +28,9 @@
   "notifications_desktop_menu_forward": "Forward",
   "notifications_desktop_context_copy_link": "Copy Link",
   "notifications_integration_reconnect_subject": "{providerLabel} needs reconnecting",
-  "notifications_integration_reconnect_body": "Reintersect lost access to {providerLabel}. Reconnect it in workspace settings so links and agents can read it again."
+  "notifications_integration_reconnect_body": "Reintersect lost access to {providerLabel}. Reconnect it in workspace settings so links and agents can read it again.",
+  "notifications_model_pool_lapsed_workspace_subject": "Workspace {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription needs reconnecting",
+  "notifications_model_pool_lapsed_workspace_body": "Reintersect lost access to one of the workspace's {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscriptions. Reconnect it in workspace settings so Reintersect can keep using it.",
+  "notifications_model_pool_lapsed_shared_subject": "Your shared {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription needs reconnecting",
+  "notifications_model_pool_lapsed_shared_body": "Reintersect lost access to the {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription you shared with {workspace}. Reconnect it in your settings so {workspace} can keep using it."
 }

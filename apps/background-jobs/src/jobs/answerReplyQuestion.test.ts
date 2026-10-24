@@ -4,8 +4,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { BRUNO_MEMORY_ID, PrismaService, SANDBOX_ORG_ID } from "@reintersect/database";
 import { ensureTeamHeadMany } from "@reintersect/database/turnState";
+import { createUlid } from "@reintersect/database/ulid";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
-import { MeilisearchTest, MeilisearchTestLayer, PosthogTest } from "@reintersect/effect/test";
+import {
+  MeilisearchTest,
+  MeilisearchTestLayer,
+  PosthogTest,
+  RedisTestLayer,
+} from "@reintersect/effect/test";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
@@ -14,7 +20,11 @@ import {
 } from "@reintersect/zero/test";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
+import { AMBIENT_WINDOW, ambientWindowKey } from "#circleChat/ambient/window";
+import { seedVoiceTurn } from "#circleChat/voice/testFixtures";
 import { AnswerReplyQuestion } from "#jobs/answerReplyQuestion";
+import { advanceQuietWindows } from "#lib/jobs/quietWindow";
+import { MemoryFeatureGateOverride } from "#memory/flag";
 
 const POST_ID = "reply-hint-post";
 const REPLY_ID = "reply-hint-reply";
@@ -26,7 +36,12 @@ const MEMORY_TEXT = "The All Hands circle digests new conversations on four hour
 const MEMORY_CREATED_AT = Date.UTC(2026, 8, 12, 9);
 const MILLIS_PER_SECOND = 1000;
 
-const model = vi.hoisted(() => ({ calls: 0, text: "", prompt: "" }));
+const model = vi.hoisted(() => ({
+  calls: 0,
+  text: "",
+  prompt: "",
+  during: null as Effect.Effect<unknown, unknown, PrismaService> | null,
+}));
 
 vi.mock("#memory/extrasFlag", async () => {
   const { Effect: EffectRuntime } = await import("effect");
@@ -41,12 +56,22 @@ vi.mock("#ai", async (importOriginal) => {
   return {
     ...original,
     generateText: ({ prompt }: { readonly prompt: string }) =>
-      EffectRuntime.sync(() => {
-        model.calls += 1;
-        model.prompt = prompt;
+      EffectRuntime.suspend(() => {
+        const during = model.during ?? EffectRuntime.void;
 
-        return { text: model.text };
-      }),
+        model.during = null;
+
+        return during;
+      }).pipe(
+        EffectRuntime.zipRight(
+          EffectRuntime.sync(() => {
+            model.calls += 1;
+            model.prompt = prompt;
+
+            return { text: model.text };
+          }),
+        ),
+      ),
   };
 });
 
@@ -55,6 +80,7 @@ const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
     Layer.mergeAll(
       createAllDbsLayer({ seed: true }),
       MeilisearchTestLayer,
+      RedisTestLayer,
       AiObservabilityDisabled,
       OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
         Layer.provide(FetchHttpClient.layer),
@@ -747,6 +773,171 @@ describe("AnswerReplyQuestion", () => {
         expect(model.calls).toBe(0);
         expect(yield* storedHint()).toStrictEqual(Option.none());
         expect(generated).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips the hint without asking the model while an agent turn holds the conversation",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+        const posthog = yield* PosthogTest;
+
+        model.calls = 0;
+        model.text = `Digest windows are four hours [m:${MEMORY_ID}].`;
+        yield* seedThread(doc(QUESTION));
+        yield* seedDecisionMemory();
+        yield* seedVoiceTurn({ id: "reply-hint-turn", postId: POST_ID, status: "acting" });
+        yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+
+        yield* AnswerReplyQuestion.run({ replyId: REPLY_ID }, Option.none());
+
+        const generated = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "post_hint_generated",
+        );
+
+        expect(model.calls).toBe(0);
+        expect(yield* meilisearch.getSearchRequests).toEqual([]);
+        expect(yield* storedHint()).toStrictEqual(Option.none());
+        expect(generated).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "writes nothing when an agent turn takes the conversation while the hint is generated",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+        const posthog = yield* PosthogTest;
+
+        model.calls = 0;
+        model.text = `Digest windows are four hours [m:${MEMORY_ID}].`;
+        model.during = seedVoiceTurn({
+          id: "reply-hint-late-turn",
+          postId: POST_ID,
+          status: "pending",
+        });
+        yield* seedThread(doc(QUESTION));
+        yield* seedDecisionMemory();
+        yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+
+        yield* AnswerReplyQuestion.run({ replyId: REPLY_ID }, Option.none());
+
+        const generated = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "post_hint_generated",
+        );
+
+        expect(model.calls).toBe(1);
+        expect(yield* storedHint()).toStrictEqual(Option.none());
+        expect(generated).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+const WINDOW_OPENED_AT = Date.parse("2026-10-22T12:00:00.000Z");
+
+const openAmbientWindow = advanceQuietWindows({
+  activity: { id: createUlid(WINDOW_OPENED_AT), occurredAt: WINDOW_OPENED_AT },
+  windows: [{ key: ambientWindowKey(ALL_HANDS_TEAM_ID), timing: AMBIENT_WINDOW }],
+});
+
+const answeringQuestion = (replyId: string) =>
+  Effect.gen(function* () {
+    const meilisearch = yield* MeilisearchTest;
+
+    model.calls = 0;
+    model.text = `Digest windows are four hours [m:${MEMORY_ID}].`;
+    yield* seedDecisionMemory();
+    yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+    yield* AnswerReplyQuestion.run({ replyId }, Option.none()).pipe(
+      Effect.locally(MemoryFeatureGateOverride, true),
+    );
+  });
+
+const generatedStatuses = Effect.flatMap(PosthogTest, ({ getCapturedEvents }) =>
+  Effect.map(getCapturedEvents, (events) =>
+    events
+      .filter(({ event }) => event === "post_hint_generated")
+      .map(({ properties }) => properties?.status),
+  ),
+);
+
+describe("AnswerReplyQuestion beside proactive turns", () => {
+  it.effect(
+    "posts the answer at once while the circle's ambient window is open",
+    () =>
+      Effect.gen(function* () {
+        yield* seedThread(doc(QUESTION));
+        yield* openAmbientWindow;
+        yield* answeringQuestion(REPLY_ID);
+
+        expect(model.calls).toBe(1);
+        expect(Option.getOrThrow(yield* storedHint())).toMatchObject({
+          postId: POST_ID,
+          status: "answered",
+          answer: "Digest windows are four hours.",
+        });
+        expect(yield* generatedStatuses).toStrictEqual(["answered"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "posts the answer while a proactive turn on the conversation is still deciding",
+    () =>
+      Effect.gen(function* () {
+        yield* seedThread(doc(QUESTION));
+        yield* seedVoiceTurn({
+          id: "reply-hint-deciding-turn",
+          postId: POST_ID,
+          status: "pending",
+          trigger: "proactive",
+        });
+        yield* answeringQuestion(REPLY_ID);
+
+        expect(model.calls).toBe(1);
+        expect(Option.getOrThrow(yield* storedHint()).status).toBe("answered");
+        expect(yield* generatedStatuses).toStrictEqual(["answered"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "posts the answer for a chat message that isn't in a conversation yet",
+    () =>
+      Effect.gen(function* () {
+        yield* seedThread(doc("Shipped"));
+        yield* seedUnfiledMessage(QUESTION);
+        yield* openAmbientWindow;
+        yield* answeringQuestion(CHAT_MESSAGE_ID);
+
+        expect(Option.getOrThrow(yield* storedHint(CHAT_MESSAGE_ID))).toMatchObject({
+          postId: null,
+          status: "answered",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips the hint once a proactive turn on the conversation is acting",
+    () =>
+      Effect.gen(function* () {
+        yield* seedThread(doc(QUESTION));
+        yield* seedVoiceTurn({
+          id: "reply-hint-acting-turn",
+          postId: POST_ID,
+          status: "acting",
+          trigger: "proactive",
+        });
+        yield* answeringQuestion(REPLY_ID);
+
+        expect(model.calls).toBe(0);
+        expect(yield* storedHint()).toStrictEqual(Option.none());
+        expect(yield* generatedStatuses).toStrictEqual([]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

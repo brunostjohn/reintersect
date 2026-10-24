@@ -1,148 +1,111 @@
-import type { CircleCandidate } from "./types.ts";
-import { ConversationCardSchema } from "@reintersect/chat-structuring/contract";
+import type { CircleAgentLevel } from "@reintersect/effect/schema";
+import type { ProactiveTaskOutcome } from "./budgets.ts";
+import type { ProactiveCandidate } from "./candidate.ts";
+import type { LevelPolicy, SweepCandidate } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashMap, HashSet, Option, Schema } from "effect";
 import { SWEEP_SCHEDULE_CONCURRENCY } from "#circleChat/periodicJobs";
+import { CircleChatPeriodicScheduling } from "#circleChat/periodicScheduling";
 import { openCircles } from "#circleChat/place/circle";
-import { scheduleProactiveCandidate } from "./candidate.ts";
-import {
-  PROACTIVE_ANSWERABLE_AFTER,
-  PROACTIVE_STUCK_AFTER,
-  PROACTIVE_STUCK_IDLE,
-} from "./config.ts";
-import { loadCircleLedger } from "./ledger.ts";
-import { circleLimitReason } from "./limits.ts";
-import { before, endingInImportedHistory, recentCandidates } from "./sweepRecent.ts";
+import { ProactiveTaskOutcomeSchema } from "./budgets.ts";
+import { proactiveCandidateKey } from "./detectionLog.ts";
+import { policyFor } from "./levels.ts";
+import { stuckCandidates, unansweredCandidates } from "./sweepCandidates.ts";
 
-export const PROACTIVE_SWEEP_LIMIT = 100;
+export const PROACTIVE_SWEEP_RETRY = Duration.hours(1);
 
-export const PROACTIVE_QUESTION_HORIZON = Duration.hours(26);
+const waitFor = (candidate: ProactiveCandidate, policy: LevelPolicy) =>
+  candidate._tag === "stuck" ? policy.stuckNudge : Option.some(policy.whoKnowsDelay);
 
-const OpenQuestionsSchema = ConversationCardSchema.fields.openQuestions;
+interface DueOptions {
+  readonly entry: SweepCandidate;
+  readonly level: CircleAgentLevel;
+  readonly nowMs: number;
+}
 
-const stuckCandidates = Effect.fn("circleChat.proactive.sweep.stuck")(function* (nowMs: number) {
+const isDue = ({ entry, level, nowMs }: DueOptions) =>
+  Option.exists(
+    Option.flatMap(policyFor(level), (policy) => waitFor(entry.candidate, policy)),
+    (wait) => entry.sinceMs <= nowMs - Duration.toMillis(wait),
+  );
+
+const LookedVerdictSchema = Schema.Struct({ verdict: ProactiveTaskOutcomeSchema });
+
+const RETRYABLE_VERDICTS: ReadonlyArray<ProactiveTaskOutcome> = ["budget", "voice"];
+
+interface LookedAtOptions {
+  readonly requestKeys: ReadonlyArray<string>;
+  readonly nowMs: number;
+}
+
+const lookedAt = Effect.fn("circleChat.proactive.sweep.lookedAt")(function* ({
+  requestKeys,
+  nowMs,
+}: LookedAtOptions) {
   const db = yield* PrismaService;
 
-  const staleBefore = before(nowMs, PROACTIVE_STUCK_AFTER);
-  const cards = yield* db.conversationCard.findMany({
-    where: {
-      team: { kind: "chat" },
-      lastMessageAt: { lte: before(nowMs, PROACTIVE_STUCK_IDLE) },
-      post: { mergedIntoPostId: null },
-      OR: [
-        {
-          phase: "agreed",
-          agreedAt: { lte: staleBefore },
-          post: { currentDecisionId: null },
-        },
-        {
-          phase: "waiting",
-          members: { some: { waitingOn: true, waitingSince: { lte: staleBefore } } },
-        },
-      ],
-    },
-    orderBy: [{ lastMessageAt: "desc" }, { id: "asc" }],
-    take: PROACTIVE_SWEEP_LIMIT,
-    select: { id: true, teamId: true },
-  });
-  const imported = yield* endingInImportedHistory(Array.map(cards, ({ id }) => id));
+  if (!Array.isNonEmptyReadonlyArray(requestKeys)) return HashSet.empty<string>();
 
-  return Array.filterMap(cards, ({ id, teamId }) =>
-    Option.liftPredicate(
-      { teamId, candidate: { _tag: "stuck", postId: id } } satisfies CircleCandidate,
-      () => !HashSet.has(imported, id),
-    ),
+  const rows = yield* db.circleTaskLog.findMany({
+    where: { task: "ambient", pass: "sweep", requestKey: { in: [...requestKeys] } },
+    select: { requestKey: true, output: true, createdAt: true },
+  });
+  const retryFrom = nowMs - Duration.toMillis(PROACTIVE_SWEEP_RETRY);
+  const settled = Array.filter(
+    rows,
+    ({ output, createdAt }) =>
+      createdAt.getTime() > retryFrom ||
+      !Option.exists(Schema.decodeUnknownOption(LookedVerdictSchema)(output), ({ verdict }) =>
+        Array.contains(RETRYABLE_VERDICTS, verdict),
+      ),
   );
+
+  return HashSet.fromIterable(Array.map(settled, ({ requestKey }) => requestKey));
 });
 
-const answerableCandidates = Effect.fn("circleChat.proactive.sweep.answerable")(function* (
-  nowMs: number,
-) {
-  const db = yield* PrismaService;
-
-  const horizon = before(nowMs, PROACTIVE_QUESTION_HORIZON);
-  const found = yield* db.conversationCard.findMany({
-    where: {
-      team: { kind: "chat" },
-      lastMessageAt: { gte: horizon },
-      post: { mergedIntoPostId: null },
-      NOT: { openQuestions: { equals: [] } },
-    },
-    orderBy: [{ lastMessageAt: "desc" }, { id: "asc" }],
-    take: PROACTIVE_SWEEP_LIMIT,
-    select: { id: true, teamId: true, openQuestions: true },
-  });
-  const imported = yield* endingInImportedHistory(Array.map(found, ({ id }) => id));
-  const cards = Array.filter(found, ({ id }) => !HashSet.has(imported, id));
-  const asked = Array.flatMap(cards, ({ openQuestions }) =>
-    Array.map(
-      Option.getOrElse(Schema.decodeUnknownOption(OpenQuestionsSchema)(openQuestions), () => []),
-      ({ messageId }) => messageId,
-    ),
-  );
-  const questions = Array.isNonEmptyReadonlyArray(asked)
-    ? yield* db.teamMessageBoardPostComment.findMany({
-        where: {
-          id: { in: asked },
-          createdAt: { gte: horizon, lte: before(nowMs, PROACTIVE_ANSWERABLE_AFTER) },
-        },
-        select: { id: true },
-      })
-    : [];
-  const due = HashSet.fromIterable(Array.map(questions, ({ id }) => id));
-
-  return Array.flatMap(cards, ({ id, teamId, openQuestions }) =>
-    Array.filterMap(
-      Option.getOrElse(Schema.decodeUnknownOption(OpenQuestionsSchema)(openQuestions), () => []),
-      ({ messageId }) =>
-        Option.liftPredicate(
-          {
-            teamId,
-            candidate: { _tag: "answerable", postId: id, messageId },
-          } satisfies CircleCandidate,
-          () => HashSet.has(due, messageId),
-        ),
-    ),
-  );
-});
+const sweepJobKey = (requestKey: string, nowMs: number) =>
+  `${requestKey}-${Math.floor(nowMs / Duration.toMillis(PROACTIVE_SWEEP_RETRY))}`;
 
 export const sweepProactiveCandidates = Effect.fn("circleChat.proactive.sweep")(function* (
   nowMs: number,
 ) {
-  const found = [
-    ...(yield* stuckCandidates(nowMs)),
-    ...(yield* answerableCandidates(nowMs)),
-    ...(yield* recentCandidates(nowMs)),
-  ];
+  const scheduling = yield* CircleChatPeriodicScheduling;
+
+  const [stuck, unanswered] = yield* Effect.all(
+    [stuckCandidates(nowMs), unansweredCandidates(nowMs)],
+    { concurrency: 2 },
+  );
+  const found = [...stuck, ...unanswered];
   const circles = yield* openCircles(
     Array.map(found, ({ teamId }) => teamId),
     { work: "local" },
   );
-  const ledgers = yield* Effect.forEach(
-    circles,
-    ({ teamId }) =>
-      Effect.map(loadCircleLedger({ teamId, nowMs }), (ledger) => [teamId, ledger] as const),
-    { concurrency: SWEEP_SCHEDULE_CONCURRENCY },
+  const levels = HashMap.fromIterable(
+    Array.map(circles, ({ teamId, level }) => [teamId, level] as const),
   );
-  const ledgerOf = HashMap.fromIterable(ledgers);
-  const scheduled = Array.filter(found, ({ teamId, candidate }) =>
-    Option.exists(HashMap.get(ledgerOf, teamId), (ledger) =>
-      Option.isNone(
-        circleLimitReason({
-          ledger,
-          proactiveCase: candidate._tag,
-          postId: candidate.postId,
-          nowMs,
-        }),
-      ),
+  const due = Array.filterMap(found, (entry) =>
+    Option.map(
+      Option.filter(HashMap.get(levels, entry.teamId), (level) => isDue({ entry, level, nowMs })),
+      () => ({ ...entry, requestKey: proactiveCandidateKey(entry.candidate, nowMs) }),
     ),
   );
+  const seen = yield* lookedAt({
+    requestKeys: Array.map(due, ({ requestKey }) => requestKey),
+    nowMs,
+  });
+  const fresh = Array.filter(due, ({ requestKey }) => !HashSet.has(seen, requestKey));
 
   yield* Effect.forEach(
-    scheduled,
-    ({ teamId, candidate }) => scheduleProactiveCandidate({ teamId, candidate }),
+    fresh,
+    ({ teamId, requestKey, candidate }) =>
+      scheduling.proactiveCheck({ teamId, requestKey: sweepJobKey(requestKey, nowMs), candidate }),
     { concurrency: SWEEP_SCHEDULE_CONCURRENCY, discard: true },
   );
+  yield* Effect.annotateCurrentSpan({
+    "circle_chat.proactive.sweep_found": found.length,
+    "circle_chat.proactive.sweep_due": due.length,
+    "circle_chat.proactive.sweep_scheduled": fresh.length,
+  });
 
-  return scheduled.length;
+  return fresh.length;
 });

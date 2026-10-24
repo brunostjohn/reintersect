@@ -15,10 +15,11 @@ import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { CircleAgentWriteLedger } from "./ledgerTypes";
-import { PinToCircleLive, pinToCircleOffered } from "./pinToCircle";
+import { circleAgentModeTraits } from "./modes";
+import { PIN_LIMIT_MESSAGE, PinToCircleLive, pinToCircleOffered } from "./pinToCircle";
 import { CircleAgentToolTurn } from "./toolkitTypes";
 import { circleAgentSourceKey, claimTurn, listActions } from "./turnState";
-import { makeCircleAgentWriteLedger } from "./writeLedger";
+import { MAX_CIRCLE_WRITES, makeCircleAgentWriteLedger } from "./writeLedger";
 
 const TEST_TIMEOUT = { timeout: 30_000 };
 
@@ -44,8 +45,14 @@ const connectorResources = Layer.effect(
           Effect.succeed({ details: {}, target: { url: RUNBOOK_URL } }),
         writeConnectorResourceSnapshot: () =>
           db.connectorResource
-            .create({
-              data: {
+            .upsert({
+              where: {
+                organizationId_externalRef: {
+                  organizationId: REINTERSECT_ORG_ID,
+                  externalRef: EXTERNAL_REF,
+                },
+              },
+              create: {
                 organizationId: REINTERSECT_ORG_ID,
                 provider: "Web",
                 externalRef: EXTERNAL_REF,
@@ -54,6 +61,7 @@ const connectorResources = Layer.effect(
                 description: "",
                 details: {},
               },
+              update: {},
             })
             .pipe(Effect.as({ externalRef: EXTERNAL_REF })),
       }) as never,
@@ -144,24 +152,34 @@ describe("PinToCircle", () => {
   );
 
   it.effect(
-    "refuses a second pin in the same turn without writing",
+    "pins up to the per-turn cap and refuses the next pin without writing",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
 
-        const { layer } = yield* pinServices(BRUNO);
+        const { turn, layer } = yield* pinServices(BRUNO);
         const pin = (name: string) =>
           PinToCircleLive({ name, url: "https://example.com/other" }).pipe(
             Effect.provide(Layer.merge(layer, connectorResources)),
           );
+        const names = Array.makeBy(MAX_CIRCLE_WRITES.bookmark, (index) => `Pin ${index + 1}`);
 
-        yield* pin("First");
-        const refused = yield* Effect.flip(pin("Second"));
-        const named = yield* db.teamBookmark.count({ where: { name: "Second" } });
+        const pinned = yield* Effect.forEach(names, pin);
+        const refused = yield* Effect.flip(pin("Past the cap"));
 
-        expect(refused).toMatchObject({ _tag: "ToolExecutionFailedError" });
-        expect(refused.message).toContain("one link per turn");
-        expect(named).toBe(0);
+        const admitted = yield* db.teamBookmark.count({ where: { name: { in: names } } });
+        const past = yield* db.teamBookmark.count({ where: { name: "Past the cap" } });
+
+        expect(pinned).toMatchObject(Array.replicate({ pinned: true }, MAX_CIRCLE_WRITES.bookmark));
+        expect(refused).toMatchObject({
+          _tag: "ToolExecutionFailedError",
+          message: PIN_LIMIT_MESSAGE,
+        });
+        expect(admitted).toBe(MAX_CIRCLE_WRITES.bookmark);
+        expect(past).toBe(0);
+        expect(yield* listActions(turn.id)).toMatchObject(
+          Array.replicate({ kind: "bookmark", status: "succeeded" }, MAX_CIRCLE_WRITES.bookmark),
+        );
       }).pipe(Effect.provide(TestLayer)),
     TEST_TIMEOUT,
   );
@@ -188,9 +206,16 @@ describe("PinToCircle", () => {
 
 describe("pinToCircleOffered", () => {
   it("offers pinning only to circle owners and admins outside a check back", () => {
-    expect(pinToCircleOffered({ mode: "explicit", pin: true })).toBe(true);
-    expect(pinToCircleOffered({ mode: "implicit", pin: true })).toBe(true);
-    expect(pinToCircleOffered({ mode: "explicit", pin: false })).toBe(false);
-    expect(pinToCircleOffered({ mode: "checkBack", pin: true })).toBe(false);
+    expect(pinToCircleOffered({ traits: circleAgentModeTraits("explicit"), pin: true })).toBe(true);
+    expect(pinToCircleOffered({ traits: circleAgentModeTraits("implicit"), pin: true })).toBe(true);
+    expect(pinToCircleOffered({ traits: circleAgentModeTraits("explicit"), pin: false })).toBe(
+      false,
+    );
+    expect(pinToCircleOffered({ traits: circleAgentModeTraits("checkBack"), pin: true })).toBe(
+      false,
+    );
+    expect(pinToCircleOffered({ traits: circleAgentModeTraits("proactive"), pin: true })).toBe(
+      false,
+    );
   });
 });

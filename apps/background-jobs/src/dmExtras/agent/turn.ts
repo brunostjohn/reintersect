@@ -7,9 +7,14 @@ import type { DmAgentAnswer, DmAgentOutcome } from "./reply.ts";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { CIRCLE_CHAT_FLAG } from "@reintersect/effect/schema/circleChat";
-import { documentNode, paragraphNode } from "@reintersect/tiptap/isomorphic";
-import { Cause, Clock, Duration, Effect, Either, Option } from "effect";
-import { noModelReply, PAUSED_REPLY, staleModelReply } from "#circleAgent/copy";
+import { documentNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
+import { Cause, Clock, Duration, Effect, Either, Match, Option } from "effect";
+import {
+  noModelReply,
+  PAUSED_REPLY,
+  POOL_UNAVAILABLE_REPLY,
+  staleModelReply,
+} from "#circleAgent/copy";
 import { resolveCircleAgentModel, routeAcceptsImages } from "#circleAgent/model";
 import { hasRecordedChange } from "#circleAgent/turnReport";
 import { withDirectAgentTyping } from "#circleAgent/typing";
@@ -56,6 +61,7 @@ const bindAskedReferences = (messageId: string) =>
 interface ClaimedDmTurn extends DmPlanTurn {
   readonly resumed: boolean;
   readonly plan: Option.Option<DmAgentPlan>;
+  readonly comeBack: Option.Option<string>;
 }
 
 interface AnswerOptions {
@@ -71,7 +77,12 @@ const answerFresh = Effect.fn("dmExtras.agent.answer")(function* ({
 }: AnswerOptions) {
   if (Either.isLeft(route)) {
     const member = { id: context.mentioner.memberId, name: context.mentioner.name };
-    const reply = route.left.reason === "none" ? noModelReply(member) : staleModelReply(member);
+    const reply = Match.value(route.left.reason).pipe(
+      Match.when("none", () => noModelReply(member)),
+      Match.when("stale", () => staleModelReply(member)),
+      Match.when("pool_unavailable", () => [textNode(POOL_UNAVAILABLE_REPLY)]),
+      Match.exhaustive,
+    );
 
     return withoutModel(
       dmAgentAnswer("no_model", Option.some(documentNode([paragraphNode(reply)]))),
@@ -84,7 +95,8 @@ const answerFresh = Effect.fn("dmExtras.agent.answer")(function* ({
     turnId: turn.id,
     sourceMessageId: turn.sourceMessageId,
     context,
-    route: route.right,
+    route: route.right.primary,
+    comeBack: turn.comeBack,
   }).pipe(
     Effect.map(Option.some),
     Effect.catchAllCause((cause) =>
@@ -143,9 +155,9 @@ const produceAnswer = Effect.fn("dmExtras.agent.produce")(function* ({
   }
 
   const route = yield* resolveCircleAgentModel({
-    userId: mentioner.userId,
-    memberId: mentioner.memberId,
     organizationId: pair.organizationId,
+    requester: Option.some({ memberId: mentioner.memberId, userId: mentioner.userId }),
+    pool: "skip",
   }).pipe(
     Effect.map((resolved): CircleAgentModelRouteResolution => Either.right(resolved)),
     Effect.catchTag("CircleAgentModelUnavailableError", (error) =>
@@ -157,7 +169,9 @@ const produceAnswer = Effect.fn("dmExtras.agent.produce")(function* ({
     sourceMessageId: turn.sourceMessageId,
     mentionerId: mentioner.memberId,
     agentMessageId: turn.agentMessageId,
-    acceptsImages: !turn.resumed && Option.exists(Either.getRight(route), routeAcceptsImages),
+    acceptsImages:
+      !turn.resumed &&
+      Option.exists(Either.getRight(route), ({ primary }) => routeAcceptsImages(primary)),
     asOf,
   });
 
@@ -194,7 +208,17 @@ const settleTurn = Effect.fn("dmExtras.agent.settle")(function* (options: Settle
   return result;
 });
 
-export const runDmAgentTurn = Effect.fn("dmExtras.agent.turn")(function* (messageId: string) {
+interface DmAgentTurnTrigger {
+  readonly sourceKey: string;
+  readonly messageId: string;
+  readonly comeBack: Option.Option<string>;
+}
+
+export const runTriggeredDmAgentTurn = Effect.fn("dmExtras.agent.turn")(function* ({
+  sourceKey,
+  messageId,
+  comeBack,
+}: DmAgentTurnTrigger) {
   const db = yield* PrismaService;
 
   const nowMs = yield* Clock.currentTimeMillis;
@@ -223,9 +247,9 @@ export const runDmAgentTurn = Effect.fn("dmExtras.agent.turn")(function* (messag
   if (!enabled) return "skipped" satisfies DmAgentOutcome;
 
   const turn = yield* db.dmAgentTurn.upsert({
-    where: { sourceKey: sourceKeyOf(messageId) },
+    where: { sourceKey },
     create: {
-      sourceKey: sourceKeyOf(messageId),
+      sourceKey,
       organizationId,
       sourceMessageId: messageId,
       fromMemberId: message.fromMemberId,
@@ -251,6 +275,7 @@ export const runDmAgentTurn = Effect.fn("dmExtras.agent.turn")(function* (messag
       sourceMessageId: messageId,
       resumed,
       plan: storedDmPlan(turn.plan),
+      comeBack,
     },
     mentioner: { memberId: message.fromMemberId, userId },
     partnerId: message.toMemberId,
@@ -286,13 +311,22 @@ export const runDmAgentTurn = Effect.fn("dmExtras.agent.turn")(function* (messag
   return settled.outcome;
 });
 
-export const failDmAgentTurn = Effect.fn("dmExtras.agent.fail")(function* (messageId: string) {
+export const runDmAgentTurn = (messageId: string) =>
+  runTriggeredDmAgentTurn({
+    sourceKey: sourceKeyOf(messageId),
+    messageId,
+    comeBack: Option.none(),
+  });
+
+export const failTriggeredDmAgentTurn = Effect.fn("dmExtras.agent.fail")(function* (
+  sourceKey: string,
+) {
   const db = yield* PrismaService;
 
   const nowMs = yield* Clock.currentTimeMillis;
   const turn = yield* db.dmAgentTurn
     .findUnique({
-      where: { sourceKey: sourceKeyOf(messageId) },
+      where: { sourceKey },
       select: { id: true, status: true, organizationId: true, fromMemberId: true, createdAt: true },
     })
     .pipe(
@@ -324,3 +358,6 @@ export const failDmAgentTurn = Effect.fn("dmExtras.agent.fail")(function* (messa
     startedAt: createdAt.getTime(),
   });
 });
+
+export const failDmAgentTurn = (messageId: string) =>
+  failTriggeredDmAgentTurn(sourceKeyOf(messageId));

@@ -209,7 +209,10 @@ export const BlocksTestLayer = Layer.mergeAll(
   RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
   CircleChatFlagCache.Default,
   DmExtrasSchedulingLive,
-  Layer.succeed(CircleChatStructuringScheduler, { schedule: () => Effect.void }),
+  Layer.succeed(CircleChatStructuringScheduler, {
+    schedule: () => Effect.void,
+    steerRun: () => Effect.void,
+  }),
 ).pipe(
   Layer.provideMerge(FakeApp.Default),
   Layer.provideMerge(

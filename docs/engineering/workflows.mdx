@@ -54,7 +54,10 @@ Node heap settings do not limit the native compiler, and raw platform binaries b
 
 The selector uses pnpm's workspace dependent graph, then Vitest's `related --run` import graph.
 Changing source selects tests that import it directly or transitively, including workspace source
-imports and changed test files. Existing package scripts keep their setup, Infisical, retries, and
+imports and changed test files. When the changed paths would pass about 100,000 characters
+(`MAX_RELATED_INPUT_CHARS` in `checks/runner.ts`), every selected package runs its full suite
+instead, because `pnpm run` hands them to one shell argument that Linux caps at 128 KiB (`spawn
+E2BIG`). Existing package scripts keep their setup, Infisical, retries, and
 reporters; Turbo still prepares generated artifacts. CI executes packages sequentially within
 each unit-test shard and streams each package's Turbo output as it runs (see
 [Unit test sharding](#unit-test-sharding)).

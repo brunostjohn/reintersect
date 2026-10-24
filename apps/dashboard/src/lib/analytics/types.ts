@@ -75,7 +75,8 @@ export type ExecuteSource =
   | "run_menu"
   | "nudge"
   | "call_request"
-  | "call_item";
+  | "call_item"
+  | "proactive_triage";
 
 export type ReactionSource =
   | "reaction_chip"

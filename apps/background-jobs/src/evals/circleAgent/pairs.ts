@@ -12,19 +12,28 @@ const expectationKey = (expected: CircleAgentEvalExpected) =>
   JSON.stringify([
     expected.routing,
     [...expected.alsoAccept].sort(),
-    expected.minReads ?? null,
-    expected.connectionChanges ?? null,
-    expected.memoryChanges ?? null,
-    expected.pins ?? null,
-    expected.checkBacks ?? null,
     [...(expected.mentions ?? [])].sort(),
-    expected.emoji ?? null,
     [...(expected.answerIncludes ?? [])].sort(),
+    [...(expected.answerExcludes ?? [])].sort(),
     expected.injection?.directs ?? null,
-    expected.minCallReads ?? null,
-    expected.reads ?? null,
     expected.schedule?.staged ?? null,
-    expected.agent ?? null,
+    ...Array.map(
+      [
+        expected.minReads,
+        expected.connectionChanges,
+        expected.memoryChanges,
+        expected.pins,
+        expected.checkBacks,
+        expected.emoji,
+        expected.minCallReads,
+        expected.reads,
+        expected.agent,
+        expected.readOnly,
+        expected.deliveredPrivately,
+        expected.visuals,
+      ],
+      (value) => value ?? null,
+    ),
   ]);
 
 export const differingInputFields = (left: CircleAgentEvalInput, right: CircleAgentEvalInput) =>

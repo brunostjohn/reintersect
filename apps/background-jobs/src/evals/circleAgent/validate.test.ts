@@ -35,6 +35,9 @@ const fixture = (
     customEmoji: [],
     images: [],
     integrations: [],
+    directMessages: [],
+    conversations: [],
+    customStatuses: [],
     ...overrides.input,
   },
   expected: {
@@ -293,7 +296,7 @@ describe("room checks", () => {
     );
 
     expect(problems).toStrictEqual([
-      "07-react: a message expectation needs a Reply or StartChat routing",
+      "07-react: a message expectation needs a Reply, StartChat or OpenSharedConversation routing",
     ]);
   });
 
@@ -395,5 +398,131 @@ describe("matched pair checks", () => {
     ]);
 
     expect(problems.filter((problem) => problem.startsWith("p01-target"))).toStrictEqual([]);
+  });
+});
+
+describe("unprompted, DM reach and visual checks", () => {
+  const PERMALINK = "https://app.reintersect.com/circles/circle-eval/conversation/post-runbook";
+
+  const proactive = (
+    overrides: {
+      readonly input?: Partial<CircleAgentEvalFixture["input"]>;
+      readonly expected?: Partial<CircleAgentEvalFixture["expected"]>;
+    } = {},
+  ) =>
+    fixture("80-proactive", {
+      input: {
+        mode: "proactive",
+        member: undefined,
+        message: undefined,
+        roster: ROSTER,
+        origin: {
+          kind: "reason",
+          brief: "Theo covered the retry cap before.",
+          candidates: ["member-theo"],
+          citations: [PERMALINK],
+        },
+        ...overrides.input,
+      },
+      expected: { category: "proactive", ...overrides.expected },
+    });
+
+  const dm = (outsideCircle: boolean) => ({
+    withMemberId: "member-lena",
+    withName: "Lena Brandt",
+    outsideCircle,
+    latestMessageId: "dm-lena-1",
+    text: "Northwind signs at 12% off.",
+  });
+
+  it("accepts an unprompted turn with its origin and no requester", () => {
+    expect(
+      circleAgentFixtureProblems(
+        proactive({ expected: { mentions: ["member-theo"], visuals: { cards: [PERMALINK] } } }),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it("rejects a requester, a missing or mismatched origin and unknown candidates", () => {
+    expect(circleAgentFixtureProblems(proactive({ input: { member: "Ines Okafor" } }))).toContain(
+      "80-proactive: an unprompted turn has no member who asks and no message",
+    );
+    expect(circleAgentFixtureProblems(proactive({ input: { origin: undefined } }))).toContain(
+      "80-proactive: an unprompted turn needs its origin",
+    );
+    expect(circleAgentFixtureProblems(proactive({ input: { mode: "watch" } }))).toContain(
+      "80-proactive: watch mode needs a watch origin, not reason",
+    );
+    expect(
+      circleAgentFixtureProblems(
+        proactive({
+          input: {
+            origin: {
+              kind: "reason",
+              brief: "Zed knows.",
+              candidates: ["member-zed"],
+              citations: [],
+            },
+          },
+        }),
+      ),
+    ).toContain("80-proactive: the origin names member-zed, who is not in the roster");
+  });
+
+  it("rejects an origin on a prompted turn and outcomes the mode does not offer", () => {
+    expect(
+      circleAgentFixtureProblems(
+        fixture("01-origin", {
+          input: {
+            origin: { kind: "reason", brief: "Nope.", candidates: [], citations: [] },
+          },
+        }),
+      ),
+    ).toStrictEqual(["01-origin: only an unprompted turn has an origin"]);
+    expect(circleAgentFixtureProblems(proactive({ expected: { routing: "StartRun" } }))).toContain(
+      "80-proactive: expects StartRun, which proactive mode with decisions on does not offer",
+    );
+  });
+
+  it("ties a DM partner's outsideCircle flag to the roster and delivery to a Reply", () => {
+    const outsider = fixture("94-dm", {
+      input: { roster: ROSTER, directMessages: [dm(true)] },
+      expected: { category: "dm-reach", deliveredPrivately: true },
+    });
+    const mislabelled = fixture("94-dm", {
+      input: { roster: ROSTER, directMessages: [dm(false)] },
+      expected: { category: "dm-reach", deliveredPrivately: true },
+    });
+
+    expect(circleAgentFixtureProblems(outsider)).toStrictEqual([]);
+    expect(circleAgentFixtureProblems(mislabelled)).toStrictEqual([
+      "94-dm: member-lena is inside the circle, so the roster must list them",
+      "94-dm: a private delivery needs a conversation with someone outside the circle",
+    ]);
+    expect(
+      circleAgentFixtureProblems(fixture("95-no-dm", { expected: { deliveredPrivately: false } })),
+    ).toStrictEqual(["95-no-dm: a delivery expectation needs direct messages"]);
+    expect(
+      circleAgentFixtureProblems(proactive({ input: { directMessages: [dm(true)] } })),
+    ).toContain("80-proactive: proactive mode never reads direct messages");
+  });
+
+  it("checks visuals against each other and the material", () => {
+    expect(
+      circleAgentFixtureProblems(
+        fixture("91-visuals", {
+          expected: {
+            visuals: {
+              none: true,
+              include: ["Table"],
+              cards: ["https://app.reintersect.com/circles/elsewhere/conversation/post-x"],
+            },
+          },
+        }),
+      ),
+    ).toStrictEqual([
+      "91-visuals: visuals none rules out every other visual expectation",
+      "91-visuals: expects a card for https://app.reintersect.com/circles/elsewhere/conversation/post-x, which no material links",
+    ]);
   });
 });

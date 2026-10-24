@@ -48,7 +48,13 @@ const MANIFEST = {
   events: [],
 };
 
-const APP = { id: "app-deploys", slug: "deploys", name: "Deploys", iconAssetId: null };
+const APP = {
+  id: "app-deploys",
+  slug: "deploys",
+  name: "Deploys",
+  system: false,
+  iconAssetId: null,
+};
 
 const install = (id: string, overrides: Record<string, unknown> = {}) => ({
   id,
@@ -107,10 +113,26 @@ describe("zeroIntegrationInstalledApps", () => {
     expect(
       Option.map(installed.connectorById("connector-deploys"), ({ app }) => app?.name),
     ).toEqual(Option.some("Deploys"));
-    expect(installed.attributionOf("app-deploys")).toEqual({ name: "Deploys", iconUrl: undefined });
+    expect(installed.attributionOf("app-deploys")).toEqual({
+      name: "Deploys",
+      iconUrl: undefined,
+      system: false,
+    });
     expect(installed.attributionOf("app-missing")).toBeUndefined();
     expect(Option.isSome(installed.byInstallId("install-review"))).toBe(true);
     expect(Option.isNone(installed.byInstallId("install-suspended"))).toBe(true);
+  });
+
+  it("carries the app's system flag into the attribution", () => {
+    zero.rows = {
+      ...zero.rows,
+      mine: [],
+      workspace: [install("install-system", { app: { ...APP, id: "app-system", system: true } })],
+    };
+
+    const installed = zeroIntegrationInstalledApps();
+
+    expect(installed.attributionOf("app-system")?.system).toBe(true);
   });
 
   it("attributes a rendered icon with its transformed ladder", () => {

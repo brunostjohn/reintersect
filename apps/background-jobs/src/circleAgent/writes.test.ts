@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import {
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
   ALL_HANDS_TEAM_ID,
+  AUSTIN_MEMBER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
   PrismaService,
@@ -310,6 +311,43 @@ describe("postAgentReply", () => {
               commentId: turn.agentReplyId,
               repliesToId: null,
               mentionedMemberIds: [FABIA_MEMBER_ID],
+            },
+          },
+        ]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "leaves the asker out of the mention follow-up on a private reply pointer",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+        const turn = turnFor();
+        const content = documentNode([
+          paragraphNode([
+            textNode("I sent you what I found, "),
+            personMentionNode(FABIA_MEMBER_ID, "Fabia"),
+            textNode(". "),
+            personMentionNode(AUSTIN_MEMBER_ID, "Austin"),
+            textNode(" was in that thread too."),
+          ]),
+        ]);
+
+        yield* postAgentReply({
+          turn,
+          member: fabia,
+          content,
+          excludedMentionIds: [FABIA_MEMBER_ID],
+        }).pipe(Effect.provide(schedulingStub({ calls })));
+
+        expect(yield* Ref.get(calls)).toStrictEqual([
+          {
+            method: "scheduleReplyFollowUps",
+            options: {
+              commentId: turn.agentReplyId,
+              repliesToId: null,
+              mentionedMemberIds: [AUSTIN_MEMBER_ID],
             },
           },
         ]);

@@ -108,13 +108,14 @@ describe("scheduleReplyAssistance", () => {
     Effect.gen(function* () {
       const scheduled = yield* BackgroundJobsTest;
 
-      yield* scheduleReplyAssistance(
+      const turnScheduled = yield* scheduleReplyAssistance(
         assistance({
           trigger: Option.some({ mode: "explicit", repliesToId: REPLY_ID }),
           plainText: "Reintersect, how long is the digest window?",
         }),
       );
 
+      expect(turnScheduled).toBe(true);
       expect(yield* scheduled.getScheduledJobs).toMatchObject([
         {
           jobId: "circle-agent-turn",
@@ -135,8 +136,11 @@ describe("scheduleReplyAssistance", () => {
     Effect.gen(function* () {
       const scheduled = yield* BackgroundJobsTest;
 
-      yield* scheduleReplyAssistance(assistance({ plainText: "How long is the digest window?" }));
+      const turnScheduled = yield* scheduleReplyAssistance(
+        assistance({ plainText: "How long is the digest window?" }),
+      );
 
+      expect(turnScheduled).toBe(false);
       expect(yield* scheduled.getScheduledJobs).toMatchObject([
         {
           jobId: "answer-reply-question",
@@ -151,8 +155,9 @@ describe("scheduleReplyAssistance", () => {
     Effect.gen(function* () {
       const scheduled = yield* BackgroundJobsTest;
 
-      yield* scheduleReplyAssistance(assistance({}));
+      const turnScheduled = yield* scheduleReplyAssistance(assistance({}));
 
+      expect(turnScheduled).toBe(false);
       expect(yield* scheduled.getScheduledJobs).toEqual([]);
     }).pipe(Effect.provide(TestLayers)),
   );

@@ -1,5 +1,8 @@
 import type { CandidateCard, ChatMessage } from "@reintersect/chat-structuring/contract";
 import type { Placement } from "@reintersect/chat-structuring/rules";
+import type { CircleAgentLevel } from "@reintersect/effect/schema";
+import type { CircleScope } from "#circleChat/types";
+import { effectiveCircleAgentLevel } from "@reintersect/effect/schema";
 import { Option } from "effect";
 
 export const BASE_MS = Date.parse("2026-10-10T09:00:00.000Z");
@@ -58,4 +61,33 @@ export const placement = (fixture: PlacementFixture): Placement => ({
   source: "frontier",
   batch: Option.none(),
   ...fixture,
+});
+
+export interface CircleScopeFixture extends Partial<Omit<CircleScope, "level">> {
+  readonly teamId: string;
+  readonly organizationId: string;
+  readonly agentLevel?: CircleAgentLevel;
+}
+
+export const circleScope = ({
+  teamId,
+  organizationId,
+  kind = "chat",
+  visibility = "public",
+  external = false,
+  connected = false,
+  agentLevel,
+}: CircleScopeFixture): CircleScope => ({
+  teamId,
+  organizationId,
+  kind,
+  visibility,
+  external,
+  connected,
+  level: effectiveCircleAgentLevel({
+    stored: agentLevel ?? null,
+    visibility,
+    external,
+    connected,
+  }),
 });

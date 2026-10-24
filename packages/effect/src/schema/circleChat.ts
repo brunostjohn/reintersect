@@ -117,7 +117,18 @@ export const CircleStreamEntryKindSchema = Schema.Literal("message", "conversati
 
 export type CircleStreamEntryKind = typeof CircleStreamEntryKindSchema.Type;
 
-export const ProactiveCaseSchema = Schema.Literal("reopens", "same_topic", "answerable", "stuck");
+export const ProactiveCaseSchema = Schema.Literal(
+  "reopens",
+  "same_topic",
+  "answerable",
+  "stuck",
+  "who_knows",
+  "triage",
+  "call_recall",
+  "follow_up",
+  "overlap",
+  "run_steer",
+);
 
 export type ProactiveCase = typeof ProactiveCaseSchema.Type;
 

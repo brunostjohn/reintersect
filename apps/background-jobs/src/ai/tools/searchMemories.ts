@@ -4,7 +4,7 @@ import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext"
 import { Tool } from "@effect/ai";
 import { AgentMemory, dedupeScopes, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { CurrentUser } from "@reintersect/effect/services";
+import { CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { Array, Effect, Option, Ref, Schema } from "effect";
 import { RepositoryId } from "#ai/tools/coding/schemas";
 import { AgentConversationContext, appendMemoryIds } from "#ai/tools/conversationContext";
@@ -184,7 +184,7 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
     (candidate) =>
       candidate.kind === "circle" && Option.isSome(audience.publicCircle(candidate.teamId)),
   );
-  const subject = { memberId: user.memberId, orgId: user.orgId, userId: user.userId };
+  const subject = currentUserSubject(user);
   const retrieved = yield* withSafeToolFailure(
     retrieveCircleFirst({
       entity: presentArgument(entity),

@@ -420,6 +420,7 @@ describe("invocations.update", () => {
         const recording = {
           schedule: (request: CircleChatStructuringRequest) =>
             Ref.update(requests, (all) => [...all, request]),
+          steerRun: () => Effect.void,
         };
 
         yield* Effect.gen(function* () {

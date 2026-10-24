@@ -1,25 +1,32 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
+  import type { Snippet } from "svelte";
   import type { ProviderRow } from "./providerRow";
+  import type { ProviderSummary } from "./providerSummary";
+  import type { AccountRowSlot } from "./types";
   import { Collapsible, cn } from "@reintersect/ui";
   import AccountList from "./AccountList.svelte";
-  import AccountRow from "./AccountRow.svelte";
   import ProviderGroupHeader from "./ProviderGroupHeader.svelte";
-  import { summarizeProvider } from "./providerSummary";
+  import ProviderHeading from "./ProviderHeading.svelte";
 
   interface Props {
     provider: ModelProvider;
     accounts: readonly ProviderRow[];
+    summary: ProviderSummary;
     now: Date;
+    ranked: boolean;
+    row: Snippet<[AccountRowSlot]>;
     class?: string;
   }
 
-  const { provider, accounts, now, class: className }: Props = $props();
+  const { provider, accounts, summary, now, ranked, row, class: className }: Props = $props();
 
   const labelId = $props.id();
-
-  const summary = $derived(summarizeProvider(accounts, now));
 </script>
+
+{#snippet heading()}
+  <ProviderHeading {provider} {labelId} />
+{/snippet}
 
 <div class={cn("px-4 pt-2 sm:px-5", className)} data-testid="provider-group">
   {#if accounts.length > 1}
@@ -36,7 +43,9 @@
                 {provider}
                 {accounts}
                 {now}
+                {ranked}
                 {labelId}
+                {row}
                 nextAccountId={summary.nextAccountId}
               />
             {/if}
@@ -44,12 +53,10 @@
         {/snippet}
       </Collapsible.Content>
     </Collapsible.Root>
-  {:else}
-    <ProviderGroupHeader {provider} {summary} {now} {labelId} />
-
-    <ul class="pb-1.5 sm:pl-[1.875rem]" aria-labelledby={labelId}>
-      {#each accounts as row (row.id)}
-        <li><AccountRow {row} {now} isNext={false} meters="bars" /></li>
+  {:else if accounts.length > 0}
+    <ul aria-labelledby={labelId}>
+      {#each accounts as account (account.id)}
+        <li>{@render row({ row: account, meters: "bars", isNext: false, heading })}</li>
       {/each}
     </ul>
   {/if}

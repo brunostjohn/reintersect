@@ -163,6 +163,7 @@
                   visibility: circle.slug.startsWith("engineering") ? "private" : "public",
                   joinPolicy: "open",
                   external: false,
+                  agentLevel: null,
                   orgId: SESSION.orgId,
                   kind: "posts",
                   ...teamHeadFixture({

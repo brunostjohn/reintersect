@@ -8,6 +8,7 @@ import {
   circleAgentCheckBackSourceKey,
 } from "./checkBackTypes";
 import { CIRCLE_AGENT_THREAD_RETRY_DELAY } from "./threadLock";
+import { VIDEO_WAIT_RECHECK_DELAY } from "./videoWaitTypes";
 
 describe("CircleAgentCheckBackScheduling", () => {
   const TestLayer = CircleAgentCheckBackSchedulerLive.pipe(
@@ -54,6 +55,44 @@ describe("CircleAgentCheckBackScheduling", () => {
             delay: Duration.toMillis(CIRCLE_AGENT_THREAD_RETRY_DELAY),
             attempts: 3,
           }),
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("keys the first video wait by turn and asset and every later hop by its attempt", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* CircleAgentCheckBackScheduling;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      const payload = {
+        assetId: "asset-video",
+        organizationId: "org-1",
+        postId: "post-1",
+        threadRootId: "reply-root",
+        requestedByMemberId: "member-1",
+        turnId: "turn-1",
+        attempt: 1,
+      };
+
+      yield* scheduling.scheduleVideoWait({ payload, delay: VIDEO_WAIT_RECHECK_DELAY });
+      yield* scheduling.scheduleVideoWait({
+        payload: { ...payload, attempt: 2 },
+        delay: Duration.seconds(27),
+      });
+
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        {
+          jobId: "circle-agent-video-wait",
+          payload,
+          idempotencyKey: "turn-1-asset-video",
+          options: expect.objectContaining({ delay: 30_000, attempts: 3 }),
+        },
+        {
+          jobId: "circle-agent-video-wait",
+          payload: { ...payload, attempt: 2 },
+          idempotencyKey: "turn-1-asset-video-2",
+          options: expect.objectContaining({ delay: 27_000, attempts: 3 }),
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),

@@ -1,0 +1,24 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Weekly payments sync\n\nOpening post by Priya Venkat: Notes for this week's payments sync.\n\nReplies:\n- Omar Haddad: I picked up the pricing page refresh today, copy first and then the plan table.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect move <Mention type=\"conversation\" id=\"post-pricing-page\" label=\"Pricing page refresh\" /> to doing, Omar started on it today",
+  "toolResults": [],
+  "connections": [],
+  "conversations": [
+    { "id": "post-pricing-page", "title": "Pricing page refresh" },
+    { "id": "post-refund-flow", "title": "Refund flow for disputed charges" }
+  ],
+  "customStatuses": [
+    { "id": "status-blocked-legal", "label": "Blocked on legal", "phase": "waiting" }
+  ]
+}

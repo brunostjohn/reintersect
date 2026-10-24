@@ -29,7 +29,9 @@ import { CallSideEffectsLive } from "#calls/sideEffects";
 import { ChatImportSchedulerLive } from "#chatImport/scheduler";
 import { CircleAgentCallCreatorLive } from "#circleAgent/callCreator";
 import { CircleAgentCheckBackSchedulerLive } from "#circleAgent/checkBackScheduler";
+import { CircleAgentRunReportSchedulerLive } from "#circleAgent/runReport/scheduler";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
+import { CircleAgentUnpromptedSchedulingLive } from "#circleAgent/unpromptedScheduling";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
 import { CircleChatPeriodicSchedulerLive } from "#circleChat/periodicScheduler";
 import { CircleChatSchedulingLive } from "#circleChat/schedulingLive";
@@ -37,6 +39,7 @@ import { ConnectChatRosterSchedulerLive } from "#connect/chat/rosterScheduler";
 import { ConnectDiscordGatewayLive } from "#connect/discord/gateway/live";
 import { ConnectLive } from "#connect/live";
 import { DmExtrasActivitySourcesLive } from "#dmExtras/activitySources";
+import { DmAgentVideoWaitSchedulerLive } from "#dmExtras/agent/videoWaitScheduler";
 import { DmExtrasSchedulingLive } from "#dmExtras/schedulingLive";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -167,6 +170,8 @@ const JobSchedulingLive = Layer.mergeAll(
   ChatImportSchedulerLive,
   CircleAgentSchedulerLive,
   CircleAgentCheckBackSchedulerLive,
+  CircleAgentRunReportSchedulerLive,
+  CircleAgentUnpromptedSchedulingLive.pipe(Layer.provide(MainLive)),
   ConnectChatRosterSchedulerLive,
   WarmupSchedulerLive,
   WaitlistStreamSchedulerLive,
@@ -175,6 +180,7 @@ const JobSchedulingLive = Layer.mergeAll(
   StructuringSchedulingLive,
   CircleChatPeriodicSchedulerLive,
   DmExtrasSchedulingLive,
+  DmAgentVideoWaitSchedulerLive,
   ConnectorToolCatalogBootLive,
 ).pipe(
   Layer.provide(

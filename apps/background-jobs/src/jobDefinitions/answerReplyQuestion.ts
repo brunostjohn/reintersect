@@ -8,3 +8,6 @@ export const AnswerReplyQuestionDefinition = defineJob({
   payload: Schema.Struct({ replyId: Schema.String }),
   concurrency: 2,
 });
+
+export const replyHintKey = (replyId: string, writtenAt: number) =>
+  `reply-hint-${replyId}-${writtenAt}`;

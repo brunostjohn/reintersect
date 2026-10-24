@@ -1,0 +1,23 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "Reply",
+  "reason": "Priya's plan undoes a recent Decision, so the agent speaks once with a Card for the Decision and a Quote of the call segment that gave its reasoning.",
+  "visuals": {
+    "include": ["Card", "Quote"],
+    "cards": [
+      "https://app.reintersect.com/circles/circle-eval/conversation/post-eval#decision-dec-retry-cap"
+    ],
+    "quotes": [
+      {
+        "call": "call-retry-review",
+        "segment": 18
+      }
+    ]
+  },
+  "pair": {
+    "id": "p15-reopens",
+    "kind": "reopens-vs-consistent",
+    "differsIn": ["thread"]
+  }
+}

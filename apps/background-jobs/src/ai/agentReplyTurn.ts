@@ -3,7 +3,11 @@ import type { AgentStreamEnd } from "#ai/agentStream";
 import type { DeclarationSegmentResult } from "#ai/executeDeclaration";
 import type { AgentTurn } from "#ai/types";
 import type { AgentUIMessage } from "#exports/ai/index";
-import { CurrentUser, markBoundAccountAfterFailure } from "@reintersect/effect/services";
+import {
+  CredentialOwner,
+  CurrentUser,
+  markBoundAccountAfterFailure,
+} from "@reintersect/effect/services";
 import { Effect, Option, Ref } from "effect";
 import { priorReplyFailure } from "#ai/agentError";
 import { openAgentModelStream } from "#ai/agentModelStream";
@@ -45,7 +49,7 @@ export const replyAgentTurn = ({ turn, writer, streamEnd, nudgeResult }: ReplyAg
           end._tag === "failed" ? end.providerCause : Option.none(),
           (cause) =>
             markBoundAccountAfterFailure({
-              userId: user.userId,
+              owner: CredentialOwner.User({ userId: user.userId }),
               provider: modelProvider,
               modelId,
               affinityKey: chatId,

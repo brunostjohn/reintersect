@@ -1,6 +1,5 @@
 import type { MemoryScope, ScopeProfile } from "@reintersect/agent-memory";
 import type { Prisma } from "@reintersect/database";
-import type { CurrentUser } from "@reintersect/effect/services";
 import type {
   MemoryAnswerStyleOptions,
   MemoryProfileEntry,
@@ -8,6 +7,7 @@ import type {
 } from "#ai/prompts/index";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { type CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { memberLocalDay } from "@reintersect/effect/utils";
 import {
   Clock,
@@ -214,7 +214,7 @@ const loadContext = Effect.fn("memoryContext.load")(function* ({
   const agentMemory = yield* AgentMemory;
   const db = yield* PrismaService;
 
-  const subject = { memberId: user.memberId, orgId: user.orgId, userId: user.userId };
+  const subject = currentUserSubject(user);
   const extraRepositoryIds = codingEnabled ? continuationRepositoryIds : [];
 
   const [granted, conversation] = yield* Effect.all(

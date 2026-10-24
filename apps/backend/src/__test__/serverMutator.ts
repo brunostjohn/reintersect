@@ -40,7 +40,10 @@ export const createServerTestLayer = ({ seed }: { seed: boolean }) => {
     CallSchedulerLive.pipe(Layer.provide(BackgroundJobsTestLayer)),
     DmExtrasSchedulingLive.pipe(Layer.provide(BackgroundJobsTestLayer)),
     CircleChatFlagCache.Default.pipe(Layer.provide(TestLayer)),
-    Layer.succeed(CircleChatStructuringScheduler, { schedule: () => Effect.void }),
+    Layer.succeed(CircleChatStructuringScheduler, {
+      schedule: () => Effect.void,
+      steerRun: () => Effect.void,
+    }),
     IntegrationBlockHostTestLayer,
   );
 };

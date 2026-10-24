@@ -1,5 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { AIProviderCause } from "#errors/index";
+import type { CredentialOwner } from "#types/modelAuth";
 import { APICallError } from "ai";
 import { Array, Clock, Effect, HashSet, Match, Option, Order, Ref, Schema } from "effect";
 import { classifyProviderFailure } from "#ai/vercelSdk/providerFailure/index";
@@ -54,7 +55,7 @@ export const rebuildResponse = ({ text, status, statusText, headers }: FailedRes
 
 interface FailedAttemptOptions {
   readonly provider: ModelProvider;
-  readonly userId: string;
+  readonly owner: CredentialOwner;
   readonly accountId: string;
   readonly family: Option.Option<string>;
   readonly url: string;
@@ -65,7 +66,7 @@ interface FailedAttemptOptions {
 
 export const failedAttempt = Effect.fn("ModelAccounts.failedAttempt")(function* ({
   provider,
-  userId,
+  owner,
   accountId,
   family,
   url,
@@ -99,7 +100,7 @@ export const failedAttempt = Effect.fn("ModelAccounts.failedAttempt")(function* 
 
   const { cause, decision } = failover.value;
 
-  yield* markFailedAccount({ userId, accountId, family, decision });
+  yield* markFailedAccount({ owner, accountId, family, decision });
   yield* Ref.update(state, (current) => ({
     ...current,
     excluded: HashSet.add(current.excluded, accountId),

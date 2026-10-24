@@ -5,6 +5,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { customReactionKey } from "@reintersect/effect/schema";
 import { asSchema } from "ai";
 import { Array, Effect, Option, Order } from "effect";
+import { LONG_REPLY_MIN_SENTENCES } from "./longReply";
 import { namedRunAgents } from "./namedRunAgents";
 import {
   CircleAgentChoice,
@@ -24,8 +25,10 @@ const DASHED = "The rollout ships Friday — after the freeze.";
 
 const CLEAN = "The rollout ships Friday, after the freeze.";
 
-const LONG =
-  "The rollout ships Friday. Theo owns the rollback. Maya checks the EU window first. The freeze starts Monday.";
+const LONG = Array.join(
+  Array.makeBy(LONG_REPLY_MIN_SENTENCES, (index) => `Rollout check ${index + 1} passed on Friday.`),
+  " ",
+);
 
 const optionsFor = (overrides: Partial<MakeOutcomeToolsOptions> = {}): MakeOutcomeToolsOptions => ({
   mode: "implicit",

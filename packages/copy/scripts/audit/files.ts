@@ -123,8 +123,6 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/notifications/circleChat/messageMention.ts",
   "apps/background-jobs/src/notifications/circleChat/waitingOnYou.ts",
   "apps/background-jobs/src/notifications/circleChat/loopChangesContent.ts",
-  "apps/background-jobs/src/circleChat/proactive/reopens.ts",
-  "apps/background-jobs/src/circleChat/proactive/sameTopic.ts",
   "apps/background-jobs/src/circleChat/proactive/stuck.ts",
   "apps/background-jobs/src/notifications/agentToolApproval.ts",
   "apps/background-jobs/src/ai/tools/appBuilder/tryApproval.ts",
@@ -138,6 +136,10 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/home/briefTemplates.ts",
   "apps/background-jobs/src/notifications/integrationBlockNotifyContent.ts",
   "apps/background-jobs/src/notifications/appPublishRequested.ts",
+  "apps/background-jobs/src/notifications/workspaceModelAccountLapsed.ts",
+  "apps/background-jobs/src/circleAgent/visualReply/blockTrees.ts",
+  "apps/background-jobs/src/circleAgent/copy.ts",
+  "apps/background-jobs/src/circleAgent/unpromptedOverlap.ts",
 ];
 
 export const isScanned = (root: ScanRoot, relative: string) =>

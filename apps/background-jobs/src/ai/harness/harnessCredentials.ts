@@ -6,6 +6,7 @@ import {
   HarnessCredentialsStaleError,
 } from "@reintersect/effect/errors";
 import {
+  CredentialOwner,
   credentialRefreshes,
   failoverDecision,
   markBoundAccount,
@@ -75,7 +76,11 @@ export const readHarnessCredentials = Effect.fn("harness.readCredentials")(funct
   const provider = HARNESS_PROVIDERS[kind];
   const failures = credentialFailures(provider);
   const account = yield* credentials
-    .getCredentials({ userId, credentialsType: provider, accountId: accountRowId })
+    .getCredentials({
+      owner: CredentialOwner.User({ userId }),
+      credentialsType: provider,
+      accountId: accountRowId,
+    })
     .pipe(
       Effect.flatten,
       Effect.catchTags({ ...failures.accounts, NoSuchElementException: failures.missing }),
@@ -106,7 +111,7 @@ export const resolveHarnessCredentials = Effect.fn("harness.resolveCredentials")
   const provider = HARNESS_PROVIDERS[kind];
   const failures = credentialFailures(provider);
   const selected = yield* selectAccount({
-    userId,
+    owner: CredentialOwner.User({ userId }),
     provider,
     modelId: Option.some(modelId),
     affinityKey: Option.some(conversationId),
@@ -115,7 +120,7 @@ export const resolveHarnessCredentials = Effect.fn("harness.resolveCredentials")
 
   if (Option.isNone(selected)) {
     const accounts = yield* credentials
-      .listAccounts({ userId, credentialsType: provider })
+      .listAccounts({ owner: CredentialOwner.User({ userId }), credentialsType: provider })
       .pipe(Effect.catchTags(failures.accounts));
 
     return yield* Array.some(accounts, ({ refreshFailedAt }) => Option.isSome(refreshFailedAt))
@@ -149,7 +154,7 @@ const markBoundHarnessAccount = Effect.fn("harness.markAccount")(function* ({
 
   yield* Effect.transposeMapOption(failoverDecision(cause, now), (decision) =>
     markBoundAccount({
-      userId,
+      owner: CredentialOwner.User({ userId }),
       provider,
       accountId: accountRowId,
       affinityKey: conversationId,
@@ -187,7 +192,11 @@ export const keepCredentialFresh = Effect.fn("harness.keepCredentialFresh")(func
   const lock = yield* Effect.makeSemaphore(1);
 
   const provider = HARNESS_PROVIDERS[kind];
-  const binding = { userId, provider, affinityKey: conversationId };
+  const binding = {
+    owner: CredentialOwner.User({ userId }),
+    provider,
+    affinityKey: conversationId,
+  };
 
   const rotate = Effect.gen(function* () {
     const rowId = yield* SubscriptionRef.get(account);

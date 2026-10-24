@@ -5,6 +5,7 @@ export interface IntegrationAppIdentity {
   readonly appId: string;
   readonly slug: string;
   readonly name: string;
+  readonly system?: boolean;
   readonly iconAssetId: string | null;
   readonly iconTransformedAt?: number | null;
   readonly iconUrl?: string;

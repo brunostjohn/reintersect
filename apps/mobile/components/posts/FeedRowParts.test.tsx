@@ -171,6 +171,7 @@ const MIRROR = {
   id: "mirror_1",
   appName: "Acme Polls",
   appIconKey: null,
+  appSystem: false,
   originWorkspaceName: "Acme",
   title: "Lunch",
   summary: "Poll: 4 votes",

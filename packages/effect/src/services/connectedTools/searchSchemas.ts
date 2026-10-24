@@ -4,13 +4,14 @@ import type {
 } from "@reintersect/database/agentTranscript";
 import type { FoundConnectedTool } from "./catalogResolve";
 import type { ConnectedToolsSearchActor } from "./catalogTypes";
-import { Array, Effect, identity, pipe, Record } from "effect";
+import { Array, Effect, Either, pipe, Record } from "effect";
 import { untrustedContent } from "#utils/untrustedContent";
 import { readRunnableScope } from "./catalogAccess";
 import { compactDescription } from "./catalogDocuments";
 import { failWhenCatalogUnavailable } from "./catalogErrors";
 import { findConnectedTools } from "./catalogResolve";
 import { suggestRunnableSlugs } from "./catalogSuggest";
+import { readOnlyAllows } from "./searchQuery";
 
 export const SCHEMAS_MAX_SLUGS = 20;
 
@@ -54,7 +55,13 @@ export const getConnectorToolSchemas = Effect.fn("connectedTools.schemas")(funct
 
   const scope = yield* readRunnableScope({ actor, mode: "attended" });
   const results = yield* findConnectedTools({ mcp: scope.mcp, slugs: requested });
-  const [missing, found] = Array.partitionMap(results, identity);
+  const [missing, found] = Array.partitionMap(results, (result) =>
+    Either.filterOrLeft(
+      result,
+      ({ ref }) => readOnlyAllows(scope)(ref),
+      ({ ref }) => ref.slug,
+    ),
+  );
   const notFound = yield* Effect.forEach(
     missing,
     (slug) =>

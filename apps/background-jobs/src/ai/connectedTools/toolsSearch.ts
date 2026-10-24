@@ -25,10 +25,18 @@ const unavailableSchemasOutput = (message: string): GetConnectorToolSchemasOutpu
   data: { tool_schemas: {}, not_found: [] },
 });
 
-const catalogActor = ({ actor, personalConnections, mcpConnectors }: ConnectedToolsTurn) => ({
+const catalogActor = ({
+  actor,
+  personalConnections,
+  personalAllowlist,
+  readOnly,
+  mcpConnectors,
+}: ConnectedToolsTurn) => ({
   memberId: actor.memberId,
   orgId: actor.orgId,
   personalConnections,
+  personalAllowlist,
+  readOnly,
   mcpConnectors,
 });
 

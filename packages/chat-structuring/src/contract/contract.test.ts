@@ -146,10 +146,10 @@ describe("task outputs", () => {
     expect(Either.isLeft(decode({ title: "x".repeat(61) }))).toBe(true);
   });
 
-  it("registers an input and output schema for all fourteen tasks", () => {
+  it("registers an input and output schema for all thirteen tasks", () => {
     expect(Record.keys(STRUCTURING_TASK_SCHEMAS).sort()).toEqual(
       [...StructuringTaskSchema.literals].sort(),
     );
-    expect(StructuringTaskSchema.literals).toHaveLength(14);
+    expect(StructuringTaskSchema.literals).toHaveLength(13);
   });
 });

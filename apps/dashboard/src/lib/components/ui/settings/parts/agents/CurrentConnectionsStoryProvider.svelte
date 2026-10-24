@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { LimitScheduleRecord } from "./limitSchedule";
   import type { ConnectedProviderRecord } from "./providerRow";
+  import type { StoryShare } from "./storyPool";
 
   export type StoryAccounts = "loading" | "error" | readonly ConnectedProviderRecord[];
 
@@ -9,25 +10,34 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { ModelRPC } from "@reintersect/backend/client";
   import { Tooltip } from "@reintersect/ui";
-  import { LimitScheduleArgsSchema } from "@reintersect/zero/mutations";
+  import {
+    LimitScheduleArgsSchema,
+    ModelPoolAccountArgsSchema,
+    ModelShareArgsSchema,
+  } from "@reintersect/zero/mutations";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { Array, Effect, Schema } from "effect";
+  import { Array, Effect, Option, Schema } from "effect";
   import { onDestroy, setContext, untrack } from "svelte";
   import { COMPLETE, ERRORED, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
   import { installFakeBackend } from "$lib/story/fakeBackend";
   import { Pace } from "$lib/story/fakeBackend/pace.svelte";
   import { rpcRoute } from "$lib/story/fakeBackend/rpcFraming";
+  import { STORY_POOL_WORKSPACE, storyShare } from "./storyPool";
 
   const MUTATION_REPORTER_KEY = Symbol.for("zero-mutation-reporter");
   const SETTLED = { type: "success" as const };
 
   const decodeDisconnect = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }));
   const decodeSchedule = Schema.decodeUnknownSync(LimitScheduleArgsSchema);
+  const decodeShare = Schema.decodeUnknownSync(ModelShareArgsSchema);
+  const decodeUnshare = Schema.decodeUnknownSync(ModelPoolAccountArgsSchema);
 
   interface StoryMutateRequest {
     readonly mutator: { readonly mutatorName: string };
@@ -38,9 +48,11 @@
     children: Snippet;
     accounts: StoryAccounts;
     schedule?: StorySchedule;
+    shares?: readonly StoryShare[];
+    theme?: StoryTheme;
   }
 
-  const { children, accounts, schedule }: Props = $props();
+  const { children, accounts, schedule, shares = [], theme }: Props = $props();
 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -50,6 +62,7 @@
 
   let rows = $state(untrack(() => accounts));
   let scheduleRow = $state(untrack(() => schedule));
+  let shareRows = $state(untrack(() => shares));
 
   const view = () => {
     if (rows === "loading") return { current: undefined, details: UNKNOWN };
@@ -68,6 +81,13 @@
   const viewFor = (queryName: string | undefined) => {
     if (queryName === "ai.modelProviders") return view();
     if (queryName === "ai.limitSchedule") return scheduleView();
+    if (queryName === "modelPool.shares") return { current: shareRows, details: COMPLETE };
+    if (queryName === "orgs.current") {
+      return {
+        current: { id: STORY_ZERO_SESSION.orgId, name: STORY_POOL_WORKSPACE },
+        details: COMPLETE,
+      };
+    }
 
     return { current: undefined, details: COMPLETE };
   };
@@ -80,6 +100,37 @@
       const { id } = decodeDisconnect(args);
 
       rows = Array.filter(rows, (row) => row.id !== id);
+    }
+
+    if (mutator.mutatorName === "modelPool.share" && rows !== "loading" && rows !== "error") {
+      const { authId, reservePercent } = decodeShare(args);
+      const auth = Array.findFirst(rows, ({ id }) => id === authId);
+
+      if (Option.isSome(auth)) {
+        shareRows = [
+          ...shareRows,
+          storyShare({
+            auth: auth.value,
+            memberId: STORY_ZERO_SESSION.memberId,
+            name: "Bruno",
+            reservePercent,
+          }),
+        ];
+      }
+    }
+
+    if (mutator.mutatorName === "modelPool.setReserve") {
+      const { authId, reservePercent } = decodeShare(args);
+
+      shareRows = Array.map(shareRows, (share) =>
+        share.authId === authId ? { ...share, reservePercent } : share,
+      );
+    }
+
+    if (mutator.mutatorName === "modelPool.unshare") {
+      const { authId } = decodeUnshare(args);
+
+      shareRows = Array.filter(shareRows, (share) => share.authId !== authId);
     }
 
     if (schedules && scheduleRow !== "loading" && scheduleRow !== "error") {
@@ -146,11 +197,7 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <Tooltip.Provider delayDuration={700}>
-    <main class="min-h-screen bg-background py-6 text-foreground sm:py-10">
-      <div class="mx-auto w-full max-w-[704px] px-4 sm:px-10">
-        {@render children()}
-      </div>
-    </main>
-  </Tooltip.Provider>
+  <PrimitiveStoryFrame {theme} class="mx-auto max-w-[704px] px-4 sm:px-10">
+    <Tooltip.Provider delayDuration={700}> {@render children()} </Tooltip.Provider>
+  </PrimitiveStoryFrame>
 </QueryClientProvider>

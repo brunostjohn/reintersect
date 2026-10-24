@@ -87,6 +87,14 @@ const EMPTY_RESOURCE_LEDGER = {
   postResource: { findMany: () => Effect.succeed([]) },
 };
 
+const EMPTY_MESSAGE_CONTEXT = {
+  teamMessageBoardPostReaction: { findMany: () => Effect.succeed([]) },
+  teamMessageBoardPostCommentReaction: { findMany: () => Effect.succeed([]) },
+  postReplyHint: { findMany: () => Effect.succeed([]) },
+  proactiveMessage: { findMany: () => Effect.succeed([]) },
+  referenceContext: { findMany: () => Effect.succeed([]) },
+};
+
 const ENGAGEMENT_SERVICES = Layer.mergeAll(
   MemorySchedulingNoop,
   Layer.succeed(AnalyticsService, { forSubject: () => ({ capture: () => Effect.void }) } as never),
@@ -148,6 +156,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         fileUpload: { findMany: () => Effect.succeed([]) },
         teamMessageBoardPost: { findUnique: findConversation },
         teamMessageBoardPostComment: { findMany: findReplies, findFirst: findReplies.findFirst },
@@ -227,6 +236,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         fileUpload: { findMany: () => Effect.succeed([]) },
         teamMessageBoardPost: {
           findUnique: () =>
@@ -300,6 +310,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -403,6 +414,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -531,6 +543,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         fileUpload: { findMany: findUploads },
         teamMessageBoardPost: {
           findUnique: () =>
@@ -566,7 +579,7 @@ describe("ReadConversation", () => {
       Effect.tap((conversation) =>
         Effect.sync(() => {
           expect(conversation.content).toBe(
-            'See the chart\n\n[image "chart.png" asset:asset-image]',
+            'See the chart\n\n<Image assetId="asset-image" title="chart.png" />',
           );
           expect(conversation.attachments).toEqual([
             {
@@ -580,7 +593,7 @@ describe("ReadConversation", () => {
             expect.objectContaining({
               id: "reply-1",
               content: expect.stringContaining(
-                '[file "plan.pdf" (application/pdf, 2.0 KB) asset:asset-file]',
+                '<FileDownload attachmentId="asset-file" label="plan.pdf" mime="application/pdf" size="2 KB" />',
               ),
               attachments: [
                 {
@@ -604,8 +617,15 @@ describe("ReadConversation", () => {
               ],
             }),
           ]);
-          expect(findUploads).toHaveBeenCalledTimes(1);
-          expect(findUploads).toHaveBeenCalledWith(
+          expect(findUploads).toHaveBeenCalledTimes(3);
+          expect(findUploads).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({
+              where: expect.objectContaining({ id: { in: ["asset-image"] }, status: "Uploaded" }),
+            }),
+          );
+          expect(findUploads).toHaveBeenNthCalledWith(
+            2,
             expect.objectContaining({
               where: {
                 status: "Uploaded",
@@ -625,6 +645,15 @@ describe("ReadConversation", () => {
               },
             }),
           );
+          expect(findUploads).toHaveBeenNthCalledWith(
+            3,
+            expect.objectContaining({
+              where: expect.objectContaining({
+                id: { in: ["asset-file", "asset-missing"] },
+                status: "Uploaded",
+              }),
+            }),
+          );
         }),
       ),
       Effect.provide(layer),
@@ -639,6 +668,7 @@ describe("ReadConversation", () => {
         ENGAGEMENT_SERVICES,
         Layer.succeed(PrismaService, {
           ...EMPTY_RESOURCE_LEDGER,
+          ...EMPTY_MESSAGE_CONTEXT,
           teamMessageBoardPost: {
             findUnique: () =>
               Effect.succeed({
@@ -678,6 +708,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.fail({
@@ -707,6 +738,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
         memberAgentConversation: { findFirst: findAgentChat },
       } as never),
@@ -741,6 +773,7 @@ describe("ReadConversation", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -831,6 +864,7 @@ describe("ReadConversation", () => {
         Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
         Layer.succeed(PrismaService, {
           ...EMPTY_RESOURCE_LEDGER,
+          ...EMPTY_MESSAGE_CONTEXT,
           teamMessageBoardPost: {
             findUnique: () =>
               Effect.sync(() => ({
@@ -972,6 +1006,7 @@ describe("ReadConversation in a connected circle", () => {
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
         ...EMPTY_RESOURCE_LEDGER,
+        ...EMPTY_MESSAGE_CONTEXT,
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({

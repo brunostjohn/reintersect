@@ -1,0 +1,21 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": true,
+  "member": "Omar Haddad",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Stripe webhooks fail when the API restarts\n\nOpening post by Ines Okafor: Stripe webhook deliveries fail whenever our API restarts.\n\nReplies:\n- Reintersect: Starting a run to add retries with backoff to the Stripe webhook handler.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect let the run know it should retry on 502s too",
+  "toolResults": [],
+  "connections": [],
+  "liveRun": {
+    "task": "Stripe webhook retries",
+    "owner": "Ines Okafor"
+  }
+}

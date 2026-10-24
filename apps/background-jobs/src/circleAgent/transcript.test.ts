@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -9,7 +11,18 @@ import {
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Option } from "effect";
+import { Audience } from "#ai/tools/audience";
 import { loadCircleAgentThread } from "./transcript";
+
+const READER = {
+  audience: Audience.Circle({
+    circleId: ALL_HANDS_TEAM_ID,
+    allowedCircleIds: [ALL_HANDS_TEAM_ID],
+    sourcePostId: ALL_HANDS_DISCUSSION_POST_ID,
+    sourceReplyId: Option.none(),
+  }),
+  viewer: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
+};
 
 const ARRIVED_AT = new Date("2026-10-12T09:00:00.000Z");
 
@@ -76,11 +89,10 @@ describe("loadCircleAgentThread", () => {
         });
 
         const thread = yield* loadCircleAgentThread({
-          organizationId: REINTERSECT_ORG_ID,
           postId: ALL_HANDS_DISCUSSION_POST_ID,
           threadRootId: "attachment-root",
           sourceReplyId: "attachment-child",
-          circleWhere: { orgId: REINTERSECT_ORG_ID },
+          ...READER,
         });
         const { replies } = Option.getOrThrow(thread);
 
@@ -89,9 +101,9 @@ describe("loadCircleAgentThread", () => {
           const id = index === 0 ? "attachment-root" : "attachment-child";
 
           expect(reply.text).toContain(`<Image assetId="${id}-image" title="image.png" />`);
-          expect(reply.text).toContain(`<Video assetId="${id}-video" />`);
+          expect(reply.text).toContain(`<Video assetId="${id}-video" title="video.mp4" />`);
           expect(reply.text).toContain(
-            `<FileDownload attachmentId="${id}-file" label="notes.pdf" />`,
+            `<FileDownload attachmentId="${id}-file" label="notes.pdf" mime="application/pdf" size="1 KB" />`,
           );
           expect(reply.text.match(/<Image /g)).toHaveLength(1);
           expect(reply.text).not.toContain("pending.pdf");
@@ -131,11 +143,10 @@ describe("loadCircleAgentThread", () => {
         });
 
         const thread = yield* loadCircleAgentThread({
-          organizationId: REINTERSECT_ORG_ID,
           postId: ALL_HANDS_DISCUSSION_POST_ID,
           threadRootId: "thread-moved-root",
           sourceReplyId: null,
-          circleWhere: { orgId: REINTERSECT_ORG_ID },
+          ...READER,
         });
 
         expect(
@@ -190,11 +201,10 @@ describe("loadCircleAgentThread", () => {
         });
 
         const thread = yield* loadCircleAgentThread({
-          organizationId: REINTERSECT_ORG_ID,
           postId: ALL_HANDS_DISCUSSION_POST_ID,
           threadRootId: "thread-hinted-root",
           sourceReplyId: null,
-          circleWhere: { orgId: REINTERSECT_ORG_ID },
+          ...READER,
         });
 
         expect(

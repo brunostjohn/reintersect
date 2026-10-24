@@ -1,7 +1,7 @@
 import type { ConversationStatusCause } from "@reintersect/effect/schema";
 import type { CircleChatCardRow, CircleChatStreamRow } from "@reintersect/zero";
 import type { ConversationTurnStateSource, PostCountsSource } from "@reintersect/zero/helpers";
-import type { HostedBlock } from "@/components/blocks/host/types";
+import type { HostedBlock, HostedMirror } from "@/components/blocks/host/types";
 import type { TeamReactionActorSource } from "@/components/reactions/reactionActors";
 import type { ActorSource, ActorUser } from "./actorIdentityTypes";
 import type { TrayFileSource } from "./rowContent";
@@ -133,6 +133,7 @@ export interface MessageSource
   readonly hint?: HintSource | undefined;
   readonly continuedInConversations?: ReadonlyArray<RunSource> | undefined;
   readonly integrationBlocks?: ReadonlyArray<HostedBlock> | undefined;
+  readonly integrationBlockMirrors?: ReadonlyArray<HostedMirror> | undefined;
 }
 
 export interface AnchorSource

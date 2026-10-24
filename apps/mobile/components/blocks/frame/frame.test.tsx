@@ -161,6 +161,12 @@ describe("BlockAttribution", () => {
     expect(screen.getByLabelText("From a developer's test install")).toBeTruthy();
   });
 
+  it("draws nothing for a block Reintersect's agent made", () => {
+    const screen = render(<BlockAttribution attribution={{ name: "Reintersect", system: true }} />);
+
+    expect(screen.toJSON()).toBeNull();
+  });
+
   it("links to the attribution href and clamps the name to two lines", () => {
     const screen = render(
       <TiptapContentProvider onOpenLink={mockOpenLink}>
@@ -269,6 +275,50 @@ describe("uiBlock frame", () => {
     expect(
       within(screen.getByTestId("integrationBlockInactive")).getByText("Deployer was uninstalled"),
     ).toBeTruthy();
+  });
+
+  it("draws no footer at all for a block Reintersect's agent made", () => {
+    const screen = renderFramed({
+      tree: root(uiText("Shipped")),
+      frame: {
+        attribution: { name: "Reintersect", system: true },
+        bare: false,
+        fromDevInstall: false,
+      },
+    });
+
+    expect(screen.getByText("Shipped")).toBeTruthy();
+    expect(screen.queryByTestId("blockFooter")).toBeNull();
+    expect(screen.queryByText(/^via /u)).toBeNull();
+  });
+
+  it("keeps the author footer and the inactive notice of an agent block without its attribution", () => {
+    const screen = renderFramed({
+      tree: root(uiText("Shipped"), { type: "uiFooter", content: [uiText("Synced")] }),
+      frame: {
+        attribution: { name: "Reintersect", system: true },
+        bare: false,
+        fromDevInstall: false,
+        inactive: "retired",
+      },
+    });
+
+    expect(within(screen.getByTestId("blockFooter")).getByText("Synced")).toBeTruthy();
+    expect(screen.getByTestId("integrationBlockInactive")).toBeTruthy();
+    expect(screen.queryByText(/^via /u)).toBeNull();
+  });
+
+  it("still attributes a third-party app's block", () => {
+    const screen = renderFramed({
+      tree: root(uiText("Shipped")),
+      frame: {
+        attribution: { name: "Deployer", system: false },
+        bare: false,
+        fromDevInstall: false,
+      },
+    });
+
+    expect(within(screen.getByTestId("blockFooter")).getByText("via Deployer")).toBeTruthy();
   });
 
   it("drops the attribution from a bare block but keeps the app footer", () => {

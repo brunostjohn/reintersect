@@ -75,7 +75,7 @@ export interface ProviderRow {
   readonly warmupResetsAt: Date | null;
 }
 
-const PROVIDER_ORDER: readonly ModelProvider[] = ["AnthropicClaudeCode", "OpenAICodex"];
+export const PROVIDER_ORDER: readonly ModelProvider[] = ["AnthropicClaudeCode", "OpenAICodex"];
 
 const KNOWN_FAMILIES: readonly string[] = ["fable", "opus", "sonnet"];
 

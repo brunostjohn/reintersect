@@ -12,6 +12,7 @@ import {
   aiExecuteClientMutators,
   aiReactionClientMutators,
   aiShareClientMutators,
+  aiSteerSystemMutators,
   aiTranscriptUpgradeClientMutators,
   applyWorkspaceAutoShare,
   areAttachmentsFinalizedFor,
@@ -27,9 +28,11 @@ import {
   consumeBankedCompaction,
   EnqueueCompactionArgsSchema,
   EnqueueMessageArgsSchema,
+  EXECUTE_TITLE_PREFIX,
   ExecutePostArgsSchema,
   ExecutePostNotFoundError,
   executeConversationTitle,
+  forwardedSteerRowId,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
   guardAgentLock,
@@ -39,6 +42,7 @@ import {
   insertCompactionRows,
   insertSteerRows,
   isFinalizedAttachmentFor,
+  isForwardedSteerRow,
   isGenerationActive,
   LimitScheduleArgsSchema,
   lastPendingQueuedPosition,
@@ -119,7 +123,12 @@ import {
   SLACK_BOT_FEED_MIN_BOT_SHARE,
   SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
 } from "#mutations/chatImport";
-import { circleAgentMutators } from "#mutations/circleAgent";
+import {
+  circleAgentMutators,
+  circleAgentSystemMutators,
+  UnpromptedChatCircleNotChatError,
+} from "#mutations/circleAgent";
+import { circleAgentNotepadClientMutators } from "#mutations/circleAgentNotepad";
 import {
   CircleChatFlag,
   CircleChatServerLog,
@@ -197,6 +206,11 @@ import { memberProfileClientMutators } from "#mutations/memberProfile";
 import { messageCoreClientMutators } from "#mutations/message";
 import { messageReadStateClientMutators } from "#mutations/message.readState";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
+import {
+  ModelPoolAccountArgsSchema,
+  ModelShareArgsSchema,
+  modelPoolClientMutators,
+} from "#mutations/modelPool";
 import { notificationsClientMutators } from "#mutations/notifications";
 import {
   CircleAgentModelArgsSchema,
@@ -232,6 +246,7 @@ import {
 } from "#mutations/post";
 import { postDraftClientMutators } from "#mutations/postDraft";
 import { postReactionClientMutators } from "#mutations/postReaction";
+import { proactiveReadClientMutators } from "#mutations/proactiveRead";
 import {
   CreatePublicLinkArgsSchema,
   publicLinkClientMutators,
@@ -249,6 +264,7 @@ import { searchesClientMutators } from "#mutations/searches";
 import {
   CircleDescriptionSchema,
   freeCircleSlug,
+  SetCircleAgentLevelArgsSchema,
   TEAM_DESCRIPTION_MAX_LENGTH,
   teamClientMutators,
   UpdateCircleEmojiArgsSchema,
@@ -306,6 +322,7 @@ const __clientMutators = {
   brief: briefClientMutators,
   home: homeClientMutators,
   calls: { ...callClientMutators, ...callDmClientMutators },
+  circleAgentNotepad: circleAgentNotepadClientMutators,
   circleChat: circleChatClientMutators,
   circleMembership: circleMembershipClientMutators,
   appConversation: appConversationClientMutators,
@@ -323,6 +340,7 @@ const __clientMutators = {
   integrationBlock: integrationBlockClientMutators,
   integrations: integrationsClientMutators,
   member: memberClientMutators,
+  modelPool: modelPoolClientMutators,
   memberProfile: memberProfileClientMutators,
   message: messageClientMutators,
   messageReaction: messageReactionClientMutators,
@@ -333,6 +351,7 @@ const __clientMutators = {
   post: postClientMutators,
   postDraft: postDraftClientMutators,
   promise: promiseClientMutators,
+  proactiveRead: proactiveReadClientMutators,
   reviewComment: reviewCommentClientMutators,
   postReaction: postReactionClientMutators,
   publicLinks: publicLinkClientMutators,
@@ -355,7 +374,22 @@ export * from "#mutations/activityHome";
 export * from "#mutations/activityItem";
 export * from "#mutations/apiKey";
 export { privacyCounts } from "#mutations/chatImportPrivacy";
+export {
+  CancelScheduleArgsSchema,
+  circleAgentNotepadClientMutators,
+  DeleteNoteArgsSchema,
+  EditNoteArgsSchema,
+  type NotepadSurface,
+  NotepadSurfaceSchema,
+} from "#mutations/circleAgentNotepad";
 export * from "#mutations/circleChat/schemas";
+export {
+  SharedConversationExternalCircleError,
+  SharedConversationNotChatError,
+  SharedConversationOtherWorkspaceError,
+  SharedConversationPrivateCircleError,
+  sharedConversationIds,
+} from "#mutations/circleChat/system.overlap";
 export * from "#mutations/circleMembership";
 export * from "#mutations/circleState";
 export { commentSubtreeReplyIds } from "#mutations/comment";
@@ -378,6 +412,11 @@ export {
   pollClientMutators,
 } from "#mutations/poll";
 export { markChatConversationOpened } from "#mutations/postSubscriberRead";
+export {
+  PROACTIVE_READ_KEY_MAX_LENGTH,
+  proactiveReadClientMutators,
+  SetProactiveReadArgsSchema,
+} from "#mutations/proactiveRead";
 export * from "#mutations/turnState";
 export {
   AddFavouriteArgsSchema,
@@ -397,6 +436,7 @@ export {
   aiExecuteClientMutators,
   aiReactionClientMutators,
   aiShareClientMutators,
+  aiSteerSystemMutators,
   aiTranscriptUpgradeClientMutators,
   appCommandOptionsSummary,
   appConversationClientMutators,
@@ -432,6 +472,7 @@ export {
   chatConversationTitle,
   chatImportClientMutators,
   circleAgentMutators,
+  circleAgentSystemMutators,
   circleChatClientMutators,
   circleChatSystemMutators,
   commentReactionClientMutators,
@@ -456,6 +497,7 @@ export {
   disprovenBotFeed,
   EnqueueCompactionArgsSchema,
   EnqueueMessageArgsSchema,
+  EXECUTE_TITLE_PREFIX,
   ExecutePostArgsSchema,
   ExecutePostNotFoundError,
   editorDraftClientMutators,
@@ -472,6 +514,7 @@ export {
   findLockedDeletablePostByTeamSlug,
   findLockedIntegrationBlock,
   findLockedOwnedPostByTeamSlug,
+  forwardedSteerRowId,
   freeCircleSlug,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
@@ -491,6 +534,7 @@ export {
   integrationBlockClientMutators,
   integrationsClientMutators,
   isFinalizedAttachmentFor,
+  isForwardedSteerRow,
   isGenerationActive,
   isValidPositionKey,
   LimitScheduleArgsSchema,
@@ -506,10 +550,13 @@ export {
   MAX_TRANSCRIPT_UPGRADES,
   MarkManyAsReadSchema,
   type MessageAttachmentFile,
+  ModelPoolAccountArgsSchema,
+  ModelShareArgsSchema,
   MoveTeamBookmarkArgsSchema,
   memberClientMutators,
   messageAttachmentAnalytics,
   messageReactionClientMutators,
+  modelPoolClientMutators,
   NavigatePanelTabArgsSchema,
   nextQueuePosition,
   notificationsClientMutators,
@@ -561,6 +608,7 @@ export {
   SETUP_ITEM_SLUGS,
   SendQueuedMessageNowArgsSchema,
   SetAgentChatAutoShareArgsSchema,
+  SetCircleAgentLevelArgsSchema,
   SetConnectorCommentBackArgsSchema,
   SetConnectorHistoryDaysArgsSchema,
   SetIntegrationBlockViewerValueArgsSchema,
@@ -588,6 +636,7 @@ export {
   teamMemberClientMutators,
   UnlinkCircleConnectorArgsSchema,
   UnlinkWorkspaceConnectorArgsSchema,
+  UnpromptedChatCircleNotChatError,
   UnshareCallRecapArgsSchema,
   UpdateCircleEmojiArgsSchema,
   UpdateTeamBookmarkArgsSchema,

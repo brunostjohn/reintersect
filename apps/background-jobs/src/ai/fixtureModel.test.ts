@@ -9,10 +9,10 @@ import {
   SYSTEM_METADATA_CLOSE_TAG,
   SYSTEM_METADATA_OPEN_TAG,
 } from "@reintersect/effect/utils";
+import { renderAgentDocument } from "@reintersect/tiptap/server";
 import { APICallError } from "ai";
 import { Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { createFixtureAdapter } from "#ai/fixtureModel";
 import { COMPACTION_REQUEST_KIND } from "#ai/prompts/index";
 import { ListEmojis } from "#ai/tools/listEmojis";
@@ -128,7 +128,7 @@ const runLongTurn = async (
 describe("createFixtureAdapter", () => {
   it("renders validated reference input as Markdown links without echoing saved titles", async () => {
     const url = "https://linear.app/example/issue/DEMO-123/fixture-issue#comment-one&two";
-    const input = agentDocToMarkdown({
+    const input = renderAgentDocument({
       type: "doc",
       content: [
         {
@@ -166,7 +166,7 @@ describe("createFixtureAdapter", () => {
   ])(
     "preserves GitHub references through prompt serialization and fixture replies: %s",
     async (url, identifier) => {
-      const input = agentDocToMarkdown({
+      const input = renderAgentDocument({
         type: "doc",
         content: [
           {
@@ -188,17 +188,17 @@ describe("createFixtureAdapter", () => {
         .join("");
 
       expect(input).toBe(
-        `<ExternalReference provider="github" identifier="${identifier}" url="${url}" title="Saved title" />`,
+        `<Reference kind="github" provider="github" identifier="${identifier}" title="Saved title" url="${url}" stale="true" />`,
       );
       expect(text).toBe(`You said:\n\n> [${identifier}](<${url}>)`);
     },
   );
 
   it.each([
-    '<ExternalReference provider="linear" identifier="DEMO-123" url="javascript:alert(1)" />',
-    '<ExternalReference provider="linear" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-456" />',
-    '<ExternalReference provider="github" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-123" />',
-    '<ExternalReference provider="linear" identifier="DEMO-123" url="https://linear.app.evil.test/example/issue/DEMO-123" />',
+    '<Reference kind="linear" provider="linear" identifier="DEMO-123" url="javascript:alert(1)" stale="true" />',
+    '<Reference kind="linear" provider="linear" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-456" stale="true" />',
+    '<Reference kind="github" provider="github" identifier="DEMO-123" url="https://linear.app/example/issue/DEMO-123" stale="true" />',
+    '<Reference kind="linear" provider="linear" identifier="DEMO-123" url="https://linear.app.evil.test/example/issue/DEMO-123" stale="true" />',
   ])("does not manufacture a link from an invalid reference: %s", async (input) => {
     const { stream } = await createFixtureAdapter()("fixture:echo").doStream({
       prompt: [{ role: "user", content: [{ type: "text", text: input }] }],

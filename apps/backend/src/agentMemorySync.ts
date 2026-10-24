@@ -8,7 +8,7 @@ import {
   WRITE_BACK_POST_LINK_DELAY_MS,
   writeBackPostLinkDeduplication,
 } from "@reintersect/background-jobs";
-import { memoryConsolidationKey } from "@reintersect/background-jobs/memory";
+import { memoryConsolidationKey, replyHintKey } from "@reintersect/background-jobs/memory";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
@@ -191,7 +191,7 @@ export const scheduleAnswerReplyQuestion = Effect.fn("agentMemory.scheduleAnswer
 
     yield* schedule("answer-reply-question", {
       payload: { replyId },
-      idempotencyKey: `reply-hint-${replyId}-${updatedAt}`,
+      idempotencyKey: replyHintKey(replyId, updatedAt),
       ...SCHEDULE_RETRY,
     }).pipe(ignoreScheduleFailure("Failed to schedule the reply question hint", { replyId }));
   },

@@ -124,6 +124,7 @@ const team = ({ id, name, emoji, kind = "chat" }: TeamOptions): TeamRow => ({
   visibility: "public",
   joinPolicy: "default",
   external: false,
+  agentLevel: null,
   legacyPostCount: 12,
   legacyEventCount: 240,
   orgId: ORG,

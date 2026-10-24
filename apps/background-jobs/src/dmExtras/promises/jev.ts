@@ -1,10 +1,10 @@
-import type { TypeSafeRequestError, TypeSafeUnavailableError } from "@reintersect/effect/errors";
 import type { EntryType, Questions } from "@reintersect/effect/services";
+import type { JevFailure } from "#circleChat/jev/types";
 import type { PromiseKeyThresholds } from "./jevQuestions.ts";
 import type { PromiseGateJevState, PromiseKeyJevState } from "./jevState.ts";
-import { isRetryableTypeSafeError } from "@reintersect/effect/errors";
 import { TypeSafe } from "@reintersect/effect/services";
-import { Clock, Duration, Effect, Option, Schedule, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
+import { jevRetry } from "#circleChat/jev/retry";
 import { acceptsPromise, PROMISE_GATE_QUESTIONS, PROMISE_KEY_QUESTIONS } from "./jevQuestions.ts";
 
 export const INVALID_PROMISE_JEV_ANSWER = "InvalidJevAnswer";
@@ -13,8 +13,6 @@ export class PromiseJevError extends Schema.TaggedError<PromiseJevError>()("Prom
   outcome: Schema.Literal("unavailable", "failed"),
   reason: Schema.String,
 }) {}
-
-const JEV_RETRY_LIMIT = 5;
 
 const Yes = Schema.Struct({ noul: Schema.Number.pipe(Schema.between(0, 1)) });
 
@@ -27,34 +25,10 @@ const KeyAnswersSchema = Schema.Struct({
 
 const GateAnswersSchema = Schema.Struct({ commits: Yes, changes: Yes, done: Yes });
 
-type JevFailure = TypeSafeRequestError | TypeSafeUnavailableError;
-
-const retryAfterMs = (error: JevFailure) =>
-  error._tag === "TypeSafeRequestError" && error.cause._tag === "TypeSafeRateLimitedCause"
-    ? error.cause.retryAfterMs
-    : Option.none<number>();
-
 const failureOf = (error: JevFailure) =>
   error._tag === "TypeSafeRequestError"
     ? new PromiseJevError({ outcome: "failed", reason: error.cause._tag })
     : new PromiseJevError({ outcome: "unavailable", reason: error._tag });
-
-const jevBackoff = Schedule.exponential("500 millis").pipe(
-  Schedule.union(Schedule.spaced("5 seconds")),
-  Schedule.jittered,
-  Schedule.intersect(Schedule.recurs(JEV_RETRY_LIMIT)),
-  Schedule.whileInput(isRetryableTypeSafeError),
-);
-
-const jevRetry = Schedule.identity<JevFailure>().pipe(
-  Schedule.intersect(jevBackoff),
-  Schedule.modifyDelay(([error], delay) =>
-    Option.match(retryAfterMs(error), {
-      onNone: () => delay,
-      onSome: (millis) => Duration.max(delay, Duration.millis(millis)),
-    }),
-  ),
-);
 
 interface AskOptions<A, I> {
   readonly state: EntryType;

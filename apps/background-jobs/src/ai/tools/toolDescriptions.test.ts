@@ -5,6 +5,10 @@ import { describe, expect, it } from "vitest";
 import { AppBuilderToolkit } from "#ai/tools/appBuilder/tools";
 import { CodingToolkit } from "#ai/tools/coding/tools";
 import { HostedRepositoryToolkit } from "#ai/tools/hostedRepositories/tools";
+import { ConversationStatusToolkit } from "#circleAgent/conversationStatus/toolkit";
+import { DmReachSearchReintersect, ReadMyDirectMessages } from "#circleAgent/dmReach/index";
+import { NotepadToolkit } from "#circleAgent/notepad/tools";
+import { OpenSharedConversation } from "#circleAgent/outcomeToolkit";
 import { ScheduleCall } from "#circleAgent/scheduleCallTool";
 import { DirectScopedToolkit } from "#dmExtras/agent/scopedTools";
 import {
@@ -70,6 +74,11 @@ const tools = [
       .map((tool) => [tool.name, tool] as const),
   ).values(),
   ...toolsOf(DirectScopedToolkit),
+  ...toolsOf(NotepadToolkit),
+  ...toolsOf(ConversationStatusToolkit),
+  ...[ReadMyDirectMessages, DmReachSearchReintersect, OpenSharedConversation].map(
+    (tool) => tool as unknown as ToolDefinition,
+  ),
 ];
 
 const referencedNode = (root: JsonSchemaNode, node: JsonSchemaNode) => {

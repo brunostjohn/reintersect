@@ -1,0 +1,15 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "The video is still processing, so the agent waits for it with WaitForVideo and, since it isn't ready, says in one line that it will come back once it is.",
+  "reads": [
+    {
+      "tool": "WaitForVideo",
+      "args": {
+        "assetId": "asset-retry-walkthrough"
+      }
+    }
+  ],
+  "answerIncludes": ["back"]
+}

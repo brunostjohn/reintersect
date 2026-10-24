@@ -1,10 +1,12 @@
 import type { Prisma } from "../generatedClient/client";
-import type { SharePermission, TeamRole } from "../generatedClient/enums";
+import type { ConnectPeerStatus, SharePermission, TeamRole } from "../generatedClient/enums";
+import { isCircleAgentReader } from "./circleAgent";
 
 export interface ActivitySession {
   memberId: string;
   orgId: string;
   userId: string;
+  readonly grantCircleId?: string;
 }
 
 export const READABLE_SHARE_PERMISSIONS: SharePermission[] = ["read", "readWrite"];
@@ -24,10 +26,33 @@ const activeSessionTeamMemberWhere = (session: ActivitySession): Prisma.TeamMemb
   member: activeSessionMemberWhere(session),
 });
 
-export const teamAccessibleBy = (session: ActivitySession): Prisma.TeamWhereInput => ({
-  orgId: session.orgId,
-  teamMembers: { some: activeSessionTeamMemberWhere(session) },
+const RECEIVING_PEER_STATUSES: ConnectPeerStatus[] = ["active", "paused"];
+
+const READER_PUBLIC_CIRCLE_WHERE = {
+  visibility: "public",
+  external: false,
+  kind: "chat",
+  OR: [
+    { connectPeer: { is: null } },
+    { connectPeer: { is: { status: { notIn: RECEIVING_PEER_STATUSES } } } },
+  ],
+} satisfies Prisma.TeamWhereInput;
+
+export const circleAgentReaderCircleWhere = ({
+  orgId,
+  grantCircleId,
+}: ActivitySession): Prisma.TeamWhereInput => ({
+  orgId,
+  OR: [READER_PUBLIC_CIRCLE_WHERE, ...(grantCircleId ? [{ id: grantCircleId }] : [])],
 });
+
+export const teamAccessibleBy = (session: ActivitySession): Prisma.TeamWhereInput =>
+  isCircleAgentReader(session)
+    ? circleAgentReaderCircleWhere(session)
+    : {
+        orgId: session.orgId,
+        teamMembers: { some: activeSessionTeamMemberWhere(session) },
+      };
 
 const agentConversationWithGrant = (
   session: ActivitySession,
@@ -68,9 +93,10 @@ export const AGENT_MEMORY_CURRENT_WHERE = {
 
 const CIRCLE_MEMORY_DELETE_ROLES: TeamRole[] = ["owner", "admin"];
 
-const activeSessionWorkspaceWhere = (session: ActivitySession): Prisma.OrganizationWhereInput => ({
-  members: { some: activeSessionMemberWhere(session) },
-});
+const activeSessionWorkspaceWhere = (session: ActivitySession): Prisma.OrganizationWhereInput =>
+  isCircleAgentReader(session)
+    ? { id: session.orgId }
+    : { members: { some: activeSessionMemberWhere(session) } };
 
 const memberMemoryArm = (session: ActivitySession): Prisma.AgentMemoryWhereInput => ({
   scopeKind: "member",

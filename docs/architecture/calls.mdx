@@ -2649,10 +2649,12 @@ no answer keeps the words and the plain link, so a paste never exposes more than
 The server's quote checks stay authoritative: a pasted quote the author cannot read is refused
 when the post or reply is sent.
 
-**Agents.** `agentDocToMarkdown` captions a `call` quote with `(call <id>, [s4] to [s6])`, a
+**Agents.** In agent conversations, `agentDocToMarkdown` captions a `call` quote with `(call <id>, [s4] to [s6])`, a
 `callMessage` quote with an `<ExternalReference>` token for the recap anchored at the message, and
 a `callSummary` quote with the same token anchored at the item (`?item=`), so an
-agent can read the moment with `ReadCallTranscript` and link it back. `ReadCallTranscript` tells the
+agent can read the moment with `ReadCallTranscript` and link it back. Circle, DM and read-tool paths
+render the same quotes through `renderAgentDocument` as a `<Quote …>` tag naming its source (see
+[Circle agent: Seeing everything](/architecture/circle-agent#seeing-everything)). `ReadCallTranscript` tells the
 model to link a line as the call's url with `?segment=<seq>`. In agent replies (`AgentExternalLink`),
 a recap or call room link on an app origin renders as a call chip, or as a call block when it sits
 alone on its line, and a share link renders as the call it names once `resolveCallShare` answers

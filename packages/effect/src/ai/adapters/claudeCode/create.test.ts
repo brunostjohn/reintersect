@@ -2,11 +2,6 @@ import type { AnthropicProvider, AnthropicProviderSettings } from "@ai-sdk/anthr
 import type { KeyValueStore } from "@effect/platform";
 import type { ClaudeCodeFetchOptions } from "#ai/adapters/claudeCode/fetch";
 import type { RedisClientService } from "#services/redis";
-import type {
-  AllPossibleModelAuthTypesWithIgnoredDBAKeys,
-  MarkLimitedOptions,
-  ModelAccount,
-} from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { generateText } from "ai";
 import { Cause, Effect, Layer, Option } from "effect";
@@ -14,6 +9,12 @@ import { vi } from "vitest";
 import { CLAUDE_CODE_PLACEHOLDER_TOKEN } from "#ai/adapters/claudeCode/constants";
 import { RedisKeyValueStoreLayer } from "#services/redisKeyValueStore";
 import { RedisTestLayer } from "#testFixtures/redis";
+import {
+  type AllPossibleModelAuthTypesWithIgnoredDBAKeys,
+  CredentialOwner,
+  type MarkLimitedOptions,
+  type ModelAccount,
+} from "#types/modelAuth";
 
 const captured = vi.hoisted(() => ({
   provider: undefined as AnthropicProviderSettings | undefined,
@@ -168,7 +169,10 @@ const makeProvider = Effect.fn("test.createClaudeCode.makeProvider")(function* (
 ) {
   const runtime = yield* Effect.runtime<RedisClientService | KeyValueStore.KeyValueStore>();
 
-  return yield* createClaudeCode("usr_1", { runtime, affinityKey });
+  return yield* createClaudeCode(CredentialOwner.User({ userId: "usr_1" }), {
+    runtime,
+    affinityKey,
+  });
 });
 
 const generate = (provider: AnthropicProvider) =>

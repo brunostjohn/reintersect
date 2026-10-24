@@ -68,6 +68,10 @@
       "types": "./src/services/redis.ts",
       "default": "./src/services/redis.ts"
     },
+    "./services/agentTyping": {
+      "types": "./src/services/agentTyping/index.ts",
+      "default": "./src/services/agentTyping/index.ts"
+    },
     "./services/posthog": {
       "types": "./src/services/posthog/index.ts",
       "default": "./src/services/posthog/index.ts"
@@ -235,6 +239,14 @@
     "./schema/integrations": {
       "types": "./src/schema/integrations.ts",
       "default": "./src/schema/integrations.ts"
+    },
+    "./schema/circleAgentLevel": {
+      "types": "./src/schema/circleAgentLevel.ts",
+      "default": "./src/schema/circleAgentLevel.ts"
+    },
+    "./schema/modelPool": {
+      "types": "./src/schema/modelPool.ts",
+      "default": "./src/schema/modelPool.ts"
     },
     "./schema/connectorTools": {
       "types": "./src/schema/connectorTools.ts",

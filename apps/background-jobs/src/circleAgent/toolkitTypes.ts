@@ -1,11 +1,14 @@
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
-import type { CurrentUser } from "@reintersect/effect/services";
+import type { ConnectedToolsSearchActor, CurrentUser } from "@reintersect/effect/services";
 import type { Tool as AiSdkTool, ToolSet } from "ai";
 import type { Effect, Option } from "effect";
 import type { Audience, PairAudience } from "#ai/tools/audience";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
+import type { ConversationStatusTurn } from "#circleAgent/conversationStatus/types";
+import type { NotepadTurn } from "#circleAgent/notepad/types";
 import type { CircleAgentReplyTarget } from "./contextTypes";
 import type { AgentActionStore, SlowCallHandoff } from "./ledgerTypes";
+import type { SteerRunTurn } from "./steerRunTool";
 import { Context, Data } from "effect";
 
 export interface CircleAgentToolCapabilities {
@@ -32,6 +35,11 @@ export interface CircleAgentToolOffers {
   readonly pin: boolean;
   readonly checkBack: boolean;
   readonly scheduleCall: boolean;
+  readonly notes: boolean;
+  readonly routines: boolean;
+  readonly watches: boolean;
+  readonly steer: boolean;
+  readonly status: boolean;
 }
 
 export type DirectAgentToolOffers = Pick<
@@ -44,6 +52,10 @@ export type CircleAgentToolPlace = Data.TaggedEnum<{
     readonly audience: CircleAudience;
     readonly mode: CircleAgentTrigger;
     readonly agentReply: CircleAgentReplyTarget;
+    readonly notepad: NotepadTurn;
+    readonly connectionActor: ConnectedToolsSearchActor;
+    readonly steerRun?: SteerRunTurn;
+    readonly conversationStatus?: ConversationStatusTurn;
   };
   Direct: {
     readonly audience: PairAudience;

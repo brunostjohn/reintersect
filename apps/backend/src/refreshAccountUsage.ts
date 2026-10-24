@@ -58,12 +58,13 @@ const refreshUsage = Effect.fn("model.refreshAccountUsage.usage")(function* ({
 }: AccountTarget) {
   const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
 
-  const usage = yield* umc.fetchAccountUsage({ userId, credentialsType: provider, accountId });
+  const owner = UserModelCredentials.CredentialOwner.User({ userId });
+  const usage = yield* umc.fetchAccountUsage({ owner, credentialsType: provider, accountId });
 
   if (Option.isNone(usage)) return false;
 
   yield* umc.recordUsage({
-    userId,
+    owner,
     accountId,
     usage: usage.value,
     clearsLimit: false,
@@ -80,7 +81,11 @@ const refreshIdentity = Effect.fn("model.refreshAccountUsage.identity")(function
 }: AccountTarget) {
   const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
 
-  return yield* umc.refreshAccountIdentity({ userId, credentialsType: provider, accountId });
+  return yield* umc.refreshAccountIdentity({
+    owner: UserModelCredentials.CredentialOwner.User({ userId }),
+    credentialsType: provider,
+    accountId,
+  });
 }, skipFailedAccount("Skipping a model account whose identity failed to refresh"));
 
 interface RefreshAccountOptions extends AccountTarget {
@@ -109,7 +114,10 @@ export const refreshAccountUsage = Effect.fn("model.refreshAccountUsage")(functi
 
   const accounts = yield* Effect.forEach(USAGE_PROVIDERS, (provider) =>
     umc
-      .listAccounts({ userId, credentialsType: provider })
+      .listAccounts({
+        owner: UserModelCredentials.CredentialOwner.User({ userId }),
+        credentialsType: provider,
+      })
       .pipe(
         Effect.tap((listed) =>
           Effect.annotateCurrentSpan(`model_accounts.${provider}`, listed.length),

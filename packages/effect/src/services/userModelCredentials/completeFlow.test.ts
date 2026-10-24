@@ -1,6 +1,5 @@
 import type { ModelAccountKind, ModelProvider } from "@reintersect/database";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
-import type { AccountIdentity, SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, PrismaUniqueConstraintError } from "@reintersect/database";
@@ -15,6 +14,11 @@ import { CodexAdapter } from "#services/userModelCredentials/adapters/codex/adap
 import { completePasteFlow, pollDeviceFlow } from "#services/userModelCredentials/completeFlow";
 import { putDeviceSession, putOauthSession } from "#services/userModelCredentials/setupSession";
 import { RedisTestLayer } from "#testFixtures/redis";
+import {
+  type AccountIdentity,
+  CredentialOwner,
+  type SpecificsWithoutDBAKeys,
+} from "#types/modelAuth";
 
 type StoredSpecifics =
   | SpecificsWithoutDBAKeys<"AnthropicClaudeCode">
@@ -66,6 +70,8 @@ type IdentityLookup = Effect.Effect<
 >;
 
 const USER_ID = "user_01JQZX9K2M4N6P8R";
+
+const OWNER = CredentialOwner.User({ userId: USER_ID });
 
 const FAR_FUTURE = new Date("2099-01-01T00:00:00.000Z");
 
@@ -263,6 +269,7 @@ const pasteFlow = (identities: Readonly<Record<string, IdentityLookup>>) =>
     yield* putOauthSession({
       provider: "AnthropicClaudeCode",
       userId: USER_ID,
+      owner: OWNER,
       state: "state",
       verifier: "verifier",
       ttl: Duration.minutes(10),
@@ -271,6 +278,8 @@ const pasteFlow = (identities: Readonly<Record<string, IdentityLookup>>) =>
     return yield* completePasteFlow({
       provider: "AnthropicClaudeCode",
       userId: USER_ID,
+      owner: OWNER,
+      connectedByMemberId: Option.none(),
       adapter: claudeAdapter(identities),
       grant: parseAuthorizationGrant("code#state"),
     });
@@ -372,6 +381,7 @@ describe("pollDeviceFlow", () => {
           yield* putDeviceSession({
             provider: "OpenAICodex",
             userId: USER_ID,
+            owner: OWNER,
             deviceAuthId: "device-auth",
             userCode: "ABCD-EFGH",
             verificationUrl: "https://example.test/device",
@@ -382,6 +392,8 @@ describe("pollDeviceFlow", () => {
           return yield* pollDeviceFlow({
             provider: "OpenAICodex",
             userId: USER_ID,
+            owner: OWNER,
+            connectedByMemberId: Option.none(),
             adapter: codexAdapter,
           });
         }),

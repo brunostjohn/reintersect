@@ -591,6 +591,11 @@ describe("McpToolRegistration", () => {
                 },
               ]),
           },
+          teamMessageBoardPostReaction: { findMany: () => Effect.succeed([]) },
+          teamMessageBoardPostCommentReaction: { findMany: () => Effect.succeed([]) },
+          postReplyHint: { findMany: () => Effect.succeed([]) },
+          proactiveMessage: { findMany: () => Effect.succeed([]) },
+          referenceContext: { findMany: () => Effect.succeed([]) },
         } as unknown as PrismaService,
       });
 

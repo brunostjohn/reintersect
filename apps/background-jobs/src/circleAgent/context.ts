@@ -1,21 +1,29 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
 import type { JSONContent } from "@tiptap/core";
 import type {
-  CircleAgentContext,
   CircleAgentContextTurn,
+  CircleAgentLiveRun,
   CircleAgentMemory,
-  CircleAgentRequestImage,
+  CircleAgentPromptedContext,
 } from "./contextTypes";
 import { PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Clock, Effect, HashSet, Option, pipe, Ref, Schema, String } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
+import {
+  AGENT_MESSAGE_BUDGETS,
+  documentMessageInput,
+  loadAgentMessages,
+} from "#ai/agentMessages/index";
 import { loadPostBrief } from "#ai/execute/postBrief";
 import { personLabel } from "#ai/execute/text";
 import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
-import { Audience, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
+import { Audience } from "#ai/tools/audience";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
+import { loadCircleAgentNotepad } from "#circleAgent/notepad/load";
+import { loadRunReportForTurn, reportsRun } from "#circleAgent/runReport/context";
+import { newestLiveRun } from "#circleChat/runSteer/liveRuns";
 import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
 import { connectedCircleIds } from "#services/connectedCircles";
 import { circleAgentCanPin, loadCircleAgentCapabilities } from "./capabilities";
@@ -25,16 +33,18 @@ import { CircleAgentHandoff } from "./contextTypes";
 import { loadCircleAgentEmoji, NO_CIRCLE_AGENT_EMOJI } from "./emojiContext";
 import { loadCircleAgentHandoff } from "./handoffGate";
 import { circleMemoryScopes, prefetchCircleAgentMemories } from "./memoryPrefetch";
+import { allowsWrite, circleAgentModeTraits } from "./modes";
 import { loadRequestImages } from "./requestImages";
 import { loadCircleAgentRoster } from "./roster";
 import { circleAgentThreadBrief } from "./threadBrief";
 import { loadCircleAgentThread } from "./transcript";
+import { loadWindowImageIds } from "./turnImages";
 
 export class CircleAgentAccessLostError extends Schema.TaggedError<CircleAgentAccessLostError>()(
   "CircleAgentAccessLostError",
   {
     postId: Schema.String,
-    memberId: Schema.String,
+    memberId: Schema.NullOr(Schema.String),
     reason: Schema.Literal("member-inactive", "access-revoked", "post-missing", "source-missing"),
   },
 ) {}
@@ -50,10 +60,17 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
 }: LoadCircleAgentContextOptions) {
   const db = yield* PrismaService;
 
-  const memberId = turn.triggeredByMemberId;
   const orgId = turn.organizationId;
   const lost = (reason: CircleAgentAccessLostError["reason"]) =>
-    new CircleAgentAccessLostError({ postId: turn.postId, memberId, reason });
+    new CircleAgentAccessLostError({
+      postId: turn.postId,
+      memberId: Option.getOrNull(Option.map(turn.requester, (requester) => requester.memberId)),
+      reason,
+    });
+  const memberId = yield* Option.match(turn.requester, {
+    onNone: () => Effect.fail(lost("member-inactive")),
+    onSome: (requester) => Effect.succeed(requester.memberId),
+  });
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.post_id": turn.postId,
@@ -82,7 +99,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
       select: {
         title: true,
         content: true,
-        team: { select: { id: true, name: true, slug: true } },
+        team: { select: { id: true, name: true, slug: true, visibility: true, external: true } },
         author: { select: { memberId: true } },
       },
     })
@@ -98,6 +115,9 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
   }).pipe(
     Effect.flatMap(Option.match({ onNone: () => lost("source-missing"), onSome: Effect.succeed })),
   );
+  const run = yield* loadRunReportForTurn(turn);
+
+  if (reportsRun(turn) && Option.isNone(run)) return yield* lost("source-missing");
 
   const [plainSource, capabilities, pin, sensitiveValues, asOf, connected] = yield* Effect.all(
     [
@@ -117,7 +137,11 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     connected: connectedCircle,
   });
   const memoryQuery = Option.match(checkBack, {
-    onNone: () => plainSource,
+    onNone: () =>
+      Option.match(run, {
+        onNone: () => plainSource,
+        onSome: ({ task }) => task,
+      }),
     onSome: ({ about }) => about,
   });
 
@@ -148,51 +172,72 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     sourceReplyId,
     publicMemoryScopes: publicScopes,
   });
-  const circleWhere = yield* readableCircleWhere(subject).pipe(
-    Effect.provideService(ToolAudience, audience),
-  );
 
-  const [brief, thread, participantRows, memories, handoff] = yield* Effect.all(
-    [
-      loadPostBrief({
-        owner: { memberId, orgId },
-        postId: turn.postId,
-        asOf,
-        focusReplyId: Option.getOrUndefined(sourceReplyId),
-        requesterMemberId: memberId,
-        sharedRepliesOnly: connectedCircle,
-        streamWindowBefore: Option.getOrUndefined(
-          Option.filter(sourceReplyId, () => Option.isNone(checkBack)),
-        ),
-        surfaced: { circleWhere },
-      }).pipe(Effect.catchTag("PostBriefUnavailableError", ({ reason }) => lost(reason))),
-      Effect.transposeMapOption(Option.fromNullable(threadRootId), (rootId) =>
-        loadCircleAgentThread({
-          organizationId: orgId,
+  const streamWindowBefore = Option.filter(
+    sourceReplyId,
+    () => Option.isNone(checkBack) && Option.isNone(run),
+  );
+  const liveRunLoad = Effect.if(allowsWrite(circleAgentModeTraits(turn.trigger), "steer"), {
+    onTrue: () => newestLiveRun(turn.postId),
+    onFalse: () => Effect.succeed(Option.none<CircleAgentLiveRun>()),
+  });
+  const [brief, thread, participantRows, memories, handoff, requestMessages, liveRun] =
+    yield* Effect.all(
+      [
+        loadPostBrief({
+          audience,
+          owner: { memberId, orgId },
           postId: turn.postId,
-          threadRootId: rootId,
-          sourceReplyId: Option.getOrNull(sourceReplyId),
-          circleWhere,
-        }),
-      ).pipe(Effect.map(Option.flatten)),
-      db.teamMessageBoardPostComment.findMany({
-        where: { postId: turn.postId, author: { kind: "member" } },
-        distinct: ["authorId"],
-        select: { author: { select: { memberId: true } } },
-      }),
-      prefetchedMemories,
-      Option.match(Option.fromNullable(threadRootId), {
-        onNone: () => Effect.succeed(CircleAgentHandoff.None()),
-        onSome: (rootId) =>
-          loadCircleAgentHandoff({
+          asOf,
+          focusReplyId: Option.getOrUndefined(sourceReplyId),
+          requesterMemberId: memberId,
+          sharedRepliesOnly: connectedCircle,
+          streamWindowBefore: Option.getOrUndefined(streamWindowBefore),
+          surfaced: true,
+        }).pipe(Effect.catchTag("PostBriefUnavailableError", ({ reason }) => lost(reason))),
+        Effect.transposeMapOption(Option.fromNullable(threadRootId), (rootId) =>
+          loadCircleAgentThread({
             postId: turn.postId,
             threadRootId: rootId,
-            requestReplyId: Option.getOrNull(sourceReplyId),
+            sourceReplyId: Option.getOrNull(sourceReplyId),
+            audience,
+            viewer: subject,
           }),
-      }),
-    ],
-    { concurrency: "unbounded" },
-  );
+        ).pipe(Effect.map(Option.flatten)),
+        db.teamMessageBoardPostComment.findMany({
+          where: { postId: turn.postId, author: { kind: "member" } },
+          distinct: ["authorId"],
+          select: { author: { select: { memberId: true } } },
+        }),
+        prefetchedMemories,
+        Option.match(Option.fromNullable(threadRootId), {
+          onNone: () => Effect.succeed(CircleAgentHandoff.None()),
+          onSome: (rootId) =>
+            loadCircleAgentHandoff({
+              postId: turn.postId,
+              threadRootId: rootId,
+              requestReplyId: Option.getOrNull(sourceReplyId),
+            }),
+        }),
+        loadAgentMessages({
+          rows: [
+            documentMessageInput({
+              id: Option.getOrElse(sourceReplyId, () => turn.postId),
+              origin: Option.isSome(sourceReplyId) ? "reply" : "post",
+              postId: turn.postId,
+              content: document.content,
+              authorName: personLabel(member.user),
+              createdAt: asOf,
+            }),
+          ],
+          audience,
+          viewer: Option.some(subject),
+          budget: AGENT_MESSAGE_BUDGETS.request,
+        }),
+        liveRunLoad,
+      ],
+      { concurrency: "unbounded" },
+    );
 
   const participantMemberIds = pipe(
     [
@@ -203,18 +248,38 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     Array.filterMap(Option.fromNullable),
     Array.dedupe,
   );
-  const requestText = agentDocToMarkdown(document.content);
+  const requestText = Option.match(Array.head(requestMessages), {
+    onNone: () => "",
+    onSome: ({ body }) => body,
+  });
   const material = threadMaterial(thread);
 
-  const requestImagesLoad = Option.isSome(checkBack)
-    ? Effect.succeed(Array.empty<CircleAgentRequestImage>())
-    : loadRequestImages({
-        content: document.content,
-        audience,
-        member: subject,
-        acceptsImages,
-      });
-  const [roster, emoji, requestImages] = yield* Effect.all(
+  const windowImageIds = yield* Effect.transposeMapOption(
+    Option.filter(streamWindowBefore, () => acceptsImages),
+    (beforeMessageId) =>
+      loadWindowImageIds({
+        teamId: post.team.id,
+        beforeMessageId,
+        asOf,
+        sharedRepliesOnly: connectedCircle,
+      }),
+  );
+  const requestImagesLoad = loadRequestImages({
+    content: document.content,
+    threadImageIds: Option.match(thread, { onNone: () => [], onSome: ({ imageIds }) => imageIds }),
+    windowImageIds: Option.getOrElse(windowImageIds, () => []),
+    audience,
+    member: subject,
+    acceptsImages,
+  });
+  const notepadLoad = loadCircleAgentNotepad({
+    organizationId: orgId,
+    circleId: post.team.id,
+    connected: connectedCircle,
+    asOf,
+    anchors: { postId: Option.some(turn.postId), memberIds: participantMemberIds },
+  });
+  const [roster, emoji, requestImages, notepad] = yield* Effect.all(
     [
       loadCircleAgentRoster({ circleId: post.team.id, priorityMemberIds: participantMemberIds }),
       loadCircleAgentEmoji({
@@ -231,6 +296,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
         ),
       ),
       requestImagesLoad,
+      notepadLoad,
     ],
     { concurrency: "unbounded" },
   );
@@ -259,16 +325,24 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     "circle_agent.memory_count": memories.length,
     "circle_agent.has_thread": Option.isSome(thread),
     "circle_agent.check_back": Option.isSome(checkBack),
+    "circle_agent.run_report": Option.isSome(run),
+    "circle_agent.live_run": Option.isSome(liveRun),
   });
 
+  const asker = {
+    memberId,
+    userId: member.userId,
+    orgId,
+    name: personLabel(member.user),
+    timeZone: member.timeZone,
+  };
+
   return {
-    member: {
-      memberId,
-      userId: member.userId,
-      orgId,
-      name: personLabel(member.user),
-      timeZone: member.timeZone,
-    },
+    member: asker,
+    speaker: Option.some(asker),
+    reader: subject,
+    unprompted: Option.none(),
+    notepad,
     conversation: {
       postId: turn.postId,
       title: promptContextValue(agentDocToMarkdown(post.title as JSONContent)),
@@ -276,6 +350,8 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
         id: post.team.id,
         name: promptContextValue(post.team.name),
         slug: post.team.slug,
+        visibility: post.team.visibility,
+        external: post.team.external,
       },
     },
     source: { replyId: sourceReplyId, text: requestText },
@@ -296,7 +372,9 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
       promisedAt: promise.createdAt,
       dueAt: promise.dueAt,
     })),
+    run,
+    liveRun,
     agentReply: { replyId: turn.agentReplyId, threadRootId },
     asOf,
-  } satisfies CircleAgentContext;
+  } satisfies CircleAgentPromptedContext;
 });

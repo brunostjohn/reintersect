@@ -11,6 +11,7 @@ import { BrandLogo, MODEL_PROVIDER_BRANDS } from "@/components/brand/BrandLogo";
 import { CircleAgentModelPicker } from "@/components/settings/agents/CircleAgentModelPicker";
 import { settleSettingMutation } from "@/components/settings/agents/circleAgentModels";
 import { PROVIDERS, providerName } from "@/components/settings/agents/providerAccounts";
+import { WorkspaceModelPool } from "@/components/settings/agents/WorkspaceModelPool";
 import {
   SettingsActionRow,
   SettingsMessageRow,
@@ -55,7 +56,7 @@ const providerDescription = ({
   return m.settings_agents_circle_agent_model_workspace_provider_connect({ provider: name });
 };
 
-export const WorkspaceCircleAgentModels = () => {
+const CircleAgentModels = () => {
   const z = useZero();
   const router = useRouter();
   const modelsQuery = useAgentModels();
@@ -180,3 +181,10 @@ export const WorkspaceCircleAgentModels = () => {
     </>
   );
 };
+
+export const WorkspaceCircleAgentModels = () => (
+  <>
+    <WorkspaceModelPool />
+    <CircleAgentModels />
+  </>
+);
