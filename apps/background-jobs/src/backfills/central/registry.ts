@@ -24,6 +24,7 @@ import { PostCountsBackfill } from "./postCounts";
 import { PostReplyHintSourcesBackfill } from "./postReplyHintSources";
 import { PromiseVagueTextBackfill } from "./promiseVagueText";
 import { PublicCirclePeekRowsBackfill } from "./publicCirclePeekRows";
+import { QuietSweepRestoreBackfill } from "./quietSweepRestore";
 import { StatusChangeWhyCopiesBackfill } from "./statusChangeWhyCopies";
 import { TeamHeadBackfill } from "./teamHead";
 import { TeamMemberReadStateBackfill } from "./teamMemberReadState";
@@ -58,6 +59,7 @@ export const BACKFILLS = [
   PromiseVagueTextBackfill,
   PostReplyHintSourcesBackfill,
   ConversationEngagementBackfill,
+  QuietSweepRestoreBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

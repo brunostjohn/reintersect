@@ -246,6 +246,16 @@ const ROWS: ReadonlyArray<Row> = [
     phase: "decided",
   },
   { trigger: "5 days idle", evidence: [sweep(IDLE)], phase: "quiet" },
+  {
+    trigger: "a Done conversation stays Done however long it sits",
+    evidence: [inferred(1, "done"), sweep(IDLE * 4)],
+    phase: "done",
+  },
+  {
+    trigger: "a Decided conversation stays Decided however long it sits",
+    evidence: [decision(1), sweep(IDLE * 4)],
+    phase: "decided",
+  },
   { trigger: "just under 5 days idle", evidence: [sweep(IDLE - 1)], phase: "discussing" },
   {
     trigger: "2 days without activity while Doing",

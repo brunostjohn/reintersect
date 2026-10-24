@@ -41,6 +41,7 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `promise-vague-text` | No open promise in the workspace leans on its chat to say what it is about. | 2 |
 | `post-reply-hint-sources` | Every answered reply hint that cites a message that still exists has a source row for it. | 4 |
 | `conversation-engagement` | Every conversation in the circle created by the cutoff stores whether it is engaged, worked out from its whole history. | 4 |
+| `quiet-sweep-restore` | No conversation in the circle is Quiet because the sweep moved it from Done or Decided. | 4 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`, and `circle-chat-unfiled-memory`, which takes
@@ -202,6 +203,18 @@ skips a circle with no cards as `no_cards`. A rerun writes nothing and reports t
 accepts `{}`, makes no model call, writes nothing in preview, and adds no product event: the
 status chip and the Board and Table toggle read the flag. Run it once for all workspaces after the
 deploy that adds the column; rerun any time.
+
+`quiet-sweep-restore` undoes a bug in the quiet sweep that ran until 2026-10-24: it moved every
+idle conversation except Doing to Quiet, Done and Decided included. The sweep and the status machine
+now only quiet Discussing, Waiting and Agreed. The backfill discovers circles with a `quiet_sweep`
+status change from Done or Decided created by the cutoff, one record per circle. For each Quiet card
+whose newest status change is still that sweep, it restores the phase and circle status from before
+the sweep, takes `phaseSource` and `phaseChangedAt` from the change before it, and deletes the
+sweep's status change row, so the history shows no move to Quiet. It leaves a card alone when anything
+changed it after the sweep, and a Decided card whose post no longer has a Decision. It reports
+`restored`, `done` and `decided` per circle, skips a circle with nothing to restore as
+`nothing_swept`, accepts `{}`, makes no model call, writes nothing in preview, and adds no product
+event. Run it once for all workspaces after deploy; rerun any time.
 
 ### Everyone's circle
 
