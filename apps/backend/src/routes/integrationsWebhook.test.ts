@@ -21,6 +21,7 @@ import {
   scheduleLinearConnectorMemory,
   scheduleLinearConnectorSignals,
 } from "#connectorMemorySync";
+import { GithubInstallationOrganizations } from "#githubInstallationOrganizations";
 import {
   githubWebhookHandler,
   granolaWebhookHandler,
@@ -44,7 +45,11 @@ const decodeLinearPayload = Schema.decodeUnknownSync(Linear.WebhookPayload);
 
 interface ScheduledJob {
   readonly jobId: string;
-  readonly request: { readonly payload: Record<string, unknown>; readonly deduplication?: unknown };
+  readonly request: {
+    readonly payload: Record<string, unknown>;
+    readonly deduplication?: unknown;
+    readonly delay?: number;
+  };
 }
 
 const githubPayload = {
@@ -102,24 +107,39 @@ interface UpdateCall {
 interface StubOptions {
   readonly integration: unknown;
   readonly scheduled: ScheduledJob[];
+  readonly lookups?: unknown[];
   readonly updates?: UpdateCall[];
   readonly scheduleFails?: boolean;
 }
 
-const stubLayer = ({ integration, scheduled, updates = [], scheduleFails = false }: StubOptions) =>
+const stubLayer = ({
+  integration,
+  scheduled,
+  lookups = [],
+  updates = [],
+  scheduleFails = false,
+}: StubOptions) =>
   Layer.mergeAll(
     AppSecretsEncryptionTestLayer,
-    Layer.succeed(PrismaService, {
-      workspaceIntegration: {
-        findFirst: () => Effect.succeed(integration),
-        findUnique: () => Effect.succeed(integration),
-        update: (call: UpdateCall) => {
-          updates.push(call);
+    GithubInstallationOrganizations.Default.pipe(
+      Layer.provideMerge(
+        Layer.succeed(PrismaService, {
+          workspaceIntegration: {
+            findFirst: (call: unknown) => {
+              lookups.push(call);
 
-          return Effect.succeed({ id: call.where.id });
-        },
-      },
-    } as unknown as PrismaService),
+              return Effect.succeed(integration);
+            },
+            findUnique: () => Effect.succeed(integration),
+            update: (call: UpdateCall) => {
+              updates.push(call);
+
+              return Effect.succeed({ id: call.where.id });
+            },
+          },
+        } as unknown as PrismaService),
+      ),
+    ),
     Layer.succeed(BackgroundJobs, ((jobId: string, request: ScheduledJob["request"]) =>
       scheduleFails
         ? Effect.fail(new AddJobError({ jobId, originalError: Option.none() }))
@@ -305,13 +325,44 @@ describe("scheduleGithubConnectorSignals", () => {
 
       yield* scheduleGithubConnectorSignals({
         deliveryId: "delivery-1",
-        event: "workflow_run",
-        payload: workflowRunPayload,
+        event: "pull_request",
+        payload: githubPayload,
       }).pipe(Effect.provide(stubLayer({ integration: { organizationId: ORG_ID }, scheduled })));
 
       expect(scheduled).toHaveLength(1);
       expect(scheduled[0]?.jobId).toBe("apply-connector-resource-signals");
       expect(scheduled[0]?.request.payload).toStrictEqual({
+        organizationId: ORG_ID,
+        provider: "github",
+        signals: [{ _tag: "refresh", externalRef: "github:pr:reintersect/reintersect#12" }],
+      });
+      expect(scheduled[0]?.request.deduplication).toStrictEqual({
+        id: "apply-connector-resource-signals:github:delivery-1",
+      });
+      expect(scheduled[0]?.request.delay).toBeUndefined();
+    }),
+  );
+
+  it.effect("throttles a check event's signals under one key for the same content", () =>
+    Effect.gen(function* () {
+      const scheduled: ScheduledJob[] = [];
+
+      yield* Effect.forEach(
+        [
+          { deliveryId: "delivery-1", payload: workflowRunPayload },
+          { deliveryId: "delivery-2", payload: workflowRunPayload },
+          {
+            deliveryId: "delivery-3",
+            payload: { ...workflowRunPayload, workflow_run: { id: 991, workflow_id: 42 } },
+          },
+        ],
+        ({ deliveryId, payload }) =>
+          scheduleGithubConnectorSignals({ deliveryId, event: "workflow_run", payload }),
+      ).pipe(Effect.provide(stubLayer({ integration: { organizationId: ORG_ID }, scheduled })));
+
+      const [first, repeat, otherRun] = scheduled.map(({ request }) => request);
+
+      expect(first?.payload).toStrictEqual({
         organizationId: ORG_ID,
         provider: "github",
         signals: [
@@ -320,9 +371,35 @@ describe("scheduleGithubConnectorSignals", () => {
           { _tag: "refresh", externalRef: "github:workflow:reintersect/reintersect:42" },
         ],
       });
-      expect(scheduled[0]?.request.deduplication).toStrictEqual({
-        id: "apply-connector-resource-signals:github:delivery-1",
+      expect(first?.delay).toBe(10_000);
+      expect(first?.deduplication).toStrictEqual({
+        id: expect.stringMatching(
+          /^apply-connector-resource-signals:github:org-connector:[0-9a-f]{64}$/u,
+        ),
+        ttl: 5000,
       });
+      expect(repeat?.deduplication).toStrictEqual(first?.deduplication);
+      expect(otherRun?.deduplication).not.toStrictEqual(first?.deduplication);
+    }),
+  );
+
+  it.effect("looks up an installation's workspace once while it stays cached", () =>
+    Effect.gen(function* () {
+      const scheduled: ScheduledJob[] = [];
+      const lookups: unknown[] = [];
+
+      yield* Effect.forEach(["delivery-1", "delivery-2"], (deliveryId) =>
+        scheduleGithubConnectorSignals({
+          deliveryId,
+          event: "workflow_run",
+          payload: workflowRunPayload,
+        }),
+      ).pipe(
+        Effect.provide(stubLayer({ integration: { organizationId: ORG_ID }, scheduled, lookups })),
+      );
+
+      expect(scheduled).toHaveLength(2);
+      expect(lookups).toHaveLength(1);
     }),
   );
 
@@ -357,8 +434,8 @@ describe("scheduleGithubConnectorSignals", () => {
 
       yield* scheduleGithubConnectorSignals({
         deliveryId: null,
-        event: "workflow_run",
-        payload: workflowRunPayload,
+        event: "pull_request",
+        payload: githubPayload,
       }).pipe(Effect.provide(stubLayer({ integration: { organizationId: ORG_ID }, scheduled })));
 
       expect(scheduled).toHaveLength(1);

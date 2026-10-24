@@ -9,6 +9,7 @@ import {
   CONNECTOR_RESOURCE_SIGNALS_JOB_OPTIONS,
   CONNECTOR_RESOURCE_SYNC_JOB_OPTIONS,
   connectorResourceSignalsDeduplication,
+  connectorResourceSignalsThrottle,
   connectorResourceSyncDeduplication,
 } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
@@ -22,6 +23,7 @@ import {
   stampGranolaDelivery,
 } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option } from "effect";
+import { GithubInstallationOrganizations } from "#githubInstallationOrganizations";
 
 interface ConnectorEnqueueOptions {
   readonly event: ConnectorMemoryJobEvent;
@@ -71,18 +73,9 @@ const ignoreSignalFailure = ignoreScheduleFailure(
 const githubInstallationOrganization = Effect.fn("connectorMemory.githubOrganization")(function* (
   installationId: string,
 ) {
-  const db = yield* PrismaService;
+  const organizations = yield* GithubInstallationOrganizations;
 
-  return yield* db.workspaceIntegration
-    .findFirst({
-      where: {
-        provider: "Github",
-        status: "Active",
-        githubProviderSpecifics: { installationId },
-      },
-      select: { organizationId: true },
-    })
-    .pipe(Effect.map(Option.fromNullable));
+  return yield* organizations.organizationOf(installationId);
 });
 
 const linearAccountOrganization = Effect.fn("connectorMemory.linearOrganization")(function* (
@@ -99,16 +92,19 @@ const linearAccountOrganization = Effect.fn("connectorMemory.linearOrganization"
 });
 
 interface ConnectorSignalsEnqueueOptions {
-  readonly deliveryId: string | null;
   readonly organizationId: string;
   readonly provider: ConnectorProvider;
+  readonly queueing: {
+    readonly deduplication?: { readonly id: string; readonly ttl?: number };
+    readonly delay?: number;
+  };
   readonly signals: ReadonlyArray<ConnectorResourceSignal>;
 }
 
 const enqueueSignals = Effect.fn("connectorMemory.enqueueSignals")(function* ({
-  deliveryId,
   organizationId,
   provider,
+  queueing,
   signals,
 }: ConnectorSignalsEnqueueOptions) {
   const schedule = yield* BackgroundJobs;
@@ -116,11 +112,36 @@ const enqueueSignals = Effect.fn("connectorMemory.enqueueSignals")(function* ({
   yield* schedule("apply-connector-resource-signals", {
     payload: { organizationId, provider, signals },
     ...CONNECTOR_RESOURCE_SIGNALS_JOB_OPTIONS,
-    ...(deliveryId === null
-      ? {}
-      : { deduplication: connectorResourceSignalsDeduplication({ deliveryId, provider }) }),
+    ...queueing,
   });
 });
+
+const GITHUB_CHECK_EVENTS = ["check_run", "check_suite", "workflow_job", "workflow_run"];
+
+interface GithubSignalsQueueingOptions {
+  readonly deliveryId: string | null;
+  readonly event: string;
+  readonly organizationId: string;
+  readonly signals: ReadonlyArray<ConnectorResourceSignal>;
+}
+
+const githubSignalsQueueing = ({
+  deliveryId,
+  event,
+  organizationId,
+  signals,
+}: GithubSignalsQueueingOptions) => {
+  if (Array.contains(GITHUB_CHECK_EVENTS, event)) {
+    return connectorResourceSignalsThrottle({ organizationId, provider: "github", signals });
+  }
+
+  return Option.match(Option.fromNullable(deliveryId), {
+    onNone: () => ({}),
+    onSome: (id) => ({
+      deduplication: connectorResourceSignalsDeduplication({ deliveryId: id, provider: "github" }),
+    }),
+  });
+};
 
 export interface GithubConnectorSignalOptions {
   readonly deliveryId: string | null;
@@ -142,10 +163,12 @@ export const scheduleGithubConnectorSignals = Effect.fn("connectorSignals.github
 
   if (Option.isNone(integration)) return;
 
+  const { organizationId } = integration.value;
+
   yield* enqueueSignals({
-    deliveryId,
-    organizationId: integration.value.organizationId,
+    organizationId,
     provider: "github",
+    queueing: githubSignalsQueueing({ deliveryId, event, organizationId, signals }),
     signals,
   });
 }, ignoreSignalFailure("github"));
@@ -162,9 +185,14 @@ export const scheduleLinearConnectorSignals = Effect.fn("connectorSignals.linear
   if (Option.isNone(integration)) return;
 
   yield* enqueueSignals({
-    deliveryId: `${payload.webhookId}:${payload.webhookTimestamp}`,
     organizationId: integration.value.organizationId,
     provider: "linear",
+    queueing: {
+      deduplication: connectorResourceSignalsDeduplication({
+        deliveryId: `${payload.webhookId}:${payload.webhookTimestamp}`,
+        provider: "linear",
+      }),
+    },
     signals,
   });
 }, ignoreSignalFailure("linear"));

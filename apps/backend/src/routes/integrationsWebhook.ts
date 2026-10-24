@@ -18,6 +18,7 @@ import {
   scheduleLinearConnectorMemory,
   scheduleLinearConnectorSignals,
 } from "#connectorMemorySync";
+import { GithubInstallationOrganizations } from "#githubInstallationOrganizations";
 
 const accepted = { status: "ok" } as const;
 
@@ -163,4 +164,11 @@ export const IntegrationWebhookApiLive = HttpApiBuilder.group(
       .handle("githubWebhook", githubWebhookHandler)
       .handle("linearWebhook", linearWebhookHandler)
       .handle("granolaWebhook", granolaWebhookHandler),
-).pipe(Layer.provide([Composio.Default, GithubWebhooks.Default, LinearWebhooks.Default]));
+).pipe(
+  Layer.provide([
+    Composio.Default,
+    GithubInstallationOrganizations.Default,
+    GithubWebhooks.Default,
+    LinearWebhooks.Default,
+  ]),
+);

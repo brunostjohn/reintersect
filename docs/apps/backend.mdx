@@ -1064,10 +1064,25 @@ The deduplication id is the delivery's own id, `apply-connector-resource-signals
 or `apply-connector-resource-signals:linear:<webhookId>:<webhookTimestamp>`, so a provider retry of
 the same delivery collapses onto the one job. A GitHub delivery with no `X-GitHub-Delivery` header
 queues with no deduplication id rather than sharing one with an unrelated delivery.
+
+GitHub's check events (`check_run`, `check_suite`, `workflow_job` and `workflow_run`) are throttled
+by content instead, because one push fans out into dozens of them and a restacked branch stack into
+thousands within minutes. `connectorResourceSignalsThrottle` keys the job on the workspace and a
+SHA-256 of the signals, delays it `CONNECTOR_RESOURCE_SIGNALS_THROTTLE_DELAY_MS` (10 s) and keeps the
+key for 5 s less than that delay, so deliveries that name the same signals in that window land on
+one job. Every `check_run` and `check_suite` for one head SHA names the same `refreshByHeadSha`
+signal and collapses; a `workflow_job` names its own job, so only repeat events for that job do. The key always expires before the job runs, and the syncs that job schedules read
+the provider's current state, so an event that arrives later starts a new job and the final check
+status is never lost. Every other event keeps the per-delivery id and runs without a delay.
+
 `scheduleGithubConnectorSignals` and `scheduleLinearConnectorSignals` in `src/connectorMemorySync.ts`
 resolve the workspace exactly the way the memory schedulers do, share
 `githubInstallationOrganization` and `linearAccountOrganization` with them, and swallow their own
 failures for the same reason: a queue outage must not make a webhook answer anything but accepted.
+The GitHub lookup goes through `GithubInstallationOrganizations` (`src/githubInstallationOrganizations.ts`),
+an in-process cache that the webhook group provides. It keeps an installed workspace for a minute,
+an unknown installation for ten seconds so a fresh install is picked up quickly, and never keeps a
+failed lookup.
 
 `POST /integrations/granola/webhook/:integrationId` takes Granola deliveries the same way, without
 auth middleware: the path id resolves the workspace integration, and an unknown, non-Granola,

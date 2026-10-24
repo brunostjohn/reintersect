@@ -1,5 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
+import type { ConnectorResourceSignal } from "@reintersect/effect/services";
+import { createHash } from "node:crypto";
 import { Duration, Match } from "effect";
 
 export const MEMORY_POST_EXTRACTION_DELAY_MS = 300_000;
@@ -88,6 +90,26 @@ export const connectorResourceSignalsKey = ({
 export const connectorResourceSignalsDeduplication = (
   options: ConnectorResourceSignalsKeyOptions,
 ) => ({ id: connectorResourceSignalsKey(options) });
+
+export const CONNECTOR_RESOURCE_SIGNALS_THROTTLE_DELAY_MS = 10_000;
+
+export interface ConnectorResourceSignalsThrottleOptions {
+  readonly organizationId: string;
+  readonly provider: string;
+  readonly signals: ReadonlyArray<ConnectorResourceSignal>;
+}
+
+export const connectorResourceSignalsThrottle = ({
+  organizationId,
+  provider,
+  signals,
+}: ConnectorResourceSignalsThrottleOptions) => ({
+  delay: CONNECTOR_RESOURCE_SIGNALS_THROTTLE_DELAY_MS,
+  deduplication: {
+    id: `apply-connector-resource-signals:${provider}:${organizationId}:${createHash("sha256").update(JSON.stringify(signals)).digest("hex")}`,
+    ttl: Math.max(CONNECTOR_RESOURCE_SIGNALS_THROTTLE_DELAY_MS - DEDUPLICATION_HEADROOM_MS, 1),
+  },
+});
 
 export const REFERENCE_CONTEXT_POST_HOST_KEY = "post";
 
