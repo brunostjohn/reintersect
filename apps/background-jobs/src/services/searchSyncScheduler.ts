@@ -1,5 +1,6 @@
 import { Array, Effect, Layer } from "effect";
 import {
+  BACKGROUND_SEARCH_SYNC_PRIORITY,
   MEMORY_SYNC_BATCH_SIZE,
   SEARCH_SYNC_JOB_OPTIONS,
   searchSyncDeduplication,
@@ -8,6 +9,7 @@ import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
   type LinkSyncReference,
   type ScheduleCallTranscriptSyncOptions,
+  type ScheduleMemoriesSyncOptions,
   SearchSyncScheduler,
 } from "./searchSync";
 
@@ -51,6 +53,7 @@ export const SearchSyncSchedulerLive = Layer.effect(
       }),
       scheduleMemoriesSync: Effect.fn("search.scheduleMemoriesSync")(function* (
         memoryIds: ReadonlyArray<string>,
+        options?: ScheduleMemoriesSyncOptions,
       ) {
         yield* Effect.forEach(
           Array.chunksOf(Array.dedupe(memoryIds), MEMORY_SYNC_BATCH_SIZE),
@@ -58,6 +61,9 @@ export const SearchSyncSchedulerLive = Layer.effect(
             schedule("sync-memories-to-meilisearch", {
               payload: { memoryIds: chunk },
               ...SEARCH_SYNC_JOB_OPTIONS,
+              ...(options?.background === true
+                ? { priority: BACKGROUND_SEARCH_SYNC_PRIORITY }
+                : {}),
             }),
           { discard: true },
         );

@@ -138,6 +138,29 @@ describe("SearchSyncScheduler", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
+  it.effect("queues a background memory batch behind unprioritised syncs", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* SearchSyncScheduler;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleMemoriesSync(["memory-1"], { background: true });
+
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        {
+          jobId: "sync-memories-to-meilisearch",
+          payload: { memoryIds: ["memory-1"] },
+          idempotencyKey: undefined,
+          options: {
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+            delay: 1000,
+            priority: 10,
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("schedules nothing for an empty memory batch", () =>
     Effect.gen(function* () {
       const scheduler = yield* SearchSyncScheduler;

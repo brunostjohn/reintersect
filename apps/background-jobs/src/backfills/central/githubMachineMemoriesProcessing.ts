@@ -46,7 +46,7 @@ const retractPage = Effect.fn("backfills.githubMachineMemories.retract")(functio
     organizationId,
   });
 
-  yield* scheduleMemoryFollowup(searchSync.scheduleMemoriesSync(retracted));
+  yield* scheduleMemoryFollowup(searchSync.scheduleMemoriesSync(retracted, { background: true }));
   yield* refreshProfilesPromptly(touchedScopes);
 
   return retracted.length;

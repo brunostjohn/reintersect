@@ -3,6 +3,8 @@ const SEARCH_SYNC_DEDUPLICATION_TTL_MS = 900;
 
 export const MEMORY_SYNC_BATCH_SIZE = 25;
 
+export const BACKGROUND_SEARCH_SYNC_PRIORITY = 10;
+
 export const SEARCH_SYNC_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: "exponential", delay: 1000, jitter: 0.2 },

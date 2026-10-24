@@ -607,6 +607,9 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   per `MEMORY_SYNC_BATCH_SIZE` (25) ids with `SEARCH_SYNC_JOB_OPTIONS` and no deduplication id, and
   `scheduleMemorySync(memoryId)` enqueues a one-id batch with the per-memory deduplication id
   `memory:<id>`, so a burst of single-memory syncs still collapses into one trailing job.
+  `scheduleMemoriesSync(memoryIds, { background: true })` adds BullMQ priority
+  `BACKGROUND_SEARCH_SYNC_PRIORITY` (10): BullMQ runs every unprioritised job first, so a bulk
+  backfill's syncs (the `github-machine-memories` cleanup) queue behind live memory writes.
 - `SyncMemoryToMeilisearch` (`sync-memory-to-meilisearch`, payload `{ memoryId }`, concurrency 1):
   nothing schedules it any more. It stays registered only to drain jobs queued before the batch
   job existed, and runs the batch sync with one id.

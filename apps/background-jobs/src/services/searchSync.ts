@@ -11,6 +11,10 @@ export interface LinkSyncReference {
   readonly externalRef: string;
 }
 
+export interface ScheduleMemoriesSyncOptions {
+  readonly background: boolean;
+}
+
 export interface SearchSyncSchedulerService {
   scheduleAgentConversationMessagesSync: (
     conversationId: string,
@@ -20,6 +24,7 @@ export interface SearchSyncSchedulerService {
   scheduleMemorySync: (memoryId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleMemoriesSync: (
     memoryIds: ReadonlyArray<string>,
+    options?: ScheduleMemoriesSyncOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleAssetSync: (fileUploadId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleCallTranscriptSync: (
