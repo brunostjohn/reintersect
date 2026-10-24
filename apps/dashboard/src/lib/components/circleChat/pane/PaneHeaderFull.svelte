@@ -178,7 +178,7 @@
     {#if actionsPending}
       <div class="h-7" aria-hidden="true"></div>
     {:else if post && writable}
-      <div class="flex min-w-0 flex-col [&:not(:has(>*>*))]:hidden">
+      <div class="flex min-w-0 flex-col gap-2 [&:not(:has(>*>*))]:hidden">
         <PaneActions {post} {teamSlug} />
       </div>
     {/if}
