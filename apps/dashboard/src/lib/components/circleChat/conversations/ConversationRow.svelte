@@ -22,6 +22,7 @@
     MachineText,
     SmartLine,
     StatusChip,
+    showsStatus,
     statusChipLabel,
   } from "$lib/components/circleChat/primitives";
   import ConversationPublicLinkMarker from "$lib/components/publicLinks/ConversationPublicLinkMarker.svelte";
@@ -50,6 +51,7 @@
   const interactive = useRowInteractive(() => rowElement);
 
   const titleWeight = $derived(card.unread ? "font-semibold" : "font-medium");
+  const statusShown = $derived(showsStatus(card.status));
   const statusLabel = $derived(statusChipLabel(card.status));
   const waitingOnYou = $derived(card.status.waitingOn.some(({ isViewer }) => isViewer));
   const waitingNames = $derived(
@@ -172,7 +174,9 @@
               {/if}
             </span>
             <ConversationPublicLinkMarker postId={card.postId} class="h-5" />
-            <span class="sr-only">{statusLabel}</span>
+            {#if statusShown}
+              <span class="sr-only">{statusLabel}</span>
+            {/if}
           </a>
           {#if !table && card.whereStands}
             <span class="flex min-w-0">

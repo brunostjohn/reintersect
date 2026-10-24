@@ -155,6 +155,7 @@ const sameMenuCard = (prev: PaneToolbarCard, next: PaneToolbarCard) =>
     prev.title === next.title &&
     prev.titleSource === next.titleSource &&
     prev.status.phase === next.status.phase &&
+    prev.status.engaged === next.status.engaged &&
     prev.status.circleStatusId === next.status.circleStatusId &&
     prev.status.icon === next.status.icon);
 

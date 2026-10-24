@@ -13,7 +13,7 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, Option, Order, pipe } from "effect";
 import { createAllDbsLayer, runZQL, seedDecision, validParagraphContent } from "#__test__/index";
 import { circleChatQueries, RECENT_CARDS_LIMIT } from "#queries/circleChat";
 
@@ -672,6 +672,92 @@ describe("circleChat quiet hints", () => {
           replyId: pane.replyId,
           postId: pane.postId,
           status: "answered",
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "relates each message a hint cites only for a reader of that message's circle, never an internal one",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedStream({ teamId: ALL_HANDS_TEAM_ID, label: "cited", count: 1 });
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: [
+            { id: "cited-hands", teamId: ALL_HANDS_TEAM_ID, internal: false },
+            { id: "cited-frens", teamId: FRENS_TEAM_ID, internal: false },
+            { id: "cited-internal", teamId: ALL_HANDS_TEAM_ID, internal: true },
+          ].map((message) => ({
+            ...message,
+            authorId: BRUNO_MEMBER_ID,
+            content: validParagraphContent,
+          })),
+        });
+        yield* db.postReplyHint.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            replyId: "cited-message-0",
+            status: "answered",
+            answer: HINT_ANSWER,
+            citations: [],
+            promptVersion: "test",
+            modelId: "test",
+            sources: {
+              createMany: {
+                data: [
+                  { memoryId: "memory-hands", messageId: "cited-hands" },
+                  { memoryId: "memory-frens", messageId: "cited-frens" },
+                  { memoryId: "memory-internal", messageId: "cited-internal" },
+                  { memoryId: "memory-gone", messageId: null },
+                ],
+              },
+            },
+          },
+        });
+
+        const byMemory = Order.mapInput(
+          Order.string,
+          ({ memoryId }: { memoryId: string }) => memoryId,
+        );
+        const sourcesFor = (ctx: CircleCtx) =>
+          runZQL(
+            circleChatQueries.stream.fn({
+              args: { teamId: ALL_HANDS_TEAM_ID, dir: "forward", limit: 50, start: null },
+              ctx,
+            }),
+          ).pipe(
+            Effect.map((stream) =>
+              pipe(
+                Array.findFirst(stream, (entry) => entry.message?.id === "cited-message-0"),
+                Option.flatMap((entry) => Option.fromNullable(entry.message?.hint)),
+                Option.map(({ sources }) =>
+                  Array.sort(
+                    Array.map(sources, ({ memoryId, message }) => ({
+                      memoryId,
+                      messageId: message?.id ?? null,
+                      authored: message?.author !== undefined,
+                    })),
+                    byMemory,
+                  ),
+                ),
+                Option.getOrElse(() => []),
+              ),
+            ),
+          );
+
+        expect(yield* sourcesFor(fabiaCtx)).toEqual([
+          { memoryId: "memory-frens", messageId: null, authored: false },
+          { memoryId: "memory-gone", messageId: null, authored: false },
+          { memoryId: "memory-hands", messageId: "cited-hands", authored: true },
+          { memoryId: "memory-internal", messageId: null, authored: false },
+        ]);
+        expect(yield* sourcesFor(brunoCtx)).toContainEqual({
+          memoryId: "memory-frens",
+          messageId: "cited-frens",
+          authored: true,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),

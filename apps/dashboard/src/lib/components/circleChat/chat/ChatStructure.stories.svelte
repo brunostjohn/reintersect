@@ -88,6 +88,10 @@
 
 <Story name="Labels, dark" args={{ theme: "dark", ...only("labels") }} />
 
+<Story name="Not engaged yet, no status, dark" args={{ theme: "dark", scenario: "notEngaged" }} />
+
+<Story name="Not engaged yet, no status, light" args={{ theme: "light", scenario: "notEngaged" }} />
+
 <Story name="Quiet, dark" args={{ theme: "dark", ...only("quiet") }} />
 
 <Story name="Quiet, light" args={{ theme: "light", ...only("quiet") }} />

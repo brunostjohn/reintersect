@@ -9,6 +9,7 @@ import {
 export {
   type CardPromptInput,
   cardTranscript as promptTranscript,
+  LineAnswerSchema,
   linePrompt,
   settledPrompt,
   statusPrompt,

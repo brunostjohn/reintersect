@@ -3,11 +3,27 @@ import { type StatusPhase, StatusPhaseSchema, type StatusSet } from "#contract/i
 
 export const PHASES = StatusPhaseSchema.literals;
 
-export const InferablePhaseSchema = Schema.Literal("discussing", "waiting", "agreed");
+export const InferablePhaseSchema = Schema.Literal(
+  "discussing",
+  "waiting",
+  "agreed",
+  "doing",
+  "done",
+);
 
 export const INFERABLE_PHASES = InferablePhaseSchema.literals;
 
 export const QUIET_AFTER = Duration.days(5);
+
+export const QUIET_UNENGAGED_AFTER = Duration.days(3);
+
+export const DOING_EXPIRES_AFTER = Duration.days(2);
+
+export const OPEN_PHASES: ReadonlyArray<StatusPhase> = ["discussing", "waiting", "agreed"];
+
+export const ChatWorkPhaseSchema = Schema.Literal("doing", "done");
+
+export const CHAT_WORK_PHASES = ChatWorkPhaseSchema.literals;
 
 export const DEFAULT_STATUS_SET = {
   statuses: [
@@ -23,6 +39,8 @@ export const DEFAULT_STATUS_SET = {
 
 export const isInferablePhase = Schema.is(InferablePhaseSchema);
 
+export const isChatWorkPhase = Schema.is(ChatWorkPhaseSchema);
+
 export const phaseOfStatus = (statusSet: StatusSet, statusId: string) =>
   pipe(
     Array.findFirst(statusSet.statuses, ({ id }) => id === statusId),
@@ -36,3 +54,5 @@ export const statusForPhase = (statusSet: StatusSet, phase: StatusPhase) =>
   );
 
 export type InferablePhase = typeof InferablePhaseSchema.Type;
+
+export type ChatWorkPhase = typeof ChatWorkPhaseSchema.Type;

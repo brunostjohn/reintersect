@@ -15,7 +15,7 @@ import {
   tfidfFactory,
   tfidfRetriever,
 } from "@reintersect/chat-structuring/simulate";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, Option, Schema } from "effect";
 import { readJsonFixture } from "#evals/corpus";
 import { INTERLEAVE_VERSION, interleaveCorpus } from "#evals/structuring/assign/interleave";
 import { applyOverrides } from "#evals/structuring/assign/overrides";
@@ -78,15 +78,34 @@ const tunedScorer = (weights: Option.Option<string>) =>
       ),
   });
 
+export class UnknownScriptsError extends Schema.TaggedError<UnknownScriptsError>()(
+  "UnknownScriptsError",
+  { corpus: Schema.String, scripts: Schema.Array(Schema.String) },
+) {}
+
+export type AssignCorpusOptions = Pick<AssignRunOptions, "corpus" | "split" | "weights"> &
+  Partial<Pick<AssignRunOptions, "scripts">>;
+
 export const loadAssignCorpus = Effect.fn("evals.structuring.loadAssignCorpus")(function* (
-  options: Pick<AssignRunOptions, "corpus" | "split" | "weights">,
+  options: AssignCorpusOptions,
 ) {
   const { scripts, version } = yield* loadCorpus(options);
   const scorer = yield* tunedScorer(options.weights);
   const { similarity, retrieve } = offlineModels(scripts);
+  const selected = options.scripts ?? [];
+  const unknown = Array.filter(
+    selected,
+    (id) => !Array.some(scripts, (script) => script.id === id),
+  );
+
+  if (Array.isNonEmptyReadonlyArray(unknown)) {
+    return yield* new UnknownScriptsError({ corpus: options.corpus, scripts: unknown });
+  }
 
   return {
-    scripts,
+    scripts: Array.isNonEmptyReadonlyArray(selected)
+      ? Array.filter(scripts, ({ id }) => Array.contains(selected, id))
+      : scripts,
     version,
     scorer,
     retrieve,

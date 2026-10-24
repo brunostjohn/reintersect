@@ -1,3 +1,4 @@
+import type { FileUpload } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { AiPrivacyMode } from "@reintersect/effect/services";
 import { Array, Effect } from "effect";
@@ -52,3 +53,31 @@ export const withDiscordContentPrivacy =
     Effect.flatMap(conversationsHaveDiscordContent(postIds), (found) =>
       withAiPrivacyWhen(found)(effect),
     );
+
+type UploadPlacement = Pick<FileUpload, "uploadLocation" | "locationId">;
+
+const uploadHasDiscordContent = Effect.fn("ai.uploadHasDiscordContent")(function* ({
+  uploadLocation,
+  locationId,
+}: UploadPlacement) {
+  const db = yield* PrismaService;
+
+  if (locationId === null) return false;
+  if (uploadLocation === "Post") return yield* conversationsHaveDiscordContent([locationId]);
+  if (uploadLocation !== "Comment") return false;
+
+  const reply = yield* db.teamMessageBoardPostComment.findFirst({
+    where: {
+      id: locationId,
+      OR: [{ connectReplica: DISCORD_MIRRORED }, { chatArchiveMessage: DISCORD_IMPORTED }],
+    },
+    select: { id: true },
+  });
+
+  return reply !== null;
+});
+
+export const withUploadDiscordPrivacy =
+  (upload: UploadPlacement) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.flatMap(uploadHasDiscordContent(upload), (found) => withAiPrivacyWhen(found)(effect));

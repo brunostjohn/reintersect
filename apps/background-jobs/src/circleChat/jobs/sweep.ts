@@ -5,7 +5,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { Array, Clock, Duration, Effect, HashSet, Option, Record, Schema } from "effect";
 import { openCircles } from "#circleChat/place/circle";
 import { sweepProactiveCandidates } from "#circleChat/proactive/sweep";
-import { sweepQuietConversations } from "./quiet.ts";
+import { expireIdleDoing, sweepQuietConversations, sweepUnengagedConversations } from "./quiet.ts";
 import { StructuringScheduling } from "./scheduling.ts";
 
 const SWEEP_BUCKET = Duration.minutes(5);
@@ -124,12 +124,16 @@ export const runStructuringSweep = Effect.gen(function* () {
   const placements = yield* restartStalledPlacement(tick);
   const cards = yield* restartStalledCards(tick);
   const quieted = yield* sweepQuietConversations(nowMs);
+  const faded = yield* sweepUnengagedConversations(nowMs);
+  const expired = yield* expireIdleDoing(nowMs);
   const proactive = yield* sweepProactiveCandidates(nowMs);
 
   yield* Effect.annotateCurrentSpan({
     "circle_chat.sweep.placements_restarted": placements,
     "circle_chat.sweep.cards_restarted": cards,
     "circle_chat.sweep.conversations_quieted": quieted,
+    "circle_chat.sweep.unengaged_quieted": faded,
+    "circle_chat.sweep.doing_expired": expired,
     "circle_chat.sweep.proactive_candidates": proactive,
   });
 });

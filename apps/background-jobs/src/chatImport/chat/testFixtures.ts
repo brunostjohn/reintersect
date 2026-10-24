@@ -16,9 +16,9 @@ import { Effect, Layer, Option, Redacted } from "effect";
 import { runChatCircleStep } from "#chatImport/chat/run";
 import { ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { CardTaskModel } from "#circleChat/cards/model";
-import { jevLayer, PASSING_JEV } from "#circleChat/cards/testFixtures";
 import { DormantCardSearch } from "#circleChat/load/retrieval";
 import { NotificationsTestLayer } from "#testFixtures/notifications";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 export const CHAT_IMPORT_ID = "chat-import-into-chat";
 
@@ -46,7 +46,7 @@ export const ChatImportServicesTest = Layer.mergeAll(
   S3TestLayer,
   AiObservabilityDisabled,
   SilentCardModel,
-  jevLayer(PASSING_JEV),
+  TypeSafeUnconfiguredTestLayer,
 );
 
 export const ChatImportTestLayer = Layer.mergeAll(

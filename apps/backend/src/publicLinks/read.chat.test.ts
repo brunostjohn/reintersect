@@ -238,6 +238,42 @@ describe("public link read endpoint for a chat conversation", () => {
   );
 
   it.scoped(
+    "reads a snapshot stored before engaged as engaged and keeps a stored false",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { token, linkId } = yield* seedChatConversationLink("outcome");
+      const { payload } = yield* db.publicLinkSnapshot.findUniqueOrThrow({
+        where: { publicLinkId: linkId },
+        select: { payload: true },
+      });
+      const storeEngaged = (engaged: boolean | undefined) =>
+        db.publicLinkSnapshot.update({
+          where: { publicLinkId: linkId },
+          data: {
+            payload: JSON.parse(
+              JSON.stringify(payload, (key, value) => (key === "engaged" ? engaged : value)),
+            ),
+          },
+        });
+
+      yield* storeEngaged(undefined);
+
+      const before = yield* readPublicLinkJson(`/public-links/${token}`);
+
+      yield* storeEngaged(false);
+
+      const after = yield* readPublicLinkJson(`/public-links/${token}`);
+
+      expect(JSON.stringify(payload)).toContain('"engaged":true');
+      expect(before.status).toBe(200);
+      expect(before.body.payload.card.status).toMatchObject({ phase: "decided", engaged: true });
+      expect(after.status).toBe(200);
+      expect(after.body.payload.card.status).toMatchObject({ phase: "decided", engaged: false });
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
     "answers 404 once the sharer leaves the circle",
     Effect.fn(function* () {
       const db = yield* PrismaService;

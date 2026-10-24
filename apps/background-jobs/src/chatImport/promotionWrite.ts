@@ -118,6 +118,7 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
         postId,
         title: surfaceTitle({ title: plan.title, aiGeneratedTitle: null }),
         feedEventId: Option.some(postEventId),
+        engaged: true,
       });
       yield* Effect.when(
         db.$executeRaw(Prisma.sql`

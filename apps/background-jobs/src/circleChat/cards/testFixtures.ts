@@ -1,16 +1,15 @@
-import type { TypeSafeRequestError, TypeSafeUnavailableError } from "@reintersect/effect/errors";
-import type { AgreedJevAnswers } from "#circleChat/agreed/types";
+import type { SettledProposal } from "@reintersect/chat-structuring/contract";
 import type { CardModelRequest, CardModelResponse } from "#circleChat/cards/model";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { AiObservabilityDisabled, TypeSafe } from "@reintersect/effect/services";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { PosthogTestLayer } from "@reintersect/effect/test/posthog";
 import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, createAllDbsLayer, runMutator } from "@reintersect/zero/test";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Array, Effect, Layer, Option, Schema } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { CardTaskModel } from "#circleChat/cards/model";
 import { promptText } from "#circleChat/prompts/cache";
@@ -31,50 +30,34 @@ const stubCardModel = (answer: CardAnswers) =>
     }),
   );
 
-export const jevAnswers = ({ agreed, proposal, pushback }: AgreedJevAnswers) => ({
-  agreed: { type: "noul", noul: agreed },
-  proposal: { type: "noul", noul: proposal },
-  pushback: { type: "noul", noul: pushback },
+export interface SettledProposalFixture extends Partial<SettledProposal> {
+  readonly proposalId: string;
+  readonly statement: string;
+}
+
+export const settledAnswer = (...proposals: ReadonlyArray<SettledProposalFixture>) => ({
+  proposals: Array.map(
+    proposals,
+    (proposal): SettledProposal => ({
+      kind: "plan",
+      commits: true,
+      acceptanceIds: [],
+      objectionIds: [],
+      ...proposal,
+    }),
+  ),
 });
 
-export type JevAnswer = (
-  state: unknown,
-) => Effect.Effect<unknown, TypeSafeRequestError | TypeSafeUnavailableError>;
-
-export const PASSING_JEV: JevAnswer = () =>
-  Effect.succeed(jevAnswers({ agreed: 0.96, proposal: 0.91, pushback: 0.04 }));
-
-export const jevLayer = (answer: JevAnswer) =>
-  Layer.succeed(
-    TypeSafe,
-    TypeSafe.make({
-      isConfigured: true,
-      systemOne: ({ state }) =>
-        answer(state).pipe(
-          Effect.map((answers) => ({
-            model: "jev-test",
-            answers,
-            usage: { input_tokens: 120, output_tokens: 3 },
-          })),
-        ) as never,
-    }),
-  );
-
-export const cardTestLayerWith = (
-  model: Layer.Layer<CardTaskModel>,
-  jev: JevAnswer = PASSING_JEV,
-) =>
+export const cardTestLayerWith = (model: Layer.Layer<CardTaskModel>) =>
   Layer.mergeAll(
     createAllDbsLayer({ seed: true }),
     PosthogTestLayer,
     RedisTestLayer,
     AiObservabilityDisabled,
     model,
-    jevLayer(jev),
   );
 
-export const cardTestLayer = (answer: CardAnswers, jev: JevAnswer = PASSING_JEV) =>
-  cardTestLayerWith(stubCardModel(answer), jev);
+export const cardTestLayer = (answer: CardAnswers) => cardTestLayerWith(stubCardModel(answer));
 
 export interface SendAtOptions {
   readonly ctx: typeof BRUNO_CTX;

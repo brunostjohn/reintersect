@@ -84,3 +84,15 @@ export const AGREEMENT_EMOJI = /\u{1F44D}|\u{1F44C}|✅|\u{1F4AF}|\u{1F64C}|✔/
 export const LAUGHTER_EMOJI = /\u{1F602}|\u{1F923}|\u{1F605}|\u{1F62D}|\u{1F480}|\u{1F606}/u;
 
 export const COMPLETION_EMOJI = /✅|\u{1F680}/u;
+
+export const FINISHED_CUE =
+  /\b(?:fixed|shipped|merged|deployed|done|sorted|live|landed|released|resolved|finished|just did|works now|working now|works again|working again|in prod|in production)\b|✅|\u{1F680}/u;
+
+export const DOING_CUE =
+  /(?:^|[,.!?;:]\s*)(?:(?:ok|okay|yep|yeah|sure|will do),?\s+)?on (?:it|this)\b|\b(?:i'm|im|i am) on (?:it|this)\b|\b(?:working on|pr up|pr is up|fixing|looking into|digging into|investigating|debugging|queueing|queuing|deploying|rolling (?:it |this |that )?out|rerunning|restarting|doing it now|doing that now|in progress)\b/;
+
+export const ACKNOWLEDGING =
+  /^(?:amazing|awesome|neat|sweet|legend|lovely|brilliant|nice one|well done|wow|yay|woo+|hero|excellent|fantastic|incredible|finally|let's go|lets go)\b/;
+
+export const ACKNOWLEDGING_EMOJI =
+  /\u{1F44D}|\u{1F44C}|✅|\u{1F4AF}|\u{1F64C}|✔|\u{1F389}|❤|\u{1F525}|\u{1F64F}|\u{1F44F}|\u{1F680}|\u{1F973}/u;

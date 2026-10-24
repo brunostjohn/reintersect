@@ -91,8 +91,10 @@ export const PublicChatCardSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   whereStands: Schema.NullOr(Schema.String),
+  lineShown: Schema.optionalWith(Schema.Boolean, { default: () => true }),
   status: Schema.Struct({
     phase: ConversationPhaseSchema,
+    engaged: Schema.optionalWith(Schema.Boolean, { default: () => true }),
     label: Schema.NullOr(Schema.String),
     icon: Schema.NullOr(Schema.String),
     waitingOn: Schema.Array(ConnectViewAuthorSchema),

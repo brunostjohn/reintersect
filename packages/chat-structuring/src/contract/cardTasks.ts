@@ -28,6 +28,7 @@ export const LineInputSchema = Schema.Struct({
 
 export const LineOutputSchema = Schema.Struct({
   line: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(LINE_MAX_LENGTH)),
+  show: Schema.Boolean,
 });
 
 export const StatusInputSchema = Schema.Struct({
@@ -50,11 +51,46 @@ export const SettledInputSchema = Schema.Struct({
   messages: Schema.NonEmptyArray(ChatMessageSchema),
 });
 
-export const SettledOutputSchema = Schema.Struct({
-  agreed: Schema.Boolean,
+export const SETTLED_PROPOSAL_KINDS = [
+  "plan",
+  "choice",
+  "priority",
+  "defer",
+  "way_of_working",
+  "principle",
+  "logistics",
+  "task_request",
+  "status_update",
+  "answer",
+  "opinion",
+  "joke",
+] as const;
+
+export const SettledProposalKindSchema = Schema.Literal(...SETTLED_PROPOSAL_KINDS);
+
+export type SettledProposalKind = typeof SettledProposalKindSchema.Type;
+
+export const COMMITTING_PROPOSAL_KINDS: ReadonlyArray<SettledProposalKind> = [
+  "plan",
+  "choice",
+  "priority",
+  "defer",
+  "way_of_working",
+];
+
+export const SETTLED_PROPOSALS_MAX = 3;
+
+export const SettledProposalSchema = Schema.Struct({
+  proposalId: IdSchema,
+  kind: SettledProposalKindSchema,
+  commits: Schema.Boolean,
+  acceptanceIds: Schema.Array(IdSchema),
+  objectionIds: Schema.Array(IdSchema),
   statement: ShortTextSchema,
-  evidenceMessageIds: Schema.Array(IdSchema),
-  confidence: ConfidenceSchema,
+});
+
+export const SettledOutputSchema = Schema.Struct({
+  proposals: Schema.Array(SettledProposalSchema),
 });
 
 export type TitleInput = typeof TitleInputSchema.Type;
@@ -64,4 +100,5 @@ export type LineOutput = typeof LineOutputSchema.Type;
 export type StatusInput = typeof StatusInputSchema.Type;
 export type StatusOutput = typeof StatusOutputSchema.Type;
 export type SettledInput = typeof SettledInputSchema.Type;
+export type SettledProposal = typeof SettledProposalSchema.Type;
 export type SettledOutput = typeof SettledOutputSchema.Type;

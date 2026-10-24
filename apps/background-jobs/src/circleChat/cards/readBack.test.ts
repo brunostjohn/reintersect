@@ -11,7 +11,9 @@ const card = (overrides: Partial<CardReadBack> = {}) =>
     titleSource: "machine",
     titleText: "Launch email owner",
     whereStands: "Fabia owns it",
+    lineShown: true,
     openQuestions: [QUESTION],
+    engaged: false,
     ...overrides,
   });
 
@@ -57,6 +59,25 @@ describe("cardUpdateLanded", () => {
     );
   });
 
+  it("reports a line whose shown flag differs as not landed", () => {
+    expect(
+      cardUpdateLanded(card(), {
+        postId: "post-1",
+        revision: 5,
+        whereStands: "Fabia owns it",
+        lineShown: false,
+      }),
+    ).toBe(false);
+    expect(
+      cardUpdateLanded(card(), {
+        postId: "post-1",
+        revision: 5,
+        whereStands: "Fabia owns it",
+        lineShown: true,
+      }),
+    ).toBe(true);
+  });
+
   it("never treats an agreement as already landed", () => {
     expect(
       cardUpdateLanded(card(), {
@@ -66,6 +87,13 @@ describe("cardUpdateLanded", () => {
         agreedStatement: "Fabia sends the launch email.",
       }),
     ).toBe(false);
+  });
+
+  it("lands engaged once the card is engaged, whoever set it", () => {
+    expect(
+      cardUpdateLanded(card({ engaged: true }), { postId: "post-1", revision: 5, engaged: true }),
+    ).toBe(true);
+    expect(cardUpdateLanded(card(), { postId: "post-1", revision: 5, engaged: true })).toBe(false);
   });
 
   it("reports a missing card as not landed", () => {

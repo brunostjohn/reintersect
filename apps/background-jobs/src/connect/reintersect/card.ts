@@ -30,6 +30,7 @@ export const SOURCE_CARD_SELECT = {
   phaseSource: true,
   phaseChangedAt: true,
   whereStands: true,
+  lineShown: true,
   waitingWhy: true,
   waitingOnRoom: true,
   agreedStatement: true,
@@ -37,6 +38,7 @@ export const SOURCE_CARD_SELECT = {
   agreedEvidenceMessageIds: true,
   agreedAt: true,
   agreedProposalScore: true,
+  engaged: true,
   openQuestions: true,
   lastMessageAt: true,
   revision: true,
@@ -187,6 +189,7 @@ export const mirroredCard = Effect.fn("connect.structure.mirroredCard")(function
     phaseSource: card.phaseSource,
     phaseChangedAt: card.phaseChangedAt.getTime(),
     whereStands: card.whereStands,
+    lineShown: card.lineShown,
     waitingWhy: card.waitingWhy,
     waitingOnRoom: card.waitingOnRoom,
     agreedStatement: card.agreedStatement,
@@ -194,6 +197,7 @@ export const mirroredCard = Effect.fn("connect.structure.mirroredCard")(function
     agreedEvidenceMessageIds: messageList(card.agreedEvidenceMessageIds),
     agreedAt: card.agreedAt?.getTime() ?? null,
     agreedProposalScore: card.agreedProposalScore,
+    engaged: card.engaged,
     openQuestions: Array.filterMap(openQuestions, (question) =>
       Option.flatMap(message(question.messageId), (messageId) =>
         Option.map(authorOf(messageId), (askedBy) => ({ messageId, askedBy, addressedTo: [] })),

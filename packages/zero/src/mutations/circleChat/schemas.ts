@@ -220,11 +220,13 @@ const CardUpdateSchema = Schema.Struct({
   revision: Schema.Int,
   titleText: Schema.optional(MachineTitleSchema),
   whereStands: Schema.optional(Schema.NullOr(Schema.String)),
+  lineShown: Schema.optional(Schema.Boolean),
   agreedStatement: Schema.optional(Schema.NullOr(Schema.String)),
   agreedMessageId: Schema.optional(Schema.NullOr(Schema.String)),
   agreedEvidenceMessageIds: Schema.optional(Schema.Array(Schema.String)),
   agreedProposalScore: Schema.optional(Schema.NullOr(Schema.Number.pipe(Schema.between(0, 1)))),
   openQuestions: Schema.optional(OpenQuestionsSchema.pipe(Schema.maxItems(OPEN_QUESTIONS_MAX))),
+  engaged: Schema.optional(Schema.Literal(true)),
 });
 
 export type CardUpdate = typeof CardUpdateSchema.Type;

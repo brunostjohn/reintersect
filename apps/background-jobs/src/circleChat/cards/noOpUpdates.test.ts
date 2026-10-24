@@ -22,8 +22,8 @@ const ANSWERS: Record<string, unknown> = {
     evidenceMessageIds: [],
     confidence: 0.6,
   },
-  settled: { agreed: false, statement: "", evidenceMessageIds: [], confidence: 0.9 },
-  line: { line: SHORT_LINE },
+  settled: { proposals: [] },
+  line: { line: SHORT_LINE, show: true },
   title: { title: TITLE },
 };
 
@@ -31,7 +31,13 @@ const storedCard = (postId: string) =>
   Effect.flatMap(PrismaService, (db) =>
     db.conversationCard.findUniqueOrThrow({
       where: { id: postId },
-      select: { revision: true, titleText: true, whereStands: true, openQuestions: true },
+      select: {
+        revision: true,
+        titleText: true,
+        whereStands: true,
+        lineShown: true,
+        openQuestions: true,
+      },
     }),
   );
 
@@ -66,7 +72,7 @@ describe("card updates the card already holds", () => {
         });
         yield* db.conversationCard.update({
           where: { id: postId },
-          data: { titleText: TITLE, whereStands: SHORT_LINE },
+          data: { titleText: TITLE, whereStands: SHORT_LINE, lineShown: true },
         });
         yield* TestClock.setTime(startMs + 2 * MINUTE);
 

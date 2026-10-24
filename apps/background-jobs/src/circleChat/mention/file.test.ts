@@ -7,9 +7,9 @@ import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { ServerZero } from "@reintersect/zero/server";
 import { BRUNO_CTX, createAllDbsLayer } from "@reintersect/zero/test";
-import { Clock, Effect, Equal, Exit, Layer, Ref } from "effect";
+import { Clock, Duration, Effect, Equal, Exit, Layer, Ref } from "effect";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
-import { AgentMentionPlacementChangedError } from "#circleChat/mention/file";
+import { AgentMentionPlacementChangedError, MentionPlacementWait } from "#circleChat/mention/file";
 import { agentMentionRequestKey, runAgentMention } from "#circleChat/mention/run";
 import { machinePostId } from "#circleChat/place/apply";
 import { CircleChatSchedulingLive } from "#circleChat/schedulingLive";
@@ -23,6 +23,7 @@ const testLayer = Layer.mergeAll(
     Layer.provideMerge(Layer.merge(BackgroundJobsTestLayer, RedisTestLayer)),
   ),
   NotificationsTestLayer,
+  Layer.succeed(MentionPlacementWait, Duration.zero),
 );
 
 describe("agent mention reverse-commit placement races", () => {

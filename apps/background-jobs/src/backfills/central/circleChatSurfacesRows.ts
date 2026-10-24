@@ -192,6 +192,7 @@ export const settleBackfilledPhases = Effect.fn("backfills.circleChatSurfaces.se
       UPDATE "ConversationCard" card
       SET "phase" = state."phase",
           "phaseChangedAt" = state."changedAt",
+          "engaged" = card."engaged" OR state."phase" = 'decided',
           "updatedAt" = (now() AT TIME ZONE 'UTC')
       FROM (
         SELECT fresh."id",

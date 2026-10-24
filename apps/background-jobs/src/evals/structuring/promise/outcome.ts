@@ -1,6 +1,6 @@
 import type { PromiseAnswer, PromisePromptInput } from "#dmExtras/promises/prompt";
 import type { ExtractedPromise, PromiseSettlement } from "#dmExtras/promises/types";
-import type { PromiseSettled } from "#evals/structuring/promise/artifact";
+import type { PromiseCallRecord, PromiseSettled } from "#evals/structuring/promise/artifact";
 import type {
   PromiseCandidate,
   PromiseClosureOutcome,
@@ -13,6 +13,7 @@ import { Array, HashSet, Option, Order, pipe, Record } from "effect";
 import { localStamp } from "#dmExtras/promises/due";
 import { promiseProblems } from "#dmExtras/promises/problems";
 import { settlePromises } from "#dmExtras/promises/settle";
+import { withoutPromises } from "#dmExtras/promises/standalone";
 import { counterpartsWithout } from "#dmExtras/promises/write";
 import { EMPTY_SETTLED } from "#evals/structuring/promise/artifact";
 import { promiseInputOf } from "#evals/structuring/promise/input";
@@ -41,6 +42,15 @@ export const acceptedAnswer = (
     Option.flatMap((answer) => Option.fromNullable(answer)),
     Option.filter((answer) => promiseProblems(input)(answer).length === 0),
   );
+
+export const promiseAnswersOf = (calls: ReadonlyArray<PromiseCallRecord>) => {
+  const [standalone, promise] = Array.partition(calls, ({ pass }) => pass === "promise");
+  const unclear = Array.flatMap(standalone, ({ unclear: keys }) => keys);
+
+  return Array.map(promise, ({ answer }) =>
+    answer === null ? null : withoutPromises(answer, unclear),
+  );
+};
 
 const isoOf = (dueAt: Option.Option<Date>) =>
   Option.getOrNull(Option.map(dueAt, (due) => due.toISOString()));

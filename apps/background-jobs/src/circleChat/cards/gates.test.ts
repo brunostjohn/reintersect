@@ -1,7 +1,8 @@
+import type { SettledProposal } from "@reintersect/chat-structuring/contract";
 import type { CardState } from "#circleChat/cards/types";
 import { describe, expect, it } from "@effect/vitest";
 import { actOver, DEFAULT_STATUS_SET } from "@reintersect/chat-structuring/status";
-import { Option } from "effect";
+import { Array, Option } from "effect";
 import {
   isLineDue,
   isShortLine,
@@ -12,6 +13,7 @@ import {
   shouldRetitle,
   statusProblems,
   titleProblems,
+  waitedOnReplies,
 } from "#circleChat/cards/gates";
 import { BASE_MS, chatMessage, minutesAfter } from "#circleChat/testFixtures";
 
@@ -138,60 +140,50 @@ const yes = chatMessage({
 });
 
 describe("settled validation", () => {
-  it("rejects an agreement backed only by the proposer or below the confidence bar", () => {
-    const check = settledProblems({
-      messages: [proposal, yes],
-      ask: {
-        trigger: "candidate",
-        candidate: {
-          proposalId: "m-1",
-          proposerId: "maya",
-          implied: false,
-          supporters: ["kai"],
-          evidenceMessageIds: ["m-1", "m-2"],
-          reactionSupporters: [],
-          disputed: false,
-        },
-      },
-    });
-    const agreed = {
-      agreed: true,
-      statement: "Ship on Friday",
-      evidenceMessageIds: ["m-1", "m-2"],
-      confidence: 0.9,
-    };
+  const check = settledProblems([proposal, yes]);
+  const shipFriday: SettledProposal = {
+    proposalId: "m-1",
+    kind: "plan",
+    commits: true,
+    acceptanceIds: ["m-2"],
+    objectionIds: [],
+    statement: "Ship on Friday",
+  };
 
-    expect(check(agreed)).toEqual([]);
-    expect(check({ ...agreed, evidenceMessageIds: ["m-1"] })).toEqual([
-      "The evidence only shows the person who proposed it",
+  it("names each settled problem for the retry", () => {
+    expect(check({ proposals: [shipFriday] })).toEqual([]);
+    expect(check({ proposals: [] })).toEqual([]);
+    expect(check({ proposals: [{ ...shipFriday, acceptanceIds: ["m-9"] }] })).toEqual([
+      "A proposalId, acceptanceIds or objectionIds entry isn't a message id from the transcript",
     ]);
-    expect(check({ ...agreed, confidence: 0.79 })).toEqual([
-      "The confidence is too low to call it agreed",
+    expect(check({ proposals: [shipFriday, { ...shipFriday, kind: "opinion" }] })).toEqual([
+      "A message is listed as a proposal more than once; list each proposal once",
     ]);
-    expect(check({ ...agreed, agreed: false, confidence: 0.1 })).toEqual([]);
+    expect(
+      check({ proposals: [{ ...shipFriday, proposalId: "m-2", acceptanceIds: ["m-1"] }] }),
+    ).toEqual(["acceptanceIds and objectionIds list only messages that come after their proposal"]);
+    expect(check({ proposals: [{ ...shipFriday, statement: " " }] })).toEqual([
+      "Every proposal needs a statement",
+    ]);
+    expect(
+      check({
+        proposals: Array.map(["m-1", "m-1", "m-1", "m-1"], (proposalId, index) => ({
+          ...shipFriday,
+          proposalId,
+          statement: `Option ${index}`,
+        })),
+      }),
+    ).toEqual([
+      "List at most 3 proposals: the ones that matter for where the conversation stands, always including the newest one anyone responded to",
+      "A message is listed as a proposal more than once; list each proposal once",
+    ]);
   });
 
-  it("takes the proposer of a signal ask from the earliest message the answer cites", () => {
-    const check = settledProblems({
-      messages: [proposal, yes],
-      ask: {
-        trigger: "signal",
-        signals: [
-          { kind: "agreement", messageId: "m-2", targetId: "m-1", actorId: "kai", atMs: 0 },
-        ],
-      },
-    });
-    const agreed = {
-      agreed: true,
-      statement: "Ship on Friday",
-      evidenceMessageIds: ["m-2", "m-1"],
-      confidence: 0.9,
-    };
-
-    expect(check(agreed)).toEqual([]);
-    expect(check({ ...agreed, evidenceMessageIds: ["m-2"] })).toEqual([
-      "The evidence only shows the person who proposed it",
-    ]);
+  it("leaves a proposal only its proposer backs, or one nobody commits to, to the code gate", () => {
+    expect(check({ proposals: [{ ...shipFriday, acceptanceIds: [] }] })).toEqual([]);
+    expect(check({ proposals: [{ ...shipFriday, kind: "principle", commits: false }] })).toEqual(
+      [],
+    );
   });
 });
 
@@ -215,13 +207,26 @@ describe("status validation", () => {
     ).toEqual([]);
     expect(
       statusProblems({ statusSet: DEFAULT_STATUS_SET, messages: [ask] })({
-        statusId: "done",
+        statusId: "decided",
         waitingOn: [],
         waitingOnRoom: false,
         evidenceMessageIds: [],
         confidence: 0.9,
       }),
-    ).toEqual(["Only discussing, waiting or agreed statuses can be chosen"]);
+    ).toEqual([
+      "Decided and quiet statuses can't be chosen: a Decision sets decided and time sets quiet",
+    ]);
+    expect(
+      statusProblems({ statusSet: DEFAULT_STATUS_SET, messages: [ask] })({
+        statusId: "done",
+        waitingOn: [],
+        waitingOnRoom: false,
+        evidenceMessageIds: ["q-1"],
+        confidence: 0.9,
+      }),
+    ).toEqual([
+      "done needs an evidence message from the person who did the work, or Reintersect's own answer, saying it's finished (fixed, shipped, merged, live, sorted), or else the question and someone else's answer to it",
+    ]);
   });
 
   it("checks a room wait against an open question to the room", () => {
@@ -276,6 +281,147 @@ describe("the status model gate", () => {
     expect(
       needsStatusModel({ acted, heardThroughMs: Option.some(Date.parse(minutesAfter(2))) }),
     ).toBe(false);
+  });
+
+  const heardFirst = Option.some(Date.parse(minutesAfter(0)));
+  const later = (id: string, authorId: string, text: string, minutes: number) =>
+    chatMessage({ id, authorId, text, createdAt: minutesAfter(minutes) });
+  const fixed = later("w2", "rafe", "thumbnail fix is live, images are sharp now", 1);
+
+  it("asks the model about an unheard finished or doing statement", () => {
+    expect(needsStatusModel({ acted: actOver([plan, fixed]), heardThroughMs: heardFirst })).toBe(
+      true,
+    );
+    expect(
+      needsStatusModel({
+        acted: actOver([plan, later("w2", "rafe", "safe area inset. fixing", 1)]),
+        heardThroughMs: heardFirst,
+      }),
+    ).toBe(true);
+    expect(
+      needsStatusModel({
+        acted: actOver([plan, later("w2", "ada", "they're blocked on it", 1)]),
+        heardThroughMs: heardFirst,
+      }),
+    ).toBe(false);
+  });
+
+  it("asks the model about an acknowledgement of a finished statement or an answer", () => {
+    const heardFix = Option.some(Date.parse(minutesAfter(1)));
+    const asked = later("q1", "odile", "can you add me to the testflight?", 0);
+    const answered = chatMessage({
+      id: "q2",
+      authorId: "rafe",
+      text: "u r on the testflight",
+      replyToId: "q1",
+      createdAt: minutesAfter(1),
+    });
+
+    expect(
+      needsStatusModel({
+        acted: actOver([plan, fixed, later("w3", "tove", "oh nice", 2)]),
+        heardThroughMs: heardFix,
+      }),
+    ).toBe(true);
+    expect(
+      needsStatusModel({
+        acted: actOver([asked, answered, later("q3", "odile", "ty", 2)]),
+        heardThroughMs: heardFix,
+      }),
+    ).toBe(true);
+    expect(
+      needsStatusModel({
+        acted: actOver([plan, later("w3", "tove", "oh nice", 2)]),
+        heardThroughMs: heardFix,
+      }),
+    ).toBe(false);
+  });
+
+  it("asks the model about an unheard acknowledging reaction on a finished statement", () => {
+    const acted = actOver([plan, fixed]);
+    const heardFix = Option.some(Date.parse(minutesAfter(1)));
+    const reaction = (actorId: string, emoji: string) => ({
+      messageId: "w2",
+      emoji,
+      actorId,
+      atMs: Date.parse(minutesAfter(2)),
+    });
+
+    expect(
+      needsStatusModel({ acted, heardThroughMs: heardFix, reactions: [reaction("tove", "🙌")] }),
+    ).toBe(true);
+    expect(
+      needsStatusModel({ acted, heardThroughMs: heardFix, reactions: [reaction("rafe", "🙌")] }),
+    ).toBe(false);
+    expect(
+      needsStatusModel({ acted, heardThroughMs: heardFix, reactions: [reaction("tove", "👀")] }),
+    ).toBe(false);
+  });
+
+  const asked = later("q1", "odile", "can you add me to the testflight?", 0);
+  const replied = actOver([asked, later("q2", "rafe", "u r on the testflight", 1)]);
+
+  it("hears a reply from someone the conversation waits on, apart from the other cues", () => {
+    expect(needsStatusModel({ acted: replied, heardThroughMs: heardFirst })).toBe(false);
+    expect(
+      waitedOnReplies({
+        acted: replied,
+        heardThroughMs: heardFirst,
+        waitingOn: ["rafe"],
+        messageCount: 2,
+      }),
+    ).toEqual(Option.some(["q2"]));
+    expect(
+      waitedOnReplies({
+        acted: replied,
+        heardThroughMs: Option.some(Date.parse(minutesAfter(1))),
+        waitingOn: ["rafe"],
+        messageCount: 2,
+      }),
+    ).toEqual(Option.none());
+  });
+
+  it("doesn't hear a reply from someone it isn't waiting on", () => {
+    expect(
+      waitedOnReplies({
+        acted: actOver([asked, later("q2", "tove", "u r on the testflight", 1)]),
+        heardThroughMs: heardFirst,
+        waitingOn: ["rafe"],
+        messageCount: 2,
+      }),
+    ).toEqual(Option.none());
+  });
+
+  it("doesn't hear it when the window misses the conversation's first message", () => {
+    expect(
+      waitedOnReplies({
+        acted: replied,
+        heardThroughMs: heardFirst,
+        waitingOn: ["rafe"],
+        messageCount: 41,
+      }),
+    ).toEqual(Option.none());
+  });
+
+  it("waits for someone to acknowledge Reintersect's own reply before asking the model", () => {
+    const reply = chatMessage({
+      id: "a1",
+      authorId: "reintersect",
+      authorKind: "agent",
+      text: "Added the PDF option to the export menu",
+      createdAt: minutesAfter(1),
+    });
+    const heardReply = Option.some(Date.parse(minutesAfter(1)));
+
+    expect(needsStatusModel({ acted: actOver([plan, reply]), heardThroughMs: heardFirst })).toBe(
+      false,
+    );
+    expect(
+      needsStatusModel({
+        acted: actOver([plan, reply, later("a2", "tove", "oh nice", 2)]),
+        heardThroughMs: heardReply,
+      }),
+    ).toBe(true);
   });
 });
 

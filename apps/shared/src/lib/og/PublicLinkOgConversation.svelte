@@ -23,16 +23,18 @@
   <div
     style="display: flex; flex-grow: 1; flex-direction: column; justify-content: center; padding: 24px 0;"
   >
-    <div style="display: flex; align-items: center;">
-      <PublicLinkOgPhase phase={card.status.phase} size={34} color={card.status.tone} />
-      <div
-        style="display: block; min-width: 0; margin-left: 14px; font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -0.5px; color: {card.status.tone}; line-clamp: 1;"
-      >
-        {card.status.label}
+    {#if card.status !== null}
+      <div style="display: flex; margin-bottom: 22px; align-items: center;">
+        <PublicLinkOgPhase phase={card.status.phase} size={34} color={card.status.tone} />
+        <div
+          style="display: block; min-width: 0; margin-left: 14px; font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -0.5px; color: {card.status.tone}; line-clamp: 1;"
+        >
+          {card.status.label}
+        </div>
       </div>
-    </div>
+    {/if}
     <div
-      style="display: block; width: {card.title.width}px; margin-top: 22px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * card.title.tracking}px; line-clamp: {card.title.lines};"
+      style="display: block; width: {card.title.width}px; font-size: {card.title.size}px; font-weight: 600; line-height: {TITLE.leading}; letter-spacing: {card.title.size * card.title.tracking}px; line-clamp: {card.title.lines};"
     >
       {card.title.text}
     </div>

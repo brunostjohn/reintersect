@@ -2,11 +2,9 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient, FileSystem, Path } from "@effect/platform";
 import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
-import { AiObservabilityDisabled, TypeSafe } from "@reintersect/effect/services";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { Array, Effect, type Schema as EffectSchema, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
-import { AGREED_JEV_QUESTIONS_VERSION } from "#circleChat/agreed/questions";
-import { ANSWER_ANCHOR_LABEL } from "#evals/structuring/frontier/jev";
 import { runStatusFrontier, statusFrontierCalls } from "#evals/structuring/frontier/status";
 import { STATUS_RESOLUTION } from "#evals/structuring/status/run";
 
@@ -17,12 +15,16 @@ interface MockGenerateOptions<A, I, R> {
 
 const model = vi.hoisted(() => {
   const state = { agreed: true, settledCalls: 0 };
+  const proposalId = "w055";
+  const acceptanceIds = ["w056", "w057", "w058"];
 
   return {
     state,
     answer: (prompt: string) => {
       if (
-        !prompt.startsWith("You decide whether a conversation in a team chat reached agreement")
+        !prompt.startsWith(
+          "You read one conversation from a team chat and list what people put forward",
+        )
       ) {
         return {
           statusId: "discussing",
@@ -35,13 +37,24 @@ const model = vi.hoisted(() => {
 
       state.settledCalls += 1;
 
+      const ids = [...prompt.split("\nMessages:\n")[1].matchAll(/^\[([^\]]+)\]/gm)].map(
+        ([, id]) => id,
+      );
+
       return {
-        agreed: state.agreed,
-        statement: "Retry for 24 hours, then dead letter with a replay button",
-        evidenceMessageIds: [...prompt.split("\nMessages:\n")[1].matchAll(/^\[([^\]]+)\]/gm)].map(
-          ([, id]) => id,
-        ),
-        confidence: 0.9,
+        proposals:
+          state.agreed && ids.includes(proposalId)
+            ? [
+                {
+                  proposalId,
+                  kind: "plan",
+                  commits: true,
+                  acceptanceIds: acceptanceIds.filter((id) => ids.includes(id)),
+                  objectionIds: [],
+                  statement: "Retry for 24 hours, then dead letter with a replay button",
+                },
+              ]
+            : [],
       };
     },
   };
@@ -69,34 +82,12 @@ vi.mock("#evals/documents/catalog", async (importOriginal) => {
   };
 });
 
-const jev = { proposal: 0.9, requests: 0 };
-
 const testLayer = Layer.mergeAll(
   BunContext.layer,
   FetchHttpClient.layer,
   AiObservabilityDisabled,
   OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
     Layer.provide(FetchHttpClient.layer),
-  ),
-  Layer.succeed(
-    TypeSafe,
-    TypeSafe.make({
-      isConfigured: true,
-      systemOne: () =>
-        Effect.sync(() => {
-          jev.requests += 1;
-
-          return {
-            model: "jev-test",
-            answers: {
-              agreed: { type: "noul", noul: 0.95 },
-              proposal: { type: "noul", noul: jev.proposal },
-              pushback: { type: "noul", noul: 0.05 },
-            },
-            usage: { input_tokens: 300, output_tokens: 3 },
-          };
-        }) as never,
-    }),
   ),
 );
 
@@ -111,18 +102,18 @@ interface ArtifactRow {
   readonly conversation: string;
   readonly atMs: number;
   readonly predicted: { readonly phase: string; readonly waitingOn: ReadonlyArray<string> };
-  readonly withoutJev: { readonly phase: string; readonly waitingOn: ReadonlyArray<string> };
   readonly anchor: {
     readonly predicted: string | null;
     readonly gold: ReadonlyArray<string>;
   } | null;
-  readonly settled: { readonly trigger: "candidate" | "signal" } | null;
+  readonly settled: {
+    readonly trigger: "candidate" | "signal";
+    readonly agreed: boolean;
+    readonly valid: boolean;
+  } | null;
 }
 
-const runWithSettled = Effect.fn("test.runWithSettled")(function* (
-  agreed: boolean,
-  jevProposal = 0.9,
-) {
+const runWithSettled = Effect.fn("test.runWithSettled")(function* (agreed: boolean) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
@@ -130,8 +121,6 @@ const runWithSettled = Effect.fn("test.runWithSettled")(function* (
 
   model.state.agreed = agreed;
   model.state.settledCalls = 0;
-  jev.proposal = jevProposal;
-  jev.requests = 0;
 
   yield* runStatusFrontier({
     task: "status",
@@ -155,16 +144,17 @@ const runWithSettled = Effect.fn("test.runWithSettled")(function* (
     identity: artifact.identity,
     anchors: artifact.score.anchors,
     settledCalls: model.state.settledCalls,
-    jevRequests: jev.requests,
-    snapshots: artifact.snapshots.length,
     triggers: Array.dedupe(
       Array.filterMap(rows, ({ settled }) =>
         Option.map(Option.fromNullable(settled), ({ trigger }) => trigger),
       ),
     ),
     agreedMoment: Option.map(moment, ({ predicted }) => predicted),
-    withoutJev: Option.map(moment, ({ withoutJev }) => withoutJev),
     agreedAnchor: Option.flatMap(moment, ({ anchor }) => Option.fromNullable(anchor)),
+    agreedSettled: Option.map(
+      Option.flatMap(moment, ({ settled }) => Option.fromNullable(settled)),
+      (trace) => ({ agreed: trace.agreed, valid: trace.valid }),
+    ),
   };
 });
 
@@ -177,56 +167,36 @@ describe("frontier status run resolves each snapshot the way a card refresh does
           identity,
           anchors,
           settledCalls,
-          jevRequests,
           agreedMoment,
           agreedAnchor,
+          agreedSettled,
           triggers,
         } = yield* runWithSettled(true);
         const planned = yield* statusFrontierCalls;
         const plannedSettled = Array.filter(planned, ({ label }) => label === "settled");
-        const plannedJev = Array.filter(planned, ({ label }) => label === "jev agreed");
-        const plannedAnchors = Array.filter(planned, ({ label }) => label === ANSWER_ANCHOR_LABEL);
 
         expect(agreedMoment).toEqual(Option.some({ phase: "agreed", waitingOn: [] }));
         expect(agreedAnchor).toEqual(
           Option.some({ predicted: "w055", gold: ["w055", "w056", "w057", "w058"] }),
         );
+        expect(agreedSettled).toEqual(Option.some({ agreed: true, valid: true }));
         expect(anchors.scored).toBeGreaterThan(0);
         expect([...triggers].sort()).toEqual(["candidate", "signal"]);
         expect(settledCalls).toBe(plannedSettled.length);
         expect(settledCalls).toBeGreaterThan(0);
-        expect(jevRequests).toBeGreaterThanOrEqual(plannedJev.length);
-        expect(jevRequests).toBeLessThanOrEqual(plannedJev.length + plannedAnchors.length);
-        expect(plannedAnchors.length).toBeGreaterThan(0);
-        expect(jevRequests).toBeGreaterThan(0);
-        expect(identity).toMatchObject({
-          resolution: STATUS_RESOLUTION,
-          jev: { questionsVersion: AGREED_JEV_QUESTIONS_VERSION },
-        });
+        expect(identity).toMatchObject({ resolution: STATUS_RESOLUTION });
       }).pipe(Effect.provide(testLayer)),
     { timeout: 120_000 },
   );
 
   it.scoped(
-    "holds the agreed moment back when Jev says the proposal proposes nothing, and records the settled-alone reading beside it",
+    "stays Discussing when the settled answer names no proposal",
     () =>
       Effect.gen(function* () {
-        const { agreedMoment, withoutJev, snapshots } = yield* runWithSettled(true, 0.1);
+        const { agreedMoment, agreedSettled } = yield* runWithSettled(false);
 
         expect(agreedMoment).toEqual(Option.some({ phase: "discussing", waitingOn: [] }));
-        expect(withoutJev).toEqual(Option.some({ phase: "agreed", waitingOn: [] }));
-        expect(snapshots).toBeGreaterThan(0);
-      }).pipe(Effect.provide(testLayer)),
-    { timeout: 120_000 },
-  );
-
-  it.scoped(
-    "stays Discussing when the settled answer says the proposal wasn't agreed",
-    () =>
-      Effect.gen(function* () {
-        const { agreedMoment } = yield* runWithSettled(false);
-
-        expect(agreedMoment).toEqual(Option.some({ phase: "discussing", waitingOn: [] }));
+        expect(agreedSettled).toEqual(Option.some({ agreed: false, valid: true }));
       }).pipe(Effect.provide(testLayer)),
     { timeout: 120_000 },
   );

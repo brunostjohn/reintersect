@@ -158,6 +158,9 @@ export const runAssign = Effect.fn("evals.structuring.assign.run")(function* <E,
         thresholds: corpus.scorer.thresholds,
         retrieval: "tfidf",
         scripts: corpus.scripts.length,
+        ...(Array.isNonEmptyReadonlyArray(options.scripts)
+          ? { scriptIds: Array.map(corpus.scripts, ({ id }) => id) }
+          : {}),
         pipelines: Array.map(specs, ({ identity }) => identity),
       },
       pipelines: Array.map(scored, ({ report, ml, usage }) => ({

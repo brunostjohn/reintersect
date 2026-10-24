@@ -94,6 +94,7 @@ export const circleChatCorrectionMutators = {
       const cardRevision = yield* cardRevisionOf(fromPostId);
 
       yield* createChatConversation({
+        engaged: true,
         postId,
         teamId,
         titleText: "",
@@ -153,6 +154,7 @@ export const circleChatCorrectionMutators = {
       const cardRevision = yield* cardRevisionOf(postId);
 
       yield* createChatConversation({
+        engaged: true,
         postId: newPostId,
         teamId,
         titleText,

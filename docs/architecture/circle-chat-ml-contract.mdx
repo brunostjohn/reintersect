@@ -36,6 +36,19 @@ one stored promise before its owner is reminded about it. See §4.8.
 </Note>
 
 <Note>
+Amended 2026-10-23 (contract version `2026-10-23.1`): a `promise` target carries up to 12 context
+messages, taken from the target's own conversation, instead of 3 (`PROMISE_CONTEXT_MAX`).
+Placement targets keep 3. See §4.7.
+</Note>
+
+<Note>
+Amended 2026-10-23 (contract version `2026-10-23.2`): the `line` output gains `show`, true only
+when the line tells a reader something the title and the status don't (an outcome, what is
+blocking it, who has it, or what is still open). The line is still written every time; the product
+shows it to people only when `show` is true and the conversation is engaged. See §4.2.
+</Note>
+
+<Note>
 Amended 2026-10-12, no contract version change: DMs are training data, like circles. Every DM
 model call (`settled`, `promise` and `promise_check`) is logged with its exact input, both answers
 and its outcome, and exports in four new feeds: `dm-messages`, `dm-tasks`, `dm-pair-states` and
@@ -150,7 +163,8 @@ interface ChatMessage {
   threadRootId?: string;       // explicit thread / pane
   mentions: string[];          // member ids
   references: string[];        // normalised reference keys
-  attachments: { kind: "image" | "video" | "file" | "doc" | "gif"; name?: string; caption?: string }[];
+  attachments: { kind: "image" | "video" | "file" | "doc" | "gif"; name?: string; caption?: string; text?: string }[];
+  blocks?: { kind: "app" | "reference" | "run" | "decision" | "chat" | "poll"; title?: string; summary?: string }[];
   reactions: { emoji: string; actorIds: string[] }[];
   source: "native" | "slack" | "discord";
 }
@@ -184,15 +198,15 @@ interface StatusSet {
 | `link` | message + 3 preceding messages, candidate cards + NEW + SMALLTALK | a score per candidate (listwise, calibrated) | 50 ms GPU / 150 ms CPU for ≤ 20 candidates | every message not settled by rules |
 | `assign` | live cards, recent stream window (≤ 40 messages), target message ids (≤ 10), lookahead messages | per target `{ messageId, conversation: existingId \| "new:<k>" \| "smalltalk", confidence }`, plus `newConversations: [{ key, titleHint }]` | 3 s | about 20-40% of messages |
 | `title` | card + its messages | `{ title }`, ≤ 60 chars, sentence case, specific, no trailing period | 5 s | per conversation, debounced |
-| `line` | card + latest messages + events | `{ line }`, ≤ 90 chars, present tense, names people | 5 s | per conversation, debounced |
+| `line` | card + latest messages + events | `{ line, show }`: `line` ≤ 90 chars, present tense, names people; `show` says whether it adds anything beyond the title and status | 5 s | per conversation, debounced |
 | `status` | card + latest messages + events + StatusSet | `{ statusId, waitingOn: string[], evidenceMessageIds: string[], confidence }` | 5 s | per conversation change |
-| `settled` | card + messages since the last proposal | `{ agreed: boolean, statement, evidenceMessageIds, confidence }` | 5 s | candidates from act rules, or agreement signals (agreement words or emoji, an agreeing reaction, a short affirmative reply); the logged input carries the `ask` that triggered it |
+| `settled` | card + messages since the last proposal | `{ proposals: [{ proposalId, kind, commits, acceptanceIds, objectionIds, statement }] }`, at most 3; code decides Agreed from them (see [Agreed](/architecture/circle-chat#waiting-on-and-agreed)) | 5 s | candidates from act rules, or agreement signals (agreement words or emoji, an agreeing reaction, a short affirmative reply); the logged input carries the `ask` that triggered it |
 | `status_proposal` | a circle's last N conversations + current StatusSet | `{ proposals: { label, phase, exampleConversationIds }[] }` | batch | weekly per circle |
 | `reopens` | message + nearest Decisions (retrieved) | `{ relation: "reopens" \| "contradicts" \| "consistent" \| "unrelated", decisionId, evidence }` | 5 s | candidates only |
 | `same_topic` | card A + card B (different circles) | `{ relation: "same" \| "related" \| "different", confidence }` | 5 s | candidates only |
 | `answerable` | question + retrieved memory and Decisions | `{ answerable: boolean, answer?, citations: string[] }` | 10 s | unanswered questions after a delay |
 | `consolidate` | a circle's day of messages + assignments | `{ merges, splits, renames }` | batch | nightly |
-| `promise` | source (`dm`, `circleChat` or `call`), now, people, each person's time zone, ≤ 8 targets of `{ message, context ≤ 3, canChange, canRelease }`, ≤ 12 open promises by alias | `{ promises: [{ key, messageId, ownerId, counterpartIds, text, due: { date, time } \| null, confidence, replaces }], withdrawals: [{ messageId, promise, confidence }] }` | 5 s | messages the act tagger marks `commitment`, and lines that could change or release an open promise (§4.7) |
+| `promise` | source (`dm`, `circleChat` or `call`), now, people, each person's time zone, ≤ 8 targets of `{ message, context ≤ 12, canChange, canRelease }`, ≤ 12 open promises by alias | `{ promises: [{ key, messageId, ownerId, counterpartIds, text, due: { date, time } \| null, confidence, replaces }], withdrawals: [{ messageId, promise, confidence }] }` | 5 s | messages the act tagger marks `commitment`, and lines that could change or release an open promise (§4.7) |
 | `promise_check` | source, now, people, each person's time zone, one stored promise, and 1 to 44 messages: ≤ 3 before its line, its line, and the newest 40 said since, with a count of any left out | `{ verdict, evidenceMessageId, text, due, kind, confidence }` | not latency-bound (runs up to 2 h before the due time) | one per promise coming due, one more if it goes overdue after something new was said, and at most one a day for an undated promise (§4.8) |
 
 **The `assign` output** (amended 2026-10-13):
@@ -333,7 +347,8 @@ route seam as the other twelve (`AI_STRUCTURING_PROMISE_{PROVIDER,MODEL,REASONIN
 `openai/gpt-6-luna` at low reasoning).
 
 1. **Candidates come from the act tagger.** Only messages tagged `commitment` are sent, each with at
-   most 3 preceding messages as context. DMs run after each quiet window of a pair; circle chat runs
+   most 12 preceding messages from its own conversation as context (3 before contract
+   `2026-10-23.1`). DMs run after each quiet window of a pair; circle chat runs
    from a one-minute cursor sweep; a call runs once its summary is ready, over the transcript turns of
    member speakers.
 2. **Dates are worked out by the model but checked in code.** The input carries `at` (now) and each
@@ -489,6 +504,28 @@ interface PromiseCheckOutput {
 }
 ```
 
+### 4.9 Amendment 2026-10-22: attachment and block descriptions
+
+Decided by Bruno so titles and lines can say what an image, file or block shows. Contract
+`2026-10-22.2`.
+
+1. **Attachments carry what was derived.** `ChatAttachment.caption` is the derived caption and the
+   new optional `text` is the text read from it: OCR for an image or GIF, the transcript for a
+   video, an excerpt of the extracted text for a doc or file. Each is whitespace-collapsed and at
+   most 300 code points (`DESCRIPTION_MAX`) plus `…`.
+2. **Blocks are a new optional list.** `ChatMessage.blocks` holds the message's non-text nodes:
+   `app` (title and visible text), `reference` (the record's title and its Why it matters line),
+   `run` and `chat` (the agent conversation's title and `running`, `failed` or `finished`),
+   `decision`, and `poll` (question and options). Titles and summaries follow the same bound, and
+   a message carries at most six. Old rows have neither field and decode unchanged.
+3. **`modelText` renders them.** After the head, one line per attachment that has something to say
+   (`[image] <caption>; text: "<text>"`, `[doc: <name>] text: "<excerpt>"`; a doc always renders,
+   as before) and one per block (`[block <kind>: <title>] <summary>`). An attachment with nothing
+   known renders nothing, so messages without descriptions read exactly as they did.
+4. **Acts stay on what was written.** The product tags acts, derives Waiting on and checks status
+   answers (`statusViolations`) over messages with the descriptions removed. Exports of the message feed carry no descriptions; task inputs
+   that do are pseudonymised like the rest of their text.
+
 ## 5. Data
 
 ### 5.1 Public datasets
@@ -590,7 +627,7 @@ What the product keeps for training, by table. Server-only unless marked.
 
 | Table | What a row holds |
 | --- | --- |
-| `CardTaskLog` | One row per card task per role: `task`, `role`, `cardRevision`, `postId` (null once the conversation is deleted) and `conversationId` (kept), provider, pipeline, model, `promptVersion`, `rulesVersion`, `contractVersion`, the exact `input` (the status and settled inputs include the card `state` and `timedReactions` the rules read; settled adds `agreementCleared`), `firstOutput` and `firstProblems` before the repair, the final `output` and `problems`, `repaired`, `outcome`, `fallbackReason`, latency, cost, and `lineRetryAt` when a short line was queued for one regeneration (the regeneration is a line-only run whose row has its own request key). `outcome` is `applied`, `overridden` (a valid answer the card didn't take: a status phase the card didn't end on, an Agreed it didn't record, or one Jev rejected, with `fallbackReason` `jev_rejected`), `skipped_person`, `stale`, `logged` (shadow), `failed` or `unavailable`. |
+| `CardTaskLog` | One row per card task per role: `task`, `role`, `cardRevision`, `postId` (null once the conversation is deleted) and `conversationId` (kept), provider, pipeline, model, `promptVersion`, `rulesVersion`, `contractVersion`, the exact `input` (the status and settled inputs include the card `state` and `timedReactions` the rules read; settled adds `agreementCleared`), `firstOutput` and `firstProblems` before the repair, the final `output` and `problems`, `repaired`, `outcome`, `fallbackReason`, latency, cost, and `lineRetryAt` when a short line was queued for one regeneration (the regeneration is a line-only run whose row has its own request key). `outcome` is `applied`, `overridden` (a valid answer the card didn't take: a status phase the card didn't end on, or an Agreed it didn't record; rows from before 2026-10-22 may also carry `fallbackReason` `jev_rejected` from the retired Jev check), `skipped_person`, `stale`, `logged` (shadow), `failed` or `unavailable`. |
 | `CircleTaskLog` | One row per `status_proposal` or `consolidate` run, retries included: request key, `day` (consolidation), provider, model, reasoning, prompt name and version, `rulesVersion`, `contractVersion`, `privacy`, `postIds` and `messageIds` read, the `aliases` map from `C1`/`M1` to ids, the `input` as read, `firstOutput` and `firstProblems`, `output` and `problems`, `repaired`, `reviewed` (what code kept), `outcome` (`applied` once proposals are written, `logged` or `failed`), latency, cost. A proposed `CircleStatus` (Zero) keeps `proposedLabel` and `requestKey`, so a later rename or review joins to the run. |
 | `ConversationStatusChange` (Zero) | Each status change. `postId` goes null when the conversation is deleted; `conversationId` keeps it. Removing a circle status writes no row here (see `remove_status`). |
 | `ConversationCorrection` | Kinds gain `start_conversation` (starting a conversation from a message, formerly logged as `move`), `delete_conversation` (a person deleted the conversation: the unfiled `messageIds`, `fromPhase`, `fromStatusId`, `cardRevision`) and `remove_status` (a person removed a circle status: one row per conversation that wore it, with `fromStatusId`, `fromStatusLabel`, `fromPhase` equal to `toPhase`, `cardRevision`). `post.edit` on a chat conversation writes a `rename`. `dismiss_agreed` carries `fromPhase`, `agreedStatement` and the proposal and evidence ids in `messageIds`; `confirm_agreed` carries `agreedStatement`. `move`, `unfile`, `split` and `start_conversation` carry the source card's `cardRevision`. Every `delete_conversation` has person rows in `MessagePlacementLog` with `overridesPlacementId`. |

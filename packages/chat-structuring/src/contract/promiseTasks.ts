@@ -1,10 +1,12 @@
 import { Schema } from "effect";
-import { PlacementTargetSchema } from "./placementTasks.ts";
+import { ChatMessageSchema } from "./message.ts";
 import { ConfidenceSchema, IdSchema, IsoTimestampSchema, PeopleSchema } from "./primitives.ts";
 
 export const PROMISE_TARGETS_MAX = 8;
 
 export const PROMISE_OPEN_MAX = 12;
+
+export const PROMISE_CONTEXT_MAX = 12;
 
 export const PROMISE_TEXT_MAX_LENGTH = 200;
 
@@ -40,7 +42,8 @@ export const OpenPromiseSchema = Schema.Struct({
 });
 
 export const PromiseTargetSchema = Schema.Struct({
-  ...PlacementTargetSchema.fields,
+  message: ChatMessageSchema,
+  context: Schema.Array(ChatMessageSchema).pipe(Schema.maxItems(PROMISE_CONTEXT_MAX)),
   canChange: Schema.Array(PromiseAliasSchema),
   canRelease: Schema.Array(PromiseAliasSchema),
 });

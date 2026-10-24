@@ -4,16 +4,18 @@ import type {
   StructuringCommand,
   StructuringCorpus,
 } from "#evals/structuring/types";
-import { Array, Either, Option, ParseResult, Record, Schema } from "effect";
+import { CORPUS_IDS } from "@reintersect/chat-structuring/corpus";
+import { Array, Either, Match, Option, ParseResult, Record, Schema } from "effect";
 import { parseEvalFlags } from "#evals/flags";
 import { ML_SCORER_DIRECTORY } from "#evals/structuring/assign/mlScorer";
 import { IRC_SPLITS } from "#evals/structuring/irc/manifest";
 import { PROMISE_EVAL_USAGE, parsePromiseCommand } from "#evals/structuring/promise/args";
+import { parseReplayCommand, REPLAY_EVAL_USAGE } from "#evals/structuring/replay/args";
 
 const STRUCTURING_CORE_USAGE =
-  "structuring: validate |status run|settled run|cards run [--pipeline=rules|frontier] [--allow-paid] [--out=<dir>] | status rescore|settled rescore <run.json> [--agreed-min=<0..1>] [--proposal-min=<0..1>] [--pushback-max=<0..1>] | assign run [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--pipeline=frontier|cascade|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity] | assign tune-scorer [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]] | irc import [--splits=train,dev,test] [--force] | shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]";
+  "structuring: validate |status run|settled run|cards run [--pipeline=rules|frontier] [--allow-paid] [--out=<dir>] | status rescore|settled rescore <run.json> | assign run [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--pipeline=frontier|cascade|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity] [--scripts=<id,id>] | assign tune-scorer [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]] | irc import [--splits=train,dev,test] [--force] | shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]";
 
-export const STRUCTURING_EVAL_USAGE = `${STRUCTURING_CORE_USAGE} | ${PROMISE_EVAL_USAGE}`;
+export const STRUCTURING_EVAL_USAGE = `${STRUCTURING_CORE_USAGE} | ${PROMISE_EVAL_USAGE} | ${REPLAY_EVAL_USAGE}`;
 
 export class StructuringArgsError extends Schema.TaggedError<StructuringArgsError>()(
   "StructuringArgsError",
@@ -43,6 +45,7 @@ const RunFlagsSchema = Schema.Struct({
   "allow-paid": Schema.optionalWith(Schema.BooleanFromString, { default: () => false }),
   weights: Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
   out: Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
+  scripts: Schema.optionalWith(Schema.String, { default: () => "" }),
 });
 
 const TuneFlagsSchema = Schema.Struct({
@@ -71,13 +74,7 @@ const CARD_TASKS = ["status", "settled", "cards"] as const;
 
 const RESCORED_TASKS: ReadonlyArray<RescoredCardTask> = ["status", "settled"];
 
-const Threshold = Schema.NumberFromString.pipe(Schema.between(0, 1));
-
-const RescoreFlagsSchema = Schema.Struct({
-  "agreed-min": Schema.optionalWith(Threshold, { as: "Option" }),
-  "proposal-min": Schema.optionalWith(Threshold, { as: "Option" }),
-  "pushback-max": Schema.optionalWith(Threshold, { as: "Option" }),
-});
+const RescoreFlagsSchema = Schema.Struct({});
 
 const ImportFlagsSchema = Schema.Struct({
   splits: Schema.optionalWith(Schema.String, { default: () => "train,dev,test" }),
@@ -142,6 +139,16 @@ const parseRun = (tokens: ReadonlyArray<string>) =>
       );
     }
 
+    const scripts = Array.filter(flags.scripts.split(","), (id) => id !== "");
+    const unknown = Array.filter(scripts, (id) => !Array.contains(CORPUS_IDS, id));
+
+    if (Array.isNonEmptyReadonlyArray(scripts) && flags.corpus === "interleave") {
+      return Either.left(argsError("--scripts applies to --corpus=fixtures or irc"));
+    }
+    if (flags.corpus === "fixtures" && Array.isNonEmptyReadonlyArray(unknown)) {
+      return Either.left(argsError(`Unknown fixture scripts ${Array.join(unknown, ", ")}`));
+    }
+
     return Either.map(
       corpusOf(flags.corpus),
       (corpus): StructuringCommand => ({
@@ -156,6 +163,7 @@ const parseRun = (tokens: ReadonlyArray<string>) =>
           out: flags.out,
           scorerDirectory: flags["scorer-dir"],
           parity: flags.parity,
+          scripts,
         },
       }),
     );
@@ -218,18 +226,7 @@ const parseRescore = (task: RescoredCardTask, tokens: ReadonlyArray<string>) => 
             RescoreFlagsSchema,
             Array.filter(tokens, (token) => token.startsWith("--")),
           ),
-          (flags): StructuringCommand => ({
-            _tag: "cardTaskRescore",
-            options: {
-              task,
-              path,
-              thresholds: {
-                agreedMin: flags["agreed-min"],
-                proposalMin: flags["proposal-min"],
-                pushbackMax: flags["pushback-max"],
-              },
-            },
-          }),
+          (): StructuringCommand => ({ _tag: "cardTaskRescore", options: { task, path } }),
         ),
     },
   );
@@ -252,11 +249,23 @@ const parseShadowReport = (tokens: ReadonlyArray<string>) =>
 
 const cardTaskOf = (command: string) => Array.findFirst(CARD_TASKS, (task) => task === command);
 
+const parseOwnArgs = (command: string, paths: ReadonlyArray<string>) =>
+  Match.value(command).pipe(
+    Match.when("promise", () =>
+      Option.some<Either.Either<StructuringCommand, string>>(parsePromiseCommand(paths)),
+    ),
+    Match.when("replay", () =>
+      Option.some<Either.Either<StructuringCommand, string>>(parseReplayCommand(paths)),
+    ),
+    Match.orElse(() => Option.none<Either.Either<StructuringCommand, string>>()),
+  );
+
 export const parseStructuringCommand = (
   command: string,
   paths: ReadonlyArray<string>,
 ): Either.Either<StructuringCommand, StructuringArgsError> => {
   const [subcommand = "", ...tokens] = paths;
+  const ownArgs = parseOwnArgs(command, paths);
 
   if (command === "validate") {
     return Array.isNonEmptyReadonlyArray(paths)
@@ -264,7 +273,7 @@ export const parseStructuringCommand = (
       : Either.right({ _tag: "validate" });
   }
   if (command === "shadow-report") return parseShadowReport(paths);
-  if (command === "promise") return Either.mapLeft(parsePromiseCommand(paths), argsError);
+  if (Option.isSome(ownArgs)) return Either.mapLeft(ownArgs.value, argsError);
   if (command === "assign" && subcommand === "run") return parseRun(tokens);
   if (command === "assign" && subcommand === "tune-scorer") return parseTune(tokens);
   if (command === "irc" && subcommand === "import") return parseImport(tokens);
@@ -287,4 +296,5 @@ export const isStructuringCommand = (command: string) =>
   command === "irc" ||
   command === "shadow-report" ||
   command === "promise" ||
+  command === "replay" ||
   Option.isSome(cardTaskOf(command));

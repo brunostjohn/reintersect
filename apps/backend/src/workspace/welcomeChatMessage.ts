@@ -125,6 +125,7 @@ export const seedWelcomeChatMessage = Effect.fn("workspace.seedWelcomeChatMessag
         postId,
         title: surfaceTitle({ title: machineTitle, aiGeneratedTitle: titleText }),
         feedEventId: Option.none(),
+        engaged: true,
       });
     }),
   );

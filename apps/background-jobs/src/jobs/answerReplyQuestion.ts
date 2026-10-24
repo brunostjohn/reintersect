@@ -15,6 +15,7 @@ import { implementJob } from "#lib/jobs/index";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
 import { loadReplyHintContext } from "#memory/replyHintContext";
+import { replyHintSources } from "#memory/replyHintSources";
 import { buildReplyHint, REPLY_HINT_MODEL } from "#memory/replyHints";
 import { retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { connectedCircleIds } from "#services/connectedCircles";
@@ -103,6 +104,7 @@ export const AnswerReplyQuestion = implementJob(AnswerReplyQuestionDefinition, {
     const postId = yield* db.teamMessageBoardPostComment
       .findUnique({ where: { id: replyId }, select: { postId: true } })
       .pipe(Effect.map((filed) => filed?.postId ?? null));
+    const sources = yield* replyHintSources(hint.citations);
     const hintRow = {
       postId,
       status: hint.status,
@@ -114,8 +116,8 @@ export const AnswerReplyQuestion = implementJob(AnswerReplyQuestionDefinition, {
 
     yield* db.postReplyHint.upsert({
       where: { replyId },
-      create: { organizationId, replyId, ...hintRow },
-      update: hintRow,
+      create: { organizationId, replyId, ...hintRow, sources: { createMany: { data: sources } } },
+      update: { ...hintRow, sources: { deleteMany: {}, createMany: { data: sources } } },
     });
     yield* analytics
       .forSubject({

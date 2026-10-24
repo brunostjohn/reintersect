@@ -5,7 +5,6 @@ import type {
   StatusSet,
 } from "@reintersect/chat-structuring/contract";
 import type { CardUpdate } from "@reintersect/zero/mutations";
-import type { AgreedJevCheck } from "#circleChat/agreed/types";
 import type { CardTaskLogRow, SettledCardTask } from "#circleChat/cards/log";
 import type { CardReadBack } from "#circleChat/cards/readBack";
 import type { CardTaskAttempt } from "#circleChat/cards/task";
@@ -33,42 +32,7 @@ interface RowOptions {
   readonly logged: LoggedCardRun<unknown>;
   readonly role: RouteRole;
   readonly outcome: CardTaskOutcome;
-  readonly secondKey: Option.Option<AgreedJevCheck>;
 }
-
-const JEV_REASON_PREFIX = "jev_";
-
-interface SecondKeyHold {
-  readonly outcome: CardTaskOutcome;
-  readonly reason: string;
-}
-
-const heldBySecondKey = (secondKey: Option.Option<AgreedJevCheck>) =>
-  Option.flatMap(secondKey, ({ outcome, reason }) =>
-    Match.value(outcome).pipe(
-      Match.when("accepted", () => Option.none<SecondKeyHold>()),
-      Match.when("rejected", () =>
-        Option.some<SecondKeyHold>({
-          outcome: "overridden",
-          reason: `${JEV_REASON_PREFIX}rejected`,
-        }),
-      ),
-      Match.orElse((held) =>
-        Option.some<SecondKeyHold>({
-          outcome: held,
-          reason: `${JEV_REASON_PREFIX}${reason ?? held}`,
-        }),
-      ),
-    ),
-  );
-
-const outputJson = (value: unknown, secondKey: Option.Option<AgreedJevCheck>) =>
-  JSON.stringify(
-    Option.match(secondKey, {
-      onNone: () => value,
-      onSome: (jev) => (Predicate.isRecord(value) ? { ...value, jev } : { value, jev }),
-    }),
-  );
 
 const baseRow = ({ context, logged, role }: RowOptions) => ({
   id: createId(),
@@ -90,33 +54,21 @@ const servedTierInput = (input: unknown, { tier }: ProviderRoute) =>
     ? {}
     : { input: JSON.stringify({ ...input, serviceTier: tier }) };
 
-const attemptRow = (options: RowOptions, attempt: CardTaskAttempt<unknown>): CardTaskLogRow => {
-  const held = heldBySecondKey(options.secondKey);
-  const reasons = Array.getSomes([
-    attempt.fallbackReason,
-    Option.map(held, ({ reason }) => reason),
-  ]);
-
-  return {
-    ...baseRow(options),
-    ...servedTierInput(options.logged.input, attempt.route),
-    provider: attempt.route.provider,
-    model: attempt.route.model,
-    firstOutput: Option.getOrNull(Option.map(attempt.first, (value) => JSON.stringify(value))),
-    firstProblems: attempt.firstProblems,
-    output: Option.getOrNull(
-      Option.map(attempt.last, (value) => outputJson(value, options.secondKey)),
-    ),
-    problems: attempt.problems,
-    repaired: attempt.repaired,
-    outcome: Option.isSome(attempt.output)
-      ? Option.match(held, { onNone: () => options.outcome, onSome: ({ outcome }) => outcome })
-      : "failed",
-    fallbackReason: Array.isNonEmptyReadonlyArray(reasons) ? Array.join(reasons, ", ") : null,
-    latencyMs: attempt.latencyMs,
-    costUsd: Option.getOrNull(attempt.costUsd),
-  };
-};
+const attemptRow = (options: RowOptions, attempt: CardTaskAttempt<unknown>): CardTaskLogRow => ({
+  ...baseRow(options),
+  ...servedTierInput(options.logged.input, attempt.route),
+  provider: attempt.route.provider,
+  model: attempt.route.model,
+  firstOutput: Option.getOrNull(Option.map(attempt.first, (value) => JSON.stringify(value))),
+  firstProblems: attempt.firstProblems,
+  output: Option.getOrNull(Option.map(attempt.last, (value) => JSON.stringify(value))),
+  problems: attempt.problems,
+  repaired: attempt.repaired,
+  outcome: Option.isSome(attempt.output) ? options.outcome : "failed",
+  fallbackReason: Option.getOrNull(attempt.fallbackReason),
+  latencyMs: attempt.latencyMs,
+  costUsd: Option.getOrNull(attempt.costUsd),
+});
 
 const blankRow = (options: RowOptions, provider: string): CardTaskLogRow => ({
   ...baseRow(options),
@@ -139,7 +91,6 @@ export const cardTaskRows = (context: CardRowContext, logged: LoggedCardRun<unkn
     logged,
     role,
     outcome,
-    secondKey: role === "primary" ? logged.secondKey : Option.none(),
   });
 
   return [
@@ -192,28 +143,33 @@ export const cardTaskOutcomes = ({
 export interface OverriddenTasksOptions {
   readonly status: Option.Option<StatusOutput>;
   readonly settled: Option.Option<SettledOutput>;
+  readonly agreed: boolean;
   readonly statusSet: StatusSet;
   readonly finalPhase: StatusPhase;
   readonly agreementHeld: boolean;
+  readonly statusDropped?: boolean;
 }
 
 export const overriddenTasks = ({
   status,
   settled,
+  agreed,
   statusSet,
   finalPhase,
   agreementHeld,
+  statusDropped = false,
 }: OverriddenTasksOptions) =>
   Array.getSomes([
     Option.as(
       Option.filter(
         status,
-        ({ statusId }) => !Option.contains(phaseOfStatus(statusSet, statusId), finalPhase),
+        ({ statusId }) =>
+          statusDropped || !Option.contains(phaseOfStatus(statusSet, statusId), finalPhase),
       ),
       "status" as const,
     ),
     Option.as(
-      Option.filter(settled, ({ agreed }) => agreed && !agreementHeld),
+      Option.filter(settled, () => agreed && !agreementHeld),
       "settled" as const,
     ),
   ]);

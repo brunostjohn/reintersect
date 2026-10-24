@@ -111,6 +111,7 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
           postId,
           title: surfaceTitle({ title, aiGeneratedTitle: aiGeneratedTitle ?? null }),
           feedEventId: Option.some(eventId),
+          engaged: false,
         }).pipe(withDb);
 
         return { postId, eventId, createdAt };

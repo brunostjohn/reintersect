@@ -78,6 +78,29 @@ describe("conversationCard", () => {
   });
 });
 
+describe("conversationCard line", () => {
+  const LINE = "Ada handed the SSO doc to Theo for Thursday.";
+
+  it("shows the line once it is worth showing and the conversation is engaged", () => {
+    expect(conversationCard(card(), CONTEXT).whereStands).toBe(LINE);
+  });
+
+  it("hides a line that only restates the title or the status", () => {
+    expect(conversationCard(card({ lineShown: false }), CONTEXT).whereStands).toBeNull();
+  });
+
+  it("hides every line until the conversation is engaged", () => {
+    expect(conversationCard(card({ engaged: false }), CONTEXT).whereStands).toBeNull();
+    expect(
+      conversationCard(card({ engaged: false, lineShown: false }), CONTEXT).whereStands,
+    ).toBeNull();
+  });
+
+  it("keeps the hidden line out of the pane's detail too", () => {
+    expect(cardDetail(card({ lineShown: false }), CONTEXT).card.whereStands).toBeNull();
+  });
+});
+
 describe("conversationCard linePending", () => {
   const pendingAt = (now: number, overrides: Partial<CardOptions> = {}) =>
     conversationCard(card({ whereStands: null, ...overrides }), { ...CONTEXT, now }).linePending;
@@ -95,6 +118,10 @@ describe("conversationCard linePending", () => {
 
   it("never expects it once the line is written", () => {
     expect(pendingAt(AT + MINUTE, { whereStands: "Ada handed it to Theo." })).toBe(false);
+  });
+
+  it("never expects a line for a conversation that isn't engaged", () => {
+    expect(pendingAt(AT, { engaged: false })).toBe(false);
   });
 
   it("carries the clock through the pane's detail", () => {
@@ -156,6 +183,39 @@ describe("cardDetail", () => {
       "Theo",
     ]);
     expect(detail.history[1]?.previousPhase).toBeNull();
+  });
+
+  it("leaves Discussing out of an unengaged conversation's history and keeps the rest", () => {
+    const detail = cardDetail(
+      card({
+        phase: "discussing",
+        engaged: false,
+        statusChanges: [
+          {
+            id: "change-2",
+            fromPhase: "quiet",
+            toPhase: "discussing",
+            toStatusId: null,
+            source: "machine",
+            waitingOnMemberIds: [],
+            createdAt: AT,
+          },
+          {
+            id: "change-1",
+            fromPhase: "discussing",
+            toPhase: "quiet",
+            toStatusId: null,
+            source: "machine",
+            waitingOnMemberIds: [],
+            createdAt: AT - HOUR,
+          },
+        ],
+      }),
+      CONTEXT,
+    );
+
+    expect(detail.card.status).toMatchObject({ phase: "discussing", engaged: false });
+    expect(detail.history.map(({ status }) => status.phase)).toStrictEqual(["quiet"]);
   });
 });
 

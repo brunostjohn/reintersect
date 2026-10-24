@@ -4,12 +4,19 @@ import type {
   MessageEvidence,
   OverrideEvidence,
   StatusEvidence,
+  SweepEvidence,
   WorkEvidence,
 } from "./evidence.ts";
 import type { StatusProposal, StatusState, StatusTransition } from "./types.ts";
 import { Array, Duration, Equivalence, Match, Option, Order } from "effect";
 import { ASK_ACTS } from "./acted.ts";
-import { QUIET_AFTER } from "./phases.ts";
+import {
+  DOING_EXPIRES_AFTER,
+  isChatWorkPhase,
+  OPEN_PHASES,
+  QUIET_AFTER,
+  QUIET_UNENGAGED_AFTER,
+} from "./phases.ts";
 
 const sameIds = Array.getEquivalence(Equivalence.string);
 
@@ -35,13 +42,24 @@ const proposalOf = ({
   openWork,
   decided,
   agreed,
-}: StatusState): StatusProposal => ({ phase, waitingOn, openWork, decided, agreed });
+  resumePhase,
+  saidInChat,
+}: StatusState): StatusProposal => ({
+  phase,
+  waitingOn,
+  openWork,
+  decided,
+  agreed,
+  resumePhase,
+  saidInChat,
+});
 
 const withPhase = (proposal: StatusProposal, phase: StatusPhase): StatusProposal => ({
   ...proposal,
   phase,
   waitingOn: phase === "waiting" ? proposal.waitingOn : [],
   agreed: phase === "agreed" || (phase === "waiting" && proposal.agreed),
+  saidInChat: false,
 });
 
 const without = (ids: ReadonlyArray<string>, id: string) =>
@@ -83,27 +101,92 @@ const onMessage = (state: StatusState, { authorId, acts, addressedTo }: MessageE
     : opened;
 };
 
-const onWork = (state: StatusState, { workId, state: workState }: WorkEvidence) => {
-  const remaining = without(state.openWork, workId);
-  const proposal = { ...proposalOf(state), openWork: remaining };
-  const started = { ...proposal, openWork: [...remaining, workId] };
+const fallbackPhase = ({ decided }: StatusProposal) => (decided ? "decided" : "discussing");
 
-  if (workState === "started") return withPhase(started, "doing");
-  if (remaining.length > 0) return withPhase(proposal, "doing");
-  if (workState === "succeeded") return withPhase(proposal, "done");
-  if (state.phase !== "doing") return proposal;
+const RESUMED_PHASES: ReadonlyArray<StatusPhase> = ["done", "quiet"];
 
-  return withPhase(proposal, state.decided ? "decided" : "discussing");
+const resumedPhase = (proposal: StatusProposal) =>
+  Array.contains(RESUMED_PHASES, proposal.resumePhase)
+    ? proposal.resumePhase
+    : fallbackPhase(proposal);
+
+const startWork = (state: StatusState, workId: string) =>
+  withPhase(
+    {
+      ...proposalOf(state),
+      openWork: [...without(state.openWork, workId), workId],
+      resumePhase: state.phase === "doing" ? state.resumePhase : state.phase,
+    },
+    "doing",
+  );
+
+const finishRun = (state: StatusState, workId: string) => {
+  const proposal = { ...proposalOf(state), openWork: without(state.openWork, workId) };
+  const lastOpen =
+    state.phase === "doing" &&
+    Array.contains(state.openWork, workId) &&
+    proposal.openWork.length === 0;
+
+  return lastOpen ? withPhase(proposal, resumedPhase(proposal)) : proposal;
 };
 
+const onWork = (state: StatusState, { workId, source, state: workState }: WorkEvidence) => {
+  if (workState === "started") return startWork(state, workId);
+  if (source === "agentRun" && workState === "succeeded") return finishRun(state, workId);
+
+  const proposal = { ...proposalOf(state), openWork: without(state.openWork, workId) };
+  const shipped = workState === "succeeded";
+
+  if (proposal.openWork.length > 0) {
+    return withPhase(shipped ? { ...proposal, resumePhase: "done" } : proposal, "doing");
+  }
+  if (shipped) return withPhase(proposal, "done");
+  if (state.phase !== "doing") return proposal;
+
+  return withPhase(proposal, fallbackPhase(proposal));
+};
+
+const quietAfter = (state: StatusState, engaged: boolean) =>
+  state.phase === "discussing" && !engaged ? QUIET_UNENGAGED_AFTER : QUIET_AFTER;
+
+const onSweep = (state: StatusState, { atMs, engaged }: SweepEvidence) => {
+  const idleMs = atMs - state.lastActivityAtMs;
+
+  if (state.phase === "doing" && idleMs >= Duration.toMillis(DOING_EXPIRES_AFTER)) {
+    const expired = { ...proposalOf(state), openWork: [] };
+
+    return withPhase(expired, fallbackPhase(expired));
+  }
+
+  const sleeps =
+    Array.contains(OPEN_PHASES, state.phase) &&
+    idleMs >= Duration.toMillis(quietAfter(state, engaged));
+
+  return sleeps ? withPhase(proposalOf(state), "quiet") : proposalOf(state);
+};
+
+const finishesChatDoing = (state: StatusState, inference: InferenceEvidence) =>
+  state.phase === "doing" && state.saidInChat && inference.phase === "done";
+
+const startsChatDoingAfterDecision = (state: StatusState, inference: InferenceEvidence) =>
+  state.phase === "decided" && inference.phase === "doing";
+
+const leavesHeldPhase = (state: StatusState, inference: InferenceEvidence) =>
+  finishesChatDoing(state, inference) || startsChatDoingAfterDecision(state, inference);
+
 const onInference = (state: StatusState, inference: InferenceEvidence) => {
-  const blocked = isEventPhase(state.phase) && state.setBy === "machine";
+  const held =
+    state.setBy === "machine" && isEventPhase(state.phase) && !leavesHeldPhase(state, inference);
+  const asleep = state.phase === "quiet" && inference.source !== "call";
   const incomplete =
     inference.phase === "waiting" && inference.waitingOn.length === 0 && !inference.waitingOnRoom;
 
-  if (blocked || incomplete) return proposalOf(state);
+  if (asleep || held || incomplete) return proposalOf(state);
 
-  return withPhase({ ...proposalOf(state), waitingOn: inference.waitingOn }, inference.phase);
+  return {
+    ...withPhase({ ...proposalOf(state), waitingOn: inference.waitingOn }, inference.phase),
+    saidInChat: isChatWorkPhase(inference.phase),
+  };
 };
 
 export const isOverrideAllowed = (state: StatusState, override: OverrideEvidence) =>
@@ -130,12 +213,7 @@ const propose = (state: StatusState, evidence: StatusEvidence) =>
         ),
       Inference: (inference) => onInference(state, inference),
       Override: (override) => onOverride(state, override),
-      Sweep: ({ atMs }) => {
-        const idle = atMs - state.lastActivityAtMs >= Duration.toMillis(QUIET_AFTER);
-        const sleeps = idle && state.phase !== "doing" && state.phase !== "quiet";
-
-        return sleeps ? withPhase(proposalOf(state), "quiet") : proposalOf(state);
-      },
+      Sweep: (sweep) => onSweep(state, sweep),
     }),
   );
 
@@ -151,7 +229,7 @@ const isStale = (state: StatusState, evidence: StatusEvidence) =>
   evidenceTimeMs(evidence) <= state.setAtMs;
 
 const countsAsActivity = (evidence: StatusEvidence) =>
-  evidence._tag !== "Sweep" && evidence._tag !== "Inference";
+  evidence._tag === "Inference" ? evidence.source === "call" : evidence._tag !== "Sweep";
 
 export const initialStatus = (atMs: number): StatusState => ({
   phase: "discussing",
@@ -162,6 +240,8 @@ export const initialStatus = (atMs: number): StatusState => ({
   openWork: [],
   decided: false,
   agreed: false,
+  resumePhase: "discussing",
+  saidInChat: false,
   cause: { _tag: "Opened", atMs },
 });
 
@@ -174,7 +254,13 @@ export const applyStatusEvidence = (
     : state.lastActivityAtMs;
   const proposed = propose(state, evidence);
   const proposal = isStale(state, evidence)
-    ? { ...proposed, phase: state.phase, waitingOn: state.waitingOn, agreed: state.agreed }
+    ? {
+        ...proposed,
+        phase: state.phase,
+        waitingOn: state.waitingOn,
+        agreed: state.agreed,
+        saidInChat: state.saidInChat,
+      }
     : proposed;
   const byPerson = evidence._tag === "Override" && isOverrideAllowed(state, evidence);
   const changed =

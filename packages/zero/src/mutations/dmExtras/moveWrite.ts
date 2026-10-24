@@ -97,6 +97,7 @@ export const writeMovedConversation = Effect.fn("dmExtras.writeMovedConversation
   if (tx.location !== "server") return [];
 
   yield* createChatConversation({
+    engaged: true,
     postId,
     teamId: team.id,
     titleText: title,

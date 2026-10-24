@@ -184,7 +184,9 @@ describe("public chat conversation snapshot", () => {
         where: { id: postId },
         data: {
           phase: "decided",
+          engaged: true,
           whereStands: "Thursday is agreed. Support still needs a heads-up.",
+          lineShown: true,
           agreedStatement: "Ship the pricing change on Thursday.",
           agreedAt: minutesAfterBase(3),
           agreedMessageId: answer,
@@ -242,7 +244,8 @@ describe("public chat conversation snapshot", () => {
         id: postId,
         title: "Pricing page",
         whereStands: "Thursday is agreed. Support still needs a heads-up.",
-        status: { phase: "decided", label: null, icon: null, waitingOn: [] },
+        lineShown: true,
+        status: { phase: "decided", engaged: true, label: null, icon: null, waitingOn: [] },
         agreed: {
           statement: "Ship the pricing change on Thursday.",
           by: [{ id: BRUNO_MEMBER_ID }, { id: FABIA_MEMBER_ID }],
@@ -333,6 +336,39 @@ describe("public chat conversation snapshot", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
+  it.effect("says a Discussing conversation has not earned its status until it is engaged", () =>
+    Effect.gen(function* () {
+      const teamId = yield* seedInternalCircle(BRUNO_OWNER_FABIA_MEMBER);
+      const postId = yield* seedChatConversation({
+        teamId,
+        title: "Launch plan",
+        createdAt: minutesAfterBase(0),
+        authorId: BRUNO_MEMBER_ID,
+      });
+
+      yield* seedChatMessage({
+        teamId,
+        postId,
+        authorId: FABIA_MEMBER_ID,
+        createdAt: minutesAfterBase(1),
+        text: "Friday works",
+      });
+
+      const { payload } = yield* buildChatConversationSnapshot({
+        link: outcomeLink(postId),
+        token: TOKEN,
+      });
+
+      expect(payload.card.status).toStrictEqual({
+        phase: "discussing",
+        engaged: false,
+        label: null,
+        icon: null,
+        waitingOn: [],
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("carries an outcome's Agreed statement, open questions and Decision, no messages", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
@@ -384,6 +420,7 @@ describe("public chat conversation snapshot", () => {
         where: { id: postId },
         data: {
           phase: "waiting",
+          engaged: true,
           agreedStatement: "Ship on Thursday.",
           agreedAt: minutesAfterBase(2),
           agreedMessageId: agreement,
@@ -407,7 +444,7 @@ describe("public chat conversation snapshot", () => {
 
       expect(payload.shape).toBe("outcome");
       expect(payload.card).toMatchObject({
-        status: { phase: "waiting", waitingOn: [{ id: FABIA_MEMBER_ID }] },
+        status: { phase: "waiting", engaged: true, waitingOn: [{ id: FABIA_MEMBER_ID }] },
         agreed: { statement: "Ship on Thursday.", by: [{ id: BRUNO_MEMBER_ID }] },
         decision: { id: decisionId, url: `${PAGE_URL}#decision` },
         openQuestions: [

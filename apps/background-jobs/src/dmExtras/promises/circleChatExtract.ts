@@ -1,5 +1,6 @@
 import type { People } from "@reintersect/chat-structuring/contract";
 import type { StructuringMessage } from "#circleChat/types";
+import type { PromiseCursor } from "#dmExtras/structure";
 import type { PromiseTarget } from "./prompt.ts";
 import { actOver } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
@@ -12,6 +13,7 @@ import { PROMISE_CHANGE_GATE, PROMISE_MIN_CONFIDENCE } from "#dmExtras/constants
 import { promiseChunks, scopedPromiseTargets } from "#dmExtras/structure";
 import { UNSCOPED_DM_TASK } from "#dmExtras/taskLog";
 import { applyPromiseChanges } from "./changes.ts";
+import { loadCircleLookback } from "./circleLookback.ts";
 import { extractLoggedPromises } from "./extract.ts";
 import { gatePromiseLines } from "./gate.ts";
 import { writePromiseGateLog } from "./gateLog.ts";
@@ -89,7 +91,9 @@ const extractCircleChunk = Effect.fn("dmExtras.promises.circleChunk")(function* 
     requestKey,
     privacy:
       Array.isNonEmptyReadonlyArray(openPromises) ||
-      Array.some(chunk, ({ message }) => message.source !== "native"),
+      Array.some(chunk, ({ message, context }) =>
+        Array.some([message, ...context], ({ source }) => source !== "native"),
+      ),
     scope: { ...UNSCOPED_DM_TASK, teamId, aliases: aliasIdsOf(openPromises, stored) },
   }).pipe(
     Effect.map(Option.some),
@@ -155,6 +159,7 @@ const extractCircleChunk = Effect.fn("dmExtras.promises.circleChunk")(function* 
 export interface CircleBatchOptions {
   readonly teamId: string;
   readonly rows: ReadonlyArray<StructuringMessage>;
+  readonly cursor: PromiseCursor;
   readonly requestKey: string;
   readonly nowMs: number;
 }
@@ -162,6 +167,7 @@ export interface CircleBatchOptions {
 export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(function* ({
   teamId,
   rows,
+  cursor,
   requestKey,
   nowMs,
 }: CircleBatchOptions) {
@@ -171,19 +177,25 @@ export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(fun
 
   if (Either.isLeft(opened)) return 0;
 
-  const allowed = Array.filter(
-    rows,
-    ({ message, member }) => HashSet.has(settings.sources, message.source) && Option.isSome(member),
-  );
+  const usable = ({ message, member }: StructuringMessage) =>
+    HashSet.has(settings.sources, message.source) && Option.isSome(member);
+  const allowed = Array.filter(rows, usable);
 
   if (!Array.isNonEmptyReadonlyArray(allowed)) return 0;
 
+  const lookback = yield* loadCircleLookback({
+    teamId,
+    postIds: Array.map(allowed, ({ postId }) => postId),
+    through: cursor,
+  });
+  const read = [...Array.filter(lookback, usable), ...allowed];
+  const newIds = HashSet.fromIterable(Array.map(allowed, ({ message }) => message.id));
   const memberIds = HashSet.fromIterable(
     Array.filterMap(allowed, ({ member }) => Option.map(member, ({ memberId }) => memberId)),
   );
-  const messages = Array.map(allowed, ({ message }) => message);
+  const messages = Array.map(read, ({ message }) => message);
   const conversationOf = Record.fromEntries(
-    Array.map(allowed, ({ message, postId }) => [message.id, postId] as const),
+    Array.map(read, ({ message, postId }) => [message.id, postId] as const),
   );
   const { organizationId } = opened.right;
   const privacy = Array.some(messages, ({ source }) => source !== "native");
@@ -191,7 +203,7 @@ export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(fun
   const [people, timeZones, structured] = yield* Effect.all(
     [
       loadPeople({
-        rows: allowed,
+        rows: read,
         ids: [
           ...referencedPeople({ messages, cards: [] }),
           ...Array.flatMap(open, ({ ownerId, counterpartIds }) => [ownerId, ...counterpartIds]),
@@ -201,14 +213,14 @@ export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(fun
         ...Array.map(messages, ({ authorId }) => authorId),
         ...Array.map(open, ({ ownerId }) => ownerId),
       ]),
-      loadPromiseActs(Array.map(messages, ({ id }) => id)),
+      loadPromiseActs(Array.map(allowed, ({ message }) => message.id)),
     ],
     { concurrency: 3 },
   );
   const gated = yield* gatePromiseLines({
     source: "circleChat",
     acted: actOver(messages),
-    isNew: () => true,
+    isNew: ({ id }) => HashSet.has(newIds, id),
     structured,
     open,
     people,
@@ -237,7 +249,7 @@ export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(fun
 
   const chunks = promiseChunks({
     acted: gated.acted,
-    cursor: Option.none(),
+    cursor: Option.some(cursor),
     open,
     conversationOf,
     changeGate: PROMISE_CHANGE_GATE,

@@ -21,7 +21,7 @@
 
   const { card }: Props = $props();
 
-  const lineTone = $derived(card.line?.agreed ? card.status.tone : MUTED);
+  const lineTone = $derived(card.line?.agreed && card.status !== null ? card.status.tone : MUTED);
 </script>
 
 <div
@@ -29,16 +29,18 @@
 >
   <div style="display: flex; align-items: center; justify-content: space-between;">
     <PublicLinkOgHeader header={card.header} />
-    <div
-      style="display: flex; flex-shrink: 0; max-width: 460px; height: 68px; margin-left: 40px; padding: 0 28px 0 22px; align-items: center; border-radius: 14px; background-color: {PAPER}; color: {INK}; transform: rotate(-3deg);"
-    >
-      <PublicLinkOgPhase phase={card.status.phase} size={36} color={INK} />
+    {#if card.status !== null}
       <div
-        style="display: block; min-width: 0; margin-left: 14px; font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: 3px; text-transform: uppercase; line-clamp: 1;"
+        style="display: flex; flex-shrink: 0; max-width: 460px; height: 68px; margin-left: 40px; padding: 0 28px 0 22px; align-items: center; border-radius: 14px; background-color: {PAPER}; color: {INK}; transform: rotate(-3deg);"
       >
-        {card.status.label}
+        <PublicLinkOgPhase phase={card.status.phase} size={36} color={INK} />
+        <div
+          style="display: block; min-width: 0; margin-left: 14px; font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: 3px; text-transform: uppercase; line-clamp: 1;"
+        >
+          {card.status.label}
+        </div>
       </div>
-    </div>
+    {/if}
   </div>
   <div
     style="display: flex; flex-grow: 1; flex-direction: column; justify-content: center; padding: 24px 0;"

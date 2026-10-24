@@ -13,7 +13,7 @@ import {
 } from "$e2e/fixtures/circleChat";
 import { getChatMessage } from "$e2e/fixtures/circleChatSeed";
 import { filedConversationId, switchTag } from "$e2e/fixtures/circleChatStructuring";
-import { conversationRow } from "$e2e/fixtures/circleChatViews";
+import { conversationRow, unengagedToggle } from "$e2e/fixtures/circleChatViews";
 
 const TEST_TIMEOUT_MS = 150_000;
 const PLACEMENT_TIMEOUT_MS = 60_000;
@@ -146,6 +146,14 @@ test.describe("Reintersect files circle chat into conversations", () => {
     await expect(conversationRow(adminPage, budgetId).getByRole("link")).toContainText(topic, {
       timeout: 30_000,
     });
+    await expect(conversationRow(adminPage, pricingId)).toHaveCount(0);
+    await expect(unengagedToggle(adminPage)).toHaveAttribute(
+      "data-conversations-unengaged",
+      "hidden",
+    );
+
+    await unengagedToggle(adminPage).click();
+
     await expect(conversationRow(adminPage, pricingId).getByRole("link")).toContainText(other);
   });
 });

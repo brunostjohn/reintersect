@@ -28,6 +28,7 @@ const picker = (id: string, titleText: string): PickerSource => ({
   titleText,
   titleSource: "machine",
   phase: "discussing",
+  engaged: true,
 });
 
 describe("correction sources", () => {
@@ -104,6 +105,15 @@ describe("pickerConversations", () => {
       { postId: "post-b", title: "Untitled conversation", phase: "discussing", machineTitle: true },
     ]);
   });
+
+  it("leaves the phase out for a conversation that isn't engaged yet", () => {
+    const [option] = pickerConversations(
+      [{ ...picker("post-c", "TestFlight build 214"), engaged: false }],
+      [],
+    );
+
+    expect(option?.phase).toBeNull();
+  });
 });
 
 describe("statusMenuGroups", () => {
@@ -160,6 +170,17 @@ describe("statusMenuGroups", () => {
 describe("statusMenuValue", () => {
   it("selects the circle status when there is one, else the phase", () => {
     expect(statusMenuValue(STATUSES.agreed)).toBe("agreed");
-    expect(statusMenuValue({ phase: "doing", circleStatusId: "review" })).toBe("review");
+    expect(statusMenuValue({ phase: "doing", engaged: true, circleStatusId: "review" })).toBe(
+      "review",
+    );
+  });
+
+  it("selects nothing until the conversation is engaged, so choosing Discussing engages it", () => {
+    expect(
+      statusMenuValue({ phase: "discussing", engaged: false, circleStatusId: null }),
+    ).toBeUndefined();
+    expect(statusMenuValue({ phase: "discussing", engaged: true, circleStatusId: null })).toBe(
+      "discussing",
+    );
   });
 });

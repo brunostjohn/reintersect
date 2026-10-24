@@ -10,6 +10,7 @@ import {
   backendUrl,
 } from "@reintersect/effect/utils";
 import { Array, Config, Effect, HashMap, Match, Option, pipe } from "effect";
+import { withUploadDiscordPrivacy } from "#ai/discordPrivacy";
 import { assetSourceOf, buildAssetDocument } from "#assets/assetDocument";
 import { deriveAsset, needsDerivation } from "#assets/deriveAsset";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
@@ -44,6 +45,18 @@ const ASSET_SEARCH_INCLUDE = {
 } as const;
 
 type SearchAsset = Prisma.FileUploadGetPayload<{ include: typeof ASSET_SEARCH_INCLUDE }>;
+
+const LOCATION_COMMENT_SELECT = {
+  id: true,
+  repliesToId: true,
+  teamId: true,
+  team: { select: { orgId: true } },
+  post: { select: { id: true, team: { select: { orgId: true } }, teamId: true } },
+} satisfies Prisma.TeamMessageBoardPostCommentSelect;
+
+type LocationComment = Prisma.TeamMessageBoardPostCommentGetPayload<{
+  select: typeof LOCATION_COMMENT_SELECT;
+}>;
 
 const appStage = Config.string("APP_STAGE").pipe(Config.withDefault("development"));
 
@@ -87,11 +100,7 @@ const loadLocationParents = Effect.fn("meilisearch.loadAssetLocationParents")(fu
     where: { id: { in: locationIds("Post") } },
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
-    select: {
-      id: true,
-      repliesToId: true,
-      post: { select: { id: true, team: { select: { orgId: true } }, teamId: true } },
-    },
+    select: LOCATION_COMMENT_SELECT,
     where: { id: { in: locationIds("Comment") } },
   });
 
@@ -102,6 +111,20 @@ const loadLocationParents = Effect.fn("meilisearch.loadAssetLocationParents")(fu
 });
 
 type LocationParents = Effect.Effect.Success<ReturnType<typeof loadLocationParents>>;
+
+const commentCircle = ({ post, team, teamId }: LocationComment) =>
+  Option.orElse(
+    Option.map(Option.fromNullable(post), (filed) => ({
+      orgId: filed.team.orgId,
+      postId: filed.id,
+      teamId: filed.teamId,
+    })),
+    () =>
+      Option.map(
+        Option.all({ circle: Option.fromNullable(team), id: Option.fromNullable(teamId) }),
+        ({ circle, id }) => ({ orgId: circle.orgId, postId: null, teamId: id }),
+      ),
+  );
 
 const conversationLocation = (asset: SearchAsset) =>
   pipe(
@@ -142,16 +165,16 @@ const resolveAssetLocation = (asset: SearchAsset, parents: LocationParents) => {
     ),
     Match.when("reply", () =>
       Option.flatMap(locationId, (id) => HashMap.get(parents.comments, id)).pipe(
-        Option.flatMap(({ id, repliesToId, post }) =>
+        Option.flatMap((comment) =>
           Option.map(
-            Option.fromNullable(post),
-            (parent): AssetLocation => ({
-              commentId: id,
-              commentParentId: repliesToId,
-              orgId: parent.team.orgId,
-              postId: parent.id,
+            commentCircle(comment),
+            ({ orgId, postId, teamId }): AssetLocation => ({
+              commentId: comment.id,
+              commentParentId: comment.repliesToId,
+              orgId,
+              postId,
               source: "reply",
-              teamId: parent.teamId,
+              teamId,
             }),
           ),
         ),
@@ -189,7 +212,9 @@ export const loadAssetDocument = Effect.fn("meilisearch.loadAssetDocument")(func
   const derivable = yield* loadLiveAsset(fileUploadId);
   if (Option.isNone(derivable)) return Option.none();
 
-  const derivative = yield* deriveAsset(derivable.value.asset);
+  const derivative = yield* deriveAsset(derivable.value.asset).pipe(
+    withUploadDiscordPrivacy(derivable.value.asset),
+  );
   const current = yield* loadLiveAsset(fileUploadId);
   const thumbnailUrl = yield* makeThumbnailUrl();
 

@@ -1,6 +1,7 @@
 import type { SummaryUpload } from "#jobs/summarizeDocument/upload";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
+import { withUploadDiscordPrivacy } from "#ai/discordPrivacy";
 import { documentSummariesActive, generateDocumentSummary } from "#jobs/summarizeDocument/generate";
 import { documentSummaryInput } from "#jobs/summarizeDocument/input";
 import { persistDocumentSummary } from "#jobs/summarizeDocument/persist";
@@ -60,7 +61,8 @@ export const summarizeDocument = Effect.fn("summarizeDocument.run")(function* (
   const upload = found.value;
   const { derivationRevision, summarizedRevision, summaryText } = settled.value;
   const summary = yield* Effect.if(summarizedRevision < derivationRevision, {
-    onTrue: () => summarizeAndPersist({ derivationRevision, upload }),
+    onTrue: () =>
+      summarizeAndPersist({ derivationRevision, upload }).pipe(withUploadDiscordPrivacy(upload)),
     onFalse: () => Effect.succeed(Option.some(summaryText)),
   });
 

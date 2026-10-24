@@ -1291,7 +1291,7 @@ never evaluates the `types` barrel) holds the wire schemas:
 | `PublicChatConversationPayloadSchema` | A union on `shape`: `whole` (`card`, `opening` or null, `items`, `omitted`, `resources`) or `outcome` (`card`, `resources`) |
 | `PublicChatMessageSchema`, `PublicChatReplyTargetSchema`, `PublicChatAgentCardSchema` | One message (`id`, `author`, `createdAt`, `editedAt`, `content`, `fileIds`, `gif`, `replyTo`, `reactions`, `cards`); its reply target (`message` with `messageId`, `author`, `snippet`, `attachmentCount`, `onPage`, or `unavailable`); one line per agent block (`kind` `run`, `decision` or `chat`, `title`, `state`) |
 | `PublicChatItemSchema` | A timeline entry by `_tag`: `message`, `call`, `callTopic`, `run`, `decision` or `agreed` |
-| `PublicChatCardSchema`, `PublicChatOpeningSchema` | The conversation card (`title`, `whereStands`, `status`, `agreed`, `decision`, `openQuestions`, `people`, `startedBy`, `startedAt`, `lastMessageAt`, `messageCount`) and what a person wrote to open it |
+| `PublicChatCardSchema`, `PublicChatOpeningSchema` | The conversation card (`title`, `whereStands`, `lineShown` (defaults to true for older snapshots), `status`, `agreed`, `decision`, `openQuestions`, `people`, `startedBy`, `startedAt`, `lastMessageAt`, `messageCount`) and what a person wrote to open it |
 | `PublicLinkMediaSchema`, `PublicLinkMedia` | A manifest row (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and `size`, and `messageId` for a chat message's upload); backend-only |
 
 The chat schemas live in `types/publicChat.ts` and are re-exported from `types/publicLink.ts`.

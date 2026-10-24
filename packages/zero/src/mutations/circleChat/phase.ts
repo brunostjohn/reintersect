@@ -5,6 +5,7 @@ import type {
   StatusCardTask,
 } from "@reintersect/effect/schema";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { ENGAGED_PHASES } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException } from "#effect/errors";
@@ -208,6 +209,8 @@ const applyPhaseChange = Effect.fn("circleChat.applyPhaseChange.client")(functio
 }: ApplyPhaseChangeOptions) {
   const tx = yield* TransactionService;
 
+  const engages = source === "person" || Array.contains(ENGAGED_PHASES, toPhase);
+
   yield* tx.mutate.conversationCard.update({
     id: postId,
     phase: toPhase,
@@ -217,6 +220,7 @@ const applyPhaseChange = Effect.fn("circleChat.applyPhaseChange.client")(functio
     waitingWhy: toPhase === "waiting" ? why : null,
     waitingOnRoom: room,
     agreedAt: agreesAnew ? now : agreedAt,
+    ...(engages ? { engaged: true } : {}),
     ...(toPhase === "agreed" || toPhase === "waiting"
       ? {}
       : {

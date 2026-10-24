@@ -1,4 +1,4 @@
-import type { ChatMessage } from "#contract/index";
+import type { ChatMessage, SettledProposal } from "#contract/index";
 import type { AgreementStateOptions, RecordedAgreement } from "./standing.ts";
 import type { SettledAsk, SettledAskMark, TimedReaction } from "./types.ts";
 import { Array, Duration, Option } from "effect";
@@ -55,6 +55,16 @@ const reactedWith = (message: ChatMessage, reactions: ReadonlyArray<TimedReactio
 });
 
 const PLAN = say("m1", "kai", "final plan: launch Tuesday at noon, HN at 6am");
+
+const named = (overrides: Partial<SettledProposal> = {}): SettledProposal => ({
+  proposalId: "m1",
+  kind: "plan",
+  commits: true,
+  acceptanceIds: [],
+  objectionIds: [],
+  statement: "Go ahead",
+  ...overrides,
+});
 
 const discussing: RecordedAgreement = {
   phase: "discussing",
@@ -191,22 +201,18 @@ describe("the settled task is asked on a signal", () => {
     expect(agreedCandidates(stateOver(options).acted)).toEqual([]);
     expect(triggerOf(ask)).toEqual(Option.some("signal"));
     expect(
-      anchoredAgreement({
-        ...stateOver(options),
-        messages,
-        ask: Option.getOrThrow(ask),
-        output: {
-          agreed: true,
-          statement: "Launch Tuesday at noon",
-          evidenceMessageIds: ["m1"],
-          confidence: 0.9,
-        },
-      }),
+      Option.map(
+        anchoredAgreement({
+          ...stateOver(options),
+          output: { proposals: [named({ statement: "Launch Tuesday at noon" })] },
+        }),
+        ({ candidate }) => candidate,
+      ),
     ).toEqual(
       Option.some({
         proposalId: "m1",
         proposerId: "kai",
-        implied: true,
+        implied: false,
         supporters: ["ada"],
         evidenceMessageIds: ["m1"],
         reactionSupporters: ["ada"],
@@ -366,63 +372,54 @@ describe("a signal never asks where the answer couldn't move the card", () => {
   });
 });
 
-describe("a signal answer anchors on the proposal it cites", () => {
-  const options = (messages: Array.NonEmptyReadonlyArray<ChatMessage>) => ({
-    ...stateOver({ messages }),
-    messages,
-    ask: {
-      trigger: "signal",
-      signals: [
-        { kind: "affirmative", messageId: "m2", targetId: "m1", actorId: "ada", atMs: at(2) },
-      ],
-    } satisfies SettledAsk,
-  });
+describe("a signal answer anchors on the proposal it names", () => {
   const anchorOf = (
     messages: Array.NonEmptyReadonlyArray<ChatMessage>,
-    evidenceMessageIds: ReadonlyArray<string>,
+    proposal: Partial<SettledProposal>,
   ) =>
     Option.map(
-      anchoredAgreement({
-        ...options(messages),
-        output: { agreed: true, statement: "Go ahead", evidenceMessageIds, confidence: 0.9 },
+      anchoredAgreement({ ...stateOver({ messages }), output: { proposals: [named(proposal)] } }),
+      ({ candidate }) => ({
+        proposalId: candidate.proposalId,
+        backing: candidate.evidenceMessageIds,
       }),
-      ({ proposalId, evidenceMessageIds: backing }) => ({ proposalId, backing }),
     );
 
-  it("anchors on the earliest cited message, with the cited replies as its backing", () => {
+  it("anchors on the named proposal, with the named acceptances as its backing", () => {
     const messages: Array.NonEmptyReadonlyArray<ChatMessage> = [
       PLAN,
       say("m2", "ada", "ok", { replyToId: "m1" }),
     ];
 
-    expect(anchorOf(messages, ["m2", "m1"])).toEqual(
+    expect(anchorOf(messages, { acceptanceIds: ["m2"] })).toEqual(
       Option.some({ proposalId: "m1", backing: ["m1", "m2"] }),
     );
   });
 
-  it("takes the rules candidate when the cited proposal is one", () => {
-    const messages: Array.NonEmptyReadonlyArray<ChatMessage> = [
-      say("m1", "kai", "let's ship on Friday"),
-      say("m2", "theo", "sounds good"),
-      say("m3", "ada", "works for me"),
+  it("anchors nothing when the answer names an objection to the plan, or only the proposer accepts", () => {
+    const disputed: Array.NonEmptyReadonlyArray<ChatMessage> = [
+      PLAN,
+      say("m2", "ada", "ok", { replyToId: "m1" }),
+      say("m3", "theo", "I don't think noon works for the EU folks"),
     ];
 
-    expect(anchorOf(messages, ["m1", "m2"])).toEqual(
-      Option.some({ proposalId: "m1", backing: ["m1", "m2", "m3"] }),
+    expect(anchorOf(disputed, { acceptanceIds: ["m2"], objectionIds: ["m3"] })).toEqual(
+      Option.none(),
+    );
+    expect(anchorOf([PLAN, say("m2", "kai", "ok")], { acceptanceIds: ["m2"] })).toEqual(
+      Option.none(),
     );
   });
 
-  it("anchors nothing on a disputed plan or on the proposer alone", () => {
-    expect(
-      anchorOf(
-        [
-          PLAN,
-          say("m2", "ada", "ok", { replyToId: "m1" }),
-          say("m3", "theo", "I don't think noon works for the EU folks"),
-        ],
-        ["m1", "m2"],
-      ),
-    ).toEqual(Option.none());
-    expect(anchorOf([PLAN, say("m2", "kai", "ok")], ["m1", "m2"])).toEqual(Option.none());
+  it("keeps the plan when later talk the answer doesn't name as an objection disagrees", () => {
+    const messages: Array.NonEmptyReadonlyArray<ChatMessage> = [
+      PLAN,
+      say("m2", "ada", "ok", { replyToId: "m1" }),
+      say("m3", "theo", "no idea why the old launch page is still up"),
+    ];
+
+    expect(anchorOf(messages, { acceptanceIds: ["m2"] })).toEqual(
+      Option.some({ proposalId: "m1", backing: ["m1", "m2"] }),
+    );
   });
 });

@@ -112,7 +112,7 @@ w107 5:06:10 theo webhook-timeouts hard | 🙌
 w108 5:10:30 juno smalltalk | heading out, see you tomorrow
 w109 5:11:00 kai smalltalk hard | 👋
 w110 5:11:40 mira smalltalk hard | bye!
-w111 5:14:20 ada rate-limits reply=w083 topic | unrelated, but while we're on Bramble: are we still paying for the second postgres replica they asked for in the pilot?
+w111 5:14:20 ada pilot-replica reply=w083 topic | unrelated, but while we're on Bramble: are we still paying for the second postgres replica they asked for in the pilot?
 `;
 
 export const WAITING_ON_KAI: ChatScriptSource = {
@@ -128,6 +128,11 @@ export const WAITING_ON_KAI: ChatScriptSource = {
     { key: "deploy-queue", circleId: "backend", title: "Deploys stuck behind the migration lock" },
     { key: "pg-pool", circleId: "backend", title: "Postgres connection pool maxing out at 9am" },
     { key: "sdk-release", circleId: "backend", title: "SDK 0.9 release and changelog" },
+    {
+      key: "pilot-replica",
+      circleId: "backend",
+      title: "Second Postgres replica left over from Bramble's pilot",
+    },
     {
       key: "webhook-timeouts",
       circleId: "backend",

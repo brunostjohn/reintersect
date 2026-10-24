@@ -381,18 +381,20 @@ export const circleChatServerMutators = {
   dismissAgreed: defineServerEffectMutator(
     DismissAgreedArgsSchema,
     Effect.fn("circleChat.dismissAgreed.server")(function* ({
-      args: { teamId, dismissedAt, correctionId, ...restArgs },
+      args: { teamId, postId, dismissedAt, correctionId },
       ctx,
     }) {
       const now = yield* Clock.currentTimeMillis;
 
       yield* requireCircleChat({ teamId, ctx });
-      yield* circleChatClientMutators.dismissAgreed
+
+      const change = yield* circleChatClientMutators.dismissAgreed
         .effect({
-          args: { teamId, dismissedAt: Math.min(dismissedAt, now), correctionId, ...restArgs },
+          args: { teamId, postId, dismissedAt: Math.min(dismissedAt, now), correctionId },
           ctx,
         })
-        .pipe(withCircleChatHooks);
+        .pipe(withCircleChatHooks, withAppConversationUpdate({ teamId, postId, orgId: ctx.orgId }));
+
       yield* deferCorrectionMade({
         ctx,
         teamId,
@@ -401,6 +403,9 @@ export const circleChatServerMutators = {
         movedMessageIds: [],
         conversationIds: [],
       });
+      yield* deferStatusChangeNotifications({ teamId, postId, changeId: correctionId }).pipe(
+        Effect.when(() => Option.exists(change, ({ applied }) => applied)),
+      );
     }),
   ),
   confirmAgreed: defineServerEffectMutator(
@@ -650,6 +655,7 @@ export const circleChatServerMutators = {
       const titleText = call.title ?? "";
 
       yield* createChatConversation({
+        engaged: true,
         postId: call.postId,
         teamId,
         titleText,

@@ -151,7 +151,13 @@ describe("paneRowEstimates", () => {
     const hinted = { id: "b", by: "theo", minutes: 1 };
     const rows = new Map([
       [plain.id, message(plain)],
-      [hinted.id, { ...message(hinted), hint: { id: "hint-b", answer: "Four.", citations: [] } }],
+      [
+        hinted.id,
+        {
+          ...message(hinted),
+          hint: { id: "hint-b", answer: "Four.", citations: [], messages: new Map() },
+        },
+      ],
     ]);
     const estimates = paneRowEstimates({
       events: [plain, hinted].map(event),

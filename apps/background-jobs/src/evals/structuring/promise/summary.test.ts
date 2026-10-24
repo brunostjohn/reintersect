@@ -38,6 +38,7 @@ const gold = (messageId: string, date: string): PromiseGold => ({
   counterpartIds: ["ada"],
   optionalCounterpartIds: [],
   text: "Send it",
+  names: [],
   due: { date, time: null },
   softDueDate: null,
   replacesMessageId: null,
@@ -132,6 +133,8 @@ const call = (
   kind: PromiseCallRecord["call"] = "initial",
 ): PromiseCallRecord => ({
   call: kind,
+  pass: "promise",
+  unclear: [],
   provider: "openrouter",
   model: "openai/gpt-6-luna",
   reasoning: "low",

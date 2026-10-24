@@ -115,7 +115,7 @@ const MESSAGE = {
   cards: [{ kind: "run", title: "Update pricing", state: "succeeded" }],
 };
 
-const CARD = {
+const STORED_CARD = {
   id: "post_1",
   title: "Pricing",
   whereStands: "Copy lands Wednesday.",
@@ -128,6 +128,12 @@ const CARD = {
   startedAt: AT,
   lastMessageAt: AT,
   messageCount: 2,
+};
+
+const CARD = {
+  ...STORED_CARD,
+  status: { ...STORED_CARD.status, engaged: true },
+  lineShown: true,
 };
 
 const MESSAGE_PAYLOAD = {
@@ -219,6 +225,26 @@ describe("PublicLinkSchema", () => {
         whole.payload.items.map((item) => item._tag),
     ).toStrictEqual(["message", "call", "callTopic", "run", "decision", "agreed"]);
     expect(outcome.kind === "chatConversation" && outcome.payload.shape).toBe("outcome");
+  });
+
+  it("shows the line of a snapshot written before a line could be hidden", () => {
+    const stored = Either.getOrThrow(
+      decode({
+        ...BASE,
+        kind: "chatConversation",
+        payload: { ...OUTCOME_PAYLOAD, card: STORED_CARD },
+      }),
+    );
+    const hidden = Either.getOrThrow(
+      decode({
+        ...BASE,
+        kind: "chatConversation",
+        payload: { ...OUTCOME_PAYLOAD, card: { ...CARD, lineShown: false } },
+      }),
+    );
+
+    expect(stored.kind === "chatConversation" && stored.payload.card.lineShown).toBe(true);
+    expect(hidden.kind === "chatConversation" && hidden.payload.card.lineShown).toBe(false);
   });
 
   it("rejects an outcome that carries messages and a card with an unknown phase", () => {

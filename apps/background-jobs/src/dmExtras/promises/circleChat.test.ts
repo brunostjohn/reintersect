@@ -28,6 +28,7 @@ import {
 import { DmTaskModel } from "#dmExtras/model";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import { runCirclePromiseLane, scanCircleChatPromises } from "./circleChat.ts";
+import { readingLinesClear } from "./standaloneTestFixtures.ts";
 
 const NOW = Date.parse("2026-10-12T09:10:00.000Z");
 
@@ -100,37 +101,41 @@ const promiseFor = (messageId: string, index: number) => ({
 });
 
 const promisingModel = (prompts: Ref.Ref<ReadonlyArray<string>>) =>
-  DmTaskModel.of({
-    generate: <A, I extends Record<string, unknown>>({ prompt, schema }: DmModelRequest<A, I>) =>
-      Ref.update(prompts, Array.append(prompt)).pipe(
-        Effect.as<DmModelResponse<A>>({
-          value: Schema.decodeUnknownOption(schema)({
-            promises: Array.map(
-              Array.filter(["chat-native", "chat-moved"], (messageId) =>
-                prompt.includes(`[${messageId}]`),
+  readingLinesClear(
+    DmTaskModel.of({
+      generate: <A, I extends Record<string, unknown>>({ prompt, schema }: DmModelRequest<A, I>) =>
+        Ref.update(prompts, Array.append(prompt)).pipe(
+          Effect.as<DmModelResponse<A>>({
+            value: Schema.decodeUnknownOption(schema)({
+              promises: Array.map(
+                Array.filter(["chat-native", "chat-moved"], (messageId) =>
+                  prompt.includes(`  message:\n  [${messageId}]`),
+                ),
+                promiseFor,
               ),
-              promiseFor,
-            ),
-            withdrawals: [],
+              withdrawals: [],
+            }),
+            costUsd: Option.some(0.002),
           }),
-          costUsd: Option.some(0.002),
-        }),
-      ),
-  });
+        ),
+    }),
+  );
 
 const releasingModel = (prompts: Ref.Ref<ReadonlyArray<string>>) =>
-  DmTaskModel.of({
-    generate: <A, I extends Record<string, unknown>>({ prompt, schema }: DmModelRequest<A, I>) =>
-      Ref.update(prompts, Array.append(prompt)).pipe(
-        Effect.as<DmModelResponse<A>>({
-          value: Schema.decodeUnknownOption(schema)({
-            promises: [],
-            withdrawals: [{ messageId: "chat-release", promise: "P1", confidence: 0.9 }],
+  readingLinesClear(
+    DmTaskModel.of({
+      generate: <A, I extends Record<string, unknown>>({ prompt, schema }: DmModelRequest<A, I>) =>
+        Ref.update(prompts, Array.append(prompt)).pipe(
+          Effect.as<DmModelResponse<A>>({
+            value: Schema.decodeUnknownOption(schema)({
+              promises: [],
+              withdrawals: [{ messageId: "chat-release", promise: "P1", confidence: 0.9 }],
+            }),
+            costUsd: Option.some(0.002),
           }),
-          costUsd: Option.some(0.002),
-        }),
-      ),
-  });
+        ),
+    }),
+  );
 
 const promisesOn = (chatMessageId: string) =>
   Effect.flatMap(PrismaService, (db) => db.memberPromise.count({ where: { chatMessageId } }));
@@ -162,6 +167,45 @@ describe("runCirclePromiseLane", () => {
         expect(yield* lane(NOW + MINUTE)).toBe(1);
         expect(yield* promisesOn("chat-moved")).toBe(1);
         expect(yield* promisesOn("chat-native")).toBe(1);
+      }).pipe(
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
+        Effect.provide(testLayer),
+      ),
+    { timeout: 60_000 },
+  );
+});
+
+describe("runCirclePromiseLane context", () => {
+  it.effect(
+    "shows a line the earlier lane already read as context and never reads a promise on it again",
+    () =>
+      Effect.gen(function* () {
+        const prompts = yield* Ref.make<ReadonlyArray<string>>([]);
+
+        yield* seedChatMessage({
+          id: "chat-ask",
+          atMs: NOW - 20 * MINUTE,
+          saidAt: null,
+          authorId: BRUNO_MEMBER_ID,
+          text: "Can you send Ada the venue shortlist?",
+        });
+        yield* seedChatMessage({ id: "chat-native", atMs: NOW - 2000, saidAt: null });
+
+        expect(
+          yield* runCirclePromiseLane({
+            teamId: ALL_HANDS_TEAM_ID,
+            nowMs: NOW,
+            requestKey: "lane",
+          }).pipe(Effect.provideService(DmTaskModel, promisingModel(prompts))),
+        ).toBe(1);
+
+        const [asked] = yield* Ref.get(prompts);
+
+        expect(asked).toContain("[chat-ask]");
+        expect(asked).toContain("Can you send Ada the venue shortlist?");
+        expect(yield* promisesOn("chat-native")).toBe(1);
+        expect(yield* promisesOn("chat-ask")).toBe(0);
       }).pipe(
         Effect.locally(MemoryFeatureGateOverride, true),
         Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),

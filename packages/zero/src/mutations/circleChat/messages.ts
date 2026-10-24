@@ -355,6 +355,7 @@ export const circleChatMessageMutators = {
       const titleText = call.title ?? "";
 
       yield* createChatConversation({
+        engaged: true,
         postId: call.postId,
         teamId: team.id,
         titleText,

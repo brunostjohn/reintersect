@@ -18,6 +18,7 @@ import {
 import { gatePaidRun } from "#evals/structuring/frontier/estimate";
 import {
   judgePrompt,
+  LineAnswerSchema,
   linePrompt,
   promptTranscript,
   STRUCTURING_EVAL_CARD_PROMPT_VERSION,
@@ -33,8 +34,6 @@ const CARD_OUTPUT_TOKENS = 60;
 const JUDGE_OUTPUT_TOKENS = 80;
 
 const TitleTextSchema = Schema.Struct({ title: Schema.String });
-
-const LineTextSchema = Schema.Struct({ line: Schema.String });
 
 const JudgeSchema = Schema.Struct({
   sameMeaning: Schema.Literal(1, 2, 3, 4, 5),
@@ -90,7 +89,7 @@ const written = (item: CardItem, routes: CardEvalRoutes) => {
 
   return item.field === "title"
     ? Effect.map(callModel({ ...shared, schema: TitleTextSchema }), ({ value }) => value.title)
-    : Effect.map(callModel({ ...shared, schema: LineTextSchema }), ({ value }) => value.line);
+    : Effect.map(callModel({ ...shared, schema: LineAnswerSchema }), ({ value }) => value.line);
 };
 
 const judged = (item: CardItem, candidate: string) =>

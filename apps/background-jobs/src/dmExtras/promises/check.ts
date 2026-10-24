@@ -23,6 +23,23 @@ export type PromiseReading =
       readonly answer: PromiseCheckAnswer;
     };
 
+export const promiseCheckTask = (input: PromiseCheckPromptInput, organizationId: string) => ({
+  spec: {
+    schema: PromiseCheckAnswerSchema,
+    prompt: promiseCheckPrompt(input),
+    promptName: "dm_extras_promise_check",
+    promptVersion: PROMISE_CHECK_PROMPT_VERSION,
+    problems: promiseCheckProblems(input),
+  },
+  context: {
+    organizationId,
+    task: "promise_check" as const,
+    scope: input.source,
+    pass: "promise_check",
+    privacy: true,
+  },
+});
+
 export const readPromise = Effect.fn("dmExtras.promises.read")(function* ({
   input,
   organizationId,
@@ -30,20 +47,7 @@ export const readPromise = Effect.fn("dmExtras.promises.read")(function* ({
   scope,
 }: JudgePromiseOptions) {
   const { logId, result } = yield* runLoggedDmTask({
-    spec: {
-      schema: PromiseCheckAnswerSchema,
-      prompt: promiseCheckPrompt(input),
-      promptName: "dm_extras_promise_check",
-      promptVersion: PROMISE_CHECK_PROMPT_VERSION,
-      problems: promiseCheckProblems(input),
-    },
-    context: {
-      organizationId,
-      task: "promise_check",
-      scope: input.source,
-      pass: "promise_check",
-      privacy: true,
-    },
+    ...promiseCheckTask(input, organizationId),
     requestKey,
     subject: { ...scope, input, messageIds: Array.map(input.messages, ({ id }) => id) },
   });

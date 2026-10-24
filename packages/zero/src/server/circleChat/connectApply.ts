@@ -106,6 +106,7 @@ export const applyMirroredCard = Effect.fn("circleChat.connect.applyMirroredCard
   yield* tx.mutate.conversationCard.update({
     ...fields,
     id: postId,
+    engaged: fields.engaged || existing.engaged,
     agreedEvidenceMessageIds: [...fields.agreedEvidenceMessageIds],
     openQuestions: Array.map(fields.openQuestions, (question) => ({
       ...question,

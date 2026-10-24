@@ -106,6 +106,7 @@ export const ConversationWaitingOnYouNotification = createNotification({
         titleText: true,
         waitingWhy: true,
         whereStands: true,
+        lineShown: true,
         team: { select: { id: true, slug: true } },
       },
     });
@@ -132,7 +133,7 @@ export const ConversationWaitingOnYouNotification = createNotification({
           m.circle_chat_notify_waiting_subject({ name: author.firstName, title: card.titleText }),
       }),
       body: Option.match(evidenceBody, {
-        onNone: () => card.waitingWhy ?? card.whereStands ?? "",
+        onNone: () => card.waitingWhy ?? (card.lineShown ? card.whereStands : null) ?? "",
         onSome: ({ plain }) => plain,
       }),
       richBody: Option.getOrUndefined(

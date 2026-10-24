@@ -85,6 +85,7 @@ const surfaceConversations = Effect.fn("backfills.circleChatSurfaces.surfaceConv
         postId: post.id,
         title: surfaceTitle(post),
         feedEventId: Option.map(Option.fromNullable(post.feedEvent), ({ id }) => id),
+        engaged: true,
       }).pipe(
         Effect.map((rows) => ({ id: post.id, fresh: post.card === null && Option.isSome(rows) })),
       ),

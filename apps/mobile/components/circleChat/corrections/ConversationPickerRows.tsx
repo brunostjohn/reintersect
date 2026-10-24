@@ -28,7 +28,11 @@ export const PickerConversationRow = ({ option, onPick }: PickerConversationRowP
     }}
     className={ROW_CLASS}
   >
-    <CircleStatusGlyph phase={option.phase} icon={null} size={GLYPH_SIZE} />
+    {option.phase === null ? (
+      <View style={{ width: GLYPH_SIZE, height: GLYPH_SIZE }} />
+    ) : (
+      <CircleStatusGlyph phase={option.phase} icon={null} size={GLYPH_SIZE} />
+    )}
     <Text
       numberOfLines={1}
       className={cn(

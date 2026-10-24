@@ -71,6 +71,7 @@ const change = (id: string, minutes: number, phase: ConversationPhase): StatusHi
   previousPhase: "discussing",
   status: {
     phase,
+    engaged: true,
     circleStatusId: null,
     label: null,
     icon: null,

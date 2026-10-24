@@ -8,7 +8,7 @@
   import type { ConversationLabel } from "$lib/components/circleChat/types";
   import type { ChatStructure } from "./chatStructure";
   import { cn } from "@reintersect/ui/utils";
-  import { StatusChip, SwitchTag } from "$lib/components/circleChat/primitives";
+  import { StatusChip, SwitchTag, showsStatus } from "$lib/components/circleChat/primitives";
   import { dissolve, materialise } from "./chatArrival";
   import { useChatInteraction } from "./chatInteraction.svelte";
 
@@ -74,7 +74,7 @@
     onpreview={(previewing) => interaction.preview(label.conversationId, previewing)}
   />
 
-  {#if inline && status}
+  {#if inline && status && showsStatus(label.status)}
     <StatusChip
       status={label.status}
       size="line"

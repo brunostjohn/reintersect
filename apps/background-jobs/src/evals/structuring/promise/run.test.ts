@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@reintersect/chat-structuring/contract";
 import type { DmModelRequest, DmModelResponse } from "#dmExtras/types";
+import type { PromiseRunRow } from "#evals/structuring/promise/artifact";
 import type { PromiseExample } from "#evals/structuring/promise/types";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
@@ -8,6 +9,7 @@ import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { Array, ConfigProvider, Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
 import { PROMISE_MIN_CONFIDENCE } from "#dmExtras/constants";
 import { DmTaskModel } from "#dmExtras/model";
+import { readingLinesClear } from "#dmExtras/promises/standaloneTestFixtures";
 import { runPromiseExamples } from "#evals/structuring/promise/run";
 import { promiseReportOf } from "#evals/structuring/promise/summary";
 
@@ -108,17 +110,22 @@ const promise = ({ key, messageId, confidence }: PromiseEntryOptions) => ({
 });
 
 const scriptedModel = (answers: ReadonlyArray<unknown>, asked: Ref.Ref<number>) =>
-  DmTaskModel.of({
-    generate: <A, I extends Record<string, unknown>>({ schema }: DmModelRequest<A, I>) =>
-      Ref.getAndUpdate(asked, (count) => count + 1).pipe(
-        Effect.map(
-          (before): DmModelResponse<A> => ({
-            value: Schema.decodeUnknownOption(schema)(answers[before]),
-            costUsd: Option.some(CALL_COST_USD),
-          }),
+  readingLinesClear(
+    DmTaskModel.of({
+      generate: <A, I extends Record<string, unknown>>({ schema }: DmModelRequest<A, I>) =>
+        Ref.getAndUpdate(asked, (count) => count + 1).pipe(
+          Effect.map(
+            (before): DmModelResponse<A> => ({
+              value: Schema.decodeUnknownOption(schema)(answers[before]),
+              costUsd: Option.some(CALL_COST_USD),
+            }),
+          ),
         ),
-      ),
-  });
+    }),
+  );
+
+const promiseCalls = (row: PromiseRunRow | undefined) =>
+  Array.filter(row?.calls ?? [], ({ pass }) => pass === "promise");
 
 interface RunOptions {
   readonly examples: ReadonlyArray<PromiseExample>;
@@ -169,7 +176,7 @@ describe("runPromiseExamples", () => {
 
         expect(asked).toBe(1);
         expect(deck).toMatchObject({ exampleId: "deck", outcome: "ran", targetIds: ["deck/m1"] });
-        expect(Array.map(deck?.calls ?? [], ({ call, costUsd }) => [call, costUsd])).toEqual([
+        expect(Array.map(promiseCalls(deck), ({ call, costUsd }) => [call, costUsd])).toEqual([
           ["initial", CALL_COST_USD],
         ]);
         expect(
@@ -210,7 +217,7 @@ describe("runPromiseExamples", () => {
         const [deck] = rows;
 
         expect(asked).toBe(2);
-        expect(Array.map(deck?.calls ?? [], ({ call }) => call)).toEqual(["initial", "repair"]);
+        expect(Array.map(promiseCalls(deck), ({ call }) => call)).toEqual(["initial", "repair"]);
         expect(Array.map(deck?.settled.promises ?? [], ({ messageId }) => messageId)).toEqual([
           "deck/m1",
         ]);

@@ -1,7 +1,6 @@
 import {
   COMMITMENT,
   COMPLETION,
-  DISAGREEMENT,
   LAUGHTER,
   normalizedText,
   PROMISE_CHANGE,
@@ -28,20 +27,6 @@ const SystemOneRequest = Schema.Struct({
 
 const Spoken = Schema.Struct({ author: Schema.String, text: Schema.String });
 
-const AgreedState = Schema.Struct({
-  proposal: Spoken,
-  backing: Schema.Struct({
-    messages: Schema.Array(Schema.Unknown),
-    reactions: Schema.Array(Schema.Unknown),
-  }),
-  after: Schema.Array(
-    Schema.Struct({
-      author: Schema.optional(Schema.String),
-      text: Schema.optional(Schema.String),
-    }),
-  ),
-});
-
 const PromiseLineState = Schema.Struct({
   line: Spoken,
   open_promises: Schema.optional(Schema.Array(Schema.Unknown)),
@@ -61,18 +46,6 @@ const readState =
       Option.map(answer),
       Either.fromOption(() => "The e2e Jev could not read the state for these questions"),
     );
-
-const agreedAnswers = readState(AgreedState, ({ proposal, backing, after }) => ({
-  agreed: noul(backing.messages.length + backing.reactions.length > 0),
-  proposal: noul(proposal.text.trim() !== ""),
-  pushback: noul(
-    Array.some(
-      after,
-      ({ author, text }) =>
-        author !== proposal.author && DISAGREEMENT.test(normalizedText(text ?? "")),
-    ),
-  ),
-}));
 
 const promiseKeyAnswers = readState(PromiseLineState, ({ line }) => {
   const normalized = normalizedText(line.text);
@@ -101,7 +74,6 @@ const replyChainAnswers = (): JevAnswers =>
   Either.right({ conversation: noul(false), smallTalk: noul(true), substance: lowestScore });
 
 const QUESTION_SETS: Readonly<Record<string, (state: unknown) => JevAnswers>> = {
-  "agreed,proposal,pushback": agreedAnswers,
   "aside,commits,conditional,playful": promiseKeyAnswers,
   "changes,commits,done": promiseGateAnswers,
   "conversation,smallTalk,substance": replyChainAnswers,

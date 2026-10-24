@@ -8,14 +8,15 @@ import {
   type StatusEvidence,
 } from "./evidence.ts";
 import { applyStatusEvidence, foldStatusEvidence, initialStatus, replayStatus } from "./machine.ts";
-import { QUIET_AFTER } from "./phases.ts";
+import { DOING_EXPIRES_AFTER, QUIET_AFTER, QUIET_UNENGAGED_AFTER } from "./phases.ts";
 
 const inference =
-  (phase: "discussing" | "waiting" | "agreed") =>
+  (phase: InferenceEvidence["phase"]) =>
   (atMs: number, waitingOn: ReadonlyArray<string> = []): InferenceEvidence => ({
     _tag: "Inference",
     atMs,
     evidenceAtMs: atMs,
+    source: "chat",
     phase,
     waitingOn,
     waitingOnRoom: false,
@@ -33,6 +34,21 @@ const waitingForAnswer = (atMs: number): StatusEvidence => ({
 });
 
 const agreed = inference("agreed");
+
+const saidDone = inference("done");
+
+const saidDoing = inference("doing");
+
+const agreedInChatCitingNothing = (atMs: number): InferenceEvidence => ({
+  ...agreed(atMs),
+  evidenceMessageIds: [],
+  confidence: 1,
+});
+
+const agreedOnCall = (atMs: number): InferenceEvidence => ({
+  ...agreedInChatCitingNothing(atMs),
+  source: "call",
+});
 
 const said =
   (acts: ReadonlyArray<Act>) =>
@@ -65,6 +81,20 @@ const started = work("started");
 const succeeded = work("succeeded");
 
 const failed = work("failed");
+
+const run =
+  (state: "started" | "succeeded" | "failed") =>
+  (atMs: number, workId: string): StatusEvidence => ({
+    _tag: "Work",
+    atMs,
+    workId,
+    source: "agentRun",
+    state,
+  });
+
+const runStarted = run("started");
+
+const runSucceeded = run("succeeded");
 
 const override = (atMs: number, phase: StatusState["phase"]): StatusEvidence => ({
   _tag: "Override",
@@ -196,6 +226,7 @@ describe("event-only phases", () => {
       _tag: "Inference",
       atMs: 0,
       evidenceAtMs: 0,
+      source: "chat",
       waitingOn: [],
       waitingOnRoom: false,
       evidenceMessageIds: [],
@@ -203,10 +234,162 @@ describe("event-only phases", () => {
     };
 
     expect(Either.isRight(decode({ ...base, phase: "agreed" }))).toBe(true);
+    expect(Either.isRight(decode({ ...base, phase: "doing" }))).toBe(true);
+    expect(Either.isRight(decode({ ...base, phase: "done" }))).toBe(true);
     expect(Either.isLeft(decode({ ...base, phase: "decided" }))).toBe(true);
-    expect(Either.isLeft(decode({ ...base, phase: "doing" }))).toBe(true);
-    expect(Either.isLeft(decode({ ...base, phase: "done" }))).toBe(true);
     expect(Either.isLeft(decode({ ...base, phase: "quiet" }))).toBe(true);
+    expect(Either.isRight(decode({ ...base, phase: "agreed", source: "call" }))).toBe(true);
+    expect(Either.isLeft(decode({ ...base, phase: "agreed", source: "rules" }))).toBe(true);
+  });
+});
+
+describe("done and doing said in chat", () => {
+  it("moves an open conversation to Done or Doing", () => {
+    expect(finalPhase([saidDone(1000)])).toBe("done");
+    expect(finalPhase([agreed(1000), saidDoing(2000)])).toBe("doing");
+    expect(finalPhase([waitingFor(1000, ["kai"]), saidDone(2000)])).toBe("done");
+  });
+
+  it("takes a chat Doing to Done, and holds it against any other inference", () => {
+    expect(finalPhase([saidDoing(1000), saidDone(2000)])).toBe("done");
+    expect(finalPhase([saidDoing(1000), discussing(2000)])).toBe("doing");
+    expect(finalPhase([saidDoing(1000), waitingFor(2000, ["kai"])])).toBe("doing");
+  });
+
+  it("never overrides work-driven Doing or Done", () => {
+    expect(finalPhase([started(1000, "pr-1"), saidDone(2000)])).toBe("doing");
+    expect(finalPhase([runStarted(1000, "run-1"), saidDone(2000)])).toBe("doing");
+    expect(finalPhase([saidDoing(1000), started(2000, "pr-1"), saidDone(3000)])).toBe("doing");
+    expect(finalPhase([started(1000, "pr-1"), succeeded(2000, "pr-1"), saidDoing(3000)])).toBe(
+      "done",
+    );
+  });
+
+  it("moves Decided to Doing when someone says they're on it, and nothing else leaves it", () => {
+    const decision: StatusEvidence = { _tag: "DecisionPublished", atMs: 1000, decisionId: "d1" };
+    const doing = Array.lastNonEmpty(replayStatus(initialStatus(0), [decision, saidDoing(2000)]));
+
+    expect([doing.phase, doing.saidInChat, doing.decided]).toEqual(["doing", true, true]);
+    expect(finalPhase([decision, saidDone(2000)])).toBe("decided");
+    expect(finalPhase([decision, agreed(2000)])).toBe("decided");
+    expect(finalPhase([decision, saidDoing(2000), discussing(3000)])).toBe("doing");
+    expect(finalPhase([decision, saidDoing(2000), saidDone(3000)])).toBe("done");
+    expect(
+      finalPhase([
+        decision,
+        saidDoing(2000),
+        { _tag: "Sweep", atMs: 1000 + Duration.toMillis(DOING_EXPIRES_AFTER), engaged: true },
+      ]),
+    ).toBe("decided");
+  });
+
+  it("never overrides work-driven Doing after a Decision, or a newer person-set status", () => {
+    const decision: StatusEvidence = { _tag: "DecisionPublished", atMs: 2000, decisionId: "d1" };
+
+    expect(finalPhase([started(1000, "pr-1"), decision, saidDoing(3000), saidDone(4000)])).toBe(
+      "doing",
+    );
+    expect(finalPhase([decision, override(4000, "discussing"), saidDoing(3000)])).toBe(
+      "discussing",
+    );
+    expect(finalPhase([decision, override(3000, "decided"), saidDoing(4000)])).toBe("doing");
+  });
+
+  it("keeps a chat Done until a question or proposal reopens it", () => {
+    expect(finalPhase([saidDone(1000), saidDoing(2000)])).toBe("done");
+    expect(finalPhase([saidDone(1000), discussing(2000)])).toBe("done");
+    expect(finalPhase([saidDone(1000), message(2000, "ada")])).toBe("done");
+    expect(finalPhase([saidDone(1000), question(2000, "ada")])).toBe("discussing");
+  });
+
+  it("yields a person's status only to newer evidence", () => {
+    expect(finalPhase([override(1000, "doing"), saidDone(2000)])).toBe("done");
+    expect(finalPhase([override(3000, "discussing"), saidDone(2000)])).toBe("discussing");
+  });
+});
+
+describe("an unengaged conversation", () => {
+  const fadeAfter = Duration.toMillis(QUIET_UNENGAGED_AFTER);
+  const sweep = (atMs: number, engaged: boolean): StatusEvidence => ({
+    _tag: "Sweep",
+    atMs,
+    engaged,
+  });
+
+  it("goes Quiet after three idle days in Discussing", () => {
+    expect(finalPhase([message(1000, "ada"), sweep(1000 + fadeAfter, false)])).toBe("quiet");
+    expect(finalPhase([message(1000, "ada"), sweep(1000 + fadeAfter - 1, false)])).toBe(
+      "discussing",
+    );
+  });
+
+  it("keeps an engaged Discussing until the usual five days", () => {
+    expect(finalPhase([message(1000, "ada"), sweep(1000 + fadeAfter, true)])).toBe("discussing");
+    expect(
+      finalPhase([message(1000, "ada"), sweep(1000 + Duration.toMillis(QUIET_AFTER), true)]),
+    ).toBe("quiet");
+  });
+
+  it("never fades early while waiting on someone or agreed", () => {
+    expect(finalPhase([waitingFor(1000, ["kai"]), sweep(1000 + fadeAfter, false)])).toBe("waiting");
+    expect(finalPhase([agreed(1000), sweep(1000 + fadeAfter, false)])).toBe("agreed");
+  });
+});
+
+describe("a Quiet conversation", () => {
+  const later = Duration.toMillis(QUIET_AFTER) + 1;
+
+  it("never wakes on an inference from the chat, only on a message", () => {
+    expect(
+      finalPhase([{ _tag: "Sweep", atMs: later, engaged: true }, waitingFor(later + 1, ["kai"])]),
+    ).toBe("quiet");
+    expect(finalPhase([{ _tag: "Sweep", atMs: later, engaged: true }, saidDone(later + 1)])).toBe(
+      "quiet",
+    );
+    expect(finalPhase([{ _tag: "Sweep", atMs: later, engaged: true }, agreed(later + 1)])).toBe(
+      "quiet",
+    );
+    expect(
+      finalPhase([
+        { _tag: "Sweep", atMs: later, engaged: true },
+        agreedInChatCitingNothing(later + 1),
+      ]),
+    ).toBe("quiet");
+    expect(
+      finalPhase([
+        { _tag: "Sweep", atMs: later, engaged: true },
+        message(later + 1, "ada"),
+        waitingFor(later + 2, ["kai"]),
+      ]),
+    ).toBe("waiting");
+  });
+
+  it("wakes to Agreed on a call's agreed item, counted as activity", () => {
+    const quietAfter = Duration.toMillis(QUIET_AFTER);
+
+    expect(
+      finalPhase([{ _tag: "Sweep", atMs: later, engaged: true }, agreedOnCall(later + 1)]),
+    ).toBe("agreed");
+    expect(
+      finalPhase([agreedOnCall(quietAfter - 10), { _tag: "Sweep", atMs: later, engaged: true }]),
+    ).toBe("agreed");
+    expect(
+      finalPhase([agreed(quietAfter - 10), { _tag: "Sweep", atMs: later, engaged: true }]),
+    ).toBe("quiet");
+    expect(
+      finalPhase([
+        { _tag: "Sweep", atMs: later, engaged: true },
+        agreedOnCall(later + 1),
+        { _tag: "Sweep", atMs: later + 2, engaged: true },
+      ]),
+    ).toBe("agreed");
+    expect(
+      finalPhase([
+        { _tag: "Sweep", atMs: later, engaged: true },
+        agreedOnCall(later + 1),
+        { _tag: "Sweep", atMs: later + 1 + quietAfter, engaged: true },
+      ]),
+    ).toBe("quiet");
   });
 });
 
@@ -218,15 +401,92 @@ describe("reopening", () => {
     expect(finalPhase([...done, question(3000, "ada")])).toBe("discussing");
   });
 
-  it("goes quiet after five idle days unless work is running, and wakes on a message", () => {
+  it("goes quiet after five idle days only from an open phase, and wakes on a message", () => {
     const later = Duration.toMillis(QUIET_AFTER) + 1;
+    const done = [started(0, "pr-1"), succeeded(0, "pr-1")];
+    const decided: StatusEvidence = { _tag: "DecisionPublished", atMs: 0, decisionId: "d1" };
 
-    expect(finalPhase([{ _tag: "Sweep", atMs: later }])).toBe("quiet");
-    expect(finalPhase([started(0, "run-1"), { _tag: "Sweep", atMs: later }])).toBe("doing");
-    expect(finalPhase([{ _tag: "Sweep", atMs: later }, message(later + 1, "ada")])).toBe(
+    expect(finalPhase([{ _tag: "Sweep", atMs: later, engaged: true }])).toBe("quiet");
+    expect(finalPhase([agreed(0), { _tag: "Sweep", atMs: later, engaged: true }])).toBe("quiet");
+    expect(finalPhase([...done, { _tag: "Sweep", atMs: later, engaged: true }])).toBe("done");
+    expect(finalPhase([decided, { _tag: "Sweep", atMs: later, engaged: true }])).toBe("decided");
+    expect(
+      finalPhase([{ _tag: "Sweep", atMs: later, engaged: true }, message(later + 1, "ada")]),
+    ).toBe("discussing");
+    expect(finalPhase([{ _tag: "Sweep", atMs: later - 2, engaged: true }])).toBe("discussing");
+  });
+});
+
+describe("a finished run", () => {
+  it("stays Doing while its pull request is open and reaches Done only when that merges", () => {
+    const states = replayStatus(initialStatus(0), [
+      runStarted(1000, "run-1"),
+      started(2000, "pr-1"),
+      runSucceeded(3000, "run-1"),
+      succeeded(4000, "pr-1"),
+    ]);
+
+    expect(Array.map(states, ({ phase }) => phase)).toEqual([
+      "discussing",
+      "doing",
+      "doing",
+      "doing",
+      "done",
+    ]);
+  });
+
+  it("returns to the phase before the run when it ships nothing", () => {
+    const done = [started(1000, "pr-1"), succeeded(2000, "pr-1")];
+
+    expect(finalPhase([runStarted(1000, "run-1"), runSucceeded(2000, "run-1")])).toBe("discussing");
+    expect(finalPhase([...done, runStarted(3000, "run-1"), runSucceeded(4000, "run-1")])).toBe(
+      "done",
+    );
+    expect(finalPhase([agreed(1000), runStarted(2000, "run-1"), runSucceeded(3000, "run-1")])).toBe(
       "discussing",
     );
-    expect(finalPhase([{ _tag: "Sweep", atMs: later - 2 }])).toBe("discussing");
+  });
+
+  it("never reaches Done on a finish without a matching start", () => {
+    const transition = applyStatusEvidence(initialStatus(0), runSucceeded(1000, "run-1"));
+
+    expect(transition.change).toEqual(Option.none());
+    expect(finalPhase([started(1000, "pr-1"), runSucceeded(2000, "run-1")])).toBe("doing");
+  });
+});
+
+describe("an idle Doing", () => {
+  const stale = Duration.toMillis(DOING_EXPIRES_AFTER);
+
+  it("goes back to Discussing after two days without run, pull request or message activity", () => {
+    const states = replayStatus(initialStatus(0), [
+      runStarted(1000, "run-1"),
+      { _tag: "Sweep", atMs: 1000 + stale, engaged: true },
+    ]);
+    const last = Array.lastNonEmpty(states);
+
+    expect(last.phase).toBe("discussing");
+    expect(last.openWork).toEqual([]);
+    expect(
+      finalPhase([runStarted(1000, "run-1"), { _tag: "Sweep", atMs: stale, engaged: true }]),
+    ).toBe("doing");
+  });
+
+  it("counts newer work and messages as activity", () => {
+    expect(
+      finalPhase([
+        runStarted(1000, "run-1"),
+        started(stale, "pr-1"),
+        { _tag: "Sweep", atMs: 1000 + stale, engaged: true },
+      ]),
+    ).toBe("doing");
+    expect(
+      finalPhase([
+        runStarted(1000, "run-1"),
+        message(stale, "ada"),
+        { _tag: "Sweep", atMs: 1000 + stale, engaged: true },
+      ]),
+    ).toBe("doing");
   });
 });
 
@@ -255,9 +515,9 @@ describe("message evidence", () => {
   it("wakes a Quiet conversation on any message", () => {
     const later = Duration.toMillis(QUIET_AFTER) + 1;
 
-    expect(finalPhase([{ _tag: "Sweep", atMs: later }, message(later + 1, "ada")])).toBe(
-      "discussing",
-    );
+    expect(
+      finalPhase([{ _tag: "Sweep", atMs: later, engaged: true }, message(later + 1, "ada")]),
+    ).toBe("discussing");
   });
 
   it("never waits on the author or out of an event phase", () => {
@@ -426,6 +686,7 @@ describe("person overrides", () => {
       _tag: "Inference",
       atMs: 5000,
       evidenceAtMs: 900,
+      source: "chat",
       phase: "discussing",
       waitingOn: [],
       waitingOnRoom: false,

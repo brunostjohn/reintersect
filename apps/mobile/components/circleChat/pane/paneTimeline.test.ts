@@ -36,6 +36,7 @@ const change = (
   previousPhase,
   status: {
     phase,
+    engaged: true,
     circleStatusId: null,
     label: null,
     icon: null,

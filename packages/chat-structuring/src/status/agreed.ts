@@ -81,7 +81,7 @@ const supports = (proposal: ChatMessage, window: ReadonlyArray<ActedMessage>) =>
     (hasAnyAct(entry, ["agreement"]) || (hasAnyAct(entry, ["acknowledgement"]) && answers(entry)));
 };
 
-const thumbsFrom = (proposal: ChatMessage) =>
+export const thumbsFrom = (proposal: ChatMessage) =>
   pipe(
     Array.filter(proposal.reactions, ({ emoji }) => AGREEMENT_EMOJI.test(emoji)),
     Array.flatMap(({ actorIds }) => actorIds),
@@ -168,9 +168,6 @@ export const latestExplicitAgreement = (acted: ReadonlyArray<ActedMessage>) =>
 
 export const agreementOn = (acted: ReadonlyArray<ActedMessage>, index: number) =>
   candidateAt({ acted, index, isProposal: () => true });
-
-export const openProposalAfter = (acted: ReadonlyArray<ActedMessage>, index: number) =>
-  Array.some(Array.drop(acted, index + 1), isOpenProposal);
 
 export const citedAgreement = (acted: ReadonlyArray<ActedMessage>, cited: ReadonlyArray<string>) =>
   Option.flatMap(

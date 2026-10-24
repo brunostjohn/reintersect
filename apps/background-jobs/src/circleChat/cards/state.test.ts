@@ -6,7 +6,12 @@ import { BRUNO_CTX, FABIA_CTX } from "@reintersect/zero/test";
 import { Deferred, Effect, Fiber, Layer, Option, Schema, TestClock } from "effect";
 import { CardTaskModel } from "#circleChat/cards/model";
 import { runCardState } from "#circleChat/cards/state";
-import { cardTestLayerWith, fileIntoNewConversation, sendAt } from "#circleChat/cards/testFixtures";
+import {
+  cardTestLayer,
+  cardTestLayerWith,
+  fileIntoNewConversation,
+  sendAt,
+} from "#circleChat/cards/testFixtures";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 
 const MINUTE = 60_000;
@@ -166,6 +171,68 @@ describe("the card state lane", () => {
           Effect.provide(cardTestLayerWith(heldStatusModel({ started, gate, calls }))),
         );
       }),
+    { timeout: 60_000 },
+  );
+});
+
+const ENGAGEMENT_ANSWERS: Record<string, unknown> = {
+  status: DISCUSSING,
+  settled: { proposals: [] },
+};
+
+const engagementOf = Effect.fn("test.engagementOf")(function* (postId: string) {
+  const db = yield* PrismaService;
+
+  return yield* db.conversationCard.findUniqueOrThrow({
+    where: { id: postId },
+    select: { phase: true, engaged: true },
+  });
+});
+
+describe("engaged in the card state lane", () => {
+  it.effect(
+    "leaves one person's statements unengaged and engages the conversation once a question lands",
+    () =>
+      Effect.gen(function* () {
+        const startMs = Date.now() - 10 * MINUTE;
+        const copy = yield* sendAt({
+          ctx: FABIA_CTX,
+          text: "the export page copy is up on staging",
+          createdAt: startMs,
+        });
+        const postId = yield* fileIntoNewConversation([copy]);
+
+        yield* sendAt({
+          ctx: FABIA_CTX,
+          text: "the screenshots are in the launch doc",
+          createdAt: startMs + MINUTE,
+          postId,
+        });
+        yield* TestClock.setTime(startMs + 2 * MINUTE);
+        yield* runCardState({ teamId: ALL_HANDS_TEAM_ID, postId, requestKey: createId() });
+
+        expect(yield* engagementOf(postId)).toEqual({ phase: "discussing", engaged: false });
+
+        yield* sendAt({
+          ctx: FABIA_CTX,
+          text: "should we also ship the PDF option?",
+          createdAt: startMs + 3 * MINUTE,
+          postId,
+        });
+        yield* TestClock.setTime(startMs + 4 * MINUTE);
+
+        const result = yield* runCardState({
+          teamId: ALL_HANDS_TEAM_ID,
+          postId,
+          requestKey: createId(),
+        });
+
+        expect(result).toMatchObject({ _tag: "Refreshed", applied: true });
+        expect(yield* engagementOf(postId)).toEqual({ phase: "discussing", engaged: true });
+      }).pipe(
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(cardTestLayer((task) => ENGAGEMENT_ANSWERS[task])),
+      ),
     { timeout: 60_000 },
   );
 });

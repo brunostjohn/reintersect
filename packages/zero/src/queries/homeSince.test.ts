@@ -54,7 +54,7 @@ describe("homeSinceEvents", () => {
           toPhase: "decided",
           createdAt: SINCE + 3000,
           actorMember: { user: { firstName: "Ada" } },
-          card: { titleText: "Rate limits" },
+          card: { titleText: "Rate limits", engaged: true },
           team: { id: "c-1", name: "Backend" },
         },
         {
@@ -62,7 +62,7 @@ describe("homeSinceEvents", () => {
           postId: "post-1",
           toPhase: "agreed",
           createdAt: SINCE + 2000,
-          card: { titleText: "Rate limits" },
+          card: { titleText: "Rate limits", engaged: true },
         },
         { id: "change-stale", postId: "post-2", toPhase: "doing", createdAt: SINCE - 500 },
       ],
@@ -90,6 +90,63 @@ describe("homeSinceEvents", () => {
     expect(events[0]).toMatchObject({ participantIds: [], messageCount: 0, messageIds: [] });
   });
 
+  it("drops a conversation that only moved back to Discussing before anyone engaged", () => {
+    const events = homeSinceEvents({
+      since: SINCE,
+      agentRuns: [],
+      statusChanges: [
+        {
+          id: "change-fresh",
+          postId: "post-fresh",
+          toPhase: "discussing",
+          createdAt: SINCE + 3000,
+          card: { titleText: "Flaky checkout test", engaged: false },
+        },
+        {
+          id: "change-fresh-quiet",
+          postId: "post-fresh",
+          toPhase: "quiet",
+          createdAt: SINCE + 1000,
+          card: { titleText: "Flaky checkout test", engaged: false },
+        },
+        {
+          id: "change-engaged",
+          postId: "post-engaged",
+          toPhase: "discussing",
+          createdAt: SINCE + 2000,
+          card: { titleText: "Rate limits", engaged: true },
+        },
+      ],
+    });
+
+    expect(events.map(({ id }) => id)).toStrictEqual(["change-engaged"]);
+  });
+
+  it("never tells anyone a conversation went quiet", () => {
+    const events = homeSinceEvents({
+      since: SINCE,
+      agentRuns: [],
+      statusChanges: [
+        {
+          id: "change-quiet",
+          postId: "post-launch",
+          toPhase: "quiet",
+          createdAt: SINCE + 2000,
+          card: { titleText: "Launch plan", engaged: true },
+        },
+        {
+          id: "change-done",
+          postId: "post-pricing",
+          toPhase: "done",
+          createdAt: SINCE + 1000,
+          card: { titleText: "Pricing page", engaged: true },
+        },
+      ],
+    });
+
+    expect(events.map(({ id }) => id)).toStrictEqual(["change-done"]);
+  });
+
   it("fills a status line's people and messages from what was said since the visit", () => {
     const [event] = homeSinceEvents({
       since: SINCE,
@@ -103,6 +160,7 @@ describe("homeSinceEvents", () => {
           actorMemberId: "kai",
           card: {
             titleText: "Rate limits",
+            engaged: true,
             post: {
               comments: [
                 { id: "m-3", createdAt: SINCE + 3000, author: { memberId: "theo" } },

@@ -68,6 +68,7 @@ export interface CardContext {
   readonly lastSettledAsk: Option.Option<SettledAskMark>;
   readonly lastStatusHeardMs: Option.Option<number>;
   readonly openQuestionsChanged: boolean;
+  readonly engagedChanged: boolean;
   readonly rows: ReadonlyArray<StructuringMessage>;
   readonly asks: DerivedAsks;
   readonly people: People;

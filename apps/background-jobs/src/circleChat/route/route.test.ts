@@ -9,7 +9,11 @@ import {
 } from "#circleChat/route/config";
 import { ProviderNotConfiguredError, ProviderUnavailableError } from "#circleChat/route/errors";
 import { callWithFallback, runTaskRoute } from "#circleChat/route/run";
-import { tierRequest, ULTRAFAST_MAX_OUTPUT_TOKENS } from "#circleChat/route/tier";
+import {
+  STRUCTURING_MAX_OUTPUT_TOKENS,
+  tierRequest,
+  ULTRAFAST_MAX_OUTPUT_TOKENS,
+} from "#circleChat/route/tier";
 import { servedRoute } from "#circleChat/route/ultrafast";
 
 const withEnv = (entries: ReadonlyArray<readonly [string, string]>) =>
@@ -96,7 +100,9 @@ describe("service tiers", () => {
 
       expect(line.primary.model).toBe(STRUCTURING_CARD_FLEX_MODEL);
       expect(status.primary).toEqual(DEFAULT_TASK_ROUTES.status);
-      expect(tierRequest(status.primary)).toEqual({});
+      expect(tierRequest(status.primary)).toEqual({
+        maxOutputTokens: STRUCTURING_MAX_OUTPUT_TOKENS,
+      });
     }).pipe(withEnv([])),
   );
 
@@ -109,7 +115,10 @@ describe("service tiers", () => {
         providerOrder: ["openai/ultrafast", "openai/fast"],
         maxOutputTokens: ULTRAFAST_MAX_OUTPUT_TOKENS,
       });
-      expect(tierRequest({ tier: "fast" })).toEqual({ providerOrder: ["openai/fast"] });
+      expect(tierRequest({ tier: "fast" })).toEqual({
+        providerOrder: ["openai/fast"],
+        maxOutputTokens: STRUCTURING_MAX_OUTPUT_TOKENS,
+      });
     }).pipe(withEnv([["AI_STRUCTURING_ASSIGN_TIER", "ultrafast"]])),
   );
 });

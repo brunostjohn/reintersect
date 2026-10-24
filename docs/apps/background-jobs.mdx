@@ -2832,8 +2832,15 @@ Every BullMQ delivery starts an independent worker trace. Producers do not copy 
 Attachments on posts, replies, and agent conversations become documents in the `assets` search
 index. `SyncAssetToMeilisearch` (`sync-asset-to-meilisearch`, payload `fileUploadId`) loads the
 upload, resolves where it lives, and deletes the document when the file is no longer live: not
-`Uploaded`, not attached to a post or reply, or attached only to a deleted conversation. A live file
-is derived, then upserted. `SyncConversationAssetsToMeilisearch`
+`Uploaded`, not attached to a post or reply, or attached only to a deleted conversation. A reply
+lives in its conversation's circle, and a circle chat message that isn't filed yet (no `postId`)
+lives in the message's own circle, so its attachment is derived and indexed with `teamId` and no
+`postId`, like the unfiled message itself in the `comments` index. A live file is derived, then
+upserted. Derivation (caption, OCR, scanned-page OCR) and the `summarize-document` run it schedules
+go through `withUploadDiscordPrivacy` (`src/ai/discordPrivacy.ts`): AI privacy mode is on when the
+upload sits on a Discord-mirrored or Discord-imported message, or on a post whose conversation
+holds Discord content, the same predicates as `conversationsHaveDiscordContent`.
+`SyncConversationAssetsToMeilisearch`
 (`sync-conversation-assets-to-meilisearch`, payload `conversationId`) schedules an asset sync for
 every live attachment in one agent conversation and deletes that conversation's other asset
 documents, which is how sharing changes reach the `sharedWithMembers` and `sharedWithCircles`
@@ -5333,8 +5340,8 @@ entrypoints the dashboard imports at runtime:
   every later page.
 - `@reintersect/background-jobs/modelContracts`: the prompt builders and answer schemas of the
   structured chat tasks (assign, the card tasks, the direct conversation Agreed prompt, promises
-  and the promise re-read, the proactive and periodic tasks, the Home brief) and the Agreed Jev
-  state and questions (`src/exports/modelContracts.ts`). The e2e fake model server in
+  and the promise re-read, the proactive and periodic tasks, the Home brief)
+  (`src/exports/modelContracts.ts`). The e2e fake model server in
   `apps/dashboard/e2e/fakeSlack` builds real prompts with them in its unit tests, so a prompt or
   schema change that the fake cannot answer fails there before it fails a spec.
 

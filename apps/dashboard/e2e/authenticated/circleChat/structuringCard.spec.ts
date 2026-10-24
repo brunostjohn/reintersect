@@ -25,7 +25,7 @@ const PLACEMENT_TIMEOUT_MS = 60_000;
 const CARD_REFRESH_TIMEOUT_MS = 120_000;
 
 test.describe("Reintersect keeps a conversation's card", () => {
-  test("once the conversation goes quiet its card says where it stands, with the Discussing status", async ({
+  test("once the conversation goes quiet its card says where it stands, with no status or line shown until someone engages", async ({
     adminPage,
     chatCircle,
   }) => {
@@ -74,17 +74,19 @@ test.describe("Reintersect keeps a conversation's card", () => {
         timeout: CARD_REFRESH_TIMEOUT_MS,
       })
       .toBe(whereItStands);
-    expect(await getConversationCard(conversationId)).toMatchObject({ phase: "discussing" });
+    expect(await getConversationCard(conversationId)).toMatchObject({
+      phase: "discussing",
+      engaged: false,
+    });
 
-    await expect(tagStatusChip(openingRow)).toHaveAttribute("data-phase", "discussing");
+    await expect(tagStatusChip(openingRow)).toHaveCount(0);
 
     await openCircleChat({ page: adminPage, circle: chatCircle, view: "conversations" });
     await selectConversationsDisplay(adminPage, "list");
 
     const row = conversationRow(adminPage, conversationId);
     await expect(row.getByRole("link")).toContainText(topic, { timeout: 30_000 });
-    await expect(row.locator("[data-smart-line-text]")).toHaveText(whereItStands);
-    await expect(conversationRowStatus(row)).toHaveAttribute("data-phase", "discussing");
-    await expect(conversationRowStatus(row)).toHaveText("Discussing");
+    await expect(row.locator("[data-smart-line-text]")).toHaveCount(0);
+    await expect(conversationRowStatus(row)).toHaveCount(0);
   });
 });

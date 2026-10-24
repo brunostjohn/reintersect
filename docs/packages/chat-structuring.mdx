@@ -21,7 +21,7 @@ directly, so keep it that way.
 | Export | Contents |
 | --- | --- |
 | `.` | Everything below |
-| `./contract` | `ChatMessage`, `ConversationCard`, `CandidateCard`, `StatusSet`, the 14 task I/O schemas, `CONTRACT_JSON_SCHEMAS`, `resolveInBatchChains`, `applyReplyPriors`, `cardText`, `modelText`, `referenceKind`, `cardTitleViolations`, `cardLineViolations`, `restatesTitle`, `titleOverlap`, `STRUCTURING_CONTRACT_VERSION` |
+| `./contract` | `ChatMessage`, `ConversationCard`, `CandidateCard`, `StatusSet`, the 14 task I/O schemas, `CONTRACT_JSON_SCHEMAS`, `resolveInBatchChains`, `applyReplyPriors`, `cardText`, `modelText`, `attachmentLine`, `describedText`, `DESCRIPTION_MAX`, `ChatBlock`, `referenceKind`, `cardTitleViolations`, `cardLineViolations`, `restatesTitle`, `titleOverlap`, `STRUCTURING_CONTRACT_VERSION` |
 | `./acts` | The lexical act tagger (`tagActs`), addressees and text helpers (`isReactionOnly`, `normalizedText`), the promise cue lexicons (`PROMISE_CHANGE`, `PROMISE_RELEASE`, `PROMISE_NOT_RELEASE`) that decide which lines besides commitments reach the `promise` task, and `readsAsCommitment` (`COMMITMENT` or the informal `INFORMAL_COMMITMENT`, outside any clause with a question mark), an extra signal for the promise gate that never changes the tagged acts or `RULES_VERSION` |
 | `./rules` | Tier 0 (`tier0`, `pinnedPlacement`), the `Placement` shape and `RULES_VERSION` |
 | `./scorer` | Tier 1: features, pseudo-cards, hand-set weights, softmax decisions, the batch-shaped LINK scorer, `runCascade`, TF-IDF, dormant retrieval, `tuneScorer` and `SCORER_VERSION` |
@@ -31,7 +31,7 @@ directly, so keep it that way.
 | `./fake` | `fakeStructure`, `labelsAt`, `foldStructuringDraft`, `isEmptyDraft`, `isAck`, the fake delay constants and event types |
 | `./metrics` | Clustering (exact match, 1-1, VI, Shen-F) and classification (P/R, macro-F1, confusion) |
 | `./window` | `advanceQuietWindow`, `completeQuietWindow`, and the link micro-batch rule (`linkBatchFlushAt`, `takeLinkBatch`) |
-| `./status` | Phases, `DEFAULT_STATUS_SET`, evidence schemas, the status machine, the Waiting on and Agreed rules (`deriveWaitingOn`, `citedWaitingSince`, `agreementSignals`, `askAnswerIds`, `agreedCandidates`, `latestAgreement`, `latestExplicitAgreement`, and the standing-agreement rule in `standing.ts`: `settledCandidate`, `keptAgreementAtMs`, `anchoredAgreement`) and the `status` and `settled` output checks |
+| `./status` | Phases, `DEFAULT_STATUS_SET`, evidence schemas, the status machine, the Waiting on and Agreed rules (`deriveWaitingOn`, `citedWaitingSince`, `agreementSignals`, `askAnswerIds`, `agreedCandidates`, `latestAgreement`, `latestExplicitAgreement`, the settled answer's code gate `agreedProposals` in `proposals.ts`, and the standing-agreement rule in `standing.ts`: `settledCandidate`, `keptAgreementAtMs`, `anchoredAgreement`), the Done and Doing said in chat structures in `chatWork.ts` (`doneEvidence`, `doingEvidence`, `standingDone`, `doneStatements`, `doneClosings`, `saysFinished`, `saysDoing`, `acknowledges`, `acknowledgesWork`, `settlesWork`; each `ChatWorkEvidence` carries a `shape`, a `ChatWorkShape` of `finished`, `answered`, `fulfilled` or `doing`) and the `status` and `settled` output checks (`statusViolations`, `closesFulfilledRequest`, `settledViolations`) |
 
 ## Contract
 
@@ -49,7 +49,9 @@ under its wire name: `act`, `link`, `assign`, `title`, `line`, `status`, `settle
 entry; the schema rejects anything else. Targets naming the same key open one conversation
 together.
 
-`title` is at most 60 characters with no trailing period. `line` is at most 90. Bump
+`title` is at most 60 characters with no trailing period. `line` returns `{ line, show }`: the line
+is at most 90 characters, and `show` says whether it tells a reader anything beyond the title and
+the status (since contract `2026-10-23.2`). Bump
 `STRUCTURING_CONTRACT_VERSION` whenever a task schema changes; log rows carry it.
 
 ### Amendments (§4.4 to §4.6)
@@ -75,10 +77,17 @@ together.
   anchors can settle a message in tier 0; related references feed LINK's `refRelated` feature.
 - **Model-facing text.** `modelText(message)` is the first 600 code points of the text
   (`MODEL_TEXT_HEAD`, counted by code point so TypeScript and Python cut an emoji the same way),
-  then `…` when cut, with whitespace kept as written, then one line per doc attachment
-  (`[doc: <name>] <caption>`, either part left out when absent), joined with newlines and with
-  empty parts dropped. `cardText`, the act tagger and TF-IDF all use it, so a 35k-character paste
-  never reaches a model in full. `modelText.test.ts` holds the golden cases the ML package mirrors.
+  then `…` when cut, with whitespace kept as written, then one line per attachment
+  `attachmentLine` renders, then one line per block, joined with newlines and with empty parts
+  dropped. A doc always renders (`[doc: <name>] <caption>`, either part left out when absent); any
+  other attachment renders only when it has a caption or `text`, without its name for an image,
+  video or GIF (`[image] <caption>; text: "<text>"`) and with it for a file
+  (`[file: <name>] text: "<excerpt>"`). A block renders as `[block <kind>: <title>] <summary>`.
+  Each caption, `text`, title and summary is whitespace-collapsed and cut at `DESCRIPTION_MAX`
+  (300 code points) by `describedText`, which drops what is left empty. `cardText`, the act tagger and TF-IDF all use it, so a
+  35k-character paste never reaches a model in full; the worker removes descriptions before
+  tagging acts (see `docs/architecture/circle-chat` "Message descriptions"). `modelText.test.ts`
+  holds the golden cases the ML package mirrors.
 - **People and status labels (contract `2026-10-10.4`).** LINK and ACT take a required `people`
   map from person id to display name (empty is fine) for authors, mentions and card participants;
   LINK also takes an optional `statuses` (`StatusSet`), since cards carry only a status id.
@@ -168,7 +177,7 @@ Kai, Mira, Theo, Juno, Noor and the Reintersect agent):
 | `acks-and-turn-taking` | 60 | Acks and emoji whose conversation depends on who was asked and when; Waiting on cleared by replies and reactions; PR and Linear events |
 | `run-to-done` | 50 | A bug report through Waiting on and Agreed to two agent runs, a PR and Done |
 | `same-people-nearby-topics` | 113 | Hard negatives: the same four people on four onboarding topics with overlapping words |
-| `stuck-agreed` | 109 | An Agreed item nobody does for days, a `stuck` nudge, a 5-day Quiet, then a pickup four days later (a long-gap resumption) |
+| `stuck-agreed` | 109 | An Agreed item nobody does for days, a `stuck` nudge, a shipped conversation that stays Done through five idle days, then a pickup four days later (a long-gap resumption) |
 | `waiting-on-kai` | 111 | A question to Kai unanswered for hours while he is active elsewhere, one answered for him, one to the room that waits for an answer until Theo replies |
 | `reopened-decision` | 111 | A published Decision, a consistent follow-up and a day-two message that reopens it |
 | `same-topic-two-circles` | 110 | Two topics live in Engineering and in a private Leadership circle, with `same_topic` expectations that must say "elsewhere" in the public circle |
@@ -358,11 +367,27 @@ change to record as a history row. `replayStatus` folds a list of evidence. Evid
 union: `Opened`, `Message` (with act tags), `Reaction`, `Handoff`, `Work` (agent run, pull request
 or Linear item), `DecisionPublished`, `Inference`, `Override` and `Sweep`.
 
-- `Inference` comes from the `status` task and its schema only allows `discussing`, `waiting` and
-  `agreed`. The model never yields Decided, Doing, Done or Quiet.
+- `Inference` carries a closed `source`: `chat` from the `status` task and the rules, `call` for
+  a call's agreed item. Its schema allows `discussing`, `waiting`, `agreed`, `doing` and `done`
+  (`InferablePhaseSchema`). The model never yields Decided or Quiet, and its doing or done passes
+  `statusViolations` first. A done or doing inference moves an open
+  phase, a done one also ends a Doing that an inference set (`StatusState.saidInChat`), and a
+  doing one also moves a machine-set Decided ("I'm on it" after a Decision). It never overrides a
+  Doing or Done that work set, any machine-set Done, or a newer person-set status, and no other
+  inference leaves Decided.
+- A call's agreed item (`source: "call"`) wakes a Quiet conversation to Agreed and counts as
+  activity in any phase, so the next `Sweep` doesn't put it straight back. No chat inference
+  changes a Quiet conversation or counts as activity; only a message wakes it. The worker's
+  `apply-conversation-status-event` also records a call's agreed item on an Agreed card as an
+  Agreed to Agreed change, so its quiet sweep counts that call as well.
 - Decided comes only from `DecisionPublished`; a person can't set it without a Decision.
-- Started work moves to Doing. The conversation reaches Done only when its last open work item
-  succeeds; if the last one fails, it falls back to Decided or Discussing.
+- Started work moves to Doing. A pull request or Linear item that succeeds moves to Done once no
+  other work is open; with work still open it stays Doing and remembers Done in `resumePhase`. An
+  agent run that succeeds never sets Done by itself: as the last open item it returns to
+  `resumePhase`, which is Done only when a pull request or Linear item finished while the run was
+  open, and otherwise the phase before the run (Done and Quiet as they were, Decided after a
+  Decision, anything else Discussing). If the last open item fails, it falls back to Decided or
+  Discussing.
 - Waiting on someone clears when that person writes, reacts or hands off.
 - An `Inference` with `waitingOnRoom` and no people waits for an answer from the room. Messages and
   reactions never clear it; the next inference does, and a question to a named person replaces it.
@@ -371,7 +396,14 @@ or Linear item), `DecisionPublished`, `Inference`, `Override` and `Sweep`.
   disagreement or a new open proposal (with no agreement in the same message) drops it, and so does
   any phase but Agreed and Waiting on; then a cleared Waiting on goes to Discussing.
 - A message reopens a Quiet conversation, and a question or proposal reopens a Done one.
-- A `Sweep` five days after the last activity moves anything except Doing to Quiet.
+- A `Sweep` five days after the last activity (`QUIET_AFTER`) moves Discussing, Waiting and Agreed
+  to Quiet; Done and Decided keep their outcome. A `Sweep` with `engaged: false` moves Discussing
+  to Quiet after three days instead (`QUIET_UNENGAGED_AFTER`), and Waiting and Agreed keep the five
+  days. The machine never reads the card: the worker's unengaged pass (`sweepUnengagedConversations`)
+  selects Discussing cards whose `ConversationCard.engaged` is false and passes `engaged: false`
+  from that selection, and every other `Sweep` the worker sends passes `engaged: true`. A `Sweep` two days after the last activity in
+  Doing (`DOING_EXPIRES_AFTER`) expires it to Decided when a Decision was published, else to
+  Discussing.
 - A person-set status yields to any newer evidence, event or text, even out of Doing, Done or
   Decided. Evidence older than the override (an inference's `evidenceAtMs`) still updates open
   work but doesn't change the status.
@@ -395,8 +427,12 @@ asks nothing of its own adds those people to the ask's addressees.
   card's open questions) and `roomAsks`.
 - `roomAsks(acted)` lists the open asks that address nobody, with `cued` set when `hasRoomCue`
   hears the room. A question that puts a choice to the group (`isGroupQuestion`: "do we…",
-  "can we…", "should we…") opens a discussion, so it is never a room ask. An ask stops being open once someone other than the asker replies to it inline,
-  reacts to it, or answers before anyone else asks something new. `cuedRoomAskIds` keeps the cued
+  "can we…", "should we…") opens a discussion, so it is never a room ask. An ask stops being open
+  once someone other than the asker replies to it inline or in a thread under it, reacts to it, or
+  answers before anyone else asks something new. It also closes on the next line from someone
+  else that isn't a question and doesn't reply, inline or in a thread, to a message by someone
+  other than the asker. Reintersect's messages count like a person's; an app's post (`authorKind`
+  `app`) never clears an ask and is skipped as the next line. `cuedRoomAskIds` keeps the cued
   ones, which the rules turn into Waiting for an answer when nobody is named.
 - `citedWaitingSince({ acted, waitingOn, evidenceMessageIds, sinceMs })` keeps the people a
   `status` answer waits on whose cited message is newer than `sinceMs`, addresses them and has no
@@ -422,15 +458,45 @@ asks nothing of its own adds those people to the ask's addressees.
   what the settled task is asked about given the card's recorded agreement: while one stands, only
   the newest explicit open proposal after it; otherwise `latestAgreement` past the `agreedAt`
   watermark; never when the answer couldn't move the card. `keptAgreementAtMs` says whether the
-  recorded agreement still stands and since when, and `anchoredAgreement` anchors a confirmed
-  answer on the proposal its evidence cites.
-- `statusViolations({ output, statusSet, messages })` checks a `status` output: the status id
+  recorded agreement still stands and since when (a chat agreement stands until pushback on that
+  proposal, see the circle chat page), and `anchoredAgreement` takes the newest
+  proposal the settled answer names that passes `agreedProposals` and could still move the card.
+- `proposals.ts` is the code gate on a settled answer. The answer lists up to
+  `SETTLED_PROPOSALS_MAX` (3) proposals, each with a `kind` (`SETTLED_PROPOSAL_KINDS`), `commits`,
+  `acceptanceIds`, `objectionIds` and a `statement`. `agreedProposals({ output, messages })` keeps a
+  proposal only when its kind is one of `COMMITTING_PROPOSAL_KINDS` (plan, choice, priority, defer,
+  way of working) and `commits` is true, at least one acceptance comes after it from a person
+  other than the proposer (never Reintersect, an app or an unknown reactor; with
+  `REACTION_ACCEPTANCE`, an agreeing reaction on it from someone else also counts), and no
+  objection comes after the last acceptance. Given the card's `TimedReaction`s, a reaction counts
+  at the time it was added. It returns `AgreedProposal`s in message order: the `AgreedCandidate`
+  (the proposal, then the acceptances in message order) the card records and `reachedAtMs`, the
+  last acceptance's time, which dates the agreement for the person-set-status guard and Waiting on.
+- `statusViolations({ output, statusSet, messages, closesRequest })` checks a `status` output: the status id
   exists and is a discussing, waiting or agreed phase, waiting comes with people or with
   `waitingOnRoom`, only waiting has either, evidence ids exist, for every person waited on some
   evidence message mentions them or replies to them with a question or request (`asksPerson`; a
-  reply that only answers them doesn't count), and a room wait cites an open ask from `roomAsks`. `settledViolations({ output, messages })` checks a `settled` yes: it has evidence,
-  the ids exist, someone other than the proposer (the first message's author unless given) is in
-  it, and the confidence clears `AGREED_MIN_CONFIDENCE` (0.8 until tuned for precision 0.9).
+  reply that only answers them doesn't count), and a room wait cites an open ask from `roomAsks`.
+  A done or doing output must cite the structures in `chatWork.ts` (`doneWithoutFinish`,
+  `doneWithoutAck`, `doneReopened`, `doingWithoutWork`, `doingFinished`): a finished statement
+  (`FINISHED_CUE` from a person, or Reintersect) and a later acknowledgement from someone else that
+  responds to it, an open question with someone else's answer and the asker's close, or a person's
+  doing statement (`DOING_CUE`). A message responds to whatever `agreedWithIndex` gives, widened to
+  that author's unbroken run of messages. With `closesRequest` (default `false`) it also accepts
+  the `fulfilled` shape: a `request` that opened the window, asked of a person, whose reply responds
+  to it and isn't only an agreement or acknowledgement (unless it says it's finished); a later
+  question, proposal or request reopens it. Without `closesRequest`, and in `doneEvidence`, a
+  `fulfilled` closing never counts. `standingDone(acted, cited)` lists every closing nothing
+  reopened, with its `shape` and `endsAt` index. `closesFulfilledRequest({ output, statusSet,
+  acted, replyIds })` is true when the output is done and a standing `fulfilled` closing among its
+  evidence ends on one of `replyIds`, the replies that asked the status task. See the circle chat
+  architecture page for the full bar.
+  `settledViolations({ output, messages })` checks only the shape of a `settled` answer, the
+  mistakes a repair can fix: every proposal, acceptance and objection id is in the transcript
+  (`unknownMessage`), at most `SETTLED_PROPOSALS_MAX` proposals (`tooManyProposals`), no proposal
+  is listed twice (`duplicateProposal`), acceptances and objections
+  come after their proposal (`notAfterProposal`), and every statement is non-empty
+  (`emptyStatement`). Whether a proposal was agreed is left to `agreedProposals`.
 - `cardTitleViolations(title)` and `cardLineViolations(line, title?)` (in `./contract`) flag an
   empty, over-long (60 or 90 code points), multi-line, quoted or dashed text and a trailing
   period, and a Title Case title. Given the card's title, a line is also flagged `restatesTitle`

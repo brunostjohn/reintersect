@@ -3,8 +3,8 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { AiObservability, PosthogService } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { AiObservability, AiPrivacyMode, PosthogService } from "@reintersect/effect/services";
+import { Effect, FiberRef, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { SummarizeDocument } from "#jobs/summarizeDocument";
 import { TINY_DOCUMENT_SUMMARY_BYTES } from "#jobs/summarizeDocument/input";
@@ -63,6 +63,8 @@ const UPLOAD: SummaryUpload = {
   agentConversationAttachment: null,
 };
 
+const DISCORD_REPLY_ID = "reply-discord";
+
 const UnreachedServices = Layer.mergeAll(
   Layer.succeed(AgentMemory, {} as never),
   Layer.succeed(AiObservability, {} as never),
@@ -80,11 +82,15 @@ const makeLayer = (upload: SummaryUpload | null, updated = 1) => {
       fileUpload: { findUnique: vi.fn(() => Effect.succeed(upload)) },
       fileUploadDerivative: { updateMany },
       teamMessageBoardPost: {
+        findFirst: vi.fn(() => Effect.succeed(null)),
         findUnique: vi.fn(() =>
           Effect.succeed({ id: "post-1", teamId: "team-1", team: { orgId: "org-1" } }),
         ),
       },
       teamMessageBoardPostComment: {
+        findFirst: vi.fn(({ where }: { readonly where: { readonly id?: unknown } }) =>
+          Effect.succeed(where.id === DISCORD_REPLY_ID ? { id: DISCORD_REPLY_ID } : null),
+        ),
         findUnique: vi.fn(() =>
           Effect.succeed({
             id: "reply-1",
@@ -364,5 +370,33 @@ describe("SummarizeDocument", () => {
       expect(fakes.generate).not.toHaveBeenCalled();
       expect(updateMany).not.toHaveBeenCalled();
     }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("summarises a file from a Discord message in AI privacy mode", () => {
+    const privacy: boolean[] = [];
+    const generateSeeingPrivacy = () =>
+      FiberRef.get(AiPrivacyMode).pipe(
+        Effect.map((on) => {
+          privacy.push(on);
+
+          return GENERATED;
+        }),
+      );
+    const discord = makeLayer({
+      ...UPLOAD,
+      locationId: DISCORD_REPLY_ID,
+      uploadLocation: "Comment",
+    });
+    const plain = makeLayer({ ...UPLOAD, locationId: "reply-1", uploadLocation: "Comment" });
+
+    reset();
+    fakes.generate.mockImplementation(generateSeeingPrivacy);
+
+    return Effect.gen(function* () {
+      yield* run().pipe(Effect.provide(discord.layer));
+      yield* run().pipe(Effect.provide(plain.layer));
+
+      expect(privacy).toEqual([true, false]);
+    });
   });
 });

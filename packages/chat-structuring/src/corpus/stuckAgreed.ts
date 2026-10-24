@@ -310,10 +310,10 @@ export const STUCK_AGREED: ChatScriptSource = {
       {
         atMs: 446_590_000,
         conversation: "ci-cache",
-        phase: "quiet",
+        phase: "done",
         waitingOn: [],
-        line: "The CI cache fix shipped and nothing has happened for five days",
-        why: "Five days without activity",
+        line: "The CI cache fix shipped and a check keeps per-commit vars out of globalEnv",
+        why: "Five idle days don't change a Done conversation",
       },
     ],
     agreed: [

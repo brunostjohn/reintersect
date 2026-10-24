@@ -44,8 +44,10 @@ const cardUnchanged = ({ card, update, machineTitle }: CardUnchangedOptions) =>
   Option.isNone(agreementOf(update)) &&
   !Option.exists(machineTitle, (titleText) => titleText !== card.titleText) &&
   (update.whereStands === undefined || update.whereStands === card.whereStands) &&
+  (update.lineShown === undefined || update.lineShown === card.lineShown) &&
   (update.openQuestions === undefined ||
-    sameOpenQuestions(card.openQuestions, update.openQuestions));
+    sameOpenQuestions(card.openQuestions, update.openQuestions)) &&
+  (update.engaged === undefined || card.engaged);
 
 export const applyCardUpdate = Effect.fn("circleChat.applyCardUpdate")(function* ({
   teamId,
@@ -78,7 +80,9 @@ export const applyCardUpdate = Effect.fn("circleChat.applyCardUpdate")(function*
     revision: update.revision,
     titleText: Option.getOrUndefined(machineTitle),
     whereStands: update.whereStands,
+    lineShown: update.lineShown,
     openQuestions: update.openQuestions,
+    engaged: update.engaged,
     updatedAt: now,
   });
   yield* Effect.transposeMapOption(

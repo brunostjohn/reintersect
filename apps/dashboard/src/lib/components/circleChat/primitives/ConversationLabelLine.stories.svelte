@@ -8,6 +8,7 @@
     LABELS,
     LONG_STATUS_LABEL,
     LONG_TITLE,
+    NOT_ENGAGED,
     PERSON_TITLE,
   } from "./primitiveStoryFixtures";
 
@@ -49,11 +50,25 @@
   </PrimitiveStoryFrame>
 {/snippet}
 
+{#snippet notEngaged(theme: StoryTheme | undefined)}
+  <PrimitiveStoryFrame {theme} class="gap-0">
+    <ConversationLabelLine label={LABELS.discussing} onopen={stay} onjump={() => {}} />
+    <ConversationLabelLine label={NOT_ENGAGED} onopen={stay} />
+    <ConversationLabelLine label={LABELS.discussing} variant="quiet" onopen={stay} />
+    <ConversationLabelLine label={NOT_ENGAGED} variant="quiet" onopen={stay} />
+    <ConversationLabelLine label={NOT_ENGAGED} focused onopen={stay} />
+  </PrimitiveStoryFrame>
+{/snippet}
+
 <Story asChild name="Every phase">{@render everyPhase("column", undefined)}</Story>
 
 <Story asChild name="Every phase, dark">{@render everyPhase("column", "dark")}</Story>
 
 <Story asChild name="Every phase, light">{@render everyPhase("column", "light")}</Story>
+
+<Story asChild name="Not engaged yet, no status, dark">{@render notEngaged("dark")}</Story>
+
+<Story asChild name="Not engaged yet, no status, light">{@render notEngaged("light")}</Story>
 
 <Story asChild name="Long, renamed and focused, dark">{@render edges("column", "dark")}</Story>
 

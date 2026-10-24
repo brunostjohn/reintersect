@@ -16,6 +16,8 @@ const {
   messageFromReintersect,
   messageWithoutText,
   conversation,
+  conversationDiscussing,
+  conversationLineHidden,
   longConversation,
   emptyConversation,
   outcome,
@@ -99,6 +101,23 @@ describe("public chat conversation card", () => {
       status: { phase: "waiting", label: "Waiting on Theo Park and 1 other", tone: "#fbbf24" },
       stands: null,
       people: { label: null },
+    });
+  });
+
+  it("leaves off a standing line that isn't worth showing", () => {
+    expect(publicLinkOgCard(conversationLineHidden, PLAIN)).toMatchObject({
+      kind: "chatConversation",
+      status: { phase: "waiting" },
+      title: { text: conversationLineHidden.payload.card.title },
+      stands: null,
+    });
+  });
+
+  it("leaves the status off a Discussing conversation that has not earned it", () => {
+    expect(publicLinkOgCard(conversationDiscussing, PLAIN)).toMatchObject({
+      kind: "chatConversation",
+      status: null,
+      title: { text: conversationDiscussing.payload.card.title },
     });
   });
 

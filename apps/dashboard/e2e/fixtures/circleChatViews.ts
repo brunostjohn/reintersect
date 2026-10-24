@@ -28,6 +28,9 @@ export const conversationRow = (page: Page, conversationId: string) =>
 
 export const conversationRowStatus = (row: Locator) => row.locator("[data-status-chip]");
 
+export const unengagedToggle = (page: Page) =>
+  conversationsView(page).locator("[data-conversations-unengaged]");
+
 export const conversationRowMenuButton = (row: Locator) =>
   row.locator("[data-conversation-row-menu]");
 

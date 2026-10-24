@@ -1,13 +1,16 @@
-import type { StatusEvidence } from "@reintersect/chat-structuring/status";
+import type { StatusChange, StatusEvidence } from "@reintersect/chat-structuring/status";
+import type { CardState } from "#circleChat/cards/types";
 import type { ConversationStatusEvent } from "#circleChat/status/schema";
+import { applyStatusEvidence } from "@reintersect/chat-structuring/status";
 import { Clock, Effect, Either, Match, Option } from "effect";
 import { captureCardOutcomes } from "#circleChat/cards/analytics";
 import { applyCardChanges } from "#circleChat/cards/apply";
 import { loadCardState } from "#circleChat/cards/load";
 import { statusCauseOf } from "#circleChat/cards/provenance";
-import { machinePhaseChange, statusChangeFor, whyText } from "#circleChat/cards/status";
+import { machinePhaseChange, statusStateOf, whyText } from "#circleChat/cards/status";
 import { structuringSettings } from "#circleChat/config";
 import { openCircle } from "#circleChat/place/circle";
+import { finishedRunStatus, pullRequestWorkId, runWorkId } from "#circleChat/status/runs";
 
 const WORK_STATE = {
   open: "started",
@@ -24,14 +27,14 @@ export const statusEvidenceOf = (event: ConversationStatusEvent, atMs: number): 
       Run: ({ runId, state }): StatusEvidence => ({
         _tag: "Work",
         atMs,
-        workId: `run:${runId}`,
+        workId: runWorkId(runId),
         source: "agentRun",
         state,
       }),
       PullRequest: ({ reference, state }): StatusEvidence => ({
         _tag: "Work",
         atMs,
-        workId: `pr:${reference}`,
+        workId: pullRequestWorkId(reference),
         source: "pullRequest",
         state: WORK_STATE[state],
       }),
@@ -51,6 +54,7 @@ export const statusEvidenceOf = (event: ConversationStatusEvent, atMs: number): 
         _tag: "Inference",
         atMs,
         evidenceAtMs: atMs,
+        source: "call",
         phase: "agreed",
         waitingOn: [],
         waitingOnRoom: false,
@@ -59,6 +63,29 @@ export const statusEvidenceOf = (event: ConversationStatusEvent, atMs: number): 
       }),
     }),
   );
+
+const succeededRunId = (event: ConversationStatusEvent) =>
+  event._tag === "Run" && event.state === "succeeded"
+    ? Option.some(event.runId)
+    : Option.none<string>();
+
+interface EventStatusStateOptions {
+  readonly card: CardState;
+  readonly postId: string;
+  readonly event: ConversationStatusEvent;
+}
+
+const eventStatusState = Effect.fn("circleChat.status.eventState")(function* ({
+  card,
+  postId,
+  event,
+}: EventStatusStateOptions) {
+  const runId = Option.filter(succeededRunId(event), () => card.phase === "doing");
+
+  if (Option.isNone(runId)) return statusStateOf(card);
+
+  return yield* finishedRunStatus({ card, postId, runId: runId.value });
+});
 
 export interface ApplyStatusEventOptions {
   readonly teamId: string;
@@ -84,8 +111,27 @@ export const applyStatusEvent = Effect.fn("circleChat.status.applyEvent")(functi
   if (Either.isLeft(opened)) return { applied: false };
 
   const state = yield* loadCardState({ teamId, postId });
-  const change = Option.flatMap(state, (current) =>
-    statusChangeFor(current, statusEvidenceOf(event, atMs)),
+  const machineState = yield* Effect.transposeMapOption(state, (card) =>
+    eventStatusState({ card, postId, event }),
+  );
+  const evidence = statusEvidenceOf(event, atMs);
+  const renewedAgreement: StatusChange = {
+    from: "agreed",
+    to: "agreed",
+    waitingOn: [],
+    setBy: "machine",
+    cause: evidence,
+  };
+  const change = Option.flatMap(machineState, (current) =>
+    Option.orElse(applyStatusEvidence(current, evidence).change, () =>
+      Option.liftPredicate(
+        renewedAgreement,
+        () =>
+          event._tag === "CallAgreedItem" &&
+          current.phase === "agreed" &&
+          Option.exists(state, ({ agreedAtMs }) => (agreedAtMs ?? 0) < atMs),
+      ),
+    ),
   );
 
   if (Option.isNone(state) || Option.isNone(change)) return { applied: false };

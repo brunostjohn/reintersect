@@ -11,7 +11,7 @@
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
   import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import StatusChip from "$lib/components/circleChat/primitives/StatusChip.svelte";
-  import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
+  import { phaseLabel, showsStatus } from "$lib/components/circleChat/primitives/statusLabel";
   import { MACHINE_TITLE_TONE } from "$lib/components/circleChat/primitives/viewControls";
   import ConversationPublicLinkMarker from "$lib/components/publicLinks/ConversationPublicLinkMarker.svelte";
   import TableCell from "./TableCell.svelte";
@@ -60,8 +60,10 @@
 
 {#if showPhase}
   <TableCell column="phase" class="gap-1.5 text-muted-foreground">
-    <PhaseGlyph phase={card.status.phase} />
-    <span class="truncate">{phaseLabel(card.status.phase)}</span>
+    {#if showsStatus(card.status)}
+      <PhaseGlyph phase={card.status.phase} />
+      <span class="truncate">{phaseLabel(card.status.phase)}</span>
+    {/if}
   </TableCell>
 {/if}
 

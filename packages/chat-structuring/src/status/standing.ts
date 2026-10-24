@@ -1,15 +1,8 @@
-import type { ChatMessage, SettledOutput, StatusPhase } from "#contract/index";
-import type { ActedMessage, AgreedCandidate, SettledAsk, StatusSetter } from "./types.ts";
+import type { SettledOutput, StatusPhase } from "#contract/index";
+import type { ActedMessage, AgreedCandidate, StatusSetter, TimedReaction } from "./types.ts";
 import { Array, Option, pipe } from "effect";
-import {
-  agreedCandidates,
-  agreementOn,
-  citedAgreement,
-  latestAgreement,
-  latestExplicitAgreement,
-  openProposalAfter,
-} from "./agreed.ts";
-import { settledViolations } from "./checks.ts";
+import { agreementOn, latestAgreement, latestExplicitAgreement } from "./agreed.ts";
+import { agreedProposals } from "./proposals.ts";
 
 export interface RecordedAgreement {
   readonly phase: StatusPhase;
@@ -33,7 +26,7 @@ export interface AgreementStateOptions {
 interface StandingAgreement {
   readonly anchor: Option.Option<number>;
   readonly sinceMs: number;
-  readonly backed: boolean;
+  readonly backing: ReadonlyArray<string>;
 }
 
 const MACHINE_HELD_PHASES: ReadonlyArray<StatusPhase> = ["decided", "doing", "done"];
@@ -82,19 +75,19 @@ const recordedAgreement = ({ acted, state }: RecordedOptions) =>
             onNone: (): StandingAgreement => ({
               anchor: Option.some(index),
               sinceMs: state.agreedAtMs ?? Number.NEGATIVE_INFINITY,
-              backed: false,
+              backing: Option.toArray(Option.fromNullable(state.agreedMessageId)),
             }),
             onSome: (candidate): StandingAgreement => ({
               anchor: Option.some(index),
               sinceMs: reachedByMs({ acted, candidate, untilMs: state.agreedAtMs }),
-              backed: !candidate.disputed,
+              backing: candidate.evidenceMessageIds,
             }),
           }),
         ),
       onNone: () =>
         Option.map(
           Option.fromNullable(state.agreedAtMs),
-          (sinceMs): StandingAgreement => ({ anchor: Option.none(), sinceMs, backed: true }),
+          (sinceMs): StandingAgreement => ({ anchor: Option.none(), sinceMs, backing: [] }),
         ),
     },
   );
@@ -145,12 +138,14 @@ export const unrecorded =
 export const isMachineHeld = ({ phase, phaseSource }: RecordedAgreement) =>
   phaseSource === "machine" && Array.contains(MACHINE_HELD_PHASES, phase);
 
-const movesCard =
-  ({ acted, state }: RecordedOptions) =>
-  (candidate: AgreedCandidate) =>
+const movesCardAt =
+  ({ state }: Pick<RecordedOptions, "state">) =>
+  (reachedAtMs: number) =>
     !isMachineHeld(state) &&
-    (state.phaseSource !== "person" ||
-      agreementReachedAtMs(acted, candidate) > state.phaseChangedAtMs);
+    (state.phaseSource !== "person" || reachedAtMs > state.phaseChangedAtMs);
+
+const movesCard = (options: RecordedOptions) => (candidate: AgreedCandidate) =>
+  movesCardAt(options)(agreementReachedAtMs(options.acted, candidate));
 
 const standingDisplacer = (options: AgreementStateOptions, standing: StandingAgreement) =>
   Option.filter(latestExplicitAgreement(options.acted), newerThan(options.acted, standing));
@@ -164,92 +159,69 @@ export const settledCandidate = (options: AgreementStateOptions) =>
     movesCard(options),
   );
 
-const anchorable = (options: AgreementStateOptions) => {
-  const { acted } = options;
-
-  return Array.filter(
-    Option.match(standingAgreement(options), {
-      onSome: (standing) => Option.toArray(standingDisplacer(options, standing)),
-      onNone: () =>
-        Array.filter(
-          agreedCandidates(acted),
-          (candidate) =>
-            !candidate.disputed &&
-            unrecorded(options)(candidate) &&
-            Option.exists(
-              indexOf(acted, candidate.proposalId),
-              (index) => !openProposalAfter(acted, index),
-            ),
-        ),
-    }),
-    movesCard(options),
-  );
-};
+const messagesOf = (acted: ReadonlyArray<ActedMessage>) =>
+  Array.map(acted, ({ message }) => message);
 
 export interface AnchoredAgreementOptions extends AgreementStateOptions {
-  readonly messages: Array.NonEmptyReadonlyArray<ChatMessage>;
-  readonly ask: SettledAsk;
   readonly output: SettledOutput;
+  readonly reactions?: ReadonlyArray<TimedReaction>;
+  readonly reactionAcceptance?: boolean;
 }
-
-interface AnchorOptions {
-  readonly options: AgreementStateOptions;
-  readonly eligible: ReadonlyArray<AgreedCandidate>;
-  readonly output: SettledOutput;
-}
-
-const askedAnchor = ({ eligible, output }: AnchorOptions, asked: AgreedCandidate) => {
-  const cited = (id: string) => Array.contains(output.evidenceMessageIds, id);
-  const isAsked = ({ proposalId }: AgreedCandidate) => proposalId === asked.proposalId;
-  const byProposal = Array.filter(eligible, ({ proposalId }) => cited(proposalId));
-
-  return pipe(
-    Option.orElse(Array.findFirst(byProposal, isAsked), () => Array.last(byProposal)),
-    Option.orElse(() =>
-      Array.findFirst(
-        eligible,
-        (candidate) => isAsked(candidate) && Array.some(candidate.evidenceMessageIds, cited),
-      ),
-    ),
-  );
-};
-
-const signalAnchor = ({ options, eligible, output }: AnchorOptions) => {
-  const { acted } = options;
-
-  return Option.flatMap(citedAgreement(acted, output.evidenceMessageIds), (built) =>
-    Option.orElse(
-      Array.findFirst(eligible, ({ proposalId }) => proposalId === built.proposalId),
-      () =>
-        Option.liftPredicate(
-          built,
-          (candidate) =>
-            !(candidate.disputed || hasStandingAgreement(options)) &&
-            unrecorded(options)(candidate) &&
-            movesCard(options)(candidate) &&
-            Option.exists(
-              indexOf(acted, candidate.proposalId),
-              (index) => !openProposalAfter(acted, index),
-            ),
-        ),
-    ),
-  );
-};
 
 export const anchoredAgreement = ({
-  messages,
-  ask,
   output,
+  reactions,
+  reactionAcceptance,
   ...options
 }: AnchoredAgreementOptions) => {
-  const anchor = { options, eligible: anchorable(options), output };
+  const { acted } = options;
+  const eligible = Option.match(standingAgreement(options), {
+    onSome: (standing) => newerThan(acted, standing),
+    onNone: () => unrecorded(options),
+  });
+  const moves = movesCardAt(options);
 
-  return Option.filter(
-    ask.trigger === "candidate" ? askedAnchor(anchor, ask.candidate) : signalAnchor(anchor),
-    ({ proposerId }) =>
-      !Array.isNonEmptyReadonlyArray(settledViolations({ output, messages, proposerId })),
+  return pipe(
+    agreedProposals({ output, messages: messagesOf(acted), reactions, reactionAcceptance }),
+    Array.filter(({ candidate, reachedAtMs }) => eligible(candidate) && moves(reachedAtMs)),
+    Array.last,
   );
 };
+
+const objectedSince = (acted: ReadonlyArray<ActedMessage>, standing: StandingAgreement) =>
+  Option.exists(
+    Option.flatMap(standing.anchor, (anchor) => Array.get(acted, anchor)),
+    ({ message: proposed }) =>
+      Array.some(
+        acted,
+        ({ message, acts }) =>
+          message.authorId !== proposed.authorId &&
+          Date.parse(message.createdAt) > standing.sinceMs &&
+          Array.contains(acts, "disagreement") &&
+          !Array.contains(acts, "agreement") &&
+          Option.exists(Option.fromNullable(message.replyToId), (id) =>
+            Array.contains(standing.backing, id),
+          ),
+      ),
+  );
+
+const keepsChatAgreement = (
+  { acted, state }: RecordedOptions,
+  standing: StandingAgreement,
+  verdict: Option.Option<SettledOutput>,
+) =>
+  Option.match(
+    Option.flatMap(verdict, ({ proposals }) =>
+      Array.findFirst(proposals, ({ proposalId }) => proposalId === state.agreedMessageId),
+    ),
+    {
+      onSome: (named) =>
+        Array.isNonEmptyReadonlyArray(
+          agreedProposals({ output: { proposals: [named] }, messages: messagesOf(acted) }),
+        ),
+      onNone: () => !objectedSince(acted, standing),
+    },
+  );
 
 export interface KeptAgreementOptions extends AgreementStateOptions {
   readonly verdict: Option.Option<SettledOutput>;
@@ -259,8 +231,15 @@ export const keptAgreementAtMs = ({ verdict, ...options }: KeptAgreementOptions)
   Option.flatMap(standingAgreement(options), (standing) =>
     Option.liftPredicate(standing.sinceMs, () =>
       Option.match(standing.anchor, {
-        onSome: (anchor) => standing.backed && !openProposalAfter(options.acted, anchor),
-        onNone: () => !Option.exists(verdict, ({ agreed }) => !agreed),
+        onSome: () => keepsChatAgreement(options, standing, verdict),
+        onNone: () =>
+          !Option.exists(
+            verdict,
+            (output) =>
+              !Array.isNonEmptyReadonlyArray(
+                agreedProposals({ output, messages: messagesOf(options.acted) }),
+              ),
+          ),
       }),
     ),
   );

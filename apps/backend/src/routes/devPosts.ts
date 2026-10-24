@@ -111,6 +111,7 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
               postId: id,
               title: surfaceTitle({ title, aiGeneratedTitle: null }),
               feedEventId: Option.some(eventId),
+              engaged: true,
             });
           }),
         )

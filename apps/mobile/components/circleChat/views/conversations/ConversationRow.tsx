@@ -5,7 +5,7 @@ import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
-import { statusChipLabel } from "@/components/chat/rows/statusChipLabel";
+import { showsStatus, statusChipLabel } from "@/components/chat/rows/statusChipLabel";
 import { ConversationPeople } from "@/components/circleChat/views/shared/ConversationPeople";
 import { PublicMarker } from "@/components/circleChat/views/shared/PublicMarker";
 import { RowMenuButton } from "@/components/circleChat/views/shared/RowMenuButton";
@@ -35,6 +35,7 @@ const UnreadDot = () => (
 
 const ConversationRowView = ({ item, publicLink, now, armed, actions }: ConversationRowProps) => {
   const { card } = item;
+  const statusShown = showsStatus(card.status);
   const statusLabel = statusChipLabel(card.status);
   const personSet = card.status.setBy.kind === "person";
   const menuItems = actions.menuItems(item, armed);
@@ -54,14 +55,16 @@ const ConversationRowView = ({ item, publicLink, now, armed, actions }: Conversa
           >
             <View className="min-w-0 flex-1 gap-1">
               <View className="flex-row items-start gap-3">
-                <View className="h-5 justify-center">
-                  <StatusGlyph phase={card.status.phase} icon={card.status.icon} />
+                <View className="h-5 w-3.5 justify-center">
+                  {statusShown ? (
+                    <StatusGlyph phase={card.status.phase} icon={card.status.icon} />
+                  ) : null}
                 </View>
                 <Pressable
                   accessibilityRole="link"
                   accessibilityLabel={[
                     card.title,
-                    statusLabel,
+                    ...(statusShown ? [statusLabel] : []),
                     ...(card.unread ? [m.circle_chat_views_conversations_unread()] : []),
                   ].join(", ")}
                   onPress={open}
@@ -84,25 +87,27 @@ const ConversationRowView = ({ item, publicLink, now, armed, actions }: Conversa
                   )}
                   {card.unread ? <UnreadDot /> : null}
                 </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={statusLabel}
-                  accessibilityHint={m.circle_chat_status_why_label()}
-                  hitSlop={6}
-                  onPress={guardMenuPress(() => actions.status(card.status))}
-                  className="max-w-32 shrink-0 active:opacity-70"
-                  testID="conversationRowStatus"
-                >
-                  <Text
-                    numberOfLines={1}
-                    className={cn(
-                      "text-xs leading-5",
-                      personSet ? "text-foreground/80" : "text-muted-foreground",
-                    )}
+                {statusShown ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={statusLabel}
+                    accessibilityHint={m.circle_chat_status_why_label()}
+                    hitSlop={6}
+                    onPress={guardMenuPress(() => actions.status(card.status))}
+                    className="max-w-32 shrink-0 active:opacity-70"
+                    testID="conversationRowStatus"
                   >
-                    {statusLabel}
-                  </Text>
-                </Pressable>
+                    <Text
+                      numberOfLines={1}
+                      className={cn(
+                        "text-xs leading-5",
+                        personSet ? "text-foreground/80" : "text-muted-foreground",
+                      )}
+                    >
+                      {statusLabel}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
               <View className="flex-row items-end gap-3 pl-[26px]">
                 <View className="min-w-0 flex-1">

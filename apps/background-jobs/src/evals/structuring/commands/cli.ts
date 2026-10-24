@@ -2,6 +2,7 @@ import type { StructuringCommand } from "#evals/structuring/types";
 import { BunCommandExecutor } from "@effect/platform-bun";
 import { TypeSafe } from "@reintersect/effect/services";
 import { Effect, Either, Match, Option } from "effect";
+import { CardTaskModel } from "#circleChat/cards/model";
 import {
   isStructuringCommand,
   parseStructuringCommand,
@@ -22,9 +23,12 @@ import {
 } from "#evals/structuring/cardTasks/run";
 import { IRC_CACHE_DIRECTORY } from "#evals/structuring/irc/cache";
 import { importIrc } from "#evals/structuring/irc/import";
+import { estimateCheckReplay, runCheckReplay } from "#evals/structuring/promise/checkReplay";
 import { runPromiseDryRun } from "#evals/structuring/promise/dryRun";
+import { estimatePromiseReplay, runPromiseReplay } from "#evals/structuring/promise/replay";
 import { rescorePromiseRun } from "#evals/structuring/promise/rescore";
 import { estimatePromiseRun, runPromisePaid } from "#evals/structuring/promise/run";
+import { estimateReplay, runReplay } from "#evals/structuring/replay/run";
 import { rescoreSettledRun } from "#evals/structuring/settled/rescoreRun";
 import { runShadowReport, ShadowReportDatabaseLive } from "#evals/structuring/shadowReport";
 import { rescoreStatusRun } from "#evals/structuring/status/rescore";
@@ -38,13 +42,32 @@ type AssignRunCommand = Extract<StructuringCommand, { readonly _tag: "assignRun"
 
 type PromiseRunCommand = Extract<StructuringCommand, { readonly _tag: "promiseRun" }>;
 
-type PaidCommand = CardTaskCommand | AssignRunCommand | PromiseRunCommand;
+type ReplayRunCommand = Extract<StructuringCommand, { readonly _tag: "cardReplay" }>;
+
+type PromiseReplayCommand = Extract<StructuringCommand, { readonly _tag: "promiseReplay" }>;
+
+type CheckReplayCommand = Extract<StructuringCommand, { readonly _tag: "promiseCheckReplay" }>;
+
+type PaidCommand =
+  | CardTaskCommand
+  | AssignRunCommand
+  | PromiseRunCommand
+  | ReplayRunCommand
+  | PromiseReplayCommand
+  | CheckReplayCommand;
 
 const isPaidRun = (parsed: StructuringCommand): parsed is PaidCommand => {
   if (parsed._tag === "cardTaskRun") {
     return parsed.options.pipeline === "frontier" && parsed.options.allowPaid;
   }
-  if (parsed._tag === "promiseRun") return parsed.options.allowPaid;
+  if (
+    parsed._tag === "promiseRun" ||
+    parsed._tag === "cardReplay" ||
+    parsed._tag === "promiseReplay" ||
+    parsed._tag === "promiseCheckReplay"
+  ) {
+    return parsed.options.allowPaid;
+  }
 
   return parsed._tag === "assignRun" && isPaidAssign(parsed.options) && parsed.options.allowPaid;
 };
@@ -56,9 +79,14 @@ const withModel = (parsed: PaidCommand) => {
   if (parsed._tag === "promiseRun") {
     return runPromisePaid(parsed.options).pipe(Effect.provide(TypeSafe.Default));
   }
+  if (parsed._tag === "promiseReplay") return runPromiseReplay(parsed.options);
+  if (parsed._tag === "promiseCheckReplay") return runCheckReplay(parsed.options);
+  if (parsed._tag === "cardReplay") {
+    return runReplay(parsed.options).pipe(Effect.provide(CardTaskModel.Default));
+  }
 
   return parsed._tag === "cardTaskRun"
-    ? runCardTaskFrontier(parsed.options).pipe(Effect.provide(TypeSafe.Default))
+    ? runCardTaskFrontier(parsed.options)
     : runPaidAssign(parsed.options).pipe(Effect.provide(BunCommandExecutor.layer));
 };
 
@@ -96,6 +124,9 @@ export const structuringCommandWithoutModel = (command: string, paths: readonly 
             promiseDryRun: () => runPromiseDryRun,
             promiseRun: ({ options }) => estimatePromiseRun(options),
             promiseRescore: ({ options }) => rescorePromiseRun(options),
+            promiseReplay: ({ options }) => estimatePromiseReplay(options),
+            promiseCheckReplay: ({ options }) => estimateCheckReplay(options),
+            cardReplay: ({ options }) => estimateReplay(options),
           }),
         ),
     }),

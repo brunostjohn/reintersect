@@ -429,6 +429,7 @@ model TeamMessageBoardPostComment {
   lastSeenByThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[] @relation("LastSeenSubreply")
   agentMemoryProvenance       AgentMemoryProvenance[]
   hint                        PostReplyHint?
+  hintSources                 PostReplyHintSource[]
   referenceOccurrences        ReferenceOccurrence[]
   referenceContexts           ReferenceContext[]
   chatArchiveMessage          ChatArchiveMessage?

@@ -26,6 +26,7 @@
     conversationsQueryArgs,
     NO_CONVERSATIONS_FILTERS,
     startOfWeek,
+    unengagedSplit,
   } from "./conversationsFilters";
 
   interface Props {
@@ -66,9 +67,10 @@
   const statusesQuery = useZeroQuery(() => queries.circleChat.statuses({ teamId }));
   const statuses = $derived(Array.map(statusesQuery.current ?? [], circleStatusOption));
   const rows = $derived(query.stale ? [] : (query.current ?? []));
-  const items = $derived(conversationItems(rows, { viewerId: auth.memberId, teamSlug, now }));
-  const emptyKind = $derived(conversationsEmptyKind(filters));
   const shownDisplay = $derived(isPhone.current ? "list" : display);
+  const split = $derived(unengagedSplit(rows, { display: shownDisplay, filters }));
+  const items = $derived(conversationItems(split.rows, { viewerId: auth.memberId, teamSlug, now }));
+  const emptyKind = $derived(conversationsEmptyKind(filters));
 </script>
 
 <section
@@ -90,6 +92,7 @@
           circleSlug={teamSlug}
           {filters}
           {statuses}
+          unengagedCount={split.unengagedCount}
           class="min-w-0 flex-1"
           onchange={onfilters}
         />
@@ -122,6 +125,12 @@
       {/if}
     {:else if query.error}
       <ConversationsEmpty kind="error" onretry={() => query.refetch()} />
+    {:else if query.complete && !query.stale && split.unengagedCount > 0}
+      <ConversationsEmpty
+        kind="unengaged"
+        count={split.unengagedCount}
+        onshowunengaged={() => onfilters({ ...filters, showUnengaged: true })}
+      />
     {:else if query.complete && !query.stale}
       <ConversationsEmpty
         kind={emptyKind}

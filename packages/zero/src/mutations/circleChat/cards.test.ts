@@ -71,7 +71,12 @@ const seedCard = Effect.fn("test.seedCard")(function* () {
   });
   yield* db.conversationCard.update({
     where: { id: postId },
-    data: { revision: 3, whereStands: WHERE_STANDS, openQuestions: OPEN_QUESTIONS },
+    data: {
+      revision: 3,
+      whereStands: WHERE_STANDS,
+      openQuestions: OPEN_QUESTIONS,
+      engaged: false,
+    },
   });
 
   return postId;
@@ -130,6 +135,30 @@ describe("[zero.client] circleChat.applyCardUpdate", () => {
           whereStands: "Slipping to Monday",
           openQuestions: OPEN_QUESTIONS,
         });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "writes the card when only whether the line is shown changes",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = yield* seedCard();
+        const seeded = yield* db.conversationCard.findUniqueOrThrow({ where: { id: postId } });
+
+        const result = yield* runTransaction(
+          applyCardUpdate({
+            teamId: ALL_HANDS_TEAM_ID,
+            update: { postId, revision: 4, whereStands: WHERE_STANDS, lineShown: true },
+          }),
+        );
+        const card = yield* db.conversationCard.findUniqueOrThrow({ where: { id: postId } });
+
+        expect(seeded.lineShown).toBe(false);
+        expect(result.applied).toBe(true);
+        expect(card).toMatchObject({ revision: 4, whereStands: WHERE_STANDS, lineShown: true });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -206,6 +235,52 @@ describe("[zero.client] circleChat.applyCardUpdate", () => {
 
         expect(post.aiGeneratedTitle).toBe("Monday ship date");
         expect(card.titleText).toBe("Monday ship date");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "writes engaged and bumps the revision when that is all the update changes",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = yield* seedCard();
+
+        const result = yield* runTransaction(
+          applyCardUpdate({
+            teamId: ALL_HANDS_TEAM_ID,
+            update: { postId, revision: 4, whereStands: WHERE_STANDS, engaged: true },
+          }),
+        );
+        const card = yield* db.conversationCard.findUniqueOrThrow({ where: { id: postId } });
+
+        expect(result.applied).toBe(true);
+        expect(card).toMatchObject({ revision: 4, engaged: true, whereStands: WHERE_STANDS });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "writes nothing for engaged on a card that already is",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = yield* seedCard();
+
+        yield* db.conversationCard.update({ where: { id: postId }, data: { engaged: true } });
+
+        const before = yield* cardCtid(postId);
+        const result = yield* runTransaction(
+          applyCardUpdate({
+            teamId: ALL_HANDS_TEAM_ID,
+            update: { postId, revision: 4, whereStands: WHERE_STANDS, engaged: true },
+          }),
+        );
+
+        expect(result).toStrictEqual({ applied: false, agreement: Option.none() });
+        expect(yield* cardCtid(postId)).toBe(before);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

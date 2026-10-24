@@ -54,6 +54,7 @@ export interface PromiseLabel {
   readonly to: ReadonlyArray<string>;
   readonly maybeTo?: ReadonlyArray<string>;
   readonly text: string;
+  readonly names?: ReadonlyArray<string>;
   readonly due?: string;
   readonly time?: string;
   readonly softDue?: string;
@@ -109,6 +110,7 @@ export interface PromiseGold {
   readonly counterpartIds: ReadonlyArray<string>;
   readonly optionalCounterpartIds: ReadonlyArray<string>;
   readonly text: string;
+  readonly names: ReadonlyArray<string>;
   readonly due: PromiseDue | null;
   readonly softDueDate: string | null;
   readonly replacesMessageId: string | null;
@@ -202,7 +204,24 @@ export interface PromiseRescoreOptions {
   readonly minConfidence: Option.Option<number>;
 }
 
+export interface PromiseReplayOptions {
+  readonly inputs: string;
+  readonly labels: string;
+  readonly promises: string;
+  readonly allowPaid: boolean;
+  readonly out: Option.Option<string>;
+}
+
+export interface PromiseCheckReplayOptions {
+  readonly inputs: string;
+  readonly labels: string;
+  readonly allowPaid: boolean;
+  readonly out: Option.Option<string>;
+}
+
 export type PromiseCommand =
   | { readonly _tag: "promiseDryRun" }
   | { readonly _tag: "promiseRun"; readonly options: PromiseRunOptions }
-  | { readonly _tag: "promiseRescore"; readonly options: PromiseRescoreOptions };
+  | { readonly _tag: "promiseRescore"; readonly options: PromiseRescoreOptions }
+  | { readonly _tag: "promiseReplay"; readonly options: PromiseReplayOptions }
+  | { readonly _tag: "promiseCheckReplay"; readonly options: PromiseCheckReplayOptions };

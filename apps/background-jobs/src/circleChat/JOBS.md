@@ -20,7 +20,7 @@ pass's `requestKey`, so a retry resumes the decisions its first attempt logged.
 | `sweep-chat-structuring` | `SweepChatStructuring` (concurrency 1) | cron scheduler `sweep-chat-structuring-frequent`, every 5 minutes | `{}` | `runStructuringSweep` |
 | `apply-conversation-status-event` | `ApplyConversationStatusEvent` | `{postId}-{event id}` (the run id, PR or Linear reference plus state, Decision id, or call item id) | `{ teamId, postId, event, atMs }` | `applyStatusEvent` (`circleChat/status/event.ts`). Deterministic, no model. Scheduled through the `CircleChatScheduling` tag; see the hooks in the [state machine](/architecture/circle-chat#state-machine) doc. |
 | `structure-call-topics` | `StructureCallTopics` | `{callId}-{transcriptVersion}` | `{ teamId, callId, transcriptVersion }` | `structureCallTopics` (`circleChat/callTopics/structure.ts`), scheduled by `recordCallSummary` |
-| `circle-chat-agent-mention` | `CircleChatAgentMention` | `{messageId}`, immediate, 8 attempts | `{ teamId, messageId, triggeredByMemberId }` | `runAgentMention` (`circleChat/mention/run.ts`), scheduled by the backend's `circleChat.send` |
+| `circle-chat-agent-mention` | `CircleChatAgentMention` | `{messageId}`, immediate, 8 attempts, waits up to 15 s inside the job for the place pass | `{ teamId, messageId, triggeredByMemberId }` | `runAgentMention` (`circleChat/mention/run.ts`), scheduled by the backend's `circleChat.send` |
 | `extract-circle-chat-promises` | `ExtractCircleChatPromises` (3 attempts from 1 s) | `extract-circle-chat-promises:{teamId}-{deadlineAt}` (the quiet window key), quiet 1 s, max 4 s (`dmExtras/promises/lane.ts`) | `{ teamId, deadlineAt }` | `runCirclePromiseLane` (`dmExtras/promises/circleChat.ts`) under `whenWindowDue`, scheduled by the `promises` follow-up through `StructuringScheduling.advancePromises`, and by the backend's `circleChat.send` for a message sent straight into a conversation (`filedMessageIds` on the structuring request), which no place pass ever reads; the one-minute `sweep-dm-extras` runs the same lane for every circle with messages in the last 6 h |
 
 The last three jobs aren't structuring passes. They schedule through their own tag,
@@ -62,11 +62,18 @@ back to Discussing) never waits for the 15 s quiet window, while the description
   to run, writes that rules result first as a phase change with no card update, so a rule-visible
   Waiting on lands in about a second. The rules-first write is skipped when it would drop an
   agreement the settled task is about to be asked about. Then it runs the status task only when an
-  unheard message asks something (`needsStatusModel`: a question or request act, or a bare
-  mention, newer than the last status row heard; `AI_STRUCTURING_STATUS_GATE=false` asks every
-  time) and the settled task when `settledAsk` asks, then Jev, and writes the model result with the
-  card update (open questions and the Agreed fields) at the next revision. With nothing to ask and
-  nothing changed it writes nothing.
+  unheard message asks something, carries a work cue or comes from someone the card waits on
+  (`needsStatusModel`: a question or request act, a bare mention, a finished or doing statement or
+  an acknowledgement of finished work or an answer; `waitedOnReplies`: a person in
+  `CardState.waitingOn` writing, on a window that holds the whole conversation; both newer than
+  the last status row heard;
+  `AI_STRUCTURING_STATUS_GATE=false` asks every time. When the waited-on reply is the only cue,
+  the status task runs on the request close prompt `2026-10-23.1` instead of `2026-10-22.2`, and
+  `resolveCardStatus` keeps only a Done the check reads as a fulfilled request closing on one of
+  those replies, and drops any other answer, logged as `overridden`) and the settled task when `settledAsk` asks, then Jev, and writes the model result with
+  the card update (open questions, the Agreed fields and `engaged: true` once `engagedNow` in
+  `cards/engaged.ts` first holds) at the next revision. A card that just became engaged is written
+  even with nothing else to write. With nothing to ask and nothing changed it writes nothing.
 - **Describe lane** (`cards/describe.ts`, `runCardDescribe`), on the card window, after a state
   catch-up (`runCardRefresh`). It retitles when `shouldRetitle` allows and writes the line when
   `isLineDue` finds a message or a status change newer than the last line it wrote (applied, or
@@ -136,9 +143,14 @@ and, with a restart key `sweep-{5-minute bucket}` so a retained job id never swa
   over a minute with no primary `place` row;
 - re-advances the card window of every conversation whose last message is 3 minutes to an hour old
   and has no `CardTaskLog` row since;
-- moves conversations idle for `QUIET_AFTER` (5 days) and not Doing to Quiet through the status
-  machine's `Sweep` evidence (`circleChat/jobs/quiet.ts`), capturing `circle_chat_status_changed`
-  with `cause: "idle"`. Nothing moves in shadow visibility.
+- moves Discussing, Waiting and Agreed conversations idle for `QUIET_AFTER` (5 days) to Quiet,
+  and Discussing ones whose card is not engaged (`ConversationCard.engaged` false) idle for
+  `QUIET_UNENGAGED_AFTER` (3 days), with `Sweep` evidence `engaged: false`,
+  and Doing conversations with no execute run, linked pull request or message activity, nor a
+  phase change, for `DOING_EXPIRES_AFTER` (2 days) back to Discussing (Decided when the post has a
+  Decision), both through the status machine's `Sweep` evidence (`circleChat/jobs/quiet.ts`),
+  capturing `circle_chat_status_changed` with `cause: "quiet_sweep"`. Done and Decided never go
+  Quiet. Nothing moves in shadow visibility.
 
 - queues proactive candidates through `sweepProactiveCandidates` (`circleChat/proactive/sweep.ts`):
   stuck loops, open questions 2 to 26 hours old, the newest person message after a Decision in the

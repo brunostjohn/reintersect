@@ -39,6 +39,7 @@ export const DecisionEvidenceSchema = Schema.TaggedStruct("DecisionPublished", {
 export const InferenceEvidenceSchema = Schema.TaggedStruct("Inference", {
   atMs: AtMsSchema,
   evidenceAtMs: AtMsSchema,
+  source: Schema.Literal("chat", "call"),
   phase: InferablePhaseSchema,
   waitingOn: Schema.Array(IdSchema),
   waitingOnRoom: Schema.Boolean,
@@ -53,7 +54,10 @@ export const OverrideEvidenceSchema = Schema.TaggedStruct("Override", {
   waitingOn: Schema.Array(IdSchema),
 });
 
-export const SweepEvidenceSchema = Schema.TaggedStruct("Sweep", { atMs: AtMsSchema });
+export const SweepEvidenceSchema = Schema.TaggedStruct("Sweep", {
+  atMs: AtMsSchema,
+  engaged: Schema.Boolean,
+});
 
 export const StatusEvidenceSchema = Schema.Union(
   OpenedEvidenceSchema,
@@ -73,3 +77,4 @@ export type ReactionEvidence = typeof ReactionEvidenceSchema.Type;
 export type InferenceEvidence = typeof InferenceEvidenceSchema.Type;
 export type OverrideEvidence = typeof OverrideEvidenceSchema.Type;
 export type WorkEvidence = typeof WorkEvidenceSchema.Type;
+export type SweepEvidence = typeof SweepEvidenceSchema.Type;

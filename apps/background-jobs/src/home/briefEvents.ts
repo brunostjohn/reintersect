@@ -1,4 +1,5 @@
 import type { HomeBriefEvent } from "@reintersect/effect/schema";
+import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { BriefSources } from "#home/briefSources";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
@@ -36,6 +37,14 @@ const NO_MESSAGES: BriefSources = { participantIds: [], messageCount: 0, message
 const sourcesFor = (sources: HashMap.HashMap<string, BriefSources>, key: string) =>
   Option.getOrElse(HashMap.get(sources, key), () => NO_MESSAGES);
 
+interface TellableChange {
+  readonly toPhase: ConversationPhase;
+  readonly card: { readonly engaged: boolean };
+}
+
+const isWorthTelling = ({ toPhase, card }: TellableChange) =>
+  toPhase !== "quiet" && (toPhase !== "discussing" || card.engaged);
+
 const statusChangeEvents = Effect.fn("home.brief.statusChangeEvents")(function* ({
   memberId,
   startedAt,
@@ -60,7 +69,9 @@ const statusChangeEvents = Effect.fn("home.brief.statusChangeEvents")(function* 
       evidenceMessageIds: true,
       actorMemberId: true,
       actorMember: { select: { user: { select: { firstName: true } } } },
-      card: { select: { titleText: true, team: { select: { id: true, name: true } } } },
+      card: {
+        select: { titleText: true, engaged: true, team: { select: { id: true, name: true } } },
+      },
     },
   });
   const latest = pipe(
@@ -68,6 +79,7 @@ const statusChangeEvents = Effect.fn("home.brief.statusChangeEvents")(function* 
       postId === null || card === null ? Option.none() : Option.some({ ...change, postId, card }),
     ),
     Array.dedupeWith((left, right) => left.postId === right.postId),
+    Array.filter(isWorthTelling),
   );
   const sources = yield* loadConversationSources({
     startedAt,

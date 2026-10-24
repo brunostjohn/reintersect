@@ -9,7 +9,11 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Effect, FiberRef } from "effect";
-import { conversationsHaveDiscordContent, withDiscordContentPrivacy } from "#ai/discordPrivacy";
+import {
+  conversationsHaveDiscordContent,
+  withDiscordContentPrivacy,
+  withUploadDiscordPrivacy,
+} from "#ai/discordPrivacy";
 import { markDiscordOrigin } from "#testFixtures/discordOrigin";
 
 const PLAIN_POST_ID = "privacy-plain-post";
@@ -111,6 +115,56 @@ describe("Discord content AI privacy", () => {
       expect(yield* privacy.pipe(withDiscordContentPrivacy([PLAIN_POST_ID]))).toBe(false);
       expect(yield* privacy.pipe(withDiscordContentPrivacy([REPLIED_POST_ID]))).toBe(true);
       expect(yield* privacy).toBe(false);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("turns AI privacy on for an upload on a Discord message or conversation", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedPosts;
+      yield* db.teamMessageBoardPostComment.create({
+        data: {
+          id: "privacy-plain-reply",
+          authorId: BRUNO_MEMBER_ID,
+          content: emptyContent,
+          postId: REPLIED_POST_ID,
+        },
+      });
+
+      const privacy = FiberRef.get(AiPrivacyMode);
+
+      expect(
+        yield* privacy.pipe(
+          withUploadDiscordPrivacy({ uploadLocation: "Comment", locationId: DISCORD_REPLY_ID }),
+        ),
+      ).toBe(true);
+      expect(
+        yield* privacy.pipe(
+          withUploadDiscordPrivacy({
+            uploadLocation: "Comment",
+            locationId: "privacy-plain-reply",
+          }),
+        ),
+      ).toBe(false);
+      expect(
+        yield* privacy.pipe(
+          withUploadDiscordPrivacy({ uploadLocation: "Post", locationId: MIRRORED_POST_ID }),
+        ),
+      ).toBe(true);
+      expect(
+        yield* privacy.pipe(
+          withUploadDiscordPrivacy({ uploadLocation: "Post", locationId: PLAIN_POST_ID }),
+        ),
+      ).toBe(false);
+      expect(
+        yield* privacy.pipe(
+          withUploadDiscordPrivacy({ uploadLocation: "Message", locationId: DISCORD_REPLY_ID }),
+        ),
+      ).toBe(false);
+      expect(
+        yield* privacy.pipe(withUploadDiscordPrivacy({ uploadLocation: null, locationId: null })),
+      ).toBe(false);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

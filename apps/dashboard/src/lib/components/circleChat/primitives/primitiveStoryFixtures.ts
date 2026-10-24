@@ -61,6 +61,7 @@ export const cited = ({ author, snippet, minutes }: CitedOptions): CitedMessage 
 
 interface StatusOptions {
   readonly phase: ConversationPhase;
+  readonly engaged?: boolean;
   readonly why?: CitedMessage | null;
   readonly setter?: StatusSetter;
   readonly label?: string | null;
@@ -72,6 +73,7 @@ interface StatusOptions {
 
 export const status = (options: StatusOptions): StatusChip => ({
   phase: options.phase,
+  engaged: options.engaged ?? true,
   circleStatusId: options.label ? `status-${options.phase}-custom` : null,
   label: options.label ?? null,
   icon: options.icon ?? null,
@@ -259,6 +261,12 @@ export const LONG_TITLE = conversation({
   title:
     "Desktop app forgets which workspace you were in after an update and drops you into the wrong circle",
   status: STATUSES.waiting,
+});
+
+export const NOT_ENGAGED = conversation({
+  id: "testflight",
+  title: "TestFlight build 214 is up",
+  status: status({ phase: "discussing", engaged: false, minutes: 3 }),
 });
 
 export const PERSON_TITLE = conversation({

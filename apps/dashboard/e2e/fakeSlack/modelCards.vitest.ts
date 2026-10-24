@@ -17,16 +17,16 @@ import {
 } from "@reintersect/chat-structuring/contract";
 import {
   actOver,
+  agreedProposals,
   anchoredAgreement,
   DEFAULT_STATUS_SET,
-  settledAsk,
+  settledViolations,
   statusViolations,
 } from "@reintersect/chat-structuring/status";
 import { Array, Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   answerFrom,
-  BASE_MS,
   chatMessage,
   conversationCard,
   minutesAfter,
@@ -96,13 +96,14 @@ describe("the fake card answers", () => {
   });
 
   it("says where a conversation stands with its latest message", () => {
-    const { line } = answerFrom({
+    const { line, show } = answerFrom({
       model: "reintersect-e2e/line",
       prompt: linePrompt({ ...cardInput([PROPOSAL, ACCEPTANCE]), events: [] }),
       schema: LineAnswerSchema,
     });
 
     expect(line).toBe("Latest: Agreed, let's do it");
+    expect(show).toBe(true);
     expect(cardLineViolations(line)).toEqual([]);
   });
 
@@ -144,26 +145,27 @@ describe("the fake card answers", () => {
   it("calls a proposal agreed when someone else accepts it, in a way the worker can anchor", () => {
     const messages = Array.make(PROPOSAL, ACCEPTANCE);
     const output = settledOf(messages);
-    const acted = actOver(messages);
-    const standing = { acted, state: NOT_AGREED_YET, cleared: Option.none() };
-    const ask = settledAsk({
-      ...standing,
-      reactions: [],
-      lastAsk: Option.none(),
-      nowMs: BASE_MS + 3_600_000,
-    });
+    const standing = { acted: actOver(messages), state: NOT_AGREED_YET, cleared: Option.none() };
 
     expect(output).toEqual({
-      agreed: true,
-      statement: "Let's ship the beta on Friday",
-      evidenceMessageIds: ["m-1", "m-2"],
-      confidence: 0.95,
+      proposals: [
+        {
+          proposalId: "m-1",
+          kind: "plan",
+          commits: true,
+          acceptanceIds: ["m-2"],
+          objectionIds: [],
+          statement: "Let's ship the beta on Friday",
+        },
+      ],
     });
-    const anchor = Option.flatMap(ask, (asked) =>
-      anchoredAgreement({ ...standing, messages, ask: asked, output }),
-    );
+    expect(settledViolations({ output, messages })).toEqual([]);
 
-    expect(Option.getOrNull(Option.map(anchor, ({ proposalId }) => proposalId))).toBe("m-1");
+    const anchor = anchoredAgreement({ ...standing, output });
+
+    expect(Option.getOrNull(Option.map(anchor, ({ candidate }) => candidate.proposalId))).toBe(
+      "m-1",
+    );
   });
 
   it("does not call it agreed after an objection, or when only the proposer speaks", () => {
@@ -177,9 +179,13 @@ describe("the fake card answers", () => {
       text: "sounds good to me",
       createdAt: minutesAfter(1),
     });
+    const objected = settledOf([PROPOSAL, ACCEPTANCE, objection]);
 
-    expect(settledOf([PROPOSAL, ACCEPTANCE, objection])).toMatchObject({ agreed: false });
-    expect(settledOf([PROPOSAL, ownYes])).toMatchObject({ agreed: false });
+    expect(objected).toMatchObject({ proposals: [{ objectionIds: ["m-3"] }] });
+    expect(
+      agreedProposals({ output: objected, messages: [PROPOSAL, ACCEPTANCE, objection] }),
+    ).toEqual([]);
+    expect(settledOf([PROPOSAL, ownYes])).toEqual({ proposals: [] });
   });
 
   it("answers the direct conversation Agreed prompt the same way", () => {
@@ -189,7 +195,7 @@ describe("the fake card answers", () => {
         prompt: dmSettledPrompt({ messages: [PROPOSAL, ACCEPTANCE], people: PEOPLE }),
         schema: SettledAnswerSchema,
       }),
-    ).toMatchObject({ agreed: true, evidenceMessageIds: ["m-1", "m-2"] });
+    ).toMatchObject({ proposals: [{ proposalId: "m-1", acceptanceIds: ["m-2"] }] });
   });
 
   it("reads the same transcript from a repair prompt", () => {

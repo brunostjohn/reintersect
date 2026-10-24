@@ -122,6 +122,7 @@ export const statusChip = ({ card, waitingOn, latest, viewerId }: LabelOptions):
 
   return {
     phase: card.phase,
+    engaged: card.engaged,
     circleStatusId: card.circleStatusId,
     label: activeLabel(card.circleStatus),
     icon: activeIcon(card.circleStatus),

@@ -23,6 +23,7 @@
   import { memorySourceIcon } from "$lib/memory/callSource";
   import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import AnnotationHook from "./AnnotationHook.svelte";
+  import ChatHintMessageSource from "./ChatHintMessageSource.svelte";
 
   interface Props {
     hint: ChatReplyHint;
@@ -43,7 +44,9 @@
   let clamped = $state(false);
 
   const visible = $derived(!dismissedHints.isDismissed(messageId));
-  const sources = $derived(hint.citations.map(citationSource));
+  const sources = $derived(
+    hint.citations.map((citation) => citationSource(citation, hint.messages)),
+  );
   const toggles = $derived(clamped || expanded);
   const postId = $derived(Option.getOrNull(filedConversationId(filing)));
   const labelId = $derived(`chat-hint-${surface}-${messageId}`);
@@ -99,12 +102,16 @@
 </script>
 
 {#snippet sourceBody(source: HintCitationSource)}
-  {@const Glyph = memorySourceIcon(source.kind)}
-  <Glyph
-    class={cn("mt-0.5 size-3.5 shrink-0", source.kind === "decision" && DECISION_GLYPH_CLASS)}
-    aria-hidden="true"
-  />
-  <span class="min-w-0 break-words line-clamp-2">{source.label}</span>
+  {#if source.fromMessage}
+    <ChatHintMessageSource message={source.message} />
+  {:else}
+    {@const Glyph = memorySourceIcon(source.kind)}
+    <Glyph
+      class={cn("mt-0.5 size-3.5 shrink-0", source.kind === "decision" && DECISION_GLYPH_CLASS)}
+      aria-hidden="true"
+    />
+    <span class="min-w-0 break-words line-clamp-2">{source.label}</span>
+  {/if}
 {/snippet}
 
 {#if visible}

@@ -95,7 +95,7 @@
       </button>
     {/if}
 
-    <div class="flex min-h-6 min-w-0 items-center gap-1.5">
+    <div class="flex min-h-6 min-w-0 items-center gap-1.5 [&:not(:has(>*))]:hidden">
       {#if reason}
         {@render reason()}
       {:else if decision && decided}

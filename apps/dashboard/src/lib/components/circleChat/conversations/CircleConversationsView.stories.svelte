@@ -5,7 +5,16 @@
   import { WAITING_ON_YOU } from "$lib/components/circleChat/pane/paneStorySpecs";
   import ConversationsPlayground from "./ConversationsPlayground.svelte";
   import { CONVERSATIONS_PERSON_FILTER_LIMIT } from "./conversationPeople";
-  import { STORY_LONG_STATUS_ID, STORY_LONG_STATUS_LABEL } from "./conversationsStoryViews";
+  import {
+    STORY_HIDDEN_LINE_ID,
+    STORY_LONG_STATUS_ID,
+    STORY_LONG_STATUS_LABEL,
+  } from "./conversationsStoryViews";
+  import {
+    STORY_ENGAGED_ONE_PERSON_IDS,
+    STORY_ENGAGEMENT_CARD_IDS,
+    STORY_UNENGAGED_IDS,
+  } from "./unengagedStoryCards";
 
   const { Story } = defineMeta({
     title: "Dashboard/Circle chat/Conversations",
@@ -20,6 +29,20 @@
   interface PlayContext {
     readonly canvasElement: HTMLElement;
   }
+
+  const hidesTheLine = async ({ canvasElement }: PlayContext) => {
+    const row = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>(
+        `[data-conversation-row="${STORY_HIDDEN_LINE_ID}"]`,
+      );
+      expect(found).not.toBeNull();
+      return found;
+    });
+
+    await expect(row?.querySelector("[data-conversation-row-description]")).toBeNull();
+    await expect(row?.querySelector("[data-status-chip]")).not.toBeNull();
+    await expect(canvasElement.querySelector("[data-conversation-row-description]")).not.toBeNull();
+  };
 
   const rowContentFits = async ({ canvasElement }: PlayContext) => {
     const dot = await waitFor(() => {
@@ -291,6 +314,93 @@
       }),
     ).toBeVisible();
   };
+
+  const UNENGAGED_COUNT = STORY_UNENGAGED_IDS.length;
+
+  const conversationIn = (canvasElement: HTMLElement, id: string) =>
+    canvasElement.querySelector(`[data-conversation-row="${id}"], [data-board-card="${id}"]`);
+
+  const unengagedToggle = (canvasElement: HTMLElement) =>
+    canvasElement.querySelector("[data-conversations-unengaged]");
+
+  const expectUnengagedShown = (canvasElement: HTMLElement, shown: boolean) =>
+    waitFor(() => {
+      expect(
+        STORY_ENGAGED_ONE_PERSON_IDS.map((id) => conversationIn(canvasElement, id) !== null),
+      ).toEqual(STORY_ENGAGED_ONE_PERSON_IDS.map(() => true));
+      expect(STORY_UNENGAGED_IDS.map((id) => conversationIn(canvasElement, id) !== null)).toEqual(
+        STORY_UNENGAGED_IDS.map(() => shown),
+      );
+    });
+
+  const hidesUnengaged = async ({ canvasElement }: PlayContext) => {
+    await expectUnengagedShown(canvasElement, false);
+    await expect(unengagedToggle(canvasElement)).toHaveTextContent(
+      m.circle_chat_views_conversations_unengaged_show({ count: UNENGAGED_COUNT }),
+    );
+  };
+
+  const showsUnengaged = async ({ canvasElement }: PlayContext) => {
+    await expectUnengagedShown(canvasElement, true);
+    await expect(unengagedToggle(canvasElement)).toHaveTextContent(
+      m.circle_chat_views_conversations_unengaged_hide({ count: UNENGAGED_COUNT }),
+    );
+  };
+
+  const togglesUnengaged = async ({ canvasElement }: PlayContext) => {
+    await hidesUnengaged({ canvasElement });
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: m.circle_chat_views_conversations_unengaged_show({ count: UNENGAGED_COUNT }),
+      }),
+    );
+    await showsUnengaged({ canvasElement });
+    await userEvent.click(
+      within(canvasElement).getByRole("button", {
+        name: m.circle_chat_views_conversations_unengaged_hide({ count: UNENGAGED_COUNT }),
+      }),
+    );
+    await hidesUnengaged({ canvasElement });
+  };
+
+  const showsUnengagedFromEmpty = async ({ canvasElement }: PlayContext) => {
+    const empty = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>(
+        '[data-conversations-empty="unengaged"]',
+      );
+
+      expect(found).not.toBeNull();
+
+      return found;
+    });
+
+    if (empty === null) throw new Error("The unengaged empty state was not rendered");
+
+    await expect(empty).toHaveTextContent(
+      m.circle_chat_views_conversations_empty_unengaged({ count: UNENGAGED_COUNT }),
+    );
+    await userEvent.click(
+      within(empty).getByRole("button", {
+        name: m.circle_chat_views_conversations_empty_unengaged_show({ count: UNENGAGED_COUNT }),
+      }),
+    );
+    await waitFor(() =>
+      expect(STORY_UNENGAGED_IDS.map((id) => conversationIn(canvasElement, id) !== null)).toEqual(
+        STORY_UNENGAGED_IDS.map(() => true),
+      ),
+    );
+  };
+
+  const keepsUnengagedWithoutToggle =
+    (ids: ReadonlyArray<string>) =>
+    async ({ canvasElement }: PlayContext) => {
+      await waitFor(() =>
+        expect(ids.map((id) => conversationIn(canvasElement, id) !== null)).toEqual(
+          ids.map(() => true),
+        ),
+      );
+      await expect(unengagedToggle(canvasElement)).toBeNull();
+    };
 </script>
 
 <Story name="All, dark" args={{ theme: "dark" }} />
@@ -316,6 +426,25 @@
 />
 
 <Story name="All, light" args={{ theme: "light" }} />
+
+<Story
+  name="List, line not worth showing, dark"
+  args={{ theme: "dark", initialDisplay: "list", lineHidden: true }}
+  play={hidesTheLine}
+/>
+
+<Story
+  name="List, line not worth showing, light"
+  args={{ theme: "light", initialDisplay: "list", lineHidden: true }}
+  play={hidesTheLine}
+/>
+
+<Story
+  name="Phone, line not worth showing, dark"
+  args={{ theme: "dark", initialDisplay: "list", lineHidden: true }}
+  globals={PHONE}
+  play={hidesTheLine}
+/>
 
 <Story name="Needs me, dark" args={{ theme: "dark", filters: { tab: "needsMe" } }} />
 
@@ -455,4 +584,75 @@
     await expect(option).toHaveAttribute("aria-checked", "true");
     await expect(getComputedStyle(option).columnGap).toBe("8px");
   }}
+/>
+
+<Story
+  name="Table, unengaged conversations hidden"
+  args={{ theme: "dark", unengaged: "mixed" }}
+  play={hidesUnengaged}
+/>
+
+<Story
+  name="Table, unengaged conversations shown"
+  args={{ theme: "dark", unengaged: "mixed", filters: { showUnengaged: true } }}
+  play={showsUnengaged}
+/>
+
+<Story
+  name="Board, unengaged conversations hidden"
+  args={{ theme: "dark", initialDisplay: "board", unengaged: "mixed" }}
+  play={hidesUnengaged}
+/>
+
+<Story
+  name="Board, unengaged conversations shown"
+  args={{
+    theme: "dark",
+    initialDisplay: "board",
+    unengaged: "mixed",
+    filters: { showUnengaged: true },
+  }}
+  play={showsUnengaged}
+/>
+
+<Story
+  name="Table, engaged conversations from one person stay visible, light"
+  args={{ theme: "light", unengaged: "mixed", filters: { person: "member-ada" } }}
+  play={hidesUnengaged}
+/>
+
+<Story
+  name="Table, showing and hiding unengaged conversations"
+  args={{ theme: "dark", unengaged: "mixed" }}
+  play={togglesUnengaged}
+/>
+
+<Story
+  name="Table, only unengaged conversations"
+  args={{ theme: "dark", unengaged: "only" }}
+  play={showsUnengagedFromEmpty}
+/>
+
+<Story
+  name="Board, only unengaged conversations"
+  args={{ theme: "dark", initialDisplay: "board", unengaged: "only" }}
+  play={showsUnengagedFromEmpty}
+/>
+
+<Story
+  name="Search finds an unengaged conversation"
+  args={{ theme: "dark", unengaged: "mixed", filters: { query: "flaky" } }}
+  play={keepsUnengagedWithoutToggle([STORY_ENGAGEMENT_CARD_IDS.flakyTest])}
+/>
+
+<Story
+  name="Needs me keeps unengaged conversations"
+  args={{ theme: "dark", unengaged: "mixed", filters: { tab: "needsMe" } }}
+  play={keepsUnengagedWithoutToggle([STORY_ENGAGEMENT_CARD_IDS.flakyTest])}
+/>
+
+<Story
+  name="List keeps unengaged conversations"
+  args={{ theme: "dark", initialDisplay: "list", unengaged: "mixed" }}
+  play={keepsUnengagedWithoutToggle(STORY_UNENGAGED_IDS)}
 />

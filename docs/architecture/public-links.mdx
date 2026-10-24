@@ -170,8 +170,8 @@ decodes:
 - `PublicChatItemSchema`: a `message`, or a moment between messages: `call` (title, start,
   duration, participant count), `callTopic`, `run` (title, `running`, `succeeded` or `failed`, who
   started it), `decision` and `agreed`.
-- `PublicChatCardSchema`: `title`, `whereStands`, `status` (`phase`, the circle's own `label` and
-  `icon` when it has one, `waitingOn`), `agreed` (`statement`, `at`, `by`), `decision`,
+- `PublicChatCardSchema`: `title`, `whereStands`, `lineShown`, `status` (`phase`, `engaged`, the circle's own
+  `label` and `icon` when it has one, `waitingOn`), `agreed` (`statement`, `at`, `by`), `decision`,
   `openQuestions` (`messageId`, `askedBy`, `text`), `people`, `startedBy`, `startedAt`,
   `lastMessageAt` and `messageCount`.
 - `PublicLinkMediaSchema` (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and
@@ -468,6 +468,15 @@ viewer's view types.
   so a link preview never shows the same text twice. A conversation page's title is the card title
   in the snapshot. The head tags, the embed card and the OG cards all read titles through
   `publicLinkTitle` (`summary.ts`) from the payload, never from the stored row.
+- A conversation shows no status while it is `discussing` and not `engaged`, as in the app.
+  `showsStatus` (`conversation/statusText.ts`) decides it for the header chip, the embed card's
+  facts and both conversation OG cards; the header drops its meta row when nothing is left in it.
+- A conversation shows its where-it-stands line only when `lineShown` is true and the conversation
+  is engaged, as in the app (see
+  [Showing the line](/architecture/circle-chat#showing-the-line)). `shownWhereStands`
+  (`conversation/statusText.ts`) gives the header, the outcome view, the link description and both
+  conversation OG cards the line or null, so a hidden line leaves no row and the OG title takes
+  the size it has without one.
 
 **Head tags and headers.** `publicLinkMetaTags` (`src/lib/publicLinks/meta.ts`) writes the
 canonical URL, Open Graph, a Twitter `summary_large_image` card with `twitter:player` (the embed
@@ -719,7 +728,12 @@ Settled on 2026-10-12 after the independent review of chat links:
   required field is not additive: a new `ConnectViewResourcesSchema` table is
   `Schema.optionalWith(..., { default: () => ({}) })`, as `chat` and `integrationBlocks` are, so
   a snapshot written before it decodes with an empty table. The default can go only once a
-  backfill rewrites every older snapshot with the table.
+  backfill rewrites every older snapshot with the table. The conversation card's `status.engaged`
+  is `Schema.optionalWith(Schema.Boolean, { default: () => true })` for the same reason: a
+  `chatConversation` snapshot written before it reads as engaged, the value the migration gave
+  every existing card, and keeps its status. A share app built against the field also decodes a
+  backend response without it, so either app can deploy first. The card's `lineShown` defaults to
+  `true` the same way, so a snapshot written before it keeps its line.
 - **WebP avatars fall back in the OG card.** The card renderer draws a facehash in place of an
   avatar it cannot decode.
 - **The signup claim is not rechecked.** A claim minted while the link was live keeps working for

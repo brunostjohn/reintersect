@@ -37,6 +37,10 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `team-member-read-state` | Every circle membership created by the cutoff has a read state row. | 4 |
 | `member-presence` | Every member created by the cutoff with a status, override or call stamp has a presence row. | 4 |
 | `encryption-key-rotation` | Every stored secret in the table opens with the current key. | 4 |
+| `status-change-why-copies` | No status change in the circle keeps a copy of message text as its why. | 4 |
+| `promise-vague-text` | No open promise in the workspace leans on its chat to say what it is about. | 2 |
+| `post-reply-hint-sources` | Every answered reply hint that cites a message that still exists has a source row for it. | 4 |
+| `conversation-engagement` | Every conversation in the circle created by the cutoff stores whether it is engaged, worked out from its whole history. | 4 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`, and `circle-chat-unfiled-memory`, which takes
@@ -124,6 +128,80 @@ All six accept `{}`, write nothing in preview, skip a record that is missing or 
 scope as `missing_or_out_of_scope`, and report a rerun that found nothing to write as a skip. None
 of them adds a product event: what they write is what the app's own write paths would have written
 earlier.
+
+### Status change why copies
+
+Before 2026-10-22, a circle chat status change copied the first 200 characters of its cited
+message into `why`. The app never showed that copy: it renders the cited message live from
+`whyMessageId`. The copy outlived edits, so a message edited to remove a secret kept it there, and
+the Connect mirror sent it to peer workspaces. New changes store only an Agreed statement the
+settled task or a call wrote.
+
+`status-change-why-copies` sets `why` to null on every status change in the circle created by
+the cutoff, except Agreed changes whose `cardTask` is `settled` or whose `cause` is `call_agreed`.
+It reports `cleared` and `kept` per circle and skips a circle with nothing left to clear as
+`nothing_copied`. It accepts `{}`, writes nothing in preview, and adds no product event. Run it
+once for all workspaces after deploy; rerun any time.
+
+`promise-vague-text` reads every open promise made by the cutoff on its own, without its chat, with
+the same standalone read every new extraction gets (`promises/standalone.ts`, `openai/gpt-6.1-sol`
+at low reasoning, ten lines a call, grouped by source). A promise whose person or thing only the
+chat could fill in ("Add the status", "Email him") is dropped by Reintersect: status `dropped`,
+`statusChangedById` the Reintersect actor, a `dropped` `MemberPromiseEvent` with `via` `backfill`,
+and its due notices cleared. A record is one workspace; it reports `read` and `dropped` and skips a
+workspace with no open promise as `nothing_open`. An unusable read fails the record rather than
+keeping its lines, so a retry reads them again. It is paid (one call per ten open promises),
+accepts `{}`, writes nothing in preview, and adds no product event: the promise list already shows
+the drop. Run it once for all workspaces after deploy.
+
+### Reply hint sources
+
+A reply hint's citations name a memory, and the chat message that memory came from appeared only
+inside the citation's permalink. `PostReplyHintSource` (`hintId`, `memoryId`, `messageId`) links
+each memory citation to that message, so the hint's source row shows who wrote it and one line of
+what they said through Zero, without copying either into the hint. `answer-reply-question` writes
+the rows in the same upsert as the hint.
+
+`post-reply-hint-sources` discovers answered hints created by the cutoff with no source rows, one
+record per hint. It parses each memory citation's permalink (`#chat-<id>`, `#reply-<id>` or a
+subreply) with the job's own helper (`apps/background-jobs/src/memory/replyHintSources.ts`), keeps
+the messages that still exist, and inserts the rows with `skipDuplicates`. It reports `linked` per
+hint, and skips a hint that cites no message as `no_message_sources` and one whose citations no
+longer decode as `unreadable_citations`. It accepts `{}`, makes no model call, and adds no product
+event. Run it once for all workspaces after deploy; rerun any time. Until it has run, an older
+hint's message source keeps its memory's source label ("Reply").
+
+### Conversation engagement
+
+`ConversationCard.engaged` says whether a conversation has earned Discussing (see
+[Circle chat: Engaged](/architecture/circle-chat#engaged)). Live writes only ever set it to true.
+The migration that adds it stores `true` on every card that existed, so nothing hides its status or
+fades early until this run has worked each one out. A new card takes `engaged` from whatever
+created it (see the same section).
+
+`conversation-engagement` discovers chat circles with a conversation card created by the cutoff, one
+record per circle. For every card in the circle created by the cutoff it runs the live rule
+(`engagedNow` in `circleChat/cards/engaged.ts`) over the conversation's whole history:
+
+- acts from `MessageActLog` rows (any path and rules version) on person-authored messages in the
+  conversation. **Acts are best effort**: the act log only has rows for messages the placement or
+  card refresh tagged, so older messages may have none, and a question among them engages nothing;
+- people: `ConversationMember` rows with `messageCount > 0` and the distinct person authors (member,
+  imported or external actors) of its non-internal messages;
+- people's messages: the sum of `ConversationMember.messageCount` or the count of those
+  person-authored messages, whichever is larger. Messages from Reintersect and apps never count;
+- phases: the card's current phase and any `ConversationStatusChange` to Waiting, Agreed, Decided,
+  Doing or Done;
+- a person-set status: the card's `phaseSource` or any status change with `source` `person`.
+
+It writes the real value both ways, `true` and `false`, in batches of 1,000 `updateMany` rows, and
+only to cards whose stored value differs. A card that something else wrote after the record started
+keeps `true` rather than being cleared, so a card the live refresh just engaged is never undone; a
+rerun picks it up. It reports `engaged` and `unengaged` per circle (the counts after the run) and
+skips a circle with no cards as `no_cards`. A rerun writes nothing and reports the same counts. It
+accepts `{}`, makes no model call, writes nothing in preview, and adds no product event: the
+status chip and the Board and Table toggle read the flag. Run it once for all workspaces after the
+deploy that adds the column; rerun any time.
 
 ### Everyone's circle
 

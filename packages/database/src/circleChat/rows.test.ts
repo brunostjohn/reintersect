@@ -30,6 +30,7 @@ const rowsFor = (overrides: Partial<ConversationSurfaceRowsOptions> = {}) =>
     feedEventId: Option.some(FEED_EVENT_ID),
     participants: [],
     lastReplyAt: Option.none(),
+    engaged: true,
     ...overrides,
   });
 
@@ -50,6 +51,7 @@ describe("conversationSurfaceRows", () => {
       phase: "discussing",
       phaseSource: "machine",
       phaseChangedAt: CREATED_AT,
+      engaged: true,
       lastMessageAt: CREATED_AT,
       createdAt: CREATED_AT,
     });

@@ -112,10 +112,11 @@ export interface WriteConversationSurfaceOptions {
   readonly postId: string;
   readonly title: SurfaceTitle;
   readonly feedEventId: Option.Option<string>;
+  readonly engaged: boolean;
 }
 
 export const writeConversationSurface = Effect.fn("circleChat.writeConversationSurface")(
-  function* ({ postId, title, feedEventId }: WriteConversationSurfaceOptions) {
+  function* ({ postId, title, feedEventId, engaged }: WriteConversationSurfaceOptions) {
     const db = yield* PrismaService;
 
     const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
@@ -138,6 +139,7 @@ export const writeConversationSurface = Effect.fn("circleChat.writeConversationS
       feedEventId,
       participants: [...Option.toArray(author), ...replies.participants],
       lastReplyAt: replies.lastReplyAt,
+      engaged,
     });
 
     yield* Effect.transposeMapOption(rows, ({ card, members, anchor }) =>

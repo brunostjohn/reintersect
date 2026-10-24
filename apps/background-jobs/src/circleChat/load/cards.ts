@@ -4,7 +4,7 @@ import { ConversationCardSchema } from "@reintersect/chat-structuring/contract";
 import { actOver, deriveWaitingOn } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
 import { postCounts, postCountsSelect } from "@reintersect/database/turnState";
-import { Array, Effect, Option, pipe, Record, Schema } from "effect";
+import { Array, Effect, Option, pipe, Record, Schema, Struct } from "effect";
 import { referenceKey, validReferenceKeys } from "./content.ts";
 import { postInputWhere } from "./crossable.ts";
 
@@ -177,8 +177,15 @@ export const loadCardReferences = Effect.fn("circleChat.load.cardReferences")(fu
 
 const OPEN_QUESTIONS_MAX = 20;
 
+export const writtenMessage = (message: ChatMessage): ChatMessage => ({
+  ...Struct.omit(message, "blocks"),
+  attachments: Array.map(message.attachments, (attachment) =>
+    Struct.pick(attachment, "kind", "name"),
+  ),
+});
+
 export const derivedAsks = (messages: ReadonlyArray<ChatMessage>) => {
-  const acted = actOver(messages);
+  const acted = actOver(Array.map(messages, writtenMessage));
   const { waitingOn, evidence, asks, roomAsks } = deriveWaitingOn(acted);
 
   return {

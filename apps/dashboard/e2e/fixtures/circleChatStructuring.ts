@@ -63,6 +63,7 @@ export const getConversationCard = (postId: string) =>
         agreedAt: true,
         agreedMessageId: true,
         agreedStatement: true,
+        engaged: true,
         phase: true,
         titleText: true,
         whereStands: true,

@@ -111,6 +111,8 @@ const perfectRow = (example: PromiseExample): PromiseRunRow =>
         calls: [
           {
             call: "initial",
+            pass: "promise",
+            unclear: [],
             provider: "openrouter",
             model: PERFECT_READER,
             reasoning: "low",

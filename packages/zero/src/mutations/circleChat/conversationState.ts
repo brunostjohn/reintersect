@@ -101,12 +101,10 @@ export const circleChatConversationStateMutators = {
       ctx,
     }) {
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
-      yield* tx
-        .run(
-          builder.teamMessageBoardPost.where("id", "=", postId).where("teamId", "=", teamId).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* lockWritableCircle({ teamId, ctx, access: "member" });
+      yield* lockCirclePost(teamId, postId);
 
       const card = yield* tx.run(builder.conversationCard.where("id", "=", postId).one());
 
@@ -114,6 +112,17 @@ export const circleChatConversationStateMutators = {
         args: { postId, nudge: "agreed", dismissedAt },
         ctx,
       });
+
+      const change = yield* recordPhaseChange({
+        postId,
+        toPhase: "discussing",
+        source: "person",
+        cause: "person",
+        actorMemberId: ctx.memberId,
+        changeId: correctionId,
+        evidenceAt: now,
+      }).pipe(Effect.when(() => card?.phase === "agreed"));
+
       yield* recordCorrection({
         id: correctionId,
         teamId,
@@ -129,6 +138,8 @@ export const circleChatConversationStateMutators = {
         agreedStatement: card?.agreedStatement ?? null,
         cardRevision: card?.revision ?? null,
       });
+
+      return change;
     }),
   ),
   confirmAgreed: defineEffectMutator(

@@ -113,3 +113,102 @@ describe("a question to the room", () => {
     ).toEqual(["m1"]);
   });
 });
+
+describe("an answer to a question to the room", () => {
+  const ask = say("m1", "juno", "what is the 1-2-3 for new users?");
+  const followUp = say("m2", "juno", "for the onboarding email");
+
+  it("clears it when it comes after the asker's own follow-up", () => {
+    expect(openIds([ask, followUp])).toEqual(["m1"]);
+    expect(
+      openIds([
+        ask,
+        followUp,
+        say("m3", "theo", "it's invite your team, connect slack, then ask it anything"),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("clears it from a thread under the question, though it asks something back", () => {
+    expect(
+      openIds([
+        ask,
+        followUp,
+        say("m3", "theo", "did you see the deck? it's invite, connect, ask", {
+          threadRootId: "m1",
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("clears it with an inline reply to the asker's follow-up", () => {
+    expect(
+      openIds([ask, followUp, say("m3", "theo", "invite, connect, ask", { replyToId: "m2" })]),
+    ).toEqual([]);
+  });
+
+  it("leaves it open when the next person replies to something else", () => {
+    expect(
+      openIds([
+        say("m0", "kai", "the digest job is down again"),
+        ask,
+        followUp,
+        say("m3", "theo", "restarted it", { replyToId: "m0" }),
+      ]),
+    ).toEqual(["m1"]);
+  });
+
+  it("leaves it open when the next person writes in a thread under something else", () => {
+    expect(
+      openIds([
+        say("m0", "kai", "the digest job is down again"),
+        ask,
+        followUp,
+        say("m3", "theo", "restarted it", { threadRootId: "m0" }),
+      ]),
+    ).toEqual(["m1"]);
+    expect(
+      openIds([ask, followUp, say("m3", "theo", "invite, connect, ask", { threadRootId: "m2" })]),
+    ).toEqual([]);
+  });
+
+  it("never lets an app post clear it, wherever it lands", () => {
+    const app = (id: string) =>
+      say(id, "github", "PR 2121 merged into main", { authorKind: "app" });
+
+    expect(openIds([ask, app("m2")])).toEqual(["m1"]);
+    expect(openIds([ask, followUp, app("m3")])).toEqual(["m1"]);
+    expect(openIds([ask, followUp, app("m3"), say("m4", "theo", "invite, connect, ask")])).toEqual(
+      [],
+    );
+  });
+
+  it("clears it when Reintersect answers right after the question", () => {
+    expect(
+      openIds([
+        ask,
+        say("m2", "reintersect", "Invite your team, connect Slack, then ask it anything", {
+          authorKind: "agent",
+        }),
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("a question that waits on nobody in the room", () => {
+  it("is never Reintersect's own question", () => {
+    expect(
+      openIds([
+        say("m1", "reintersect", "Which call should I look in, Tuesday's or the Bramble one?", {
+          authorKind: "agent",
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("is never a question to Reintersect", () => {
+    expect(
+      openIds([say("m1", "bruno", "@Reintersect what did we decide about annual plans?")]),
+    ).toEqual([]);
+  });
+});

@@ -1,6 +1,11 @@
 import type { ChatMessage, People } from "@reintersect/chat-structuring/contract";
 import type { MessageLabel } from "@reintersect/chat-structuring/rules";
-import { displayName, modelText, SMALLTALK } from "@reintersect/chat-structuring/contract";
+import {
+  attachmentLine,
+  displayName,
+  modelText,
+  SMALLTALK,
+} from "@reintersect/chat-structuring/contract";
 import { Array, Option, pipe, Record } from "effect";
 
 export const minuteStamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
@@ -17,7 +22,7 @@ const reactionText = (message: ChatMessage) =>
 const attachmentText = (message: ChatMessage) =>
   joinedOr(
     pipe(
-      Array.filter(message.attachments, ({ kind }) => kind !== "doc"),
+      Array.filter(message.attachments, (attachment) => Option.isNone(attachmentLine(attachment))),
       Array.groupBy(({ kind }) => kind),
       Record.toEntries,
       Array.map(([kind, items]) => (items.length === 1 ? kind : `${items.length} ${kind}s`)),

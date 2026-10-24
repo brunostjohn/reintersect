@@ -1723,7 +1723,13 @@ facts alone and the job upserts a private `PostReplyHint` with its citations in
 the `PostReplyHintCitationsSchema` shape. The hint is never posted and never notified, an empty
 retrieval, an ungrounded retrieval, or the sentinel (`isAnswerDeclined`) stores `none` without an
 answer, a reply that stops qualifying leaves its existing row alone, and each run captures
-`post_hint_generated` with its `status`.
+`post_hint_generated` with its `status`. In the same upsert the job writes a `PostReplyHintSource`
+row (`memoryId`, `messageId`, ids only) for each memory citation whose permalink points at a chat
+message that still exists (`apps/background-jobs/src/memory/replyHintSources.ts`). Zero joins each
+row to its message and author, filtered by the viewer's access, so a hint arrives with "who wrote
+it" and one line of it for every message it cites; a message the viewer can't read shows as
+"Earlier message". Hints written before these rows existed get them from the Backfill Central
+`post-reply-hint-sources` definition.
 
 **Granola meetings.** Behind `memoryExtras`, a workspace connects Granola with an API key instead
 of OAuth. Meetings reach memory as a note pointer: a webhook delivery or the ten minute poll

@@ -26,6 +26,24 @@ const runSweepAfter = (wait: Duration.Duration) =>
     return `sweep-${Math.floor(nowMs / SWEEP_BUCKET_MS)}`;
   });
 
+interface SetPhaseOptions {
+  readonly postId: string;
+  readonly phase: "doing" | "done" | "decided";
+}
+
+const setPhase = ({ postId, phase }: SetPhaseOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.conversationCard.update({
+      where: { id: postId },
+      data: { phase, phaseChangedAt: new Date() },
+    }),
+  );
+
+const phaseOf = (postId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.conversationCard.findUniqueOrThrow({ where: { id: postId }, select: { phase: true } }),
+  ).pipe(Effect.map(({ phase }) => phase));
+
 const payloadsOf = (jobId: string) =>
   Effect.map(
     scheduledJobs(jobId),
@@ -129,6 +147,121 @@ describe("sweep-chat-structuring", () => {
         expect(
           yield* db.conversationStatusChange.count({ where: { postId, toPhase: "quiet" } }),
         ).toBe(1);
+      }).pipe(withFlagOn, Effect.provide(StructuringTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "moves an unengaged Discussing conversation to Quiet after three idle days, but not an engaged one",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const solo = yield* createConversation("Launch plan");
+        const engaged = yield* createConversation("Launch email");
+
+        yield* send({ text: "the launch email draft is in the doc", postId: solo });
+        yield* send({ text: "the launch email goes out Friday", postId: engaged });
+        yield* db.conversationCard.update({ where: { id: solo }, data: { engaged: false } });
+        yield* db.conversationCard.update({ where: { id: engaged }, data: { engaged: true } });
+        yield* runSweepAfter(Duration.days(2));
+
+        expect(yield* phaseOf(solo)).toBe("discussing");
+        expect(yield* phaseOf(engaged)).toBe("discussing");
+
+        yield* runSweepAfter(Duration.sum(Duration.days(3), Duration.hours(1)));
+
+        expect(yield* phaseOf(solo)).toBe("quiet");
+        expect(yield* phaseOf(engaged)).toBe("discussing");
+      }).pipe(withFlagOn, Effect.provide(StructuringTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps Done and Decided conversations through five idle days",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const done = yield* createConversation("Launch plan");
+        const decided = yield* createConversation("Launch date");
+
+        yield* send({ text: "the launch email went out", postId: done });
+        yield* send({ text: "we launch on the 4th", postId: decided });
+        yield* setPhase({ postId: done, phase: "done" });
+        yield* setPhase({ postId: decided, phase: "decided" });
+        yield* runSweepAfter(Duration.days(6));
+
+        expect(yield* phaseOf(done)).toBe("done");
+        expect(yield* phaseOf(decided)).toBe("decided");
+        expect(
+          yield* db.conversationStatusChange.count({
+            where: { postId: { in: [done, decided] }, toPhase: "quiet" },
+          }),
+        ).toBe(0);
+      }).pipe(withFlagOn, Effect.provide(StructuringTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "moves a Doing conversation with no run, pull request or message activity for two days to Discussing",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* createConversation("Launch plan");
+
+        yield* send({ text: "can the agent fix the signup bug?", postId });
+        yield* setPhase({ postId, phase: "doing" });
+        yield* runSweepAfter(Duration.days(3));
+
+        expect(yield* phaseOf(postId)).toBe("discussing");
+        expect(
+          yield* db.conversationStatusChange.findMany({
+            where: { postId, fromPhase: "doing" },
+            select: { fromPhase: true, toPhase: true, source: true, cause: true },
+          }),
+        ).toEqual([
+          { fromPhase: "doing", toPhase: "discussing", source: "machine", cause: "doing_expired" },
+        ]);
+      }).pipe(withFlagOn, Effect.provide(StructuringTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps Doing while a linked pull request still moves",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* createConversation("Launch plan");
+        const { orgId } = yield* db.team.findUniqueOrThrow({
+          where: { id: TEAM_ID },
+          select: { orgId: true },
+        });
+        const externalRef = "github:pr:reintersect/app#9";
+
+        yield* send({ text: "can the agent fix the signup bug?", postId });
+        yield* setPhase({ postId, phase: "doing" });
+        yield* db.connectorResource.create({
+          data: {
+            organizationId: orgId,
+            provider: "Github",
+            externalRef,
+            url: "https://github.com/reintersect/app/pull/9",
+            title: "Fix the signup bug",
+            description: "",
+            state: "open",
+            details: { _tag: "github", kind: "pull_request", merged: false },
+            externalUpdatedAt: new Date(Date.now() + Duration.toMillis(Duration.days(2))),
+          },
+        });
+        yield* db.postResource.create({
+          data: { organizationId: orgId, postId, provider: "Github", externalRef, boundBy: "post" },
+        });
+        yield* runSweepAfter(Duration.days(3));
+
+        expect(yield* phaseOf(postId)).toBe("doing");
       }).pipe(withFlagOn, Effect.provide(StructuringTestLayer)),
     { timeout: 60_000 },
   );

@@ -66,7 +66,7 @@ a message only when the new answer is clearly more confident.
 | Task | Answer |
 | --- | --- |
 | Title | The title the conversation already has. If it has none, the first eight words of the first message in the prompt. A Title Case Title Is Lowercased after its first letter. |
-| Where it stands | `Latest: ` followed by the last message, 90 characters at most. |
+| Where it stands | `Latest: ` followed by the last message, 90 characters at most, always marked worth showing. People still see it only once the conversation is engaged. |
 | Status | Waiting on someone when the latest question is an inline reply to their message and they have not written since. Otherwise Discussing. The worker adds Waiting on from its own rules (a question that @mentions or replies to someone) whatever the fake says. |
 | Agreed | See below. |
 
@@ -81,12 +81,11 @@ The worker only asks when its own rules see a proposal and an acceptance, so wri
 
 The fake takes the latest accepting message. The proposal is the message it replies to, else the
 latest earlier message from someone else that proposes, else the latest earlier message from
-someone else. What was agreed is the proposal's text. It is not agreed when a later message objects
-("no", "wait", "but", "I disagree", "not sure about that"), or when only the proposer has spoken.
-A reaction alone is not enough for the fake: someone has to write the acceptance.
-
-Agreed needs a second yes from Jev. Fake Jev says yes when the worker's candidate has a backing
-message or reaction and no later message from someone other than the proposer objects.
+someone else. It answers with that one proposal, as a plan the team commits to, the accepting
+message as its acceptance and the proposal's text as the statement. Every later message that
+objects ("no", "wait", "but", "I disagree", "not sure about that") is listed as an objection, and
+the worker then records no agreement. When only the proposer has spoken it lists no proposal. A
+reaction alone is not enough for the fake: someone has to write the acceptance.
 
 The same rule answers Agreed in a direct conversation.
 
@@ -111,6 +110,9 @@ The worker picks the messages to read (a commitment such as "I'll", "I will", "o
 - **Due time:** `5pm`, `5 pm` or `17:30`. Without one the worker uses 17:00.
 - **Made to:** the other person in a direct conversation. In a circle, the authors of the context
   messages the worker shows (up to three before it).
+
+The second read, which checks that each promise's text stands on its own without the chat, finds
+every line clear, so it never drops a promise.
 
 ### The re-read before a promise is due
 

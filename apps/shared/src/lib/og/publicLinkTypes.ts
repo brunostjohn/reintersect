@@ -107,7 +107,7 @@ export interface PublicLinkOgMessageCard {
 export interface PublicLinkOgConversationCard {
   readonly kind: "chatConversation";
   readonly header: PublicLinkOgHeader;
-  readonly status: PublicLinkOgStatus;
+  readonly status: PublicLinkOgStatus | null;
   readonly title: PublicLinkOgTitle;
   readonly stands: string | null;
   readonly people: PublicLinkOgPeople;
@@ -122,7 +122,7 @@ export interface PublicLinkOgOutcomeLine {
 export interface PublicLinkOgOutcomeCard {
   readonly kind: "chatOutcome";
   readonly header: PublicLinkOgHeader;
-  readonly status: PublicLinkOgStatus;
+  readonly status: PublicLinkOgStatus | null;
   readonly title: PublicLinkOgTitle;
   readonly line: PublicLinkOgOutcomeLine | null;
   readonly people: PublicLinkOgPeople;

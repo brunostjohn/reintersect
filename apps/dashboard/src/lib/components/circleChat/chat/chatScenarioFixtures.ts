@@ -26,6 +26,7 @@ import {
   STORY_PEOPLE,
 } from "./chatStoryFixtures";
 import { HINTS_SCENARIO, HINTS_UNANSWERED_SCENARIO } from "./hintScenarioFixtures";
+import { NOT_ENGAGED_SCENARIO } from "./notEngagedScenarioFixtures";
 
 const { ADA, KAI, MIRA, THEO } = STORY_PEOPLE;
 const { PRICING, TYPING, SAML, VENDOR } = STORY_LABELS;
@@ -398,6 +399,7 @@ export const CHAT_SCENARIOS = {
   tangle: TANGLE_SCENARIO,
   hints: HINTS_SCENARIO,
   hintsUnanswered: HINTS_UNANSWERED_SCENARIO,
+  notEngaged: NOT_ENGAGED_SCENARIO,
 } as const;
 
 export type ChatScenarioName = keyof typeof CHAT_SCENARIOS;

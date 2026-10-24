@@ -1,11 +1,15 @@
 import type { StateModelOutputs } from "#circleChat/cards/stateWrite";
 import type { LoggedCardRun } from "#circleChat/cards/tasks";
 import type { CardStateResult, RunCardRefreshOptions } from "#circleChat/cards/types";
-import { deferredSignalAskAtMs, settledAsk } from "@reintersect/chat-structuring/status";
+import {
+  deferredSignalAskAtMs,
+  isChatWorkPhase,
+  phaseOfStatus,
+  settledAsk,
+} from "@reintersect/chat-structuring/status";
 import { Array, Clock, Effect, Either, Option } from "effect";
 import { statusActsOf, writeMessageActLog } from "#circleChat/actLog";
-import { checkAgreementWithJev, gateOnSecondKey } from "#circleChat/agreed/secondKey";
-import { needsStatusModel } from "#circleChat/cards/gates";
+import { needsStatusModel, waitedOnReplies } from "#circleChat/cards/gates";
 import { settledVerdict } from "#circleChat/cards/inference";
 import { loadCardContext } from "#circleChat/cards/load";
 import { withCardLock } from "#circleChat/cards/lock";
@@ -13,6 +17,7 @@ import { writeCardTaskLogRows } from "#circleChat/cards/log";
 import { cardTaskRows } from "#circleChat/cards/logRows";
 import { resolveCardStatus } from "#circleChat/cards/resolve";
 import { NO_MODEL_OUTPUTS, writeCardState } from "#circleChat/cards/stateWrite";
+import { loadDoingSaidInChat } from "#circleChat/cards/status";
 import {
   runSettledTask,
   runStatusTask,
@@ -52,18 +57,38 @@ const refreshState = Effect.fn("circleChat.cards.state.refresh")(function* ({
   const environment = { context, requestKey, nowMs, ultrafast };
   const visible = settings.visibility === "visible";
   const deferredAskAtMs = deferredSignalAskAtMs(settledAskOptions(environment));
-  const statusPlanned =
+  const cued =
     !settings.statusGate ||
-    needsStatusModel({ acted: context.asks.acted, heardThroughMs: context.lastStatusHeardMs });
+    needsStatusModel({
+      acted: context.asks.acted,
+      heardThroughMs: context.lastStatusHeardMs,
+      reactions: context.timedReactions,
+    });
+  const closingReplies = Option.filter(
+    waitedOnReplies({
+      acted: context.asks.acted,
+      heardThroughMs: context.lastStatusHeardMs,
+      waitingOn: context.state.waitingOn,
+      messageCount: context.card.messageCount,
+    }),
+    () => !cued,
+  );
+  const onlyClosesRequest = Option.isSome(closingReplies);
+  const statusPlanned = cued || onlyClosesRequest;
   const settledPlanned = Option.isSome(settledAsk(settledAskOptions(environment)));
   const modelsPlanned = statusPlanned || settledPlanned;
 
+  const saidInChat = yield* Effect.if(
+    context.state.phase === "doing" && context.state.phaseSource === "machine",
+    { onTrue: () => loadDoingSaidInChat(postId), onFalse: () => Effect.succeed(false) },
+  );
   const byRules = resolveCardStatus({
     context,
     status: Option.none(),
     agreement: Option.none(),
     verdict: Option.none(),
     nowMs,
+    saidInChat,
   });
   const rulesFirst =
     modelsPlanned &&
@@ -87,47 +112,51 @@ const refreshState = Effect.fn("circleChat.cards.state.refresh")(function* ({
     [
       Effect.transposeMapOption(
         Option.liftPredicate(environment, () => statusPlanned),
-        runStatusTask,
+        (planned) => runStatusTask(planned, closingReplies),
       ),
       runSettledTask(environment),
       writeMessageActLog({ teamId, path: "status", acts: statusActsOf(context.asks.acted) }),
     ],
     { concurrency: 3 },
   );
-  const settledAnswer = settledVerdict({
+  const settledOutput = Option.flatMap(settled, ({ logged }) => validOutput(logged));
+  const { agreement, verdict } = settledVerdict({
     acted: context.asks.acted,
     state: context.state,
     cleared: context.agreementCleared,
-    messages: context.messages,
-    settled: Option.map(settled, ({ ask, logged }) => ({ ask, output: validOutput(logged) })),
-  });
-  const secondKey = yield* Effect.transposeMapOption(settledAnswer.agreement, ({ candidate }) =>
-    checkAgreementWithJev({
-      candidate,
-      messages: context.messages,
-      people: context.people,
-      teamId,
-    }),
-  );
-  const { agreement, verdict } = gateOnSecondKey({
-    ...settledAnswer,
-    passed: Option.map(secondKey, ({ outcome }) => outcome === "accepted"),
+    output: settledOutput,
+    reactions: context.timedReactions,
   });
   const modelsAtMs = yield* Clock.currentTimeMillis;
   const statusOutput = Option.flatMap(status, validOutput);
   const resolved =
     Option.isNone(status) && Option.isNone(settled)
       ? byRules
-      : resolveCardStatus({ context, status: statusOutput, agreement, verdict, nowMs });
+      : resolveCardStatus({
+          context,
+          status: statusOutput,
+          agreement,
+          verdict,
+          nowMs,
+          saidInChat,
+          closingReplies,
+        });
+  const landedPhase = Option.match(resolved.change, {
+    onNone: () => context.state.phase,
+    onSome: ({ to }) => to,
+  });
+  const refusedWork = Option.filter(
+    Option.flatMap(statusOutput, ({ statusId }) => phaseOfStatus(context.statusSet, statusId)),
+    (phase) => isChatWorkPhase(phase) && phase !== landedPhase,
+  );
   const runs: ReadonlyArray<LoggedCardRun<unknown>> = [
     ...Option.toArray(status),
-    ...Option.toArray(Option.map(settled, ({ logged }) => ({ ...logged, secondKey }))),
+    ...Option.toArray(Option.map(settled, ({ logged }) => logged)),
   ];
   const outputs: StateModelOutputs = {
     status: statusOutput,
-    settled: Option.flatMap(settled, ({ logged }) => validOutput(logged)),
+    settled: settledOutput,
     agreement,
-    secondKey,
     trigger: Option.map(settled, ({ ask }) => ask.trigger),
     runs,
   };
@@ -135,10 +164,23 @@ const refreshState = Effect.fn("circleChat.cards.state.refresh")(function* ({
   const writes =
     Array.isNonEmptyReadonlyArray(runs) ||
     context.openQuestionsChanged ||
+    context.engagedChanged ||
     (Option.isSome(resolved.change) && Option.isNone(rulesWrite));
 
   yield* writeCardTaskLogRows(
     Array.flatMap(runs, (logged) => cardTaskRows({ teamId, postId, requestKey, revision }, logged)),
+  );
+  yield* Effect.transposeMapOption(refusedWork, (proposed) =>
+    Effect.logInfo("A done or doing status answer didn't move the conversation", {
+      postId,
+      requestKey,
+      proposed,
+      landed: landedPhase,
+      cardPhase: context.state.phase,
+      cardPhaseSource: context.state.phaseSource,
+      doingSaidInChat: saidInChat,
+      onlyClosesRequest,
+    }),
   );
   yield* Effect.annotateCurrentSpan({
     "circle_chat.latency.wait_ms": Math.max(
@@ -148,6 +190,7 @@ const refreshState = Effect.fn("circleChat.cards.state.refresh")(function* ({
     "circle_chat.latency.rules_ms": rulesAtMs - nowMs,
     "circle_chat.latency.model_ms": modelsAtMs - rulesAtMs,
     "circle_chat.state.status_model": Option.isSome(status),
+    "circle_chat.state.status_closes_request_only": onlyClosesRequest,
     "circle_chat.state.settled_model": Option.isSome(settled),
     "circle_chat.state.rules_write": Option.isSome(rulesWrite),
   });

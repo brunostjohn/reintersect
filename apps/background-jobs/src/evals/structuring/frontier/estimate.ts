@@ -1,6 +1,6 @@
 import type { ReasoningEffort } from "#ai";
 import { Array, Console, Effect, HashMap, Option, pipe, Record, Schema } from "effect";
-import { AGREED_JEV_DEFAULT_MODEL, agreedJevModel } from "#circleChat/agreed/questions";
+import { PROMISE_JEV_DEFAULT_MODEL, promiseJevModel } from "#dmExtras/promises/jevQuestions";
 import { JEV_USD_PER_INPUT_TOKEN } from "#evals/chatImport/memberMatching/score";
 import { catalogPrices, loadOpenRouterCatalog } from "#evals/documents/catalog";
 
@@ -102,10 +102,10 @@ export interface PaidGateOptions {
 
 const JEV_PRICE = { prompt: JEV_USD_PER_INPUT_TOKEN, completion: 0 };
 
-const configuredJevPrices = Effect.map(agreedJevModel, (configured) =>
+const configuredJevPrices = Effect.map(promiseJevModel, (configured) =>
   HashMap.fromIterable(
     Array.map(
-      Array.dedupe([AGREED_JEV_DEFAULT_MODEL, configured]),
+      Array.dedupe([PROMISE_JEV_DEFAULT_MODEL, configured]),
       (model) => [model, JEV_PRICE] as const,
     ),
   ),

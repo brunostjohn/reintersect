@@ -1,5 +1,5 @@
 import type { Schema } from "effect";
-import type { ProviderRoute } from "#circleChat/route/types";
+import type { ProviderRoute, TaskRoute } from "#circleChat/route/types";
 import type { DmTaskContext } from "./types.ts";
 import { withAiTrace } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Option } from "effect";
@@ -36,6 +36,7 @@ export interface RunDmTaskOptions<A, I extends Record<string, unknown>> {
   readonly spec: DmTaskSpec<A, I>;
   readonly context: DmTaskContext;
   readonly requestKey: string;
+  readonly route?: TaskRoute;
 }
 
 const problemsOf = <A>(problems: (answer: A) => ReadonlyArray<string>, value: Option.Option<A>) =>
@@ -115,7 +116,10 @@ export const runDmTask = <A, I extends Record<string, unknown>>(options: RunDmTa
   Effect.gen(function* () {
     const { context } = options;
 
-    const route = yield* loadTaskRoute(context.task);
+    const route = yield* Option.match(Option.fromNullable(options.route), {
+      onNone: () => loadTaskRoute(context.task),
+      onSome: Effect.succeed,
+    });
     const { value, unavailable } = yield* callWithFallback({
       route,
       call: (providerRoute) => attemptRoute(options, providerRoute),

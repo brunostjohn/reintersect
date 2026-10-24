@@ -4,7 +4,7 @@ import { Array, HashSet, Match, Option, pipe } from "effect";
 import { GREETING, isQuestionText, normalizedText, THANKS, wordsOf } from "#acts/index";
 import { isAnchorReference, newConversationRef, SMALLTALK } from "#contract/index";
 
-export const RULES_VERSION = "2026-10-13.1";
+export const RULES_VERSION = "2026-10-22.2";
 
 export const RULE_CONFIDENCE: Readonly<Record<Tier0Rule, number>> = {
   pinned: 1,

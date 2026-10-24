@@ -10,8 +10,14 @@
   const { chat, decision, longPost, passport, passportWithPeople, post } =
     PUBLIC_LINK_STORY_FIXTURES;
 
-  const { message, messageWithoutText, conversation, outcome, outcomeWaiting } =
-    PUBLIC_CHAT_STORY_FIXTURES;
+  const {
+    message,
+    messageWithoutText,
+    conversation,
+    conversationDiscussing,
+    outcome,
+    outcomeWaiting,
+  } = PUBLIC_CHAT_STORY_FIXTURES;
 
   const PAGE_PATH = "/post/Ev7uQf3cWzq2LpN5sXk8Yb1TmR9aHd4GjC6oVe0iUyA";
 
@@ -63,6 +69,10 @@
 <Story name="Message without text" asChild>{@render frame(ready(messageWithoutText))}</Story>
 
 <Story name="Whole conversation" asChild>{@render frame(ready(conversation))}</Story>
+
+<Story name="Whole conversation, still discussing" asChild>
+  {@render frame(ready(conversationDiscussing))}
+</Story>
 
 <Story name="Outcome" asChild>{@render frame(ready(outcome))}</Story>
 

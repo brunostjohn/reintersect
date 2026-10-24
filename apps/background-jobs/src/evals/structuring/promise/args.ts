@@ -4,7 +4,7 @@ import { parseEvalFlags } from "#evals/flags";
 import { PROMISE_DOORS, PROMISE_SETS } from "#evals/structuring/promise/types";
 
 export const PROMISE_EVAL_USAGE =
-  "promise dry-run | promise run --set=tuning|heldout [--door=cue|production] [--allow-paid] [--out=<dir>] | promise rescore --artifact=<run.json> [--min-confidence=<0..1>]";
+  "promise dry-run | promise run --set=tuning|heldout [--door=cue|production] [--allow-paid] [--out=<dir>] | promise rescore --artifact=<run.json> [--min-confidence=<0..1>] | promise replay --inputs=<jsonl> --labels=<jsonl> --promises=<jsonl> [--allow-paid] [--out=<dir>] | promise check-replay --inputs=<jsonl> --labels=<jsonl> [--allow-paid] [--out=<dir>]";
 
 const RunFlagsSchema = Schema.Struct({
   set: Schema.Literal(...PROMISE_SETS),
@@ -18,6 +18,21 @@ const RescoreFlagsSchema = Schema.Struct({
   "min-confidence": Schema.optionalWith(Schema.NumberFromString.pipe(Schema.between(0, 1)), {
     as: "Option",
   }),
+});
+
+const ReplayFlagsSchema = Schema.Struct({
+  inputs: Schema.NonEmptyTrimmedString,
+  labels: Schema.NonEmptyTrimmedString,
+  promises: Schema.NonEmptyTrimmedString,
+  "allow-paid": Schema.optionalWith(Schema.BooleanFromString, { default: () => false }),
+  out: Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
+});
+
+const CheckReplayFlagsSchema = Schema.Struct({
+  inputs: Schema.NonEmptyTrimmedString,
+  labels: Schema.NonEmptyTrimmedString,
+  "allow-paid": Schema.optionalWith(Schema.BooleanFromString, { default: () => false }),
+  out: Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
 });
 
 const decodeFlags = <A, I>(schema: Schema.Schema<A, I>, tokens: ReadonlyArray<string>) => {
@@ -65,6 +80,35 @@ export const parsePromiseCommand = (
       (flags): PromiseCommand => ({
         _tag: "promiseRescore",
         options: { artifact: flags.artifact, minConfidence: flags["min-confidence"] },
+      }),
+    );
+  }
+  if (subcommand === "replay") {
+    return Either.map(
+      decodeFlags(ReplayFlagsSchema, tokens),
+      (flags): PromiseCommand => ({
+        _tag: "promiseReplay",
+        options: {
+          inputs: flags.inputs,
+          labels: flags.labels,
+          promises: flags.promises,
+          allowPaid: flags["allow-paid"],
+          out: flags.out,
+        },
+      }),
+    );
+  }
+  if (subcommand === "check-replay") {
+    return Either.map(
+      decodeFlags(CheckReplayFlagsSchema, tokens),
+      (flags): PromiseCommand => ({
+        _tag: "promiseCheckReplay",
+        options: {
+          inputs: flags.inputs,
+          labels: flags.labels,
+          allowPaid: flags["allow-paid"],
+          out: flags.out,
+        },
       }),
     );
   }

@@ -19,6 +19,14 @@ export const ConversationPhaseSchema = Schema.Literal(...LOOP_PHASES);
 
 export type ConversationPhase = typeof ConversationPhaseSchema.Type;
 
+export const ENGAGED_PHASES: ReadonlyArray<ConversationPhase> = [
+  "waiting",
+  "agreed",
+  "decided",
+  "doing",
+  "done",
+];
+
 export const ConversationChangeSourceSchema = Schema.Literal("machine", "person");
 
 export type ConversationChangeSource = typeof ConversationChangeSourceSchema.Type;
@@ -35,6 +43,7 @@ export const CONVERSATION_STATUS_CAUSES = [
   "call_agreed",
   "quiet_sweep",
   "reopened",
+  "doing_expired",
 ] as const;
 
 export const ConversationStatusCauseSchema = Schema.Literal(...CONVERSATION_STATUS_CAUSES);

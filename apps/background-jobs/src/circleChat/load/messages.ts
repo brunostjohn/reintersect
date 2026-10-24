@@ -8,6 +8,7 @@ import type { ReactionEvidence } from "@reintersect/chat-structuring/status";
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import type { StructuringMessage } from "#circleChat/types";
+import type { MessageDescriptions } from "./types.ts";
 import { Array, Match, Option, pipe, Record } from "effect";
 import { contentFacts } from "./content.ts";
 
@@ -45,7 +46,7 @@ export const STRUCTURING_MESSAGE_SELECT = {
       createdByTeamMember: { select: { memberId: true } },
     },
   },
-  attachments: { select: { fileName: true, mimeType: true } },
+  attachments: { select: { id: true, fileName: true, mimeType: true } },
   connectReplica: { select: { object: { select: { originPeer: { select: { kind: true } } } } } },
   chatArchiveMessage: { select: { provider: true } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
@@ -53,6 +54,10 @@ export const STRUCTURING_MESSAGE_SELECT = {
 export type StructuringMessageRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
   select: typeof STRUCTURING_MESSAGE_SELECT;
 }>;
+
+export type DescribableMessageRow = StructuringMessageRow & {
+  readonly described?: MessageDescriptions;
+};
 
 type AuthorRow = StructuringMessageRow["author"];
 
@@ -140,8 +145,18 @@ const sourceOf = (row: StructuringMessageRow): MessageSource =>
     Option.getOrElse((): MessageSource => "native"),
   );
 
-const toChatMessage = (row: StructuringMessageRow): ChatMessage => {
+const blocksOf = (described: Option.Option<MessageDescriptions>) =>
+  Option.match(
+    Option.filter(
+      Option.map(described, ({ blocks }) => blocks),
+      Array.isNonEmptyReadonlyArray,
+    ),
+    { onNone: () => ({}), onSome: (blocks) => ({ blocks }) },
+  );
+
+const toChatMessage = (row: DescribableMessageRow): ChatMessage => {
   const facts = contentFacts(row.content as JSONContent);
+  const described = Option.fromNullable(row.described);
 
   return {
     id: row.id,
@@ -154,10 +169,15 @@ const toChatMessage = (row: StructuringMessageRow): ChatMessage => {
     ...(row.repliesToId === null ? {} : { threadRootId: row.repliesToId }),
     mentions: facts.mentions,
     references: facts.references,
-    attachments: Array.map(row.attachments, ({ fileName, mimeType }) => ({
-      kind: attachmentKindOf(mimeType),
-      name: fileName,
-    })),
+    attachments: Option.match(described, {
+      onNone: () =>
+        Array.map(row.attachments, ({ fileName, mimeType }) => ({
+          kind: attachmentKindOf(mimeType),
+          name: fileName,
+        })),
+      onSome: ({ attachments }) => attachments,
+    }),
+    ...blocksOf(described),
     reactions: pipe(
       Array.groupBy(row.reactions, ({ emoji }) => emoji),
       Record.toEntries,
@@ -170,7 +190,7 @@ const toChatMessage = (row: StructuringMessageRow): ChatMessage => {
   };
 };
 
-export const toStructuringMessage = (row: StructuringMessageRow): StructuringMessage => ({
+export const toStructuringMessage = (row: DescribableMessageRow): StructuringMessage => ({
   message: toChatMessage(row),
   filing: row.filing,
   postId: row.postId,

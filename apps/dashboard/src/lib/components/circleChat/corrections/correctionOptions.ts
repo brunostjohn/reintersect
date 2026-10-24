@@ -11,6 +11,7 @@ import type {
 } from "$lib/components/circleChat/types";
 import { LOOP_PHASES } from "@reintersect/effect/schema";
 import { Array, Match, Option, Order, pipe } from "effect";
+import { showsStatus } from "$lib/components/circleChat/primitives/statusLabel";
 import { conversationTitle } from "$lib/components/circleChat/rowLabels";
 
 export interface ConversationTarget {
@@ -23,13 +24,13 @@ export type MessageCorrectionTarget =
   | { readonly kind: "unfiled" };
 
 export interface PickerConversation extends ConversationTarget {
-  readonly phase: ConversationPhase;
+  readonly phase: ConversationPhase | null;
   readonly machineTitle: boolean;
 }
 
 export type PickerSource = Pick<
   CircleChatConversationRow,
-  "id" | "titleText" | "titleSource" | "phase"
+  "id" | "titleText" | "titleSource" | "phase" | "engaged"
 >;
 
 export type StatusSource = Pick<
@@ -98,7 +99,7 @@ export const pickerConversations = (
       : Option.some<PickerConversation>({
           postId: row.id,
           title: conversationTitle(row.titleText),
-          phase: row.phase,
+          phase: showsStatus(row) ? row.phase : null,
           machineTitle: row.titleSource === "machine",
         }),
   );
@@ -141,10 +142,9 @@ export const statusMenuGroups = ({ statuses, hasDecision }: StatusMenuOptions) =
   );
 };
 
-export const statusMenuValue = ({
-  phase,
-  circleStatusId,
-}: Pick<StatusChip, "phase" | "circleStatusId">) => circleStatusId ?? phase;
+export const statusMenuValue = (
+  status: Pick<StatusChip, "phase" | "engaged" | "circleStatusId">,
+) => (showsStatus(status) ? (status.circleStatusId ?? status.phase) : undefined);
 
 export const mergedRootMessageIds = (events: ReadonlyArray<MergeEventSource>) =>
   Array.filterMap(events, (event) =>

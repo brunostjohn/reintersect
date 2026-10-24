@@ -11,6 +11,7 @@ import type {
 import type { ActivityCircleView, ActivityEntry, ActivityPersonView } from "./types";
 import { isChatCapableCircle } from "@reintersect/database/circleChat";
 import { Option, pipe } from "effect";
+import { showsStatus } from "@/components/chat/rows/statusChipLabel";
 
 interface ActivityUserRow {
   readonly firstName?: string | null;
@@ -35,6 +36,7 @@ interface ActivityCardRow {
   readonly titleText?: string | null;
   readonly titleSource?: string | null;
   readonly phase?: ConversationPhase | null;
+  readonly engaged: boolean;
   readonly circleStatus?: { readonly phase: ConversationPhase } | null;
 }
 
@@ -87,7 +89,12 @@ const circleOf = (circle: ActivityCircleRow): ActivityCircleView => ({
   chat: (circle.kind ?? "chat") === "chat" && isChatCapableCircle(circle),
 });
 
-const phaseOf = (card: ActivityCardRow) => card.phase ?? card.circleStatus?.phase ?? null;
+const phaseOf = (card: ActivityCardRow) =>
+  pipe(
+    Option.fromNullable(card.phase ?? card.circleStatus?.phase),
+    Option.filter((phase) => showsStatus({ phase, engaged: card.engaged })),
+    Option.getOrNull,
+  );
 
 const named = (text: string | null | undefined) =>
   pipe(

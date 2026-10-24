@@ -43,6 +43,7 @@ export const dmWaitingStatus = ({
 
   return {
     phase: "waiting",
+    engaged: true,
     circleStatusId: null,
     label: side === "both" ? m.dm_context_waiting_on_both() : null,
     icon: null,

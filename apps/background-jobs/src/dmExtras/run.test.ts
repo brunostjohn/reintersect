@@ -25,6 +25,7 @@ import {
   Schema,
   TestClock,
 } from "effect";
+import { readingLinesClear } from "#dmExtras/promises/standaloneTestFixtures";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import { DmTaskModel } from "./model.ts";
 import { pairFromMembers } from "./pair.ts";
@@ -85,11 +86,19 @@ const PROMISE_ANSWER = {
 
 const PROPOSAL = "we should retry webhooks for 24 hours, then dead letter them";
 
+const STATEMENT = "Retry webhooks for 24 hours, then dead letter them";
+
 const SETTLED_ANSWER = {
-  agreed: true,
-  statement: "Retry webhooks for 24 hours, then dead letter them",
-  evidenceMessageIds: ["dm-proposal", "dm-accept"],
-  confidence: 0.9,
+  proposals: [
+    {
+      proposalId: "dm-proposal",
+      kind: "way_of_working",
+      commits: true,
+      acceptanceIds: ["dm-accept"],
+      objectionIds: [],
+      statement: STATEMENT,
+    },
+  ],
 };
 
 const MODEL_CALL_COST_USD = 0.002;
@@ -98,15 +107,17 @@ const answeringModel = (
   answers: Readonly<Record<string, unknown>>,
   asked: Ref.Ref<ReadonlyArray<string>>,
 ) =>
-  DmTaskModel.of({
-    generate: <A, I extends Record<string, unknown>>({ context, schema }: DmModelRequest<A, I>) =>
-      Ref.update(asked, Array.append<string>(context.task)).pipe(
-        Effect.as<DmModelResponse<A>>({
-          value: Schema.decodeUnknownOption(schema)(answers[context.task]),
-          costUsd: Option.some(MODEL_CALL_COST_USD),
-        }),
-      ),
-  });
+  readingLinesClear(
+    DmTaskModel.of({
+      generate: <A, I extends Record<string, unknown>>({ context, schema }: DmModelRequest<A, I>) =>
+        Ref.update(asked, Array.append<string>(context.task)).pipe(
+          Effect.as<DmModelResponse<A>>({
+            value: Schema.decodeUnknownOption(schema)(answers[context.task]),
+            costUsd: Option.some(MODEL_CALL_COST_USD),
+          }),
+        ),
+    }),
+  );
 
 const askedFor = (asked: Ref.Ref<ReadonlyArray<string>>, task: string) =>
   Effect.map(Ref.get(asked), (entries) => Array.filter(entries, (entry) => entry === task));
@@ -391,7 +402,7 @@ describe("runDmStructuring", () => {
         ).toMatchObject({ _tag: "Structured", agreed: true });
         expect(yield* pairRow).toMatchObject({
           agreedMessageId: "dm-proposal",
-          agreedStatement: SETTLED_ANSWER.statement,
+          agreedStatement: STATEMENT,
           agreedEvidenceMessageIds: ["dm-proposal", "dm-accept"],
           agreedAt: new Date(ASKED_AT + 2 * MINUTE),
           agreedClearedAt: null,
@@ -409,7 +420,7 @@ describe("runDmStructuring", () => {
           messageIds: ["dm-proposal", "dm-accept"],
           outcome: "applied",
           decision: { agreement: "agreed", proposalId: "dm-proposal" },
-          confidence: SETTLED_ANSWER.confidence,
+          confidence: null,
         });
         expect(
           yield* db.dmPairStateRun.findMany({
@@ -442,10 +453,7 @@ describe("runDmStructuring", () => {
     () =>
       Effect.gen(function* () {
         const asked = yield* Ref.make<ReadonlyArray<string>>([]);
-        const model = answeringModel(
-          { settled: { ...SETTLED_ANSWER, agreed: false, statement: "", evidenceMessageIds: [] } },
-          asked,
-        );
+        const model = answeringModel({ settled: { proposals: [] } }, asked);
 
         yield* seedDm({
           id: "dm-proposal",

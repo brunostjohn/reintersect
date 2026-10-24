@@ -1,8 +1,13 @@
-import type { ConversationPhase, StatusChip } from "@/components/chat/model/types";
+import type { ConversationPhase, LineVisibility, StatusChip } from "@/components/chat/model/types";
 import { m } from "@reintersect/copy/messages";
 import { Array, Option } from "effect";
 
 export const phaseLabel = (phase: ConversationPhase) => m.circle_chat_status_phase({ phase });
+
+export const showsStatus = ({ phase, engaged }: Pick<StatusChip, "phase" | "engaged">) =>
+  engaged || phase !== "discussing";
+
+export const showsLine = ({ lineShown, engaged }: LineVisibility) => lineShown && engaged;
 
 const waitingOnLabel = ({ waitingOn, waitingOnRoom }: StatusChip) => {
   const others = waitingOn.length - 1;

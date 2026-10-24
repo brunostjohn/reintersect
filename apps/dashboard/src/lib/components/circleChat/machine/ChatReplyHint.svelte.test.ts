@@ -40,6 +40,7 @@ const HINT: Hint = {
       permalink: null,
     },
   ],
+  messages: new Map(),
 };
 
 const capture = vi.hoisted(() => vi.fn());

@@ -173,7 +173,8 @@ const CARD: CardWire = {
   id: "post_pricing",
   title: "Pricing page copy",
   whereStands: "Copy lands Wednesday and the page ships Thursday, once the discount line is in.",
-  status: { phase: "agreed", label: null, icon: null, waitingOn: [] },
+  lineShown: true,
+  status: { phase: "agreed", engaged: true, label: null, icon: null, waitingOn: [] },
   agreed: {
     statement: "Ship the pricing page on Thursday with the new annual discount copy.",
     at: AGREED_AT,
@@ -201,7 +202,7 @@ const DECISION_DOCUMENT = prose(
 
 const DECIDED_CARD: CardWire = {
   ...CARD,
-  status: { phase: "decided", label: null, icon: null, waitingOn: [] },
+  status: { phase: "decided", engaged: true, label: null, icon: null, waitingOn: [] },
   decision: { ...DECISION, title: "Ship the pricing page on Thursday", url: "#decision" },
 };
 
@@ -209,10 +210,34 @@ const WAITING_CARD: CardWire = {
   ...CARD,
   title: "Trial length for design partners",
   whereStands: null,
-  status: { phase: "waiting", label: null, icon: null, waitingOn: [THEO, INES] },
+  status: { phase: "waiting", engaged: true, label: null, icon: null, waitingOn: [THEO, INES] },
   agreed: null,
   openQuestions: [],
   people: [MARA],
+};
+
+const LINE_HIDDEN_CARD: CardWire = {
+  ...CARD,
+  title: "Pricing page copy review",
+  whereStands: "Mara is waiting on Theo to review the pricing page copy.",
+  lineShown: false,
+  status: { phase: "waiting", engaged: true, label: null, icon: null, waitingOn: [THEO] },
+  agreed: null,
+  openQuestions: [],
+  people: [MARA, THEO],
+  messageCount: 2,
+};
+
+const DISCUSSING_CARD: CardWire = {
+  ...CARD,
+  title: "Pricing page ship day",
+  whereStands: null,
+  status: { phase: "discussing", engaged: false, label: null, icon: null, waitingOn: [] },
+  agreed: null,
+  openQuestions: [],
+  people: [THEO, INES],
+  lastMessageAt: at(1),
+  messageCount: 2,
 };
 
 const ITEMS: ReadonlyArray<ItemWire> = [
@@ -387,6 +412,30 @@ export const PUBLIC_CHAT_STORY_FIXTURES = {
       opening: null,
       items: LONG_ITEMS,
       omitted: LONG_OMITTED,
+      resources: NO_RESOURCES,
+    },
+  },
+  conversationDiscussing: {
+    ...linkBase(DISCUSSING_CARD.title),
+    kind: "chatConversation",
+    payload: {
+      shape: "whole",
+      card: DISCUSSING_CARD,
+      opening: null,
+      items: [item(SHIP_DAY), item(LEGAL)],
+      omitted: 0,
+      resources: NO_RESOURCES,
+    },
+  },
+  conversationLineHidden: {
+    ...linkBase(LINE_HIDDEN_CARD.title),
+    kind: "chatConversation",
+    payload: {
+      shape: "whole",
+      card: LINE_HIDDEN_CARD,
+      opening: null,
+      items: [item(SHIP_DAY), item(LEGAL)],
+      omitted: 0,
       resources: NO_RESOURCES,
     },
   },

@@ -81,6 +81,7 @@ const options = (directory: string): AssignRunOptions => ({
   out: Option.some(directory),
   scorerDirectory: `${directory}/no-scorer`,
   parity: false,
+  scripts: [],
 });
 
 describe("structuring assign with a model", () => {

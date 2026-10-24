@@ -1,6 +1,8 @@
 import type { ChatAttachment } from "./message.ts";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { MODEL_TEXT_HEAD, modelText } from "./modelText.ts";
+import { DESCRIPTION_MAX } from "./message.ts";
+import { attachmentLine, MODEL_TEXT_HEAD, modelText } from "./modelText.ts";
 
 const GRIN = "\u{1F600}";
 
@@ -71,5 +73,119 @@ describe("modelText golden cases", () => {
         attachments: [doc({ name: "a.pdf" }), doc({ caption: "second" })],
       }),
     ).toBe("[doc: a.pdf]\n[doc] second");
+  });
+});
+
+describe("modelText descriptions", () => {
+  it("writes an image's caption and the text read from it, without its file name", () => {
+    expect(
+      modelText({
+        text: "this again",
+        attachments: [
+          {
+            kind: "image",
+            name: "IMG_2041.png",
+            caption: "A sign-in form with an error banner",
+            text: "Session expired. Sign in again?",
+          },
+        ],
+      }),
+    ).toBe(
+      'this again\n[image] A sign-in form with an error banner; text: "Session expired. Sign in again?"',
+    );
+  });
+
+  it("writes a video with only a caption and a gif with only text", () => {
+    expect(
+      modelText({
+        text: "",
+        attachments: [
+          { kind: "video", caption: "A screen recording of the export failing" },
+          { kind: "gif", text: "SHIP IT" },
+        ],
+      }),
+    ).toBe('[video] A screen recording of the export failing\n[gif] text: "SHIP IT"');
+  });
+
+  it("leaves an image out when nothing about it is known", () => {
+    expect(modelText({ text: "look", attachments: [{ kind: "image", name: "a.png" }] })).toBe(
+      "look",
+    );
+  });
+
+  it("writes a doc and a file with an excerpt of their text after the name", () => {
+    expect(
+      modelText({
+        text: "",
+        attachments: [
+          doc({ name: "limits.md", text: "Teams over 50 seats need approval" }),
+          { kind: "file", name: "q3.pdf", text: "Q3 revenue grew 12%" },
+          { kind: "file", name: "raw.bin" },
+        ],
+      }),
+    ).toBe(
+      '[doc: limits.md] text: "Teams over 50 seats need approval"\n[file: q3.pdf] text: "Q3 revenue grew 12%"',
+    );
+  });
+
+  it("collapses whitespace and cuts each description at 300 code points", () => {
+    const line = modelText({
+      text: "",
+      attachments: [{ kind: "image", caption: `line one\n\n  line two ${"x".repeat(400)}` }],
+    });
+
+    expect(line.startsWith("[image] line one line two x")).toBe(true);
+    expect(line).toBe(`[image] ${`line one line two ${"x".repeat(400)}`.slice(0, 300)}…`);
+  });
+
+  it("counts the description cap in code points, so an emoji is never split or double-counted", () => {
+    const line = modelText({
+      text: "",
+      attachments: [{ kind: "image", text: GRIN.repeat(DESCRIPTION_MAX + 20) }],
+    });
+
+    expect(line).toBe(`[image] text: "${GRIN.repeat(DESCRIPTION_MAX)}…"`);
+    expect(Array.from(line.slice(`[image] text: "`.length, -2))).toHaveLength(DESCRIPTION_MAX);
+  });
+
+  it("writes one line per block after the attachments", () => {
+    expect(
+      modelText({
+        text: "status?",
+        attachments: [doc({ name: "plan.md" })],
+        blocks: [
+          { kind: "app", title: "Deploy approval", summary: "api to production, 2 of 3 approved" },
+          { kind: "reference", title: "Fix login redirect", summary: "The fix Kai asked for" },
+          { kind: "run", title: "Fix flaky export test", summary: "running" },
+          { kind: "decision" },
+        ],
+      }),
+    ).toBe(
+      [
+        "status?",
+        "[doc: plan.md]",
+        "[block app: Deploy approval] api to production, 2 of 3 approved",
+        "[block reference: Fix login redirect] The fix Kai asked for",
+        "[block run: Fix flaky export test] running",
+        "[block decision]",
+      ].join("\n"),
+    );
+  });
+
+  it("writes a block's summary without a title", () => {
+    expect(
+      modelText({ text: "", attachments: [], blocks: [{ kind: "poll", summary: "Mon; Tue" }] }),
+    ).toBe("[block poll] Mon; Tue");
+  });
+});
+
+describe("attachmentLine", () => {
+  it("is absent only for an attachment other than a doc that has nothing to say", () => {
+    expect(Option.isNone(attachmentLine({ kind: "image", name: "a.png" }))).toBe(true);
+    expect(Option.isNone(attachmentLine({ kind: "file", name: "a.zip" }))).toBe(true);
+    expect(Option.getOrThrow(attachmentLine({ kind: "doc" }))).toBe("[doc]");
+    expect(Option.getOrThrow(attachmentLine({ kind: "image", caption: "a cat" }))).toBe(
+      "[image] a cat",
+    );
   });
 });

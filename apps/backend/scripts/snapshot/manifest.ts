@@ -404,6 +404,10 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "PostLink", where: ORGANIZATION_OWNED },
   { table: "PostReplyHint", where: ORGANIZATION_OWNED },
   {
+    table: "PostReplyHintSource",
+    where: `"hintId" IN (SELECT id FROM "PostReplyHint" WHERE ${ORGANIZATION_OWNED}) AND ("messageId" IS NULL OR "messageId" IN (${COMMENTS}))`,
+  },
+  {
     table: "ReferenceOccurrence",
     where: `${ORGANIZATION_OWNED} AND "directMessageId" IS NULL`,
   },

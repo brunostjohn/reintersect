@@ -8,7 +8,8 @@ import type { MachinePhaseChange } from "@reintersect/zero/mutations";
 import type { CardState } from "#circleChat/cards/types";
 import { createId } from "@paralleldrive/cuid2";
 import { applyStatusEvidence } from "@reintersect/chat-structuring/status";
-import { Array, Option } from "effect";
+import { PrismaService } from "@reintersect/database";
+import { Array, Effect, Option } from "effect";
 import { WHY_MAX_CHARACTERS } from "#circleChat/constants";
 
 export const statusStateOf = (state: CardState): StatusState => ({
@@ -20,7 +21,27 @@ export const statusStateOf = (state: CardState): StatusState => ({
   openWork: [],
   decided: state.decided,
   agreed: state.phase === "agreed",
+  resumePhase: "discussing",
+  saidInChat: false,
   cause: { _tag: "Opened", atMs: state.createdAtMs },
+});
+
+export const loadDoingSaidInChat = Effect.fn("circleChat.cards.doingSaidInChat")(function* (
+  postId: string,
+) {
+  const db = yield* PrismaService;
+
+  const entry = yield* db.conversationStatusChange.findFirst({
+    where: {
+      postId,
+      toPhase: "doing",
+      OR: [{ fromPhase: null }, { fromPhase: { not: "doing" } }],
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { cause: true },
+  });
+
+  return Option.exists(Option.fromNullable(entry), ({ cause }) => cause === "model");
 });
 
 export const statusChangeFor = (state: CardState, evidence: StatusEvidence) =>

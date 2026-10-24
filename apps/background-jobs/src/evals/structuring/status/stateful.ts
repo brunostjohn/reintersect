@@ -8,6 +8,7 @@ import type {
 } from "#evals/structuring/status/types";
 import {
   actOver,
+  applyStatusEvidence,
   DEFAULT_STATUS_SET,
   deriveWaitingOn,
   evidenceTimeMs,
@@ -15,10 +16,8 @@ import {
   settledAsk,
 } from "@reintersect/chat-structuring/status";
 import { Array, Match, Option, Order } from "effect";
-import { gateOnSecondKey } from "#circleChat/agreed/secondKey";
 import { settledVerdict } from "#circleChat/cards/inference";
 import { resolveCardStatus } from "#circleChat/cards/resolve";
-import { statusChangeFor } from "#circleChat/cards/status";
 import { CARD_MESSAGE_WINDOW } from "#circleChat/constants";
 import {
   conversationMessagesAt,
@@ -26,6 +25,7 @@ import {
   windowReactionsAt,
 } from "#evals/structuring/cardTasks/conversation";
 import { fieldsOf, recordAgreement, writeChange } from "#evals/structuring/status/cardWrites";
+import { machineStateFor } from "#evals/structuring/status/runs";
 
 type Step =
   | { readonly _tag: "Event"; readonly atMs: number; readonly evidence: StatusEvidence }
@@ -85,9 +85,10 @@ const applyEvent = ({ context, card, offsetEvidence }: EventOptions) => {
       ...card.state,
       decided: card.state.decided || evidence._tag === "DecisionPublished",
     },
+    work: evidence._tag === "Work" ? [...card.work, evidence] : card.work,
   };
 
-  return Option.match(statusChangeFor(decided.state, evidence), {
+  return Option.match(applyStatusEvidence(machineStateFor(decided, evidence), evidence).change, {
     onNone: () => decided,
     onSome: (change) =>
       writeChange({
@@ -122,11 +123,11 @@ const refresh = ({ context, card, atMs }: StepOptions) =>
       const agreementState = { acted, state: active.state, cleared: active.cleared };
       const reactions = windowReactionsAt({ script: context.options.script, window, atMs });
       const ask = settledAsk({ ...agreementState, reactions, lastAsk: active.lastAsk, nowMs });
-      const settled = Option.map(ask, (asked) => ({ ask: asked, output: outputs.settled(asked) }));
-      const settledAnswer = settledVerdict({ ...agreementState, messages: window, settled });
-      const { agreement, verdict } = gateOnSecondKey({
-        ...settledAnswer,
-        passed: Option.map(settledAnswer.agreement, ({ candidate }) => outputs.confirms(candidate)),
+      const settled = Option.flatMap(ask, outputs.settled);
+      const { agreement, verdict } = settledVerdict({
+        ...agreementState,
+        output: settled,
+        reactions,
       });
       const resolved = resolveCardStatus({
         context: {
@@ -142,6 +143,10 @@ const refresh = ({ context, card, atMs }: StepOptions) =>
         agreement,
         verdict,
         nowMs,
+        saidInChat:
+          active.state.phase === "doing" &&
+          active.state.phaseSource === "machine" &&
+          Option.exists(active.doingEntry, ({ cause }) => cause._tag === "Inference"),
       });
       const recorded = Option.map(resolved.recorded, fieldsOf);
       const written = Option.match(resolved.change, {
@@ -165,14 +170,18 @@ const refresh = ({ context, card, atMs }: StepOptions) =>
             Option.some({ atMs: nowMs, heardThroughMs: heardThroughMs(window, reactions) }),
         }),
         ask,
-        settled: Option.flatMap(settled, ({ output }) => output),
+        settled,
       };
     },
   });
 
 const read = ({ context, card, atMs }: StepOptions) => {
   const active = withActivity(card, windowAt(context, atMs));
-  const swept = applyEvent({ context, card: active, offsetEvidence: { _tag: "Sweep", atMs } });
+  const swept = applyEvent({
+    context,
+    card: active,
+    offsetEvidence: { _tag: "Sweep", atMs, engaged: true },
+  });
 
   return [
     { ...swept, ask: Option.none(), settled: Option.none() },
@@ -213,6 +222,8 @@ const openedCard = (context: StepContext): SimulatedCard => {
       waitingOn: [],
       waitingOnRoom: false,
     },
+    doingEntry: Option.none(),
+    work: [],
     cleared: Option.none(),
     heardSinceMs: openedAtMs,
     agreedEvidenceMessageIds: [],

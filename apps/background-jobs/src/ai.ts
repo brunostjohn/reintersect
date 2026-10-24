@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { LanguageModel, Prompt } from "@effect/ai";
 import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
@@ -96,6 +97,13 @@ interface PromptRequestOptions {
   readonly prompt: Prompt.RawInput | CacheablePrompt;
 }
 
+const PROMPT_CACHE_KEY_MAX_LENGTH = 64;
+
+const providerCacheKey = (key: string) =>
+  key.length <= PROMPT_CACHE_KEY_MAX_LENGTH
+    ? key
+    : `${key.slice(0, PROMPT_CACHE_KEY_MAX_LENGTH - 23)}~${createHash("sha256").update(key).digest("base64url").slice(0, 22)}`;
+
 const promptRequest = ({ model, prompt }: PromptRequestOptions) => {
   if (!Predicate.hasProperty(prompt, "cache")) return { prompt, cache: undefined };
   if (!supportsExplicitPromptCache(model)) {
@@ -116,7 +124,7 @@ const promptRequest = ({ model, prompt }: PromptRequestOptions) => {
         ],
       },
     ]),
-    cache: prompt.cache,
+    cache: { ...prompt.cache, key: providerCacheKey(prompt.cache.key) },
   };
 };
 

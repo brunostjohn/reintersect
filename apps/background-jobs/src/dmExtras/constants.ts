@@ -28,15 +28,17 @@ export const DM_STRUCTURE_WINDOW: QuietWindowTiming = {
 
 export const DM_STRUCTURE_WINDOW_MESSAGES = 40;
 
-export const DM_SETTLED_PROMPT_VERSION = "2026-10-11.1";
+export const DM_SETTLED_PROMPT_VERSION = "2026-10-22.1";
 
-export const PROMISE_PROMPT_VERSION = "2026-10-12.2";
+export const PROMISE_PROMPT_VERSION = "2026-10-23.1";
+
+export const PROMISE_STANDALONE_PROMPT_VERSION = "2026-10-23.1";
 
 export const PROMISE_MIN_CONFIDENCE = 0.7;
 
 export const PROMISE_CHANGE_GATE = "cue";
 
-export const PROMISE_CHECK_PROMPT_VERSION = "2026-10-12.1";
+export const PROMISE_CHECK_PROMPT_VERSION = "2026-10-22.2";
 
 export const PROMISE_CHECK_CUTOFFS = {
   moved: 0.7,

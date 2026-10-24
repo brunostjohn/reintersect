@@ -142,6 +142,7 @@ export const seedChatConversationLink = Effect.fn("test.seedChatConversationLink
     where: { id: postId },
     data: {
       phase: "decided",
+      engaged: true,
       agreedStatement: "Ship on Thursday.",
       agreedAt: minutesAfterBase(2),
       agreedMessageId: answerId,

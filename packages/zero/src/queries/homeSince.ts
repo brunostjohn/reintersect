@@ -34,6 +34,7 @@ interface HomeSincePost {
 
 interface HomeSinceCard {
   readonly titleText: string;
+  readonly engaged: boolean;
   readonly post?: HomeSincePost | null | undefined;
 }
 
@@ -92,6 +93,9 @@ interface FiledStatusChange extends HomeSinceStatusChange {
 
 const isFiled = (change: HomeSinceStatusChange): change is FiledStatusChange =>
   change.postId !== null;
+
+const showsMove = ({ toPhase, card }: FiledStatusChange) =>
+  toPhase !== "quiet" && (toPhase !== "discussing" || card?.engaged === true);
 
 const statusSources = (change: FiledStatusChange, since: number) => {
   const comments = Array.sort(
@@ -179,6 +183,7 @@ export const homeSinceEvents = ({ statusChanges, agentRuns, since }: HomeSinceRo
           statusChanges,
           Array.filter(isFiled),
           Array.dedupeWith((left, right) => left.postId === right.postId),
+          Array.filter(showsMove),
           Array.map((change) => statusEvent(change, since)),
         ),
         ...Array.map(agentRuns, (run) => runEvent(run, since)),

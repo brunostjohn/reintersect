@@ -34,7 +34,7 @@ import {
 import { PromiseCheckInputSchema, PromiseCheckOutputSchema } from "./promiseCheckTasks.ts";
 import { PromiseInputSchema, PromiseOutputSchema } from "./promiseTasks.ts";
 
-export const STRUCTURING_CONTRACT_VERSION = "2026-10-12.3";
+export const STRUCTURING_CONTRACT_VERSION = "2026-10-23.2";
 
 export const StructuringTaskSchema = Schema.Literal(
   "act",

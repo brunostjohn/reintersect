@@ -9,9 +9,10 @@ import type { Prisma } from "@reintersect/database";
 import type { CardContext, CardRefreshSkipReason, CardState } from "#circleChat/cards/types";
 import type { StructuringMessageRow } from "#circleChat/load/messages";
 import type { CircleScope } from "#circleChat/types";
-import { DEFAULT_STATUS_SET } from "@reintersect/chat-structuring/status";
+import { DEFAULT_STATUS_SET, isPersonAuthored } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Either, HashSet, Option } from "effect";
+import { engagedNow } from "#circleChat/cards/engaged";
 import { loadLastSettledAsk, loadLastStatusHeard } from "#circleChat/cards/log";
 import { CARD_LAST_MESSAGES, CARD_MESSAGE_WINDOW } from "#circleChat/constants";
 import {
@@ -44,6 +45,7 @@ const CARD_CONTEXT_SELECT = {
 
 const CARD_REFRESH_SELECT = {
   ...CARD_CONTEXT_SELECT,
+  engaged: true,
   statusChanges: {
     where: { toPhase: { notIn: ["agreed", "waiting"] } },
     orderBy: { createdAt: "desc" },
@@ -179,6 +181,27 @@ export const loadCardContext = Effect.fn("circleChat.cards.load")(function* ({
   };
   const people = yield* loadPeople({ rows, ids: referencedPeople({ messages, cards: [card] }) });
 
+  const personActed = Array.filter(asks.acted, ({ message }) => isPersonAuthored(message));
+  const engagedChanged =
+    !row.value.engaged &&
+    engagedNow({
+      acts: Array.flatMap(personActed, ({ acts }) => acts),
+      authorIds: [
+        ...Array.filterMap(row.value.members, ({ memberId, messageCount }) =>
+          Option.liftPredicate(memberId, () => messageCount > 0),
+        ),
+        ...Array.filterMap(messages, (message) =>
+          Option.liftPredicate(message.authorId, () => isPersonAuthored(message)),
+        ),
+      ],
+      personMessageCount: Math.max(
+        Array.reduce(row.value.members, 0, (total, { messageCount }) => total + messageCount),
+        Array.filter(messages, isPersonAuthored).length,
+      ),
+      phases: [row.value.phase],
+      setByPerson: row.value.phaseSource === "person",
+    });
+
   return Either.right<CardContext>({
     circle,
     state: stateOf(row.value),
@@ -204,6 +227,7 @@ export const loadCardContext = Effect.fn("circleChat.cards.load")(function* ({
     lastStatusHeardMs: lastStatus,
     openQuestionsChanged:
       openQuestionsKey(stored.openQuestions) !== openQuestionsKey(asks.openQuestions),
+    engagedChanged,
     rows,
     asks,
     people,

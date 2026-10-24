@@ -239,7 +239,11 @@ A sentence cites events of one subject kind only (`citedSentences` drops the res
 events by `homeBriefSourcesOf`; `agentKind` is set when every cited event is the same agent. The
 model never sees ids or member ids. The dashboard builds since lines from
 `home.sinceStatusChanges` and `home.sinceAgentRuns` through `homeSinceEvents`, with the same rules
-and a count that stops at 20. The expander loads rows lazily with `home.briefMessages` or
+and a count that stops at 20. Neither the brief nor the since lines ever mention a move to Quiet,
+and a move to Discussing only counts once the conversation is engaged (see
+[Circle chat: Engaged](/architecture/circle-chat#engaged)): the worker's `statusChangeEvents` and
+`homeSinceEvents` both drop those after keeping each conversation's newest change, so a
+conversation whose newest change is one of them says nothing. The expander loads rows lazily with `home.briefMessages` or
 `home.briefAgentMessages`, each behind its own access check, and `homeBriefSourceRowsOf` turns
 both into one compact row shape. Each row links to its message: a circle message opens the chat at
 `#chat-{messageId}`, or the conversation at the reply when it has no stream entry, and an agent

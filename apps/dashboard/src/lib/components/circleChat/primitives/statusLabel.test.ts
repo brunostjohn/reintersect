@@ -2,7 +2,41 @@ import { LOOP_PHASES } from "@reintersect/effect/schema";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { ADA, KAI, MIRA, setBy, status, THEO } from "./primitiveStoryFixtures";
-import { phaseLabel, statusCauseLabel, statusChipLabel, statusSetterLabel } from "./statusLabel";
+import {
+  phaseLabel,
+  showsLine,
+  showsStatus,
+  statusCauseLabel,
+  statusChipLabel,
+  statusSetterLabel,
+} from "./statusLabel";
+
+describe("showsLine", () => {
+  it("shows a line only when it is worth showing and the conversation is engaged", () => {
+    expect(showsLine({ lineShown: true, engaged: true })).toBe(true);
+    expect(showsLine({ lineShown: false, engaged: true })).toBe(false);
+    expect(showsLine({ lineShown: true, engaged: false })).toBe(false);
+    expect(showsLine({ lineShown: false, engaged: false })).toBe(false);
+  });
+});
+
+describe("showsStatus", () => {
+  it("hides Discussing until the conversation is engaged", () => {
+    expect(showsStatus(status({ phase: "discussing", engaged: false }))).toBe(false);
+    expect(showsStatus(status({ phase: "discussing", engaged: true }))).toBe(true);
+  });
+
+  it("shows every other phase whether or not the conversation is engaged", () => {
+    const others = LOOP_PHASES.filter((phase) => phase !== "discussing");
+
+    expect(others.map((phase) => showsStatus(status({ phase, engaged: false })))).toStrictEqual(
+      others.map(() => true),
+    );
+    expect(others.map((phase) => showsStatus(status({ phase, engaged: true })))).toStrictEqual(
+      others.map(() => true),
+    );
+  });
+});
 
 describe("phaseLabel", () => {
   it("names every phase of the loop", () => {

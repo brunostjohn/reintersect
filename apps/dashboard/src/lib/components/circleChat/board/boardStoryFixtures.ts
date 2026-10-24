@@ -29,7 +29,9 @@ interface StoryCardOptions {
   readonly title: string;
   readonly titleSource?: "machine" | "person";
   readonly phase: ConversationPhase;
+  readonly engaged?: boolean;
   readonly whereStands: string | null;
+  readonly lineShown?: boolean;
   readonly people: ReadonlyArray<FixturePerson>;
   readonly waitingOn?: ReadonlyArray<FixturePerson>;
   readonly waitingOnRoom?: boolean;
@@ -60,11 +62,13 @@ export const storyCard = (options: StoryCardOptions): BoardSource => {
     title: options.title,
     titleSource: options.titleSource ?? "machine",
     phase: options.phase,
+    engaged: options.engaged ?? true,
     phaseSource: "machine",
     phaseChangedAt: lastMessageAt,
     createdAt: minutesAgo(options.minutes + 3 * DAY),
     lastMessageAt,
     whereStands: options.whereStands,
+    lineShown: options.lineShown,
     starter: options.people[0] ?? STORY_THEO,
     members: members(options.people, options.waitingOn ?? []),
     statusChanges: [],
@@ -107,6 +111,29 @@ export const STORY_PROPOSED_STATUS: BoardStatusSource = {
   ...status("blocked", "waiting", "Blocked on design", 6),
   state: "proposed",
 };
+
+export const NOT_ENGAGED_CARD = storyCard({
+  id: "testflight",
+  title: "TestFlight build 214 is up",
+  phase: "discussing",
+  engaged: false,
+  whereStands: "Kai shared TestFlight build 214 with the new onboarding.",
+  people: [STORY_KAI, STORY_JUN],
+  minutes: 4,
+  messages: 3,
+});
+
+export const LINE_HIDDEN_CARD = storyCard({
+  id: "pricing-copy",
+  title: "Pricing page copy review",
+  phase: "waiting",
+  whereStands: "Mira is waiting on Theo to review the pricing page copy.",
+  lineShown: false,
+  people: [STORY_MIRA, STORY_THEO],
+  waitingOn: [STORY_THEO],
+  minutes: 6,
+  messages: 2,
+});
 
 interface BoardStoryOptions {
   readonly statuses: boolean;

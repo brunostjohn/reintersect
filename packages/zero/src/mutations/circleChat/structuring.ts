@@ -93,6 +93,7 @@ export const createMachineConversation = Effect.fn("circleChat.createMachineConv
     );
 
     yield* createChatConversation({
+      engaged: false,
       postId: definition.postId,
       teamId,
       titleText: definition.titleText,

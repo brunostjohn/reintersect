@@ -1,11 +1,12 @@
-import type { ChatMessage, StatusOutput, StatusSet } from "@reintersect/chat-structuring/contract";
+import type {
+  ChatMessage,
+  SettledProposal,
+  StatusOutput,
+  StatusSet,
+} from "@reintersect/chat-structuring/contract";
+import type { AgreedProposal } from "@reintersect/chat-structuring/status";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  actOver,
-  DEFAULT_STATUS_SET,
-  deriveWaitingOn,
-  settledCandidate,
-} from "@reintersect/chat-structuring/status";
+import { actOver, DEFAULT_STATUS_SET, deriveWaitingOn } from "@reintersect/chat-structuring/status";
 import { Array, Option } from "effect";
 import { inferStatus, settledVerdict } from "#circleChat/cards/inference";
 import { BASE_MS, chatMessage, minutesAfter } from "#circleChat/testFixtures";
@@ -49,39 +50,59 @@ describe("settledVerdict", () => {
     agreedMessageId: null,
     agreedAtMs: null,
   };
-  const asked = Option.getOrThrow(
-    settledCandidate({ acted, state: discussing, cleared: Option.none() }),
-  );
-  const verdictFor = (evidenceMessageIds: ReadonlyArray<string>) =>
+  const shipFriday: SettledProposal = {
+    proposalId: "m-1",
+    kind: "plan",
+    commits: true,
+    acceptanceIds: ["m-2"],
+    objectionIds: [],
+    statement: "Ship the pricing page on Friday",
+  };
+  const draftUp: SettledProposal = {
+    proposalId: "m-6",
+    kind: "status_update",
+    commits: false,
+    acceptanceIds: ["m-7"],
+    objectionIds: [],
+    statement: "The release notes draft is in the doc",
+  };
+  const verdictFor = (...proposals: ReadonlyArray<SettledProposal>) =>
     settledVerdict({
       acted,
       state: discussing,
       cleared: Option.none(),
-      messages,
-      settled: Option.some({
-        ask: { trigger: "candidate", candidate: asked },
-        output: Option.some({
-          agreed: true,
-          statement: "Ship the pricing page on Friday",
-          evidenceMessageIds,
-          confidence: 0.9,
-        }),
-      }),
+      output: Option.some({ proposals }),
     });
+  const anchoredBy = (...proposals: ReadonlyArray<SettledProposal>) =>
+    Option.map(verdictFor(...proposals).agreement, ({ candidate }) => candidate.proposalId);
 
-  it("anchors the agreement on the proposal the answer cites, not the one it was asked about", () => {
-    expect(asked.proposalId).toBe("m-6");
-    expect(
-      Option.map(verdictFor(["m-1", "m-2"]).agreement, ({ candidate }) => candidate.proposalId),
-    ).toEqual(Option.some("m-1"));
-    expect(
-      Option.map(verdictFor(["m-6", "m-7"]).agreement, ({ candidate }) => candidate.proposalId),
-    ).toEqual(Option.some("m-6"));
+  it("anchors the newest proposal the answer names that passes the code gate", () => {
+    expect(anchoredBy(shipFriday)).toEqual(Option.some("m-1"));
+    expect(anchoredBy(shipFriday, draftUp)).toEqual(Option.some("m-1"));
+    expect(anchoredBy(shipFriday, { ...draftUp, kind: "plan", commits: true })).toEqual(
+      Option.some("m-6"),
+    );
   });
 
-  it("confirms nothing when the answer cites no agreement the rules can see", () => {
-    expect(verdictFor(["m-3"]).agreement).toEqual(Option.none());
-    expect(verdictFor(["m-3"]).verdict).toMatchObject(Option.some({ agreed: true }));
+  it("anchors nothing, and keeps the answer as the verdict, when no named proposal passes", () => {
+    expect(verdictFor(draftUp)).toEqual({
+      verdict: Option.some({ proposals: [draftUp] }),
+      agreement: Option.none(),
+    });
+    expect(verdictFor({ ...shipFriday, kind: "principle" }).agreement).toEqual(Option.none());
+    expect(verdictFor({ ...shipFriday, commits: false }).agreement).toEqual(Option.none());
+    expect(verdictFor({ ...shipFriday, acceptanceIds: [] }).agreement).toEqual(Option.none());
+    expect(verdictFor().agreement).toEqual(Option.none());
+    expect(
+      settledVerdict({ acted, state: discussing, cleared: Option.none(), output: Option.none() }),
+    ).toEqual({ verdict: Option.none(), agreement: Option.none() });
+  });
+
+  it("records nothing once an objection follows the last acceptance, but not for one before it", () => {
+    expect(anchoredBy({ ...shipFriday, objectionIds: ["m-3"] })).toEqual(Option.none());
+    expect(
+      anchoredBy({ ...shipFriday, acceptanceIds: ["m-2", "m-7"], objectionIds: ["m-3"] }),
+    ).toEqual(Option.some("m-1"));
   });
 });
 
@@ -107,22 +128,25 @@ describe("inferStatus", () => {
     carried: [],
     carriedRoom: "none" as const,
   };
-  const confirmed = Option.some({
+  const confirmed = Option.some<AgreedProposal>({
     candidate: {
       proposalId: "m-1",
       proposerId: "maya",
       implied: false,
-      supporters: ["kai"] as const,
-      evidenceMessageIds: ["m-1", "m-2"] as const,
+      supporters: ["kai"],
+      evidenceMessageIds: ["m-1", "m-2"],
       reactionSupporters: [],
       disputed: false,
     },
-    output: {
-      agreed: true,
+    proposal: {
+      proposalId: "m-1",
+      kind: "plan",
+      commits: true,
+      acceptanceIds: ["m-2"],
+      objectionIds: [],
       statement: "Ship on Friday",
-      evidenceMessageIds: ["m-1", "m-2"],
-      confidence: 0.9,
     },
+    reachedAtMs: Date.parse(yes.createdAt),
   });
   const status = (output: Partial<StatusOutput>) =>
     Option.some<StatusOutput>({
@@ -156,7 +180,7 @@ describe("inferStatus", () => {
     expect(
       inferStatus({ ...base, waiting: noWaiting, status: Option.none(), agreement: confirmed }),
     ).toMatchObject(
-      Option.some({ phase: "agreed", evidenceMessageIds: ["m-1", "m-2"], confidence: 0.9 }),
+      Option.some({ phase: "agreed", evidenceMessageIds: ["m-1", "m-2"], confidence: 1 }),
     );
     expect(
       Option.map(

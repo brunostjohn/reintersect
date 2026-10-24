@@ -16,8 +16,9 @@ import {
 } from "#circleChat/cards/log";
 import { cardTaskOutcomes, cardTaskRows } from "#circleChat/cards/logRows";
 import { cardUpdateLanded } from "#circleChat/cards/readBack";
-import { runLineTask, runTitleTask, validOutput } from "#circleChat/cards/tasks";
+import { lineWrite, runLineTask, runTitleTask, validOutput } from "#circleChat/cards/tasks";
 import { structuringSettings } from "#circleChat/config";
+import { awaitDescriptions } from "#circleChat/load/pending";
 import { openCircle } from "#circleChat/place/circle";
 
 const skipped = (reason: Extract<CardDescribeResult, { _tag: "Skipped" }>["reason"]) =>
@@ -29,7 +30,7 @@ export const runCardDescribe = Effect.fn("circleChat.cards.describe")(function* 
   requestKey,
 }: RunCardRefreshOptions) {
   const settings = yield* structuringSettings;
-  const nowMs = yield* Clock.currentTimeMillis;
+  const startedMs = yield* Clock.currentTimeMillis;
 
   const opened = yield* openCircle(teamId);
 
@@ -46,22 +47,31 @@ export const runCardDescribe = Effect.fn("circleChat.cards.describe")(function* 
 
   if (Either.isLeft(loaded)) return skipped(loaded.left);
 
-  const context = loaded.right;
-  const environment = { context, requestKey, nowMs, ultrafast: false };
   const retitle = shouldRetitle({
-    state: context.state,
-    messageCount: context.card.messageCount,
+    state: loaded.right.state,
+    messageCount: loaded.right.card.messageCount,
     baseline,
-    nowMs,
+    nowMs: startedMs,
   });
   const lineDue = isLineDue({
     lastLine,
-    messages: context.messages,
-    phaseChangedAtMs: context.state.phaseChangedAtMs,
+    messages: loaded.right.messages,
+    phaseChangedAtMs: loaded.right.state.phaseChangedAtMs,
   });
 
   if (!(retitle || lineDue)) return skipped("unchanged");
 
+  const waited = yield* awaitDescriptions(loaded.right.messages);
+  const described = yield* Effect.if(waited, {
+    onTrue: () => loadCardContext({ circle: opened.right, postId, sources: settings.sources }),
+    onFalse: () => Effect.succeed(loaded),
+  });
+
+  if (Either.isLeft(described)) return skipped(described.left);
+
+  const nowMs = yield* Clock.currentTimeMillis;
+  const context = described.right;
+  const environment = { context, requestKey, nowMs, ultrafast: false };
   const title = yield* runTitleTask(environment, context.card).pipe(Effect.when(() => retitle));
   const titleText = Option.map(Option.flatMap(title, validOutput), ({ title: text }) =>
     text.trim(),
@@ -73,7 +83,8 @@ export const runCardDescribe = Effect.fn("circleChat.cards.describe")(function* 
       onSome: (text): ConversationCard => ({ ...context.card, title: text }),
     }),
   );
-  const lineText = Option.map(validOutput(line), ({ line: text }) => text.trim());
+  const lineOutput = lineWrite(line);
+  const lineText = Option.map(lineOutput, ({ text }) => text);
   const runs: ReadonlyArray<LoggedCardRun<unknown>> = [line, ...Option.toArray(title)];
   const written = yield* withCardLock(
     postId,
@@ -94,9 +105,9 @@ export const runCardDescribe = Effect.fn("circleChat.cards.describe")(function* 
       const update = {
         postId,
         revision,
-        ...Option.match(lineText, {
+        ...Option.match(lineOutput, {
           onNone: () => ({}),
-          onSome: (text) => ({ whereStands: text }),
+          onSome: ({ text, show }) => ({ whereStands: text, lineShown: show }),
         }),
         ...Option.match(titleText, { onNone: () => ({}), onSome: (text) => ({ titleText: text }) }),
       } satisfies CardUpdate;

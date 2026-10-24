@@ -1,6 +1,10 @@
 // i18n-ignore-file: story fixture content standing in for chat messages and Reintersect's hints
 import type { ChatReplyHint } from "$lib/components/circleChat/types";
+import type { CitedOptions } from "$lib/story/chatPlayground/chatRowFixtures";
 import type { ChatScenario } from "./chatScenarioFixtures";
+import { STORY_PERSON } from "$lib/components/circleChat/machine/machineStoryFixtures";
+import { citedMessage } from "$lib/components/circleChat/rowLabels";
+import { citedRow } from "$lib/story/chatPlayground/chatRowFixtures";
 import { CHAT_STORY_NOW, message, reaction, STORY_LABELS, STORY_PEOPLE } from "./chatStoryFixtures";
 
 const { ADA, KAI, MIRA, THEO } = STORY_PEOPLE;
@@ -8,11 +12,35 @@ const { VENDOR } = STORY_LABELS;
 
 const DAY_MS = 86_400_000;
 
-const APP = "https://app.reintersect.com/circles/launch/conversation";
+const CIRCLE = "https://app.reintersect.com/circles/launch";
+
+const APP = `${CIRCLE}/conversation`;
 
 export const HINT_ARRIVING_ID = "kai-digest";
 
 export const HINT_LONG_ID = "mira-vendor";
+
+export const HINT_LONG_SOURCE_ID = "ada-renewal";
+
+export const HINT_SHORT_SOURCE_ID = "kai-invoice";
+
+const STORY_VIEWER = "hint-story";
+
+const LONG_SOURCE: CitedOptions = {
+  id: HINT_LONG_SOURCE_ID,
+  person: STORY_PERSON.ada,
+  text: "Signed the status page renewal. Looked at Instatus and Better Stack too, but we're staying because the incident integrations are already wired up and nobody wants to redo the on-call routing. If the price goes up again next year we compare properly before renewing, not just roll it over.",
+  createdAt: CHAT_STORY_NOW - 200 * DAY_MS,
+};
+
+const SHORT_SOURCE: CitedOptions = {
+  id: HINT_SHORT_SOURCE_ID,
+  person: STORY_PERSON.kai,
+  text: "invoice is up 20%",
+  createdAt: CHAT_STORY_NOW - 9 * DAY_MS,
+};
+
+const sourceMessage = (options: CitedOptions) => citedMessage(citedRow(options), STORY_VIEWER);
 
 const DIGEST_HINT: ChatReplyHint = {
   id: "hint-digest",
@@ -46,6 +74,7 @@ const DIGEST_HINT: ChatReplyHint = {
       permalink: null,
     },
   ],
+  messages: new Map(),
 };
 
 const VENDOR_HINT: ChatReplyHint = {
@@ -70,7 +99,29 @@ const VENDOR_HINT: ChatReplyHint = {
       sourceLabel: "Status page renewal",
       permalink: `${APP}/post-vendor-2025`,
     },
+    {
+      kind: "memory",
+      memoryId: "memory-vendor-compared",
+      memoryKind: "decision",
+      text: "Ada compared three vendors before signing last year's renewal.",
+      recordedOn: CHAT_STORY_NOW - 200 * DAY_MS,
+      sourceLabel: "Reply",
+      permalink: `${CIRCLE}#chat-${HINT_LONG_SOURCE_ID}`,
+    },
+    {
+      kind: "memory",
+      memoryId: "memory-vendor-invoice",
+      memoryKind: "work_state",
+      text: "This year's status page invoice is up about a fifth.",
+      recordedOn: CHAT_STORY_NOW - 9 * DAY_MS,
+      sourceLabel: "Reply",
+      permalink: `${APP}/post-vendor-2025#reply-${HINT_SHORT_SOURCE_ID}`,
+    },
   ],
+  messages: new Map([
+    ["memory-vendor-compared", sourceMessage(LONG_SOURCE)],
+    ["memory-vendor-invoice", sourceMessage(SHORT_SOURCE)],
+  ]),
 };
 
 const STANDUP = message({

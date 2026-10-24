@@ -1,5 +1,6 @@
 import type { FileSearchResult } from "./types";
 import {
+  chatMessagePath,
   formatAssetPermalinkHash,
   formatReplyPermalinkHash,
   videoMomentSearch,
@@ -42,10 +43,12 @@ const locationSuffix = ({
 };
 
 export const assetDestination = (options: AssetDestinationOptions) => {
-  const { postId, circleSlug, conversationId } = options;
+  const { postId, circleSlug, commentId, conversationId } = options;
   const suffix = locationSuffix(options);
 
   if (postId && circleSlug) return `${conversationPath(circleSlug, postId)}${suffix}`;
+  if (commentId && circleSlug)
+    return chatMessagePath({ messageId: commentId, teamSlug: circleSlug });
   if (conversationId) return `${resolve(`/agents/${conversationId}`)}${suffix}`;
 
   return undefined;

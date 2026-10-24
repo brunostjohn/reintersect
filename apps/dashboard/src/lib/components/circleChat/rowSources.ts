@@ -12,6 +12,7 @@ type AnchorPostRow = NonNullable<CircleChatStreamRow["post"]>;
 type CallRow = NonNullable<CircleChatStreamRow["call"]>;
 type ProactiveRow = NonNullable<StreamMessageRow["proactive"]>;
 type HintRow = NonNullable<StreamMessageRow["hint"]>;
+type HintSourceRow = HintRow["sources"][number];
 type DecisionRow = NonNullable<ProactiveRow["decision"]>;
 type CircleStatusRow = NonNullable<CircleChatCardRow["circleStatus"]>;
 type StatusChangeRow = CircleChatCardRow["statusChanges"][number];
@@ -40,6 +41,7 @@ export interface CardSource
     | "titleText"
     | "titleSource"
     | "phase"
+    | "engaged"
     | "circleStatusId"
     | "phaseSource"
     | "phaseChangedAt"
@@ -99,7 +101,13 @@ export interface ProactiveSource
   readonly decision?: ProactiveDecisionSource | undefined;
 }
 
-export type HintSource = Pick<HintRow, "id" | "status" | "answer" | "citations">;
+export interface HintMessageSource extends Pick<HintSourceRow, "memoryId"> {
+  readonly message?: CitedSource | undefined;
+}
+
+export interface HintSource extends Pick<HintRow, "id" | "status" | "answer" | "citations"> {
+  readonly sources?: ReadonlyArray<HintMessageSource> | undefined;
+}
 
 export interface RunSource extends ConversationTurnStateSource {
   readonly id: string;
@@ -179,7 +187,7 @@ export interface CardMemberSource
   readonly member?: MemberSource | undefined;
 }
 
-export interface CardSummarySource extends CardSource {
+export interface CardSummarySource extends CardSource, Pick<CircleChatCardRow, "lineShown"> {
   readonly members: ReadonlyArray<CardMemberSource>;
   readonly post?:
     | (Pick<PostRow, "id" | "authorId" | "currentDecisionId" | "liveCallId"> &

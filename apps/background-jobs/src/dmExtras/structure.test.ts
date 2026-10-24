@@ -241,6 +241,41 @@ describe("promiseTargets", () => {
 
     expect(promiseTargets({ acted, ...NOTHING_OPEN, cursor })).toStrictEqual([]);
   });
+
+  it("gives a commitment up to twelve earlier messages as context", () => {
+    const earlier = Array.makeBy(15, (index) =>
+      message({ id: `e${index + 1}`, authorId: ANA, text: `note ${index + 1}`, minute: index }),
+    );
+    const promised = message({
+      id: "p1",
+      authorId: KAI,
+      text: "I'll send it over by Friday",
+      minute: 20,
+    });
+    const [target] = promiseTargets({
+      acted: actOverDm([...earlier, promised], PAIR),
+      ...NOTHING_OPEN,
+    });
+
+    expect(Array.map(target?.context ?? [], ({ id }) => id)).toStrictEqual(
+      Array.makeBy(12, (index) => `e${index + 4}`),
+    );
+  });
+
+  it("takes a circle chat commitment's context from its own conversation", () => {
+    const lines = [
+      message({ id: "c1", authorId: ANA, text: "Can you send Lee the contract?", minute: 0 }),
+      message({ id: "c2", authorId: ANA, text: "lunch at one?", minute: 1 }),
+      message({ id: "c3", authorId: KAI, text: "I'll send it over by Friday", minute: 2 }),
+    ];
+    const [target] = promiseTargets({
+      acted: actOverDm(lines, PAIR),
+      ...NOTHING_OPEN,
+      conversationOf: { c1: "post-1", c2: "post-2", c3: "post-1" },
+    });
+
+    expect(Array.map(target?.context ?? [], ({ id }) => id)).toStrictEqual(["c1"]);
+  });
 });
 
 describe("promiseTargets for lines that could change a promise", () => {
@@ -518,7 +553,8 @@ describe("dmSettledPrompt", () => {
       people: { [ANA]: "Ana", [KAI]: "Kai" },
     });
 
-    expect(prompt).toContain("two people in a direct conversation");
+    expect(prompt).toContain("a direct conversation between two people");
+    expect(prompt).toContain("A person agreeing with their own proposal never counts.");
     expect(prompt).toContain("[m1] Ana (mem_ana): Let's ship Tuesday");
   });
 });

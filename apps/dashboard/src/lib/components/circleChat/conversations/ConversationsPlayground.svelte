@@ -2,6 +2,7 @@
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import type { ConversationsDisplay, ConversationsFilters } from "./conversationsFilters";
   import type { ConversationsStoryState } from "./conversationsStoryViews";
+  import type { ConversationsStoryUnengaged } from "./unengagedStoryCards";
   import ChatStoryProvider from "$lib/components/circleChat/chat/ChatStoryProvider.svelte";
   import { STORY_VIEWER } from "$lib/components/circleChat/pane/paneStorySpecs";
   import { STORY_TEAM } from "$lib/components/circleChat/pane/paneStoryViews";
@@ -19,6 +20,8 @@
     count?: number;
     longStatus?: boolean;
     crowd?: boolean;
+    unengaged?: ConversationsStoryUnengaged;
+    lineHidden?: boolean;
   }
 
   const {
@@ -30,9 +33,13 @@
     count = 0,
     longStatus = false,
     crowd = false,
+    unengaged = "none",
+    lineHidden = false,
   }: Props = $props();
 
-  const viewFor = $derived(conversationsViewFor({ state, count, longStatus, crowd }));
+  const viewFor = $derived(
+    conversationsViewFor({ state, count, longStatus, crowd, unengaged, lineHidden }),
+  );
 </script>
 
 <ChatStoryProvider

@@ -2,6 +2,7 @@ import type { ConversationStatusEvent } from "#circleChat/status/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { RULES_VERSION } from "@reintersect/chat-structuring/rules";
+import { QUIET_AFTER } from "@reintersect/chat-structuring/status";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
 import { PosthogTest } from "@reintersect/effect/test";
 import {
@@ -30,10 +31,8 @@ const answers =
   (status: unknown) =>
   (task: string): unknown => {
     if (task === "status") return status;
-    if (task === "settled") {
-      return { agreed: false, statement: "", evidenceMessageIds: [], confidence: 0.2 };
-    }
-    if (task === "line") return { line: "Fabia is adding the PDF export" };
+    if (task === "settled") return { proposals: [] };
+    if (task === "line") return { line: "Fabia is adding the PDF export", show: true };
 
     return { title: "Export formats" };
   };
@@ -59,6 +58,11 @@ const eventAt = Effect.fn("test.eventAt")(function* ({ postId, event, atMs }: Ev
     event,
     atMs,
   });
+});
+
+const sweepAt = Effect.fn("test.sweepAt")(function* (atMs: number) {
+  yield* TestClock.setTime(atMs);
+  yield* sweepQuietConversations(atMs);
 });
 
 const cardOf = Effect.fn("test.cardOf")(function* (postId: string) {
@@ -212,14 +216,14 @@ describe("card refresh feeds new messages to the status machine", () => {
             createdAt: startMs,
           });
           const postId = yield* fileIntoNewConversation([shipped]);
-          const runEvent = (state: "started" | "succeeded"): ConversationStatusEvent => ({
-            _tag: "Run",
-            runId: "run-export",
+          const issueEvent = (state: "in_progress" | "done"): ConversationStatusEvent => ({
+            _tag: "Linear",
+            reference: "linear:REI-42",
             state,
           });
 
-          yield* eventAt({ postId, event: runEvent("started"), atMs: startMs + MINUTE });
-          yield* eventAt({ postId, event: runEvent("succeeded"), atMs: startMs + 2 * MINUTE });
+          yield* eventAt({ postId, event: issueEvent("in_progress"), atMs: startMs + MINUTE });
+          yield* eventAt({ postId, event: issueEvent("done"), atMs: startMs + 2 * MINUTE });
 
           expect((yield* cardOf(postId)).phase).toBe("done");
 
@@ -287,11 +291,102 @@ describe("card refresh feeds new messages to the status machine", () => {
               where: { postId, toPhase: "discussing" },
               select: { why: true, whyMessageId: true, evidenceMessageIds: true },
             }),
-          ).toEqual([
-            { why: "picking this back up", whyMessageId: wake, evidenceMessageIds: [wake] },
-          ]);
+          ).toEqual([{ why: null, whyMessageId: wake, evidenceMessageIds: [wake] }]);
         }),
         { nonsense: true },
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "wakes a Quiet conversation to Agreed on a call's agreed item, and the quiet sweep counts the call as activity",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const startMs = Date.now();
+          const first = yield* sendAt({
+            ctx: FABIA_CTX,
+            text: "should we ship the exports on friday",
+            createdAt: startMs,
+          });
+          const postId = yield* fileIntoNewConversation([first]);
+          const idleMs = startMs + Duration.toMillis(Duration.days(6));
+          const callAtMs = idleMs + MINUTE;
+
+          yield* sweepAt(idleMs);
+
+          expect((yield* cardOf(postId)).phase).toBe("quiet");
+
+          yield* eventAt({
+            postId,
+            event: {
+              _tag: "CallAgreedItem",
+              callId: "call-1",
+              itemId: "item-1",
+              statement: "Ship the exports on Friday",
+            },
+            atMs: callAtMs,
+          });
+          yield* sweepAt(callAtMs + MINUTE);
+
+          expect(yield* cardOf(postId)).toMatchObject({
+            phase: "agreed",
+            agreedStatement: "Ship the exports on Friday",
+          });
+
+          yield* sweepAt(callAtMs + Duration.toMillis(QUIET_AFTER) + MINUTE);
+
+          expect((yield* cardOf(postId)).phase).toBe("quiet");
+        }),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "records a call's agreed item on an Agreed conversation as a new agreement the quiet sweep counts",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const db = yield* PrismaService;
+
+          const startMs = Date.now();
+          const first = yield* sendAt({
+            ctx: FABIA_CTX,
+            text: "should we ship the exports on friday",
+            createdAt: startMs,
+          });
+          const postId = yield* fileIntoNewConversation([first]);
+          const agreedOnCall = (itemId: string, statement: string): ConversationStatusEvent => ({
+            _tag: "CallAgreedItem",
+            callId: `call-${itemId}`,
+            itemId,
+            statement,
+          });
+
+          yield* eventAt({
+            postId,
+            event: agreedOnCall("item-1", "Ship the exports on Friday"),
+            atMs: startMs + MINUTE,
+          });
+          yield* eventAt({
+            postId,
+            event: agreedOnCall("item-2", "Ship the exports on Monday instead"),
+            atMs: startMs + Duration.toMillis(Duration.days(4)),
+          });
+          yield* sweepAt(startMs + Duration.toMillis(Duration.days(6)));
+
+          expect(yield* cardOf(postId)).toMatchObject({
+            phase: "agreed",
+            agreedStatement: "Ship the exports on Monday instead",
+          });
+          expect(
+            yield* db.conversationStatusChange.findMany({
+              where: { postId, cause: "call_agreed" },
+              orderBy: { evidenceAt: "asc" },
+              select: { fromPhase: true, toPhase: true },
+            }),
+          ).toMatchObject([{ toPhase: "agreed" }, { fromPhase: "agreed", toPhase: "agreed" }]);
+        }),
       ),
     { timeout: 60_000 },
   );

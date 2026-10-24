@@ -23,7 +23,7 @@
   import { tick } from "svelte";
   import StatusIcon from "$lib/components/circleChat/settings/StatusIcon.svelte";
   import StatusWhy from "./StatusWhy.svelte";
-  import { statusChipLabel } from "./statusLabel";
+  import { showsStatus, statusChipLabel } from "./statusLabel";
   import { StatusWhyEngagement } from "./statusWhyEngagement.svelte";
 
   interface Props {
@@ -55,6 +55,7 @@
     trigger: () => chipElement,
   });
 
+  const shown = $derived(showsStatus(status));
   const label = $derived(statusChipLabel(status));
   const personSet = $derived(status.setBy.kind === "person");
 
@@ -89,25 +90,27 @@
   </button>
 {/snippet}
 
-{#if open || engagement.engaged}
-  <StatusWhy
-    bind:open
-    {live}
-    label={m.circle_chat_status_why_label()}
-    cited={status.why}
-    {status}
-    {onjump}
-  >
-    {#snippet trigger(triggerProps)}
-      {@render chip(triggerProps)}
-    {/snippet}
-  </StatusWhy>
-{:else}
-  {@render chip({
-    "aria-haspopup": "dialog",
-    "aria-expanded": "false",
-    onclick: openWhy,
-    onpointerenter: engagement.hoverIn,
-    onfocus: engagement.focusIn,
-  })}
+{#if shown}
+  {#if open || engagement.engaged}
+    <StatusWhy
+      bind:open
+      {live}
+      label={m.circle_chat_status_why_label()}
+      cited={status.why}
+      {status}
+      {onjump}
+    >
+      {#snippet trigger(triggerProps)}
+        {@render chip(triggerProps)}
+      {/snippet}
+    </StatusWhy>
+  {:else}
+    {@render chip({
+      "aria-haspopup": "dialog",
+      "aria-expanded": "false",
+      onclick: openWhy,
+      onpointerenter: engagement.hoverIn,
+      onfocus: engagement.focusIn,
+    })}
+  {/if}
 {/if}

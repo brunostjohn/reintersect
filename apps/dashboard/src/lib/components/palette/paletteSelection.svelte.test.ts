@@ -262,6 +262,16 @@ describe("destinationOf", () => {
       "/base/circles/design/conversation/post-3#reply-reply-1-asset-upload-1",
     ],
     [
+      "file on an unfiled chat message",
+      { ...file, circleSlug: "design", commentId: "message-1" },
+      "/circles/design#chat-message-1",
+    ],
+    [
+      "video on an unfiled chat message",
+      { ...file, assetKind: "video", circleSlug: "design", commentId: "message-1" },
+      "/circles/design#chat-message-1",
+    ],
+    [
       "file on a sub-reply",
       {
         ...file,

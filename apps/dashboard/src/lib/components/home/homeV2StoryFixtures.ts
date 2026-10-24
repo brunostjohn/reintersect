@@ -72,6 +72,7 @@ const STATUS_CHANGES = [
     card: {
       titleText: "SDK 0.9 release",
       phase: "doing",
+      engaged: true,
       post: {
         comments: [
           comment({ id: "message-sdk-2", author: THEO, minutesAgo: 110 }),
@@ -92,6 +93,7 @@ const STATUS_CHANGES = [
     card: {
       titleText: "Launch the pricing page on Thursday",
       phase: "decided",
+      engaged: true,
       post: {
         comments: [
           comment({ id: "message-pricing-3", author: MAYA, minutesAgo: 130 }),
@@ -144,7 +146,11 @@ const RIVER = [
     reasonAt: NOW - 12 * MINUTE,
     lastEventAt: NOW - 12 * MINUTE,
     circle: BACKEND,
-    card: { titleText: "Deploys stuck behind the migration lock", phase: "discussing" },
+    card: {
+      titleText: "Deploys stuck behind the migration lock",
+      phase: "discussing",
+      engaged: true,
+    },
     newCount: 4,
   }),
   item({
@@ -157,7 +163,7 @@ const RIVER = [
     lastEventAt: NOW - 40 * MINUTE,
     reasonActor: THEO,
     circle: BACKEND,
-    card: { titleText: "SDK 0.9 release and changelog", phase: "doing" },
+    card: { titleText: "SDK 0.9 release and changelog", phase: "doing", engaged: true },
     state: "seen",
   }),
   item({

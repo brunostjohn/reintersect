@@ -7,7 +7,7 @@ import { cn, Text } from "@reintersect/ui-react-native";
 import { Pressable } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { MATERIALISE_MS } from "@/components/chat/model/chatArrival";
-import { statusChipLabel } from "@/components/chat/rows/statusChipLabel";
+import { showsStatus, statusChipLabel } from "@/components/chat/rows/statusChipLabel";
 import { phaseToneColor, statusIconOf } from "@/components/chat/rows/statusVisuals";
 import { guardMenuPress } from "@/components/menus/menuPressGuard";
 import { Icon } from "@/components/native/Icon";
@@ -97,29 +97,31 @@ export const ChatTopicChip = ({
           {label.title}
         </Text>
       </Pressable>
-      <Pressable
-        accessibilityRole={onPressStatus === undefined ? undefined : "button"}
-        accessibilityLabel={statusChipLabel(label.status)}
-        accessibilityHint={
-          onPressStatus === undefined ? undefined : m.circle_chat_status_why_label()
-        }
-        disabled={onPressStatus === undefined}
-        hitSlop={8}
-        onPress={guardMenuPress(() => onPressStatus?.(label.status, label.conversationId))}
-        onPressIn={() => onPreloadConversation(label.conversationId)}
-        className="shrink-0 active:opacity-70"
-        testID="chatTopicChipStatus"
-      >
-        <Icon
-          icon={statusIconOf(label.status)}
-          size={STATUS_GLYPH_SIZE}
-          color={phaseToneColor({
-            phase: label.status.phase,
-            scheme,
-            mutedForeground: theme.mutedForeground,
-          })}
-        />
-      </Pressable>
+      {showsStatus(label.status) ? (
+        <Pressable
+          accessibilityRole={onPressStatus === undefined ? undefined : "button"}
+          accessibilityLabel={statusChipLabel(label.status)}
+          accessibilityHint={
+            onPressStatus === undefined ? undefined : m.circle_chat_status_why_label()
+          }
+          disabled={onPressStatus === undefined}
+          hitSlop={8}
+          onPress={guardMenuPress(() => onPressStatus?.(label.status, label.conversationId))}
+          onPressIn={() => onPreloadConversation(label.conversationId)}
+          className="shrink-0 active:opacity-70"
+          testID="chatTopicChipStatus"
+        >
+          <Icon
+            icon={statusIconOf(label.status)}
+            size={STATUS_GLYPH_SIZE}
+            color={phaseToneColor({
+              phase: label.status.phase,
+              scheme,
+              mutedForeground: theme.mutedForeground,
+            })}
+          />
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
 };

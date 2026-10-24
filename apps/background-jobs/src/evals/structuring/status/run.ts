@@ -11,7 +11,7 @@ import { suiteDirectory, timestampedName, writeRunArtifact } from "#evals/struct
 import { rulesReadings } from "#evals/structuring/status/rules";
 import { anchorCheckOf, renderStatusScore, scoreStatus } from "#evals/structuring/status/score";
 
-export const STATUS_RESOLUTION = "production-stateful-2026-10-12.2";
+export const STATUS_RESOLUTION = "production-stateful-2026-10-22.1";
 
 const MISSES_SHOWN = 25;
 

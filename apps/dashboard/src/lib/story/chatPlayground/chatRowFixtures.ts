@@ -159,11 +159,13 @@ export interface CardOptions {
   readonly title: string;
   readonly titleSource: "machine" | "person";
   readonly phase: ConversationPhase;
+  readonly engaged?: boolean;
   readonly phaseSource: "machine" | "person";
   readonly phaseChangedAt: number;
   readonly createdAt: number;
   readonly lastMessageAt: number;
   readonly whereStands: string | null;
+  readonly lineShown?: boolean;
   readonly starter: FixturePerson;
   readonly members: ReadonlyArray<CardMemberSource>;
   readonly statusChanges: ReadonlyArray<StatusChangeSource>;
@@ -181,10 +183,12 @@ export const cardRow = (options: CardOptions): CardFixture => ({
   titleText: options.title,
   titleSource: options.titleSource,
   phase: options.phase,
+  engaged: options.engaged ?? true,
   circleStatusId: null,
   phaseSource: options.phaseSource,
   phaseChangedAt: options.phaseChangedAt,
   whereStands: options.whereStands,
+  lineShown: options.lineShown ?? true,
   lastMessageAt: options.lastMessageAt,
   createdAt: options.createdAt,
   agreedStatement: options.agreed?.statement ?? null,

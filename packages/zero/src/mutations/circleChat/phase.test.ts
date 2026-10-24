@@ -14,6 +14,7 @@ import { InvalidArgumentException } from "#effect/errors";
 import {
   circleChatClientMutators,
   circleChatSystemMutators,
+  conversationNudgeClientMutators,
   postClientMutators,
 } from "#mutations/index";
 
@@ -44,7 +45,7 @@ const card = Effect.fn("test.card")(function* (postId: string) {
 
 interface MachinePhaseOptions {
   readonly postId: string;
-  readonly phase: "doing" | "decided";
+  readonly phase: "discussing" | "doing" | "decided" | "quiet";
   readonly evidenceAt: number;
 }
 
@@ -141,18 +142,20 @@ const agreedDismissals = Effect.fn("test.agreedDismissals")(function* (postId: s
   return yield* db.memberConversationNudgeDismissal.count({ where: { postId, nudge: "agreed" } });
 });
 
-const agreedThenDismissed = Effect.gen(function* () {
+const agreedConversation = Effect.gen(function* () {
   const postId = yield* createConversation();
   const agreedMessageId = yield* chatMessage(Date.now() - 2 * 60_000);
 
   yield* structure({ postId, phase: "agreed", agreedMessageId });
-  yield* runMutator(circleChatClientMutators.dismissAgreed, {
-    args: {
-      teamId: ALL_HANDS_TEAM_ID,
-      postId,
-      dismissedAt: Date.now(),
-      correctionId: createId(),
-    },
+
+  return postId;
+});
+
+const agreedThenDismissed = Effect.gen(function* () {
+  const postId = yield* agreedConversation;
+
+  yield* runMutator(conversationNudgeClientMutators.dismiss, {
+    args: { postId, nudge: "agreed", dismissedAt: Date.now() },
     ctx: BRUNO_CTX,
   });
 
@@ -160,6 +163,12 @@ const agreedThenDismissed = Effect.gen(function* () {
 
   return { postId, agreedAt: Option.getOrThrow(Option.fromNullable(agreedAt)).getTime() };
 });
+
+const dismissAgreed = (postId: string, correctionId: string) =>
+  runMutator(circleChatClientMutators.dismissAgreed, {
+    args: { teamId: ALL_HANDS_TEAM_ID, postId, dismissedAt: Date.now(), correctionId },
+    ctx: BRUNO_CTX,
+  });
 
 describe("[zero.client] circleChat recordPhaseChange", () => {
   it.effect(
@@ -253,19 +262,15 @@ describe("[zero.client] circleChat recordPhaseChange", () => {
         const db = yield* PrismaService;
         const postId = yield* createConversation();
 
-        yield* runMutator(circleChatClientMutators.dismissAgreed, {
-          args: {
-            teamId: ALL_HANDS_TEAM_ID,
-            postId,
-            dismissedAt: Date.now(),
-            correctionId: createId(),
-          },
-          ctx: BRUNO_CTX,
-        });
+        yield* dismissAgreed(postId, createId());
 
         expect(
           yield* db.memberConversationNudgeDismissal.count({ where: { postId, nudge: "agreed" } }),
         ).toBe(1);
+        expect(yield* card(postId)).toMatchObject({ phase: "discussing", phaseSource: "machine" });
+        expect(
+          yield* db.conversationStatusChange.count({ where: { postId, source: "person" } }),
+        ).toBe(0);
 
         yield* runMutator(circleChatSystemMutators.applyStructuring, {
           args: {
@@ -658,6 +663,143 @@ describe("[zero.client] circleChat agreed fields", () => {
           agreedAt: new Date(agreedAt),
         });
         expect(yield* agreedDismissals(postId)).toBe(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] circleChat dismissAgreed", () => {
+  it.effect(
+    "rejects the agreement as the person's Discussing, clearing it and hiding the caller's nudge",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = yield* agreedConversation;
+        const { agreedAt } = yield* card(postId);
+        const correctionId = createId();
+
+        yield* dismissAgreed(postId, correctionId);
+
+        expect(yield* card(postId)).toMatchObject({
+          phase: "discussing",
+          phaseSource: "person",
+          agreedStatement: null,
+          agreedMessageId: null,
+          agreedEvidenceMessageIds: [],
+          agreedProposalScore: null,
+          agreedAt,
+        });
+        expect(
+          yield* db.conversationStatusChange.findUniqueOrThrow({ where: { id: correctionId } }),
+        ).toMatchObject({
+          fromPhase: "agreed",
+          toPhase: "discussing",
+          source: "person",
+          cause: "person",
+          actorMemberId: BRUNO_MEMBER_ID,
+        });
+        expect(yield* agreedDismissals(postId)).toBe(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "still lets a later, different proposal be agreed",
+    Effect.fn(
+      function* () {
+        const postId = yield* agreedConversation;
+
+        yield* dismissAgreed(postId, createId());
+
+        const mondayId = yield* chatMessage(Date.now());
+
+        yield* agreedUpdate({
+          postId,
+          agreedMessageId: mondayId,
+          phase: "agreed",
+          evidenceAt: Date.now() + 60_000,
+        });
+
+        expect(yield* card(postId)).toMatchObject({
+          phase: "agreed",
+          phaseSource: "machine",
+          agreedMessageId: mondayId,
+          agreedStatement: "Ship the pricing page on Monday",
+        });
+        expect(yield* agreedDismissals(postId)).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const unengagedConversation = Effect.gen(function* () {
+  const db = yield* PrismaService;
+  const postId = yield* createConversation();
+
+  yield* db.conversationCard.update({ where: { id: postId }, data: { engaged: false } });
+
+  return postId;
+});
+
+describe("[zero.client] circleChat engaged", () => {
+  it.effect(
+    "marks a conversation engaged once a machine change reaches Waiting or Doing, never for Discussing or Quiet, and keeps it",
+    Effect.fn(
+      function* () {
+        const faded = yield* unengagedConversation;
+        const waiting = yield* unengagedConversation;
+        const doing = yield* unengagedConversation;
+        const evidenceAt = Date.now();
+
+        yield* applyMachinePhase({ postId: faded, phase: "quiet", evidenceAt });
+        yield* applyMachinePhase({
+          postId: faded,
+          phase: "discussing",
+          evidenceAt: evidenceAt + 1,
+        });
+        yield* structure({ postId: waiting, phase: "waiting" });
+        yield* applyMachinePhase({ postId: doing, phase: "doing", evidenceAt });
+        yield* applyMachinePhase({
+          postId: doing,
+          phase: "discussing",
+          evidenceAt: evidenceAt + 1,
+        });
+
+        expect(yield* card(faded)).toMatchObject({ phase: "discussing", engaged: false });
+        expect(yield* card(waiting)).toMatchObject({ phase: "waiting", engaged: true });
+        expect(yield* card(doing)).toMatchObject({ phase: "discussing", engaged: true });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "marks a conversation engaged when a person sets its status, even to Discussing",
+    Effect.fn(
+      function* () {
+        const postId = yield* unengagedConversation;
+
+        expect(yield* card(postId)).toMatchObject({ phase: "discussing", engaged: false });
+
+        yield* runMutator(circleChatClientMutators.setStatus, {
+          args: {
+            teamId: ALL_HANDS_TEAM_ID,
+            postId,
+            phase: "discussing",
+            changeId: createId(),
+            correctionId: createId(),
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* card(postId)).toMatchObject({
+          phase: "discussing",
+          phaseSource: "person",
+          engaged: true,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

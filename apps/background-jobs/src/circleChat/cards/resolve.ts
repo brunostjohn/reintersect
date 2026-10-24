@@ -2,21 +2,25 @@ import type {
   ChatMessage,
   SettledOutput,
   StatusOutput,
+  StatusSet,
 } from "@reintersect/chat-structuring/contract";
 import type {
+  AgreedProposal,
   InferenceEvidence,
-  MessageEvidence,
-  ReactionEvidence,
   StatusChange,
   StatusState,
 } from "@reintersect/chat-structuring/status";
-import type { ConfirmedAgreement, InferredStatus } from "#circleChat/cards/inference";
+import type { InferredStatus } from "#circleChat/cards/inference";
 import type { ResolvableCard } from "#circleChat/cards/types";
 import {
   byEvidenceTime,
+  closesFulfilledRequest,
+  DEFAULT_STATUS_SET,
   foldStatusEvidence,
+  isChatWorkPhase,
   keptAgreementAtMs,
   messageEvidence,
+  phaseOfStatus,
 } from "@reintersect/chat-structuring/status";
 import { Array, Option } from "effect";
 import { inferStatus } from "#circleChat/cards/inference";
@@ -47,6 +51,7 @@ export const inferenceEvidence = ({
   _tag: "Inference",
   atMs,
   evidenceAtMs: citedAtMs(messages, inferred.evidenceMessageIds),
+  source: "chat",
   phase: inferred.phase,
   waitingOn: inferred.waitingOn,
   waitingOnRoom: inferred.waitingOnRoom,
@@ -54,74 +59,112 @@ export const inferenceEvidence = ({
   confidence: inferred.confidence,
 });
 
+const isLoopStatus = (statusId: string) =>
+  Array.some(DEFAULT_STATUS_SET.statuses, ({ id }) => id === statusId);
+
+interface ChatWorkStatusOptions {
+  readonly status: Option.Option<StatusOutput>;
+  readonly statusSet: StatusSet;
+}
+
+const chatWorkStatus = ({ status, statusSet }: ChatWorkStatusOptions) =>
+  Option.flatMap(status, (output) =>
+    Option.map(
+      Option.filter(phaseOfStatus(statusSet, output.statusId), isChatWorkPhase),
+      (phase): InferredStatus => ({
+        phase,
+        waitingOn: [],
+        waitingOnRoom: false,
+        evidenceMessageIds: output.evidenceMessageIds,
+        confidence: output.confidence,
+        inferredBy: "status",
+        circleStatusId: Option.filter(Option.some(output.statusId), (id) => !isLoopStatus(id)),
+      }),
+    ),
+  );
+
 interface CarriedRoomOptions {
   readonly room: boolean;
   readonly carried: StatusState;
-  readonly heard: ReadonlyArray<MessageEvidence | ReactionEvidence>;
+  readonly heardFrom: ReadonlyArray<string>;
   readonly askers: ReadonlyArray<string>;
 }
 
-const carriedRoomOf = ({ carried, heard, askers, room }: CarriedRoomOptions) => {
+const carriedRoomOf = ({ carried, heardFrom, askers, room }: CarriedRoomOptions) => {
   if (!room || carried.phase !== "waiting" || carried.waitingOn.length > 0) return "none";
 
-  const fromOthers = Array.some(
-    heard,
-    (evidence) =>
-      !Array.contains(askers, evidence._tag === "Message" ? evidence.authorId : evidence.actorId),
-  );
-
-  return fromOthers ? "heard" : "held";
+  return Array.some(heardFrom, (id) => !Array.contains(askers, id)) ? "heard" : "held";
 };
 
 export interface ResolveCardStatusOptions {
   readonly context: ResolvableCard;
   readonly status: Option.Option<StatusOutput>;
-  readonly agreement: Option.Option<ConfirmedAgreement>;
+  readonly agreement: Option.Option<AgreedProposal>;
   readonly verdict: Option.Option<SettledOutput>;
   readonly nowMs: number;
+  readonly saidInChat?: boolean;
+  readonly closingReplies?: Option.Option<ReadonlyArray<string>>;
 }
 
 export const resolveCardStatus = ({
   context,
-  status,
+  status: answered,
   agreement,
   verdict,
   nowMs,
+  saidInChat = false,
+  closingReplies = Option.none(),
 }: ResolveCardStatusOptions) => {
   const { state, asks, messages, reactions, statusSet, heardSinceMs } = context;
+  const status = Option.filter(answered, (output) =>
+    Option.match(closingReplies, {
+      onNone: () => true,
+      onSome: (replyIds) =>
+        closesFulfilledRequest({ output, statusSet, acted: asks.acted, replyIds }),
+    }),
+  );
   const keptAgreedAtMs = keptAgreementAtMs({
     acted: asks.acted,
     state,
     cleared: context.agreementCleared,
     verdict,
   });
-  const initial = { ...statusStateOf(state), agreed: Option.isSome(keptAgreedAtMs) };
+  const initial = {
+    ...statusStateOf(state),
+    agreed: Option.isSome(keptAgreedAtMs),
+    saidInChat,
+  };
   const fresh = Array.filter(
     asks.acted,
     ({ message }) => Date.parse(message.createdAt) > heardSinceMs,
   );
+  const freshReactions = Array.filter(reactions, ({ atMs }) => atMs > heardSinceMs);
   const heard = Array.sort(
-    [
-      ...Array.map(fresh, messageEvidence),
-      ...Array.filter(reactions, ({ atMs }) => atMs > heardSinceMs),
-    ],
+    [...Array.map(fresh, messageEvidence), ...freshReactions],
     byEvidenceTime,
   );
   const carried = foldStatusEvidence(initial, heard).state;
-  const inferred = inferStatus({
-    waiting: asks,
-    status,
-    statusSet,
-    agreement,
-    keptAgreedAtMs,
-    carried: carried.waitingOn,
-    carriedRoom: carriedRoomOf({
-      room: state.waitingOnRoom,
-      carried,
-      heard,
-      askers: Array.map(asks.roomAsks, ({ askedBy }) => askedBy),
+  const inferred = Option.orElse(chatWorkStatus({ status, statusSet }), () =>
+    inferStatus({
+      waiting: asks,
+      status,
+      statusSet,
+      agreement,
+      keptAgreedAtMs,
+      carried: carried.waitingOn,
+      carriedRoom: carriedRoomOf({
+        room: state.waitingOnRoom,
+        carried,
+        heardFrom: [
+          ...Array.filterMap(fresh, ({ message }) =>
+            Option.liftPredicate(message.authorId, () => message.authorKind !== "app"),
+          ),
+          ...Array.map(freshReactions, ({ actorId }) => actorId),
+        ],
+        askers: Array.map(asks.roomAsks, ({ askedBy }) => askedBy),
+      }),
     }),
-  });
+  );
   const evidenceMessageIds = Option.match(inferred, {
     onNone: (): ReadonlyArray<string> => [],
     onSome: (value) => value.evidenceMessageIds,
@@ -172,6 +215,7 @@ export const resolveCardStatus = ({
       ),
     ),
     whyMessage,
+    statusDropped: Option.isSome(answered) && Option.isNone(status),
   };
 };
 

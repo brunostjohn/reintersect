@@ -96,10 +96,12 @@ export const setChatConversationCard = async ({
         : { agreedStatement: null, agreedMessageId: null, agreedAt: null };
     const cardState = {
       phase: card.phase,
+      engaged: true,
       phaseSource: source,
       phaseChangedAt: changedAt,
       circleStatusId,
       whereStands: card.whereStands ?? null,
+      lineShown: true,
       waitingWhy: card.waitingWhy ?? null,
       ...agreement,
     };

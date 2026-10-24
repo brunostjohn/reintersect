@@ -1,12 +1,11 @@
 import type { ConversationCard } from "@reintersect/chat-structuring/contract";
-import type { AgreedJevCheck } from "#circleChat/agreed/types";
 import type { CardTaskRun, CardTaskSpec } from "#circleChat/cards/task";
 import type { CardContext, CardTaskKind } from "#circleChat/cards/types";
 import type { PromptParts } from "#circleChat/prompts/cache";
 import type { CardPromptInput } from "#circleChat/prompts/cards";
 import { StatusOutputSchema, titleOverlap } from "@reintersect/chat-structuring/contract";
 import { heardThroughMs, settledAsk } from "@reintersect/chat-structuring/status";
-import { Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
 import {
   LINE_RESTATES_TITLE,
   lineProblems,
@@ -15,12 +14,15 @@ import {
   titleProblems,
 } from "#circleChat/cards/gates";
 import { runCardTask } from "#circleChat/cards/task";
+import { writtenMessage } from "#circleChat/load/cards";
 import { structuringCacheKey } from "#circleChat/prompts/cache";
 import {
   LineAnswerSchema,
   linePromptParts,
+  requestClosePromptParts,
   SettledAnswerSchema,
   STRUCTURING_LINE_PROMPT_VERSION,
+  STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION,
   STRUCTURING_SETTLED_PROMPT_VERSION,
   STRUCTURING_STATUS_PROMPT_VERSION,
   STRUCTURING_TITLE_PROMPT_VERSION,
@@ -45,7 +47,6 @@ export interface LoggedCardRun<A> {
   readonly promptVersion: string;
   readonly input: unknown;
   readonly run: CardTaskRun<A>;
-  readonly secondKey: Option.Option<AgreedJevCheck>;
 }
 
 export const validOutput = <A>(logged: LoggedCardRun<A>) =>
@@ -91,7 +92,6 @@ const runLogged = <A, I extends Record<string, unknown>>({
       promptVersion: spec.promptVersion,
       input,
       run,
-      secondKey: Option.none(),
     } satisfies LoggedCardRun<A>;
   });
 
@@ -120,23 +120,48 @@ const promptInput = (
   }),
 });
 
-export const runStatusTask = (environment: CardTaskEnvironment) => {
+export const runStatusTask = (
+  environment: CardTaskEnvironment,
+  closingReplies: Option.Option<ReadonlyArray<string>> = Option.none(),
+) => {
   const { card, messages, events, statusSet, people, state, timedReactions } = environment.context;
+  const input = promptInput(environment, card);
+  const closesRequest = Option.isSome(closingReplies);
 
   return runLogged({
     environment,
-    input: { card, messages, events, statusSet, people, state, timedReactions },
+    input: {
+      card,
+      messages,
+      events,
+      statusSet,
+      people,
+      state,
+      timedReactions,
+      ...Option.match(closingReplies, {
+        onNone: () => ({}),
+        onSome: (closingReplyIds) => ({ closingReplyIds }),
+      }),
+    },
     spec: {
       task: "status",
       schema: StatusOutputSchema,
       prompt: cardPrompt({
         environment,
         task: "status",
-        parts: statusPromptParts(promptInput(environment, card), statusSet),
+        parts: closesRequest
+          ? requestClosePromptParts(input, statusSet)
+          : statusPromptParts(input, statusSet),
       }),
       promptName: CARD_PROMPT_NAMES.status,
-      promptVersion: STRUCTURING_STATUS_PROMPT_VERSION,
-      validate: statusProblems({ statusSet, messages }),
+      promptVersion: closesRequest
+        ? STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION
+        : STRUCTURING_STATUS_PROMPT_VERSION,
+      validate: statusProblems({
+        statusSet,
+        messages: Array.map(messages, writtenMessage),
+        closesRequest,
+      }),
     },
   });
 };
@@ -180,7 +205,7 @@ export const runSettledTask = (environment: CardTaskEnvironment) => {
         }),
         promptName: CARD_PROMPT_NAMES.settled,
         promptVersion: STRUCTURING_SETTLED_PROMPT_VERSION,
-        validate: settledProblems({ messages, ask }),
+        validate: settledProblems(messages),
       },
     }).pipe(Effect.map((logged) => ({ ask, logged }))),
   );
@@ -210,6 +235,14 @@ export const runLineTask = (environment: CardTaskEnvironment, card: Conversation
     },
   });
 };
+
+export const lineWrite = (logged: LoggedCardRun<typeof LineAnswerSchema.Type>) =>
+  Option.flatMap(logged.run.primary, ({ output, problems }) =>
+    Option.map(output, ({ line, show }) => ({
+      text: line.trim(),
+      show: show && !Array.isNonEmptyReadonlyArray(problems),
+    })),
+  );
 
 export const runTitleTask = (environment: CardTaskEnvironment, card: ConversationCard) => {
   const { messages, people } = environment.context;

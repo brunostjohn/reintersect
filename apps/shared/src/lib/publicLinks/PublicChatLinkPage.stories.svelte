@@ -19,6 +19,8 @@
     messageWithoutText,
     conversation,
     conversationFromPost,
+    conversationDiscussing,
+    conversationLineHidden,
     longConversation,
     emptyConversation,
     outcome,
@@ -166,6 +168,36 @@
   }}
 >
   {@render screen(conversationFromPost)}
+</Story>
+
+<Story
+  name="Whole conversation, still discussing"
+  asChild
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByTestId("public-conversation-status")).toBeNull();
+    await expect(canvas.getByTestId("public-conversation-faces")).toBeVisible();
+    await expect(canvas.getByTestId("public-conversation-header")).toHaveTextContent(
+      m.common_counts_messages({ count: conversationDiscussing.payload.card.messageCount }),
+    );
+  }}
+>
+  {@render screen(conversationDiscussing)}
+</Story>
+
+<Story
+  name="Whole conversation, line not worth showing"
+  asChild
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByTestId("public-conversation-stands")).toBeNull();
+    await expect(canvas.getByTestId("public-conversation-status")).toBeVisible();
+    await expect(canvas.getByTestId("public-conversation-header")).toHaveTextContent(
+      conversationLineHidden.payload.card.title,
+    );
+  }}
+>
+  {@render screen(conversationLineHidden)}
 </Story>
 
 <Story

@@ -4,6 +4,7 @@ import { homeBriefAnswer } from "./modelBrief";
 import { lineAnswer, settledAnswer, statusAnswer, titleAnswer } from "./modelCards";
 import { assignAnswer } from "./modelPlacement";
 import { promiseCheckAnswer } from "./modelPromiseCheck";
+import { promiseLinesAnswer } from "./modelPromiseLines";
 import { promiseAnswer } from "./modelPromises";
 import {
   answerableAnswer,
@@ -32,7 +33,7 @@ export const FAKE_TASKS: ReadonlyArray<FakeTask> = [
     answer: assignAnswer,
   },
   { name: "title", keys: ["title"], routes: ["title"], answer: titleAnswer },
-  { name: "line", keys: ["line"], routes: ["line"], answer: lineAnswer },
+  { name: "line", keys: ["line", "show"], routes: ["line"], answer: lineAnswer },
   {
     name: "status",
     keys: ["statusId", "waitingOn", "waitingOnRoom", "evidenceMessageIds", "confidence"],
@@ -41,7 +42,7 @@ export const FAKE_TASKS: ReadonlyArray<FakeTask> = [
   },
   {
     name: "settled",
-    keys: ["agreed", "statement", "evidenceMessageIds", "confidence"],
+    keys: ["proposals"],
     routes: ["settled"],
     answer: settledAnswer,
   },
@@ -50,6 +51,12 @@ export const FAKE_TASKS: ReadonlyArray<FakeTask> = [
     keys: ["promises", "withdrawals"],
     routes: ["promise"],
     answer: promiseAnswer,
+  },
+  {
+    name: "promise_lines",
+    keys: ["lines"],
+    routes: [],
+    answer: promiseLinesAnswer,
   },
   {
     name: "promise_check",
@@ -108,9 +115,11 @@ const routedElsewhere = (request: ChatCompletionRequest, task: FakeTask) =>
 
 const recognised = (request: ChatCompletionRequest) => {
   const keys = schemaKeys(request);
+  const sharing = Array.filter(FAKE_TASKS, (task) => sameKeys(task.keys, keys));
 
   return pipe(
-    Array.findFirst(FAKE_TASKS, (task) => sameKeys(task.keys, keys)),
+    Array.findFirst(sharing, (task) => Option.isNone(routedElsewhere(request, task))),
+    Option.orElse(() => Array.head(sharing)),
     Either.fromOption(
       () =>
         `The e2e model has no answer for model ${request.model}, schema name ${schemaName(request) ?? "none"}, schema keys [${keys.join(", ")}]`,

@@ -8,9 +8,10 @@ import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, createAllDbsLayer, runMutator } from "@reintersect/zero/test";
-import { Effect, Layer } from "effect";
+import { Duration, Effect, Fiber, Layer } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
+import { MentionPlacementWait } from "#circleChat/mention/file";
 import { type AgentMentionPayload, runAgentMention } from "#circleChat/mention/run";
 import { applyPlacements, machinePostId } from "#circleChat/place/apply";
 import { structuringLockId } from "#circleChat/place/circle";
@@ -25,6 +26,7 @@ const testLayer = Layer.mergeAll(
     Layer.provideMerge(Layer.merge(BackgroundJobsTestLayer, RedisTestLayer)),
   ),
   NotificationsTestLayer,
+  Layer.succeed(MentionPlacementWait, Duration.zero),
 );
 
 const withFlagOn = Effect.locally(MemoryFeatureGateOverride, true);
@@ -223,6 +225,53 @@ describe("runAgentMention", () => {
           },
         ]);
       }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.live(
+    "waits for the placement pass and files the mention where it placed it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const parent = yield* send({ text: "deploy is red again" });
+        const postId = yield* fileInto(parent);
+        const postCount = yield* db.teamMessageBoardPost.count({
+          where: { teamId: ALL_HANDS_TEAM_ID },
+        });
+        const messageId = yield* send({ text: "@Reintersect is it the migration again?" });
+
+        const filing = yield* Effect.fork(mention(messageId));
+
+        yield* applyPlacements({
+          teamId: ALL_HANDS_TEAM_ID,
+          requestKey: createId(),
+          moves: [
+            { messageId, conversation: postId, expected: { postId: null, filing: "pending" } },
+          ],
+          titleHints: new Map(),
+          ctx: BRUNO_CTX,
+        });
+        yield* Fiber.join(filing);
+
+        expect(
+          yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+            where: { id: messageId },
+            select: { postId: true, filing: true },
+          }),
+        ).toEqual({ postId, filing: "machine" });
+        expect(yield* mentionLog(messageId)).toEqual([]);
+        expect(yield* db.teamMessageBoardPost.count({ where: { teamId: ALL_HANDS_TEAM_ID } })).toBe(
+          postCount,
+        );
+        expect(yield* scheduledTurns).toMatchObject([
+          { payload: { postId, sourceReplyId: messageId, mode: "explicit" } },
+        ]);
+      }).pipe(
+        withFlagOn,
+        Effect.provideService(MentionPlacementWait, Duration.seconds(10)),
+        Effect.provide(testLayer),
+      ),
     { timeout: 60_000 },
   );
 

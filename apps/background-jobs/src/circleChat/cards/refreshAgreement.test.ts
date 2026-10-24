@@ -1,10 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
-import { BRUNO_CTX, FABIA_CTX } from "@reintersect/zero/test";
+import { circleChatClientMutators } from "@reintersect/zero/mutations";
+import { BRUNO_CTX, FABIA_CTX, runMutator } from "@reintersect/zero/test";
 import { Effect, TestClock } from "effect";
 import { runCardRefresh } from "#circleChat/cards/refresh";
-import { cardTestLayer, fileIntoNewConversation, sendAt } from "#circleChat/cards/testFixtures";
+import {
+  cardTestLayer,
+  fileIntoNewConversation,
+  sendAt,
+  settledAnswer,
+} from "#circleChat/cards/testFixtures";
 import { applyStatusEvent } from "#circleChat/status/event";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 
@@ -29,6 +35,12 @@ interface AnswersOptions {
 const answersFor =
   ({ agreement: { proposal, backing }, moved }: AnswersOptions) =>
   (task: string, prompt: string): unknown => {
+    const onFriday = {
+      proposalId: proposal,
+      acceptanceIds: [backing],
+      statement: "Ship the exports on Friday",
+    };
+
     if (task === "status") {
       return {
         statusId: "agreed",
@@ -38,26 +50,17 @@ const answersFor =
         confidence: 0.9,
       };
     }
-    if (task === "settled" && prompt.includes(MICRO_AGREEMENT)) {
-      return { agreed: false, statement: "", evidenceMessageIds: [], confidence: 0.9 };
-    }
+    if (task === "settled" && prompt.includes(MICRO_AGREEMENT)) return settledAnswer();
     if (task === "settled" && prompt.includes(MOVED_PROPOSAL)) {
-      return {
-        agreed: true,
+      return settledAnswer(onFriday, {
+        proposalId: moved.proposal,
+        acceptanceIds: [moved.backing],
         statement: "Ship the exports on Monday",
-        evidenceMessageIds: [moved.proposal, moved.backing],
-        confidence: 0.9,
-      };
+      });
     }
-    if (task === "settled") {
-      return {
-        agreed: true,
-        statement: "Ship the exports on Friday",
-        evidenceMessageIds: [proposal, backing],
-        confidence: 0.9,
-      };
-    }
-    if (task === "line") return { line: "Fabia ships them once QA signs off this week" };
+    if (task === "settled") return settledAnswer(onFriday);
+    if (task === "line")
+      return { line: "Fabia ships them once QA signs off this week", show: true };
 
     return { title: "Friday exports" };
   };
@@ -281,6 +284,67 @@ describe("card refresh keeps a standing agreement", () => {
             members: [],
           });
           expect(yield* settledCalls(postId)).toBe(1);
+        }),
+        answersFor({ agreement, moved: newIds() }),
+      );
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "never brings back an agreement dismissed with Not yet once a later Waiting on clears",
+    () => {
+      const agreement = newIds();
+
+      return run(
+        Effect.gen(function* () {
+          const startMs = Date.now() - AGREED_BEFORE_WRITE_MS;
+          const postId = yield* agreedInChat({ ids: agreement, startMs });
+
+          yield* runMutator(circleChatClientMutators.dismissAgreed, {
+            args: {
+              teamId: ALL_HANDS_TEAM_ID,
+              postId,
+              dismissedAt: Date.now(),
+              correctionId: createId(),
+            },
+            ctx: BRUNO_CTX,
+          });
+
+          expect(yield* cardOf(postId)).toMatchObject({
+            phase: "discussing",
+            agreedMessageId: null,
+            agreedStatement: null,
+          });
+
+          yield* sendAt({
+            ctx: BRUNO_CTX,
+            text: "sounds good, when does the rollout start?",
+            createdAt: startMs + 3 * MINUTE,
+            postId,
+            replyToMessageId: agreement.proposal,
+          });
+          yield* refreshAt(postId, startMs + 4 * MINUTE);
+
+          expect(yield* cardOf(postId)).toMatchObject({
+            phase: "waiting",
+            members: [{ memberId: FABIA_CTX.memberId }],
+          });
+
+          yield* sendAt({
+            ctx: FABIA_CTX,
+            text: "monday morning",
+            createdAt: startMs + 5 * MINUTE,
+            postId,
+          });
+          yield* refreshAt(postId, startMs + 6 * MINUTE);
+
+          expect(yield* cardOf(postId)).toMatchObject({
+            phase: "discussing",
+            agreedMessageId: null,
+            agreedStatement: null,
+            members: [],
+          });
         }),
         answersFor({ agreement, moved: newIds() }),
       );

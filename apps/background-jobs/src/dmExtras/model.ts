@@ -4,6 +4,7 @@ import { Context, Effect, Option } from "effect";
 import { generateObject } from "#ai";
 import { ProviderNotConfiguredError } from "#circleChat/route/errors";
 import { withStructuringModelRetry } from "#circleChat/route/retry";
+import { STRUCTURING_MAX_OUTPUT_TOKENS } from "#circleChat/route/tier";
 
 export const dmTaskProperties = (context: DmTaskContext) => ({
   feature: "dm_structuring",
@@ -36,6 +37,7 @@ const generateWithOpenRouter = <A, I extends Record<string, unknown>>({
       prompt,
       schema,
       reasoningEffort: route.reasoning,
+      maxOutputTokens: STRUCTURING_MAX_OUTPUT_TOKENS,
       observability: {
         spanName: `dm_${context.task}_${call}`,
         prompt: { name: promptName, version: promptVersion },

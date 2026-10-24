@@ -143,6 +143,7 @@ export const writeSeedConversationSurfaces = Effect.fn("seed.writeConversationSu
             ),
           ),
       }),
+      engaged: true,
     });
   });
 

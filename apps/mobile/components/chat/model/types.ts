@@ -68,8 +68,14 @@ export type StatusSetter =
   | { readonly kind: "machine"; readonly cause: ConversationStatusCause | null }
   | { readonly kind: "person"; readonly author: ChatAuthor | null };
 
+export interface LineVisibility {
+  readonly lineShown: boolean;
+  readonly engaged: boolean;
+}
+
 export interface StatusChip {
   readonly phase: ConversationPhase;
+  readonly engaged: boolean;
   readonly circleStatusId: string | null;
   readonly label: string | null;
   readonly icon: CircleStatusIcon | null;

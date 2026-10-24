@@ -112,7 +112,7 @@ d107 49:41:10 mira digest-job hard | looks 🔥
 d108 50:15:00 ada smalltalk | heading out early, dentist 😬
 d109 50:15:40 juno smalltalk hard | good luck
 d110 50:16:00 mira smalltalk hard | 🦷
-d111 50:20:30 juno queue-choice reply=d103 topic | also, while I write that up: who owns refreshing the staging snapshot now? it's two weeks old
+d111 50:20:30 juno staging-seed reply=d103 topic | also, while I write that up: who owns refreshing the staging snapshot now? it's two weeks old
 `;
 
 export const REOPENED_DECISION: ChatScriptSource = {

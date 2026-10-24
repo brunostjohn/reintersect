@@ -6,7 +6,7 @@ import { Array, Option, Schema } from "effect";
 import { joinPromptParts } from "./cache.ts";
 import { labelAlias, messageLine } from "./render.ts";
 
-export const STRUCTURING_ASSIGN_PROMPT_VERSION = "2026-10-13.2";
+export const STRUCTURING_ASSIGN_PROMPT_VERSION = "2026-10-22.6";
 
 export const STRUCTURING_ASSIGN_PROMPT_NAME = "circle_chat_assign";
 
@@ -115,19 +115,23 @@ const PLACEMENT_INSTRUCTIONS = [
   "Place every message in the list to place:",
   "- use C<n> when it continues that conversation, even after a long gap;",
   "- use N<n> when it starts a new topic, and give the same N<n> to every listed message that belongs to that new topic;",
-  "- use smalltalk for greetings, jokes and chatter that isn't about work.",
+  "- use smalltalk for greetings, jokes, banter and chatter that isn't about work, including personal plans and errands (food, travel, getting somewhere, where someone is) and a run of jokes that has left the work behind. A single quip inside a work exchange stays with that work.",
+  "Place a message by what it is about, not by which conversation is active. A message about a different subject from the active conversation (another bug, a separate idea or question, a note about something else) starts a new topic, even in the middle of a conversation and from the same people. A follow-up on the same work stays with it, including an extra ask, a detail, a doc or a reaction to it. Words like btw, side note, different one, unrelated or I just remembered often introduce a new topic, so check what follows them.",
+  "Before starting a new conversation, check the listed conversations and the chat for one about the same question, plan, problem or piece of work: a message that continues it belongs there, even in other words or when it names a person or customer differently.",
   "A reply to a message usually belongs to that message's conversation. Only start a new conversation from a reply when it clearly changes topic.",
-  "A short reaction or thanks with nothing else in it (👍, 🙏, 🎉, nice, ty, ok) reacts to a message, usually the one just before it: file it with that message's conversation, so it is smalltalk only when that message is small talk.",
+  "A short reaction, exclamation or thanks with nothing else in it (👍, 🙏, 🎉, nice, neat, ty, ok, lol, shoutout) reacts to a message, usually the one just before it: file it with that message's conversation, so it is smalltalk only when that message is small talk. When it names what it reacts to (oh nice, the image fix landed), file it with the conversation about that.",
+  "A message that is only an image, a video, a file or a link can't be read: file it with what its author was just talking about or with the message it replies to, and never start a new conversation from it alone.",
+  "When someone new joins the circle, the hellos to and from them are a conversation of their own, a welcome. Everyday greetings stay smalltalk.",
   "A link to another Reintersect conversation means see also. It doesn't make the message part of that conversation.",
-  "Confidence is your probability that the placement is right. Use less than 0.7 when you're unsure.",
+  "Confidence is your probability that the placement is right. Use less than 0.7 when you're unsure, including when a message could either continue a conversation or start a new topic.",
   "Labels in square brackets show where earlier messages were filed. Never invent aliases.",
 ];
 
 const PROMISE_INSTRUCTIONS = [
-  "Also say what each message to place does to a promise, a commitment one person makes to do something for someone:",
-  "- commitment when its author commits to doing something, however casually: I'll send it Friday, on it, gonna grab the keys after lunch, will look tonight;",
-  "- change when its author moves, renegotiates or backs out of something they committed to;",
-  "- release when someone lets another person off something that person committed to;",
+  "Also say what each message to place does to a promise, a piece of work one person takes on for someone else that a teammate would want tracked until it is done:",
+  "- commitment when its author takes on such work, however casually: I'll send it Friday, on it, will look tonight, I'll chase the supplier. Not where someone is going or when they'll arrive, sign-offs, jokes, sarcasm or venting, musing or trying, or something done right away in the chat;",
+  "- change when its author moves, renegotiates or backs out of something they committed to, or hands it to Reintersect;",
+  "- release when someone lets another person off something that person committed to, including saying they did it themselves or to leave it;",
   "- completion when its author says a thing they committed to is done;",
   "- none for everything else, including questions about whether someone will do something, plans the whole group shares, and statements about other people.",
   "promiseConfidence is your probability that the promise answer is right. The promise answer never changes where a message is placed.",

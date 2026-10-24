@@ -114,7 +114,7 @@ n109 10:24.8 mira checklist-ui hard | perfect
 n110 10:40.0 mira welcome-sequence | invite_sent is showing up in Loops, day 3 is live
 n111 10:43.5 theo welcome-sequence hard | 🚀
 n112 10:50.2 ada smalltalk | ok lunch, everyone out
-n113 10:55.8 theo activation-funnel reply=n106 topic | different thing but same customer, bramble asked if we do SSO on the team plan
+n113 10:55.8 theo bramble-sso reply=n106 topic | different thing but same customer, bramble asked if we do SSO on the team plan
 `;
 
 export const SAME_PEOPLE_NEARBY_TOPICS: ChatScriptSource = {
@@ -138,6 +138,7 @@ export const SAME_PEOPLE_NEARBY_TOPICS: ChatScriptSource = {
       title: "Activation funnel drop at the invite step",
     },
     { key: "invite-copy", circleId: "growth", title: "Copy for the invite teammates step" },
+    { key: "bramble-sso", circleId: "growth", title: "Bramble asks about SSO on the team plan" },
   ],
   transcript: TRANSCRIPT,
   events: [

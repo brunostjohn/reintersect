@@ -22,8 +22,6 @@ const STATUS_ID = /(?<id>\S+) \((?<phase>discussing|waiting|agreed|decided|doing
 
 const StatusId = Schema.Struct({ id: Schema.String, phase: Schema.String });
 
-const NOTHING_AGREED = "Nothing agreed yet";
-
 const ACCEPTED = "The proposal was accepted";
 
 const STATEMENT_MAX_LENGTH = 200;
@@ -38,6 +36,7 @@ export const titleAnswer = (prompt: string): FakeAnswer =>
 export const lineAnswer = (prompt: string): FakeAnswer =>
   Either.map(transcriptOf(prompt), (messages) => ({
     line: latestLine(Array.lastNonEmpty(messages).text),
+    show: true,
   }));
 
 const statusIdFor = (prompt: string, phase: string) =>
@@ -116,31 +115,34 @@ const proposalFor = (earlier: ReadonlyArray<TranscriptMessage>, acceptance: Tran
   );
 };
 
+const REACTIONS_SUFFIX = / \(reactions: [^)]*\)$/;
+
 const agreementIn = (messages: ReadonlyArray<TranscriptMessage>) =>
   Option.flatMap(Array.findLastIndex(messages, accepts), (index) =>
     Option.flatMap(Array.get(messages, index), (acceptance) =>
-      pipe(
-        proposalFor(Array.take(messages, index), acceptance),
-        Option.filter(() => !Array.some(Array.drop(messages, index + 1), objects)),
-        Option.map((proposal) => ({ proposal, acceptance })),
-      ),
+      Option.map(proposalFor(Array.take(messages, index), acceptance), (proposal) => ({
+        proposal,
+        acceptance,
+        objections: Array.filter(Array.drop(messages, index + 1), objects),
+      })),
     ),
   );
 
 export const settledAnswer = (prompt: string): FakeAnswer =>
-  Either.map(transcriptOf(prompt), (messages) =>
-    Option.match(agreementIn(messages), {
-      onNone: () => ({
-        agreed: false,
-        statement: NOTHING_AGREED,
-        evidenceMessageIds: Array.empty<string>(),
-        confidence: FAKE_CONFIDENCE,
-      }),
-      onSome: ({ proposal, acceptance }) => ({
-        agreed: true,
-        statement: plainText(proposal.text, STATEMENT_MAX_LENGTH) || ACCEPTED,
-        evidenceMessageIds: [proposal.id, acceptance.id],
-        confidence: FAKE_CONFIDENCE,
-      }),
+  Either.map(transcriptOf(prompt), (messages) => ({
+    proposals: Option.match(agreementIn(messages), {
+      onNone: () => [],
+      onSome: ({ proposal, acceptance, objections }) => [
+        {
+          proposalId: proposal.id,
+          kind: "plan",
+          commits: true,
+          acceptanceIds: [acceptance.id],
+          objectionIds: Array.map(objections, ({ id }) => id),
+          statement:
+            plainText(proposal.text.replace(REACTIONS_SUFFIX, ""), STATEMENT_MAX_LENGTH) ||
+            ACCEPTED,
+        },
+      ],
     }),
-  );
+  }));

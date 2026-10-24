@@ -1,6 +1,7 @@
 import type { ConversationCard } from "@/components/chat/model/cardTypes";
 import { BODY_EMOJI_LINE_HEIGHT, EmojiText, Text } from "@reintersect/ui-react-native";
 import { Pressable, View } from "react-native";
+import { showsStatus } from "@/components/chat/rows/statusChipLabel";
 import { phaseToneColor, statusIconOf } from "@/components/chat/rows/statusVisuals";
 import { Icon } from "@/components/native/Icon";
 import { WordFitText } from "@/components/WordFitText";
@@ -86,15 +87,17 @@ export const PaneConversationPill = ({
     >
       <View className="min-w-0 flex-row items-center gap-1.5">
         <View className="w-3.5 items-center">
-          <Icon
-            icon={statusIconOf(status)}
-            size={STATUS_GLYPH_SIZE}
-            color={phaseToneColor({
-              phase: status.phase,
-              scheme,
-              mutedForeground: theme.mutedForeground,
-            })}
-          />
+          {showsStatus(status) ? (
+            <Icon
+              icon={statusIconOf(status)}
+              size={STATUS_GLYPH_SIZE}
+              color={phaseToneColor({
+                phase: status.phase,
+                scheme,
+                mutedForeground: theme.mutedForeground,
+              })}
+            />
+          ) : null}
         </View>
         <PaneTitle
           card={card}

@@ -2,10 +2,10 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
-import { S3Service } from "@reintersect/effect/services";
+import { AiPrivacyMode, S3Service } from "@reintersect/effect/services";
 import { AiObservabilityTestLayer } from "@reintersect/effect/test";
 import { assetThumbnailToken, backendUrl } from "@reintersect/effect/utils";
-import { ConfigProvider, Effect, Layer, Option, Redacted } from "effect";
+import { ConfigProvider, Effect, FiberRef, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
 import { DERIVATION_REVISIONS } from "#assets/deriveAsset";
 import { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
@@ -187,11 +187,15 @@ const videoPrismaLayer = (fileUpload: object) =>
   Layer.succeed(PrismaService, {
     fileUpload,
     teamMessageBoardPost: {
+      findFirst: vi.fn(() => Effect.succeed(null)),
       findMany: vi.fn(() =>
         Effect.succeed([{ id: "post-1", team: { orgId: "org-1" }, teamId: "team-1" }]),
       ),
     },
-    teamMessageBoardPostComment: { findMany: vi.fn(() => Effect.succeed([])) },
+    teamMessageBoardPostComment: {
+      findFirst: vi.fn(() => Effect.succeed(null)),
+      findMany: vi.fn(() => Effect.succeed([])),
+    },
   } as never);
 
 const withoutThumbnailBase = Effect.withConfigProvider(ConfigProvider.fromMap(new Map()));
@@ -450,5 +454,145 @@ describe("loadAssetDocument", () => {
     return Effect.gen(function* () {
       expect(Option.isNone(yield* loadAssetDocument("file-agent"))).toBe(true);
     }).pipe(Effect.provide(makeDerivationLayer(findUnique)), withoutThumbnailBase);
+  });
+});
+
+const CHAT_UPLOAD = upload({
+  id: "file-chat",
+  locationId: "comment-chat",
+  uploadLocation: "Comment",
+});
+
+const STRANDED_UPLOAD = upload({
+  id: "file-stranded",
+  locationId: "comment-stranded",
+  uploadLocation: "Comment",
+});
+
+const CHAT_COMMENTS = [
+  {
+    id: "comment-chat",
+    post: null,
+    repliesToId: null,
+    team: { orgId: "org-1" },
+    teamId: "team-chat",
+  },
+  { id: "comment-stranded", post: null, repliesToId: null, team: null, teamId: null },
+];
+
+interface ChatPrismaOptions {
+  readonly fileUpload: object;
+  readonly discord?: boolean;
+}
+
+const chatPrismaLayer = ({ fileUpload, discord = false }: ChatPrismaOptions) =>
+  Layer.succeed(PrismaService, {
+    fileUpload,
+    teamMessageBoardPost: { findMany: vi.fn(() => Effect.succeed([])) },
+    teamMessageBoardPostComment: {
+      findFirst: vi.fn(() => Effect.succeed(discord ? { id: "comment-chat" } : null)),
+      findMany: vi.fn(() => Effect.succeed(CHAT_COMMENTS)),
+    },
+  } as never);
+
+describe("uploads on a chat message that isn't filed yet", () => {
+  it.effect("locate through the message's own circle and wait to be derived", () =>
+    Effect.gen(function* () {
+      const page = yield* loadAssetDocumentsPage(Option.none());
+
+      expect(page.documents).toEqual([
+        expect.objectContaining({
+          commentId: "comment-chat",
+          id: "file-chat",
+          orgId: "org-1",
+          source: "reply",
+          teamId: "team-chat",
+        }),
+      ]);
+      expect(page.documents[0]).not.toHaveProperty("postId");
+      expect(page.documents[0]).not.toHaveProperty("commentParentId");
+      expect(page.underived).toEqual(["file-chat"]);
+    }).pipe(
+      Effect.provide(
+        chatPrismaLayer({
+          fileUpload: { findMany: vi.fn(() => Effect.succeed([CHAT_UPLOAD, STRANDED_UPLOAD])) },
+        }),
+      ),
+      withoutThumbnailBase,
+    ),
+  );
+
+  it.effect("are derived when their sync runs", () => {
+    const findUnique = vi.fn(() => Effect.succeed(CHAT_UPLOAD));
+
+    mocks.deriveAsset.mockReturnValueOnce(Effect.succeed(derivative("file-chat", null)));
+
+    return Effect.gen(function* () {
+      const document = yield* loadAssetDocument("file-chat");
+
+      expect(mocks.deriveAsset).toHaveBeenCalledWith(CHAT_UPLOAD);
+      expect(Option.getOrThrow(document)).toMatchObject({
+        caption: "A bar chart of weekly signups.",
+        commentId: "comment-chat",
+        ocrText: "Signups",
+        source: "reply",
+        teamId: "team-chat",
+      });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          makeDerivationLayer(findUnique),
+          chatPrismaLayer({ fileUpload: { findUnique } }),
+        ),
+      ),
+      withoutThumbnailBase,
+    );
+  });
+
+  it.effect("are derived in AI privacy mode only when the message came from Discord", () => {
+    const findUnique = vi.fn(() => Effect.succeed(CHAT_UPLOAD));
+    const privacy: boolean[] = [];
+    const derivingSeesPrivacy = () =>
+      FiberRef.get(AiPrivacyMode).pipe(
+        Effect.map((on) => {
+          privacy.push(on);
+
+          return derivative("file-chat", null);
+        }),
+      );
+    const layerFor = (discord: boolean) =>
+      Layer.mergeAll(
+        makeDerivationLayer(findUnique),
+        chatPrismaLayer({ fileUpload: { findUnique }, discord }),
+      );
+
+    mocks.deriveAsset.mockImplementationOnce(derivingSeesPrivacy);
+    mocks.deriveAsset.mockImplementationOnce(derivingSeesPrivacy);
+
+    return Effect.gen(function* () {
+      yield* loadAssetDocument("file-chat").pipe(Effect.provide(layerFor(true)));
+      yield* loadAssetDocument("file-chat").pipe(Effect.provide(layerFor(false)));
+
+      expect(privacy).toEqual([true, false]);
+    }).pipe(withoutThumbnailBase);
+  });
+
+  it.effect("are left alone when the message has no circle", () => {
+    const findUnique = vi.fn(() => Effect.succeed(STRANDED_UPLOAD));
+
+    mocks.deriveAsset.mockClear();
+
+    return Effect.gen(function* () {
+      expect(Option.isNone(yield* loadAssetDocument("file-stranded"))).toBe(true);
+      expect(mocks.deriveAsset).not.toHaveBeenCalled();
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          makeDerivationLayer(findUnique),
+          chatPrismaLayer({ fileUpload: { findUnique } }),
+        ),
+      ),
+      withoutThumbnailBase,
+    );
   });
 });

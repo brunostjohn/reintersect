@@ -8,6 +8,7 @@ import {
   PLATFORM_SPECS,
   STORY_NOW,
   STORY_VIEWER,
+  WAITING_ON_YOU,
 } from "$lib/components/circleChat/pane/paneStorySpecs";
 import {
   circleRow,
@@ -18,7 +19,9 @@ import {
   storyCards,
   view,
 } from "$lib/components/circleChat/pane/paneStoryViews";
+import { postIdOf } from "$lib/story/chatPlayground/chatRowFixtures";
 import { teamHeadFixture } from "$lib/story/turnStateFixtures";
+import { type ConversationsStoryUnengaged, unengagedStoryCards } from "./unengagedStoryCards";
 
 export type ConversationsStoryState = "populated" | "loading" | "error" | "empty";
 
@@ -27,9 +30,13 @@ interface ConversationsViewOptions {
   readonly count: number;
   readonly longStatus: boolean;
   readonly crowd?: boolean;
+  readonly unengaged?: ConversationsStoryUnengaged;
+  readonly lineHidden?: boolean;
 }
 
 export const STORY_LONG_STATUS_ID = "cs-in-review";
+
+export const STORY_HIDDEN_LINE_ID = postIdOf(WAITING_ON_YOU.key);
 
 export const STORY_LONG_STATUS_LABEL =
   "In review with the customer's security team and their outside auditors";
@@ -79,9 +86,9 @@ const byLastMessage = Order.mapInput(Order.number, (card: StoryCard) => card.las
 
 const inTab = (card: StoryCard, { tab, since = 0 }: ConversationsArgsType) => {
   if (tab === "needsMe") {
-    return Array.some(
-      card.members,
-      (member) => member.waitingOn && member.memberId === STORY_VIEWER,
+    return (
+      Array.some(card.members, (member) => member.waitingOn && member.memberId === STORY_VIEWER) ||
+      Array.some(card.post.subscribers ?? [], (subscriber) => subscriber.hasUnreadActivity)
     );
   }
   if (tab === "agentWorking") return card.agentWorking;
@@ -143,7 +150,7 @@ const withUnreadActivity = (card: StoryCard, index: number): StoryCard => ({
   ...card,
   post: {
     ...card.post,
-    subscribers: index % 5 === 0 ? [{ hasUnreadActivity: true }] : [],
+    subscribers: index % 5 === 0 ? [{ hasUnreadActivity: true }] : (card.post.subscribers ?? []),
   },
 });
 
@@ -156,10 +163,21 @@ const LONG_STATUS_ROWS = Array.map(statusRows, (row) =>
   row.id === STORY_LONG_STATUS_ID ? { ...row, label: STORY_LONG_STATUS_LABEL } : row,
 );
 
-const storyCardsWith = (options: ConversationsViewOptions) => {
-  const cards = Array.map(storyCardsFor(options.count), withUnreadActivity);
+const withHiddenLine = (card: StoryCard): StoryCard =>
+  card.id === STORY_HIDDEN_LINE_ID ? { ...card, lineShown: false } : card;
 
-  return options.longStatus ? Array.map(cards, withLongStatus) : cards;
+const storyCardsWith = (options: ConversationsViewOptions) => {
+  const unengaged = options.unengaged ?? "none";
+  const cards = Array.map(
+    [
+      ...(unengaged === "only" ? [] : storyCardsFor(options.count)),
+      ...unengagedStoryCards(unengaged),
+    ],
+    withUnreadActivity,
+  );
+  const lines = options.lineHidden === true ? Array.map(cards, withHiddenLine) : cards;
+
+  return options.longStatus ? Array.map(lines, withLongStatus) : lines;
 };
 
 const CROWD_MEMBERS = Array.makeBy(500, (index) => ({

@@ -153,6 +153,7 @@ interface InsertConversationSurfaceOptions {
   readonly createdAt: number;
   readonly feedEventId: string | null;
   readonly participantMemberIds: ReadonlyArray<string>;
+  readonly engaged: boolean;
 }
 
 export const insertConversationSurface = Effect.fn("circleChat.insertConversationSurface.client")(
@@ -164,6 +165,7 @@ export const insertConversationSurface = Effect.fn("circleChat.insertConversatio
     createdAt,
     feedEventId,
     participantMemberIds,
+    engaged,
   }: InsertConversationSurfaceOptions) {
     const tx = yield* TransactionService;
 
@@ -180,6 +182,8 @@ export const insertConversationSurface = Effect.fn("circleChat.insertConversatio
       phaseSource: "machine",
       phaseChangedAt: createdAt,
       agreedEvidenceMessageIds: [],
+      engaged,
+      lineShown: false,
       openQuestions: [],
       waitingOnRoom: false,
       lastMessageAt: createdAt,
@@ -217,6 +221,7 @@ interface CreateChatConversationOptions {
   readonly authorId: string;
   readonly createdAt: number;
   readonly participantMemberIds: ReadonlyArray<string>;
+  readonly engaged: boolean;
 }
 
 export const createChatConversation = Effect.fn("circleChat.createChatConversation.client")(
@@ -228,6 +233,7 @@ export const createChatConversation = Effect.fn("circleChat.createChatConversati
     authorId,
     createdAt,
     participantMemberIds,
+    engaged,
   }: CreateChatConversationOptions) {
     const tx = yield* TransactionService;
 
@@ -260,6 +266,7 @@ export const createChatConversation = Effect.fn("circleChat.createChatConversati
       createdAt,
       feedEventId: null,
       participantMemberIds,
+      engaged,
     });
   },
 );

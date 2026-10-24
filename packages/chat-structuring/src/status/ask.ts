@@ -1,4 +1,4 @@
-import type { ChatMessage, SettledOutput } from "#contract/index";
+import type { ChatMessage } from "#contract/index";
 import type { AgreementStateOptions } from "./standing.ts";
 import type { AgreementSignal, SettledAsk, SettledAskMark, TimedReaction } from "./types.ts";
 import { Array, Duration, Option, pipe } from "effect";
@@ -83,17 +83,3 @@ export const heardThroughMs = (
   Array.reduce(reactions, Date.parse(Array.lastNonEmpty(messages).createdAt), (latest, { atMs }) =>
     Math.max(latest, atMs),
   );
-
-export interface AskedProposerOptions {
-  readonly ask: SettledAsk;
-  readonly output: SettledOutput;
-  readonly messages: Array.NonEmptyReadonlyArray<ChatMessage>;
-}
-
-export const askedProposerId = ({ ask, output, messages }: AskedProposerOptions) =>
-  ask.trigger === "candidate"
-    ? ask.candidate.proposerId
-    : pipe(
-        Array.findFirst(messages, ({ id }) => Array.contains(output.evidenceMessageIds, id)),
-        Option.getOrElse(() => Array.headNonEmpty(messages)),
-      ).authorId;

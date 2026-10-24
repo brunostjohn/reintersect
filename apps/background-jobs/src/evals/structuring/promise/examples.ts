@@ -12,6 +12,7 @@ import type {
   PromiseStoredCase,
   PromiseStoredExpectation,
 } from "#evals/structuring/promise/types";
+import { createHash } from "node:crypto";
 import { Array, Duration, Option, Order, Record } from "effect";
 import { callTurns } from "#dmExtras/promises/call";
 import { resolveDue } from "#dmExtras/promises/due";
@@ -19,11 +20,13 @@ import { HELDOUT_CASES } from "#evals/structuring/promise/heldout/index";
 import { HELDOUT_PEOPLE, TUNING_PEOPLE } from "#evals/structuring/promise/people";
 import { TUNING_CASES } from "#evals/structuring/promise/tuning/index";
 
-export const PROMISE_SET_VERSION = "2026-10-13.1";
+export const PROMISE_SET_VERSION = "2026-10-22.3";
 
 const MINUTE_MS = Duration.toMillis(Duration.minutes(1));
 
 const SEGMENT_MS = Duration.toMillis(Duration.seconds(6));
+
+const ID_LENGTH = 24;
 
 type Cast = Readonly<Record<string, PromisePerson>>;
 
@@ -34,7 +37,15 @@ export const promiseCast = (set: PromiseSet): Cast =>
 
 const startMs = ({ day, time }: PromiseCase) => Date.parse(`${day}T${time}:00.000Z`);
 
-const lineMessageId = (testCase: PromiseCase, index: number) => `${testCase.id}/m${index}`;
+const productionLikeId = (seed: string) =>
+  `c${BigInt(`0x${createHash("sha256").update(seed).digest("hex")}`)
+    .toString(36)
+    .slice(0, ID_LENGTH - 1)}`;
+
+const lineMessageId = (testCase: PromiseCase, index: number) =>
+  productionLikeId(`${testCase.id}/m${index}`);
+
+const callIdOf = (testCase: PromiseCase) => productionLikeId(`${testCase.id}/call`);
 
 const continuesTurn = (lines: ReadonlyArray<PromiseLine>, index: number) =>
   Option.exists(
@@ -47,7 +58,7 @@ const turnStart = (lines: ReadonlyArray<PromiseLine>, index: number): number =>
 
 const messageIdOf = (testCase: PromiseCase) => (index: number) =>
   testCase.source === "call"
-    ? `${testCase.id}:${turnStart(testCase.lines, index)}`
+    ? `${callIdOf(testCase)}:${turnStart(testCase.lines, index)}`
     : lineMessageId(testCase, index);
 
 const kindOf = (cast: Cast, personId: string) =>
@@ -77,7 +88,7 @@ const chatMessages = (testCase: PromiseCase, cast: Cast) =>
 const callMessages = (testCase: PromiseCase) =>
   Array.map(
     callTurns(
-      testCase.id,
+      callIdOf(testCase),
       Array.map(testCase.lines, ({ by, text }, seq) => ({
         seq,
         participantId: by,
@@ -157,6 +168,7 @@ const goldOf = (testCase: PromiseCase) => {
         counterpartIds: label.to,
         optionalCounterpartIds: label.maybeTo ?? [],
         text: label.text,
+        names: label.names ?? [],
         due: label.due === undefined ? null : { date: label.due, time: label.time ?? null },
         softDueDate: label.softDue ?? null,
         replacesMessageId: Option.getOrNull(replaced),

@@ -376,6 +376,7 @@ export const postClientMutators = {
       });
 
       yield* insertConversationSurface({
+        engaged: true,
         postId: id,
         teamId: team.id,
         ...surfaceTitle({ title, aiGeneratedTitle: null }),

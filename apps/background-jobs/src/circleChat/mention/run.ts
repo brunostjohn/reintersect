@@ -1,5 +1,6 @@
 import type { AgentMentionPayload } from "#jobDefinitions/circleChatAgentMention";
 import { Effect, Either } from "effect";
+import { withAgentTyping } from "#circleAgent/typing";
 import { schedulePlacementFollowUps } from "#circleChat/jobs/followUps";
 import { fileAgentMention } from "#circleChat/mention/file";
 import { openCircle } from "#circleChat/place/circle";
@@ -24,30 +25,35 @@ export const runAgentMention = Effect.fn("circleChat.mention.run")(function* ({
 
   if (Either.isLeft(opened)) return;
 
-  const filed = yield* fileAgentMention({
+  const requestKey = agentMentionRequestKey(messageId);
+
+  yield* fileAgentMention({
     circle: opened.right,
     messageId,
     triggeredByMemberId,
-    requestKey: agentMentionRequestKey(messageId),
-  });
-
-  yield* Effect.transposeMapOption(filed, ({ postId, followUps }) =>
-    Effect.all(
-      [
-        scheduling.agentTurn({
-          postId,
-          sourceReplyId: messageId,
-          triggeredByMemberId,
-          mode: "explicit",
-          repliesToId: null,
-        }),
-        schedulePlacementFollowUps({
-          teamId,
-          requestKey: agentMentionRequestKey(messageId),
-          followUps,
-        }),
-      ],
-      { discard: true },
+    requestKey,
+  }).pipe(
+    Effect.flatMap((filed) =>
+      Effect.transposeMapOption(filed, ({ postId, followUps }) =>
+        Effect.all(
+          [
+            scheduling.agentTurn({
+              postId,
+              sourceReplyId: messageId,
+              triggeredByMemberId,
+              mode: "explicit",
+              repliesToId: null,
+            }),
+            schedulePlacementFollowUps({ teamId, requestKey, followUps }),
+          ],
+          { discard: true },
+        ),
+      ),
     ),
+    withAgentTyping({
+      scopes: [{ kind: "circle", teamId }],
+      orgId: opened.right.organizationId,
+      turnId: requestKey,
+    }),
   );
 });

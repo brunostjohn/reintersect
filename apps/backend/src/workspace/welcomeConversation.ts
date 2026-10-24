@@ -108,6 +108,7 @@ export const seedWelcomeConversation = Effect.fn("workspace.seedWelcomeConversat
         postId,
         title: surfaceTitle({ title, aiGeneratedTitle: null }),
         feedEventId: Option.some(eventId),
+        engaged: true,
       });
     }),
   );

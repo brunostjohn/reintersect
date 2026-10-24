@@ -42,6 +42,7 @@ import { withoutChatMessageViewers, withoutChatViewers } from "#notifications/ci
 import { ConversationWaitingOnYouNotification } from "#notifications/circleChat/waitingOnYou";
 import { PersonMentionedInCommentNotification } from "#notifications/personMentionedInComment";
 import { PostActivityNotification } from "#notifications/postActivity";
+import { NotificationKeys } from "#notifications/utils";
 
 vi.mock("#lib/notifications/index", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/notifications/index")>();
@@ -118,6 +119,18 @@ const subscribeBruno = Effect.flatMap(PrismaService, (db) =>
     },
   }),
 );
+
+const waitingBodies = (postId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.notification.findMany({
+      where: {
+        memberId: BRUNO_MEMBER_ID,
+        notificationType: "conversation-waiting-on-you",
+        deleteKeys: { has: NotificationKeys.post(postId) },
+      },
+      select: { body: true },
+    }),
+  );
 
 const brunosRows = (notificationType: string) =>
   Effect.flatMap(PrismaService, (db) =>
@@ -377,6 +390,51 @@ describe("chat notifications for someone already looking", () => {
           pushed: 0,
         });
         expect(yield* brunosRows("conversation-waiting-on-you")).toStrictEqual([{ isRead: false }]);
+      }).pipe(Effect.provide(ViewingTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "Waiting on you falls back to the conversation's line only when people may see it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const waitOn = Effect.fn("test.waitOn")(function* (lineShown: boolean) {
+          const ask = yield* sendChat({
+            ctx: FABIA_CTX,
+            content: textDocument(
+              `can you sign off the budget ${lineShown ? "today" : "this week"}?`,
+            ),
+          });
+          const postId = yield* fileIntoNewConversation([ask]);
+          const changeId = yield* changePhase({
+            postId,
+            phase: "waiting",
+            waitingOnMemberIds: [BRUNO_MEMBER_ID],
+            whyMessageId: ask,
+          });
+
+          yield* db.conversationCard.update({
+            where: { id: postId },
+            data: { waitingWhy: null, whereStands: "Finance needs the budget signed", lineShown },
+          });
+          yield* waitingOnYou.run(
+            {
+              teamId: CHAT_TEAM_ID,
+              postId,
+              memberId: BRUNO_MEMBER_ID,
+              changeId,
+              whyMessageId: null,
+            },
+            {},
+          );
+
+          return yield* waitingBodies(postId);
+        });
+
+        expect(yield* waitOn(false)).toStrictEqual([{ body: "" }]);
+        expect(yield* waitOn(true)).toStrictEqual([{ body: "Finance needs the budget signed" }]);
       }).pipe(Effect.provide(ViewingTestLayer)),
     { timeout: 60_000 },
   );

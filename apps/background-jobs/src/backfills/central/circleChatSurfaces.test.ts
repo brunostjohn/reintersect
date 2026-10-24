@@ -872,6 +872,7 @@ describe("CircleChatSurfacesBackfill", () => {
           postId: "bulk-100",
           title: { titleText: "Renamed meanwhile", titleSource: "person" },
           feedEventId: Option.none(),
+          engaged: true,
         });
         const resumed = yield* settle({ id: "bulk", from: paused });
         const cards = yield* db.conversationCard.findMany({

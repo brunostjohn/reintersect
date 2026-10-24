@@ -172,7 +172,7 @@ describe("estimateChatRow", () => {
   it("leaves a message carrying a quiet hint to measurement", () => {
     const row = {
       ...message({ id: "a", by: "ada", at: NOON }),
-      hint: { id: "hint-a", answer: "Four hours.", citations: [] },
+      hint: { id: "hint-a", answer: "Four hours.", citations: [], messages: new Map() },
     };
 
     expect(

@@ -27,6 +27,7 @@ import {
 } from "effect";
 import { DmTaskModel } from "#dmExtras/model";
 import { pairFromMembers } from "#dmExtras/pair";
+import { readingLinesClear } from "#dmExtras/promises/standaloneTestFixtures";
 import { runDmStructuring } from "#dmExtras/run";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 
@@ -133,28 +134,30 @@ const scriptedModel = (
   script: Ref.Ref<ReadonlyArray<unknown>>,
   prompts: Ref.Ref<ReadonlyArray<string>>,
 ) =>
-  DmTaskModel.of({
-    generate: <A, I extends Record<string, unknown>>({
-      context,
-      prompt,
-      schema,
-    }: DmModelRequest<A, I>) =>
-      context.task === "promise"
-        ? Effect.gen(function* () {
-            yield* Ref.update(prompts, Array.append(prompt));
+  readingLinesClear(
+    DmTaskModel.of({
+      generate: <A, I extends Record<string, unknown>>({
+        context,
+        prompt,
+        schema,
+      }: DmModelRequest<A, I>) =>
+        context.task === "promise"
+          ? Effect.gen(function* () {
+              yield* Ref.update(prompts, Array.append(prompt));
 
-            const next = yield* Ref.modify(
-              script,
-              (answers) => [Array.head(answers), Array.drop(answers, 1)] as const,
-            );
+              const next = yield* Ref.modify(
+                script,
+                (answers) => [Array.head(answers), Array.drop(answers, 1)] as const,
+              );
 
-            return {
-              value: Option.flatMap(next, Schema.decodeUnknownOption(schema)),
-              costUsd: Option.some(0.002),
-            } satisfies DmModelResponse<A>;
-          })
-        : Effect.succeed<DmModelResponse<A>>({ value: Option.none(), costUsd: Option.none() }),
-  });
+              return {
+                value: Option.flatMap(next, Schema.decodeUnknownOption(schema)),
+                costUsd: Option.some(0.002),
+              } satisfies DmModelResponse<A>;
+            })
+          : Effect.succeed<DmModelResponse<A>>({ value: Option.none(), costUsd: Option.none() }),
+    }),
+  );
 
 const startScript = Effect.gen(function* () {
   const script = yield* Ref.make<ReadonlyArray<unknown>>([]);

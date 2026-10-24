@@ -20,6 +20,7 @@ import type {
 import { conversationPath } from "@reintersect/effect/schema";
 import { postCounts } from "@reintersect/zero/helpers";
 import { Array, Option, pipe } from "effect";
+import { showsLine, showsStatus } from "$lib/components/circleChat/primitives/statusLabel";
 import { linePending } from "./linePending";
 import { chatAuthor, citedMessage, conversationTitle, membersWhere, statusChip } from "./rowLabels";
 
@@ -71,9 +72,9 @@ export const conversationCard = (
     kind: conversationKind(row.post),
     title: conversationTitle(row.titleText),
     titleSource: row.titleSource,
-    whereStands: row.whereStands,
+    whereStands: showsLine(row) ? row.whereStands : null,
     whereStandsWhy: null,
-    linePending: linePending(row, now ?? Date.now()),
+    linePending: row.engaged && linePending(row, now ?? Date.now()),
     status: statusChip({
       ...context,
       card: row,
@@ -138,7 +139,10 @@ export const cardDetail = (row: CardDetailSource, { now, ...context }: CardConte
     now,
     latest: Option.getOrUndefined(Array.head(row.statusChanges)),
   }),
-  history: Array.map(row.statusChanges, (change) => historyItem(change, { row, context })),
+  history: Array.filter(
+    Array.map(row.statusChanges, (change) => historyItem(change, { row, context })),
+    ({ status }) => showsStatus(status),
+  ),
 });
 
 export const agreedNudges = (rows: ReadonlyArray<NudgeSource>, viewerId: string) =>

@@ -16,6 +16,7 @@
     message,
     messageWithoutText,
     conversation,
+    conversationDiscussing,
     emptyConversation,
     outcome,
     outcomeDecided,
@@ -112,6 +113,18 @@
 
 <Story name="Whole conversation, waiting and no line" asChild>
   {@render frame(emptyConversation)}
+</Story>
+
+<Story
+  name="Whole conversation, still discussing"
+  asChild
+  play={async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector("[data-og-card]")).not.toHaveTextContent(
+      m.circle_chat_status_phase({ phase: "discussing" }),
+    );
+  }}
+>
+  {@render frame(conversationDiscussing)}
 </Story>
 
 <Story

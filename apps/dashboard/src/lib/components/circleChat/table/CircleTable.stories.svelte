@@ -27,6 +27,22 @@
 
   const MANY = 2000;
 
+  const HIDDEN_LINE_TITLE = "Pricing page copy review";
+
+  const HIDDEN_LINE = "Mira is waiting on Theo to review the pricing page copy.";
+
+  const hidesTheLine = async ({ canvasElement }: PlayContext) => {
+    const row = await waitFor(() => {
+      const found = Array.from(
+        canvasElement.querySelectorAll<HTMLElement>("[data-table-list-row]"),
+      ).find((each) => each.textContent?.includes(HIDDEN_LINE_TITLE));
+      expect(found).toBeDefined();
+      return found;
+    });
+
+    await expect(row).not.toHaveTextContent(HIDDEN_LINE);
+  };
+
   const atUrl = (search: string) => ({
     sveltekit_experimental: {
       state: {
@@ -150,6 +166,28 @@
 />
 
 <Story name="With circle statuses" args={{ theme: "dark", statuses: true }} />
+
+<Story name="Not engaged yet, no status, dark" args={{ theme: "dark", notEngaged: true }} />
+
+<Story
+  name="Not engaged yet, no status, Phase column, light"
+  args={{ theme: "light", statuses: true, notEngaged: true }}
+/>
+
+<Story
+  name="Not engaged yet, no status, phone"
+  args={{ theme: "dark", notEngaged: true }}
+  globals={PHONE}
+/>
+
+<Story name="Line not worth showing, dark" args={{ theme: "dark", lineHidden: true }} />
+
+<Story
+  name="Line not worth showing, phone"
+  args={{ theme: "dark", lineHidden: true }}
+  globals={PHONE}
+  play={hidesTheLine}
+/>
 
 <Story name="Default statuses, no Phase column" args={{ theme: "dark" }} play={hidesPhase} />
 

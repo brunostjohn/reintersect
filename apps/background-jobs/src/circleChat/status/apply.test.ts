@@ -1,6 +1,7 @@
+import type { ConversationStatusEvent } from "#circleChat/status/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
+import { ALL_HANDS_TEAM_ID, BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { PosthogTest } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, Layer, Option } from "effect";
@@ -17,6 +18,106 @@ const testLayer = Layer.mergeAll(
 );
 
 const withFlagOn = Effect.locally(MemoryFeatureGateOverride, true);
+
+const pullRequestRef = (number: number) => `github:pr:reintersect/app#${number}`;
+
+interface ApplyEventOptions {
+  readonly postId: string;
+  readonly event: ConversationStatusEvent;
+  readonly atMs: number;
+}
+
+const applyEvent = ({ postId, event, atMs }: ApplyEventOptions) =>
+  ApplyConversationStatusEvent.run(
+    { teamId: ALL_HANDS_TEAM_ID, postId, event, atMs },
+    Option.none(),
+  );
+
+const phaseOf = Effect.fn("test.phaseOf")(function* (postId: string) {
+  const db = yield* PrismaService;
+
+  const card = yield* db.conversationCard.findUniqueOrThrow({
+    where: { id: postId },
+    select: { phase: true },
+  });
+
+  return card.phase;
+});
+
+interface RunPullRequestOptions {
+  readonly postId: string;
+  readonly number: number;
+  readonly merged: boolean;
+}
+
+const runWithPullRequest = Effect.fn("test.runWithPullRequest")(function* ({
+  postId,
+  number,
+  merged,
+}: RunPullRequestOptions) {
+  const db = yield* PrismaService;
+
+  const { orgId } = yield* db.team.findUniqueOrThrow({
+    where: { id: ALL_HANDS_TEAM_ID },
+    select: { orgId: true },
+  });
+  const run = yield* db.memberAgentConversation.create({
+    data: {
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: orgId,
+      title: "Pricing page",
+      conversationType: "claudeCode",
+      purpose: "execute",
+      initiatedFromPostId: postId,
+      codingSandbox: {
+        create: {
+          vercelSandboxName: `status-${postId}`,
+          lastTurnAt: new Date(),
+          expiresAt: new Date(Date.now() + 3_600_000),
+          repositories: {
+            create: {
+              githubInstallationId: "installation-1",
+              githubRepositoryId: "repository-1",
+              owner: "Reintersect",
+              name: "App",
+              localPath: "/workspace/app",
+              defaultBranch: "main",
+              pullRequestNumber: number,
+              pullRequestState: "draft",
+            },
+          },
+        },
+      },
+    },
+    select: { id: true },
+  });
+
+  const reference = pullRequestRef(number);
+
+  yield* db.connectorResource.create({
+    data: {
+      organizationId: orgId,
+      provider: "Github",
+      externalRef: reference,
+      url: `https://github.com/reintersect/app/pull/${number}`,
+      title: "Pricing page",
+      description: "",
+      state: merged ? "merged" : "open",
+      details: { _tag: "github", kind: "pull_request", merged },
+    },
+  });
+  yield* db.postResource.create({
+    data: {
+      organizationId: orgId,
+      postId,
+      provider: "Github",
+      externalRef: reference,
+      boundBy: "post",
+    },
+  });
+
+  return { runId: run.id, reference };
+});
 
 describe("apply-conversation-status-event", () => {
   it.effect(
@@ -154,6 +255,178 @@ describe("apply-conversation-status-event", () => {
           payload: expect.objectContaining({ teamId: ALL_HANDS_TEAM_ID, postId }),
         });
       }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "returns a conversation to its phase before the run when the run ships nothing",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* startChatConversation("let's get the pricing page out");
+        const atMs = Date.now();
+
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId: "run-1", state: "started" },
+          atMs: atMs + 60_000,
+        });
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId: "run-1", state: "succeeded" },
+          atMs: atMs + 120_000,
+        });
+
+        expect(yield* phaseOf(postId)).toBe("discussing");
+        expect(
+          yield* db.conversationStatusChange.findMany({
+            where: { postId },
+            select: { fromPhase: true, toPhase: true, cause: true },
+          }),
+        ).toEqual(
+          expect.arrayContaining([
+            { fromPhase: "discussing", toPhase: "doing", cause: "run_started" },
+            { fromPhase: "doing", toPhase: "discussing", cause: "run_finished" },
+          ]),
+        );
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "stays Doing when one run finishes while another run on the conversation is still going",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* startChatConversation("let's get the pricing page out");
+        const atMs = Date.now();
+        const { orgId } = yield* db.team.findUniqueOrThrow({
+          where: { id: ALL_HANDS_TEAM_ID },
+          select: { orgId: true },
+        });
+
+        yield* db.memberAgentConversation.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            organizationId: orgId,
+            title: "Pricing copy",
+            conversationType: "claudeCode",
+            purpose: "execute",
+            initiatedFromPostId: postId,
+            state: { create: { ongoingStreamId: "stream-2" } },
+          },
+        });
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId: "run-1", state: "started" },
+          atMs: atMs + 60_000,
+        });
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId: "run-1", state: "succeeded" },
+          atMs: atMs + 120_000,
+        });
+
+        expect(yield* phaseOf(postId)).toBe("doing");
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "never sets Done for a run that finished without a run start",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* startChatConversation("let's get the pricing page out");
+        const atMs = Date.now();
+
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId: "run-1", state: "succeeded" },
+          atMs: atMs + 60_000,
+        });
+
+        expect(yield* phaseOf(postId)).toBe("discussing");
+
+        yield* applyEvent({
+          postId,
+          event: { _tag: "PullRequest", reference: pullRequestRef(6), state: "open" },
+          atMs: atMs + 120_000,
+        });
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId: "run-2", state: "succeeded" },
+          atMs: atMs + 180_000,
+        });
+
+        expect(yield* phaseOf(postId)).toBe("doing");
+        expect(
+          yield* db.conversationStatusChange.count({ where: { postId, toPhase: "done" } }),
+        ).toBe(0);
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps Doing while the run's linked pull request is open and reaches Done when it merges",
+    () =>
+      Effect.gen(function* () {
+        const postId = yield* startChatConversation("let's get the pricing page out");
+        const { runId, reference } = yield* runWithPullRequest({
+          postId,
+          number: 7,
+          merged: false,
+        });
+        const atMs = Date.now();
+
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId, state: "started" },
+          atMs: atMs + 60_000,
+        });
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId, state: "succeeded" },
+          atMs: atMs + 120_000,
+        });
+
+        expect(yield* phaseOf(postId)).toBe("doing");
+
+        yield* applyEvent({
+          postId,
+          event: { _tag: "PullRequest", reference, state: "merged" },
+          atMs: atMs + 180_000,
+        });
+
+        expect(yield* phaseOf(postId)).toBe("done");
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "sets Done when the run's linked pull request already merged",
+    () =>
+      Effect.gen(function* () {
+        const postId = yield* startChatConversation("let's get the pricing page out");
+        const { runId } = yield* runWithPullRequest({ postId, number: 8, merged: true });
+        const atMs = Date.now();
+
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId, state: "started" },
+          atMs: atMs + 60_000,
+        });
+        yield* applyEvent({
+          postId,
+          event: { _tag: "Run", runId, state: "succeeded" },
+          atMs: atMs + 120_000,
+        });
+
+        expect(yield* phaseOf(postId)).toBe("done");
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
 });

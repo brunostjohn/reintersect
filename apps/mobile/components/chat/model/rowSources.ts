@@ -39,6 +39,7 @@ export interface CardSource
     | "titleText"
     | "titleSource"
     | "phase"
+    | "engaged"
     | "circleStatusId"
     | "phaseSource"
     | "phaseChangedAt"
@@ -177,7 +178,7 @@ export interface CardMemberSource
   readonly member?: MemberSource | undefined;
 }
 
-export interface CardSummarySource extends CardSource {
+export interface CardSummarySource extends CardSource, Pick<CircleChatCardRow, "lineShown"> {
   readonly members: ReadonlyArray<CardMemberSource>;
   readonly post?:
     | (Pick<PostRow, "id" | "authorId" | "currentDecisionId" | "liveCallId"> &

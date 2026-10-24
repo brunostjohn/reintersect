@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STORY_ADA, storyCard } from "$lib/components/circleChat/board/boardStoryFixtures";
 import {
   conversationsDisplayFrom,
   conversationsDisplayUrl,
@@ -10,6 +11,7 @@ import {
   NO_CONVERSATIONS_FILTERS,
   startOfWeek,
   statusFilterLabel,
+  unengagedSplit,
 } from "./conversationsFilters";
 
 const VIEW = "https://app.reintersect.com/circles/launch/conversations";
@@ -24,7 +26,15 @@ describe("conversationsFiltersFrom", () => {
       status: "agreed",
       person: "member-kai",
       query: "webhook",
+      showUnengaged: false,
     });
+  });
+
+  it("shows unengaged conversations only when the URL asks for them", () => {
+    expect(conversationsFiltersFrom(new URLSearchParams("unengaged=show")).showUnengaged).toBe(
+      true,
+    );
+    expect(conversationsFiltersFrom(new URLSearchParams("unengaged=1")).showUnengaged).toBe(false);
   });
 
   it("falls back to All for an unknown tab and ignores blank params", () => {
@@ -39,9 +49,23 @@ describe("conversationsFiltersUrl", () => {
     const url = new URL(`${VIEW}?c=post-1&tab=needsMe&q=old`);
 
     expect(
-      conversationsFiltersUrl(url, { tab: "all", status: "cs_review", person: null, query: "  " })
-        .search,
+      conversationsFiltersUrl(url, {
+        tab: "all",
+        status: "cs_review",
+        person: null,
+        query: "  ",
+        showUnengaged: false,
+      }).search,
     ).toBe("?c=post-1&status=cs_review");
+  });
+
+  it("writes the unengaged toggle only when they are shown", () => {
+    const url = new URL(`${VIEW}?unengaged=show`);
+
+    expect(
+      conversationsFiltersUrl(url, { ...NO_CONVERSATIONS_FILTERS, showUnengaged: true }).search,
+    ).toBe("?unengaged=show");
+    expect(conversationsFiltersUrl(url, NO_CONVERSATIONS_FILTERS).search).toBe("");
   });
 });
 
@@ -93,6 +117,63 @@ describe("conversationsEmptyKind", () => {
     expect(
       conversationsEmptyKind({ ...NO_CONVERSATIONS_FILTERS, tab: "needsMe", query: "x" }),
     ).toBe("filtered");
+  });
+});
+
+describe("unengagedSplit", () => {
+  const card = (id: string, engaged: boolean) => ({
+    ...storyCard({
+      id,
+      title: id,
+      phase: "discussing",
+      people: [STORY_ADA],
+      whereStands: null,
+      minutes: 5,
+      messages: 1,
+    }),
+    engaged,
+  });
+  const posted = card("posted", false);
+  const asked = card("asked", true);
+  const mentioned = card("mentioned", false);
+  const rows = [posted, asked, mentioned];
+
+  it("hides conversations nobody has engaged with yet", () => {
+    expect(unengagedSplit(rows, { display: "table", filters: NO_CONVERSATIONS_FILTERS })).toEqual({
+      rows: [asked],
+      unengagedCount: 2,
+    });
+  });
+
+  it("keeps every row in order, still counting the unengaged ones, once they are shown", () => {
+    expect(
+      unengagedSplit(rows, {
+        display: "board",
+        filters: { ...NO_CONVERSATIONS_FILTERS, showUnengaged: true },
+      }),
+    ).toEqual({ rows, unengagedCount: 2 });
+  });
+
+  it("hides nothing in the Needs me tab, so it shows everything its badge counts", () => {
+    expect(
+      unengagedSplit(rows, {
+        display: "table",
+        filters: { ...NO_CONVERSATIONS_FILTERS, tab: "needsMe" },
+      }),
+    ).toEqual({ rows, unengagedCount: 0 });
+  });
+
+  it("hides nothing in the List view or while a search is active", () => {
+    expect(unengagedSplit(rows, { display: "list", filters: NO_CONVERSATIONS_FILTERS })).toEqual({
+      rows,
+      unengagedCount: 0,
+    });
+    expect(
+      unengagedSplit(rows, {
+        display: "table",
+        filters: { ...NO_CONVERSATIONS_FILTERS, query: "posted" },
+      }),
+    ).toEqual({ rows, unengagedCount: 0 });
   });
 });
 

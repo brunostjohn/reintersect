@@ -36,6 +36,7 @@ export interface ConversationSurfaceRowsOptions {
   readonly feedEventId: Option.Option<string>;
   readonly participants: ReadonlyArray<SurfaceParticipant>;
   readonly lastReplyAt: Option.Option<Date>;
+  readonly engaged: boolean;
 }
 
 export const conversationSurfaceRows = ({
@@ -45,6 +46,7 @@ export const conversationSurfaceRows = ({
   feedEventId,
   participants,
   lastReplyAt,
+  engaged,
 }: ConversationSurfaceRowsOptions): Option.Option<ConversationSurfaceRows> => {
   if (!isVisibleConversation(post)) return Option.none();
 
@@ -63,6 +65,7 @@ export const conversationSurfaceRows = ({
       phase: "discussing",
       phaseSource: "machine",
       phaseChangedAt: post.createdAt,
+      engaged,
       lastMessageAt,
       createdAt: post.createdAt,
     },

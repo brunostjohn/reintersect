@@ -90,7 +90,9 @@
   import type { ViewStoryState } from "$lib/components/circleChat/board/viewStoryState";
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import {
+    LINE_HIDDEN_CARD,
     launchWeekCards,
+    NOT_ENGAGED_CARD,
     STORY_PEOPLE,
     STORY_STATUSES,
     STORY_VIEWER_MEMBER_ID,
@@ -110,6 +112,8 @@
     statuses?: boolean;
     decisionTitles?: boolean;
     count?: number;
+    notEngaged?: boolean;
+    lineHidden?: boolean;
   }
 
   const {
@@ -118,9 +122,16 @@
     statuses = false,
     decisionTitles = true,
     count,
+    notEngaged = false,
+    lineHidden = false,
   }: Props = $props();
 
-  const decided = $derived(withStoryDecisions(launchWeekCards({ statuses })));
+  const launch = $derived([
+    ...(notEngaged ? [NOT_ENGAGED_CARD] : []),
+    ...(lineHidden ? [LINE_HIDDEN_CARD] : []),
+    ...launchWeekCards({ statuses }),
+  ]);
+  const decided = $derived(withStoryDecisions(launch));
   const titled = $derived(decisionTitles ? decided : withoutDecisionTitles(decided));
   const rows = $derived(count === undefined ? titled : repeated(titled, count));
   const statusRows = $derived(statuses ? Object.values(STORY_STATUSES) : []);

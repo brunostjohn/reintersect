@@ -7,7 +7,7 @@ import { loadCardContext } from "#circleChat/cards/load";
 import { settleCardTaskOutcomes, writeCardTaskLogRows } from "#circleChat/cards/log";
 import { cardTaskOutcomes, cardTaskRows } from "#circleChat/cards/logRows";
 import { cardUpdateLanded } from "#circleChat/cards/readBack";
-import { runLineTask } from "#circleChat/cards/tasks";
+import { lineWrite, runLineTask } from "#circleChat/cards/tasks";
 import { structuringSettings } from "#circleChat/config";
 import { openCircle } from "#circleChat/place/circle";
 
@@ -77,16 +77,18 @@ export const runLineRetry = Effect.fn("circleChat.cards.lineRetry")(function* ({
   const context = loaded.right;
   const line = yield* runLineTask({ context, requestKey, nowMs, ultrafast: false }, context.card);
   const next = revision + 1;
-  const written = Option.map(
-    Option.flatMap(line.run.primary, ({ output }) => output),
-    ({ line: text }) => text.trim(),
-  );
+  const written = lineWrite(line);
 
   yield* writeCardTaskLogRows(cardTaskRows({ teamId, postId, requestKey, revision: next }, line));
 
   if (settings.visibility === "shadow" || Option.isNone(written)) return false;
 
-  const update = { postId, revision: next, whereStands: written.value } satisfies CardUpdate;
+  const update = {
+    postId,
+    revision: next,
+    whereStands: written.value.text,
+    lineShown: written.value.show,
+  } satisfies CardUpdate;
 
   yield* applyCardChanges({
     circle: context.circle,

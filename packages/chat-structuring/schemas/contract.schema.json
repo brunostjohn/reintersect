@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-12.3",
+  "version": "2026-10-23.2",
   "shapes": {
     "ChatMessage": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -100,6 +100,41 @@
               },
               "caption": {
                 "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "description": "a string at most 602 character(s) long",
+                "title": "maxLength(602)",
+                "minLength": 1,
+                "maxLength": 602
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+              },
+              "title": {
+                "type": "string",
+                "description": "a string at most 602 character(s) long",
+                "title": "maxLength(602)",
+                "minLength": 1,
+                "maxLength": 602
+              },
+              "summary": {
+                "type": "string",
+                "description": "a string at most 602 character(s) long",
+                "title": "maxLength(602)",
+                "minLength": 1,
+                "maxLength": 602
               }
             },
             "additionalProperties": false
@@ -374,6 +409,41 @@
                     },
                     "caption": {
                       "type": "string"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    },
+                    "summary": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
                     }
                   },
                   "additionalProperties": false
@@ -672,6 +742,41 @@
                     },
                     "caption": {
                       "type": "string"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    },
+                    "summary": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
                     }
                   },
                   "additionalProperties": false
@@ -893,6 +998,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -1031,6 +1171,41 @@
                             },
                             "caption": {
                               "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["kind"],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                            },
+                            "title": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            },
+                            "summary": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
                             }
                           },
                           "additionalProperties": false
@@ -1286,6 +1461,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -1424,6 +1634,41 @@
                             },
                             "caption": {
                               "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["kind"],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                            },
+                            "title": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            },
+                            "summary": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
                             }
                           },
                           "additionalProperties": false
@@ -1704,6 +1949,41 @@
                             },
                             "caption": {
                               "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["kind"],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                            },
+                            "title": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            },
+                            "summary": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
                             }
                           },
                           "additionalProperties": false
@@ -2141,6 +2421,41 @@
                             },
                             "caption": {
                               "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["kind"],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                            },
+                            "title": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            },
+                            "summary": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
                             }
                           },
                           "additionalProperties": false
@@ -2316,6 +2631,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false
@@ -2472,6 +2822,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false
@@ -2820,6 +3205,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -2982,6 +3402,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false
@@ -3281,6 +3736,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -3443,6 +3933,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false
@@ -3644,7 +4169,7 @@
       "output": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "required": ["line"],
+        "required": ["line", "show"],
         "properties": {
           "line": {
             "type": "string",
@@ -3652,6 +4177,9 @@
             "title": "maxLength(90)",
             "minLength": 1,
             "maxLength": 90
+          },
+          "show": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -3898,6 +4426,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -4060,6 +4623,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false
@@ -4589,6 +5187,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -4751,6 +5384,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false
@@ -4796,34 +5464,78 @@
       "output": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "required": ["agreed", "statement", "evidenceMessageIds", "confidence"],
+        "required": ["proposals"],
         "properties": {
-          "agreed": {
-            "type": "boolean"
-          },
-          "statement": {
-            "type": "string",
-            "description": "a string at most 600 character(s) long",
-            "title": "maxLength(600)",
-            "minLength": 1,
-            "maxLength": 600
-          },
-          "evidenceMessageIds": {
+          "proposals": {
             "type": "array",
             "items": {
-              "type": "string",
-              "description": "a string at most 240 character(s) long",
-              "title": "maxLength(240)",
-              "minLength": 1,
-              "maxLength": 240
+              "type": "object",
+              "required": [
+                "proposalId",
+                "kind",
+                "commits",
+                "acceptanceIds",
+                "objectionIds",
+                "statement"
+              ],
+              "properties": {
+                "proposalId": {
+                  "type": "string",
+                  "description": "a string at most 240 character(s) long",
+                  "title": "maxLength(240)",
+                  "minLength": 1,
+                  "maxLength": 240
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "plan",
+                    "choice",
+                    "priority",
+                    "defer",
+                    "way_of_working",
+                    "principle",
+                    "logistics",
+                    "task_request",
+                    "status_update",
+                    "answer",
+                    "opinion",
+                    "joke"
+                  ]
+                },
+                "commits": {
+                  "type": "boolean"
+                },
+                "acceptanceIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "a string at most 240 character(s) long",
+                    "title": "maxLength(240)",
+                    "minLength": 1,
+                    "maxLength": 240
+                  }
+                },
+                "objectionIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "a string at most 240 character(s) long",
+                    "title": "maxLength(240)",
+                    "minLength": 1,
+                    "maxLength": 240
+                  }
+                },
+                "statement": {
+                  "type": "string",
+                  "description": "a string at most 600 character(s) long",
+                  "title": "maxLength(600)",
+                  "minLength": 1,
+                  "maxLength": 600
+                }
+              },
+              "additionalProperties": false
             }
-          },
-          "confidence": {
-            "type": "number",
-            "description": "a number between 0 and 1",
-            "title": "between(0, 1)",
-            "minimum": 0,
-            "maximum": 1
           }
         },
         "additionalProperties": false
@@ -5073,6 +5785,41 @@
                             },
                             "caption": {
                               "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["kind"],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                            },
+                            "title": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            },
+                            "summary": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
                             }
                           },
                           "additionalProperties": false
@@ -5332,6 +6079,41 @@
                     },
                     "caption": {
                       "type": "string"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    },
+                    "summary": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
                     }
                   },
                   "additionalProperties": false
@@ -5677,6 +6459,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -5966,6 +6783,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -6154,6 +7006,41 @@
                     },
                     "caption": {
                       "type": "string"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
+                    },
+                    "summary": {
+                      "type": "string",
+                      "description": "a string at most 602 character(s) long",
+                      "title": "maxLength(602)",
+                      "minLength": 1,
+                      "maxLength": 602
                     }
                   },
                   "additionalProperties": false
@@ -6369,6 +7256,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false
@@ -6662,6 +7584,41 @@
                             },
                             "caption": {
                               "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["kind"],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                            },
+                            "title": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            },
+                            "summary": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
                             }
                           },
                           "additionalProperties": false
@@ -7000,6 +7957,41 @@
                           },
                           "caption": {
                             "type": "string"
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "blocks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
+                          },
+                          "summary": {
+                            "type": "string",
+                            "description": "a string at most 602 character(s) long",
+                            "title": "maxLength(602)",
+                            "minLength": 1,
+                            "maxLength": 602
                           }
                         },
                         "additionalProperties": false
@@ -7138,6 +8130,41 @@
                             },
                             "caption": {
                               "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "blocks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["kind"],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                            },
+                            "title": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
+                            },
+                            "summary": {
+                              "type": "string",
+                              "description": "a string at most 602 character(s) long",
+                              "title": "maxLength(602)",
+                              "minLength": 1,
+                              "maxLength": 602
                             }
                           },
                           "additionalProperties": false
@@ -7176,9 +8203,9 @@
                     },
                     "additionalProperties": false
                   },
-                  "description": "an array of at most 3 item(s)",
-                  "title": "maxItems(3)",
-                  "maxItems": 3
+                  "description": "an array of at most 12 item(s)",
+                  "title": "maxItems(12)",
+                  "maxItems": 12
                 },
                 "canChange": {
                   "type": "array",
@@ -7653,6 +8680,41 @@
                       },
                       "caption": {
                         "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["app", "reference", "run", "decision", "chat", "poll"]
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
+                      },
+                      "summary": {
+                        "type": "string",
+                        "description": "a string at most 602 character(s) long",
+                        "title": "maxLength(602)",
+                        "minLength": 1,
+                        "maxLength": 602
                       }
                     },
                     "additionalProperties": false

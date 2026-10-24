@@ -4,7 +4,7 @@ import { cn, Text } from "@reintersect/ui-react-native";
 import { Pressable } from "react-native";
 import { Icon } from "@/components/native/Icon";
 import { useResolvedScheme, useTheme } from "@/hooks/useTheme";
-import { statusChipLabel } from "./statusChipLabel";
+import { showsStatus, statusChipLabel } from "./statusChipLabel";
 import { phaseToneColor, statusIconOf } from "./statusVisuals";
 
 export type StatusChipSize = "line" | "row";
@@ -34,6 +34,9 @@ export interface StatusChipProps {
 export const StatusChip = ({ status, size = "row", onPress, className }: StatusChipProps) => {
   const scheme = useResolvedScheme();
   const theme = useTheme();
+
+  if (!showsStatus(status)) return null;
+
   const label = statusChipLabel(status);
   const personSet = status.setBy.kind === "person";
 

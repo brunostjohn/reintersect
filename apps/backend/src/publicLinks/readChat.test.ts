@@ -116,7 +116,8 @@ const CARD: PublicChatCard = {
   id: "post_1",
   title: "Pricing",
   whereStands: null,
-  status: { phase: "decided", label: null, icon: null, waitingOn: [] },
+  lineShown: true,
+  status: { phase: "decided", engaged: true, label: null, icon: null, waitingOn: [] },
   agreed: null,
   decision: { id: "decision_1", title: "Ship it", summary: "", resolvedAt: AT, url: "" },
   openQuestions: [

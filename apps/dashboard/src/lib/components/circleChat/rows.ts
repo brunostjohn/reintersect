@@ -126,7 +126,7 @@ export const messageRow = (
       Option.map((proactive) => proactiveMessage(proactive, context)),
       Option.getOrNull,
     ),
-    hint: replyHint(message.hint),
+    hint: replyHint(message.hint, context.viewerId),
     run: messageRun(message, context),
     invocation: invokedByOf(message.appInvocationResult, context.viewerId),
     integrationBlocks: hostedIntegrationBlocksOf(message),

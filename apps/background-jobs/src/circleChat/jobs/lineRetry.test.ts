@@ -33,14 +33,17 @@ const ANSWERS: Record<string, unknown> = {
     evidenceMessageIds: [],
     confidence: 0.6,
   },
-  line: { line: "Fabia owns it" },
+  line: { line: "Fabia owns it", show: true },
   title: { title: "Launch email owner" },
-  settled: { agreed: false, statement: "", evidenceMessageIds: [], confidence: 0.9 },
+  settled: { proposals: [] },
 };
 
 const DRAFT_TEXT = "the draft is in the launch doc";
 
-const DRAFTED_LINE = { line: "Fabia put the launch email draft in the launch doc for review" };
+const DRAFTED_LINE = {
+  line: "Fabia put the launch email draft in the launch doc for review",
+  show: true,
+};
 
 const answerFor = <A, I extends Record<string, unknown>>(request: CardModelRequest<A, I>) =>
   request.context.task === "line" && JSON.stringify(request.prompt).includes(DRAFT_TEXT)

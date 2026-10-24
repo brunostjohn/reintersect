@@ -23,6 +23,7 @@ const {
   messageWithoutText,
   conversation,
   conversationFromPost,
+  conversationDiscussing,
   longConversation,
   emptyConversation,
   outcome,
@@ -99,6 +100,15 @@ describe("public chat conversation view on the server", () => {
     expect(body).toContain(testId("public-conversation-status"));
     expect(body).not.toContain(testId("public-conversation-messages"));
     expect(count(body, ROW)).toBe(0);
+  });
+
+  it("leaves the status off a Discussing conversation that has not earned it", () => {
+    const body = renderBody(conversationDiscussing);
+
+    expect(body).not.toContain(testId("public-conversation-status"));
+    expect(body).not.toContain(m.circle_chat_status_phase({ phase: "discussing" }));
+    expect(body).toContain(testId("public-conversation-faces"));
+    expect(body).toContain(m.common_counts_messages({ count: 2 }));
   });
 });
 

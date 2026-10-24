@@ -2,7 +2,12 @@ import type { ChatMessage, People } from "@reintersect/chat-structuring/contract
 import type { SettledAsk } from "@reintersect/chat-structuring/status";
 import type { DmMessageRow, PairPerson } from "./load.ts";
 import type { DmAgreement, DmPair, DmPairStateSnapshot, DmStructureSkipReason } from "./types.ts";
-import { deriveWaitingOn, heardThroughMs, settledAsk } from "@reintersect/chat-structuring/status";
+import {
+  agreedProposals,
+  deriveWaitingOn,
+  heardThroughMs,
+  settledAsk,
+} from "@reintersect/chat-structuring/status";
 import { Array, Cause, Clock, Effect, Either, Option, Record } from "effect";
 import { settledProblems } from "#circleChat/cards/gates";
 import { settledVerdict } from "#circleChat/cards/inference";
@@ -68,7 +73,7 @@ const runSettled = ({
       prompt: dmSettledPrompt({ messages, people }),
       promptName: "dm_settled",
       promptVersion: DM_SETTLED_PROMPT_VERSION,
-      problems: settledProblems({ messages, ask }),
+      problems: settledProblems(messages),
     },
     context: {
       organizationId: pair.organizationId,
@@ -106,17 +111,14 @@ const runSettled = ({
     ),
   );
 
-const settledDecision = (
-  output: Option.Option<typeof SettledAnswerSchema.Type>,
-  agreement: Option.Option<DmAgreement>,
-) =>
+const settledDecision = (passed: boolean, agreement: Option.Option<DmAgreement>) =>
   Option.match(agreement, {
     onSome: ({ candidate }) => ({
       outcome: "applied" as const,
       decision: { agreement: "agreed", proposalId: candidate.proposalId },
     }),
     onNone: () =>
-      Option.exists(output, ({ agreed }) => agreed)
+      passed
         ? { outcome: "skipped" as const, decision: { agreement: "unanchored", proposalId: null } }
         : { outcome: "applied" as const, decision: { agreement: "not_agreed", proposalId: null } },
   });
@@ -158,17 +160,14 @@ const structurePair = Effect.fn("dmExtras.structurePair")(function* ({
       nowMs,
     }).pipe(Effect.map((run) => ({ ask: current, ...run }))),
   );
-  const { agreement } = settledVerdict({
-    ...stateOptions,
-    messages,
-    settled: Option.map(settled, ({ ask: current, output }) => ({ ask: current, output })),
-  });
+  const settledOutput = Option.flatMap(settled, ({ output }) => output);
+  const { agreement } = settledVerdict({ ...stateOptions, output: settledOutput, reactions });
   const agreed = Option.map(
     agreement,
-    ({ candidate, output }): DmAgreement => ({
+    ({ candidate, proposal }): DmAgreement => ({
       candidate,
-      statement: output.statement.trim(),
-      evidenceMessageIds: output.evidenceMessageIds,
+      statement: proposal.statement.trim(),
+      evidenceMessageIds: candidate.evidenceMessageIds,
     }),
   );
   const settledLogId = Option.flatMap(settled, ({ logId }) => logId);
@@ -177,7 +176,9 @@ const structurePair = Effect.fn("dmExtras.structurePair")(function* ({
     settleDmTask({
       logId,
       ...settledDecision(
-        Option.flatMap(settled, ({ output }) => output),
+        Option.exists(settledOutput, (output) =>
+          Array.isNonEmptyReadonlyArray(agreedProposals({ output, messages, reactions })),
+        ),
         agreed,
       ),
     }),

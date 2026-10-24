@@ -117,7 +117,11 @@
 
     {#each options as option (option.postId)}
       <Command.Item value={option.postId} onSelect={() => onpick(option)} class={ITEM_CLASS}>
-        <PhaseGlyph phase={option.phase} />
+        {#if option.phase === null}
+          <span class="size-3.5 shrink-0" aria-hidden="true"></span>
+        {:else}
+          <PhaseGlyph phase={option.phase} />
+        {/if}
         <span class={cn("min-w-0 flex-1 truncate", option.machineTitle && "text-muted-foreground")}>
           {option.title}
         </span>

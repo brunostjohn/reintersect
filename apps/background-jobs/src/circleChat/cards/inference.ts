@@ -1,20 +1,18 @@
 import type {
-  ChatMessage,
   SettledOutput,
   StatusOutput,
   StatusSet,
 } from "@reintersect/chat-structuring/contract";
 import type {
   ActedMessage,
-  AgreedCandidate,
+  AgreedProposal,
   AgreementStateOptions,
   InferablePhase,
-  SettledAsk,
+  TimedReaction,
   WaitingEvidence,
 } from "@reintersect/chat-structuring/status";
 import type { ActedAsks, CarriedRoom, InferredBy } from "#circleChat/cards/types";
 import {
-  agreementReachedAtMs,
   anchoredAgreement,
   citedWaitingSince,
   DEFAULT_STATUS_SET,
@@ -28,32 +26,16 @@ const createdAtMsOf = (acted: ReadonlyArray<ActedMessage>, messageId: string) =>
     ({ message }) => Date.parse(message.createdAt),
   );
 
-export interface ConfirmedAgreement {
-  readonly candidate: AgreedCandidate;
-  readonly output: SettledOutput;
-}
-
-export interface SettledRun {
-  readonly ask: SettledAsk;
-  readonly output: Option.Option<SettledOutput>;
-}
-
 export interface SettledVerdictOptions extends AgreementStateOptions {
-  readonly messages: Array.NonEmptyReadonlyArray<ChatMessage>;
-  readonly settled: Option.Option<SettledRun>;
+  readonly output: Option.Option<SettledOutput>;
+  readonly reactions?: ReadonlyArray<TimedReaction>;
+  readonly reactionAcceptance?: boolean;
 }
 
-export const settledVerdict = ({ settled, messages, ...options }: SettledVerdictOptions) => ({
-  verdict: Option.flatMap(settled, ({ output }) => output),
-  agreement: Option.flatMap(settled, ({ ask, output }) =>
-    Option.flatMap(
-      Option.filter(output, ({ agreed }) => agreed),
-      (confirmed) =>
-        Option.map(
-          anchoredAgreement({ ...options, messages, ask, output: confirmed }),
-          (anchor): ConfirmedAgreement => ({ candidate: anchor, output: confirmed }),
-        ),
-    ),
+export const settledVerdict = ({ output, ...options }: SettledVerdictOptions) => ({
+  verdict: output,
+  agreement: Option.flatMap(output, (answered) =>
+    anchoredAgreement({ ...options, output: answered }),
   ),
 });
 
@@ -61,7 +43,7 @@ export interface InferStatusOptions {
   readonly waiting: ActedAsks;
   readonly status: Option.Option<StatusOutput>;
   readonly statusSet: StatusSet;
-  readonly agreement: Option.Option<ConfirmedAgreement>;
+  readonly agreement: Option.Option<AgreedProposal>;
   readonly keptAgreedAtMs: Option.Option<number>;
   readonly carried: ReadonlyArray<string>;
   readonly carriedRoom: CarriedRoom;
@@ -130,14 +112,14 @@ interface HeldAgreement {
   readonly confidence: number;
 }
 
-const heldAgreement = ({ waiting, agreement, keptAgreedAtMs }: InferStatusOptions) =>
+const heldAgreement = ({ agreement, keptAgreedAtMs }: InferStatusOptions) =>
   Option.orElse(
     Option.map(
       agreement,
-      ({ candidate, output }): HeldAgreement => ({
-        sinceMs: agreementReachedAtMs(waiting.acted, candidate),
-        evidenceMessageIds: output.evidenceMessageIds,
-        confidence: output.confidence,
+      ({ candidate, reachedAtMs }): HeldAgreement => ({
+        sinceMs: reachedAtMs,
+        evidenceMessageIds: candidate.evidenceMessageIds,
+        confidence: 1,
       }),
     ),
     () =>

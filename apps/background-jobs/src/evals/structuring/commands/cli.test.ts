@@ -138,31 +138,19 @@ describe("card task arguments", () => {
   });
 });
 
-describe("Jev rescore arguments", () => {
-  it("parses a settled or status rescore of one artifact with optional threshold overrides", () => {
-    expect(
-      Either.getOrThrow(parsed("settled", ["rescore", "run.json", "--proposal-min=0.7"])),
-    ).toEqual({
+describe("card task rescore arguments", () => {
+  it("parses a settled or status rescore of one artifact", () => {
+    expect(Either.getOrThrow(parsed("settled", ["rescore", "run.json"]))).toEqual({
       _tag: "cardTaskRescore",
-      options: {
-        task: "settled",
-        path: "run.json",
-        thresholds: {
-          agreedMin: Option.none(),
-          proposalMin: Option.some(0.7),
-          pushbackMax: Option.none(),
-        },
-      },
+      options: { task: "settled", path: "run.json" },
     });
-    expect(Either.getOrThrow(parsed("status", ["rescore", "run.json"]))).toMatchObject({
+    expect(Either.getOrThrow(parsed("status", ["rescore", "run.json"]))).toEqual({
+      _tag: "cardTaskRescore",
       options: { task: "status", path: "run.json" },
     });
     expect(messageOf("settled", ["rescore"])).toContain("exactly one run.json path");
     expect(messageOf("settled", ["rescore", "a.json", "b.json"])).toContain(
       "exactly one run.json path",
-    );
-    expect(messageOf("settled", ["rescore", "run.json", "--agreed-min=2"])).toContain(
-      "Invalid flags",
     );
     expect(messageOf("cards", ["rescore", "run.json"])).toContain("Unknown structuring command");
   });

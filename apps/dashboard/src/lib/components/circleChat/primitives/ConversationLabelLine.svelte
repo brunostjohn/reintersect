@@ -10,6 +10,7 @@
   import { useRowInteractive } from "$lib/hooks";
   import DividerLine from "./DividerLine.svelte";
   import StatusChip from "./StatusChip.svelte";
+  import { showsStatus } from "./statusLabel";
 
   interface Props {
     label: ConversationLabel;
@@ -41,6 +42,7 @@
 
   const machine = $derived(label.titleSource === "machine");
   const quiet = $derived(variant === "quiet");
+  const statusShown = $derived(showsStatus(label.status));
   const titleTone = $derived.by(() => {
     if (focused) return "text-foreground";
 
@@ -74,7 +76,7 @@
     {label.title}
   </a>
 
-  {#if !quiet}
+  {#if !quiet && statusShown}
     <span aria-hidden="true" class="shrink-0 text-muted-foreground/60">·</span>
   {/if}
 

@@ -27,6 +27,7 @@ const INFERENCE: StatusEvidence = {
   _tag: "Inference",
   atMs: 2000,
   evidenceAtMs: 1000,
+  source: "chat",
   phase: "waiting",
   waitingOn: [],
   waitingOnRoom: true,
@@ -49,7 +50,14 @@ describe("statusCauseOf", () => {
     expect(causeOf({ cause: { _tag: "DecisionPublished", atMs: 1, decisionId: "d1" } })).toBe(
       "decision_published",
     );
-    expect(causeOf({ cause: { _tag: "Sweep", atMs: 1 } })).toBe("quiet_sweep");
+    expect(causeOf({ cause: { _tag: "Sweep", atMs: 1, engaged: true } })).toBe("quiet_sweep");
+    expect(
+      causeOf({
+        cause: { _tag: "Sweep", atMs: 1, engaged: true },
+        from: "doing",
+        to: "discussing",
+      }),
+    ).toBe("doing_expired");
   });
 
   it("tells a reopening message from one the rules waited on", () => {

@@ -17,6 +17,7 @@
   import { m } from "@reintersect/copy/messages";
   import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
   import PublicFaceLine from "./PublicFaceLine.svelte";
+  import { shownWhereStands } from "./statusText";
 
   interface Props {
     card: PublicChatCardWire;
@@ -31,7 +32,7 @@
   const questions = $derived(detailed ? card.openQuestions : []);
   const people = $derived(detailed ? card.people : []);
   const empty = $derived(
-    detailed && agreed === null && decision === null && card.whereStands === null,
+    detailed && agreed === null && decision === null && shownWhereStands(card) === null,
   );
 </script>
 

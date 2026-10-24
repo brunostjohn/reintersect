@@ -1424,8 +1424,10 @@ reference node saved at insert time, null while no node in the post or its repli
 reference), the judge's `score` and `reason` on a related row, the `dismissedAt`/`dismissedById`
 pair, and is unique per post and `externalRef`.
 `PostReplyHint` stores one private answer per reply
-(`replyId` unique, `status: answered | none | failed`, `citations` JSON) and `ConnectorImport` tracks
-a history import. All five sync through Zero. `ConnectorWriteBack` holds the comment id, url and
+(`replyId` unique, `status: answered | none | failed`, `citations` JSON), `PostReplyHintSource` links
+each of its memory citations to the chat message it came from (`hintId`, `memoryId`, `messageId`,
+unique per hint and memory, ids only, `messageId` set to null when the message is deleted), and
+`ConnectorImport` tracks a history import. All six sync through Zero. `ConnectorWriteBack` holds the comment id, url and
 content hash of the one write-back comment per reference and is in `excludeTables`.
 `IntegrationProvider` gained `Granola`, and `WorkspaceGranolaIntegrationAuth` (the workspace API
 key, the webhook id and signing secret, `lastDeliveryAt`, `pollCursorAt`) hangs off

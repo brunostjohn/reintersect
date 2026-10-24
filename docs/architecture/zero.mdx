@@ -211,7 +211,7 @@ What stays on the parent:
 - Head and read-state watermarks move only forward: `advanceTeamHead` and `advanceReadState` write
   the later id and skip the write when nothing advances, and `adjustTeamHeadCounters` writes only
   when a counter or the activity head changes. `applyCardUpdate` writes nothing when the title,
-  `whereStands` and `openQuestions` are unchanged and there is no agreement.
+  `whereStands`, `lineShown` and `openQuestions` are unchanged and there is no agreement.
 
 ### Per-conversation card reads
 

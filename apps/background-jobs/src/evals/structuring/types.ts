@@ -2,6 +2,7 @@ import type { ChatMessage } from "@reintersect/chat-structuring/contract";
 import type { Option } from "effect";
 import type { IrcSplit } from "#evals/structuring/irc/manifest";
 import type { PromiseCommand } from "#evals/structuring/promise/types";
+import type { ReplayCommand } from "#evals/structuring/replay/types";
 import { Schema } from "effect";
 import { WeightOverrideSchema } from "#evals/structuring/assign/overrides";
 
@@ -24,6 +25,7 @@ export interface AssignRunOptions extends CorpusSelection {
   readonly out: Option.Option<string>;
   readonly scorerDirectory: string;
   readonly parity: boolean;
+  readonly scripts: ReadonlyArray<string>;
 }
 
 export interface TuneScorerOptions extends CorpusSelection {
@@ -50,11 +52,6 @@ export type RescoredCardTask = "status" | "settled";
 export interface CardTaskRescoreOptions {
   readonly task: RescoredCardTask;
   readonly path: string;
-  readonly thresholds: {
-    readonly agreedMin: Option.Option<number>;
-    readonly proposalMin: Option.Option<number>;
-    readonly pushbackMax: Option.Option<number>;
-  };
 }
 
 export interface IrcImportOptions {
@@ -85,7 +82,8 @@ export type StructuringCommand =
   | { readonly _tag: "cardTaskRun"; readonly options: CardTaskRunOptions }
   | { readonly _tag: "cardTaskRescore"; readonly options: CardTaskRescoreOptions }
   | { readonly _tag: "shadowReport"; readonly options: ShadowReportOptions }
-  | PromiseCommand;
+  | PromiseCommand
+  | ReplayCommand;
 
 export const WeightSettingSchema = Schema.Struct({
   similarity: Schema.Number,

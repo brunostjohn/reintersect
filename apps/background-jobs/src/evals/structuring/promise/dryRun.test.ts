@@ -25,7 +25,7 @@ describe("promise dry-run", () => {
 
   it("counts the examples with a stored promise and the labelled changes", () => {
     expect(Array.map(rows, ({ storedExamples, changes }) => [storedExamples, changes])).toEqual([
-      [34, 35],
+      [38, 42],
       [18, 18],
     ]);
   });

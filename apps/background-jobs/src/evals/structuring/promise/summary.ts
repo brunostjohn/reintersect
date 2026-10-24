@@ -7,7 +7,12 @@ import { CHARS_PER_TOKEN } from "#evals/structuring/frontier/estimate";
 import { EMPTY_SETTLED } from "#evals/structuring/promise/artifact";
 import { promiseGate } from "#evals/structuring/promise/gate";
 import { promiseInputOf, promiseTargetsOf } from "#evals/structuring/promise/input";
-import { acceptedAnswer, sameSettled, settledAt } from "#evals/structuring/promise/outcome";
+import {
+  acceptedAnswer,
+  promiseAnswersOf,
+  sameSettled,
+  settledAt,
+} from "#evals/structuring/promise/outcome";
 import { scorePromises } from "#evals/structuring/promise/score";
 import { scoringCasesAt, sweepPromises } from "#evals/structuring/promise/sweep";
 import { latencySummary } from "#evals/structuring/shadowReportLabels";
@@ -63,10 +68,7 @@ export const pairedRowsOf = (
 const answerOf = ({ example, row }: PairedRow): Option.Option<PromiseAnswer> =>
   row.outcome === "ran"
     ? Option.flatMap(promiseInputOf(example), (input) =>
-        acceptedAnswer(
-          input,
-          Array.map(row.calls, ({ answer }) => answer),
-        ),
+        acceptedAnswer(input, promiseAnswersOf(row.calls)),
       )
     : Option.none();
 

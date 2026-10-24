@@ -7,6 +7,7 @@ import { AppStreamLogBackfill } from "./appStreamLog";
 import { CircleChatSurfacesBackfill } from "./circleChatSurfaces";
 import { CircleLinkLatestSharesBackfill } from "./circleLinkLatestShares";
 import { ConnectCircleKindAlignBackfill } from "./connectCircleKindAlign";
+import { ConversationEngagementBackfill } from "./conversationEngagement";
 import { DmUploadLinksBackfill } from "./dmUploadLinks";
 import { EncryptionKeyRotationBackfill } from "./encryptionKeyRotation";
 import { EveryoneCirclesBackfill } from "./everyoneCircles";
@@ -20,7 +21,10 @@ import { MemberPresenceBackfill } from "./memberPresence";
 import { MemberSortNameBackfill } from "./memberSortName";
 import { AgentMemoryBackfill } from "./memory";
 import { PostCountsBackfill } from "./postCounts";
+import { PostReplyHintSourcesBackfill } from "./postReplyHintSources";
+import { PromiseVagueTextBackfill } from "./promiseVagueText";
 import { PublicCirclePeekRowsBackfill } from "./publicCirclePeekRows";
+import { StatusChangeWhyCopiesBackfill } from "./statusChangeWhyCopies";
 import { TeamHeadBackfill } from "./teamHead";
 import { TeamMemberReadStateBackfill } from "./teamMemberReadState";
 import { BackfillNotFound } from "./types";
@@ -50,6 +54,10 @@ export const BACKFILLS = [
   TeamMemberReadStateBackfill,
   MemberPresenceBackfill,
   EncryptionKeyRotationBackfill,
+  StatusChangeWhyCopiesBackfill,
+  PromiseVagueTextBackfill,
+  PostReplyHintSourcesBackfill,
+  ConversationEngagementBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

@@ -1,14 +1,17 @@
 import type { StatusPhase } from "@reintersect/chat-structuring/contract";
-import type { ActedMessage, StatusChange } from "@reintersect/chat-structuring/status";
-import type { ConfirmedAgreement } from "#circleChat/cards/inference";
+import type {
+  ActedMessage,
+  AgreedProposal,
+  StatusChange,
+} from "@reintersect/chat-structuring/status";
 import type { RecordedFields, SimulatedCard } from "#evals/structuring/status/types";
 import { Array, Option } from "effect";
 
 export const holdsAgreement = (phase: StatusPhase) => phase === "agreed" || phase === "waiting";
 
-export const fieldsOf = ({ candidate, output }: ConfirmedAgreement): RecordedFields => ({
+export const fieldsOf = ({ candidate }: AgreedProposal): RecordedFields => ({
   agreedMessageId: candidate.proposalId,
-  evidenceMessageIds: output.evidenceMessageIds,
+  evidenceMessageIds: candidate.evidenceMessageIds,
 });
 
 interface RecordOptions {
@@ -87,6 +90,10 @@ export const writeChange = (options: WriteOptions) => {
     agreedEvidenceMessageIds: keeps ? card.agreedEvidenceMessageIds : [],
     cleared: keeps ? card.cleared : Option.some({ atMs, evidenceAtMs }),
     heardSinceMs: Math.min(atMs, evidenceAtMs),
+    doingEntry:
+      change.to === "doing" && change.from !== "doing"
+        ? Option.some({ from: change.from, cause: change.cause })
+        : card.doingEntry,
   };
 
   return recordAgreement({ card: written, agreement });

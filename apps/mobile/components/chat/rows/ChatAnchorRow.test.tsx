@@ -143,6 +143,13 @@ describe("ChatAnchorRow", () => {
     expect(screen.getByText(new RegExp(m.common_counts_replies({ count: 3 })))).toBeTruthy();
   });
 
+  it("shows no status until the conversation is engaged", () => {
+    const screen = renderAnchor(anchor({ phase: "discussing", engaged: false }), callbacks());
+
+    expect(screen.getByText("Typing indicators acting weird")).toBeTruthy();
+    expect(screen.queryByTestId("statusChip")).toBeNull();
+  });
+
   it("says there are no replies yet", () => {
     const screen = renderAnchor(anchor({}, 0), callbacks());
 

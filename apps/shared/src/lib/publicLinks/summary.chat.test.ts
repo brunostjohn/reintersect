@@ -8,6 +8,8 @@ const {
   message,
   messageWithoutText,
   conversation,
+  conversationDiscussing,
+  conversationLineHidden,
   emptyConversation,
   outcome,
   outcomeDecided,
@@ -60,6 +62,10 @@ describe("publicLinkExcerpt for chat links", () => {
     expect(publicLinkExcerpt(emptyConversation)).toEqual(Option.none());
   });
 
+  it("leaves out a line that isn't worth showing", () => {
+    expect(publicLinkExcerpt(conversationLineHidden)).toEqual(Option.none());
+  });
+
   it("describes an outcome by what was agreed, then by where it stands, never by a message", () => {
     expect(publicLinkExcerpt(outcome)).toEqual(Option.some(card.agreed?.statement));
     expect(publicLinkExcerpt(standingOnly)).toEqual(Option.some(card.whereStands));
@@ -85,6 +91,10 @@ describe("publicLinkFacts for chat links", () => {
       fact("Waiting on Theo Park and 1 other"),
       fact("Oct 9"),
     ]);
+  });
+
+  it("leaves the status off a Discussing conversation that has not earned it", () => {
+    expect(publicLinkFacts(conversationDiscussing)).toEqual([fact("2 messages"), fact("Oct 9")]);
   });
 
   it("leads an outcome with its status in the accent and never counts messages", () => {

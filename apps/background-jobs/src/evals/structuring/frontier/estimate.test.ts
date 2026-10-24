@@ -55,7 +55,7 @@ describe("paid run estimate", () => {
       estimateCalls(
         [
           {
-            label: "jev agreed",
+            label: "promise door jev",
             model: "jev",
             reasoning: "none",
             prompt: "x".repeat(400_000),

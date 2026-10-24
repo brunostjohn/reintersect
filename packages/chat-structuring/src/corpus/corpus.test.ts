@@ -3,18 +3,28 @@ import { describe, expect, it } from "vitest";
 import { SMALLTALK } from "#contract/index";
 import {
   type ChatScript,
+  chatMessagesAt,
   defineScript,
   goldLabels,
   isEventKind,
   type ScriptEvent,
   scriptMessages,
 } from "#script/index";
-import { initialStatus, replayStatus, type StatusEvidence } from "#status/index";
+import {
+  actOver,
+  doingEvidence,
+  doneEvidence,
+  initialStatus,
+  replayStatus,
+  type StatusEvidence,
+} from "#status/index";
 import {
   ACKS_AND_TURN_TAKING,
+  ACTIVE_DRIFT,
   CALL_MID_CONVERSATION,
   CORPUS,
   CORRECTION_STORM,
+  CUSTOMER_RETURNS,
   corpusById,
   LAUNCH_WEEK_TANGLE,
   LONG_PASTE_AND_GALLERY,
@@ -36,10 +46,10 @@ const SIZES = [
     id: SAME_PEOPLE_NEARBY_TOPICS.id,
     source: SAME_PEOPLE_NEARBY_TOPICS,
     messages: 113,
-    conversations: 4,
+    conversations: 5,
   },
   { id: STUCK_AGREED.id, source: STUCK_AGREED, messages: 109, conversations: 5 },
-  { id: WAITING_ON_KAI.id, source: WAITING_ON_KAI, messages: 111, conversations: 5 },
+  { id: WAITING_ON_KAI.id, source: WAITING_ON_KAI, messages: 111, conversations: 6 },
   { id: REOPENED_DECISION.id, source: REOPENED_DECISION, messages: 111, conversations: 4 },
   {
     id: SAME_TOPIC_TWO_CIRCLES.id,
@@ -57,6 +67,8 @@ const SIZES = [
   },
   { id: CORRECTION_STORM.id, source: CORRECTION_STORM, messages: 112, conversations: 6 },
   { id: ROOM_QUESTIONS.id, source: ROOM_QUESTIONS, messages: 19, conversations: 2 },
+  { id: ACTIVE_DRIFT.id, source: ACTIVE_DRIFT, messages: 98, conversations: 9 },
+  { id: CUSTOMER_RETURNS.id, source: CUSTOMER_RETURNS, messages: 70, conversations: 5 },
 ];
 
 const DAY_MS = Duration.toMillis(Duration.days(1));
@@ -122,12 +134,12 @@ describe("corpus", () => {
     expect(Array.filter(script.conversations, ({ key }) => !HashSet.has(golds, key))).toEqual([]);
   });
 
-  it("holds thirteen scripts and about 1,200 messages", () => {
+  it("holds fifteen scripts and about 1,400 messages", () => {
     const total = Array.reduce(CORPUS, 0, (sum, script) => sum + scriptMessages(script).length);
 
-    expect(CORPUS).toHaveLength(13);
-    expect(total).toBeGreaterThanOrEqual(1150);
-    expect(total).toBeLessThanOrEqual(1250);
+    expect(CORPUS).toHaveLength(15);
+    expect(total).toBeGreaterThanOrEqual(1330);
+    expect(total).toBeLessThanOrEqual(1430);
   });
 
   it("finds scripts by id", () => {
@@ -171,18 +183,30 @@ describe("corpus", () => {
 });
 
 describe("corpus coverage", () => {
-  it("keeps a drifting reply in its parent's conversation and marks the new topic", () => {
+  it("moves a reply that changes topic out of its parent's conversation", () => {
     const drifts = Array.flatMap(CORPUS, (script) => {
       const gold = goldLabels(script);
+      const messages = scriptMessages(script);
+      const opens = (id: string, key: string) =>
+        Option.exists(
+          Array.findFirst(messages, ({ gold: own }) => own === key),
+          (first) => first.id === id,
+        );
 
       return Array.filter(
-        scriptMessages(script),
+        messages,
         ({ startsNewTopic, replyToId }) => startsNewTopic === true && replyToId !== undefined,
-      ).map(({ id, gold: own, replyToId }) => ({ id, own, parent: gold.get(replyToId ?? "") }));
+      ).map(({ id, gold: own, replyToId }) => ({
+        id,
+        own,
+        parent: gold.get(replyToId ?? ""),
+        opens: opens(id, own),
+      }));
     });
 
-    expect(drifts.length).toBeGreaterThanOrEqual(3);
-    expect(Array.every(drifts, ({ own, parent }) => own === parent)).toBe(true);
+    expect(drifts.length).toBeGreaterThanOrEqual(5);
+    expect(Array.every(drifts, ({ own, parent }) => own !== parent)).toBe(true);
+    expect(Array.filter(drifts, ({ opens }) => opens).length).toBeGreaterThanOrEqual(4);
   });
 
   it("keeps the same four people in every nearby-topic conversation", () => {
@@ -195,7 +219,12 @@ describe("corpus coverage", () => {
         ),
       );
 
-    for (const { key } of script.conversations) {
+    const nearby = Array.filter(
+      script.conversations,
+      (conversation) => conversation.key !== "bramble-sso",
+    );
+
+    for (const { key } of nearby) {
       expect(HashSet.size(authorsOf(key))).toBeGreaterThanOrEqual(3);
     }
   });
@@ -308,6 +337,47 @@ describe("corpus coverage", () => {
     expect(Array.some(messages, ({ text }) => text.length >= 700)).toBe(true);
   });
 
+  it("splits new topics out of a busy conversation and resumes an old one in other words", () => {
+    const script = byId("active-drift");
+    const gold = goldLabels(script);
+    const busy = Array.filter(scriptMessages(script), ({ gold: key }) => key === "pricing-debate");
+    const resumed = Array.map(longGapResumptions(script, 20 * 60_000), ({ id }) => id);
+
+    expect(busy.length).toBeGreaterThanOrEqual(30);
+    expect(Array.map(["x022", "x031", "x035", "x054", "x060"], (id) => gold.get(id))).toEqual([
+      "assistant-vs-runs",
+      "ios-keyboard",
+      "android-uploads",
+      "recap-idea",
+      "reseller-notes",
+    ]);
+    expect(Array.map(["x045", "x046", "x049", "x050", "x051"], (id) => gold.get(id))).toEqual([
+      SMALLTALK,
+      SMALLTALK,
+      "thumbnail-fix",
+      "thumbnail-fix",
+      "thumbnail-fix",
+    ]);
+    expect(resumed).toContain("x079");
+  });
+
+  it("welcomes a new member and resumes a quiet customer by its contact's name", () => {
+    const script = byId("customer-returns");
+    const gold = goldLabels(script);
+    const welcome = Array.filter(
+      scriptMessages(script),
+      ({ gold: key }) => key === "welcome-signe",
+    );
+    const resumed = Array.map(longGapResumptions(script, 3 * 3_600_000), ({ id }) => id);
+
+    expect(welcome.length).toBeGreaterThanOrEqual(4);
+    expect(Array.some(welcome, ({ authorId }) => authorId === "signe")).toBe(true);
+    expect(resumed).toContain("y052");
+    expect(
+      Array.map(["y001", "y014", "y016", "y023", "y036", "y044"], (id) => gold.get(id)),
+    ).toEqual([SMALLTALK, "quarry-import", SMALLTALK, SMALLTALK, SMALLTALK, SMALLTALK]);
+  });
+
   it("logs a correction of every structural kind in the storm", () => {
     const actions = Array.map(
       Array.filter(byId("correction-storm").events, isEventKind("correction")),
@@ -339,4 +409,44 @@ describe("run to done", () => {
       expect(Option.map(reached, ([, state]) => state.phase)).toEqual(Option.some(phase));
     }
   });
+});
+
+describe("done and doing said in chat", () => {
+  const CHAT_WORK = [defineScript(ACTIVE_DRIFT), defineScript(CUSTOMER_RETURNS)];
+
+  const barAt = (script: ChatScript, conversation: string, atMs: number) => {
+    const gold = goldLabels(script);
+    const acted = actOver(
+      Array.filter(chatMessagesAt(script, atMs), ({ id }) => gold.get(id) === conversation),
+    );
+    const everyMessage = () => true;
+
+    if (Option.isSome(doneEvidence(acted, everyMessage))) return "done";
+    if (Option.isSome(doingEvidence(acted, everyMessage))) return "doing";
+
+    return "neither";
+  };
+
+  it("expects chat Done, chat Doing and their negatives", () => {
+    const phases = Array.flatMap(CHAT_WORK, ({ expectations }) =>
+      Array.map(expectations.status, ({ phase }) => phase),
+    );
+
+    expect(Array.filter(phases, (phase) => phase === "done")).toHaveLength(3);
+    expect(Array.filter(phases, (phase) => phase === "doing")).toHaveLength(4);
+    expect(Array.filter(phases, (phase) => phase !== "done" && phase !== "doing")).toHaveLength(5);
+  });
+
+  it.each(
+    Array.flatMap(CHAT_WORK, (script) =>
+      Array.map(script.expectations.status, (expectation) => ({ script, ...expectation })),
+    ),
+  )(
+    "$conversation at $atMs ms meets the code bar only when gold says $phase",
+    ({ script, conversation, atMs, phase }) => {
+      const expected = phase === "done" || phase === "doing" ? phase : "neither";
+
+      expect(barAt(script, conversation, atMs)).toBe(expected);
+    },
+  );
 });

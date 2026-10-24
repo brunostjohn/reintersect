@@ -5,6 +5,7 @@ import { cn, Text } from "@reintersect/ui-react-native";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { StatusChip } from "@/components/chat/rows/StatusChip";
+import { showsStatus } from "@/components/chat/rows/statusChipLabel";
 import { ConversationPeople } from "@/components/circleChat/views/shared/ConversationPeople";
 import { SmartLine } from "@/components/circleChat/views/shared/SmartLine";
 import { StatusGlyph } from "@/components/circleChat/views/shared/ViewGlyphs";
@@ -46,9 +47,11 @@ const TableListRowView = ({ item, now, onOpen, onStatus }: TableListRowProps) =>
             {card.title}
           </Text>
         </Pressable>
-        <View className="h-5 max-w-36 shrink-0 justify-center">
-          <StatusChip status={card.status} size="line" onPress={onStatus} />
-        </View>
+        {showsStatus(card.status) ? (
+          <View className="h-5 max-w-36 shrink-0 justify-center">
+            <StatusChip status={card.status} size="line" onPress={onStatus} />
+          </View>
+        ) : null}
       </View>
       <View className="flex-row items-end gap-3">
         <View className="min-w-0 flex-1 gap-1">

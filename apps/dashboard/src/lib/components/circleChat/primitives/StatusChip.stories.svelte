@@ -40,6 +40,16 @@
     { name: "Quiet, no message behind it", status: STATUSES.quiet },
   ];
 
+  const ENGAGEMENT: ReadonlyArray<{ name: string; status: StatusChipModel }> = [
+    { name: "Discussing, engaged", status: STATUSES.discussing },
+    {
+      name: "Discussing, not engaged yet (no chip)",
+      status: { ...STATUSES.discussing, engaged: false },
+    },
+    { name: "Quiet, not engaged yet", status: { ...STATUSES.quiet, engaged: false } },
+    { name: "Waiting, not engaged yet", status: { ...STATUSES.waiting, engaged: false } },
+  ];
+
   const CUSTOM_ICONS: ReadonlyArray<{ name: string; status: StatusChipModel }> = [
     { name: "Reviewing, eye", status: status({ phase: "doing", label: "Reviewing", icon: "eye" }) },
     {
@@ -104,6 +114,10 @@
 <Story asChild name="Every phase, light">{@render everyPhase("light")}</Story>
 
 <Story asChild name="Machine and person set, dark">{@render variants(SETTERS, "dark")}</Story>
+
+<Story asChild name="Not engaged yet, dark">{@render variants(ENGAGEMENT, "dark")}</Story>
+
+<Story asChild name="Not engaged yet, light">{@render variants(ENGAGEMENT, "light")}</Story>
 
 <Story asChild name="Custom icons, dark">{@render variants(CUSTOM_ICONS, "dark")}</Story>
 

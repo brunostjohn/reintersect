@@ -118,6 +118,7 @@ const readCircleLane = Effect.fn("dmExtras.promises.circleLane.read")(function* 
   const created = yield* extractCircleBatch({
     teamId,
     rows: Array.map(ready, toStructuringMessage),
+    cursor: { at, id: cursor.id },
     requestKey: `${requestKey}-${last.value.id}`,
     nowMs,
   });

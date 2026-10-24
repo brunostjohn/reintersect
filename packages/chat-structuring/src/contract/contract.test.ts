@@ -2,7 +2,7 @@ import { Either, Record, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { StatusPhaseSchema } from "./card.ts";
 import { TitleOutputSchema } from "./cardTasks.ts";
-import { ChatMessageSchema } from "./message.ts";
+import { ChatMessageSchema, DESCRIPTION_MAX } from "./message.ts";
 import { AssignOutputSchema } from "./placementTasks.ts";
 import { STRUCTURING_TASK_SCHEMAS, StructuringTaskSchema } from "./tasks.ts";
 
@@ -37,6 +37,45 @@ describe("ChatMessage", () => {
     const decoded = Schema.decodeUnknownEither(ChatMessageSchema)({ ...MESSAGE, source: "teams" });
 
     expect(Either.isLeft(decoded)).toBe(true);
+  });
+
+  it("decodes a message without blocks or attachment text as it always has", () => {
+    const decoded = Schema.decodeUnknownSync(ChatMessageSchema)(MESSAGE);
+
+    expect(decoded).not.toHaveProperty("blocks");
+    expect(decoded.attachments).toEqual([{ kind: "image", name: "error.png" }]);
+  });
+
+  it("decodes attachment descriptions and blocks", () => {
+    const decoded = Schema.decodeUnknownEither(ChatMessageSchema)({
+      ...MESSAGE,
+      attachments: [
+        { kind: "image", name: "error.png", caption: "An error toast", text: "Export failed" },
+      ],
+      blocks: [
+        { kind: "app", title: "Deploy approval", summary: "2 of 3 approved" },
+        { kind: "reference", title: "Fix login redirect" },
+        { kind: "run", summary: "running" },
+        { kind: "decision" },
+      ],
+    });
+
+    expect(Either.isRight(decoded)).toBe(true);
+  });
+
+  it("rejects an unknown block kind, an empty block title and an attachment text past its bound", () => {
+    const decode = Schema.decodeUnknownEither(ChatMessageSchema);
+
+    expect(Either.isLeft(decode({ ...MESSAGE, blocks: [{ kind: "embed" }] }))).toBe(true);
+    expect(Either.isLeft(decode({ ...MESSAGE, blocks: [{ kind: "app", title: "" }] }))).toBe(true);
+    expect(
+      Either.isLeft(
+        decode({
+          ...MESSAGE,
+          attachments: [{ kind: "image", text: "x".repeat(2 * DESCRIPTION_MAX + 3) }],
+        }),
+      ),
+    ).toBe(true);
   });
 });
 

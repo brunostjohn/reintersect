@@ -228,6 +228,7 @@ const commitFold = Effect.fn("chatImport.commitFold")(function* ({
     postId: post.id,
     title: surfaceTitle({ title: post.title, aiGeneratedTitle: null }),
     feedEventId: Option.some(post.eventId),
+    engaged: true,
   });
   yield* db.chatArchiveMessage.update({
     where: { id: post.messageId },

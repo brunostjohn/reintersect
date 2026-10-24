@@ -1,4 +1,5 @@
 import type {
+  HintMessageSource,
   HintSource,
   MessageSource,
   ProactiveDecisionSource,
@@ -22,7 +23,7 @@ import {
 } from "@reintersect/effect/schema";
 import { conversationTurnState } from "@reintersect/zero/helpers";
 import { Array, Option, pipe, Schema } from "effect";
-import { conversationTitle, memberAuthor } from "./rowLabels";
+import { citedMessage, conversationTitle, memberAuthor } from "./rowLabels";
 
 const decisionRecord = (decision: ProactiveDecisionSource, context: RowContext): LinkedRecord => ({
   id: decision.id,
@@ -62,15 +63,32 @@ export const proactiveMessage = (
   feedback: proactive.feedback,
 });
 
-export const replyHint = (hint: HintSource | undefined) =>
+const hintMessages = (sources: ReadonlyArray<HintMessageSource>, viewerId: string) =>
+  new Map(
+    Array.map(
+      sources,
+      ({ memoryId, message }) =>
+        [
+          memoryId,
+          pipe(
+            Option.fromNullable(message),
+            Option.map((source) => citedMessage(source, viewerId)),
+            Option.getOrNull,
+          ),
+        ] as const,
+    ),
+  );
+
+export const replyHint = (hint: HintSource | undefined, viewerId: string) =>
   pipe(
     Option.fromNullable(hint),
     Option.filter(({ status }) => status === "answered"),
-    Option.flatMap(({ id, answer, citations }) =>
+    Option.flatMap(({ id, answer, citations, sources = [] }) =>
       Option.all({
         id: Option.some(id),
         answer: Option.filter(Option.fromNullable(answer), (text) => text.trim().length > 0),
         citations: Schema.decodeUnknownOption(PostReplyHintCitationsSchema)(citations),
+        messages: Option.some(hintMessages(sources, viewerId)),
       }),
     ),
     Option.getOrNull,

@@ -53,6 +53,7 @@ export const promoteLockedAppConversation = Effect.fn("appConversation.promoteLo
       activityId: eventId,
     });
     yield* insertConversationSurface({
+      engaged: true,
       postId: post.id,
       teamId: team.id,
       ...surfaceTitle(post),

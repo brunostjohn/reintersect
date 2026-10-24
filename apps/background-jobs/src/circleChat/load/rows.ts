@@ -6,6 +6,7 @@ import { Array, Duration, Effect } from "effect";
 import { LOOKAHEAD_LIMIT, PLACE_TARGET_LIMIT, STREAM_WINDOW } from "#circleChat/constants";
 import { FINAL_FAILURE, SOURCE_EXCLUDED } from "#circleChat/place/logRows";
 import { postInputWhere, structuringInputWhere } from "./crossable.ts";
+import { describeRows } from "./descriptions.ts";
 import { STRUCTURING_MESSAGE_SELECT } from "./messages.ts";
 
 const IN_STREAM = { streamEntry: { isNot: null } } as const;
@@ -44,7 +45,7 @@ const placeTargetRows = Effect.fn("circleChat.load.placeTargets")(function* ({
   });
 
   return {
-    rows: Array.take(rows, PLACE_TARGET_LIMIT),
+    rows: yield* describeRows(Array.take(rows, PLACE_TARGET_LIMIT)),
     remaining: rows.length > PLACE_TARGET_LIMIT,
   };
 });
@@ -69,7 +70,7 @@ const recheckTargetRows = Effect.fn("circleChat.load.recheckTargets")(function* 
     select: STRUCTURING_MESSAGE_SELECT,
   });
 
-  return { rows, remaining: false };
+  return { rows: yield* describeRows(rows), remaining: false };
 });
 
 export const loadTargetRows = (options: LoadTargetRowsOptions) =>
@@ -117,7 +118,7 @@ export const loadBatchTargetRows = Effect.fn("circleChat.load.batchTargets")(fun
   });
 
   return {
-    rows: Array.take(rows, PLACE_TARGET_LIMIT),
+    rows: yield* describeRows(Array.take(rows, PLACE_TARGET_LIMIT)),
     remaining: rows.length > PLACE_TARGET_LIMIT,
   };
 });
@@ -141,7 +142,7 @@ export const loadStreamRows = Effect.fn("circleChat.load.streamRows")(function* 
     select: STRUCTURING_MESSAGE_SELECT,
   });
 
-  return Array.reverse(rows);
+  return yield* describeRows(Array.reverse(rows));
 });
 
 export const loadLookaheadRows = Effect.fn("circleChat.load.lookaheadRows")(function* ({
@@ -151,13 +152,14 @@ export const loadLookaheadRows = Effect.fn("circleChat.load.lookaheadRows")(func
   const db = yield* PrismaService;
 
   const crossable = yield* structuringInputWhere(teamId);
-
-  return yield* db.teamMessageBoardPostComment.findMany({
+  const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: { teamId, createdAt: { gt: through }, ...IN_STREAM, AND: [crossable] },
     orderBy: OLDEST_FIRST,
     take: LOOKAHEAD_LIMIT,
     select: STRUCTURING_MESSAGE_SELECT,
   });
+
+  return yield* describeRows(rows);
 });
 
 export const loadCardMessageRows = Effect.fn("circleChat.load.cardMessages")(function* (
@@ -174,5 +176,5 @@ export const loadCardMessageRows = Effect.fn("circleChat.load.cardMessages")(fun
     select: STRUCTURING_MESSAGE_SELECT,
   });
 
-  return Array.reverse(rows);
+  return yield* describeRows(Array.reverse(rows));
 });

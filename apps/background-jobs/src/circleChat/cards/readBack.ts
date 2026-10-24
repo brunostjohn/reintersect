@@ -8,7 +8,9 @@ export const CARD_READ_BACK_SELECT = {
   titleSource: true,
   titleText: true,
   whereStands: true,
+  lineShown: true,
   openQuestions: true,
+  engaged: true,
 } satisfies Prisma.ConversationCardSelect;
 
 export type CardReadBack = Prisma.ConversationCardGetPayload<{
@@ -29,8 +31,10 @@ const cardMatchesUpdate = (card: CardReadBack, update: CardUpdate) => {
     Option.isNone(Option.fromNullable(update.agreedStatement)) &&
     !Option.exists(machineTitle, (titleText) => titleText !== card.titleText) &&
     (update.whereStands === undefined || update.whereStands === card.whereStands) &&
+    (update.lineShown === undefined || update.lineShown === card.lineShown) &&
     (update.openQuestions === undefined ||
-      sameOpenQuestions(card.openQuestions, update.openQuestions))
+      sameOpenQuestions(card.openQuestions, update.openQuestions)) &&
+    (update.engaged === undefined || card.engaged)
   );
 };
 

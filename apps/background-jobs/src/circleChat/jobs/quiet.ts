@@ -1,34 +1,53 @@
 import type { Prisma } from "@reintersect/database";
 import type { CircleScope } from "#circleChat/types";
-import { QUIET_AFTER } from "@reintersect/chat-structuring/status";
+import {
+  applyStatusEvidence,
+  DOING_EXPIRES_AFTER,
+  OPEN_PHASES,
+  QUIET_AFTER,
+  QUIET_UNENGAGED_AFTER,
+} from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, Option } from "effect";
 import { captureCardOutcomes } from "#circleChat/cards/analytics";
 import { applyCardChanges } from "#circleChat/cards/apply";
 import { loadCardState } from "#circleChat/cards/load";
 import { statusCauseOf } from "#circleChat/cards/provenance";
-import { machinePhaseChange, statusChangeFor } from "#circleChat/cards/status";
+import { machinePhaseChange, statusStateOf } from "#circleChat/cards/status";
 import { structuringSettings } from "#circleChat/config";
 import { openCircles } from "#circleChat/place/circle";
+import { LINKED_PULL_REQUEST } from "#circleChat/status/work";
 import { SWEEP_JOB } from "./windows.ts";
 
 const QUIET_SWEEP_LIMIT = 100;
 
-interface QuietConversationOptions {
+interface SweepConversationOptions {
   readonly circle: CircleScope;
   readonly postId: string;
   readonly atMs: number;
+  readonly workAtMs: ReadonlyArray<number>;
+  readonly engaged: boolean;
 }
 
-const quietConversation = Effect.fn("circleChat.sweep.quietConversation")(function* ({
+const sweepConversation = Effect.fn("circleChat.sweep.conversation")(function* ({
   circle,
   postId,
   atMs,
-}: QuietConversationOptions) {
+  workAtMs,
+  engaged,
+}: SweepConversationOptions) {
   const state = yield* loadCardState({ teamId: circle.teamId, postId });
-  const change = Option.flatMap(state, (current) =>
-    statusChangeFor(current, { _tag: "Sweep", atMs }),
-  );
+  const change = Option.flatMap(state, (current) => {
+    const lastActivityAtMs =
+      current.phase === "doing"
+        ? Math.max(current.lastMessageAtMs, current.phaseChangedAtMs, ...workAtMs)
+        : current.lastMessageAtMs;
+
+    return applyStatusEvidence(
+      { ...statusStateOf(current), lastActivityAtMs },
+      { _tag: "Sweep", atMs, engaged },
+    ).change;
+  });
 
   if (Option.isNone(change)) return false;
 
@@ -45,7 +64,7 @@ const quietConversation = Effect.fn("circleChat.sweep.quietConversation")(functi
   });
   const applied = yield* applyCardChanges({
     circle,
-    requestKey: `${SWEEP_JOB}-quiet-${postId}-${atMs}`,
+    requestKey: `${SWEEP_JOB}-${change.value.to}-${postId}-${atMs}`,
     authors: [],
     cardUpdates: [],
     phaseChange: Option.some(phaseChange),
@@ -75,6 +94,27 @@ const quietConversation = Effect.fn("circleChat.sweep.quietConversation")(functi
   return applied.phaseChanged;
 });
 
+const openCircleIds = Effect.fn("circleChat.sweep.openCircleIds")(function* (
+  where: Prisma.ConversationCardWhereInput,
+) {
+  const db = yield* PrismaService;
+
+  const circles = yield* db.conversationCard.findMany({
+    where,
+    distinct: ["teamId"],
+    select: { teamId: true },
+  });
+  const open = yield* openCircles(Array.map(circles, ({ teamId }) => teamId));
+
+  return Array.map(open, ({ teamId }) => teamId);
+});
+
+const SWEPT_CARD_SELECT = {
+  id: true,
+  teamId: true,
+  team: { select: { orgId: true } },
+} satisfies Prisma.ConversationCardSelect;
+
 export const sweepQuietConversations = Effect.fn("circleChat.sweep.quiet")(function* (
   nowMs: number,
 ) {
@@ -83,34 +123,140 @@ export const sweepQuietConversations = Effect.fn("circleChat.sweep.quiet")(funct
 
   if (settings.visibility === "shadow") return 0;
 
+  const since = new Date(nowMs - Duration.toMillis(QUIET_AFTER));
   const idle = {
     team: { kind: "chat" },
-    lastMessageAt: { lt: new Date(nowMs - Duration.toMillis(QUIET_AFTER)) },
-    phase: { notIn: ["doing", "quiet"] },
+    lastMessageAt: { lt: since },
+    phase: { in: [...OPEN_PHASES] },
     post: { mergedIntoPostId: null },
+    statusChanges: { none: { cause: "call_agreed", evidenceAt: { gte: since } } },
   } satisfies Prisma.ConversationCardWhereInput;
-  const circles = yield* db.conversationCard.findMany({
-    where: idle,
-    distinct: ["teamId"],
-    select: { teamId: true },
-  });
-  const open = yield* openCircles(Array.map(circles, ({ teamId }) => teamId));
+  const teamIds = yield* openCircleIds(idle);
 
-  if (!Array.isNonEmptyReadonlyArray(open)) return 0;
+  if (!Array.isNonEmptyReadonlyArray(teamIds)) return 0;
 
   const cards = yield* db.conversationCard.findMany({
-    where: { ...idle, teamId: { in: Array.map(open, ({ teamId }) => teamId) } },
-    select: { id: true, teamId: true, team: { select: { orgId: true } } },
+    where: { ...idle, teamId: { in: teamIds } },
+    select: SWEPT_CARD_SELECT,
     orderBy: { lastMessageAt: "asc" },
     take: QUIET_SWEEP_LIMIT,
   });
   const quieted = yield* Effect.forEach(cards, ({ id, teamId, team }) =>
-    quietConversation({
+    sweepConversation({
       circle: { teamId, organizationId: team.orgId, kind: "chat" },
       postId: id,
       atMs: nowMs,
+      workAtMs: [],
+      engaged: true,
     }),
   );
 
   return Array.filter(quieted, (changed) => changed).length;
+});
+
+export const sweepUnengagedConversations = Effect.fn("circleChat.sweep.unengaged")(function* (
+  nowMs: number,
+) {
+  const db = yield* PrismaService;
+  const settings = yield* structuringSettings;
+
+  if (settings.visibility === "shadow") return 0;
+
+  const since = new Date(nowMs - Duration.toMillis(QUIET_UNENGAGED_AFTER));
+  const idle = {
+    team: { kind: "chat" },
+    phase: "discussing",
+    engaged: false,
+    lastMessageAt: { lt: since, gte: new Date(nowMs - Duration.toMillis(QUIET_AFTER)) },
+    post: { mergedIntoPostId: null },
+    statusChanges: { none: { cause: "call_agreed", evidenceAt: { gte: since } } },
+  } satisfies Prisma.ConversationCardWhereInput;
+  const teamIds = yield* openCircleIds(idle);
+
+  if (!Array.isNonEmptyReadonlyArray(teamIds)) return 0;
+
+  const cards = yield* db.conversationCard.findMany({
+    where: { ...idle, teamId: { in: teamIds } },
+    select: SWEPT_CARD_SELECT,
+    orderBy: { lastMessageAt: "asc" },
+    take: QUIET_SWEEP_LIMIT,
+  });
+  const quieted = yield* Effect.forEach(cards, ({ id, teamId, team }) =>
+    sweepConversation({
+      circle: { teamId, organizationId: team.orgId, kind: "chat" },
+      postId: id,
+      atMs: nowMs,
+      workAtMs: [],
+      engaged: false,
+    }),
+  );
+
+  return Array.filter(quieted, (changed) => changed).length;
+});
+
+export const expireIdleDoing = Effect.fn("circleChat.sweep.doing")(function* (nowMs: number) {
+  const db = yield* PrismaService;
+  const settings = yield* structuringSettings;
+
+  if (settings.visibility === "shadow") return 0;
+
+  const since = new Date(nowMs - Duration.toMillis(DOING_EXPIRES_AFTER));
+  const stale = {
+    team: { kind: "chat" },
+    phase: "doing",
+    lastMessageAt: { lt: since },
+    phaseChangedAt: { lt: since },
+    post: {
+      mergedIntoPostId: null,
+      memberAgentConversations: { none: { purpose: "execute", updatedAt: { gte: since } } },
+      resources: {
+        none: { ...LINKED_PULL_REQUEST, resource: { externalUpdatedAt: { gte: since } } },
+      },
+    },
+  } satisfies Prisma.ConversationCardWhereInput;
+  const teamIds = yield* openCircleIds(stale);
+
+  if (!Array.isNonEmptyReadonlyArray(teamIds)) return 0;
+
+  const cards = yield* db.conversationCard.findMany({
+    where: { ...stale, teamId: { in: teamIds } },
+    select: {
+      ...SWEPT_CARD_SELECT,
+      post: {
+        select: {
+          memberAgentConversations: {
+            where: { purpose: "execute" },
+            orderBy: { updatedAt: "desc" },
+            take: 1,
+            select: { updatedAt: true },
+          },
+          resources: {
+            where: LINKED_PULL_REQUEST,
+            select: { resource: { select: { externalUpdatedAt: true } } },
+          },
+        },
+      },
+    },
+    orderBy: { lastMessageAt: "asc" },
+    take: QUIET_SWEEP_LIMIT,
+  });
+  const expired = yield* Effect.forEach(cards, ({ id, teamId, team, post }) =>
+    sweepConversation({
+      circle: { teamId, organizationId: team.orgId, kind: "chat" },
+      postId: id,
+      atMs: nowMs,
+      engaged: true,
+      workAtMs: Array.map(
+        [
+          ...Array.map(post.memberAgentConversations, ({ updatedAt }) => updatedAt),
+          ...Array.filterMap(post.resources, ({ resource }) =>
+            Option.fromNullable(resource.externalUpdatedAt),
+          ),
+        ],
+        (at) => at.getTime(),
+      ),
+    }),
+  );
+
+  return Array.filter(expired, (changed) => changed).length;
 });

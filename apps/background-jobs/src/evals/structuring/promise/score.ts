@@ -65,6 +65,9 @@ const dueReading = (gold: PromiseGold, row: PromiseCandidate) =>
     ? unstatedReading(gold, row.dueDate)
     : statedReading(gold.due.date, row.dueDate);
 
+const namesEverything = (gold: PromiseGold, row: PromiseCandidate) =>
+  Array.every(gold.names, (name) => row.text.toLowerCase().includes(name.toLowerCase()));
+
 const counterpartsMatch = (gold: PromiseGold, row: PromiseCandidate) =>
   Array.every(gold.counterpartIds, (id) => Array.contains(row.counterpartIds, id)) &&
   Array.every(
@@ -95,6 +98,10 @@ const judgeGold =
       matched,
       due: Option.map(matched, (row) => dueReading(gold, row)),
       counterpartsRight: Option.exists(matched, (row) => counterpartsMatch(gold, row)),
+      named: Option.map(
+        Option.filter(matched, () => Array.isNonEmptyReadonlyArray(gold.names)),
+        (row) => namesEverything(gold, row),
+      ),
       staleStands: Array.some(
         outcome.candidates,
         ownedOn(Option.toArray(Option.fromNullable(gold.replacesMessageId))),
@@ -190,6 +197,8 @@ const attributesOf = (golds: ReadonlyArray<JudgedGold>) => {
   const exact = countDue(golds, ["exact"]);
   const withinOneDay = countDue(golds, WITHIN_ONE_DAY);
   const invented = countDue(golds, ["invented"]);
+  const textJudged = Array.filter(golds, ({ named }) => Option.isSome(named)).length;
+  const textNamed = Array.filter(golds, ({ named }) => Option.contains(named, true)).length;
 
   return {
     owner: { flagged, right: truePositives, accuracy: ratio(truePositives, flagged) },
@@ -212,6 +221,7 @@ const attributesOf = (golds: ReadonlyArray<JudgedGold>) => {
       tolerated: countDue(golds, ["tolerated"]),
       rate: ratio(invented, unstated),
     },
+    text: { judged: textJudged, named: textNamed, rate: ratio(textNamed, textJudged) },
   };
 };
 

@@ -1,13 +1,16 @@
-import type { SettledOutput, StatusOutput } from "@reintersect/chat-structuring/contract";
+import type {
+  SettledOutput,
+  SettledProposal,
+  StatusOutput,
+} from "@reintersect/chat-structuring/contract";
 import type {
   ResolvedConversationOptions,
-  SecondKey,
   SnapshotOutputs,
 } from "#evals/structuring/status/resolved";
 import { CORPUS } from "@reintersect/chat-structuring/corpus";
 import { Array, Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { NO_SECOND_KEY, resolvedConversation } from "#evals/structuring/status/resolved";
+import { resolvedConversation } from "#evals/structuring/status/resolved";
 
 const script = Option.getOrThrow(Array.findFirst(CORPUS, ({ id }) => id === "waiting-on-kai"));
 
@@ -21,22 +24,23 @@ const status = (output: Partial<StatusOutput>) =>
     ...output,
   });
 
-const settled = (output: Partial<SettledOutput>) =>
-  Option.some<SettledOutput>({
-    agreed: true,
-    statement: "Retry for 24 hours, then dead letter with a replay button",
-    evidenceMessageIds: ["w055", "w056", "w057", "w058"],
-    confidence: 0.9,
-    ...output,
-  });
+const proposed = (proposalId: string, acceptanceIds: ReadonlyArray<string>): SettledProposal => ({
+  proposalId,
+  kind: "plan",
+  commits: true,
+  acceptanceIds,
+  objectionIds: [],
+  statement: "Go ahead with the proposal",
+});
 
-const readingsOf = (
-  conversation: string,
-  snapshots: ReadonlyArray<SnapshotOutputs>,
-  confirms: SecondKey = NO_SECOND_KEY,
-) =>
+const settled = (...proposals: ReadonlyArray<SettledProposal>) =>
+  Option.some<SettledOutput>({ proposals });
+
+const RETRY_PLAN = settled(proposed("w055", ["w056", "w057", "w058"]));
+
+const readingsOf = (conversation: string, snapshots: ReadonlyArray<SnapshotOutputs>) =>
   Array.map(
-    resolvedConversation({ script, conversation, snapshots, confirms }),
+    resolvedConversation({ script, conversation, snapshots }),
     ({ atMs, phase, waitingOn, agreedMessageId, ask }) => ({
       atMs,
       phase,
@@ -95,12 +99,8 @@ describe("frontier status output resolved the way a card refresh resolves it", (
   it("carries the agreement a snapshot recorded into the next, which neither asks nor drops it", () => {
     expect(
       readingsOf("webhook-timeouts", [
-        { atMs: 5_890_000, status: status({ statusId: "agreed" }), settled: settled({}) },
-        {
-          atMs: 7_000_000,
-          status: status({}),
-          settled: settled({ agreed: false, evidenceMessageIds: [] }),
-        },
+        { atMs: 5_890_000, status: status({ statusId: "agreed" }), settled: RETRY_PLAN },
+        { atMs: 7_000_000, status: status({}), settled: settled() },
       ]),
     ).toEqual([
       {
@@ -124,7 +124,7 @@ describe("frontier status output resolved the way a card refresh resolves it", (
     expect(
       Array.map(
         readingsOf("webhook-timeouts", [
-          { atMs: 5_890_000, status: status({ statusId: "agreed" }), settled: settled({}) },
+          { atMs: 5_890_000, status: status({ statusId: "agreed" }), settled: RETRY_PLAN },
           { atMs: 7_940_000, status: status({}), settled: Option.none() },
         ]),
         ({ phase, agreedMessageId }) => ({ phase, agreedMessageId }),
@@ -133,30 +133,6 @@ describe("frontier status output resolved the way a card refresh resolves it", (
       { phase: "agreed", agreedMessageId: "w055" },
       { phase: "doing", agreedMessageId: null },
     ]);
-  });
-
-  it("holds Agreed back while Jev refuses the agreement and asks again at the next refresh", () => {
-    const refusedFirst: SecondKey = (atMs) => atMs > 5_890_000;
-    const snapshots = [
-      { atMs: 5_890_000, status: status({ statusId: "agreed" }), settled: settled({}) },
-      { atMs: 7_000_000, status: status({}), settled: settled({}) },
-    ];
-
-    expect(
-      Array.map(
-        readingsOf("webhook-timeouts", snapshots, refusedFirst),
-        ({ phase, agreedMessageId, asked }) => ({ phase, agreedMessageId, asked }),
-      ),
-    ).toEqual([
-      { phase: "discussing", agreedMessageId: null, asked: true },
-      { phase: "agreed", agreedMessageId: "w055", asked: true },
-    ]);
-    expect(
-      Array.map(
-        readingsOf("webhook-timeouts", snapshots, () => false),
-        ({ phase }) => phase,
-      ),
-    ).toEqual(["discussing", "discussing"]);
   });
 });
 
@@ -168,7 +144,6 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
     Array.map(
       resolvedConversation({
         script: Option.getOrThrow(Array.findFirst(CORPUS, ({ id }) => id === scriptId)),
-        confirms: NO_SECOND_KEY,
         ...options,
       }),
       ({ atMs, phase, waitingOn, agreedMessageId }) => ({
@@ -191,7 +166,7 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
               waitingOn: ["ada"],
               evidenceMessageIds: ["a43"],
             }),
-            settled: settled({ evidenceMessageIds: ["a26", "a27", "a30", "a31"] }),
+            settled: settled(proposed("a26", ["a27"]), proposed("a30", ["a31"])),
           },
           {
             atMs: 181_000,
@@ -199,7 +174,7 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
               statusId: "agreed",
               evidenceMessageIds: ["a30", "a31", "a43", "a44"],
             }),
-            settled: settled({ evidenceMessageIds: ["a30", "a31", "a43", "a44"] }),
+            settled: settled(proposed("a30", ["a31", "a44"])),
           },
         ],
       }),
@@ -217,7 +192,7 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
           {
             atMs: 1_270_000,
             status: status({ statusId: "agreed", evidenceMessageIds: ["t035", "t036", "t037"] }),
-            settled: settled({ evidenceMessageIds: ["t031", "t032", "t035", "t036", "t037"] }),
+            settled: settled(proposed("t031", ["t032"]), proposed("t035", ["t036", "t037"])),
           },
           {
             atMs: 4_320_000,
@@ -242,7 +217,10 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
     ]);
   });
 
-  it("reads Kai's yep and Ada's yes please as answers to questions, not agreements", () => {
+  it("takes no agreement from Kai's yep and Ada's yes please once the settled answer reads them as a task request and a favour", () => {
+    const shipTonight: SettledProposal = { ...proposed("a01", ["a03"]), kind: "task_request" };
+    const postFirst: SettledProposal = { ...proposed("a21", ["a22"]), kind: "logistics" };
+
     expect(
       readingsIn("acks-and-turn-taking", {
         conversation: "reactions-migration",
@@ -259,7 +237,7 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
           {
             atMs: 7800,
             status: status({ statusId: "agreed", evidenceMessageIds: ["a01", "a03"] }),
-            settled: settled({ evidenceMessageIds: ["a01", "a03"] }),
+            settled: settled(shipTonight),
           },
           {
             atMs: 49_300,
@@ -268,7 +246,7 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
               waitingOn: ["ada"],
               evidenceMessageIds: ["a21"],
             }),
-            settled: settled({ evidenceMessageIds: ["a01", "a03"] }),
+            settled: settled(shipTonight),
           },
           {
             atMs: 52_800,
@@ -276,7 +254,7 @@ describe("corpus moments resolved under option B and the addressee rule", () => 
               statusId: "agreed",
               evidenceMessageIds: ["a01", "a03", "a21", "a22"],
             }),
-            settled: settled({ evidenceMessageIds: ["a01", "a03", "a21", "a22"] }),
+            settled: settled(shipTonight, postFirst),
           },
         ],
       }),

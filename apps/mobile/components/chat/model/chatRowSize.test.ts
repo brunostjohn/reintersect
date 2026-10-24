@@ -41,6 +41,7 @@ const DISCUSSING: ConversationLabel = {
   titleSource: "machine",
   status: {
     phase: "discussing",
+    engaged: true,
     circleStatusId: null,
     label: null,
     icon: null,

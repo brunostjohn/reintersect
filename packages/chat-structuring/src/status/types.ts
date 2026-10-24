@@ -1,5 +1,5 @@
 import type { Array, Option } from "effect";
-import type { Act, ChatMessage, StatusPhase } from "#contract/index";
+import type { Act, ChatMessage, SettledProposal, StatusPhase } from "#contract/index";
 import type { StatusEvidence } from "./evidence.ts";
 
 export type StatusSetter = "machine" | "person";
@@ -13,6 +13,8 @@ export interface StatusState {
   readonly openWork: ReadonlyArray<string>;
   readonly decided: boolean;
   readonly agreed: boolean;
+  readonly resumePhase: StatusPhase;
+  readonly saidInChat: boolean;
   readonly cause: StatusEvidence;
 }
 
@@ -35,6 +37,8 @@ export interface StatusProposal {
   readonly openWork: ReadonlyArray<string>;
   readonly decided: boolean;
   readonly agreed: boolean;
+  readonly resumePhase: StatusPhase;
+  readonly saidInChat: boolean;
 }
 
 export interface ActedMessage {
@@ -60,6 +64,14 @@ export interface FollowUpPing {
   readonly mentions: Array.NonEmptyReadonlyArray<string>;
 }
 
+export type ChatWorkShape = "finished" | "answered" | "fulfilled" | "doing";
+
+export interface ChatWorkEvidence {
+  readonly messageIds: Array.NonEmptyReadonlyArray<string>;
+  readonly endsAt: number;
+  readonly shape: ChatWorkShape;
+}
+
 export interface RoomAsk {
   readonly messageId: string;
   readonly askedBy: string;
@@ -74,6 +86,12 @@ export interface AgreedCandidate {
   readonly evidenceMessageIds: Array.NonEmptyReadonlyArray<string>;
   readonly reactionSupporters: ReadonlyArray<string>;
   readonly disputed: boolean;
+}
+
+export interface AgreedProposal {
+  readonly proposal: SettledProposal;
+  readonly candidate: AgreedCandidate;
+  readonly reachedAtMs: number;
 }
 
 export interface TimedReaction {
@@ -115,10 +133,16 @@ export type StatusViolation =
   | "roomWithoutWaiting"
   | "unknownEvidence"
   | "evidenceMissesPerson"
-  | "roomWithoutOpenAsk";
+  | "roomWithoutOpenAsk"
+  | "doneWithoutFinish"
+  | "doneWithoutAck"
+  | "doneReopened"
+  | "doingWithoutWork"
+  | "doingFinished";
 
 export type SettledViolation =
-  | "noEvidence"
-  | "unknownEvidence"
-  | "onlyProposer"
-  | "belowConfidence";
+  | "unknownMessage"
+  | "tooManyProposals"
+  | "duplicateProposal"
+  | "notAfterProposal"
+  | "emptyStatement";

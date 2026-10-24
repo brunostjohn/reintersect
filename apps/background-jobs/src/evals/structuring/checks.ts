@@ -1,7 +1,7 @@
 import type { MessageAnchor } from "@reintersect/chat-structuring/rules";
 import type { ChatScript, ScriptEvent } from "@reintersect/chat-structuring/script";
 import type { LabelEntry } from "@reintersect/chat-structuring/simulate";
-import type { StatusEvidence } from "@reintersect/chat-structuring/status";
+import type { ChatWorkPhase, StatusEvidence } from "@reintersect/chat-structuring/status";
 import { newConversationKey, SMALLTALK } from "@reintersect/chat-structuring/contract";
 import {
   exactMatchScore,
@@ -12,12 +12,19 @@ import {
 import { tier0 } from "@reintersect/chat-structuring/rules";
 import {
   chatMessagesAt,
+  goldLabels,
   interleave,
   scriptMessages,
   validateScript,
 } from "@reintersect/chat-structuring/script";
 import { buildCards, CASCADE_SIMULATION } from "@reintersect/chat-structuring/simulate";
-import { initialStatus, replayStatus } from "@reintersect/chat-structuring/status";
+import {
+  actOver,
+  doingEvidence,
+  doneEvidence,
+  initialStatus,
+  replayStatus,
+} from "@reintersect/chat-structuring/status";
 import { Array, Either, HashSet, Option, pipe, Record } from "effect";
 
 const PARITY_TOLERANCE = 1e-3;
@@ -214,17 +221,56 @@ const evidenceFor = (event: ScriptEvent, conversation: string): Option.Option<St
   return Option.none();
 };
 
+const CHAT_WORK: ReadonlyArray<readonly [ChatWorkPhase, typeof doneEvidence]> = [
+  ["done", doneEvidence],
+  ["doing", doingEvidence],
+];
+
+const everyMessage = () => true;
+
+interface ChatWorkAtOptions {
+  readonly script: ChatScript;
+  readonly conversation: string;
+  readonly atMs: number;
+}
+
+const chatWorkAt = ({ script, conversation, atMs }: ChatWorkAtOptions) => {
+  const gold = goldLabels(script);
+  const acted = actOver(
+    Array.filter(chatMessagesAt(script, atMs), ({ id }) => gold.get(id) === conversation),
+  );
+
+  return Array.findFirst(CHAT_WORK, ([phase, evidenceOf]) =>
+    Option.map(
+      evidenceOf(acted, everyMessage),
+      ({ messageIds }): StatusEvidence => ({
+        _tag: "Inference",
+        atMs,
+        evidenceAtMs: atMs,
+        source: "chat",
+        phase,
+        waitingOn: [],
+        waitingOnRoom: false,
+        evidenceMessageIds: messageIds,
+        confidence: 1,
+      }),
+    ),
+  );
+};
+
 const EVENT_PHASES: ReadonlyArray<string> = ["decided", "doing", "done"];
 
 export const stateMachineCheck = (script: ChatScript) =>
   Array.filterMap(
     Array.filter(script.expectations.status, ({ phase }) => Array.contains(EVENT_PHASES, phase)),
     ({ atMs, conversation, phase }) => {
-      const evidence = Array.filterMap(script.events, (event) => evidenceFor(event, conversation));
-      const states = Array.drop(replayStatus(initialStatus(0), evidence), 1);
+      const events = Array.filterMap(script.events, (event) =>
+        Option.filter(evidenceFor(event, conversation), (found) => found.atMs <= atMs),
+      );
+      const evidence = [...events, ...Option.toArray(chatWorkAt({ script, conversation, atMs }))];
       const reached = pipe(
-        Array.findLast(Array.zip(evidence, states), ([event]) => event.atMs <= atMs),
-        Option.map(([, state]) => state.phase),
+        Array.last(Array.drop(replayStatus(initialStatus(0), evidence), 1)),
+        Option.map((state) => state.phase),
       );
 
       return Option.contains(reached, phase)

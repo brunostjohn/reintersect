@@ -29,6 +29,7 @@ export const labelOf = (conversationId: string, phase: ConversationPhase): Conve
   titleSource: "machine",
   status: {
     phase,
+    engaged: true,
     circleStatusId: null,
     label: null,
     icon: null,

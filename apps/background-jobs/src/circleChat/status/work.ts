@@ -1,3 +1,4 @@
+import type { Prisma } from "@reintersect/database";
 import type { ConversationStatusEvent } from "#circleChat/status/schema";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -24,6 +25,12 @@ const LINEAR_WORK_STATES = {
 } as const satisfies Record<typeof LinearStateTypeSchema.Type, "in_progress" | "done" | "canceled">;
 
 const LINKED_BINDINGS = ["post", "tool", "write_back"] as const;
+
+export const LINKED_PULL_REQUEST = {
+  dismissedAt: null,
+  boundBy: { in: [...LINKED_BINDINGS] },
+  externalRef: { startsWith: PULL_REQUEST_PREFIX },
+} satisfies Prisma.PostResourceWhereInput;
 
 export interface WorkSnapshot {
   readonly state: string | null;
@@ -72,6 +79,21 @@ export const workStatusEvent = (
 
   return Option.none();
 };
+
+export const linkedPullRequests = Effect.fn("circleChat.status.linkedPullRequests")(function* (
+  postId: string,
+) {
+  const db = yield* PrismaService;
+
+  const bound = yield* db.postResource.findMany({
+    where: { ...LINKED_PULL_REQUEST, postId },
+    select: { externalRef: true, resource: { select: { state: true, details: true } } },
+  });
+
+  return Array.filterMap(bound, ({ externalRef, resource }) =>
+    Option.map(pullRequestState(resource), (state) => ({ reference: externalRef, state })),
+  );
+});
 
 const isWorkStarted = (event: ConversationStatusEvent) =>
   (event._tag === "PullRequest" && event.state === "open") ||

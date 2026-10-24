@@ -10,7 +10,7 @@ import { BRUNO_CTX, FABIA_CTX, runMutator } from "@reintersect/zero/test";
 import { Effect, Option, TestClock } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { runCardRefresh } from "#circleChat/cards/refresh";
-import { cardTestLayer, sendAt } from "#circleChat/cards/testFixtures";
+import { cardTestLayer, sendAt, settledAnswer } from "#circleChat/cards/testFixtures";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 
 const ids = { proposal: "", agreement: "" };
@@ -26,14 +26,14 @@ const agreedAnswers = (task: string): unknown => {
     };
   }
   if (task === "settled") {
-    return {
-      agreed: true,
+    return settledAnswer({
+      proposalId: ids.proposal,
+      acceptanceIds: [ids.agreement],
       statement: "Ship the pricing page on Friday",
-      evidenceMessageIds: [ids.proposal, ids.agreement],
-      confidence: 0.92,
-    };
+    });
   }
-  if (task === "line") return { line: "Bruno and Fabia agreed on Friday, and Fabia owns the copy" };
+  if (task === "line")
+    return { line: "Bruno and Fabia agreed on Friday, and Fabia owns the copy", show: true };
 
   return { title: "Pricing page ship date" };
 };
@@ -49,7 +49,7 @@ const PERSON_TITLE_ANSWERS: Record<string, unknown> = {
     evidenceMessageIds: [],
     confidence: 0.6,
   },
-  line: { line: "Fabia is writing the launch email" },
+  line: { line: "Fabia is writing the launch email", show: true },
   title: { title: "A title nobody asked for" },
 };
 
@@ -115,7 +115,7 @@ describe("runCardRefresh", () => {
           agreedStatement: "Ship the pricing page on Friday",
           agreedMessageId: ids.proposal,
           agreedEvidenceMessageIds: [ids.proposal, ids.agreement],
-          agreedProposalScore: 0.91,
+          agreedProposalScore: 1,
         });
         expect(card.agreedAt).not.toBeNull();
         expect(

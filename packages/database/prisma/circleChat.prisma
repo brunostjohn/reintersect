@@ -43,6 +43,7 @@ enum ConversationStatusCause {
   call_agreed
   quiet_sweep
   reopened
+  doing_expired
 }
 
 enum CircleStatusState {
@@ -174,6 +175,7 @@ model ConversationCard {
   phaseSource              ConversationChangeSource     @default(machine)
   phaseChangedAt           DateTime                     @default(now())
   whereStands              String?
+  lineShown                Boolean                      @default(false)
   waitingWhy               String?
   waitingOnRoom            Boolean                      @default(false)
   agreedStatement          String?
@@ -182,6 +184,7 @@ model ConversationCard {
   agreedEvidenceMessageIds String[]                     @default([])
   agreedAt                 DateTime?
   agreedProposalScore      Float?
+  engaged                  Boolean                      @default(false)
   openQuestions            Json                         @default("[]")
   lastMessageAt            DateTime                     @default(now())
   revision                 Int                          @default(0)

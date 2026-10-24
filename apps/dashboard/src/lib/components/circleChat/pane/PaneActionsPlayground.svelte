@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { ConversationSpec } from "./paneStoryFixtures";
+  import type { ConversationSpec, StoryCard } from "./paneStoryFixtures";
   import { Array } from "effect";
   import {
     BACKEND_SPECS,
@@ -28,6 +28,13 @@
 
   const cardsFor = (spec: ConversationSpec) =>
     storyCards(Array.map(BACKEND_SPECS, (each) => (each.key === spec.key ? spec : each)));
+
+  const notEngagedRow = (row: StoryCard): StoryCard => ({
+    ...row,
+    phase: "discussing",
+    engaged: false,
+    statusChanges: [],
+  });
 </script>
 
 <script lang="ts">
@@ -54,6 +61,8 @@
     decisionRun?: StoryDecisionRun;
     reactions?: boolean;
     describing?: LineStoryState;
+    notEngaged?: boolean;
+    lineHidden?: boolean;
     theme?: StoryTheme;
   }
 
@@ -66,6 +75,8 @@
     decisionRun,
     reactions = false,
     describing,
+    notEngaged = false,
+    lineHidden = false,
     theme,
   }: Props = $props();
 
@@ -75,12 +86,16 @@
     const built = cardsFor(spec);
     const entry = built.get(postId);
 
-    if (describing === undefined || entry === undefined) return built;
+    if (entry === undefined || (describing === undefined && !notEngaged && !lineHidden)) {
+      return built;
+    }
 
-    return new Map([
-      ...built,
-      [postId, { ...entry, card: describingRow(entry.card, { describing, now: STORY_NOW }) }],
-    ]);
+    const engagement = notEngaged ? notEngagedRow(entry.card) : entry.card;
+    const shown = lineHidden ? { ...engagement, lineShown: false } : engagement;
+    const row =
+      describing === undefined ? shown : describingRow(shown, { describing, now: STORY_NOW });
+
+    return new Map([...built, [postId, { ...entry, card: row }]]);
   });
   const base = $derived(paneViewFor({ state: "ready", cards }));
   const card = $derived(cards.get(postId)?.card);

@@ -21,23 +21,23 @@ import { PROMISE_CATEGORIES, PROMISE_SETS } from "#evals/structuring/promise/typ
 
 const CATEGORY_COUNTS: Readonly<Record<PromiseSet, Readonly<Record<string, number>>>> = {
   tuning: {
-    plain: 12,
+    plain: 17,
     relativeTime: 16,
     thirdParty: 12,
     offerConditional: 12,
-    intention: 12,
+    intention: 16,
     pastStatus: 12,
     question: 12,
-    acceptance: 13,
+    acceptance: 14,
     renegotiation: 11,
-    jokeIdiom: 13,
+    jokeIdiom: 15,
     agentQuote: 11,
-    callNoise: 13,
+    callNoise: 16,
     groupCounterpart: 11,
-    release: 12,
-    storedChange: 24,
+    release: 17,
+    storedChange: 28,
     quietChange: 10,
-    informal: 11,
+    informal: 18,
   },
   heldout: {
     plain: 6,
@@ -61,12 +61,12 @@ const CATEGORY_COUNTS: Readonly<Record<PromiseSet, Readonly<Record<string, numbe
 };
 
 const SOURCE_COUNTS = {
-  tuning: { dm: 90, circleChat: 74, call: 53 },
+  tuning: { dm: 103, circleChat: 87, call: 58 },
   heldout: { dm: 45, circleChat: 40, call: 27 },
 };
 
 const KIND_COUNTS = {
-  tuning: { window: 183, stored: 34 },
+  tuning: { window: 210, stored: 38 },
   heldout: { window: 94, stored: 18 },
 };
 
@@ -77,9 +77,9 @@ const SHOWN_PROMISE_MINIMUMS = {
 
 const DECOY_MINIMUMS = { tuning: 70, heldout: 34 };
 
-const LABELLED_CHANGES = { tuning: 35, heldout: 18 };
+const LABELLED_CHANGES = { tuning: 42, heldout: 18 };
 
-const REACHABLE_CHANGES = { tuning: 25, heldout: 13 };
+const REACHABLE_CHANGES = { tuning: 32, heldout: 13 };
 
 const RELEASE_HARD_NEGATIVE_MINIMUMS = { tuning: 12, heldout: 7 };
 

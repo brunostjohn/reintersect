@@ -39,6 +39,7 @@ const gold = (messageId: string, overrides: Partial<PromiseGold> = {}): PromiseG
   counterpartIds: ["ada"],
   optionalCounterpartIds: [],
   text: "Send the deck",
+  names: [],
   due: null,
   softDueDate: null,
   replacesMessageId: null,
@@ -272,7 +273,24 @@ describe("scorePromises", () => {
       f1: 0,
     });
     expect(empty.inventedDue.rate).toBe(0);
+    expect(empty.text).toEqual({ judged: 0, named: 0, rate: 0 });
     expect(empty.changes).toMatchObject({ falseClosures: 0, missed: 0 });
+  });
+
+  it("checks the names a label asks for only on found promises, ignoring case", () => {
+    const named = gold("n/m1", { names: ["Dana", "quote"] });
+    const scored = scorePromises([
+      scoringCase(example("n1", { gold: [named] }), {
+        candidates: [row("n/m1", { text: "Email dana the revised Quote" })],
+      }),
+      scoringCase(example("n2", { gold: [{ ...named, messageId: "n2/m1" }] }), {
+        candidates: [row("n2/m1", { text: "Email her" })],
+      }),
+      scoringCase(example("n3", { gold: [{ ...named, messageId: "n3/m1" }] })),
+      scoringCase(example("n4", { gold: [gold("n4/m1")] }), { candidates: [row("n4/m1")] }),
+    ]);
+
+    expect(scored.text).toEqual({ judged: 2, named: 1, rate: 0.5 });
   });
 });
 

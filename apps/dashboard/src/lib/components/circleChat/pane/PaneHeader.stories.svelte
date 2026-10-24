@@ -145,6 +145,22 @@
     await expectLayout(context.canvasElement, "full");
   };
 
+  const hidesTheStatus = (layout: "full" | "bar") => async (context: PlayContext) => {
+    await paneScroll(context);
+    await expectLayout(context.canvasElement, layout);
+    await expect(liveHeader(context.canvasElement)?.querySelector("[data-status-chip]")).toBeNull();
+  };
+
+  const hidesTheLine = async (context: PlayContext) => {
+    await fitsOnTheFullHeader(context);
+
+    const header = liveHeader(context.canvasElement);
+
+    await expect(header?.querySelector("[data-smart-line-text]")).toBeNull();
+    await expect(header?.querySelector("[data-smart-line-pending]")).toBeNull();
+    await expect(header?.querySelector("[data-status-chip]")).not.toBeNull();
+  };
+
   const pendingLine = (canvasElement: HTMLElement) =>
     liveHeader(canvasElement)?.querySelector("[data-smart-line-pending]");
 
@@ -294,6 +310,50 @@
   name="Bar summary opens the sections, dark"
   args={{ theme: "dark", ...TALL }}
   play={sectionsFromTheSummary}
+/>
+
+<Story
+  name="Not engaged yet, bar with no status, dark"
+  args={{ theme: "dark", ...TALL, notEngaged: true }}
+  play={hidesTheStatus("bar")}
+/>
+
+<Story
+  name="Not engaged yet, bar with no status, light"
+  args={{ theme: "light", ...TALL, notEngaged: true }}
+  play={hidesTheStatus("bar")}
+/>
+
+<Story
+  name="Not engaged yet, full header with no status, dark"
+  args={{ theme: "dark", scenario: "short", notEngaged: true }}
+  play={hidesTheStatus("full")}
+/>
+
+<Story
+  name="Phone, not engaged yet, bar with no status, dark"
+  args={{ theme: "dark", ...TALL, notEngaged: true }}
+  globals={PHONE}
+  play={hidesTheStatus("bar")}
+/>
+
+<Story
+  name="Line not worth showing, full header with no line, dark"
+  args={{ theme: "dark", scenario: "short", lineHidden: true }}
+  play={hidesTheLine}
+/>
+
+<Story
+  name="Line not worth showing, full header with no line, light"
+  args={{ theme: "light", scenario: "short", lineHidden: true }}
+  play={hidesTheLine}
+/>
+
+<Story
+  name="Phone, line not worth showing, full header with no line, dark"
+  args={{ theme: "dark", scenario: "short", lineHidden: true }}
+  globals={PHONE}
+  play={hidesTheLine}
 />
 
 <Story

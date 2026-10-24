@@ -84,6 +84,7 @@ const FILED_CHAT_REPLY_CARD = {
   titleText: FILED_CHAT_REPLY_TITLE,
   titleSource: "machine",
   phase: "done",
+  engaged: true,
   circleStatus: undefined,
   team: circle,
 };
@@ -127,7 +128,11 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     lastEventAt: at(12),
     reasonActor: actorOf("ada"),
     circle,
-    card: { titleText: "Public API rate limits for Bramble's sync", phase: "waiting" },
+    card: {
+      titleText: "Public API rate limits for Bramble's sync",
+      phase: "waiting",
+      engaged: true,
+    },
   },
   {
     ...base,
@@ -224,7 +229,7 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     lastEventAt: at(86),
     reasonActor: actorOf("theo"),
     circle,
-    card: { titleText: "Too many Postgres connections at 9am", phase: "doing" },
+    card: { titleText: "Too many Postgres connections at 9am", phase: "doing", engaged: true },
   },
   {
     ...base,
@@ -266,7 +271,7 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     reasonAt: at(25),
     lastEventAt: at(25),
     circle,
-    card: { titleText: "SDK 0.9 release and changelog", phase: "discussing" },
+    card: { titleText: "SDK 0.9 release and changelog", phase: "discussing", engaged: true },
   },
   {
     ...base,
@@ -281,7 +286,7 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     lastEventAt: at(70),
     reasonActor: actorOf("mira"),
     circle,
-    card: { titleText: "Launch the pricing page on Thursday", phase: "decided" },
+    card: { titleText: "Launch the pricing page on Thursday", phase: "decided", engaged: true },
   },
   {
     ...base,

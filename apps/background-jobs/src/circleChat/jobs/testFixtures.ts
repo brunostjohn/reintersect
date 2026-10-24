@@ -10,12 +10,12 @@ import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, postClientMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, createAllDbsLayer, runMutator } from "@reintersect/zero/test";
 import { Array, Clock, ConfigProvider, Effect, Layer, Option, Redacted } from "effect";
-import { jevLayer, PASSING_JEV } from "#circleChat/cards/testFixtures";
 import { DormantCardSearch } from "#circleChat/load/retrieval";
 import { CircleChatPeriodicSchedulingTest } from "#circleChat/periodicScheduling";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { NotificationsTestLayer } from "#testFixtures/notifications";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 import { StructuringSchedulingLive } from "./scheduler.ts";
 import { StructuringScheduling } from "./scheduling.ts";
 
@@ -39,7 +39,7 @@ export const StructuringTestLayer = Layer.mergeAll(
   ),
   CircleChatPeriodicSchedulingTest,
   NotificationsTestLayer,
-  jevLayer(PASSING_JEV),
+  TypeSafeUnconfiguredTestLayer,
 );
 
 export const withConfig = (entries: ReadonlyArray<readonly [string, string]>) =>

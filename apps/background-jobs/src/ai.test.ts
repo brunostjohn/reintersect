@@ -307,6 +307,32 @@ describe("generateObject", () => {
     }).pipe(Effect.provide(testLayer([{ status: 200, body: cacheWrite }], sent)));
   });
 
+  it.effect("shortens a cache key the provider would reject to a stable 64 characters", () => {
+    const sent: Array<HttpClientRequest.HttpClientRequest> = [];
+    const longKey = `circle-chat:settled:${"raise-we-changed-it-to-1-million-to-fill-up-round-faster".repeat(2)}`;
+    const send = (key: string) =>
+      generateObject({
+        model: "openai/gpt-6-luna",
+        prompt: { ...cacheablePrompt, cache: { key, ttl: "30m" } },
+        schema: Schema.Struct({ answer: Schema.String }),
+        observability: { spanName: "memory_extraction_initial" },
+      }).pipe(provideTestAiTrace());
+    const answer = { status: 200, body: chatCompletion('{"answer":"42"}') };
+
+    return Effect.gen(function* () {
+      yield* send(longKey);
+      yield* send(longKey);
+      yield* send(`${longKey}-other`);
+
+      const keys = sent.map((request) => sentPrompt(request)?.prompt_cache_key);
+
+      expect(keys.every((key) => key !== undefined && key.length <= 64)).toBe(true);
+      expect(keys[0]).toBe(keys[1]);
+      expect(keys[0]).not.toBe(keys[2]);
+      expect(keys[0]?.startsWith("circle-chat:settled:")).toBe(true);
+    }).pipe(Effect.provide(testLayer([answer, answer, answer], sent)));
+  });
+
   it.effect("sends a cacheable prompt as one plain message to other models", () => {
     const sent: Array<HttpClientRequest.HttpClientRequest> = [];
 

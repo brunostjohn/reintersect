@@ -64,6 +64,7 @@ const eventEvidence = ({ event, conversation, members }: EventEvidenceOptions) =
               _tag: "Inference",
               atMs,
               evidenceAtMs: atMs,
+              source: "call",
               phase: "agreed",
               waitingOn: [],
               waitingOnRoom: false,
@@ -121,13 +122,18 @@ const rulesOutputs = ({ acted }: RefreshInput): RefreshOutputs => {
     settled: (ask) =>
       ask.trigger === "candidate"
         ? Option.some({
-            agreed: true,
-            statement: "",
-            evidenceMessageIds: ask.candidate.evidenceMessageIds,
-            confidence: 1,
+            proposals: [
+              {
+                proposalId: ask.candidate.proposalId,
+                kind: "plan" as const,
+                commits: true,
+                acceptanceIds: Array.drop(ask.candidate.evidenceMessageIds, 1),
+                objectionIds: [],
+                statement: "The proposal the rules found",
+              },
+            ],
           })
         : Option.none(),
-    confirms: () => true,
   };
 };
 

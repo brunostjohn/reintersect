@@ -1,6 +1,13 @@
 import type { ActedMessage, PendingAsk, WaitingEvidence } from "./types.ts";
 import { Array, Option } from "effect";
-import { ASK_ACTS, asksPerson, followUpPings, hasAnyAct, reactedBy } from "./acted.ts";
+import {
+  ASK_ACTS,
+  asksPerson,
+  followUpPings,
+  hasAnyAct,
+  reactedBy,
+  waitablePeople,
+} from "./acted.ts";
 import { roomAsks } from "./room.ts";
 
 const respondedSince = (since: ReadonlyArray<ActedMessage>, personId: string) =>
@@ -16,8 +23,8 @@ export const pendingAsks = (acted: ReadonlyArray<ActedMessage>) =>
 
     const since = Array.drop(acted, index);
     const pending = Array.filter(
-      entry.addressedTo,
-      (personId) => personId !== entry.message.authorId && !respondedSince(since, personId),
+      waitablePeople(entry),
+      (personId) => !respondedSince(since, personId),
     );
 
     return Array.match(pending, {

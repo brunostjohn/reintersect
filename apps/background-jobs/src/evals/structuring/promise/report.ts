@@ -52,7 +52,7 @@ const integrityLines = ({ integrity, productionMinConfidence }: PromiseReport) =
 ];
 
 const headlineLines = ({ score, minConfidence }: PromiseReport) => {
-  const { detection, owner, counterparts, due, inventedDue, push } = score;
+  const { detection, owner, counterparts, due, inventedDue, push, text } = score;
 
   return [
     `detection at confidence cut-off ${minConfidence.toFixed(2)}, counting the promises that stand once every change is applied: precision ${share(detection.truePositives, detection.predicted)}, recall ${share(detection.truePositives, detection.gold)}, F1 ${cell(detection.f1)}; ${detection.falsePositives} false positives, ${detection.falseNegatives} missed`,
@@ -62,6 +62,7 @@ const headlineLines = ({ score, minConfidence }: PromiseReport) => {
     `due date among found promises that state a day: exact ${share(due.exact, due.stated)}, within one day ${share(due.withinOneDay, due.stated)}, ${due.missed} given no due time`,
     `invented due times among found promises that state no day: ${share(inventedDue.invented, inventedDue.unstated)}, ${inventedDue.tolerated} same-day guesses tolerated`,
     `rows that carry a due time, so could push: ${push.rows}, of which a real promise with the date right to within a day: ${share(push.right, push.rows)}`,
+    `text that names what the line leaves to context, among found promises labelled with names: ${share(text.named, text.judged)}`,
   ];
 };
 

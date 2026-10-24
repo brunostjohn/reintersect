@@ -1,4 +1,8 @@
-import type { ChatMessage, StatusOutput } from "@reintersect/chat-structuring/contract";
+import type {
+  ChatMessage,
+  SettledOutput,
+  StatusOutput,
+} from "@reintersect/chat-structuring/contract";
 import type { CardState, ResolvableCard } from "#circleChat/cards/types";
 import { describe, expect, it } from "@effect/vitest";
 import {
@@ -118,11 +122,84 @@ describe("a micro-agreement after Agreed, resolved the way a card refresh resolv
     expect(
       changeAfter(
         contextFor(
-          Array.append(messages, say(8, "ada", "I don't think Friday works anymore")),
+          Array.append(
+            messages,
+            say(8, "ada", "I don't think Friday works anymore", { replyToId: "m1" }),
+          ),
           agreedState("m1"),
         ),
       ).change,
     ).toEqual(Option.some("agreed -> discussing"));
+  });
+
+  it("keeps a chat agreement through pushback on something else", () => {
+    expect(
+      changeAfter(
+        contextFor(
+          Array.append(messages, say(8, "ada", "I don't think the draft link works")),
+          agreedState("m1"),
+        ),
+      ).change,
+    ).toEqual(Option.none());
+  });
+});
+
+describe("done and doing from the status task", () => {
+  const FIXED = Array.appendAll(AGREED, [
+    say(5, "rafe", "the export fix is live now"),
+    say(6, "kai", "nice"),
+  ]);
+
+  const answered = (statusId: string, evidenceMessageIds: ReadonlyArray<string>) =>
+    Option.some<StatusOutput>({
+      statusId,
+      waitingOn: [],
+      waitingOnRoom: false,
+      evidenceMessageIds,
+      confidence: 0.9,
+    });
+
+  const doing: CardState = {
+    ...agreedState(null),
+    phase: "doing",
+    agreedAtMs: null,
+    phaseChangedAtMs: BASE_MS + 4 * 60_000,
+  };
+
+  const resolvedFrom = (
+    state: CardState,
+    status: Option.Option<StatusOutput>,
+    saidInChat = false,
+  ) =>
+    resolveCardStatus({
+      context: contextFor(FIXED, state),
+      status,
+      agreement: Option.none(),
+      verdict: Option.none(),
+      nowMs: BASE_MS + 9 * 60_000,
+      saidInChat,
+    });
+
+  const moved = (resolved: ReturnType<typeof resolveCardStatus>) =>
+    Option.map(resolved.change, ({ from, to }) => `${from} -> ${to}`);
+
+  it("moves an Agreed conversation to Done over its held agreement", () => {
+    const resolved = resolvedFrom(agreedState("m1"), answered("done", ["m5", "m6"]));
+
+    expect(moved(resolved)).toEqual(Option.some("agreed -> done"));
+    expect(resolved.evidenceMessageIds).toEqual(["m5", "m6"]);
+    expect(Option.map(resolved.inferred, ({ inferredBy }) => inferredBy)).toEqual(
+      Option.some("status"),
+    );
+    expect(resolved.recorded).toEqual(Option.none());
+  });
+
+  it("takes a Doing said in chat to Done, never a Doing that work holds", () => {
+    expect(moved(resolvedFrom(doing, answered("done", ["m5", "m6"]), true))).toEqual(
+      Option.some("doing -> done"),
+    );
+    expect(moved(resolvedFrom(doing, answered("done", ["m5", "m6"])))).toEqual(Option.none());
+    expect(moved(resolvedFrom(doing, answered("discussing", []), true))).toEqual(Option.none());
   });
 });
 
@@ -155,18 +232,21 @@ describe("a thumbs-up-only agreement on a plan the rules never tag", () => {
       lastAsk: Option.none(),
       nowMs: BASE_MS + 9 * 60_000,
     });
+    const answer: SettledOutput = {
+      proposals: [
+        {
+          proposalId: "m1",
+          kind: "plan",
+          commits: true,
+          acceptanceIds: [],
+          objectionIds: [],
+          statement: "Launch Tuesday at noon",
+        },
+      ],
+    };
     const { agreement, verdict } = settledVerdict({
       ...agreementState,
-      messages,
-      settled: Option.map(ask, (asked) => ({
-        ask: asked,
-        output: Option.some({
-          agreed: true,
-          statement: "Launch Tuesday at noon",
-          evidenceMessageIds: ["m1"],
-          confidence: 0.9,
-        }),
-      })),
+      output: Option.as(ask, answer),
     });
     const resolved = resolveCardStatus({
       context,
@@ -262,18 +342,21 @@ describe("a question to someone in an Agreed conversation that the rules don't t
       lastAsk: Option.none(),
       nowMs: BASE_MS + 5 * 60_000,
     });
+    const answer: SettledOutput = {
+      proposals: [
+        {
+          proposalId: "m1",
+          kind: "plan",
+          commits: true,
+          acceptanceIds: ["m2"],
+          objectionIds: [],
+          statement: "The welcome email ships without the Slack import paragraph",
+        },
+      ],
+    };
     const { agreement, verdict } = settledVerdict({
       ...agreementState,
-      messages,
-      settled: Option.map(ask, (asked) => ({
-        ask: asked,
-        output: Option.some({
-          agreed: true,
-          statement: "The welcome email ships without the Slack import paragraph",
-          evidenceMessageIds: ["m1", "m2"],
-          confidence: 0.9,
-        }),
-      })),
+      output: Option.as(ask, answer),
     });
     const resolved = resolveCardStatus({
       context,
@@ -397,5 +480,146 @@ describe("a question to the room", () => {
         ({ from, to }) => `${from} -> ${to}`,
       ),
     ).toEqual(Option.some("waiting -> discussing"));
+  });
+
+  it("holds through an app post while the status task has no answer, but not through Reintersect's answer", () => {
+    const appPost = say(2, "github", "PR 2121 merged into main", { authorKind: "app" });
+    const agentAnswer = say(2, "reintersect", "the runner is out of memory", {
+      authorKind: "agent",
+    });
+
+    expect(resolvedWith([roomAsk, appPost], waitingForAnswer).change).toEqual(Option.none());
+    expect(
+      Option.map(
+        resolvedWith([roomAsk, agentAnswer], waitingForAnswer).change,
+        ({ from, to }) => `${from} -> ${to}`,
+      ),
+    ).toEqual(Option.some("waiting -> discussing"));
+  });
+});
+
+describe("a reply from the person a conversation waits on, when only that asked the status task", () => {
+  const waitingState = (personId: string, sinceMinute: number): CardState => ({
+    ...agreedState(null),
+    phase: "waiting",
+    agreedAtMs: null,
+    phaseChangedAtMs: BASE_MS + sinceMinute * 60_000,
+    waitingOn: [personId],
+  });
+
+  interface AnswerOptions {
+    readonly statusId: string;
+    readonly people?: ReadonlyArray<string>;
+    readonly evidenceMessageIds: ReadonlyArray<string>;
+  }
+
+  const answered = ({ statusId, people = [], evidenceMessageIds }: AnswerOptions) =>
+    Option.some<StatusOutput>({
+      statusId,
+      waitingOn: people,
+      waitingOnRoom: false,
+      evidenceMessageIds,
+      confidence: 0.9,
+    });
+
+  interface MovedOptions {
+    readonly messages: Array.NonEmptyReadonlyArray<ChatMessage>;
+    readonly state: CardState;
+    readonly status: Option.Option<StatusOutput>;
+    readonly closingReplies: Option.Option<ReadonlyArray<string>>;
+  }
+
+  const moved = ({ messages, state, status, closingReplies }: MovedOptions) =>
+    Option.map(
+      resolveCardStatus({
+        context: contextFor(messages, state),
+        status,
+        agreement: Option.none(),
+        verdict: Option.none(),
+        nowMs: BASE_MS + 9 * 60_000,
+        closingReplies,
+      }).change,
+      ({ from, to, waitingOn: people }) =>
+        `${from} -> ${to}${people.length > 0 ? ` ${Array.join(people, ", ")}` : ""}`,
+    );
+
+  const REQUESTED: Array.NonEmptyReadonlyArray<ChatMessage> = [
+    say(1, "odile", "@rafe can you add me to the testflight?", { mentions: ["rafe"] }),
+    say(2, "rafe", "u r on the testflight"),
+  ];
+
+  const HANDED_BACK: Array.NonEmptyReadonlyArray<ChatMessage> = [
+    say(1, "odile", "@rafe can you send the update to the partners once the view is ready?", {
+      mentions: ["rafe"],
+    }),
+    say(2, "rafe", "which view?"),
+    say(3, "odile", "the board view from the import"),
+  ];
+
+  const ANSWERED: Array.NonEmptyReadonlyArray<ChatMessage> = [
+    say(1, "odile", "@rafe is the beta on the testflight yet?", { mentions: ["rafe"] }),
+    say(2, "rafe", "yes it went up this morning"),
+    say(3, "odile", "ty"),
+  ];
+
+  const handedBackWaiting = {
+    messages: HANDED_BACK,
+    state: waitingState("odile", 2.5),
+    status: answered({ statusId: "waiting", people: ["rafe"], evidenceMessageIds: ["m1", "m3"] }),
+  };
+
+  const answeredDone = {
+    messages: ANSWERED,
+    state: waitingState("rafe", 1.5),
+    status: answered({ statusId: "done", evidenceMessageIds: ["m1", "m2", "m3"] }),
+  };
+
+  it("keeps the rules' Discussing when the status task says Waiting", () => {
+    expect(moved({ ...handedBackWaiting, closingReplies: Option.some(["m3"]) })).toEqual(
+      Option.some("waiting -> discussing"),
+    );
+  });
+
+  it("keeps the rules' Discussing when the status task says Done on an answered question", () => {
+    expect(moved({ ...answeredDone, closingReplies: Option.some(["m2"]) })).toEqual(
+      Option.some("waiting -> discussing"),
+    );
+  });
+
+  it("takes Done when the reply did what the request that opened the conversation asked", () => {
+    expect(
+      moved({
+        messages: REQUESTED,
+        state: waitingState("rafe", 1.5),
+        status: answered({ statusId: "done", evidenceMessageIds: ["m1", "m2"] }),
+        closingReplies: Option.some(["m2"]),
+      }),
+    ).toEqual(Option.some("waiting -> done"));
+  });
+
+  it("keeps the rules' Discussing when the Done closes an older request than the reply", () => {
+    const handedOn: Array.NonEmptyReadonlyArray<ChatMessage> = [
+      ...REQUESTED,
+      say(3, "odile", "@tove please check the build", { mentions: ["tove"] }),
+      say(4, "tove", "sure"),
+    ];
+
+    expect(
+      moved({
+        messages: handedOn,
+        state: waitingState("tove", 3.5),
+        status: answered({ statusId: "done", evidenceMessageIds: ["m1", "m2"] }),
+        closingReplies: Option.some(["m4"]),
+      }),
+    ).toEqual(Option.some("waiting -> discussing"));
+  });
+
+  it("applies every answer as before when another cue asked the status task", () => {
+    expect(moved({ ...handedBackWaiting, closingReplies: Option.none() })).toEqual(
+      Option.some("waiting -> waiting rafe"),
+    );
+    expect(moved({ ...answeredDone, closingReplies: Option.none() })).toEqual(
+      Option.some("waiting -> done"),
+    );
   });
 });

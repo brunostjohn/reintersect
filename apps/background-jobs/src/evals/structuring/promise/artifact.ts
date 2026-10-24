@@ -6,6 +6,10 @@ export const PROMISE_RUN_MODE = "structuring-promise-run";
 
 export const PromiseCallRecordSchema = Schema.Struct({
   call: Schema.Literal("initial", "repair"),
+  pass: Schema.optionalWith(Schema.Literal("promise", "standalone"), {
+    default: () => "promise" as const,
+  }),
+  unclear: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
   provider: Schema.String,
   model: Schema.String,
   reasoning: Schema.String,

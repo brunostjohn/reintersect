@@ -9,7 +9,11 @@ import type {
 import type { OgTextMeasure, RecapCardFace } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Array, Option } from "effect";
-import { publicStatusLabel } from "$lib/publicLinks/conversation/statusText";
+import {
+  publicStatusLabel,
+  shownWhereStands,
+  showsStatus,
+} from "$lib/publicLinks/conversation/statusText";
 import { publicLinkExcerpt, publicLinkTitle } from "$lib/publicLinks/summary";
 import {
   nonEmpty,
@@ -88,11 +92,17 @@ interface ChatCardOptions<Kind extends "chatMessage" | "chatConversation"> {
 
 type ChatCard = PublicLinkOfKind<"chatConversation">["payload"]["card"];
 
-const ogStatus = ({ status }: ChatCard): PublicLinkOgStatus => ({
-  phase: status.phase,
-  label: publicStatusLabel(status),
-  tone: PHASE_TONES[status.phase],
-});
+const ogStatus = ({ status }: ChatCard) =>
+  Option.getOrNull(
+    Option.map(
+      Option.liftPredicate(status, showsStatus),
+      (shown): PublicLinkOgStatus => ({
+        phase: shown.phase,
+        label: publicStatusLabel(shown),
+        tone: PHASE_TONES[shown.phase],
+      }),
+    ),
+  );
 
 const outcomeLine = (card: ChatCard) =>
   Option.orElse(
@@ -106,7 +116,7 @@ const outcomeLine = (card: ChatCard) =>
     ),
     () =>
       Option.map(
-        Option.fromNullable(nonEmpty(card.whereStands)),
+        Option.fromNullable(nonEmpty(shownWhereStands(card))),
         (text): PublicLinkOgOutcomeLine => ({
           agreed: false,
           label: m.public_links_viewer_og_stands(),
@@ -169,7 +179,7 @@ export const chatConversationOgCard = ({
     };
   }
 
-  const stands = nonEmpty(card.whereStands);
+  const stands = nonEmpty(shownWhereStands(card));
 
   return {
     kind: "chatConversation",

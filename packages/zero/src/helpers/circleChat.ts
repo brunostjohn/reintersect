@@ -12,6 +12,7 @@ import { commentReactions } from "./comment";
 import { circleHostedBlockMirrors, circleHostedBlocks } from "./integrationBlock";
 import { inAccessibleTeam, inAccessibleTeamBySession, postReactions } from "./post";
 import { ilikeContains } from "./search";
+import { hasAccess } from "./team";
 import { isActiveTeamMemberBySession } from "./teamMember";
 import { withConversationState, withPostCounts } from "./turnState";
 
@@ -93,6 +94,26 @@ const withProactive =
 export const withAppInvocationHeader = <TReturn>(q: Query<"appInvocation", LiveSchema, TReturn>) =>
   q.related("invoker", (member) => member.related("user")).related("app");
 
+const readableMessage =
+  (ctx: SessionCtx) =>
+  <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
+    q
+      .where("internal", "=", false)
+      .where(({ or, exists }) =>
+        or(exists("post", inAccessibleTeam(ctx)), exists("team", hasAccess(ctx))),
+      );
+
+const withReplyHint =
+  (ctx: SessionCtx) =>
+  <TReturn>(q: Query<"postReplyHint", LiveSchema, TReturn>) =>
+    q
+      .where("status", "=", "answered")
+      .related("sources", (source) =>
+        source.related("message", (message) =>
+          readableMessage(ctx)(message).related("author", withActorIdentity),
+        ),
+      );
+
 const withMessageBody =
   (scope: CircleChatScope) =>
   <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
@@ -100,7 +121,7 @@ const withMessageBody =
       .related("author", withActorIdentity)
       .related("reactions", commentReactions)
       .related("attachments", uploadedAttachments)
-      .related("hint", (hint) => hint.where("status", "=", "answered"))
+      .related("hint", withReplyHint(scope.ctx))
       .related("appInvocationResult", withAppInvocationHeader)
       .related("integrationBlocks", circleHostedBlocks(scope))
       .related("integrationBlockMirrors", circleHostedBlockMirrors(scope))

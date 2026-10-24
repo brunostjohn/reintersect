@@ -15,8 +15,10 @@ import {
 } from "@reintersect/chat-structuring/acts";
 import {
   modelText,
+  PROMISE_CONTEXT_MAX,
   PROMISE_OPEN_MAX,
   PROMISE_TARGETS_MAX,
+  SETTLED_PROPOSALS_MAX,
 } from "@reintersect/chat-structuring/contract";
 import { ASK_ACTS, actOver, hasAnyAct } from "@reintersect/chat-structuring/status";
 import { Array, HashSet, Option, Order, pipe, Record } from "effect";
@@ -134,8 +136,6 @@ const afterCursor = (cursor: Option.Option<PromiseCursor>) => (message: ChatMess
     },
   });
 
-export const PROMISE_CONTEXT_MESSAGES = 3;
-
 export interface ScopedOpenPromise extends OpenPromise {
   readonly conversationId: string | null;
 }
@@ -159,8 +159,11 @@ interface PromiseCandidate {
   readonly position: number;
 }
 
+const conversationIdOf = (conversationOf: PromiseScope["conversationOf"], id: string) =>
+  Option.getOrNull(Record.get(conversationOf, id));
+
 const inScopeFor = ({ open, conversationOf }: PromiseScope, message: ChatMessage) => {
-  const conversationId = Option.getOrNull(Record.get(conversationOf, message.id));
+  const conversationId = conversationIdOf(conversationOf, message.id);
   const atMs = Date.parse(message.createdAt);
 
   return Array.filter(
@@ -193,6 +196,8 @@ const releases = (message: ChatMessage) => {
   return PROMISE_RELEASE.test(text) && !PROMISE_NOT_RELEASE.test(text);
 };
 
+const RELEASE_ANSWER_WINDOW = 3;
+
 const agreesToRelease = (entry: ActedMessage, context: ReadonlyArray<ChatMessage>) =>
   hasAnyAct(entry, ["acknowledgement", "agreement"]) &&
   Array.some(
@@ -206,9 +211,12 @@ const candidatesOf = ({ acted, cursor, open, conversationOf, changeGate }: Promi
 
     if (!afterCursor(cursor)(message)) return candidates;
 
-    const context = Array.map(
-      Array.takeRight(Array.take(acted, position), PROMISE_CONTEXT_MESSAGES),
-      (earlier) => earlier.message,
+    const conversationId = conversationIdOf(conversationOf, message.id);
+    const context = pipe(
+      Array.take(acted, position),
+      Array.map((earlier) => earlier.message),
+      Array.filter(({ id }) => conversationIdOf(conversationOf, id) === conversationId),
+      Array.takeRight(PROMISE_CONTEXT_MAX),
     );
     const { changeable, releasable } = openFor({ open, conversationOf }, message);
     const [own, others] = Array.partition(
@@ -217,7 +225,8 @@ const candidatesOf = ({ acted, cursor, open, conversationOf, changeGate }: Promi
     );
     const changes =
       (Array.isNonEmptyReadonlyArray(changeable) || Array.isNonEmptyReadonlyArray(own)) &&
-      (PROMISE_CHANGE.test(cueText(message)) || agreesToRelease(entry, context));
+      (PROMISE_CHANGE.test(cueText(message)) ||
+        agreesToRelease(entry, Array.takeRight(context, RELEASE_ANSWER_WINDOW)));
     const letsOff =
       (Array.isNonEmptyReadonlyArray(releasable) || Array.isNonEmptyReadonlyArray(others)) &&
       releases(message);
@@ -318,9 +327,13 @@ export interface DmSettledPromptInput {
 export const dmSettledPrompt = (input: DmSettledPromptInput) =>
   Array.join(
     [
-      "You decide whether two people in a direct conversation reached agreement on a proposal.",
-      "agreed is true only when the person who did not make the proposal clearly accepts it and nobody pushes back afterwards. A person agreeing with their own proposal never counts.",
-      "statement says what was agreed in one plain sentence. evidenceMessageIds lists the proposal and the messages that accept it. confidence is between 0 and 1.",
+      "You read a direct conversation between two people and list what they put forward in it, so Reintersect can tell whether they agreed on a proposal.",
+      `List the messages that put something forward that the other person responds to, oldest first, at most ${SETTLED_PROPOSALS_MAX}. proposals is empty when nobody puts anything forward.`,
+      "proposalId is the message that puts it forward. kind is plan, choice, priority, defer or way_of_working for something the two of them will do, pick, put first, put off or keep doing from now on. Otherwise it is principle (an idea they like without committing to act), logistics (calls, times, pings, where someone is, getting together), task_request (one asks, the other takes it on), status_update, answer, opinion or joke.",
+      "commits is true only when they commit to act on it, not when they only like the idea.",
+      "acceptanceIds lists the later messages where the person who did not make the proposal clearly accepts it. A person agreeing with their own proposal never counts.",
+      "objectionIds lists the later messages that push back on it, doubt it or reopen it.",
+      "statement says the proposal in one plain sentence, as what they agreed or would agree.",
       "",
       "Messages:",
       cardTranscript(input),

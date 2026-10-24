@@ -203,3 +203,89 @@ describe("an ask the status task cites after an agreement", () => {
     ).toEqual([]);
   });
 });
+
+describe("waiting on and Reintersect", () => {
+  const notes = say("m1", "austin", "the pricing call notes are in the drive");
+
+  it("never waits on a person for an ask that only names Reintersect", () => {
+    const typed = say(
+      "m2",
+      "bruno",
+      "@Reintersect can you find in some transcript what we said about annual plans?",
+    );
+    const mentioned = { ...typed, mentions: ["reintersect"] };
+
+    expect(waitingOver([notes, typed])).toMatchObject({ waitingOn: [], roomAsks: [] });
+    expect(waitingOver([notes, mentioned])).toMatchObject({ waitingOn: [], roomAsks: [] });
+  });
+
+  it("doesn't wait on the person Reintersect answers", () => {
+    const question = say("m1", "fabia", "what did we decide on the trial length?");
+    const answerWith = (link: Partial<ChatMessage>) =>
+      say(
+        "m2",
+        "reintersect",
+        "You settled on 14 days in Tuesday's call. Want me to add it to the pricing doc?",
+        { authorKind: "agent", ...link },
+      );
+    const answer = answerWith({ replyToId: "m1" });
+    const threaded = answerWith({ threadRootId: "m1" });
+
+    expect(waitingOver([question, answer])).toMatchObject({ waitingOn: [], roomAsks: [] });
+    expect(waitingOver([question, threaded])).toMatchObject({ waitingOn: [], roomAsks: [] });
+  });
+
+  it("waits on a person Reintersect asks by mention", () => {
+    const asked = say(
+      "m2",
+      "reintersect",
+      "@Kai can you confirm the trial is 14 days in billing?",
+      {
+        authorKind: "agent",
+        mentions: ["kai"],
+      },
+    );
+
+    expect(waitingOver([notes, asked]).waitingOn).toEqual(["kai"]);
+  });
+});
+
+describe("waiting on after a reply or a quote", () => {
+  it("waits only on the person an ask names, so their answer clears it", () => {
+    const report = say("m1", "ada", "the export times out for Bramble");
+    const ask = say("m2", "juno", "@Kai can you look at the export timeout?", {
+      replyToId: "m1",
+      mentions: ["kai"],
+    });
+    const answer = say("m3", "kai", "on it, the query has no index");
+
+    expect(waitingOver([report, ask]).waitingOn).toEqual(["kai"]);
+    expect(waitingOver([report, ask, answer]).waitingOn).toEqual([]);
+  });
+
+  it("never waits on the author of the quoted text", () => {
+    const prominent = say(
+      "m1",
+      "fabia",
+      "can we make the upgrade button more prominent on the pricing page?",
+    );
+    const quoted = say(
+      "m2",
+      "aman",
+      "can we make the upgrade button more prominent on the pricing page? yes, it gets lost next to the plan cards",
+      { replyToId: "m1" },
+    );
+    const asked = say(
+      "m3",
+      "bruno",
+      "more prominent on the pricing page? @Aman how more prominent?",
+      {
+        replyToId: "m1",
+        mentions: ["aman"],
+      },
+    );
+
+    expect(waitingOver([prominent, quoted]).waitingOn).toEqual([]);
+    expect(waitingOver([prominent, quoted, asked]).waitingOn).toEqual(["aman"]);
+  });
+});

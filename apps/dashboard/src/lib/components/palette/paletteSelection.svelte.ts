@@ -53,6 +53,8 @@ const videoDestination = ({
 
     return `${conversationPath(circleSlug, postId)}${search}${hash}`;
   }
+  if (commentId && circleSlug)
+    return chatMessagePath({ messageId: commentId, teamSlug: circleSlug });
   if (conversationId) {
     const path = resolve(`/agents/${conversationId}`);
 

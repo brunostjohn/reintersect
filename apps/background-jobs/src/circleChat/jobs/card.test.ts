@@ -38,9 +38,9 @@ const ANSWERS: Record<string, unknown> = {
     evidenceMessageIds: [],
     confidence: 0.6,
   },
-  line: { line: "Fabia is writing the launch email" },
+  line: { line: "Fabia is writing the launch email", show: true },
   title: { title: "Launch email owner" },
-  settled: { agreed: false, statement: "", evidenceMessageIds: [], confidence: 0.9 },
+  settled: { proposals: [] },
 };
 
 const MINUTE = 60_000;
@@ -198,9 +198,9 @@ describe("refresh-conversation-card", () => {
         expect(
           yield* db.conversationCard.findUniqueOrThrow({
             where: { id: postId },
-            select: { whereStands: true },
+            select: { whereStands: true, lineShown: true },
           }),
-        ).toEqual({ whereStands: "Fabia is writing the launch email" });
+        ).toEqual({ whereStands: "Fabia is writing the launch email", lineShown: true });
         expect(Option.isNone(yield* readQuietWindow(cardWindowKey(postId)))).toBe(true);
         expect(
           Array.map(yield* scheduledJobs("sync-post-to-meilisearch"), (job) => job.payload),

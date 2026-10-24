@@ -4,7 +4,7 @@ import type {
   StatusOutput,
 } from "@reintersect/chat-structuring/contract";
 import type { ChatScript } from "@reintersect/chat-structuring/script";
-import type { AgreedCandidate, TimedReaction } from "@reintersect/chat-structuring/status";
+import type { TimedReaction } from "@reintersect/chat-structuring/status";
 import {
   actOver,
   agreementSignals,
@@ -36,22 +36,16 @@ export interface SnapshotOutputs {
   readonly settled: Option.Option<SettledOutput>;
 }
 
-export type SecondKey = (atMs: number, candidate: AgreedCandidate) => boolean;
-
-export const NO_SECOND_KEY: SecondKey = () => true;
-
 export interface ResolvedConversationOptions {
   readonly script: ChatScript;
   readonly conversation: string;
   readonly snapshots: ReadonlyArray<SnapshotOutputs>;
-  readonly confirms: SecondKey;
 }
 
 export const resolvedConversation = ({
   script,
   conversation,
   snapshots,
-  confirms,
 }: ResolvedConversationOptions) => {
   const byTime = new Map(Array.map(snapshots, (snapshot) => [snapshot.atMs, snapshot] as const));
   const times = Array.map(snapshots, ({ atMs }) => atMs);
@@ -77,13 +71,11 @@ export const resolvedConversation = ({
               statusProblems({ statusSet: DEFAULT_STATUS_SET, messages: window })(output),
             ),
         ),
-        settled: (ask) =>
+        settled: () =>
           Option.filter(
             Option.flatMap(snapshot, ({ settled }) => settled),
-            (output) =>
-              !Array.isNonEmptyReadonlyArray(settledProblems({ messages: window, ask })(output)),
+            (output) => !Array.isNonEmptyReadonlyArray(settledProblems(window)(output)),
           ),
-        confirms: (candidate) => confirms(atMs, candidate),
       };
     },
   });

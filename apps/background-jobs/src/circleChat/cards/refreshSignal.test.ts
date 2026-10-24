@@ -6,7 +6,12 @@ import { BRUNO_CTX, FABIA_CTX, runMutator } from "@reintersect/zero/test";
 import { Array, Effect, Option, Schema, TestClock } from "effect";
 import { SettledAskInputSchema } from "#circleChat/cards/log";
 import { runCardRefresh } from "#circleChat/cards/refresh";
-import { cardTestLayer, fileIntoNewConversation, sendAt } from "#circleChat/cards/testFixtures";
+import {
+  cardTestLayer,
+  fileIntoNewConversation,
+  sendAt,
+  settledAnswer,
+} from "#circleChat/cards/testFixtures";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 
 const MINUTE = 60_000;
@@ -28,17 +33,14 @@ const answersFor =
       };
     }
     if (task === "settled" && agreed) {
-      return {
-        agreed: true,
+      return settledAnswer({
+        proposalId: planId,
+        kind: "choice",
         statement: "Ship the export as CSV and PDF, PDF behind a flag",
-        evidenceMessageIds: [planId],
-        confidence: 0.92,
-      };
+      });
     }
-    if (task === "settled") {
-      return { agreed: false, statement: "", evidenceMessageIds: [], confidence: 0.9 };
-    }
-    if (task === "line") return { line: "The export ships as CSV and PDF" };
+    if (task === "settled") return settledAnswer();
+    if (task === "line") return { line: "The export ships as CSV and PDF", show: true };
 
     return { title: "Export formats" };
   };
@@ -92,7 +94,7 @@ const settledAsks = Effect.fn("test.settledAsks")(function* (postId: string) {
 
 describe("card refresh asks the settled task on an agreement signal", () => {
   it.effect(
-    "records Agreed from a thumbs-up alone on a plan the rules never tag, with Jev's proposal score",
+    "records Agreed from a thumbs-up alone on a plan the rules never tag, scored 1",
     () => {
       const planId = createId();
 
@@ -113,7 +115,7 @@ describe("card refresh asks the settled task on an agreement signal", () => {
               where: { id: postId },
               select: { phase: true, agreedMessageId: true, agreedProposalScore: true },
             }),
-          ).toEqual({ phase: "agreed", agreedMessageId: planId, agreedProposalScore: 0.91 });
+          ).toEqual({ phase: "agreed", agreedMessageId: planId, agreedProposalScore: 1 });
         }),
         planId,
         true,

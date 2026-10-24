@@ -70,8 +70,9 @@ flowchart LR
 The circle sidebar links to Chat and Conversations, with Apps shown when the circle has app streams.
 Conversations opens as a Table; its display menu switches between List, Table and Board while keeping
 the same filters. On phones the display menu is hidden and List remains active. List rows place the
-title and any existing "where it stands" subtext on the left, with status above people and time on
-the right. Existing subtext retains its cited "why" interaction; missing subtext stays empty. Table
+title and any "where it stands" subtext people may see (see [Showing the line](#showing-the-line)) on
+the left, with status above people and time on the right. Shown subtext retains its cited "why"
+interaction; missing or hidden subtext stays empty. Table
 uses aligned columns without subtext, and Board groups the same conversations by status.
 
 On an active Circle Chat surface, the old `/board` and `/table` paths redirect to `/conversations`.
@@ -121,10 +122,10 @@ New enums: `TeamKind`, `CircleStreamEntryKind`, `MessageFiling`, `ConversationPh
 | Table | Zero | Purpose |
 | --- | --- | --- |
 | `CircleStreamEntry` | yes | One stream row. `messageId`, `postId` (an anchor) or `callId`, each unique. |
-| `ConversationCard` | yes | `id` is the post id. Holds `titleText`, `phase`, `circleStatusId`, `phaseSource`, `phaseChangedAt`, `whereStands`, `waitingWhy`, the Agreed fields with their message references and `agreedProposalScore` (Jev's `proposal` answer for the recorded chat agreement), `openQuestions`, `lastMessageAt` and `revision`. |
+| `ConversationCard` | yes | `id` is the post id. Holds `titleText`, `phase`, `circleStatusId`, `phaseSource`, `phaseChangedAt`, `whereStands`, `lineShown` (see [Showing the line](#showing-the-line)), `waitingWhy`, the Agreed fields with their message references and `agreedProposalScore` (1 for an agreement recorded from chat, null for one from a call or a person), `engaged` (see [Engaged](#engaged)), `openQuestions`, `lastMessageAt` and `revision`. |
 | `ConversationMember` | yes | Per person per conversation: `participant`, `waitingOn`. |
 | `CircleStatus` | yes | A circle's status: phase, label, state, examples, position. A proposed status keeps the model's `proposedLabel` and the `requestKey` of the run that proposed it, which joins to `CircleTaskLog`. |
-| `ConversationStatusChange` | yes | Status history, each row with its evidence and why. `postId` is `SetNull`, and `conversationId` keeps the id, so the history outlives a deleted conversation. |
+| `ConversationStatusChange` | yes | Status history, each row with its evidence and why. `whyMessageId` points at the message behind the change, which the app shows live; `why` holds only a model-written agreement statement and never a copy of message text. `postId` is `SetNull`, and `conversationId` keeps the id, so the history outlives a deleted conversation. |
 | `ProactiveMessage` | yes | Case, the related Decision or post, citations, dismissal and the latest feedback. |
 | `ProactiveFeedbackEvent` | server-only | Every feedback or dismissal on a proactive message, appended: who, `feedback`, `dismissed`, when. `proactiveMessageId` is `SetNull` and `proactiveId` keeps the id, so the events outlive the message. |
 | `MessagePlacementLog` | server-only | One row per placement pass per role. See [Placement log](#placement-log). |
@@ -484,7 +485,7 @@ Client mutators live in `packages/zero/src/mutations/circleChat/` and server ove
 | `circleChat.splitConversation` | A correction: split from a message onwards. |
 | `circleChat.renameConversation` | A correction. The machine never retitles a conversation a person titled. |
 | `circleChat.setStatus` | A person override, including dragging a card on the Board. |
-| `circleChat.dismissAgreed` | Hides the caller's private Agreed nudge. The correction keeps the card's phase, the agreed statement and the proposal and evidence message ids. |
+| `circleChat.dismissAgreed` | Not agreed on the Agreed nudge. It always hides the caller's private nudge. On an Agreed card it also rejects the agreement: a person change to Discussing through `recordPhaseChange` (source and cause `person`, the correction id as the change id), which clears the agreed statement, message, evidence and `agreedProposalScore` and keeps `agreedAt`. That written change and the kept `agreedAt` are what stop a later Waiting on from returning to the rejected agreement and the settled task from being asked about it again; a newer proposal can still be agreed. The correction records the card's phase, agreed statement and proposal and evidence message ids from before the change. The server override, like `setStatus`'s, hands the change to the loop digest and app conversation updates. The DM `dm.dismissAgreed` is unchanged. |
 | `circleChat.confirmAgreed` | Delegates to `decision.decide` with `anchorReplyId` set to the agreed message. |
 | `circleChat.reviewStatusProposal` | Admin only: accept or dismiss a proposed circle status. |
 | `circleChat.createStatus` | Anyone in the circle: adds an active status (label, phase, optional icon) after every status the circle already has, and refuses a label another active status uses, ignoring case. |
@@ -781,38 +782,140 @@ The circle's About panel (`components/circleAbout/CircleAboutPanel.svelte`) shar
 
 | Phase | Shown as | How a conversation gets there |
 | --- | --- | --- |
-| `discussing` | Discussing | The default. Also a new message in a Quiet conversation, or a question or proposal in a Done one. |
+| `discussing` | Discussing | The default. Also a new message in a Quiet conversation, a question or proposal in a Done one, Not agreed on the Agreed nudge, a run that ships nothing (see below), or 2 days in Doing with no run, pull request or message activity. |
 | `waiting` | Waiting on Maya | The status task finds a direct question or handoff to that person, in Discussing or Agreed. An Agreed conversation keeps its agreement while it waits. |
-| `waiting`, nobody named | Waiting for an answer | A question to the room ("anyone know…", "can someone…", "any ideas…") that names nobody and that nobody else has answered, replied to or reacted to yet. No `ConversationMember.waitingOn` row, so it sends no Waiting on you and never counts in Needs me. |
-| `agreed` | Agreed | The status task, confirmed by the settled task and then by Jev as a second key (see [The second key on Agreed](#the-second-key-on-agreed)). Also a Waiting on in an Agreed conversation once everyone asked has answered, unless something since reopened the agreement. |
+| `waiting`, nobody named | Waiting for an answer | A question to the room ("anyone know…", "can someone…", "any ideas…") that names nobody and that nobody else has answered, replied to (inline or in its thread) or reacted to yet, and whose next line from someone else, if any, is a question or a reply to something else. Reintersect's answer clears it; an app's post never does. No `ConversationMember.waitingOn` row, so it sends no Waiting on you and never counts in Needs me. |
+| `agreed` | Agreed | A proposal the settled task names that passes the code gate (`agreedProposals`, see [Waiting on and Agreed](#waiting-on-and-agreed)). Also a Waiting on in an Agreed conversation once everyone asked has answered, unless something since reopened the agreement. |
 | `decided` | Decided | A Decision publishes. This is the only way in. |
-| `doing` | Doing | An agent run starts, a linked PR opens, or a Linear issue moves to in progress. |
-| `done` | Done | The run succeeds, the PR merges, or the Linear issue is done. |
-| `quiet` | Quiet | 5 days idle while not Doing. |
+| `doing` | Doing | An agent run starts, a linked PR opens, or a Linear issue moves to in progress. Also a person saying in chat that they're doing it now (working on it, fixing it, on it, PR up), when the status task proposes it and code checks it (see [Done and Doing said in chat](#done-and-doing-said-in-chat)). |
+| `done` | Done | A linked PR merges or the Linear issue is done. A run that succeeds is Done only when it shipped: its own linked PR merged. Also a conversation finished in chat, when the status task proposes it and code checks the evidence: a finished statement acknowledged by someone else, a question answered by someone else and closed by the person who asked, or a request that opened the conversation and that the person it asked says they did. |
+| `quiet` | Quiet | 5 days with no message and no call's agreed item while Discussing, Waiting or Agreed, or 3 days for a Discussing conversation that is not [engaged](#engaged). Done and Decided keep their outcome. A new message wakes it, and a call's agreed item wakes it to Agreed; an inference from the chat never does. |
 
 Phases are stored as the `ConversationPhase` enum and rendered through ICU `select` copy keys.
 
+### Engaged
+
+Discussing has to be earned. Most conversations Reintersect derives are not discussions: two FYI
+messages about a TestFlight build, or "Waiting to order food until Fabia arrives".
+`ConversationCard.engaged` stores whether a conversation has earned it. A conversation is engaged
+once any of these is true, and it stays engaged:
+
+- a person's message in it carries a question, proposal, request, disagreement, commitment or
+  agreement act (`ENGAGING_ACTS`, from the rules act tagger `actOver`). Messages from Reintersect
+  and apps never count;
+- two or more people have written in it and people wrote four or more of its messages
+  (`ENGAGED_AUTHORS_MIN`, `ENGAGED_MESSAGES_MIN`). Only people count, never Reintersect or an
+  app: the authors are `ConversationMember` rows with messages plus the person authors (member,
+  imported or external actors) of the messages the refresh reads, and the messages are the sum of
+  `ConversationMember.messageCount` or the person-authored messages the refresh reads, whichever
+  is larger, so both cover the whole conversation, not only the refresh window;
+- it has been Waiting, Agreed, Decided, Doing or Done (`ENGAGED_PHASES` in
+  `@reintersect/effect/schema`), by any path;
+- a person set its status, to anything;
+- a person created it on purpose. `createChatConversation` and `insertConversationSurface` take
+  `engaged` from their caller: starting a call, moving DM messages into a circle, moving or
+  splitting messages into a new conversation, promoting an app conversation and creating a post
+  all start it engaged. A conversation Reintersect files (`structuring.ts`), a Connect mirror
+  (which then carries the host's flag) and an unmerged post start unengaged. The database writer
+  `writeConversationSurface` (`@reintersect/database/circleChat/prisma`) takes a required
+  `engaged` too: the chat import (`chatImport/foldWrite.ts`, `promotionWrite.ts`), the welcome
+  conversation (`welcomeChatMessage.ts`, `welcomeConversation.ts`), the `circle-chat-surfaces`
+  backfill, `routes/devPosts.ts`, both seeds and the e2e `createPost` start it engaged, so
+  imported history and older conversations look as they did; the circle timeline writer
+  (`circleTimeline/writer.ts`, Connect inbound) starts it unengaged and the mirror then applies the
+  host's flag. `settleBackfilledPhases` in the `circle-chat-surfaces` backfill sets it when it
+  writes Decided.
+
+`engagedNow` (`apps/background-jobs/src/circleChat/cards/engaged.ts`) is the rule. Three writers
+keep it, and none ever clears it:
+
+- the card refresh's state lane works it out in `loadCardContext` and, while the card is not yet
+  engaged, writes `engaged: true` through `CardUpdate` (`CardContext.engagedChanged` makes the lane
+  write even when nothing else changed);
+- `recordPhaseChange` sets it in the same write as every change to Waiting, Agreed, Decided, Doing
+  or Done and every change a person makes, so runs, pull requests, Linear, Decisions, a call's
+  agreed items, the sweeps and Connect status corrections all mark it;
+- a Connect mirror carries the host's flag and keeps a guest card that is already engaged.
+
+A Discussing conversation shows no status chip until it is engaged, and an unengaged Discussing
+conversation goes Quiet after 3 idle days instead of 5 (`QUIET_UNENGAGED_AFTER`). Board and Table
+hide every unengaged conversation behind a toggle, whatever its phase. Every other phase engages
+a conversation, so in practice that is Discussing and Quiet ones, and it also clears unengaged
+conversations out of the Quiet column. The migration
+`20261217150000_conversation_card_engaged` stores `true` on every card that existed (a new one
+takes its creator's value), so older conversations keep their chip and their 5 days until the
+`conversation-engagement` backfill works each one out from its whole history (see
+[Backfill Central](/reference/backfill-central#conversation-engagement)). Its acts come from
+`MessageActLog`, so they are best effort for older messages with no act log rows.
+
+### Showing the line
+
+The `line` task writes a where-it-stands line on every run, because agents, Home and search read it,
+and also returns `show`: whether the line tells a reader something the title and the status chip
+don't, such as an outcome, what is blocking it, who has it or what is still open. The card stores it
+next to the line as `ConversationCard.lineShown`, through the same `CardUpdate` as `whereStands`,
+and the card read-back counts a line as landed only when both match. `lineWrite` (`cards/tasks.ts`)
+takes the answer for the refresh and the line retry, and stores `false` for a line that still
+restates the title and was kept only because that problem is tolerated.
+
+People see the line only when `showsLine({ lineShown, engaged })` holds: the line is worth showing
+and the conversation is engaged. There is one predicate per platform, beside `showsStatus`
+(`primitives/statusLabel.ts` on the dashboard, `chat/rows/statusChipLabel.ts` on mobile,
+`publicLinks/conversation/statusText.ts` in the share app). On the dashboard and mobile it runs once
+in `conversationCard` (`cardRows.ts`), which sets `whereStands` to null when the line isn't shown,
+so the List row, the Table row, the mobile Board card and the pane header all leave it out with no
+gap, and the "Creating description…" placeholder only waits on an engaged conversation. The share
+page, its embed and preview image and the link description read `shownWhereStands`. The
+waiting-on-you notification falls back to the line for its body only when `lineShown` is true.
+Agent tools, the Home brief, search, app events and the export keep reading the stored line
+whatever `lineShown` says, and a Connect mirror copies both.
+
+The migration `20261217160000_conversation_card_line_shown` stores `true` on every card that
+existed and defaults new cards to `false`, so an engaged older conversation keeps its line until
+its next line run. The public card's `lineShown` decodes as `true` when a snapshot predates it.
+
 ### State machine
 
-`chat-structuring/status/machine.ts` is deterministic. The model never outputs Decided, Doing,
-Done or Quiet: the status task returns only discussing, waiting or agreed-phase statuses, plus
+`chat-structuring/status/machine.ts` is deterministic. The model never outputs Decided or Quiet:
+the status task returns a discussing, waiting, agreed, doing or done-phase status, plus
 `waitingOn`, `waitingOnRoom` and evidence, and code checks that the evidence replies to or
 mentions the person being waited on, or for a room wait that it includes an unanswered ask that
-addresses nobody. `StatusState.agreed` remembers an agreement through a Waiting on: entering Agreed
-sets it, Waiting on keeps it, and every other phase clears it.
+addresses nobody. For doing and done it checks authorship and order instead (see
+[Done and Doing said in chat](#done-and-doing-said-in-chat)). `StatusState.saidInChat` marks a
+Doing or Done that such an inference set; work that starts later clears it. `StatusState.agreed` remembers an agreement through a Waiting on: entering Agreed
+sets it, Waiting on keeps it, and every other phase clears it. `StatusState.resumePhase` remembers
+where a successful run returns when it ships nothing: the phase the conversation had before work
+moved it to Doing, or Done once a linked PR or Linear issue finished while the run was still open.
+Done and Quiet come back as they were. Decided comes back while the post has a Decision, and anything
+else, including an agreement or a Waiting on that entering Doing cleared, returns as Discussing
+(Decided when a Decision was published meanwhile).
 
 | Trigger | New status |
 | --- | --- |
 | A Decision publishes | Decided |
 | A run starts, a PR opens, or a Linear issue moves to in progress | Doing |
-| A run succeeds, a PR merges, or a Linear issue is done | Done |
-| 5 days idle and not Doing | Quiet |
+| A PR merges or a Linear issue is done | Done |
+| A run succeeds while a linked PR of its own is still open | Stays Doing; the merge sets Done |
+| A run succeeds with no open linked PR of its own | `resumePhase`: Done when its PR merged, otherwise the phase before the run moved it to Doing |
+| A run finishes with no run start behind it | No change, so never Done |
+| A run fails while Doing | Decided when the post has a Decision, else Discussing |
+| Doing with no run, linked PR or message activity for 2 days (`DOING_EXPIRES_AFTER`), counting from when it entered Doing | Discussing, or Decided when the post has a Decision |
+| 5 days idle (`QUIET_AFTER`) in Discussing, Waiting or Agreed: no message and no call's agreed item | Quiet. Done and Decided stay |
+| 3 days idle (`QUIET_UNENGAGED_AFTER`) in Discussing while not [engaged](#engaged) (`ConversationCard.engaged` false; the sweep's `engaged: false`) | Quiet. An engaged conversation, Waiting and Agreed keep the 5 days |
+| Not agreed on the Agreed nudge | Discussing, as a person change that rejects the agreement |
 | A message in a Quiet conversation, or a question or proposal in a Done one | Discussing |
+| A call's agreed item in a Quiet conversation (an agreed inference with `source: "call"`) | Agreed, as cause `call_agreed`. The quiet sweep counts the call as activity, so the next sweep leaves it Agreed |
+| A call's agreed item in an Agreed conversation whose agreement is older than the call | Stays Agreed with the call's statement: an Agreed to Agreed change, cause `call_agreed`, recorded as a new agreement, so the quiet sweep counts it too. A retry, or a second item from the same call, changes nothing |
+| Any other inference in a Quiet conversation | No change: only a message or a call's agreed item wakes it |
+| A checked done inference in Discussing, Waiting or Agreed, or in a Doing said in chat | Done, as cause `model` |
+| A checked doing inference in Discussing, Waiting or Agreed, or in a machine-set Decided ("I'm on it" after a Decision) | Doing, as cause `model` |
+| A done or doing inference while a run, PR or Linear issue holds Doing or Done, a done inference in Decided, or either in any machine-set Done | No change; a later question or proposal still reopens Done |
+| A discussing, waiting or agreed inference in a Doing or Done said in chat | No change: a Doing said in chat leaves by Done, work, a Decision or the 2-day expiry |
 | A question or request addressed to X, in Discussing, Waiting or Agreed: never on its author, and never in Decided or Doing | Waiting on X, keeping an agreement |
-| X replies, reacts or hands off | Clears Waiting on X. Once nobody is left: Agreed when the agreement is kept, else Discussing |
+| X replies, reacts or hands off | Clears Waiting on X. Once nobody is left: Agreed when the agreement is kept, else Discussing. X's message also runs the status task, which on that cue alone can only move it to Done, and only for a reply that did what an opening request asked (see [Done and Doing said in chat](#done-and-doing-said-in-chat)) |
 | An inference with `waitingOnRoom` and no people | Waiting for an answer, keeping an agreement. Messages and reactions never clear it; the next inference does, once someone else replies inline, answers or reacts to the question. A question to a named person replaces it |
 | A disagreement or a new open proposal (with no agreement in the same message) | Drops a kept agreement, so a cleared Waiting on goes to Discussing |
-| The agreement check reopens it: pushback from someone other than the proposer, or a newer explicit open proposal the settled task doesn't confirm (for an agreement from a call or a person: a settled answer that says that proposal isn't agreed). A reply that only agrees with a later message never reopens it | Discussing; a newer proposal the settled task confirms replaces the agreement and stays Agreed |
+| The agreement check reopens it: pushback on that proposal (a settled answer that names it and lists an objection after its last acceptance, or, with no such answer, a disagreement from someone other than the proposer that replies to the proposal or its backing), or, for an agreement from a call or a person, a settled answer in which no proposal passes the code gate. A later proposal on its own, or a reply that only agrees with a later message, never reopens it | Discussing; a newer proposal the settled task confirms replaces the agreement and stays Agreed |
 
 `apply-conversation-status-event` applies hard events (runs, PR and Linear state, Decisions, a
 call's agreed items) without a model. Every write adds a `ConversationStatusChange` row with its
@@ -843,6 +946,86 @@ that triggered it.
 A resource synced for the first time never reports finished work, so linking an old merged pull
 request doesn't move a conversation to Done. Decided still needs the post's `currentDecisionId`:
 `recordPhaseChange` refuses it otherwise.
+
+A card doesn't store its open work, so for a run that succeeds on a Doing card the job rebuilds it
+(`finishedRunStatus`, `circleChat/status/runs.ts`). The run counts as started only when the change
+that moved the card into its current Doing has cause `run_started`, and that change's `fromPhase`
+is the phase to return to; a Doing entered by a PR, a Linear issue or a person is left alone. Any
+other top-level execute run started from the conversation that is still streaming or queued counts
+as open work too, so the card stays Doing until the last run finishes. The
+run's own pull requests are the `MemberAgentConversationCodingRepository` rows of its coding
+sandbox, and they count only when they're bound to the conversation through `PostResource`
+(`post`, `tool` or `write_back`, not dismissed): an open one keeps Doing, a merged one makes the
+run's success Done, and a closed one counts as nothing shipped. The coding tools write an agent
+session link into the PR body, not the conversation's, so a run's PR is bound only when a message
+in the conversation links it.
+
+### Done and Doing said in chat
+
+Conversations finished in chat reach Done, and work someone says they're doing reaches Doing,
+without a run, pull request or Linear issue. The status task proposes the phase and cites
+evidence ids; `statusViolations` (`chat-structuring/status/checks.ts`, with the structures in
+`status/chatWork.ts`) checks authorship and order on the rules-tagged messages and rejects
+anything else, never taking the model's word for it.
+
+- **Done, shape (a).** A cited finished statement by X, then a later cited acknowledgement from a
+  person other than X that responds to it: the message it replies to, or else the nearest earlier
+  message by someone else (`agreedWithIndex`), is the statement or sits in the same unbroken run of
+  messages from X, so "sorted the migrations", "pr is here", "ty" counts. An acknowledging emoji reaction on the statement from
+  someone other than X (`ACKNOWLEDGING_EMOJI`) counts as the acknowledgement. X is a person whose
+  message matches `FINISHED_CUE` (fixed, shipped, merged, deployed, done, sorted, live, landed,
+  works now, in prod...), or Reintersect itself for its own answer or run summary.
+- **Done, shape (b).** The open question, cited, asked by a person Q (a question or request that
+  isn't a proposal); a cited answer from someone other than Q that responds to it; then a cited
+  message from Q that responds to the answer and closes it.
+- **Done, shape (c): a request done by the person it asked.** A cited request by a person Q (a
+  message with the `request` act that isn't a proposal) that opened the conversation: nobody but
+  Q wrote before it, so a greeting or a follow-up ping in the same run still counts. It asks X
+  (`asksPerson`: a mention, an inline reply or a follow-up ping), and X's cited reply responds to
+  it. A reply whose only acts, besides `answer`, are agreement or acknowledgement ("yes!", "ok",
+  👍) never counts unless it also says it's finished (`saysFinished`). That reply is the close, so
+  no acknowledgement is needed and the status task is the judge of
+  whether the reply did what was asked: the prompt counts "they sent it, shared it, set it up, made
+  the change" and rules out a reply that only answers a question about it, agrees, asks back,
+  promises it or starts on it. A question asked and answered still needs shape (b), and so does a
+  request made later in a conversation, since doing one ask inside a bigger discussion doesn't
+  finish it. A question, proposal or request after the reply reopens it (the other shapes reopen on
+  a question or proposal only), so a later ask to someone else is never closed by the old pair.
+  Only a run that the waited-on reply alone asked for knows this shape, and only when the window
+  holds the whole conversation (`waitedOnReplies`: no more messages than the 40-message window
+  reads, and at least `ConversationCard.messageCount`), so the opener is really the first message.
+  The Done is accepted only when its fulfilled closing ends on one of the replies that asked the
+  status task (`closesFulfilledRequest` with their ids). That run gets the request close
+  prompt (`requestClosePromptParts`, `STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION` `2026-10-23.1`),
+  the check with `closesRequest` and its repair strings, and only this shape is accepted from it.
+  Every other status run keeps the status prompt `2026-10-22.2` and a check that doesn't count
+  shape (c), so they behave as before it existed. In production a closed loop lands as two
+  changes: Waiting to Discussing from the rules-first write, then Discussing to Done from the
+  status task, with the request close prompt version in the change's provenance. The replay of
+  production's Waiting to Discussing settles is in the structuring baselines README.
+- **What doesn't count.** A finished statement or an answer never asks, proposes, promises
+  (`commitment`) or reports work in progress (`DOING_CUE`). An acknowledgement or close is a
+  person's acknowledgement, agreement, `ACKNOWLEDGING` word or acknowledging emoji, and never
+  asks, proposes, disagrees, promises or reports work in progress. A question or proposal after the
+  acknowledgement means it isn't done, which matches the machine reopening a Done on one.
+- **Doing.** A cited message from a person (never Reintersect) that matches `DOING_CUE` (working
+  on, on it, fixing, looking into, PR up, in progress...) and doesn't ask or propose. No
+  acknowledgement is needed. It's rejected once the same person later said it's finished.
+- **Problems.** `doneWithoutFinish`, `doneWithoutAck`, `doneReopened`, `doingWithoutWork` and
+  `doingFinished` each get a plain problem string for the one repair (`cards/gates.ts`).
+- **The machine.** A checked done or doing inference moves Discussing, Waiting and Agreed, a
+  checked done also moves a Doing said in chat, and a checked doing also moves a machine-set
+  Decided ("I'm on it" after a Decision). It never overrides a Doing or Done that work set, any
+  machine-set Done (a later question or proposal reopens it as before), or a newer person-set
+  status, and a done inference never leaves Decided. The card doesn't store why it's Doing, so the state lane reads the change that
+  moved it into its current Doing (`loadDoingSaidInChat`, `cards/status.ts`) and treats cause
+  `model` as said in chat. Work that starts while a Doing said in chat holds writes no change, so a
+  later Done in chat can still land on it.
+- **Traces.** A rejected done or doing answer keeps its problems in its `CardTaskLog` row
+  (`firstProblems`, and `problems` when the repair fails too). A checked answer the machine doesn't
+  apply settles as `overridden`, and the state lane logs "A done or doing status answer didn't move
+  the conversation" with the proposed and landed phase, the card's phase and source and whether its
+  Doing was said in chat. Those rows and logs are the audit set for the bar.
 
 ### A person-set status yields to newer evidence
 
@@ -895,10 +1078,13 @@ again. The survivors go through `proposeStatuses` as `proposed`, and the job cap
   mentioned people become addressees of that ask (`actOver` in `chat-structuring/status/acted.ts`).
   "anyone know how to fix this?" then "@Austin" is Waiting on Austin, with both messages as evidence.
 - **Waiting for an answer.** A question to the room (`ROOM_CUE` in `chat-structuring/acts/lexicon.ts`)
-  that addresses nobody waits on the room until someone other than the asker replies inline,
-  answers it before anyone else asks something new, or reacts to it (`roomAsks` in
-  `chat-structuring/status/room.ts`). A question that puts a choice to the group ("do we…",
-  "can we…") opens a discussion and never waits for an answer. A named or pinged person always
+  that addresses nobody waits on the room until someone other than the asker replies inline or in
+  a thread under it, answers it before anyone else asks something new, or reacts to it, or until
+  the next line from someone else isn't a question and doesn't reply (inline or in a thread) to a
+  message by someone other than the asker. Reintersect's own answer counts like a person's; an
+  app's post never clears it and never counts as that next line (`roomAsks` in
+  `chat-structuring/status/room.ts`). A question that puts a choice
+  to the group ("do we…", "can we…") opens a discussion and never waits for an answer. A named or pinged person always
   comes first. The status task
   can propose a room wait without a cue through `waitingOnRoom`; `statusViolations` accepts it only
   when its evidence includes an unanswered ask that addresses nobody. When the status task has no
@@ -909,18 +1095,37 @@ again. The survivors go through `proposeStatuses` as `proposed`, and the job cap
   set it and when. The pane's status history shows each change's author: the person's face and
   name, or Reintersect with the cause ("Spotted in the messages", "A linked pull request
   changed").
-- **Agreed** flips by itself. The settled task needs evidence from someone other than the
-  proposer, and its confidence must clear a threshold tuned for precision of at least 0.9. Jev
-  then has to agree that the anchored message proposes something, that others backed it and that
-  no objection is still open; when Jev can't answer, nothing is recorded. Each participant then
+- **Agreed** flips by itself, and code decides it, not the model. The settled task (prompt
+  `2026-10-22.5`) lists up to three things people put forward and reports, for each, the message
+  that puts it forward, its kind (plan, choice, priority, defer, way of working, or principle,
+  logistics, task request, status update, answer, opinion, joke), whether the team commits to act
+  on it, the messages that accept it and the messages that object to that proposal
+  (`SettledOutput`). `agreedProposals` (`chat-structuring/status/proposals.ts`) keeps a proposal
+  only when it is a plan, choice, priority, defer or way of working the team commits to, someone
+  other than the proposer accepts it in a later message (never Reintersect or an app; an agreeing
+  reaction on it from someone else also counts, `REACTION_ACCEPTANCE`), and no objection comes after
+  its last acceptance. Only a real team commitment counts: agreeing in principle while
+  brainstorming, taking on a task someone asked for, logistics, acknowledging a status update, an
+  answered question, agreeing with an opinion and jokes are never Agreed. An objection is scoped to
+  its proposal, so complaints or jokes about the topic weeks later don't reopen an old agreement;
+  only pushback on that proposal does. The bar is event precision of at least 0.9 on the production
+  replay: 0.905 (19 of 21 recorded agreements right) with recall 0.79 (19 of 24), against 0.64
+  and 0.33 before. That ruler was corrected after the run, and the prompt was tuned on the same set
+  (see the structuring baselines README). There is no second key: Jev no longer judges Agreed. Each
+  participant then
   privately gets a "Make it a decision" nudge (`ConversationNudgeKind.agreed`); guests and external
-  peers never see it.
+  peers never see it. Not agreed on the nudge rejects the agreement for everyone: the conversation
+  goes to Discussing as that person's change and the agreement is cleared, so a later Waiting on
+  that clears ends in Discussing, never back in the rejected agreement
+  (`circleChat.dismissAgreed`).
 - **Two bars.** The visible Agreed status uses the bar above. The private nudge and the loop
   digest's Agreed line cost more when they're wrong, so they need a stricter one
-  (`chat-structuring/status/strongAgreement.ts`): Jev's `proposal` answer, stored with the
-  agreement as `agreedProposalScore`, of at least `STRONG_PROPOSAL_MIN` (0.5), and the agreement
-  has held for `AGREEMENT_HOLD` (10 minutes) since `agreedAt` with the card still Agreed, so no
-  pushback or reopening came in the meantime. An agreement with no agreed message (from a call or a
+  (`chat-structuring/status/strongAgreement.ts`): `agreedProposalScore` of at least
+  `STRONG_PROPOSAL_MIN` (0.5), and the agreement has held for `AGREEMENT_HOLD` (10 minutes) since
+  `agreedAt` with the card still Agreed, so no pushback on that proposal or reopening came in the
+  meantime. Every agreement recorded from chat is written with a score of 1, so in practice the hold
+  is the bar: every chat Agreed that holds gets the nudge and the digest line. (The score was Jev's
+  `proposal` answer until Jev left the Agreed path on 2026-10-22.) An agreement with no agreed message (from a call or a
   person) carries no score and keeps today's digest line; it never had a nudge.
 - **Agreed through a Waiting on.** A question, request or handoff to someone after the agreement
   shows Waiting on them. The ask counts when the rules tag it, or when the status task names the
@@ -930,8 +1135,8 @@ again. The survivors go through `proposeStatuses` as `proposed`, and the job cap
   agreement is kept, with the card's agreed statement, message and `agreedAt`, and the
   conversation goes back to Agreed once they answer. That return keeps `agreedAt` and anyone's
   dismissed nudge, and the loop digest doesn't announce it again. It goes to Discussing instead
-  when, since the agreement, someone other than the proposer pushed back, or a newer explicit open
-  proposal went unconfirmed by the settled task. A reply that only agrees with some later message
+  when, since the agreement, someone pushed back on that proposal (see the agreement check in the
+  [state machine](#state-machine)); a newer proposal that nobody agrees to leaves it standing. A reply that only agrees with some later message
   ("yeah", "perfect", "nice, I like it") never reopens or replaces a recorded agreement. A newer
   explicit proposal the settled task confirms replaces it with an Agreed to Agreed change, which
   restamps `agreedAt`, clears dismissed nudges and is announced in the loop digest once. The nudge
@@ -965,13 +1170,13 @@ pass its gate before design partners. A shadow failure never fails the job.
 | `structure-chat-place` | Per circle: flushes when 8 messages are waiting, 600 ms after the newest one, or 2 s after the first, whichever comes first (ML contract §4.5) | The frontier pass (visible) and tiers 0 and 1 (shadow), at most 10 targets; a longer backlog continues as a `-more-{n}` job |
 | `structure-chat-batch` | Quiet 20 s, max 45 s, at most 10 messages | Tier 2 (shadow): the assign prompt on the small model over the messages the cascade escalated or left provisional on a place pass. It only logs, takes no lock and never fails the job |
 | `structure-chat-recheck` | 50 s after a place pass that left provisional or unfiled messages | The frontier re-check with lookahead, and tier 3 |
-| `refresh-conversation-card` | Two lanes per conversation, see [Card lanes](#card-lanes). State: quiet 300 ms, max 1.5 s. Describe: quiet 15 s, max 90 s | State: acts, the rules' status written first, then status (only when an unheard message asks something) and settled and, on a yes, Jev. Describe: title, then line |
+| `refresh-conversation-card` | Two lanes per conversation, see [Card lanes](#card-lanes). State: quiet 300 ms, max 1.5 s. Describe: quiet 15 s, max 90 s | State: acts, the rules' status written first, then status (only when an unheard message asks something, carries a work cue or comes from someone the card waits on) and settled. Describe: waits for pending attachment and reference descriptions (see [Message descriptions](#message-descriptions)), then title, then line |
 | `apply-conversation-status-event` | A run, PR or Linear change, Decision, or call agreed item. See [State machine](#state-machine) | The deterministic state machine, no model |
 | `structure-call-topics` | `recordCallSummary` once a chat circle's summary is stored; keyed `{callId}-{transcriptVersion}` | Topics to conversations; agreed items to Agreed |
-| `circle-chat-agent-mention` | `circleChat.send` for an unfiled message that mentions Reintersect or replies inline to a Reintersect message (`reason` `mention` or `inlineReply`), 2 s later | Files the message, then queues the circle agent turn. See [Calls, agents and proactive messages](#calls-agents-and-proactive-messages) |
+| `circle-chat-agent-mention` | `circleChat.send` for an unfiled message that mentions Reintersect or replies inline to a Reintersect message (`reason` `mention` or `inlineReply`), immediately | Shows Reintersect typing in the stream, waits up to 15 s for the place pass to file a mention that isn't an inline reply, files it, then queues the circle agent turn. See [Calls, agents and proactive messages](#calls-agents-and-proactive-messages) |
 | `bind-chat-message-references` | `circleChat.send` or an edit of an unfiled message that holds a link, chip or block, and a Connect mirror's unfiled message, 2 s later and debounced per message | Records the message's references against its circle; see [References](#references) |
 | `verify-proactive-candidate` | `sweep-chat-structuring`, through `scheduleProactiveCandidate` | A strict check, the rate limit, then a post (or a "would speak" log row). See [Proactive messages](#proactive-messages) |
-| `sweep-chat-structuring` | Cron, every 5 minutes | Restarts a circle's place window once a pending message has waited a minute with no place row, restarts the card window of a conversation with no card task since its last message (3 minutes to an hour old), and moves conversations idle for 5 days to Quiet. It also queues proactive candidates: stuck loops, questions unanswered for 2 hours, Decided conversations with a new message, and conversations active in the last 15 minutes (same topic) |
+| `sweep-chat-structuring` | Cron, every 5 minutes | Restarts a circle's place window once a pending message has waited a minute with no place row, restarts the card window of a conversation with no card task since its last message (3 minutes to an hour old), moves Discussing, Waiting and Agreed conversations with no message and no call's agreed item for 5 days to Quiet (Done and Decided stay), and Discussing ones that are not [engaged](#engaged) after 3 days, and moves a Doing conversation with no run, linked pull request or message activity for 2 days back to Discussing (Decided when it has a Decision). It also queues proactive candidates: stuck loops, questions unanswered for 2 hours, Decided conversations with a new message, and conversations active in the last 15 minutes (same topic) |
 | `propose-circle-statuses` | Weekly cron, fanned out per circle | At most three proposals, never applied automatically |
 | `consolidate-circle-structure` | Nightly cron, fanned out per circle with filed messages the previous UTC day | Logs merge, split and rename suggestions only |
 | `extract-circle-chat-smalltalk-memory` | Per circle: quiet an hour, at most 6 hours, after an unfiled message is sent or mirrored in, an unfiled message is edited, or a place pass applied something; plus a nightly sweep | Memory extraction over unfiled messages. See [Small talk memory](#small-talk-memory) |
@@ -1065,7 +1270,7 @@ tasks; for placement, the one shadow row per message belongs to the shadow pipel
 | Task | Model |
 | --- | --- |
 | assign, settled, proactive verify | `openai/gpt-6.1-sol` at low reasoning; assign is in a bake-off against `openai/gpt-6-luna` (see the structuring baselines README) |
-| status | `openai/gpt-6-luna` at low reasoning since the 2026-10-13 bake-off: status accuracy 0.969 against sol's 0.976, Waiting on recall 0.960, Agreed precision with Jev 0.903, about 20x cheaper. Settled stayed on sol because luna failed its held-out precision gate |
+| status | `openai/gpt-6-luna` at low reasoning since the 2026-10-13 bake-off: status accuracy 0.969 against sol's 0.976, Waiting on recall 0.960, Agreed precision with the Jev second key of the time 0.903, about 20x cheaper. Settled stayed on sol because luna failed its held-out precision gate |
 | title | `openai/gpt-6-luna` at low reasoning |
 | line | `openai/gpt-6-luna:floor` (flex, half price) at low reasoning |
 | consolidate, status proposals | `openai/gpt-6.1-sol:floor` (flex) at medium reasoning |
@@ -1161,20 +1366,109 @@ A card refresh runs in two lanes, so what people see in the chat never waits for
   a second after the placement. It skips this when the rules would drop an agreement the settled
   task is about to be asked about, so an Agreed never flickers to Discussing. It then asks the
   status task only when a message it hasn't heard asks something (a question or request act, or a
-  bare mention; `AI_STRUCTURING_STATUS_GATE`), the settled task when `settledAsk` asks (a rules
-  candidate is asked again only after something new arrived since the last ask), and Jev on a
-  yes, and writes the result with the card update at the next revision. The status task can only
-  add to the rules' Waiting on, so the second write never takes back what the first showed. With
+  bare mention) or carries a work cue (`needsStatusModel`, `cards/gates.ts`;
+  `AI_STRUCTURING_STATUS_GATE`), the settled task when `settledAsk` asks (a rules
+  candidate is asked again only after something new arrived since the last ask), and writes the result with the card update at the next revision. A work cue is a person's
+  finished statement (`saysFinished` with `FINISHED_CUE`; Reintersect's own reply alone never
+  asks, since a Done on it needs an acknowledgement, which asks), a doing statement (`saysDoing`:
+  `DOING_CUE`), or an acknowledgement that responds
+  to a finished statement or an answer (`acknowledgesWork`: the message it replies to, else the
+  nearest earlier message by someone else, widened to that author's unbroken run of messages). An acknowledging reaction from someone else on such a message, newer than
+  the last status task's heard mark, asks too. That mark only counts messages, so a reaction keeps
+  asking on each state pass until a newer message is heard. Without the cues a completion and its
+  acknowledgement never reach the status task, so a conversation finished in chat could never reach
+  Done. A message from a person the card is Waiting on (`CardState.waitingOn`, the stored member
+  flags, not the rules' reading of the window, which already drops an answered ask) asks too: the
+  rules-first write settles the wait as before, and the status task can then close a request the
+  reply did (Done shape (c) in [Done and Doing said in chat](#done-and-doing-said-in-chat)). When
+  that reply is the only cue (`waitedOnReplies` returns the unheard replies from people in
+  `CardState.waitingOn`, on a window that holds the whole conversation, and `needsStatusModel`
+  doesn't fire), the lane runs the status task on the request close prompt
+  (`runStatusTask(environment, closingReplies)`, logged with `closingReplyIds`) and passes the same
+  ids to `resolveCardStatus`, which keeps the answer only when it is a Done whose evidence the check
+  reads as shape (c) closing on one of those replies (`closesFulfilledRequest`, the `fulfilled`
+  shape that `chatWork` tags on each Done). Any other answer, a Waiting, Doing, Agreed, Discussing,
+  a Done through shape (a) or (b) or one closing an older pair, is dropped, so the rules' result
+  stands as if the status task never ran, and its `CardTaskLog` row settles as `overridden`
+  (`ResolvedCardStatus.statusDropped`). A reply that also
+  carries an older cue gets the status prompt `2026-10-22.2` and is resolved as before. The status task can only add to the rules' Waiting on or move the card to a checked Done or
+  Doing, so the second write never takes back what the first showed for no reason. With
   nothing to ask and nothing changed, it writes nothing.
 - **Describe lane** (`runCardDescribe`, `cards/describe.ts`), on the 15 s window after a state
   catch-up. It retitles when `shouldRetitle` allows and rewrites the line only when a message or a
   status change is newer than the last line it wrote (`isLineDue`; a logged row counts in
-  shadow). Its model calls run outside the lock; its write takes the lock, reads the current
-  revision and writes the next one.
+  shadow). When one of those is due it first waits, bounded, for descriptions still being made
+  (`awaitDescriptions`, see [Message descriptions](#message-descriptions)) and reloads the card
+  context if it waited. Its model calls run outside the lock; its write takes the lock, reads the
+  current revision and writes the next one.
 
 Both lanes annotate their spans with `circle_chat.latency.*` (wait, load, rules, model and apply
 milliseconds), and the placement pass does the same from the oldest target's send to the applied
 write.
+
+### Message descriptions
+
+The models see what's in a message's attachments and blocks, not just that they're there. Every
+circle chat row loader in `circleChat/load/rows.ts` (place and re-check targets, the stream, the
+lookahead, the batch and a conversation's messages) runs `describeRows`
+(`circleChat/load/descriptions.ts`), which sets each message's `attachments` and `blocks` from what
+is already stored:
+
+| Item | Description |
+| --- | --- |
+| Image or GIF | The derivative's `caption`, and its `ocrText` as `text` |
+| Video | The derivative's `caption` (the file name for now), and the transcript (`extractedText`) as `text` |
+| Doc or file | The derivative's `caption` when it has one, and an excerpt of `extractedText` (else `ocrText`) as `text` |
+| App block (`app`) | The node's title, and the block's public `treeText` (else the node's summary). Audience slots are never read |
+| Reference (`reference`) | A link, chip or reference block's `ConnectorResource` title and the ready Why it matters line (`ReferenceContext.line`), else the record's description |
+| Agent block (`run`, `chat`, `decision`) | A run or chat's `MemberAgentConversation` title and state (`running`, `failed` or `finished`), looked up only in the message's own workspace; a decision block has neither |
+| Poll (`poll`) | The question, and the options joined with `; ` |
+
+Each text has its whitespace collapsed and is cut at `DESCRIPTION_MAX` (300 code points), and a
+message keeps at most six blocks. The loader asks the database only for what the rows carry:
+derivatives when a message has attachments, `IntegrationBlock` rows for app block nodes,
+occurrences and contexts for references, and runs for agent blocks, so a plain message costs no
+query. `modelText` renders them after the message's head (see `docs/packages/chat-structuring`),
+so placement, the card prompts (title, line, status, settled), proactive checks and the TF-IDF
+cascade all read them. An attachment nothing is known about yet stays out of `modelText`;
+placement's `messageLine` still shows it as `[image]` or `[2 images]`.
+
+- **Privacy.** Descriptions are user content, handled like message text: never logged (spans carry
+  counts only) and sent under the same `withAiPrivacyWhen` flag as their messages. The training
+  export's message feed loads rows without `describeRows`; placement and card task inputs that
+  carry descriptions go through the same `pseudonymiser.json` scrub as the message text beside
+  them. A restricted record shows nothing, and a Reintersect reference shows only its Why it
+  matters line, never the record's title, since that title can come from a circle the reader
+  can't open. Making the descriptions runs the caption and summary models over the attachment
+  itself; for an image or file on a Discord-mirrored or Discord-imported message that runs in AI
+  privacy mode (`withUploadDiscordPrivacy`, see `docs/apps/background-jobs` "Assets pipeline").
+- **Rules hear what people wrote.** `derivedAsks` acts over each message without its descriptions
+  (`writtenMessage`, `circleChat/load/cards.ts`), and so does the status task's validator
+  (`runStatusTask` passes `statusProblems` the written messages, as does the status replay). Acts,
+  Waiting on, open questions, the settled ask, the status gate and the status output checks are
+  what they were before: a screenshot of a dialog that asks "Delete?" never makes anyone a waiter,
+  and a typed "fixed" with a screenshot that asks something still counts as a finished statement.
+  The models still see the descriptions.
+- **The describe lane waits; nothing else does.** Captions take about 18 s after an upload and
+  Why it matters lines a few seconds, so a card window can close first. Before it writes a title or
+  line, `runCardDescribe` runs `awaitDescriptions` (`circleChat/load/pending.ts`): while any of its
+  messages sent under `DESCRIPTION_WAIT` (60 s) ago has an `Uploaded` attachment with no
+  derivative or a pending one (`derivationRevision` 0), or a `pending` `ReferenceContext` whose
+  record has synced and isn't gone, it polls again on a jittered 2 s schedule, for 60 s at most.
+  Three cases are left out because they stay pending past the budget, so waiting would only hold
+  the job: videos (pending until Mux is ready and again until the transcript lands), images while
+  captioning is off (`captioningActive` false under `ASSET_CAPTIONING_ENABLED=false` or
+  `IN_PLAYWRIGHT`, when an image's derivative never leaves revision 0), and a Why it matters line
+  whose record hasn't synced (it waits on the fetch, which can fail for good). A derivation that
+  settles empty, such as a failed thumbnail or caption call, ends the wait at once. One left
+  pending, such as a missing object, an unavailable runtime or a sync job that failed, costs at
+  most what is left of the message's minute, about 45 s after the 15 s quiet, since a message a
+  minute old is never waited for. When it waited it reloads the card context and writes with
+  whatever landed. The state lane and placement never wait: they use the descriptions already stored.
+  Waiting in the job keeps the window, lock and job ids as they are; re-advancing the card window
+  from the derivation job was the alternative, and it would couple the assets pipeline to circle
+  chat scheduling. Revisit it if describe jobs holding a `refresh-conversation-card` worker slot
+  ever delay state lane jobs.
 
 ### Card refresh and the card task log
 
@@ -1184,10 +1478,11 @@ the settled task only when `settledAsk` (`chat-structuring/status/ask.ts`) finds
 rules candidate from `settledCandidate` (`chat-structuring/status/standing.ts`), an agreement it
 hasn't recorded and whose answer could still move the card, or else a new agreement signal (see
 [Asking on agreement signals](#asking-on-agreement-signals)). It then writes the line and, when `shouldRetitle` allows it, the title. Agreed needs a settled answer that passes
-`settledViolations` at `AGREED_MIN_CONFIDENCE` or more and then Jev's yes (see
-[The second key on Agreed](#the-second-key-on-agreed)); the model never sets Decided, Doing, Done
-or Quiet. The inferred status goes through the status machine, so a newer person-set status and the
-event phases hold. A conversation with no applied model title yet (a fallback or a placement hint)
+`settledViolations` and a proposal in it that passes `agreedProposals` (see
+[Waiting on and Agreed](#waiting-on-and-agreed)); the model never sets Decided or Quiet,
+and sets Doing or Done only past the checks in
+[Done and Doing said in chat](#done-and-doing-said-in-chat). The inferred status goes through the
+status machine, so a newer person-set status and the event phases hold. A conversation with no applied model title yet (a fallback or a placement hint)
 is titled on the next refresh; after that it's retitled only once the message count has doubled
 since the last model title and 2 minutes have passed, and never when a person wrote it. An empty
 machine title is titled straight away. Titles and lines are
@@ -1201,10 +1496,15 @@ ignored and a trailing `s` is dropped before comparing. A restatement gets the o
 both answers still restate the title and break no other rule, the one with less overlap is
 written and the problem stays in the row's `problems`.
 
+The line prompt (`2026-10-23.1`) leads with the outcome or the next step and who has it, never
+repeats the title or the status, and never writes a line that only says nothing is happening or
+something is missing. When a conversation has nothing beyond its title and status, the line says
+what the latest message adds or asks and `show` is false (see [Showing the line](#showing-the-line)).
+
 A written line of fewer than 5 words or 24 characters (`isShortLine`) is regenerated once:
 `planLineRetry` (`cards/lineRetry.ts`) stamps the line row's `lineRetryAt` and the job schedules a
 `refresh-conversation-card` wake with restart key `line-retry-<revision>` 3 minutes later. The
-wake runs `runLineRetry`, which re-runs only the `line` task and writes only `whereStands` at the
+wake runs `runLineRetry`, which re-runs only the `line` task and writes only `whereStands` and `lineShown` at the
 next revision: no status, settled or title task, no status change and no notification. It does
 nothing when a newer refresh already changed the card's revision. The retry never schedules
 another, and neither does a refresh whose previous line row has `lineRetryAt`. Lines are only
@@ -1220,8 +1520,8 @@ by someone else stays on that proposal. On the eval corpus this took the settled
 to 70 snapshots and Agreed coverage from 16 to 25 of 27 (rules `2026-10-10.4`).
 
 A proposal is backed, up to the next open proposal, by an agreement from someone else, an
-acknowledgement that answers it, an agreeing reaction on it, or (for `citedAgreement`) a later
-message the settled answer cites. Since rules `2026-10-11.2` an answer to someone's ask backs
+acknowledgement that answers it, or an agreeing reaction on it. This rules backing decides what the
+settled task is asked about and whether a recorded agreement is kept, never what is recorded. Since rules `2026-10-11.2` an answer to someone's ask backs
 nothing (`askAnswerIds`, `chat-structuring/status/replies.ts`): a short `AFFIRMATIVE` reply ("yep",
 "yes please", "on it") whose own target, the message it replies to or else the nearest earlier
 message by someone else, is a question or request addressed to its author. It is judged by what it
@@ -1235,14 +1535,20 @@ the newest explicit open proposal after the recorded proposal, or made after `ag
 agreement from a call or a person. A micro-agreement to a later message is never asked about and
 never displaces the agreement. The settled task is also skipped when its answer couldn't move the
 card: a machine-set Decided, Doing or Done (a proposal that reopens a Done is confirmed on the next
-refresh), or a person-set status newer than the agreement's last backing message. A confirmed
-answer is anchored on the proposal its own `evidenceMessageIds` cite: the asked proposal when it's
-cited, else the newest eligible cited candidate, else the asked proposal when only its backing is
-cited. `onlyProposer` is checked again against that proposal's author, and an answer that cites
-none of them confirms nothing. Since rules `2026-10-10.5`, a message asks for agreement only when an
-agreement phrase is in the clause that carries the `?`, after any "x, " lead-in: "ok i'm happy. ship
-it in 2.14?" asks, while "Sounds good, who's writing the notes?" is an agreement plus a question, so
-it backs the proposal and its question waits.
+refresh), or a person-set status newer than the agreement's last backing message. An
+answer is anchored on a proposal it names (`anchoredAgreement`): of the proposals that pass
+`agreedProposals`, those that are unrecorded (newer than the standing agreement while one stands,
+otherwise not the recorded proposal and newer than `agreedAt`) and could move the card, the newest
+by message order. The candidate it records is that proposal with its accepting messages as
+backing, and the agreed statement is the proposal's `statement`. Since prompt `2026-10-22.4` the
+model names the proposal, so the old anchoring heuristics are gone: picking the proposal from the
+cited evidence, the earliest cited message, "an answer that cites only acceptances anchors
+nothing", and the rules' `disputed` flag and "an explicit open proposal after it" as blanket
+blockers. Pushback now blocks only through the answer's objections to that proposal. Since rules
+`2026-10-10.5`, a message asks for agreement only when an agreement phrase is in the clause that
+carries the `?`, after any "x, " lead-in: "ok i'm happy. ship it in 2.14?" asks, while "Sounds good,
+who's writing the notes?" is an agreement plus a question, so it backs the proposal and its question
+waits.
 
 - Before the inference, every message newer than the newest status change's `evidenceAt` goes to
   the machine as `Message` evidence, with its rules-tagged acts and addressees, so a question in a
@@ -1260,8 +1566,11 @@ it backs the proposal and its question waits.
   `ConversationStatusChange` into another phase since it. That newest change (`agreementCleared`) is
   compared by its `evidenceAt` with the agreement's backing messages and by its `createdAt` with
   `agreedAt`, so neither a change written during a refresh's model calls nor the `agreedAt` kept
-  after a reopen can fake or hide an agreement. A chat agreement is kept while its proposal is
-  backed and undisputed and no newer explicit open proposal follows it. Asks newer than the
+  after a reopen can fake or hide an agreement. A chat agreement is kept until pushback on that
+  proposal: a settled answer that names the recorded proposal keeps it only if it still passes
+  `agreedProposals`; with no such answer, a disagreement from someone other than the proposer that
+  replies to the proposal or to the backing the rules see reopens it. A newer open proposal, the
+  rules' `disputed` flag over the whole window, or an acceptance the rules can't see no longer drop it. Asks newer than the
   agreement show Waiting on and the rest show Agreed. Those asks are the rules' open asks plus the
   status task's Waiting on, kept per person only when a cited message is newer than the agreement,
   addresses them and has no reply or reaction from them since (`citedWaitingSince`). The
@@ -1271,7 +1580,12 @@ it backs the proposal and its question waits.
 - The evals use the same functions through a stateful card simulation
   (`evals/structuring/status/stateful.ts`). It carries phase, Waiting on, the recorded agreement and
   its anchor, `agreedAt` and the last clear between snapshots, and mirrors the `applyStructuring`
-  write rules.
+  write rules. It also carries the change that moved the card into Doing and the work events so
+  far, so a run that succeeds on Doing is rebuilt the way `finishedRunStatus` rebuilds it
+  (`evals/structuring/status/runs.ts`): the run counts when that change was its own start, and a
+  linked PR counts as the run's when it's open or merged since the run started. Scripts don't
+  record which run opened a PR, so that attribution is approximate. The same change tells
+  `resolveCardStatus` whether a Doing was said in chat.
 - The why message is always included in a status change's `evidenceMessageIds`.
 
 #### Asking on agreement signals
@@ -1311,15 +1625,12 @@ exists:
   the cooldown's end, so every deferral in one cooldown collapses into one job. The wake advances
   the card window, and its refresh, after the cooldown has ended, asks about every signal it
   hasn't heard, so a lone 👍 doesn't wait for the next message. A row that ended `failed` or
-  `unavailable` (no valid answer, or Jev unavailable) isn't an ask, so the next
-  refresh tries again, as Jev's fail-closed rule expects. Rules-candidate asks are unchanged and
+  `unavailable` (no valid answer) isn't an ask, so the next refresh tries again. Rules-candidate asks are unchanged and
   never wait for the cooldown.
-- **Anchoring.** A signal answer anchors on the earliest message its `evidenceMessageIds` cite, the
-  proposal: that rules candidate when it is one, else a candidate built on it with the cited later
-  replies and agreeing reactions as backing (`citedAgreement`). It must be undisputed, unrecorded,
-  not followed by an explicit open proposal and able to move the card, and Jev is the second key on
-  it as for any agreement. `onlyProposer` counts an agreeing reaction by someone else on a cited
-  message as backing, so a 👍-only agreement can pass.
+- **Anchoring.** A signal answer anchors like any other: on the newest proposal it names that
+  passes `agreedProposals`, is unrecorded and could move the card.
+  An agreeing reaction by someone else on the named proposal counts as an acceptance, so a 👍-only
+  agreement can pass.
 - **Cost.** At most one signal ask per conversation per cooldown, and none once it holds an
   agreement: 288 a day at the very most, at about $0.004 to $0.008 a call on `openai/gpt-6.1-sol`
   low, and in practice a handful a day for a conversation that hasn't agreed yet.
@@ -1328,53 +1639,24 @@ exists:
 role)`. Each row is written as `logged` before anything applies, with the serialised task input,
 the card revision the output applies to, the provider, model, prompt and contract versions, latency
 and cost. After commit the primary rows settle to `applied`, `overridden`, `skipped_person` or `stale`; a
-task with no valid answer stays `failed`, and a settled row whose Jev check couldn't run is written
-as `unavailable` or `failed` and stays that way. `overridden` means a valid answer the card didn't
-take: a status answer whose phase isn't the phase the card ended on, or an agreed answer the card
-didn't record. A settled answer Jev rejected is written as `overridden` with `jev_rejected`.
+task with no valid answer stays `failed`. `overridden` means a valid answer the card didn't take: a
+status answer whose phase isn't the phase the card ended on, or a settled answer with a proposal
+that passes `agreedProposals` that the card didn't record.
 
 `applyStatusEvent` (`circleChat/status/event.ts`) is the `apply-conversation-status-event` handler:
 runs, pull requests, Linear issues, published Decisions and a call's agreed items become status
 machine evidence and a machine phase change, with no model.
 
-### The second key on Agreed
+### No second key on Agreed
 
-The settled model reports a confidence of 0.93 to 1.0 on right and wrong agreements alike, and most
-of its false Agreed are an agreement word on a message that proposes nothing ("perfect" on a
-finished edit, a 👍 on a status fact, "fair" on a passing point). So a machine Agreed needs two keys:
-the settled task's yes with its code checks and anchoring, and then Jev (TypeSafe System One,
-`circleChat/agreed/`). Jev is asked only after the settled answer confirms an anchored agreement, so
-it costs nothing on refreshes with no candidate or a settled no.
-
-- **State.** Built from what the settled task saw (`agreedJevState`): the anchored proposal with
-  its author, the message it answers and its reactions, the backing the rules found (positions and
-  reacting people) and every later message in the card window with its `reply_to`, by display name.
-  Like reply chains it keeps the first 20 and last 10 later messages, each clipped to 500
-  characters.
-- **Questions** (`AGREED_JEV_QUESTIONS_VERSION`): `agreed` (did someone other than the author agree
-  to go ahead), `proposal` (does the message put forward a plan, choice, date, offer or next step,
-  rather than a fact, status, finished work, opinion, question or answer) and `pushback` (is an
-  objection still open). It passes when `agreed` and `proposal` are at least `AGREED_MIN` and
-  `PROPOSAL_MIN` and `pushback` is at most `PUSHBACK_MAX` (shipped at 0, 0.12 and 0.3: see the structuring baselines README); the evals sweep these thresholds.
-- **Fail closed.** When TypeSafe is unconfigured (`unavailable`) or still failing after the bounded
-  retry, or Jev's answer doesn't decode (`failed`), the refresh records no Agreed, logs a warning
-  and keeps going. Nothing is written, so the next refresh asks the settled task and Jev again. It
-  never falls back to the settled answer alone. A rejected or failed agreement also drops the
-  settled answer for that refresh, so nothing downstream reads a yes that Jev refused.
-- **Score.** Jev's `proposal` answer is written as `agreedProposalScore` in the same card update
-  that records the agreement, and cleared with the other agreed fields. The nudge and the loop
-  digest read it (see the two bars under [Waiting on and Agreed](#waiting-on-and-agreed)).
-- **Log.** The settled row in `CardTaskLog` keeps the settled output and adds a `jev` object to its
-  `output` JSON: outcome (`accepted`, `rejected`, `unavailable` or `failed`), the three
-  probabilities, the questions version, model, thresholds, proposal id, input tokens and latency.
-  An unavailable or failed Jev writes the row with that outcome and a `jev_<reason>`
-  `fallbackReason`, so the post-commit settle leaves it alone; a rejection is an ordinary row that
-  settles to `applied`.
-- **Model.** `AI_STRUCTURING_AGREED_JEV_MODEL`, default `jev-1.13.0`, with the reply chains retry
-  schedule (exponential from 500 ms, spaced at most 5 s, 5 retries, honouring `retryAfterMs`). One
-  refresh makes at most one Jev request, so there is no rate limiter.
-- The stateful eval simulation applies the same gate (`gateOnSecondKey`) with Jev answers cached per
-  snapshot and candidate; see the structuring baselines README.
+Until 2026-10-22 a machine Agreed also needed Jev (TypeSafe System One) to confirm that the anchored
+message proposes something, that others backed it and that no objection was open, and Jev's
+`proposal` answer was the `agreedProposalScore`. Once the settled answer named each proposal's
+kind, commitment, acceptances and objections, Jev stopped paying for itself on the production
+replay: it cut recall from 19 to 12 of 24 agreements for about the same precision (see the
+structuring baselines README). The Agreed path no longer asks Jev; the settled row in
+`CardTaskLog` holds the plain answer, and a chat agreement is written with `agreedProposalScore` 1.
+Promises, memory and chat import still use Jev.
 
 ### Cost
 
@@ -1480,7 +1762,7 @@ small columns (ids, outcome, model, versions, problems, cost, latency) stay.
 | `placements` | `MessagePlacementLog` rows with `candidates` and `calls` scrubbed, plus `rule`, `rawChosen`, `rawConfidence` and `moveDecision` | `createdAt` |
 | `placement-inputs` | `PlacementInputSnapshot` rows (what the placement call saw), joined to `placements` on `requestKey`; deleted from the database once exported | `createdAt` |
 | `corrections` | `ConversationCorrection` rows with the actor's role, never their identity, plus `fromStatusLabel` and `agreedStatement` | `createdAt` |
-| `cards` | `ConversationStatusChange` rows, each with `conversationId` (kept after the card goes) and the card as it stands at export time (`cardAtExport`, or `null` when the card no longer exists; the change itself stays as a label). Each row says who or what made the change: `source`, the pseudonymised `actorId` for a person, and `cause` (`person`, `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep` or `reopened`; null before 2026-10-12). A model change also carries `cardTaskRequestKey` and `cardTask`, which join to `card-tasks`, and every refresh change carries `confidence`, `promptVersion` and `rulesVersion`. `waitingOnRoom` marks a Waiting for an answer, on the row and on `cardAtExport` | `createdAt` |
+| `cards` | `ConversationStatusChange` rows, each with `conversationId` (kept after the card goes) and the card as it stands at export time (`cardAtExport`, or `null` when the card no longer exists; the change itself stays as a label). Each row says who or what made the change: `source`, the pseudonymised `actorId` for a person, and `cause` (`person`, `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; null before 2026-10-12). A model change also carries `cardTaskRequestKey` and `cardTask`, which join to `card-tasks`, and every refresh change carries `confidence`, `promptVersion` and `rulesVersion`. `waitingOnRoom` marks a Waiting for an answer, on the row and on `cardAtExport` | `createdAt` |
 | `card-tasks` | `CardTaskLog` rows with `input`, `firstOutput`, `output` and the problems scrubbed, plus `conversationId`, `rulesVersion`, `repaired` and `lineRetryAt` | `createdAt` |
 | `circle-tasks` | `CircleTaskLog` rows (`status_proposal` and `consolidate`), with `input`, `firstOutput`, `output`, `reviewed` and the problems scrubbed | `createdAt` |
 | `circle-statuses` | `CircleStatus` snapshots: `phase`, scrubbed `label` and `proposedLabel`, `state`, `requestKey` (joins to `circle-tasks`), pseudonymised reviewer | `updatedAt` |
@@ -1586,7 +1868,8 @@ workspace are not detected.
 - **Agent mentions:** an `@Reintersect` mention, an inline reply to a Reintersect message, or
   both (one turn), in a filed message takes the existing
   [circle agent](/architecture/circle-agent#chat-circles) path. In an unfiled message,
-  `circle-chat-agent-mention` files it first, because `CircleAgentTurn.postId` is required: the
+  `circle-chat-agent-mention` files it first, because `CircleAgentTurn.postId` is required. It
+  waits up to 15 seconds for the place pass, showing Reintersect typing in the stream, then takes the
   conversation a placement pass gave it, its inline parent's conversation, a confident logged
   placement, or a new conversation (`circle_chat_conversation_started { pass: agent_mention }`).
   It then queues the circle agent turn. Either way Reintersect answers with an inline reply to the
@@ -1599,7 +1882,8 @@ workspace are not detected.
 - **Runs:** a run the agent starts is announced by its reply, whose `agentBlock` renders a live run
   card in the chat stream and in the pane. A run started from the pane's Execute action writes no
   message, so it shows in the pane's run list only. Either way the run moves the conversation to
-  Doing, then Done or back, through status events.
+  Doing, then back where it was, or Done once its linked pull request merges, through status
+  events.
 - **Proactive messages:** Reintersect speaks out loud in four cases: a message reopens a Decision,
   the same topic is live elsewhere, a question is unanswered and it knows the answer, or a loop is
   stuck. At most 3 per circle per day, at least an hour apart, and once per case per conversation
@@ -1944,7 +2228,8 @@ A block in a chat message is hosted by the message: `IntegrationBlock.commentId`
   so a malformed block node is refused on both sides, and the server sync refuses a block the sender
   can't reach.
 - **Text.** `plainTextFromContent` reads a block as its title and summary, so placement, card tasks
-  and the DM move see what a block is about.
+  and the DM move see what a block is about. The circle chat loaders add the block's public
+  `treeText` as an `app` block description (see [Message descriptions](#message-descriptions)).
 
 ## Search
 
@@ -1953,7 +2238,9 @@ Unfiled messages are indexed in the existing `comments` index, whose tenant rule
 `conversationId`, `kind` (`chat` or `reply`), `streamKey` and `smallTalk`. In the dashboard,
 `search/hitAdapters.ts` marks a comment hit as a chat message when its `kind` is `chat` or it has no
 `postId`, and the palette opens every chat message, filed or not, at `chatMessagePath`. A reply
-written on the board still opens at its conversation. Small talk stays searchable.
+written on the board still opens at its conversation. Small talk stays searchable. An unfiled
+message's attachments are indexed in `assets` under the message's circle (`teamId`, no `postId`),
+which is also what has them derived on send.
 
 ## Analytics
 
@@ -1962,7 +2249,7 @@ One `circle_chat_` taxonomy. No event carries message content.
 | Owner | Events |
 | --- | --- |
 | Backend | `circle_chat_message_sent { filed, has_inline_reply, attachment_count, quote_count }`, `circle_chat_correction_made { kind }`, `circle_chat_agreed_confirmed`, `circle_chat_status_proposal_resolved`, `circle_chat_custom_status_created { phase, has_icon }`, `circle_chat_proactive_feedback`, `circle_kind_changed { from_kind, to_kind, via }` (`settings` from `team.setKind`, `connect` when connecting changed it) |
-| Worker | `circle_chat_conversation_started`, `circle_chat_agreed_detected { source, trigger, latency_ms? }` (`latency_ms` is from the newest message the agreement cites to the write; `trigger` is `candidate` or `signal` for a chat agreement: whether a rules-tagged proposal or an agreement signal asked the settled model), `circle_chat_status_changed { from_phase, to_phase, cause, waiting_on_room, latency_ms? }` (`latency_ms` is from the evidence the change cites to the write, on worker card and status-event writes; `cause` is the change's `ConversationStatusCause`: `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep` or `reopened`; `waiting_on_room` is true for a Waiting for an answer that names nobody), `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case }`, `circle_chat_status_proposals_created { proposal_count }` |
+| Worker | `circle_chat_conversation_started`, `circle_chat_agreed_detected { source, trigger, latency_ms? }` (`latency_ms` is from the newest message the agreement cites to the write; `trigger` is `candidate` or `signal` for a chat agreement: whether a rules-tagged proposal or an agreement signal asked the settled model), `circle_chat_status_changed { from_phase, to_phase, cause, waiting_on_room, latency_ms? }` (`latency_ms` is from the evidence the change cites to the write, on worker card and status-event writes; `cause` is the change's `ConversationStatusCause`: `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; `waiting_on_room` is true for a Waiting for an answer that names nobody), `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case }`, `circle_chat_status_proposals_created { proposal_count }` |
 | Dashboard | `video_moment_reply_started { target: chat_composer }` from a tray video's moment or transcript actions, `circle_chat_view_opened { view }`, `circle_chat_focus_used`, `circle_chat_conversation_opened { from }`, where `from` is `label`, `tag`, `anchor`, `reply_line`, `message_action`, `conversations_list` (a Conversations row), `pane_link` (landing on the canonical `conversation/[id]` URL) or `app_log` (a moved thread in App streams), `circle_about_opened { target_circle_id, from }`, where `from` is `header`, `hover_card` or `url` (a deep link or reload with `?about`), and `circle_bookmark_opened` with the `about` and `header` surfaces |
 
 The registries are `packages/effect/src/services/analytics/types.ts`,
@@ -1975,12 +2262,12 @@ The registries are `packages/effect/src/services/analytics/types.ts`,
 | `circle-chat` | PostHog flag (`CIRCLE_CHAT_FLAG`) | Boolean. Gates the surface, every override and every structuring job. |
 | `circle-chat-notifications` | PostHog flag (`CIRCLE_CHAT_NOTIFICATIONS_FLAG`) | Boolean, off until dogfood is ready for it. Switches chat circles to the notification rules in [Notifications](#notifications). On in local development like every flag. |
 | `circle-chat-structuring` | PostHog flag | `shadow` or `visible`. Dogfood runs `visible`. Not read yet: the worker can't read a variant until `PosthogService` can, so `STRUCTURING_VISIBILITY` stands in. |
-| `STRUCTURING_VISIBILITY` | Env | `shadow` or `visible`, default `visible`. In `shadow`, placement and card refresh log their decisions and apply nothing, status events apply nothing, and the sweep moves nothing to Quiet. Replaced by the `circle-chat-structuring` variant once the worker can read it. |
+| `STRUCTURING_VISIBILITY` | Env | `shadow` or `visible`, default `visible`. In `shadow`, placement and card refresh log their decisions and apply nothing, status events apply nothing, and the sweep moves nothing to Quiet or out of Doing. Replaced by the `circle-chat-structuring` variant once the worker can read it. |
 | `AI_STRUCTURING_PLACEMENT_PRIMARY` | Env | `frontier` or `cascade` |
 | `AI_STRUCTURING_PLACEMENT_SHADOW` | Env | `cascade`, `frontier` or `none` |
 | `AI_STRUCTURING_<TASK>_{PROVIDER,MODEL,REASONING,SHADOW_*}` | Env | The per-task route. A `:floor` model suffix is OpenRouter's flex tier at half price (`line`, `consolidate` and `status_proposal` default to it) |
 | `AI_STRUCTURING_<TASK>_TIER` | Env | `standard` (default), `fast` (OpenAI's priority tier, about 2x the price) or `ultrafast` (only `openai/gpt-6.1-sol` and Astra have it, about 6x). Sent as an OpenRouter provider order; evals always strip it. See [Cost](#cost) |
-| `AI_STRUCTURING_STATUS_GATE` | Env | Default `true`: the state lane asks the status task only when an unheard message asks something. `false` asks on every state pass |
+| `AI_STRUCTURING_STATUS_GATE` | Env | Default `true`: the state lane asks the status task only when an unheard message asks something, carries a work cue or comes from someone the card waits on (see [Card lanes](#card-lanes)). `false` asks on every state pass |
 | `circle-chat-structuring-ultrafast` | PostHog flag (`CIRCLE_CHAT_STRUCTURING_ULTRAFAST_FLAG`), per organization | Boolean, default off. When on for a workspace, the place pass (assign) and the card state lane (status and settled) ask their primary route on the fastest tier its model has: `ultrafast` on `openai/gpt-6.1-sol` (about 6x the price), `fast` on a model without one, such as status's `openai/gpt-6-luna` (about 2x). Evaluated once per pass; fallbacks, shadows and every other task keep their configured tier. Logged as `serviceTier` on placement log calls, card task log inputs and the `structuring_tier` analytics property. Never read by evals. Locally (`dev`, `IN_PLAYWRIGHT` or the memory gate override) `AI_STRUCTURING_ULTRAFAST_LOCAL` decides instead |
 | `AI_STRUCTURING_ULTRAFAST_LOCAL` | Env | Default `false`. Stands in for the ultrafast flag in local development and Playwright, where PostHog isn't asked |
 | `AI_STRUCTURING_ASSIGN_RECHECK_REASONING` | Env | The re-check's reasoning effort; default `medium` |
@@ -2010,7 +2297,7 @@ prints its estimate and stops unless it gets `--allow-paid`.
 | `assign run [--corpus=fixtures\|interleave\|irc] [--split=train\|dev\|test] [--pipeline=frontier\|cascade\|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity]` | Unless it's `--pipeline=cascade --offline` | Placement quality per pipeline. The defaults are `fixtures`, `test` (IRC only) and `cascade` |
 | `assign tune-scorer [--corpus=…] [--split=…] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]]` | No | Tunes the tier 1 weights and thresholds that `--weights` reads |
 | `status run`, `settled run`, `cards run` with `[--pipeline=rules\|frontier] [--allow-paid] [--out=<dir>]` | With `--pipeline=frontier` | A frontier `status run` folds each conversation's snapshots in time order through a simulated card: hard events apply as they happen, and each snapshot is a card refresh with the status answer and, wherever `settledCandidate` asks given the carried state, the settled answer. Settled calls are planned wherever `latestAgreement` or `latestExplicitAgreement` exists at the snapshot, a superset of what the stateful path asks, so the estimate matches what runs; the settled prompt doesn't name the candidate, so one answer serves either path. Runs also score the agreed anchor against the gold agreed moment. The rules pipeline runs the same simulation with a refresh at every message and reaction, the rule-derived Waiting on as the status answer and the candidate as the settled answer. The identity carries `resolution`, so runs from before `production-stateful-2026-10-11` aren't comparable. Settled positives come from the 85 Decision fixtures and the corpus's agreed moments; negatives are synthetic. `cards run` grades titles and lines with a judge pinned to `openai/gpt-5.6-sol` at low reasoning |
-| `status rescore`, `settled rescore` with `<run.json> [--agreed-min=<0..1>] [--proposal-min=<0..1>] [--pushback-max=<0..1>]` | No | Reads a frontier artifact and sweeps the Jev thresholds with no network call. The flags set the headline thresholds; unset, they're the ones the run recorded. `settled rescore` also recomputes the production gate with today's rules |
+| `status rescore`, `settled rescore` with `<run.json>` | No | Reads a frontier artifact and rescores its recorded answers with today's code, with no network call. `settled rescore` recomputes the production gate with today's rules |
 | `irc import [--splits=train,dev,test] [--force]` | No | Pinned SHA and sha256 into a gitignored cache, with CC BY attribution |
 | `shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]` | No | Agreement, EM-F1 against the frontier, escalation, cost per 1,000, first and final label latency, and accuracy against person corrections |
 | `promise dry-run`, `promise run --set=tuning\|heldout [--door=cue\|production] [--allow-paid] [--out=<dir>]`, `promise rescore --artifact=<run.json> [--min-confidence=<0..1>]` | Only `promise run` with `--allow-paid` | Promise detection through the production extractor against a hand-labelled set, with the gate that decides whether due promises may push. See [Promise eval](#promise-eval) |
@@ -2107,8 +2394,51 @@ pnpm evals structuring promise dry-run
 pnpm evals structuring promise run --set=heldout            # priced estimate only, then refuses
 pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals structuring promise run --set=heldout --allow-paid
 pnpm evals structuring promise rescore --artifact=<run.json> [--min-confidence=<0..1>]
+pnpm evals structuring promise replay --inputs=<rows.jsonl> --labels=<labels.jsonl> --promises=<promises.jsonl>   # estimate only
+pnpm evals structuring promise replay --inputs=<rows.jsonl> --labels=<labels.jsonl> --promises=<promises.jsonl> --allow-paid [--out=<dir>]
+pnpm evals structuring promise check-replay --inputs=<rows.jsonl> --labels=<labels.jsonl>   # estimate only
+pnpm evals structuring promise check-replay --inputs=<rows.jsonl> --labels=<labels.jsonl> --allow-paid [--out=<dir>]
 ```
 
+- **Production replay.** `promise replay` re-runs logged production `promise` calls through the
+  current `extractPromises` (prompt, checks, repair pass and `settlePromises`) and maps what comes
+  back to audited promise rows by the line each one stands on. `--inputs` is JSONL with one
+  `DmTaskLog` row per line (`id`, `task`, `source`, `createdAt`, `promptVersion`, `privacy`,
+  `messageIds`, `aliases`, `input`, `output`, `outcome`), decoded strictly with the contract's
+  `PromiseInputSchema` and `PromiseOutputSchema`. `--promises` is JSONL with one `MemberPromise`
+  row per line (`id`, `source`, `sourceKey`, the message ids, `text`, `status` and the rest), and
+  `--labels` is JSONL with `{ "id", "verdict", "class", "note" }` per promise id, `verdict` one of
+  `keep`, `drop` or `vague`. Integrity counts print first: rows decoded and failed (line and id
+  only), labels with no promise row, promise rows with no label, labelled promises whose line no
+  logged call read (not scored), and how many also sat on an earlier line before a logged revision,
+  found from the `saidAt` of the open promises later calls were offered. Without `--allow-paid` it
+  prices the calls and refuses. Every call runs with AI observability privacy mode on. The report
+  gives, per verdict, as logged and replayed: kept (a promise on its line with the same text),
+  rewritten (on its line with new text), earlier line only, dropped, and closed later (a later
+  call takes it back or releases it through the row's `aliases`), then the same per drop and vague
+  class, run-to-run parity with the logged answers, and how many new promises stand on lines no
+  label covers. The console prints ids and counts only; texts go to `labelled.jsonl` and
+  `unlabelled.jsonl` beside `run.json` under `.claude/experiments/promise-replay/<name>/`. Every
+  call is replayed on its own logged input, so a promise the new prompt no longer makes is still
+  offered as open to the calls after it.
+- **Check replay.** `promise check-replay` re-runs logged `promise_check` reads (`DmTaskLog` rows,
+  `input` decoded strictly with the contract's `PromiseCheckInputSchema`) through today's
+  `promiseCheckTask` (`promises/check.ts`, the spec `readPromise` runs), `settlePromiseCheck`
+  with `PROMISE_CHECK_CUTOFFS` and `promiseCheckEffect`, so a reading is what production would
+  write. `--labels` is JSONL with `{ "id", "verdict", "evidenceMessageId", "hard", "note" }` per
+  row id. Integrity counts print first, and without `--allow-paid` it prices the labelled rows
+  (every decoded row while there are no labels) and refuses. The report gives, for every labelled
+  row and again without the `hard` ones, both for the replay and for the logged answers settled
+  today: P and R per verdict, a confusion matrix, closure recall (labelled moved, closed or done:
+  how many reads changed the promise, how many with the labelled verdict and how many citing the
+  labelled line), false closures (labelled stands, read closed, done or dropped) and false moves.
+  A read with no usable answer counts as stands, as in production. A read whose call failed is left
+  out of the replayed scores and the report says INCOMPLETE. Ids and counts only on the console;
+  `rows.jsonl` holds each read. On the 131 logged reads of 2026-10-14 to 10-22 (labelled 79 stands,
+  41 not_a_promise, 6 closed, 5 done), check prompt `2026-10-22.2` finds 15 to 16 of the 41
+  not_a_promise with precision 1.000 and no false closure, where the logged `2026-10-12.1`
+  answers found 2. Closed recall stays at 0 to 1 of 6 (numbers in the structuring baselines
+  README).
 - **What runs.** Each example is a window of one to six messages from a DM, a circle chat or a
   call transcript. A `stored` example also carries promises an earlier pass would already have
   stored. They are written by hand and go in as the open promises of that one call. The eval
@@ -2124,8 +2454,8 @@ pnpm evals structuring promise rescore --artifact=<run.json> [--min-confidence=<
   it sends join the targets. Call examples keep the cue door, as call extraction has no Jev gate.
   The run prints how many lines Jev was asked about, sent, failed or found unavailable and what
   that cost, and `run.json` keeps the lines Jev sent per example, so `promise rescore` reproduces
-  the run. `cue` stays the default and is what `dry-run` shows. The `informal` category (11 tuning, 6
-  held-out, set `2026-10-13.1`) carries casual promises ("im also going to send u the materials u
+  the run. `cue` stays the default and is what `dry-run` shows. The `informal` category (18 tuning, 6
+  held-out, set `2026-10-22.3`) carries casual promises ("im also going to send u the materials u
   need for the friday call tmrw!", "imma ping legal about it") and cue-shaped non-promises ("imma
   head out, night all", "ill try to make it but no promises"). It then calls
   `extractPromises` unchanged: the production prompt, schema, checks, repair pass,
@@ -2138,9 +2468,13 @@ pnpm evals structuring promise rescore --artifact=<run.json> [--min-confidence=<
   All scores are recomputed from those answers by calling the production `settlePromises` at each
   cut-off. An integrity count checks that doing so at the production cut-off reproduces exactly
   what `extractPromises` returned.
-- **Labelled set** (`PROMISE_SET_VERSION`). 217 tuning and 112 held-out examples, hand-written
-  with invented people and companies; 34 and 18 of them carry a stored promise. Tune the prompt,
-  the model and the cut-off on the tuning set only; the held-out set shares no person and no line
+- **Labelled set** (`PROMISE_SET_VERSION`). 248 tuning and 112 held-out examples, hand-written
+  with invented people and companies; 38 and 18 of them carry a stored promise. Since set
+  `2026-10-22.1` it holds 31 tuning examples for the shapes a production audit found: where someone is or when they
+  arrive, sign-offs, sarcasm and venting, musing, an idea floated on a call, small things done on
+  the spot, text that leaves who or what to context, and promises that should close because the
+  person they were made to did it themselves or said to leave it, or the owner handed the work to
+  Reintersect. Tune the prompt, the model and the cut-off on the tuning set only; the held-out set shares no person and no line
   with it. Every line is labelled as a promise or not. A promise carries its owner (always the
   author), the counterparts it must name and the ones it may name, a normalised text, and a due
   date in the owner's time zone or none. Lines marked `decoy` are tempting non-promises; a test
@@ -2153,14 +2487,19 @@ pnpm evals structuring promise rescore --artifact=<run.json> [--min-confidence=<
 - **Label rules.** A promise is a first-person commitment to a future action for someone in the
   conversation, including accepting a request ("yep", "will do") and committing to ask or chase
   someone else. These are not promises: an offer nobody has taken up, a conditional whose "if" is
-  still open, a vague or hedged plan, a personal plan or announcement, anything already done, a
-  question or request, a statement about what someone else will do, a joke or idiom, quoted or
-  relayed text, and an action that completes inside the conversation such as sharing a screen. A
-  promise that is re-dated counts once, with the new date. A promise that is withdrawn or released
-  in the same window counts as none.
+  still open, a vague or hedged plan, a personal plan or announcement, where someone is or when
+  they will arrive, a sign-off or pleasantry, anything already done, a question or request, a
+  statement about what someone else will do, a joke, idiom, sarcasm or venting, musing or an idea
+  floated for discussion, quoted or relayed text, an action that completes inside the conversation
+  such as sharing a screen or doing it on the spot, and work handed straight to Reintersect in the
+  same message. A promise that is re-dated counts once, with the new date. A promise that is
+  withdrawn or released in the same window counts as none. A label may list `names`: words the
+  promise text must contain because the line itself leaves them to context ("I'll email her
+  tonight" must name who and what).
 - **Change labels.** A re-date or reword names the earlier line or the stored promise it replaces.
-  A closure names the line that closes the promise and has a route: its owner took it back, or
-  the person it was made to released it. A promise made to several people closes by release only
+  A closure names the line that closes the promise and has a route: its owner took it back or
+  handed the work to Reintersect, or the person it was made to released it, including by saying
+  they did it themselves or to leave it. A promise made to several people closes by release only
   once every one of them has released it. These must leave the promise open: "no need to rush",
   "no need to reply tonight", dropping part of the thing ("don't bother with the cover page"), a
   release from someone the promise was not made to, one of several counterparts saying they no
@@ -2187,6 +2526,7 @@ The scorer (`score.ts`) is pure. One detected row counts once against one labell
 | Due | Among found promises that state a day: exact date, within one day, and how many got no due time |
 | Invented due | Among found promises that state no day: the share given one anyway |
 | Rows that could push | Rows with a due time, and how many are a real promise with the date right to within a day. Reported, not gated |
+| Text names | Among found promises whose label lists `names`, the share whose text contains every one of them, ignoring case. Reported, not gated |
 | Changes | Each labelled re-date, reword and closure, judged by where the promise ends up: as labelled, missed, or changed the wrong way. Counted for stored promises and for changes inside one window, with changes to a promise the labels leave alone on their own count |
 | Closures by route | Labelled closures that ended closed, split by the route the label expects: the owner took it back, or the person it was made to released it |
 | False closures | A promise the labels keep open that ends closed or dropped, split by the route that closed it. Gated |
@@ -2248,7 +2588,15 @@ What the numbers don't show:
 - A run artifact stays complete when examples are added later that make no model call: they are
   scored as production would leave them. It stops giving a verdict when the prefilter would send
   different lines today than the run did.
-- Promise text is labelled but not scored; that needs a judge.
+- Since set `2026-10-22.3` example message ids look like production ids: a 24-character id
+  hashed from the case and line, and `<call id>:<seq>` for call turns. With the old readable ids
+  (`<case>/m1`) the model often answered `m1` or `[<case>/m1]`: about one call in ten needed the
+  repair pass and one to four answers a run were lost. On the same prompt the new ids need 2 to 3
+  repairs a run, none for an id. Artifacts from earlier sets name the old ids, so `promise
+  rescore` gives them no verdict.
+- Promise text is scored only for the `names` a label lists, as plain substrings. Whether the rest
+  of the text reads well needs a judge; the production replay leaves the rewritten texts in
+  `labelled.jsonl` for a person to read.
 - Call examples are circle calls. A ringing 1:1 call takes its counterpart from the pair instead.
 
 ### Replay
@@ -2358,10 +2706,28 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
   the wait that matters). The act tagger's `commitment` and an informal cue (`readsAsCommitment`:
   "im also going to", "imma", "ill send", "will look", outside any clause with a question mark)
   stay as an extra signal: they can add a line, never hold one back. The extractor, with its 0.7
-  cut-off, is the precision gate. Without TypeSafe the gate falls back to the cue alone. Every
-  gate decision that isn't an assign act is logged as a `DmTaskLog` row (`task` `promise_gate`,
-  `pass` `gate`, `outcome` `applied`, `skipped` or `failed`, the Jev answers in `output`), so the
-  no-promise decisions are training data too. The circle lane keeps a per-circle cursor and lock
+  cut-off, is the precision gate. Since prompt `2026-10-22.3` it returns only work a teammate
+  would want tracked until it is done: not where someone is or when they arrive, sign-offs,
+  jokes, sarcasm or venting, musing or trying, ideas floated for discussion, small things done on
+  the spot, or work handed straight to Reintersect in the same message. Its text names the people,
+  the thing and the deliverable from context, so it reads on its own, and since `2026-10-23.1` it
+  never guesses a name: a line whose messages don't say who or what it is about is left out. Each
+  target carries up to 12 earlier messages from its own conversation as context (`PROMISE_CONTEXT_MAX`;
+  a DM is one conversation). The circle lane reads messages after its cursor, so it loads those
+  earlier messages per conversation from at or before the cursor (`promises/circleLookback.ts`);
+  they are context only, never targets, and never sent to Jev. After every extraction a second call
+  (`pass` `standalone`, `promises/standalone.ts`, prompt `PROMISE_STANDALONE_PROMPT_VERSION`) reads
+  only the promise texts, with no chat, and drops a line whose person or thing is a stand-in only
+  the chat can fill ("Add the status", "Email him"). It runs on its own fixed route,
+  `PROMISE_STANDALONE_ROUTE` (`openai/gpt-6.1-sol` at low reasoning, no env override): on the
+  extractor's model it dropped 5 to 8 of 54 good lines, on this one 1 in 162 while catching 8 of 9
+  vague production lines. It judges wording, not correctness: a line that names the wrong person
+  still passes. A failed or unusable read keeps every line. The `DmTaskLog` row keeps the
+  extractor's raw answer. The assign prompt's promise
+  act uses the same definition since `2026-10-22.5`. Without TypeSafe the gate falls back to the
+  cue alone. Every gate decision that isn't an assign act is logged as a `DmTaskLog` row (`task`
+  `promise_gate`, `pass` `gate`, `outcome` `applied`, `skipped` or `failed`, the Jev answers in
+  `output`), so the no-promise decisions are training data too. The circle lane keeps a per-circle cursor and lock
   (`promises/circleChat.ts`) and reads only the run of messages that are placed or older than
   30 s, so it never steps past a message still waiting for placement. Lines that could change or
   release an open promise also go to the model (below). `MemberPromise` rows are never written into
@@ -2375,8 +2741,9 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
 - **A promise that changes.** Each pass loads the open promises in scope (the DM pair, the circle
   conversation, or the call; `promises/open.ts`) and shows them to the model under aliases, never
   by id. A later line by the owner can re-date or reword one ("actually Monday instead") or take
-  it back ("scratch that"); a line by a person it was made to can release it ("no need any more,
-  found it"). `settlePromises` (`promises/settle.ts`, pure) applies what the model returned in
+  it back ("scratch that") or hand the work to Reintersect; a line by a person it was made to can
+  release it ("no need any more, found it", "I did it myself", "leave it as it was"). A promise
+  that a later message in the same window already settles is not returned at all. `settlePromises` (`promises/settle.ts`, pure) applies what the model returned in
   message order and under the same 0.7 cut-off as a new promise, so a doubtful change leaves the
   promise as it was, and a promise made and changed in the same window is written once, as it
   stands at the end. `applyPromiseChanges` (`promises/changes.ts`) then writes:
@@ -2418,12 +2785,19 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
     already carries another open promise by the same owner, the older row is closed as
     `withdrawn` instead, with an audit row whose `changeKey` starts with `superseded:`.
   - **Closed:** taken back by the owner or released by a person it was made to, exactly as the
-    live pass writes it. A release by one of several people leaves it open, and the notice fires.
+    live pass writes it. Since check prompt `2026-10-22.1` the owner handing the work to
+    Reintersect counts as taking it back, and a person it was made to saying they did it
+    themselves or to leave it counts as a release; these lines often carry no cue, so the re-read
+    is where they are caught. A release by one of several people leaves it open, and the notice fires.
   - **Done:** `status: "done"` with `statusChangedById: "reintersect"`, and the cited line in
     `closedEvidenceSource` and `closedEvidenceMessageId`.
   - **Never a promise** (a joke, a conditional whose condition did not happen, call noise):
     `status: "dropped"` with `statusChangedById: "reintersect"`, the reason in `closedKind`, and
-    the cited line, when there is one, in the same two fields.
+    the cited line, when there is one, in the same two fields. Since check prompt `2026-10-22.2`
+    `noise` also covers a line that was never work owed to anyone (where someone is going, a
+    sign-off, venting, musing or an idea floated, a small thing done on the spot), the same
+    exclusions extraction uses, so rows stored before prompt `2026-10-22.3` can be cleared on
+    their next check.
   Every re-date, live or from the re-read, also sets `movedFromDueAt` (the due time it had) and
   `movedAt` on the row; a reword that keeps the date sets neither. These five fields are on the
   synced promise row, so the dashboard can say why a promise closed and where it moved from to

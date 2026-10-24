@@ -1,7 +1,8 @@
 import type { CircleScope, PlacementFollowUps } from "#circleChat/types";
 import { newConversationRef } from "@reintersect/chat-structuring/contract";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Context, Duration, Effect, Option, pipe, Schedule, Schema } from "effect";
+import { structuringSettings } from "#circleChat/config";
 import { PROVISIONAL_BELOW } from "#circleChat/constants";
 import { captureConversationsStartedBy } from "#circleChat/conversationStarted";
 import { applyPlacements } from "#circleChat/place/apply";
@@ -12,6 +13,13 @@ import { mentionRow } from "#circleChat/place/logRows";
 const MENTION_CONVERSATION = newConversationRef("mention");
 
 const NEW_MENTION_RULE = "mention:new";
+
+const MENTION_PLACEMENT_POLL = Duration.millis(250);
+
+export class MentionPlacementWait extends Context.Reference<MentionPlacementWait>()(
+  "@reintersect/background-jobs/circleChat/MentionPlacementWait",
+  { defaultValue: () => Duration.seconds(15) },
+) {}
 
 export class AgentMentionPlacementChangedError extends Schema.TaggedError<AgentMentionPlacementChangedError>()(
   "AgentMentionPlacementChangedError",
@@ -74,6 +82,41 @@ const likelyConversation = Effect.fn("circleChat.mention.likelyConversation")(fu
   };
 });
 
+interface MentionReadOptions {
+  readonly teamId: string;
+  readonly messageId: string;
+}
+
+const readMention = Effect.fn("circleChat.mention.read")(function* ({
+  teamId,
+  messageId,
+}: MentionReadOptions) {
+  const db = yield* PrismaService;
+
+  return yield* db.teamMessageBoardPostComment.findFirst({
+    where: { id: messageId, teamId },
+    select: { postId: true, filing: true, replyToMessage: { select: { postId: true } } },
+  });
+});
+
+type MentionMessage = Effect.Effect.Success<ReturnType<typeof readMention>>;
+
+const awaitingPlacement = (message: MentionMessage) =>
+  message !== null &&
+  message.postId === null &&
+  message.filing === "pending" &&
+  (message.replyToMessage?.postId ?? null) === null;
+
+const untilPlaced = (wait: Duration.Duration) =>
+  Schedule.identity<MentionMessage>().pipe(
+    Schedule.zipLeft(Schedule.spaced(MENTION_PLACEMENT_POLL)),
+    Schedule.zipLeft(
+      Schedule.recurs(
+        Math.floor(Duration.toMillis(wait) / Duration.toMillis(MENTION_PLACEMENT_POLL)),
+      ),
+    ),
+  );
+
 export interface FiledMention {
   readonly postId: string;
   readonly followUps: PlacementFollowUps;
@@ -93,11 +136,12 @@ export const fileAgentMention = Effect.fn("circleChat.mention.file")(function* (
   requestKey,
 }: FileAgentMentionOptions) {
   const db = yield* PrismaService;
+  const settings = yield* structuringSettings;
+  const wait = settings.visibility === "shadow" ? Duration.zero : yield* MentionPlacementWait;
 
-  const message = yield* db.teamMessageBoardPostComment.findFirst({
-    where: { id: messageId, teamId: circle.teamId },
-    select: { postId: true, filing: true, replyToMessage: { select: { postId: true } } },
-  });
+  const message = yield* readMention({ teamId: circle.teamId, messageId }).pipe(
+    Effect.repeat({ schedule: untilPlaced(wait), while: awaitingPlacement }),
+  );
 
   if (message === null) return Option.none<FiledMention>();
   if (message.postId !== null) {

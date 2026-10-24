@@ -78,7 +78,7 @@ test.describe("Reintersect notices when a conversation sounds agreed", () => {
 
     await expect
       .poll(async () => (await getConversationCard(conversationId)).phase, {
-        message: "the card refresh and Jev's second key agree the proposal",
+        message: "the card refresh agrees the proposal",
         timeout: CARD_REFRESH_TIMEOUT_MS,
       })
       .toBe("agreed");
@@ -106,7 +106,7 @@ test.describe("Reintersect notices when a conversation sounds agreed", () => {
       nudge.getByRole("button", { name: "Make it a decision", exact: true }),
     ).toBeVisible();
 
-    await nudge.getByRole("button", { name: "Not yet", exact: true }).click();
+    await nudge.getByRole("button", { name: "Not agreed", exact: true }).click();
     await expect(nudge).toHaveCount(0);
 
     await awaitServerMutations(adminPage);

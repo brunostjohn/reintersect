@@ -798,6 +798,7 @@ export const createPost = async ({
       postId: post.id,
       title: { titleText: title, titleSource: "person" },
       feedEventId: Option.some(feedEventId),
+      engaged: true,
     });
 
     return {

@@ -44,7 +44,8 @@ export const statusCauseOf = ({ change, inferenceCause }: StatusCauseOptions) =>
       DecisionPublished: (): ConversationStatusCause => "decision_published",
       Inference: () => inferenceCause,
       Override: (): ConversationStatusCause => "person",
-      Sweep: (): ConversationStatusCause => "quiet_sweep",
+      Sweep: (): ConversationStatusCause =>
+        change.from === "doing" ? "doing_expired" : "quiet_sweep",
     }),
   );
 
@@ -52,9 +53,15 @@ export interface RefreshCauseOptions {
   readonly change: StatusChange;
   readonly inferred: Option.Option<Pick<InferredStatus, "inferredBy" | "confidence">>;
   readonly requestKey: string;
+  readonly statusPromptVersion?: string;
 }
 
-export const refreshCause = ({ change, inferred, requestKey }: RefreshCauseOptions) => {
+export const refreshCause = ({
+  change,
+  inferred,
+  requestKey,
+  statusPromptVersion = STRUCTURING_STATUS_PROMPT_VERSION,
+}: RefreshCauseOptions) => {
   const inferredBy = Option.getOrElse(
     Option.map(inferred, (value) => value.inferredBy),
     (): InferredBy => "rules",
@@ -73,9 +80,7 @@ export const refreshCause = ({ change, inferred, requestKey }: RefreshCauseOptio
         : null,
       promptVersion: Option.getOrNull(
         Option.map(task, (value) =>
-          value === "settled"
-            ? STRUCTURING_SETTLED_PROMPT_VERSION
-            : STRUCTURING_STATUS_PROMPT_VERSION,
+          value === "settled" ? STRUCTURING_SETTLED_PROMPT_VERSION : statusPromptVersion,
         ),
       ),
       rulesVersion: RULES_VERSION,

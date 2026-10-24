@@ -12,6 +12,11 @@ import { DmTaskModel } from "#dmExtras/model";
 import { extractPromises } from "#dmExtras/promises/extract";
 import { promiseJevModel } from "#dmExtras/promises/jevQuestions";
 import { PromiseAnswerSchema } from "#dmExtras/promises/prompt";
+import {
+  PromiseLinesAnswerSchema,
+  STANDALONE_PASS,
+  unclearKeysOf,
+} from "#dmExtras/promises/standalone";
 import { suiteDirectory, timestampedName, writeRunArtifact } from "#evals/structuring/artifacts";
 import { EVAL_ORGANIZATION_ID } from "#evals/structuring/assign/modelCalls";
 import { FRONTIER_CONCURRENCY } from "#evals/structuring/frontier/call";
@@ -30,7 +35,7 @@ const FAILURE_TEXT_MAX = 600;
 
 type CallLog = Ref.Ref<ReadonlyArray<PromiseCallRecord>>;
 
-const withRecordedCalls =
+export const withRecordedCalls =
   (calls: CallLog) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
@@ -44,19 +49,36 @@ const withRecordedCalls =
             Effect.gen(function* () {
               const [elapsed, response] = yield* Effect.timed(base.generate(request));
 
+              const standalone = request.context.pass === STANDALONE_PASS;
+
               yield* Ref.update(
                 calls,
                 Array.append<PromiseCallRecord>({
                   call: request.call,
+                  pass: standalone ? "standalone" : "promise",
+                  unclear: standalone
+                    ? Option.match(
+                        Option.flatMap(
+                          response.value,
+                          Schema.decodeUnknownOption(PromiseLinesAnswerSchema),
+                        ),
+                        { onNone: () => [], onSome: unclearKeysOf },
+                      )
+                    : [],
                   provider: request.route.provider,
                   model: request.route.model,
                   reasoning: request.route.reasoning,
                   costUsd: Option.getOrNull(response.costUsd),
                   latencyMs: Duration.toMillis(elapsed),
                   promptChars: request.prompt.length,
-                  answer: Option.getOrNull(
-                    Option.flatMap(response.value, Schema.decodeUnknownOption(PromiseAnswerSchema)),
-                  ),
+                  answer: standalone
+                    ? null
+                    : Option.getOrNull(
+                        Option.flatMap(
+                          response.value,
+                          Schema.decodeUnknownOption(PromiseAnswerSchema),
+                        ),
+                      ),
                 }),
               );
 

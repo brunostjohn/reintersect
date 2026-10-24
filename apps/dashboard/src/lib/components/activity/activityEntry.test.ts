@@ -59,7 +59,12 @@ const ROW: ActivityItemSource = {
   lastEventAt: 2000,
   reasonActor: { id: "member-ada", user: { firstName: "Ada", lastName: "Byrne", image: null } },
   circle: { id: "circle-1", name: "Backend", emoji: "🛠️", slug: "backend" },
-  card: { titleText: "Public API rate limits", phase: "waiting", circleStatus: null },
+  card: {
+    titleText: "Public API rate limits",
+    phase: "waiting",
+    engaged: true,
+    circleStatus: null,
+  },
 };
 
 describe("activityEntryOf", () => {
@@ -72,6 +77,22 @@ describe("activityEntryOf", () => {
       verb: "reply",
       target: "reply-9",
     });
+  });
+
+  it("leaves the phase out until the conversation is engaged", () => {
+    const fresh = (engaged: boolean) =>
+      activityEntryOf({
+        ...ROW,
+        card: {
+          titleText: "Flaky checkout test",
+          phase: "discussing",
+          engaged,
+          circleStatus: null,
+        },
+      }).phase;
+
+    expect(fresh(false)).toBeNull();
+    expect(fresh(true)).toBe("discussing");
   });
 
   it("falls back to the card title when the item has none", () => {
@@ -120,6 +141,7 @@ const PLANNING_CARD = {
   titleText: "Weekly planning call moved to Tuesday at 10am",
   titleSource: "machine",
   phase: "discussing" as const,
+  engaged: true,
   circleStatus: null,
 };
 
@@ -201,7 +223,7 @@ describe("activityEntryOf for a chat message", () => {
     const entry = activityEntryOf({
       ...CHAT_MESSAGE,
       postId: "post-old",
-      card: { titleText: "Old thread", phase: "done", circleStatus: null },
+      card: { titleText: "Old thread", phase: "done", engaged: true, circleStatus: null },
       message: { postId: "post-7", team: PRODUCT, post: { team: PRODUCT } },
     });
 

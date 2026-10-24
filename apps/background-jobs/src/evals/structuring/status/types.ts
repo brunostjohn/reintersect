@@ -7,11 +7,11 @@ import type {
 import type { ChatScript } from "@reintersect/chat-structuring/script";
 import type {
   ActedMessage,
-  AgreedCandidate,
   AgreementClear,
   SettledAsk,
   SettledAskMark,
   StatusEvidence,
+  WorkEvidence,
 } from "@reintersect/chat-structuring/status";
 import type { Array, Option } from "effect";
 import type { CardState } from "#circleChat/cards/types";
@@ -25,7 +25,6 @@ export interface RefreshInput {
 export interface RefreshOutputs {
   readonly status: Option.Option<StatusOutput>;
   readonly settled: (ask: SettledAsk) => Option.Option<SettledOutput>;
-  readonly confirms: (candidate: AgreedCandidate) => boolean;
 }
 
 export interface CardReading {
@@ -46,8 +45,15 @@ export interface SimulateCardOptions {
   readonly outputsAt: (input: RefreshInput) => RefreshOutputs;
 }
 
+export interface DoingEntry {
+  readonly from: StatusPhase;
+  readonly cause: StatusEvidence;
+}
+
 export interface SimulatedCard {
   readonly state: CardState;
+  readonly doingEntry: Option.Option<DoingEntry>;
+  readonly work: ReadonlyArray<WorkEvidence>;
   readonly cleared: Option.Option<AgreementClear>;
   readonly heardSinceMs: number;
   readonly agreedEvidenceMessageIds: ReadonlyArray<string>;

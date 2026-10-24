@@ -3,9 +3,11 @@ import type { StatusEvidence } from "./evidence.ts";
 import { Array, Duration } from "effect";
 import { describe, expect, it } from "vitest";
 import { initialStatus, replayStatus } from "./machine.ts";
-import { QUIET_AFTER } from "./phases.ts";
+import { DOING_EXPIRES_AFTER, QUIET_AFTER } from "./phases.ts";
 
 const IDLE = Duration.toMillis(QUIET_AFTER);
+
+const STALE = Duration.toMillis(DOING_EXPIRES_AFTER);
 
 const message = (
   atMs: number,
@@ -22,17 +24,30 @@ const message = (
 
 const inferred = (
   atMs: number,
-  phase: "discussing" | "waiting" | "agreed",
+  phase: "discussing" | "waiting" | "agreed" | "doing" | "done",
   waitingOn: ReadonlyArray<string> = [],
 ): StatusEvidence => ({
   _tag: "Inference",
   atMs,
   evidenceAtMs: atMs,
+  source: "chat",
   phase,
   waitingOn,
   waitingOnRoom: false,
   evidenceMessageIds: ["m1"],
   confidence: 0.9,
+});
+
+const agreedOnCall = (atMs: number): StatusEvidence => ({
+  _tag: "Inference",
+  atMs,
+  evidenceAtMs: atMs,
+  source: "call",
+  phase: "agreed",
+  waitingOn: [],
+  waitingOnRoom: false,
+  evidenceMessageIds: [],
+  confidence: 1,
 });
 
 const work = (
@@ -54,7 +69,7 @@ const override = (
   waitingOn: ReadonlyArray<string> = [],
 ): StatusEvidence => ({ _tag: "Override", atMs, actorId: "ada", phase, waitingOn });
 
-const sweep = (atMs: number): StatusEvidence => ({ _tag: "Sweep", atMs });
+const sweep = (atMs: number): StatusEvidence => ({ _tag: "Sweep", atMs, engaged: true });
 
 interface Row {
   readonly trigger: string;
@@ -76,9 +91,70 @@ const ROWS: ReadonlyArray<Row> = [
     phase: "discussing",
   },
   {
-    trigger: "a model inference cannot reach Decided, Doing, Done or Quiet",
+    trigger: "a discussing, waiting or agreed inference cannot leave Decided",
     evidence: [decision(1), inferred(2, "agreed")],
     phase: "decided",
+  },
+  {
+    trigger: "Doing said in chat after a Decision",
+    evidence: [decision(1), inferred(2, "doing")],
+    phase: "doing",
+  },
+  {
+    trigger: "Done said in chat in a Decided conversation",
+    evidence: [decision(1), inferred(2, "done")],
+    phase: "decided",
+  },
+  {
+    trigger: "2 days without activity while Doing said in chat after a Decision",
+    evidence: [decision(0), inferred(1, "doing"), sweep(STALE)],
+    phase: "decided",
+  },
+  {
+    trigger: "Doing said in chat after a Decision while work is open",
+    evidence: [
+      work(1, "linear", "started"),
+      decision(2),
+      inferred(3, "doing"),
+      inferred(4, "done"),
+    ],
+    phase: "doing",
+  },
+  {
+    trigger: "Done said in chat and acknowledged by someone else",
+    evidence: [inferred(1, "done")],
+    phase: "done",
+  },
+  { trigger: "Doing said in chat", evidence: [inferred(1, "doing")], phase: "doing" },
+  {
+    trigger: "Done said in chat after Doing said in chat",
+    evidence: [inferred(1, "doing"), inferred(2, "done")],
+    phase: "done",
+  },
+  {
+    trigger: "Done said in chat while a PR keeps it Doing",
+    evidence: [work(1, "pullRequest", "started"), inferred(2, "done")],
+    phase: "doing",
+  },
+  {
+    trigger: "Doing said in chat in a Done conversation",
+    evidence: [inferred(1, "done"), inferred(2, "doing")],
+    phase: "done",
+  },
+  {
+    trigger: "an inference from the chat in a Quiet conversation",
+    evidence: [sweep(IDLE), inferred(IDLE + 1, "waiting", ["kai"])],
+    phase: "quiet",
+  },
+  {
+    trigger: "a call's agreed item in a Quiet conversation",
+    evidence: [sweep(IDLE), agreedOnCall(IDLE + 1)],
+    phase: "agreed",
+  },
+  {
+    trigger: "a sweep right after a call's agreed item woke a Quiet conversation",
+    evidence: [sweep(IDLE), agreedOnCall(IDLE + 1), sweep(IDLE + 2)],
+    phase: "agreed",
   },
   { trigger: "a run starts", evidence: [work(1, "agentRun", "started")], phase: "doing" },
   { trigger: "a PR opens", evidence: [work(1, "pullRequest", "started")], phase: "doing" },
@@ -88,9 +164,62 @@ const ROWS: ReadonlyArray<Row> = [
     phase: "doing",
   },
   {
-    trigger: "a run succeeds",
+    trigger: "a run that ships nothing succeeds",
     evidence: [work(1, "agentRun", "started"), work(2, "agentRun", "succeeded")],
+    phase: "discussing",
+  },
+  {
+    trigger: "a run succeeds with its pull request still open",
+    evidence: [
+      work(1, "agentRun", "started"),
+      work(2, "pullRequest", "started", "pr-2"),
+      work(3, "agentRun", "succeeded"),
+    ],
+    phase: "doing",
+  },
+  {
+    trigger: "a run succeeds after its pull request merged",
+    evidence: [
+      work(1, "agentRun", "started"),
+      work(2, "pullRequest", "started", "pr-2"),
+      work(3, "pullRequest", "succeeded", "pr-2"),
+      work(4, "agentRun", "succeeded"),
+    ],
     phase: "done",
+  },
+  {
+    trigger: "a run finishing with no matching start",
+    evidence: [work(1, "agentRun", "succeeded")],
+    phase: "discussing",
+  },
+  {
+    trigger: "a run finishing with no matching start while other work is open",
+    evidence: [work(1, "pullRequest", "started"), work(2, "agentRun", "succeeded")],
+    phase: "doing",
+  },
+  {
+    trigger: "a run that ships nothing in a Done conversation goes back to Done",
+    evidence: [
+      work(1, "pullRequest", "started"),
+      work(2, "pullRequest", "succeeded"),
+      work(3, "agentRun", "started"),
+      work(4, "agentRun", "succeeded"),
+    ],
+    phase: "done",
+  },
+  {
+    trigger: "a run that ships nothing in a Decided conversation goes back to Decided",
+    evidence: [decision(1), work(2, "agentRun", "started"), work(3, "agentRun", "succeeded")],
+    phase: "decided",
+  },
+  {
+    trigger: "a run that ships nothing after an agreement goes to Discussing",
+    evidence: [
+      inferred(1, "agreed"),
+      work(2, "agentRun", "started"),
+      work(3, "agentRun", "succeeded"),
+    ],
+    phase: "discussing",
   },
   {
     trigger: "a PR merges",
@@ -119,9 +248,39 @@ const ROWS: ReadonlyArray<Row> = [
   { trigger: "5 days idle", evidence: [sweep(IDLE)], phase: "quiet" },
   { trigger: "just under 5 days idle", evidence: [sweep(IDLE - 1)], phase: "discussing" },
   {
-    trigger: "5 days idle while Doing",
-    evidence: [work(0, "pullRequest", "started"), sweep(IDLE)],
+    trigger: "2 days without activity while Doing",
+    evidence: [work(0, "pullRequest", "started"), sweep(STALE)],
+    phase: "discussing",
+  },
+  {
+    trigger: "just under 2 days without activity while Doing",
+    evidence: [work(0, "pullRequest", "started"), sweep(STALE - 1)],
     phase: "doing",
+  },
+  {
+    trigger: "2 days without activity while Doing after a Decision",
+    evidence: [decision(0), work(0, "agentRun", "started"), sweep(STALE)],
+    phase: "decided",
+  },
+  {
+    trigger: "a message keeps Doing from expiring",
+    evidence: [work(0, "pullRequest", "started"), message(STALE - 1, "ada"), sweep(STALE)],
+    phase: "doing",
+  },
+  {
+    trigger: "5 days idle while Agreed",
+    evidence: [inferred(0, "agreed"), sweep(IDLE)],
+    phase: "quiet",
+  },
+  {
+    trigger: "5 days idle while Done",
+    evidence: [work(0, "pullRequest", "started"), work(0, "pullRequest", "succeeded"), sweep(IDLE)],
+    phase: "done",
+  },
+  {
+    trigger: "5 days idle while Decided",
+    evidence: [decision(0), sweep(IDLE)],
+    phase: "decided",
   },
   {
     trigger: "5 days idle while Waiting on someone",
@@ -196,6 +355,7 @@ const ROWS: ReadonlyArray<Row> = [
         _tag: "Inference",
         atMs: 11,
         evidenceAtMs: 5,
+        source: "chat",
         phase: "discussing",
         waitingOn: [],
         waitingOnRoom: false,

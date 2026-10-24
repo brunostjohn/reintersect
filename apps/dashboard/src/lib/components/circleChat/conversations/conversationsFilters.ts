@@ -1,4 +1,4 @@
-import type { queries } from "@reintersect/zero";
+import type { CircleChatCardRow, queries } from "@reintersect/zero";
 import type { CircleStatusOption } from "$lib/components/circleChat/types";
 import { ConversationPhaseSchema } from "@reintersect/effect/schema";
 import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
@@ -40,13 +40,17 @@ export const CONVERSATIONS_PARAMS = {
   status: "status",
   person: "person",
   query: "q",
+  showUnengaged: "unengaged",
 } as const;
+
+const SHOW_UNENGAGED = "show";
 
 export interface ConversationsFilters {
   readonly tab: ConversationsTab;
   readonly status: string | null;
   readonly person: string | null;
   readonly query: string;
+  readonly showUnengaged: boolean;
 }
 
 export const NO_CONVERSATIONS_FILTERS: ConversationsFilters = {
@@ -54,6 +58,7 @@ export const NO_CONVERSATIONS_FILTERS: ConversationsFilters = {
   status: null,
   person: null,
   query: "",
+  showUnengaged: false,
 };
 
 interface QueryArgsOptions {
@@ -80,6 +85,7 @@ export const conversationsFiltersFrom = (params: URLSearchParams): Conversations
   status: Option.getOrNull(presentOrNull(params.get(CONVERSATIONS_PARAMS.status))),
   person: Option.getOrNull(presentOrNull(params.get(CONVERSATIONS_PARAMS.person))),
   query: params.get(CONVERSATIONS_PARAMS.query) ?? "",
+  showUnengaged: params.get(CONVERSATIONS_PARAMS.showUnengaged) === SHOW_UNENGAGED,
 });
 
 const setOrDelete = (params: URLSearchParams, key: string, value: string | null) => {
@@ -98,6 +104,11 @@ export const conversationsFiltersUrl = (url: URL, filters: ConversationsFilters)
   setOrDelete(next.searchParams, CONVERSATIONS_PARAMS.status, filters.status);
   setOrDelete(next.searchParams, CONVERSATIONS_PARAMS.person, filters.person);
   setOrDelete(next.searchParams, CONVERSATIONS_PARAMS.query, filters.query.trim());
+  setOrDelete(
+    next.searchParams,
+    CONVERSATIONS_PARAMS.showUnengaged,
+    filters.showUnengaged ? SHOW_UNENGAGED : null,
+  );
 
   return next;
 };
@@ -117,6 +128,32 @@ export const conversationsEmptyKind = (filters: ConversationsFilters): Conversat
   if (isConversationsFiltered(filters)) return "filtered";
 
   return filters.tab === "all" ? "circle" : filters.tab;
+};
+
+type EngagementSource = Pick<CircleChatCardRow, "engaged">;
+
+interface UnengagedSplitOptions {
+  readonly display: ConversationsDisplay;
+  readonly filters: ConversationsFilters;
+}
+
+const isUnengaged = ({ engaged }: EngagementSource) => engaged === false;
+
+export const unengagedSplit = <Row extends EngagementSource>(
+  rows: ReadonlyArray<Row>,
+  { display, filters }: UnengagedSplitOptions,
+) => {
+  if (
+    display === "list" ||
+    filters.tab === "needsMe" ||
+    conversationsSearchTerm(filters.query) !== undefined
+  ) {
+    return { rows, unengagedCount: 0 };
+  }
+
+  const [engaged, unengaged] = Array.partition(rows, isUnengaged);
+
+  return { rows: filters.showUnengaged ? rows : engaged, unengagedCount: unengaged.length };
 };
 
 export const startOfWeek = (now: number) => {

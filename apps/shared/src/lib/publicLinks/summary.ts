@@ -9,7 +9,11 @@ import { m } from "@reintersect/copy/messages";
 import { Array, Match, Option, Record, String } from "effect";
 import { connectFact } from "$lib/og/connectCardParts";
 import { connectExcerpt } from "$lib/og/connectExcerpt";
-import { publicStatusLabel } from "$lib/publicLinks/conversation/statusText";
+import {
+  publicStatusLabel,
+  shownWhereStands,
+  showsStatus,
+} from "$lib/publicLinks/conversation/statusText";
 
 type PublicChatTurnWire = typeof PublicChatTurnSchema.Encoded;
 
@@ -55,9 +59,9 @@ const nonEmpty = (text: string | null | undefined) =>
 const conversationExcerpt = (payload: ChatConversationPayloadWire) =>
   payload.shape === "outcome"
     ? Option.orElse(nonEmpty(payload.card.agreed?.statement), () =>
-        nonEmpty(payload.card.whereStands),
+        nonEmpty(shownWhereStands(payload.card)),
       )
-    : nonEmpty(payload.card.whereStands);
+    : nonEmpty(shownWhereStands(payload.card));
 
 export const publicLinkTitle = (link: PublicLink | PublicLinkEncoded) =>
   Match.value(link).pipe(
@@ -121,7 +125,12 @@ export const publicLinkFacts = (link: PublicLinkEncoded) =>
         connectFact(factDate(message.createdAt)),
       ],
       chatConversation: ({ payload }) => [
-        { text: publicStatusLabel(payload.card.status), accent: payload.shape === "outcome" },
+        ...Option.toArray(
+          Option.map(Option.liftPredicate(payload.card.status, showsStatus), (status) => ({
+            text: publicStatusLabel(status),
+            accent: payload.shape === "outcome",
+          })),
+        ),
         ...(payload.shape === "whole"
           ? Option.toArray(
               Option.map(positive(payload.card.messageCount), (count) =>

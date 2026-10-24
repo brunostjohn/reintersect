@@ -1159,6 +1159,20 @@ The three row types are exported from `@reintersect/zero`. `withProactive` no lo
 `relatedConversation`, an Activity item's `message.post` no longer relates `card`, and
 `circleChat.files` and `file` no longer relate the card.
 
+### Reply hint sources
+
+`withMessageBody` relates a message's answered `hint` with its `sources` (`PostReplyHintSource`,
+one per memory citation that came from a chat message, keyed by `memoryId`) and each source's
+`message` with its actor-identity `author`, so a hint reaches the stream and the pane with its
+source authors and text already there. The `message` relation is filtered per reader with the
+`citations.citedMessage` rule (the message's circle or its conversation's circle is accessible)
+plus `internal = false`, so a reader who can't open the cited message gets the source row without
+`message`, and the dashboard shows "Earlier message" for it. A deleted message sets `messageId` to
+null (`onDelete: SetNull`) with the same result. Sources are bounded by the hint's citations (at
+most eight memories) and written once with the hint, so the relation adds no hot row, and it makes
+no scalar claim. The rows hold ids only; message text and author names are never copied into the
+hint.
+
 ### Execute conversations
 
 `queries.ai.conversationsForPost({ postId, teamId })` lists a post's execute conversations for the

@@ -28,16 +28,32 @@ const nextPhase = (current: CardState, event: ConversationStatusEvent) =>
   Option.map(statusChangeFor(current, statusEvidenceOf(event, BASE_MS + 60_000)), ({ to }) => to);
 
 describe("applyStatusEvent mapping", () => {
-  it("moves through Doing and Done on pull request and run events", () => {
+  it("moves through Doing and Done on pull request and Linear events", () => {
     expect(
       nextPhase(state(), { _tag: "PullRequest", reference: "github:pr:2118", state: "open" }),
     ).toEqual(Option.some("doing"));
     expect(
-      nextPhase(state({ phase: "doing" }), { _tag: "Run", runId: "run-1", state: "succeeded" }),
+      nextPhase(state({ phase: "doing" }), {
+        _tag: "PullRequest",
+        reference: "github:pr:2118",
+        state: "merged",
+      }),
     ).toEqual(Option.some("done"));
     expect(
       nextPhase(state(), { _tag: "Linear", reference: "linear:REI-1", state: "in_progress" }),
     ).toEqual(Option.some("doing"));
+  });
+
+  it("never reaches Done on a run finish with no run start behind it", () => {
+    expect(nextPhase(state(), { _tag: "Run", runId: "run-1", state: "started" })).toEqual(
+      Option.some("doing"),
+    );
+    expect(
+      nextPhase(state({ phase: "doing" }), { _tag: "Run", runId: "run-1", state: "succeeded" }),
+    ).toEqual(Option.none());
+    expect(nextPhase(state(), { _tag: "Run", runId: "run-1", state: "succeeded" })).toEqual(
+      Option.none(),
+    );
   });
 
   it("reaches Decided only through a published Decision", () => {

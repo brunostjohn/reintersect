@@ -449,8 +449,22 @@ model PostReplyHint {
   modelId        String
   createdAt      DateTime                    @default(now())
   updatedAt      DateTime                    @updatedAt
+  sources        PostReplyHintSource[]
 
   @@index([postId])
+}
+
+model PostReplyHintSource {
+  id        String                       @id @default(cuid())
+  hintId    String
+  hint      PostReplyHint                @relation(fields: [hintId], references: [id], onDelete: Cascade)
+  memoryId  String
+  messageId String?
+  message   TeamMessageBoardPostComment? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  createdAt DateTime                     @default(now())
+
+  @@unique([hintId, memoryId])
+  @@index([messageId])
 }
 
 enum ConnectorImportStatus {

@@ -14,7 +14,6 @@ import {
   reactionsAtMessageTime,
 } from "#evals/structuring/cardTasks/conversation";
 import { MESSAGE_WINDOW } from "#evals/structuring/frontier/call";
-import { askTargetOf } from "#evals/structuring/frontier/jev";
 
 export interface SettledCase {
   readonly example: SettledExample;
@@ -56,21 +55,14 @@ export const settledCaseOf = (example: SettledExample): SettledCase => {
   };
 };
 
-export const askTarget = ({ agreementState, ask }: SettledCase) =>
-  Option.flatMap(ask, (asked) => askTargetOf(agreementState.acted, asked));
-
 export const anchoredAgreement = (
-  { window, agreementState, ask }: SettledCase,
+  { window, agreementState, ask, reactions }: SettledCase,
   value: SettledOutput,
 ) =>
   settledVerdict({
     ...agreementState,
-    messages: window,
-    settled: Option.map(ask, (asked) => ({
-      ask: asked,
-      output: Option.liftPredicate(
-        value,
-        (answer) => settledProblems({ messages: window, ask: asked })(answer).length === 0,
-      ),
-    })),
+    reactions,
+    output: Option.flatMap(ask, () =>
+      Option.liftPredicate(value, (answer) => settledProblems(window)(answer).length === 0),
+    ),
   }).agreement;

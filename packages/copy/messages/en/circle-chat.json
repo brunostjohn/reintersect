@@ -5,7 +5,7 @@
   "circle_chat_status_waiting_on_group": "Waiting on {name} and {count, plural, one {{count} other} other {{count} others}}",
   "circle_chat_status_waiting_on_you_group": "Waiting on you and {count, plural, one {{count} other} other {{count} others}}",
   "circle_chat_status_waiting_for_answer": "Waiting for an answer",
-  "circle_chat_status_cause": "{cause, select, rules {Spotted in the messages} model {Read from the conversation} run_started {An agent run started} run_finished {An agent run finished} pull_request {A linked pull request changed} linear {A linked Linear issue changed} decision_published {A Decision was published} call_agreed {Agreed on a call} quiet_sweep {Nothing new for 5 days} reopened {A new message reopened it} other {Set by hand}}",
+  "circle_chat_status_cause": "{cause, select, rules {Spotted in the messages} model {Read from the conversation} run_started {An agent run started} run_finished {An agent run finished} pull_request {A linked pull request changed} linear {A linked Linear issue changed} decision_published {A Decision was published} call_agreed {Agreed on a call} quiet_sweep {Nothing new for 5 days} doing_expired {No work activity for 2 days} reopened {A new message reopened it} other {Set by hand}}",
   "circle_chat_status_set_by_reintersect": "Set by Reintersect",
   "circle_chat_status_set_by": "Set by {name}",
   "circle_chat_status_set_by_you": "Set by you",

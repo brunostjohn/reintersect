@@ -115,9 +115,10 @@ interface CircleAssetLocation {
 
 export type AssetLocation =
   | (CircleAssetLocation & { readonly source: "post" })
-  | (CircleAssetLocation & {
+  | (Omit<CircleAssetLocation, "postId"> & {
       readonly commentId: string;
       readonly commentParentId: string | null;
+      readonly postId: string | null;
       readonly source: "reply";
     })
   | {
@@ -142,7 +143,7 @@ const locationFields = (location: AssetLocation) =>
       reply: ({ commentId, commentParentId, postId, source, teamId }) => ({
         commentId,
         ...(commentParentId === null ? {} : { commentParentId }),
-        postId,
+        ...(postId === null ? {} : { postId }),
         sharedWithCircles: [],
         sharedWithMembers: [],
         source,

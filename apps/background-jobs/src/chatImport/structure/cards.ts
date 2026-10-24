@@ -71,7 +71,7 @@ const quietAsOfHistory = Effect.fn("chatImport.structure.quietAsOfHistory")(func
 
     return Option.map(
       Option.filter(
-        statusChangeFor(current, { _tag: "Sweep", atMs: quietAtMs }),
+        statusChangeFor(current, { _tag: "Sweep", atMs: quietAtMs, engaged: true }),
         () => quietAtMs <= nowMs,
       ),
       (change) => ({ change, quietAtMs }),

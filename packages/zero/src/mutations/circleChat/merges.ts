@@ -103,6 +103,7 @@ export const restoreMergedConversation = Effect.fn("circleChat.restoreMergedConv
     yield* Effect.if(card === undefined, {
       onTrue: () =>
         insertConversationSurface({
+          engaged: false,
           postId: post.id,
           teamId: post.teamId,
           ...surfaceTitle(post),

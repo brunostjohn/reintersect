@@ -51,6 +51,7 @@ export const circleChatConnectMirrorMutators = {
       );
 
       yield* createChatConversation({
+        engaged: false,
         postId: args.postId,
         teamId: args.teamId,
         titleText: args.titleText,
