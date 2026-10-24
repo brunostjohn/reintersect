@@ -12,6 +12,7 @@ import {
   evaluateRegistryPublish,
   readRegistryState,
   rewriteGeneratedManifest,
+  withUnpublishedMainRelease,
 } from "./sdk-release-publish.mjs";
 
 export {
@@ -36,6 +37,7 @@ export {
   parseRegistryVersions,
   readRegistryState,
   rewriteGeneratedManifest,
+  withUnpublishedMainRelease,
 } from "./sdk-release-publish.mjs";
 
 const fail = (message) => {
@@ -64,7 +66,7 @@ export const createPushOutputs = ({ analysis, branch, headSha }) => {
   };
 };
 
-export const checkPushPolicy = ({ baseSha, headSha, branch, cwd = process.cwd(), run }) => {
+export const checkPushPolicy = ({ baseSha, headSha, branch, cwd = process.cwd(), run, npmRun }) => {
   if (isNullGitSha(baseSha)) {
     assertGitSha(headSha, "head SHA");
     return createPushOutputs({
@@ -73,7 +75,12 @@ export const checkPushPolicy = ({ baseSha, headSha, branch, cwd = process.cwd(),
       headSha,
     });
   }
-  const analysis = analyzeGitRange({ baseSha, headSha, mode: "push", cwd, run });
+  const analysis = withUnpublishedMainRelease({
+    analysis: analyzeGitRange({ baseSha, headSha, mode: "push", cwd, run }),
+    branch,
+    cwd,
+    npmRun,
+  });
   return createPushOutputs({ analysis, branch, headSha });
 };
 

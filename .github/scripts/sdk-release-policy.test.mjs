@@ -560,6 +560,51 @@ test("npm lookups are deferred for unrelated PRs and injectable for preflight", 
   assert.deepEqual(registryState.versions, ["0.1.0", "0.1.1-staging.aaaaaaaaaaaa"]);
 });
 
+test("main pushes release a newer stable version npm lacks even when the range leaves the SDK alone", () => {
+  const unchangedRange = () =>
+    makeGitRun({
+      baseVersion: "0.1.1",
+      headVersion: "0.1.1",
+      paths: ["docs/packages/sdk.mdx"],
+    }).run;
+  const npmVersions =
+    (versions) =>
+    ({ args, command }) => {
+      assert.equal(command, "npm");
+      assert.equal(args[2], "versions");
+      return JSON.stringify(versions);
+    };
+  const npmMustNotRun = () => {
+    throw new Error("npm should not run");
+  };
+  const push = ({ branch, npmRun, run = unchangedRange() }) =>
+    checkPushPolicy({ baseSha: BASE_SHA, headSha: HEAD_SHA, branch, run, npmRun });
+
+  assert.deepEqual(
+    push({ branch: "main", npmRun: npmVersions(["0.1.0", "0.1.1-staging.aaaaaaaaaaaa"]) }),
+    {
+      base_version: "0.1.1",
+      npm_tag: "",
+      release_required: true,
+      source_version: "0.1.1",
+      target_version: "0.1.1",
+    },
+  );
+  assert.equal(
+    push({ branch: "main", npmRun: npmVersions(["0.1.0", "0.1.1"]) }).release_required,
+    false,
+  );
+  assert.equal(
+    push({ branch: "main", npmRun: npmVersions(["0.1.0", "0.2.0"]) }).release_required,
+    false,
+  );
+  assert.equal(push({ branch: "dev", npmRun: npmMustNotRun }).release_required, false);
+  assert.equal(
+    push({ branch: "main", npmRun: npmMustNotRun, run: makeGitRun().run }).release_required,
+    true,
+  );
+});
+
 test("generated manifest verification rewrites only its version", async (context) => {
   const directory = await mkdtemp(join(tmpdir(), "sdk-release-policy-"));
   context.after(() => rm(directory, { force: true, recursive: true }));

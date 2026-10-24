@@ -175,6 +175,22 @@ export const checkPrPolicy = ({
   return analysis;
 };
 
+export const withUnpublishedMainRelease = ({
+  analysis,
+  branch,
+  cwd = process.cwd(),
+  npmRun = runCommand,
+}) => {
+  if (branch !== "main" || analysis.releaseRequired) return analysis;
+  const versions = readRegistryVersions({ cwd, run: npmRun });
+  const highestStableVersion = highestPublishedStableVersion(versions);
+  const unpublished =
+    !versions.includes(analysis.headVersion) &&
+    (highestStableVersion === undefined ||
+      compareStableVersions(analysis.headVersion, highestStableVersion) > 0);
+  return unpublished ? { ...analysis, releaseRequired: true } : analysis;
+};
+
 const validateGeneratedManifest = ({ distManifest, sourceManifest, targetVersion }) => {
   if (sourceManifest.name !== SDK_PACKAGE_NAME || distManifest.name !== SDK_PACKAGE_NAME) {
     return fail("Source and generated manifests must belong to @reintersect/sdk.");

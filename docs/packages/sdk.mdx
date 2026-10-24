@@ -212,8 +212,10 @@ bounded automatic retries. Create, update, and upload make one request attempt.
 Changing publish-relevant SDK, API, or JSX inputs requires a stable SDK version increase. Pull
 requests validate that increase against both their base commit and npm. Pushes publish only when
 the version increased: `dev` publishes `X.Y.Z-staging.<commit>` under the `staging` tag, while
-`main` publishes `X.Y.Z` under `latest`. A push with no qualifying SDK change is a successful
-no-op, as is an existing exact npm version. Creating either release branch is also a no-op because
+`main` publishes `X.Y.Z` under `latest`. A `main` push also publishes when the source version is a
+stable version above every one on npm, even if its range changed no SDK input, so a bump that
+reached `main` without publishing goes out on the next deploy. Otherwise a push with no qualifying
+SDK change is a successful no-op, as is an existing exact npm version. Creating either release branch is also a no-op because
 there is no prior ref to use as a release baseline. Before a new stable publish, the target must be
 greater than every stable version already present in the npm registry; prereleases don't count.
 
