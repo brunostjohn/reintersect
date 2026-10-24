@@ -593,12 +593,21 @@ Retrieval is five steps:
    The hop query is keyword-only: it is already filtered to the names it searches, so semantic
    matching would add nothing but an embedding round trip. When the query itself names entities
    (confirmed candidates or an explicit `entity`), the hop does not wait for the first hits at all:
-   a join leg runs in the same round as the base search, filtered with
-   `_foreign(entityIds, neighbours IN [...])` through the `entities` index's denormalised
-   relation neighbours, penalised the same way, and the serial hop is skipped as `joined`. The join
-   obeys the same `filled` rule: when the first hits already hold `limit` matches at or above
-   `MEMORY_HOP_SKIP_SCORE`, its hits are dropped and the outcome reads `filled`. The
-   base search also runs a keyword leg beside the hybrid one (`MEMORY_KEYWORD_LEG_HIT_LIMIT`,
+   a join leg runs in the same round as the base search through the `entities` index's
+   denormalised relation neighbours, in two steps. It first asks `entities` for the ids of the
+   documents in the caller's workspace and the turn's scope keys whose `neighbours` include a
+   seed, busiest first (`memoryCount:desc`), at most `MEMORY_JOIN_ENTITY_LIMIT` (`100`), then
+   searches `memories` filtered with `entityIds IN [...]` on those ids (a memory's `entityIds`
+   point at entity documents in its own scope, so the scope bound drops nothing reachable). When
+   no entity comes back, the memories search is skipped. The leg does not use a
+   `_foreign(entityIds, neighbours IN [...])` filter because Meilisearch rejects a foreign filter
+   whose inner filter matches more than 1000 documents, and the inner `neighbours` filter, which
+   carries no workspace or scope bound, matched more than that across all workspaces. Both steps
+   sit inside one best-effort leg: a failure at either logs a warning and the turn keeps its
+   direct hits. The join's hits are penalised the same way, and the serial hop is skipped as
+   `joined`. The join obeys the same `filled` rule: when the first hits already hold `limit`
+   matches at or above `MEMORY_HOP_SKIP_SCORE`, its hits are dropped and the outcome reads
+   `filled`. The base search also runs a keyword leg beside the hybrid one (`MEMORY_KEYWORD_LEG_HIT_LIMIT`,
    penalised by `MEMORY_KEYWORD_LEG_SCORE_PENALTY`), so an embedder failure inside Meilisearch
    degrades to keyword results instead of an empty block. Keyword searches over memories use
    Meilisearch's `frequency` matching strategy over an index with English stop words (question
@@ -630,7 +639,8 @@ Retrieval spans annotate `memory.query_entity_count`, `memory.entity_hits`,
 `memory.hop_skipped`, `memory.hop_seed_entities`, `memory.hop_neighbours`, `memory.hop_hits`,
 `memory.hop_new_hits`, and `memory.hop_ms`, which is how entity noise, the value of the second
 query, how often a caller's explicit name misses the stored spelling, and what the graph adds are
-watched.
+watched. The join leg adds `memory.hop_join_entities`, the number of entity ids its lookup
+returned; it is absent when no join ran or the lookup failed.
 
 Relations are read separately from the graph tables, never from the index. `findMemoryRelations`
 takes the ids a search returned and their `subject`, and returns their current triples in the rank

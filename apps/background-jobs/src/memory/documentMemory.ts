@@ -196,10 +196,7 @@ export const recordDocumentMemory = Effect.fn("memory.documentMemory.record")(fu
     "memory.document.added": recorded.added.length,
     "memory.document.superseded": recorded.superseded.length,
   });
-  yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 1,
-    discard: true,
-  });
+  yield* searchSync.scheduleMemoriesSync(syncIds);
   yield* memoryScheduling
     .scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) })
     .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(recorded.touchedScopes)));

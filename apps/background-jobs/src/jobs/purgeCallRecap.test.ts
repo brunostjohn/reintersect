@@ -14,6 +14,7 @@ import { purgeCallRecap } from "./purgeCallRecap";
 const CIRCLE_SCOPE_KEY = `circle:${ALL_HANDS_TEAM_ID}`;
 
 const memorySynced: string[] = [];
+const memorySyncBatches: ReadonlyArray<string>[] = [];
 const callSynced: string[] = [];
 const refreshedScopes: ScheduleProfileRefreshOptions[] = [];
 
@@ -32,6 +33,8 @@ const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
         schedulePostDecisionSync: () => Effect.void,
         scheduleMemorySync: (memoryId: string) =>
           Effect.sync(() => void memorySynced.push(memoryId)),
+        scheduleMemoriesSync: (memoryIds) =>
+          Effect.sync(() => void memorySyncBatches.push(memoryIds)),
         scheduleCallTranscriptSync: ({ callId }) => Effect.sync(() => void callSynced.push(callId)),
       }),
       Layer.succeed(MemoryScheduling, {
@@ -119,8 +122,8 @@ describe("purgeCallRecap", () => {
           1,
         );
         expect(yield* db.agentMemoryProvenance.count({ where: { callId: "purge-other" } })).toBe(1);
-        expect(memorySynced).toContain("purge-only");
-        expect(memorySynced).not.toContain("purge-mixed");
+        expect(memorySyncBatches).toEqual([["purge-only"]]);
+        expect(memorySynced).toEqual([]);
         expect(refreshedScopes).toContainEqual({
           bypassThrottle: true,
           organizationId: REINTERSECT_ORG_ID,

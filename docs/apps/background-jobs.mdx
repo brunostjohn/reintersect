@@ -595,7 +595,21 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `SyncConnectorResource`
 - `SyncConversationAssetsToMeilisearch`
 - `SyncLinkToMeilisearch`
-- `SyncMemoryToMeilisearch`
+- `SyncMemoriesToMeilisearch` (`sync-memories-to-meilisearch`, payload `{ memoryIds }` with at least
+  one id, concurrency 1): syncs a batch of memories and the entity documents they name with a fixed
+  number of Meilisearch calls, whatever the batch size: one `memories` search for the indexed rows,
+  one batched database read per table, one `entities` comparison search (ids split into queries of
+  500), then at most an entity upsert, an entity delete, a memory upsert and a memory delete, each
+  awaited in that order. The memory rows are read after the entity writes, right before the memory
+  writes, so a concurrent sync has the smallest window to overtake them. A memory with no indexable
+  row (hard deleted or retired) is deleted from the index. Every memory sync goes through this
+  queue: `SearchSyncScheduler.scheduleMemoriesSync(memoryIds)` dedupes the ids and enqueues one job
+  per `MEMORY_SYNC_BATCH_SIZE` (25) ids with `SEARCH_SYNC_JOB_OPTIONS` and no deduplication id, and
+  `scheduleMemorySync(memoryId)` enqueues a one-id batch with the per-memory deduplication id
+  `memory:<id>`, so a burst of single-memory syncs still collapses into one trailing job.
+- `SyncMemoryToMeilisearch` (`sync-memory-to-meilisearch`, payload `{ memoryId }`, concurrency 1):
+  nothing schedules it any more. It stays registered only to drain jobs queued before the batch
+  job existed, and runs the batch sync with one id.
 - `SyncOrganizationSubscriptionSeats`
 - `SyncOrgMarketingProperties`
 - `SyncPostDecisionToMeilisearch`
@@ -3111,9 +3125,9 @@ trimmed to whole sentences within 60 words (a single longer sentence is cut at 6
 ellipsis). Its provenance is `{ sourceKind: "fileUpload", fileUploadId, revision }` plus `postId`,
 `replyId` or `conversationId`, authored by the uploader and observed at the file's `createdAt`. A
 current `knowledge` memory in the same scope with provenance on the same file is superseded through
-the store's supersede path. The job schedules `sync-memory-to-meilisearch` for the new and the
-superseded rows and a profile refresh for the touched scope. It emits no product analytics event:
-it is invisible infrastructure, and `agent_memory_extracted` stays with extraction runs.
+the store's supersede path. The job schedules one `sync-memories-to-meilisearch` batch for the new
+and the superseded rows and a profile refresh for the touched scope. It emits no product analytics
+event: it is invisible infrastructure, and `agent_memory_extracted` stays with extraction runs.
 
 ## Model calls
 

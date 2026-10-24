@@ -106,10 +106,8 @@ const sweepOrganization = Effect.fn("jobs.sweepRepositoryMemoryAvailability.orga
         }),
       { discard: true },
     );
-    yield* Effect.forEach(
+    yield* searchSync.scheduleMemoriesSync(
       Array.dedupe(Array.appendAll(availability.changedRowIds, memoryRenames.changedRowIds)),
-      (memoryId) => searchSync.scheduleMemorySync(memoryId),
-      { discard: true },
     );
   },
   (effect, organizationId) =>

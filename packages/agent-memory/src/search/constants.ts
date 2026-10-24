@@ -78,6 +78,8 @@ export const MEMORY_HOP_TIMEOUT = Duration.millis(700);
 
 export const MEMORY_HOP_MAX_SHARE = 0.25;
 
+export const MEMORY_JOIN_ENTITY_LIMIT = 100;
+
 export const MEMORY_KEYWORD_LEG_HIT_LIMIT = 16;
 
 export const MEMORY_KEYWORD_LEG_SCORE_PENALTY = 0.85;

@@ -104,14 +104,17 @@ const makePrismaLayer = (memoryRows: ReadonlyArray<MemoryRow> = MEMORY_ROWS) => 
 };
 
 const makeSearchSyncLayer = () => {
+  const scheduleMemoriesSync = vi.fn(() => Effect.void);
   const scheduleMemorySync = vi.fn(() => Effect.void);
 
   return {
     layer: Layer.succeed(SearchSyncScheduler, {
       schedulePostSync: vi.fn(() => Effect.void),
       schedulePostDecisionSync: vi.fn(() => Effect.void),
+      scheduleMemoriesSync,
       scheduleMemorySync,
     } as never),
+    scheduleMemoriesSync,
     scheduleMemorySync,
   };
 };
@@ -156,7 +159,9 @@ describe("sweepRepositoryMemoryAvailability", () => {
           scopeKind: "repository",
         },
       });
-      expect(searchSync.scheduleMemorySync.mock.calls.flat()).toEqual(["memory-2", "memory-1"]);
+      expect(searchSync.scheduleMemoriesSync).toHaveBeenCalledTimes(1);
+      expect(searchSync.scheduleMemoriesSync).toHaveBeenCalledWith(["memory-2", "memory-1"]);
+      expect(searchSync.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -209,7 +214,9 @@ describe("sweepRepositoryMemoryAvailability", () => {
           scopeKind: "repository",
         },
       });
-      expect(searchSync.scheduleMemorySync.mock.calls.flat()).toEqual([archived.id]);
+      expect(searchSync.scheduleMemoriesSync).toHaveBeenCalledTimes(1);
+      expect(searchSync.scheduleMemoriesSync).toHaveBeenCalledWith([archived.id]);
+      expect(searchSync.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -230,6 +237,7 @@ describe("sweepRepositoryMemoryAvailability", () => {
 
       expect(prisma.agentMemoryUpdateMany).not.toHaveBeenCalled();
       expect(prisma.agentMemoryScopeProfileUpdateMany).not.toHaveBeenCalled();
+      expect(searchSync.scheduleMemoriesSync).not.toHaveBeenCalled();
       expect(searchSync.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(
       Effect.provide(

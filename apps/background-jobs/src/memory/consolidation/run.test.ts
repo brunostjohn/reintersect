@@ -76,7 +76,7 @@ const store = {
   merges: [] as ReadonlyArray<{ canonical: MemoryWrite; supersedesIds: ReadonlyArray<string> }>,
   refreshes: [] as ReadonlyArray<string>,
   retiredScopes: [] as ReadonlyArray<string>,
-  syncs: [] as ReadonlyArray<string>,
+  syncs: [] as ReadonlyArray<ReadonlyArray<string>>,
 };
 
 const resetRun = (options: {
@@ -160,9 +160,9 @@ const SchedulingTestLayer = Layer.mergeAll(
       }),
   }),
   Layer.succeed(SearchSyncScheduler, {
-    scheduleMemorySync: (memoryId: string) =>
+    scheduleMemoriesSync: (memoryIds: ReadonlyArray<string>) =>
       Effect.sync(() => {
-        store.syncs = [...store.syncs, memoryId];
+        store.syncs = [...store.syncs, memoryIds];
       }),
   } as never),
 );
@@ -270,7 +270,10 @@ describe("consolidateOrganization", () => {
 
       const result = yield* consolidateOrganization({ now: NOW, organizationId: ORGANIZATION_ID });
 
-      expect(store.syncs).toStrictEqual([CANONICAL_ID, "memory-newer", "memory-older", RETIRED_ID]);
+      expect(store.syncs).toStrictEqual([
+        [],
+        [CANONICAL_ID, "memory-newer", "memory-older", RETIRED_ID],
+      ]);
       expect(store.refreshes).toStrictEqual([SCOPE_KEY]);
       expect(store.retiredScopes).toStrictEqual(["member"]);
       expect(store.consolidated).toStrictEqual([NOW]);

@@ -169,13 +169,9 @@ describe("consolidateAgentMemory", () => {
       expect(run.consolidated).toStrictEqual([FIRST_ORGANIZATION_ID, SECOND_ORGANIZATION_ID]);
       expect(run.merges).toHaveLength(2);
       expect(yield* scheduledIds).toStrictEqual([
-        "sync-memory-to-meilisearch",
-        "sync-memory-to-meilisearch",
-        "sync-memory-to-meilisearch",
+        "sync-memories-to-meilisearch",
         "refresh-memory-profile",
-        "sync-memory-to-meilisearch",
-        "sync-memory-to-meilisearch",
-        "sync-memory-to-meilisearch",
+        "sync-memories-to-meilisearch",
         "refresh-memory-profile",
       ]);
     }).pipe(Effect.provide(testLayer)),

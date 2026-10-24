@@ -24,7 +24,7 @@ import type {
   PostsIndexDocument,
 } from "#types/index";
 import { Config, Duration, Effect, Option, Redacted, Schedule } from "effect";
-import { type KeysQuery, Meilisearch, type Task } from "meilisearch";
+import { type KeysQuery, Meilisearch, MeilisearchApiError, type Task } from "meilisearch";
 import {
   MeilisearchError,
   MeilisearchGetKeysCause,
@@ -39,6 +39,34 @@ export {
 } from "./meilisearchIndex";
 
 const MEILISEARCH_TASK_WAIT_TIMEOUT = Duration.minutes(1);
+const TOO_MANY_REQUESTS = 429;
+
+const MEILISEARCH_TASK_POLL_INITIAL_DELAY = Duration.millis(100);
+const MEILISEARCH_TASK_POLL_MAX_DELAY = Duration.millis(500);
+const MEILISEARCH_RATE_LIMIT_RETRY_BASE_DELAY = Duration.millis(500);
+const MEILISEARCH_RATE_LIMIT_RETRIES = 5;
+
+const taskPollSchedule = Schedule.identity<Task>().pipe(
+  Schedule.zipLeft(
+    Schedule.exponential(MEILISEARCH_TASK_POLL_INITIAL_DELAY, 2).pipe(
+      Schedule.union(Schedule.spaced(MEILISEARCH_TASK_POLL_MAX_DELAY)),
+      Schedule.jittered,
+    ),
+  ),
+);
+
+const rateLimitRetrySchedule = Schedule.exponential(
+  MEILISEARCH_RATE_LIMIT_RETRY_BASE_DELAY,
+  2,
+).pipe(Schedule.jittered, Schedule.intersect(Schedule.recurs(MEILISEARCH_RATE_LIMIT_RETRIES)));
+
+const isRateLimited = (error: MeilisearchError) =>
+  Option.exists(
+    error.cause.originalError,
+    (originalError) =>
+      originalError instanceof MeilisearchApiError &&
+      originalError.response.status === TOO_MANY_REQUESTS,
+  );
 
 export class MeilisearchService extends Effect.Service<MeilisearchService>()(
   "@reintersect/backend/meilisearch/MeilisearchService",
@@ -199,6 +227,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
           taskUid: number,
           timeout: Duration.DurationInput = MEILISEARCH_TASK_WAIT_TIMEOUT,
         ) {
+          yield* Effect.annotateCurrentSpan({ taskUid });
+
           const getTask = Effect.tryPromise({
             try: (signal) => meilisearch.tasks.getTask(taskUid, { signal }),
             catch: (error) =>
@@ -211,11 +241,11 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
                   taskUid,
                 }),
               }),
-          });
+          }).pipe(Effect.retry({ schedule: rateLimitRetrySchedule, while: isRateLimited }));
 
           const task = yield* getTask.pipe(
             Effect.repeat({
-              schedule: Schedule.identity<Task>().pipe(Schedule.addDelay(() => "100 millis")),
+              schedule: taskPollSchedule,
               until: (currentTask) =>
                 currentTask.status !== "enqueued" && currentTask.status !== "processing",
             }),
@@ -234,6 +264,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
                 }),
             ),
           );
+
+          yield* Effect.annotateCurrentSpan({ taskStatus: task.status });
 
           if (task.status !== "succeeded") {
             return yield* new MeilisearchError({

@@ -31,6 +31,7 @@ interface MakeLayerOptions {
 
 const makeLayer = ({ retracted, touchedScopes = [] }: MakeLayerOptions) => {
   const retractMemories = vi.fn(() => Effect.succeed({ retracted, touchedScopes }));
+  const scheduleMemoriesSync = vi.fn(() => Effect.void);
   const scheduleMemorySync = vi.fn(() => Effect.void);
   const scheduleProfileRefresh = vi.fn(() => Effect.void);
 
@@ -40,11 +41,13 @@ const makeLayer = ({ retracted, touchedScopes = [] }: MakeLayerOptions) => {
       Layer.succeed(SearchSyncScheduler, {
         schedulePostSync: () => Effect.void,
         schedulePostDecisionSync: () => Effect.void,
+        scheduleMemoriesSync,
         scheduleMemorySync,
       } as never),
       Layer.succeed(MemoryScheduling, { ...memorySchedulingNoop, scheduleProfileRefresh }),
     ),
     retractMemories,
+    scheduleMemoriesSync,
     scheduleMemorySync,
     scheduleProfileRefresh,
   };
@@ -71,8 +74,9 @@ describe("RetractMemories", () => {
         memoryIds: [RETRACTED_MEMORY_ID, SURVIVING_MEMORY_ID],
         organizationId: ORGANIZATION_ID,
       });
-      expect(stubs.scheduleMemorySync).toHaveBeenCalledTimes(1);
-      expect(stubs.scheduleMemorySync).toHaveBeenCalledWith(RETRACTED_MEMORY_ID);
+      expect(stubs.scheduleMemoriesSync).toHaveBeenCalledTimes(1);
+      expect(stubs.scheduleMemoriesSync).toHaveBeenCalledWith([RETRACTED_MEMORY_ID]);
+      expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));
   });
 
@@ -119,6 +123,7 @@ describe("RetractMemories", () => {
         Option.none(),
       );
 
+      expect(stubs.scheduleMemoriesSync.mock.calls.flat(2)).toStrictEqual([]);
       expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
       expect(stubs.scheduleProfileRefresh).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));

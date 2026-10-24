@@ -93,6 +93,7 @@ const RecordingLayer = Layer.mergeAll(
       schedulePostSync: scheduled,
       schedulePostDecisionSync: scheduled,
       scheduleMemorySync: scheduled,
+      scheduleMemoriesSync: scheduled,
       scheduleAssetSync: scheduled,
       scheduleCallTranscriptSync: scheduled,
       scheduleLinkSync: ({ externalRef }: LinkSyncReference) =>

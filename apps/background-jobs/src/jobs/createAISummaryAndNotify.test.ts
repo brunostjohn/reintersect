@@ -54,6 +54,7 @@ const testLayer = Layer.mergeAll(
       }),
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleMemoriesSync: () => Effect.void,
   }),
   Layer.succeed(MemoryScheduling, {
     ...memorySchedulingNoop,

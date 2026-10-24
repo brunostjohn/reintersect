@@ -1,5 +1,9 @@
-import { Effect, Layer } from "effect";
-import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "#exports/searchSync";
+import { Array, Effect, Layer } from "effect";
+import {
+  MEMORY_SYNC_BATCH_SIZE,
+  SEARCH_SYNC_JOB_OPTIONS,
+  searchSyncDeduplication,
+} from "#exports/searchSync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
   type LinkSyncReference,
@@ -39,11 +43,24 @@ export const SearchSyncSchedulerLive = Layer.effect(
         });
       }),
       scheduleMemorySync: Effect.fn("search.scheduleMemorySync")(function* (memoryId: string) {
-        yield* schedule("sync-memory-to-meilisearch", {
-          payload: { memoryId },
+        yield* schedule("sync-memories-to-meilisearch", {
+          payload: { memoryIds: Array.of(memoryId) },
           ...SEARCH_SYNC_JOB_OPTIONS,
           deduplication: searchSyncDeduplication(`memory:${memoryId}`),
         });
+      }),
+      scheduleMemoriesSync: Effect.fn("search.scheduleMemoriesSync")(function* (
+        memoryIds: ReadonlyArray<string>,
+      ) {
+        yield* Effect.forEach(
+          Array.chunksOf(Array.dedupe(memoryIds), MEMORY_SYNC_BATCH_SIZE),
+          (chunk) =>
+            schedule("sync-memories-to-meilisearch", {
+              payload: { memoryIds: chunk },
+              ...SEARCH_SYNC_JOB_OPTIONS,
+            }),
+          { discard: true },
+        );
       }),
       scheduleAssetSync: Effect.fn("search.scheduleAssetSync")(function* (fileUploadId: string) {
         yield* schedule("sync-asset-to-meilisearch", {

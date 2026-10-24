@@ -23,6 +23,7 @@ const SECOND_DECISION_ID = "memory-mirror-decision-2";
 const STALE_DECISION_ID = "memory-mirror-decision-stale";
 
 const synced: string[] = [];
+const syncBatches: ReadonlyArray<string>[] = [];
 const refreshedScopes: string[] = [];
 
 const StubsLayer = Layer.mergeAll(
@@ -36,6 +37,10 @@ const StubsLayer = Layer.mergeAll(
     scheduleMemorySync: (memoryId: string) =>
       Effect.sync(() => {
         synced.push(memoryId);
+      }),
+    scheduleMemoriesSync: (memoryIds) =>
+      Effect.sync(() => {
+        syncBatches.push(memoryIds);
       }),
   }),
   Layer.succeed(MemoryScheduling, {
@@ -150,7 +155,7 @@ describe("MirrorDecisionMemory", () => {
         Effect.locally(MemoryFollowupsBestEffort, true),
         Effect.provideService(SearchSyncScheduler, {
           ...search,
-          scheduleMemorySync: () => unavailable("search"),
+          scheduleMemoriesSync: () => unavailable("search"),
         }),
         Effect.provideService(MemoryScheduling, {
           ...scheduling,
@@ -172,6 +177,7 @@ describe("MirrorDecisionMemory", () => {
         const posthog = yield* PosthogTest;
 
         synced.length = 0;
+        syncBatches.length = 0;
         refreshedScopes.length = 0;
         yield* seedPost();
         yield* seedDecision({
@@ -191,7 +197,8 @@ describe("MirrorDecisionMemory", () => {
         expect(afterAdd[0]?.text).toBe(
           "Digest windows are four hours. Circles over ten digest new conversations on four hour windows.",
         );
-        expect(synced).toEqual([afterAdd[0]?.id]);
+        expect(syncBatches).toEqual([[afterAdd[0]?.id]]);
+        expect(synced).toEqual([]);
         expect(refreshedScopes).toEqual([`circle:${ALL_HANDS_TEAM_ID}`]);
 
         yield* MirrorDecisionMemory.run(
@@ -202,9 +209,9 @@ describe("MirrorDecisionMemory", () => {
         const afterUnchanged = yield* circleMemories();
 
         expect(afterUnchanged).toHaveLength(1);
-        expect(synced).toHaveLength(1);
+        expect(syncBatches.flat()).toHaveLength(1);
 
-        synced.length = 0;
+        syncBatches.length = 0;
         yield* seedDecision({
           decisionId: SECOND_DECISION_ID,
           summaryText: "Every circle digests new conversations on two hour windows.",
@@ -224,7 +231,8 @@ describe("MirrorDecisionMemory", () => {
 
         expect(afterSupersede).toHaveLength(2);
         expect(afterSupersede[0]?.supersededById).toBe(afterSupersede[1]?.id);
-        expect(synced).toHaveLength(2);
+        expect(syncBatches).toEqual([[afterSupersede[1]?.id, afterSupersede[0]?.id]]);
+        expect(synced).toEqual([]);
         expect(mirrored).toHaveLength(3);
         expect(mirrored[0]?.properties).toMatchObject({
           added: 1,
@@ -252,6 +260,7 @@ describe("MirrorDecisionMemory", () => {
     () =>
       Effect.gen(function* () {
         synced.length = 0;
+        syncBatches.length = 0;
         refreshedScopes.length = 0;
         yield* seedPost();
         yield* seedDecision({
@@ -267,6 +276,7 @@ describe("MirrorDecisionMemory", () => {
         const memories = yield* circleMemories();
 
         expect(memories).toEqual([]);
+        expect(syncBatches).toEqual([]);
         expect(synced).toEqual([]);
         expect(refreshedScopes).toEqual([]);
       }).pipe(Effect.provide(testLayer)),

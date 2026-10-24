@@ -172,10 +172,7 @@ const runConsolidation = Effect.fn("memory.consolidation.run")(function* ({
   );
 
   yield* recordConflictInitiations({ groups: conflicted, now, organizationId });
-  yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 1,
-    discard: true,
-  });
+  yield* searchSync.scheduleMemoriesSync(syncIds);
   yield* Effect.forEach(
     touchedScopes,
     (scope) =>
@@ -210,10 +207,7 @@ export const consolidateOrganization = Effect.fn("memory.consolidation.organizat
   const startedAt = yield* Clock.currentTimeMillis;
   const linked = yield* agentMemory.entities.linkMembers({ organizationId });
 
-  yield* Effect.forEach(linked.memoryIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 4,
-    discard: true,
-  });
+  yield* searchSync.scheduleMemoriesSync(linked.memoryIds);
 
   const since = yield* agentMemory.workspace
     .state(organizationId)

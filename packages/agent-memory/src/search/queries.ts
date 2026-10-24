@@ -1,15 +1,18 @@
 import type { MultiSearchQuery } from "meilisearch";
 import type { MemoryScope } from "#schema/index";
+import type { JoinEntityFilterOptions } from "./filters";
 import type { MemoryDedupFact } from "./types";
 import { Array as EffectArray, pipe } from "effect";
 import { scopeKey } from "#schema/index";
 import {
+  ENTITIES_INDEX_UID,
   MEMORIES_INDEX_UID,
   MEMORY_DEDUP_CANDIDATES_PER_FACT,
   MEMORY_DEDUP_MAX_QUERIES,
   MEMORY_EMBEDDER,
   MEMORY_ENTITY_QUERY_HIT_LIMIT,
   MEMORY_HYBRID_RANKING_SCORE_THRESHOLD,
+  MEMORY_JOIN_ENTITY_LIMIT,
   MEMORY_KEYWORD_RANKING_SCORE_THRESHOLD,
   MEMORY_NEAR_DUPLICATE_CANDIDATES,
   MEMORY_NEAR_DUPLICATE_QUERY_LIMIT,
@@ -19,12 +22,12 @@ import {
   MEMORY_RETRIEVAL_OVER_FETCH,
   MEMORY_SEMANTIC_RATIO,
 } from "./constants";
-import { memoryDedupFilter, memoryRetrievalFilter } from "./filters";
+import { joinEntityFilter, memoryDedupFilter, memoryRetrievalFilter } from "./filters";
 
 export interface BuildRetrievalQueryOptions {
   readonly entities?: ReadonlyArray<string>;
+  readonly entityIds?: ReadonlyArray<string>;
   readonly keywordOnly: boolean;
-  readonly neighbours?: ReadonlyArray<string>;
   readonly nowEpochSeconds: number;
   readonly orgId: string;
   readonly query: string;
@@ -58,8 +61,8 @@ const rankingScoreThreshold = (keywordOnly: boolean) =>
 
 export const buildRetrievalQuery = ({
   entities,
+  entityIds,
   keywordOnly,
-  neighbours,
   nowEpochSeconds,
   orgId,
   query,
@@ -67,7 +70,7 @@ export const buildRetrievalQuery = ({
 }: BuildRetrievalQueryOptions): MultiSearchQuery => ({
   indexUid: MEMORIES_INDEX_UID,
   q: query,
-  filter: memoryRetrievalFilter({ entities, neighbours, nowEpochSeconds, orgId, scopes }),
+  filter: memoryRetrievalFilter({ entities, entityIds, nowEpochSeconds, orgId, scopes }),
   limit: MEMORY_RETRIEVAL_LIMIT * MEMORY_RETRIEVAL_OVER_FETCH,
   rankingScoreThreshold: rankingScoreThreshold(keywordOnly),
   showRankingScore: true,
@@ -80,6 +83,15 @@ export const buildEntityRetrievalQuery = (
 ): MultiSearchQuery => ({
   ...buildRetrievalQuery(options),
   limit: MEMORY_ENTITY_QUERY_HIT_LIMIT,
+});
+
+export const buildJoinEntityQuery = (options: JoinEntityFilterOptions): MultiSearchQuery => ({
+  indexUid: ENTITIES_INDEX_UID,
+  q: "",
+  filter: joinEntityFilter(options),
+  sort: ["memoryCount:desc"],
+  limit: MEMORY_JOIN_ENTITY_LIMIT,
+  attributesToRetrieve: ["id"],
 });
 
 export const buildDedupQueries = ({

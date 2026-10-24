@@ -30,6 +30,7 @@ const searchLayer = Layer.succeed(SearchSyncScheduler, {
   schedulePostSync: () => Effect.void,
   schedulePostDecisionSync: () => Effect.void,
   scheduleMemorySync: () => Effect.void,
+  scheduleMemoriesSync: () => Effect.void,
   scheduleAssetSync: () => Effect.void,
   scheduleLinkSync: () => Effect.void,
   scheduleCallTranscriptSync: () => Effect.void,

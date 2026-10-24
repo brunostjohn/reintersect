@@ -6,6 +6,11 @@ import { MeilisearchService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/node";
 import { Array, Clock, type Context, Duration, Effect, HashSet, Option, pipe } from "effect";
+import {
+  clearReindexProgress,
+  resumeReindexProgress,
+  saveReindexProgress,
+} from "./reindexProgress";
 
 const REINDEX_TASK_WAIT_TIMEOUT = Duration.minutes(10);
 
@@ -37,20 +42,6 @@ interface RebuildMeilisearchIndexOptions<
     meilisearch: Context.Tag.Service<typeof MeilisearchService>,
   ) => MeilisearchIndexEffects<TDocument>;
 }
-
-interface IndexingState {
-  readonly cursor: Option.Option<string>;
-  readonly done: boolean;
-  readonly indexedCount: number;
-  readonly skippedCount: number;
-}
-
-const INITIAL_INDEXING_STATE: IndexingState = {
-  cursor: Option.none(),
-  done: false,
-  indexedCount: 0,
-  skippedCount: 0,
-};
 
 export interface ReindexSummary {
   readonly durationMs: number;
@@ -177,8 +168,9 @@ export const rebuildMeilisearchIndex = Effect.fn("meilisearch.rebuildIndex")(fun
   };
 
   const startedAt = yield* Clock.currentTimeMillis;
+  const resumed = yield* resumeReindexProgress(indexName);
 
-  const indexed = yield* Effect.iterate(INITIAL_INDEXING_STATE, {
+  const indexed = yield* Effect.iterate(resumed, {
     while: ({ done }) => !done,
     body: (state) =>
       Effect.gen(function* () {
@@ -196,12 +188,15 @@ export const rebuildMeilisearchIndex = Effect.fn("meilisearch.rebuildIndex")(fun
           skippedCount: page.skipped.length,
         });
 
-        return {
+        const next = {
           cursor: page.nextCursor,
           done: Option.isNone(page.nextCursor),
           indexedCount: state.indexedCount + page.documents.length,
           skippedCount: state.skippedCount + page.skipped.length,
         };
+
+        yield* saveReindexProgress(indexName, next);
+        return next;
       }),
   });
   const orphansRemovedCount = yield* removeOrphanedDocuments({ index, loadLiveDocumentIds });
@@ -215,5 +210,6 @@ export const rebuildMeilisearchIndex = Effect.fn("meilisearch.rebuildIndex")(fun
   } satisfies ReindexSummary;
 
   yield* Effect.logInfo("Completed Meilisearch full reindex", summary);
+  yield* clearReindexProgress(indexName);
   return summary;
 });

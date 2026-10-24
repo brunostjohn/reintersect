@@ -221,6 +221,7 @@ const SchedulingTestLayer = Layer.mergeAll(
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleMemoriesSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,
   }),
 );

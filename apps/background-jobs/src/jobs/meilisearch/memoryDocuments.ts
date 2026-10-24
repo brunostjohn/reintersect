@@ -3,7 +3,7 @@ import type { MemoriesIndexDocument } from "@reintersect/effect/types";
 import { kindLabel, memoryStatus } from "@reintersect/agent-memory/schema";
 import { MEMORY_NO_EXPIRY_EPOCH_SECONDS } from "@reintersect/agent-memory/search";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { entityDocumentId } from "./entityDocuments";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
@@ -67,19 +67,26 @@ export const buildMemoryDocument = (memory: SearchMemory): MemoriesIndexDocument
   updatedAt: epochSeconds(memory.updatedAt),
 });
 
-export const loadMemoryDocument = Effect.fn("meilisearch.loadMemoryDocument")(function* (
-  memoryId: string,
+export const loadMemoryDocuments = Effect.fn("meilisearch.loadMemoryDocuments")(function* (
+  memoryIds: ReadonlyArray<string>,
 ) {
   const db = yield* PrismaService;
 
-  const memory = yield* db.agentMemory
-    .findUnique({ select: MEMORY_SEARCH_SELECT, where: { id: memoryId } })
-    .pipe(Effect.map(Option.fromNullable));
-
-  return Option.map(
-    Option.filter(memory, ({ retiredAt }) => retiredAt === null),
-    buildMemoryDocument,
+  const memories = yield* db.agentMemory.findMany({
+    select: MEMORY_SEARCH_SELECT,
+    where: { id: { in: Array.fromIterable(memoryIds) } },
+  });
+  const documents = pipe(
+    memories,
+    Array.filter(({ retiredAt }) => retiredAt === null),
+    Array.map(buildMemoryDocument),
   );
+  const indexable = HashSet.fromIterable(Array.map(documents, ({ id }) => id));
+
+  return {
+    documents,
+    absentIds: Array.filter(memoryIds, (id) => !HashSet.has(indexable, id)),
+  };
 });
 
 export const loadMemoryDocumentsPage = Effect.fn("meilisearch.loadMemoryDocumentsPage")(function* (

@@ -85,6 +85,7 @@ const testLayer = Layer.mergeAll(
     schedulePostSync: (postId) => Ref.update(scheduledSyncs, Array.append(postId)),
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleMemoriesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     scheduleCallTranscriptSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,

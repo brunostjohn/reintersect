@@ -1,4 +1,4 @@
-import type { Hit, MultiSearchParams, RecordAny } from "meilisearch";
+import type { Hit, MultiSearchParams, MultiSearchQuery, RecordAny } from "meilisearch";
 import type { MemoryScope, MemorySubject } from "#schema/index";
 import type { IndexedMemoryHit } from "./types";
 import { describe, expect, it } from "@effect/vitest";
@@ -21,8 +21,10 @@ import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Array as EffectArray, Layer, Option } from "effect";
 import { COUNTERPART_FACT_TAG, COUNTERPART_PROMISE_TAG } from "#store/counterpartTags";
 import {
+  ENTITIES_INDEX_UID,
   MEMORIES_INDEX_UID,
   MEMORY_ENTITY_QUERY_HIT_LIMIT,
+  MEMORY_JOIN_ENTITY_LIMIT,
   MEMORY_KEYWORD_LEG_HIT_LIMIT,
   MEMORY_RETRIEVAL_LIMIT,
   MEMORY_RETRIEVAL_OVER_FETCH,
@@ -115,17 +117,30 @@ const unreachableIndex = Effect.fail(
   }),
 );
 
-const withFailingEntityLeg = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+const withFailingSearches = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  fails: (params: MultiSearchParams) => boolean,
+) =>
   Effect.flatMap(MeilisearchService, (meilisearch) =>
     Effect.provideService(effect, MeilisearchService, {
       ...meilisearch,
       multiSearch: <Document extends RecordAny>(params: MultiSearchParams) =>
-        narrowsByEntity(params) ? unreachableIndex : meilisearch.multiSearch<Document>(params),
+        fails(params) ? unreachableIndex : meilisearch.multiSearch<Document>(params),
     }),
   );
 
+const looksUpJoinEntities = (params: MultiSearchParams) =>
+  params.queries.some((query) => query.indexUid === ENTITIES_INDEX_UID);
+
 const joinsThroughEntities = (params: MultiSearchParams) =>
-  params.queries.some((query) => String(query.filter).includes("_foreign(entityIds"));
+  params.queries.some((query) => String(query.filter).includes("entityIds IN"));
+
+const JOIN_ENTITY_IDS = ["entity_postgres", "entity_replication"];
+
+const joinEntityHits = JOIN_ENTITY_IDS.map((id) => ({ id }));
+
+const joinRequest = (requests: ReadonlyArray<MultiSearchQuery>) =>
+  requests.find((request) => String(request.filter).includes("entityIds IN"));
 
 const withJoinLeg = <A, E, R>(effect: Effect.Effect<A, E, R>, hits: ReadonlyArray<RecordAny>) =>
   Effect.flatMap(MeilisearchService, (meilisearch) =>
@@ -566,6 +581,7 @@ describe("retrieveMemories", () => {
 
         yield* seedWorkspaceEntity("Zero");
         yield* meilisearch.setSearchResponses([[indexedHit(REINTERSECT_WORKSPACE_MEMORY_ID, {})]]);
+        yield* meilisearch.setEntitySearchResponses([joinEntityHits]);
 
         const memories = yield* withJoinLeg(
           retrieveMemories({
@@ -583,12 +599,14 @@ describe("retrieveMemories", () => {
           ],
         );
         const requests = yield* meilisearch.getSearchRequests;
-        const join = requests.find((request) => String(request.filter).includes("_foreign("));
+        const join = joinRequest(requests);
 
         expect(requests).toHaveLength(3);
-        expect(String(join?.filter)).toContain('_foreign(entityIds, neighbours IN ["zero"])');
+        expect(String(join?.filter)).toContain(`entityIds IN ${JSON.stringify(JOIN_ENTITY_IDS)}`);
+        expect(String(join?.filter)).not.toContain("_foreign");
         expect(join?.hybrid).toBeUndefined();
         expect(join?.q).toBe("zero");
+        expect(join?.limit).toBe(MEMORY_ENTITY_QUERY_HIT_LIMIT);
         expect(new Map(memories.map(({ id, hop }) => [id, hop]))).toStrictEqual(
           new Map([
             [REINTERSECT_WORKSPACE_MEMORY_ID, 0],
@@ -609,6 +627,7 @@ describe("retrieveMemories", () => {
         yield* meilisearch.setSearchResponses([
           [indexedHit(REINTERSECT_WORKSPACE_MEMORY_ID, { _rankingScore: 0.95 })],
         ]);
+        yield* meilisearch.setEntitySearchResponses([joinEntityHits]);
 
         const memories = yield* withJoinLeg(
           retrieveMemories({
@@ -627,6 +646,97 @@ describe("retrieveMemories", () => {
           ],
         );
 
+        expect(memories.map(({ id, hop }) => [id, hop])).toStrictEqual([
+          [REINTERSECT_WORKSPACE_MEMORY_ID, 0],
+        ]);
+        expect(joinRequest(yield* meilisearch.getSearchRequests)).toBeDefined();
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "looks the join's entities up once, within the workspace and the turn's scopes, busiest first",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        yield* seedWorkspaceEntity("Zero");
+        yield* meilisearch.setSearchResponses([[indexedHit(REINTERSECT_WORKSPACE_MEMORY_ID, {})]]);
+        yield* meilisearch.setEntitySearchResponses([joinEntityHits]);
+
+        yield* retrieveMemories({
+          hops: 1,
+          keywordOnly: true,
+          query: "What does Zero read from?",
+          scopes: [MEMBER_SCOPE, WORKSPACE_SCOPE],
+          subject: BRUNO,
+        });
+
+        const lookups = yield* meilisearch.getEntitySearchRequests;
+
+        expect(lookups).toHaveLength(1);
+        expect(lookups[0]).toStrictEqual({
+          indexUid: ENTITIES_INDEX_UID,
+          q: "",
+          filter: `orgId = "${REINTERSECT_ORG_ID}" AND scopeKey IN ["member:${BRUNO_MEMBER_ID}","workspace:${REINTERSECT_ORG_ID}"] AND neighbours IN ["zero"]`,
+          sort: ["memoryCount:desc"],
+          limit: MEMORY_JOIN_ENTITY_LIMIT,
+          attributesToRetrieve: ["id"],
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips the join's memories search when no entity sits next to the query's names",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        yield* seedWorkspaceEntity("Zero");
+        yield* meilisearch.setSearchResponses([[indexedHit(REINTERSECT_WORKSPACE_MEMORY_ID, {})]]);
+
+        const memories = yield* retrieveMemories({
+          hops: 1,
+          keywordOnly: true,
+          query: "What does Zero read from?",
+          scopes: [WORKSPACE_SCOPE],
+          subject: BRUNO,
+        });
+        const requests = yield* meilisearch.getSearchRequests;
+
+        expect(yield* meilisearch.getEntitySearchRequests).toHaveLength(1);
+        expect(requests).toHaveLength(2);
+        expect(joinRequest(requests)).toBeUndefined();
+        expect(memories.map(({ id, hop }) => [id, hop])).toStrictEqual([
+          [REINTERSECT_WORKSPACE_MEMORY_ID, 0],
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the direct hits when the join's entity lookup cannot be served",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        yield* seedWorkspaceEntity("Zero");
+        yield* meilisearch.setSearchResponses([[indexedHit(REINTERSECT_WORKSPACE_MEMORY_ID, {})]]);
+        yield* meilisearch.setEntitySearchResponses([joinEntityHits]);
+
+        const memories = yield* withFailingSearches(
+          retrieveMemories({
+            hops: 1,
+            keywordOnly: true,
+            query: "What does Zero read from?",
+            scopes: [WORKSPACE_SCOPE],
+            subject: BRUNO,
+          }),
+          looksUpJoinEntities,
+        );
+
+        expect(joinRequest(yield* meilisearch.getSearchRequests)).toBeUndefined();
         expect(memories.map(({ id, hop }) => [id, hop])).toStrictEqual([
           [REINTERSECT_WORKSPACE_MEMORY_ID, 0],
         ]);
@@ -746,13 +856,14 @@ describe("retrieveMemories", () => {
         yield* seedWorkspaceEntity("Zero");
         yield* meilisearch.setSearchResponses([[indexedHit(REINTERSECT_WORKSPACE_MEMORY_ID, {})]]);
 
-        const memories = yield* withFailingEntityLeg(
+        const memories = yield* withFailingSearches(
           retrieveMemories({
             keywordOnly: true,
             query: "What does Zero do for the workspace?",
             scopes: [WORKSPACE_SCOPE],
             subject: BRUNO,
           }),
+          narrowsByEntity,
         );
 
         expect(memories.map(({ id }) => id)).toStrictEqual([REINTERSECT_WORKSPACE_MEMORY_ID]);

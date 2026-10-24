@@ -94,7 +94,7 @@ describe("markCallPromiseKept", () => {
         });
         const events = yield* keptEvents;
         const syncs = (yield* jobs.getScheduledJobs).filter(
-          ({ jobId }) => jobId === "sync-memory-to-meilisearch",
+          ({ jobId }) => jobId === "sync-memories-to-meilisearch",
         );
 
         expect(first).toStrictEqual({ keptAt: TAPPED_AT_MS });
@@ -115,7 +115,7 @@ describe("markCallPromiseKept", () => {
           call_id: callId,
           via: "tap",
         });
-        expect(syncs.map(({ payload }) => payload)).toStrictEqual([{ memoryId }]);
+        expect(syncs.map(({ payload }) => payload)).toStrictEqual([{ memoryIds: [memoryId] }]);
       },
       Effect.withConfigProvider(CallsConfigProvider),
       Effect.provide(testLayer),

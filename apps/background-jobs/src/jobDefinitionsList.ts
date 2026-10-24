@@ -149,6 +149,7 @@ import { SyncCommentToMeilisearchDefinition } from "#jobDefinitions/meilisearch/
 import { SyncConversationAssetsToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncConversationAssetsToMeilisearch";
 import { SyncDirectMessageToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncDirectMessageToMeilisearch";
 import { SyncLinkToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncLinkToMeilisearch";
+import { SyncMemoriesToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncMemoriesToMeilisearch";
 import { SyncMemoryToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncMemoryToMeilisearch";
 import { SyncPostDecisionToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncPostDecisionToMeilisearch";
 import { SyncPostToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncPostToMeilisearch";
@@ -481,6 +482,7 @@ export const jobDefinitions = [
   SyncDirectMessageToMeilisearchDefinition,
   SyncLinkToMeilisearchDefinition,
   SyncMcpConnectorToolsDefinition,
+  SyncMemoriesToMeilisearchDefinition,
   SyncMemoryToMeilisearchDefinition,
   SyncOrgMarketingPropertiesDefinition,
   SyncOrganizationSubscriptionSeatsDefinition,

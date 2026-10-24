@@ -67,10 +67,7 @@ export const recordMemoryUses = Effect.fn("memory.recordUses")(function* ({
     "memory.reinforce.reindexed": reindexed.length,
     "memory.reinforce.touched": touched.length,
   });
-  yield* Effect.forEach(reindexed, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 1,
-    discard: true,
-  });
+  yield* searchSync.scheduleMemoriesSync(reindexed);
 
   return { reindexed, touched };
 });

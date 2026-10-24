@@ -166,14 +166,7 @@ export const mirrorDecisionMemory = Effect.fn("memory.decisionMirror.run")(funct
     ...recorded.superseded.map(({ previousId: supersededId }) => supersededId),
   ]);
 
-  yield* Effect.forEach(
-    syncIds,
-    (memoryId) => searchSync.scheduleMemorySync(memoryId).pipe(scheduleMemoryFollowup),
-    {
-      concurrency: 1,
-      discard: true,
-    },
-  );
+  yield* searchSync.scheduleMemoriesSync(syncIds).pipe(scheduleMemoryFollowup);
   yield* memoryScheduling
     .scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) })
     .pipe(

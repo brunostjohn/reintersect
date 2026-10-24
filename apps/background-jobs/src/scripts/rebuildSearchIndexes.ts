@@ -1,3 +1,4 @@
+import type { KeyValueStore } from "@effect/platform";
 import type { PrismaError } from "@reintersect/database/effect";
 import type { MeilisearchError, S3Error } from "@reintersect/effect/errors";
 import type { ParseError } from "effect/ParseResult";
@@ -12,6 +13,7 @@ import {
   MeilisearchService,
   PosthogService,
   RedisClientService,
+  RedisKeyValueStoreLayer,
   S3Service,
   WebPages,
 } from "@reintersect/effect/services";
@@ -46,6 +48,7 @@ interface IndexRebuild {
     void,
     AddJobError | GetQueueError | MeilisearchError | ParseError | PrismaError | S3Error,
     | DocumentSummaryScheduler
+    | KeyValueStore.KeyValueStore
     | MeilisearchService
     | PosthogService
     | PrismaService
@@ -137,6 +140,7 @@ const RebuildLive = Layer.mergeAll(
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,
+  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   Layer.mergeAll(
     SearchSyncSchedulerLive,
     DocumentSummarySchedulerLive,

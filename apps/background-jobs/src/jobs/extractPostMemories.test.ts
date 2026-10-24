@@ -130,6 +130,10 @@ const StubsLayer = Layer.mergeAll(
       Effect.sync(() => {
         synced.push(memoryId);
       }),
+    scheduleMemoriesSync: (memoryIds) =>
+      Effect.sync(() => {
+        synced.push(...memoryIds);
+      }),
   }),
   Layer.succeed(MemoryScheduling, {
     ...memorySchedulingNoop,
@@ -433,7 +437,7 @@ describe("ExtractPostMemories", () => {
           Effect.locally(MemoryFollowupsBestEffort, true),
           Effect.provideService(SearchSyncScheduler, {
             ...search,
-            scheduleMemorySync: () => unavailable("search"),
+            scheduleMemoriesSync: () => unavailable("search"),
           }),
           Effect.provideService(MemoryScheduling, {
             ...scheduling,
@@ -467,7 +471,7 @@ describe("ExtractPostMemories", () => {
         const result = yield* extractPostMemoriesOnce({ postId: POST_ID }).pipe(
           Effect.provideService(SearchSyncScheduler, {
             ...search,
-            scheduleMemorySync: () =>
+            scheduleMemoriesSync: () =>
               Effect.fail(new AddJobError({ jobId: "search", originalError: Option.none() })),
           }),
           Effect.exit,

@@ -98,6 +98,7 @@ const fixtureLayers = Layer.mergeAll(
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleMemoriesSync: () => Effect.void,
     scheduleAgentConversationMessagesSync: () => Effect.void,
   }),
   Layer.succeed(MemoryScheduling, {

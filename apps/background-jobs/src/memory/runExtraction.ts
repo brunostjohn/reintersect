@@ -169,14 +169,7 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
     ),
   );
   yield* advanceCursor;
-  yield* Effect.forEach(
-    syncIds,
-    (memoryId) => searchSync.scheduleMemorySync(memoryId).pipe(scheduleMemoryFollowup),
-    {
-      concurrency: 1,
-      discard: true,
-    },
-  );
+  yield* searchSync.scheduleMemoriesSync(syncIds).pipe(scheduleMemoryFollowup);
   yield* Effect.forEach(
     Array.filter(recorded.touchedScopes, ({ kind }) => kind !== "pair"),
     (scope) =>

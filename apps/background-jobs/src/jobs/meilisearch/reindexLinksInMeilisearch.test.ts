@@ -1,4 +1,5 @@
 import type { LinksIndexDocument } from "@reintersect/effect/types";
+import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchError, MeilisearchWaitForTaskCause } from "@reintersect/effect/errors";
@@ -134,6 +135,7 @@ describe("ReindexLinksInMeilisearch", () => {
       Effect.provide(
         Layer.mergeAll(
           EmbeddingFailsWithThumbnailsLayer,
+          KeyValueStore.layerMemory,
           prisma,
           SummaryRecorderLayer,
           WebPages.Default.pipe(Layer.provide(prisma)),

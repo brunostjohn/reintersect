@@ -61,7 +61,7 @@ const makePrismaLayer = (memory: unknown, entities: ReadonlyArray<unknown> = [])
         })),
       ),
     ),
-    agentMemory: { findUnique: vi.fn(() => Effect.succeed(memory)) },
+    agentMemory: { findMany: vi.fn(() => Effect.succeed(memory === null ? [] : [memory])) },
     agentMemoryEntity: { findMany: vi.fn(() => Effect.succeed(entities)) },
     agentMemoryEntityAlias: { findMany: vi.fn(() => Effect.succeed([])) },
     agentMemoryRelation: { findMany: vi.fn(() => Effect.succeed([])) },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Duration, Effect, Fiber } from "effect";
+import { ConfigProvider, Duration, Effect, Exit, Fiber, Option, TestClock } from "effect";
 import { afterEach, vi } from "vitest";
 import { MeilisearchTest, MeilisearchTestLayer } from "#testFixtures/meilisearch";
 import { MeilisearchService } from "./meilisearch";
@@ -30,6 +30,17 @@ const taskResponse = (status: "enqueued" | "succeeded") =>
     headers: { "content-type": "application/json" },
     status: 200,
   });
+
+const errorResponse = (status: 429 | 500, message: string) =>
+  new Response(JSON.stringify({ message }), {
+    headers: { "content-type": "application/json" },
+    status,
+  });
+
+const joinAdvancingTestClock = <A, E>(fiber: Fiber.RuntimeFiber<A, E>) =>
+  Effect.repeat(TestClock.adjust(Duration.seconds(1)).pipe(Effect.zipRight(Fiber.poll(fiber))), {
+    until: Option.isSome,
+  }).pipe(Effect.zipRight(Fiber.join(fiber)));
 
 const documentsResponse = (documentIds: ReadonlyArray<string>, offset: number, total: number) =>
   new Response(
@@ -154,6 +165,92 @@ describe("MeilisearchService.waitForTask", () => {
         },
       },
     });
+  });
+
+  it.effect("retries a rate-limited status check", () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(errorResponse(429, "Too many requests"))
+      .mockResolvedValueOnce(taskResponse("succeeded"));
+    vi.stubGlobal("fetch", fetch);
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      const fiber = yield* meilisearch.waitForTask(42).pipe(Effect.exit, Effect.fork);
+      const exit = yield* joinAdvancingTestClock(fiber);
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }).pipe(
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+    );
+  });
+
+  it.effect("fails at once when a status check fails for another reason", () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(errorResponse(500, "Internal server error"));
+    vi.stubGlobal("fetch", fetch);
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      const exit = yield* meilisearch.waitForTask(42).pipe(Effect.exit);
+
+      expect(exit).toMatchObject({
+        _tag: "Failure",
+        cause: {
+          _tag: "Fail",
+          error: {
+            _tag: "MeilisearchError",
+            cause: {
+              _tag: "MeilisearchWaitForTaskCause",
+              message: "Failed to wait for Meilisearch task 42",
+              originalError: { _tag: "Some" },
+            },
+          },
+        },
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+    }).pipe(
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+    );
+  });
+
+  it.effect("stops retrying a status check that stays rate limited", () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(() => Promise.resolve(errorResponse(429, "Too many requests")));
+    vi.stubGlobal("fetch", fetch);
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      const fiber = yield* meilisearch.waitForTask(42).pipe(Effect.exit, Effect.fork);
+      const exit = yield* joinAdvancingTestClock(fiber);
+
+      expect(exit).toMatchObject({
+        _tag: "Failure",
+        cause: {
+          _tag: "Fail",
+          error: {
+            _tag: "MeilisearchError",
+            cause: {
+              _tag: "MeilisearchWaitForTaskCause",
+              message: "Failed to wait for Meilisearch task 42",
+              originalError: { _tag: "Some" },
+            },
+          },
+        },
+      });
+      expect(fetch).toHaveBeenCalledTimes(6);
+    }).pipe(
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+    );
   });
 });
 

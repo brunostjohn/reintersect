@@ -2,7 +2,7 @@ import type { MultiSearchQuery, RecordAny } from "meilisearch";
 import type { MemoryScope, MemorySubject } from "#schema/index";
 import type { IndexedMemoryHit, MemoryHop, RetrievedMemory } from "./types";
 import { MeilisearchService } from "@reintersect/effect/services/meilisearch";
-import { Clock, Effect, Array as EffectArray, HashSet, Option, pipe } from "effect";
+import { Clock, Effect, Array as EffectArray, HashSet, Option, pipe, Schema } from "effect";
 import { normalizeEntityName } from "#schema/index";
 import {
   MEMORY_ENTITY_QUERY_HIT_LIMIT,
@@ -14,11 +14,15 @@ import {
 import { confirmQueryEntities, queryEntityCandidates, resolveExplicitEntity } from "./entityQuery";
 import { expandMemoryHop, memoryHopJoined, memoryHopUnchanged } from "./hop";
 import { hydrateMemoryHits } from "./hydrate";
-import { buildEntityRetrievalQuery, buildRetrievalQuery } from "./queries";
+import { buildEntityRetrievalQuery, buildJoinEntityQuery, buildRetrievalQuery } from "./queries";
 import { mergeMemoryHits, penaliseMemoryHits } from "./ranking";
 import { decodeIndexedMemoryHits } from "./types";
 
 const MILLIS_PER_SECOND = 1000;
+
+const decodeJoinEntityHits = Schema.decodeUnknown(
+  Schema.Array(Schema.Struct({ id: Schema.String })),
+);
 
 export interface RetrieveMemoriesOptions {
   readonly confirmedEntities?: ReadonlyArray<string>;
@@ -94,7 +98,7 @@ export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
       }),
   });
 
-  const runQuery = (search: MultiSearchQuery) =>
+  const searchHits = (search: MultiSearchQuery) =>
     meilisearch.multiSearch<RecordAny>({ queries: [search] }).pipe(
       Effect.map((response) =>
         pipe(
@@ -103,10 +107,14 @@ export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
           Option.getOrElse(() => EffectArray.empty<RecordAny>()),
         ),
       ),
-      Effect.flatMap(decodeIndexedMemoryHits),
     );
+  const runQuery = (search: MultiSearchQuery) =>
+    searchHits(search).pipe(Effect.flatMap(decodeIndexedMemoryHits));
   const shared = { keywordOnly, nowEpochSeconds, orgId: subject.orgId, query, scopes };
-  const bestEffort = (leg: ReturnType<typeof runQuery>, message: string) =>
+  const bestEffort = <E, R>(
+    leg: Effect.Effect<ReadonlyArray<IndexedMemoryHit>, E, R>,
+    message: string,
+  ) =>
     leg.pipe(
       Effect.catchAllCause((cause) =>
         Effect.logWarning(message, { cause }).pipe(
@@ -135,17 +143,30 @@ export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
       );
   const seeds = Option.isSome(requested) ? resolved : confirmed;
   const joined = hops === 1 && seeds.length > 0;
+  const joinThroughEntities = Effect.gen(function* () {
+    const entities = yield* searchHits(
+      buildJoinEntityQuery({ orgId: subject.orgId, scopes, seeds }),
+    ).pipe(Effect.flatMap(decodeJoinEntityHits));
+
+    yield* Effect.annotateCurrentSpan("memory.hop_join_entities", entities.length);
+
+    if (entities.length === 0) return EffectArray.empty<IndexedMemoryHit>();
+
+    const hits = yield* runQuery({
+      ...buildRetrievalQuery({
+        ...shared,
+        entityIds: EffectArray.map(entities, ({ id }) => id),
+        keywordOnly: true,
+        query: EffectArray.join(seeds, " "),
+      }),
+      limit: MEMORY_ENTITY_QUERY_HIT_LIMIT,
+    });
+
+    return penaliseMemoryHits(hits, MEMORY_HOP_SCORE_PENALTY);
+  });
   const joinLeg = joined
     ? bestEffort(
-        runQuery({
-          ...buildRetrievalQuery({
-            ...shared,
-            keywordOnly: true,
-            neighbours: seeds,
-            query: EffectArray.join(seeds, " "),
-          }),
-          limit: MEMORY_ENTITY_QUERY_HIT_LIMIT,
-        }).pipe(Effect.map((hits) => penaliseMemoryHits(hits, MEMORY_HOP_SCORE_PENALTY))),
+        joinThroughEntities,
         "Could not follow the memory graph through the entities index",
       )
     : Effect.succeed(EffectArray.empty<IndexedMemoryHit>());

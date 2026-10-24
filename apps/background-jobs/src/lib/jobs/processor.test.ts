@@ -9,6 +9,7 @@ import { UnrecoverableError } from "bullmq";
 import { Effect, Equal, Exit, Option, Ref, Schema } from "effect";
 import { afterEach, test, vi } from "vitest";
 import { createJobProcessor, processQueuedJob } from "./processor";
+import { CurrentQueuedJob } from "./queuedJob";
 
 const instrumentation = vi.hoisted(() => {
   const continueTrace = vi.fn((_context: unknown, callback: () => Promise<void>) => callback());
@@ -184,6 +185,29 @@ describe("processQueuedJob", () => {
       });
 
       expect(run).toHaveBeenCalledWith({ value: "hello" }, Option.some(1));
+    }),
+  );
+
+  it.effect("provides the BullMQ job id to the run as the current queued job", () =>
+    Effect.gen(function* () {
+      const seenJobId = yield* Ref.make(Option.none<string>());
+
+      yield* processQueuedJob({
+        definitionId: "test-job",
+        job: queuedJob(),
+        payloadSchema: TEST_PAYLOAD_SCHEMA,
+        run: () =>
+          Effect.serviceOption(CurrentQueuedJob).pipe(
+            Effect.flatMap((current) =>
+              Ref.set(
+                seenJobId,
+                Option.map(current, ({ id }) => id),
+              ),
+            ),
+          ),
+      });
+
+      expect(Equal.equals(yield* Ref.get(seenJobId), Option.some("bullmq-job-1"))).toBe(true);
     }),
   );
 

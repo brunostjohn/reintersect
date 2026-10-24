@@ -118,6 +118,7 @@ const SearchSyncStub = Layer.effect(
     schedulePostSync: (postId: string) => Ref.update(syncs, Array.append(postId)),
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleMemoriesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     scheduleCallTranscriptSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,

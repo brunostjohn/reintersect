@@ -67,6 +67,7 @@ describe("ComposePostDecision", () => {
         schedulePostSync,
         schedulePostDecisionSync,
         scheduleMemorySync: vi.fn(() => Effect.void),
+        scheduleMemoriesSync: vi.fn(() => Effect.void),
       }),
       Layer.succeed(MemoryScheduling, { ...memorySchedulingNoop, scheduleDecisionMirror }),
       OpenRouterStub,

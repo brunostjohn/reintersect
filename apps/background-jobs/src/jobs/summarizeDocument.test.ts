@@ -107,6 +107,7 @@ const makeLayer = (upload: SummaryUpload | null, updated = 1) => {
       schedulePostSync: () => Effect.void,
       schedulePostDecisionSync: () => Effect.void,
       scheduleMemorySync: () => Effect.void,
+      scheduleMemoriesSync: () => Effect.void,
     }),
   );
 

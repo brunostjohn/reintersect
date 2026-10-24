@@ -18,6 +18,9 @@ export interface SearchSyncSchedulerService {
   schedulePostSync: (postId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   schedulePostDecisionSync: (postId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleMemorySync: (memoryId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
+  scheduleMemoriesSync: (
+    memoryIds: ReadonlyArray<string>,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleAssetSync: (fileUploadId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleCallTranscriptSync: (
     options: ScheduleCallTranscriptSyncOptions,

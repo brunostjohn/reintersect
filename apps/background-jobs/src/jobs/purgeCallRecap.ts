@@ -51,11 +51,7 @@ export const purgeCallRecap = Effect.fn("calls.recap.purge")(function* ({
 
   yield* db.agentMemoryProvenance.deleteMany({ where: { callId } });
 
-  yield* Effect.forEach(
-    retraction.retracted,
-    (memoryId) => searchSync.scheduleMemorySync(memoryId),
-    { concurrency: 4, discard: true },
-  );
+  yield* searchSync.scheduleMemoriesSync(retraction.retracted);
   yield* Effect.forEach(
     Array.dedupe(Array.map(retraction.touchedScopes, scopeKey)),
     (key) =>

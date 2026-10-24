@@ -908,6 +908,7 @@ const titleLayer = (titles: ReadonlyArray<string>) =>
       schedulePostSync: () => Effect.void,
       schedulePostDecisionSync: () => Effect.void,
       scheduleMemorySync: () => Effect.void,
+      scheduleMemoriesSync: () => Effect.void,
       scheduleAssetSync: () => Effect.void,
       scheduleCallTranscriptSync: () => Effect.void,
       scheduleLinkSync: () => Effect.void,

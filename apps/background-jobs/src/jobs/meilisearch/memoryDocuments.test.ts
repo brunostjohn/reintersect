@@ -2,10 +2,10 @@ import type { SearchMemory } from "./memoryDocuments";
 import { describe, expect, it } from "@effect/vitest";
 import { MEMORY_NO_EXPIRY_EPOCH_SECONDS } from "@reintersect/agent-memory/search";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { entityDocumentId } from "./entityDocuments";
-import { buildMemoryDocument, loadMemoryDocument } from "./memoryDocuments";
+import { buildMemoryDocument, loadMemoryDocuments } from "./memoryDocuments";
 
 const CREATED_AT = new Date("2026-09-10T08:00:00.000Z");
 const UPDATED_AT = new Date("2026-09-12T09:30:00.000Z");
@@ -59,9 +59,9 @@ const MEMORY_DOCUMENT = {
   updatedAt: Math.floor(UPDATED_AT.getTime() / 1000),
 };
 
-const makePrismaLayer = (memory: unknown) =>
+const makePrismaLayer = (memories: ReadonlyArray<unknown>) =>
   Layer.succeed(PrismaService, {
-    agentMemory: { findUnique: vi.fn(() => Effect.succeed(memory)) },
+    agentMemory: { findMany: vi.fn(() => Effect.succeed(memories)) },
   } as never);
 
 describe("buildMemoryDocument", () => {
@@ -157,29 +157,36 @@ describe("buildMemoryDocument", () => {
   });
 });
 
-describe("loadMemoryDocument", () => {
-  it.effect("builds a document for a stored memory", () =>
+describe("loadMemoryDocuments", () => {
+  it.effect("builds documents for the stored memories in one query", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
-      const document = yield* loadMemoryDocument("memory-1");
+      const result = yield* loadMemoryDocuments(["memory-1"]);
 
-      expect(document).toEqual(Option.some(MEMORY_DOCUMENT));
-      expect(db.agentMemory.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: "memory-1" } }),
+      expect(result).toEqual({ documents: [MEMORY_DOCUMENT], absentIds: [] });
+      expect(db.agentMemory.findMany).toHaveBeenCalledTimes(1);
+      expect(db.agentMemory.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ["memory-1"] } } }),
       );
-    }).pipe(Effect.provide(makePrismaLayer(MEMORY_ROW))),
+    }).pipe(Effect.provide(makePrismaLayer([MEMORY_ROW]))),
   );
 
-  it.effect("returns none when the memory is hard deleted", () =>
+  it.effect("reports a hard deleted memory as absent", () =>
     Effect.gen(function* () {
-      expect(yield* loadMemoryDocument("memory-1")).toEqual(Option.none());
-    }).pipe(Effect.provide(makePrismaLayer(null))),
+      expect(yield* loadMemoryDocuments(["memory-1", "memory-2"])).toEqual({
+        documents: [MEMORY_DOCUMENT],
+        absentIds: ["memory-2"],
+      });
+    }).pipe(Effect.provide(makePrismaLayer([MEMORY_ROW]))),
   );
 
-  it.effect("returns none for a memory the consolidation pass retired", () =>
+  it.effect("reports a memory the consolidation pass retired as absent", () =>
     Effect.gen(function* () {
-      expect(yield* loadMemoryDocument("memory-1")).toEqual(Option.none());
-    }).pipe(Effect.provide(makePrismaLayer({ ...MEMORY_ROW, retiredAt: UPDATED_AT }))),
+      expect(yield* loadMemoryDocuments(["memory-1"])).toEqual({
+        documents: [],
+        absentIds: ["memory-1"],
+      });
+    }).pipe(Effect.provide(makePrismaLayer([{ ...MEMORY_ROW, retiredAt: UPDATED_AT }]))),
   );
 });

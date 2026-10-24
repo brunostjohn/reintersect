@@ -237,8 +237,8 @@ describe("dismissCallItem", () => {
         const memory = yield* db.agentMemory.findUniqueOrThrow({ where: { id: memoryId } });
         const syncs = (yield* jobs.getScheduledJobs).filter(
           ({ jobId, payload }) =>
-            jobId === "sync-memory-to-meilisearch" &&
-            (payload as { memoryId: string }).memoryId === memoryId,
+            jobId === "sync-memories-to-meilisearch" &&
+            (payload as { memoryIds: ReadonlyArray<string> }).memoryIds.includes(memoryId),
         );
 
         expect(memory.supersededAt).not.toBeNull();

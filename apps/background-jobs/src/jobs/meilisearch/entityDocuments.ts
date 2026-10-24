@@ -155,21 +155,16 @@ export const loadEntityDocuments = Effect.fn("meilisearch.loadEntityDocuments")(
   } satisfies EntityDocumentsResult;
 });
 
-export const loadEntityKeysForMemory = Effect.fn("meilisearch.loadEntityKeysForMemory")(function* (
-  memoryId: string,
-) {
-  const db = yield* PrismaService;
+export const loadEntityKeysForMemories = Effect.fn("meilisearch.loadEntityKeysForMemories")(
+  function* (memoryIds: ReadonlyArray<string>) {
+    const db = yield* PrismaService;
 
-  const rows = yield* db.agentMemoryEntity.findMany({
-    where: { memoryId },
-    select: { organizationId: true, scopeKey: true, normalizedName: true },
-  });
-
-  return Array.dedupeWith(
-    rows,
-    (left, right) => entityDocumentId(left) === entityDocumentId(right),
-  );
-});
+    return yield* db.agentMemoryEntity.findMany({
+      where: { memoryId: { in: Array.fromIterable(memoryIds) } },
+      select: { organizationId: true, scopeKey: true, normalizedName: true },
+    });
+  },
+);
 
 const pageOffset = (cursor: Option.Option<string>) =>
   Option.getOrElse(Option.map(cursor, Number), () => 0);

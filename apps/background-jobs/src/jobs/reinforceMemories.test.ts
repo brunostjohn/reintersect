@@ -26,6 +26,7 @@ const makeLayer = () => {
     ]),
   );
   const markUsed = vi.fn(() => Effect.succeed([STALE_MEMORY_ID, FRESH_MEMORY_ID]));
+  const scheduleMemoriesSync = vi.fn(() => Effect.void);
   const scheduleMemorySync = vi.fn(() => Effect.void);
 
   return {
@@ -41,10 +42,12 @@ const makeLayer = () => {
       Layer.succeed(SearchSyncScheduler, {
         schedulePostSync: () => Effect.void,
         schedulePostDecisionSync: () => Effect.void,
+        scheduleMemoriesSync,
         scheduleMemorySync,
       } as never),
     ),
     markUsed,
+    scheduleMemoriesSync,
     scheduleMemorySync,
   };
 };
@@ -74,7 +77,9 @@ describe("ReinforceMemories", () => {
         reason: "injected",
         usedAt: new Date(USED_AT_MILLIS),
       });
-      expect(stubs.scheduleMemorySync.mock.calls.flat()).toStrictEqual([STALE_MEMORY_ID]);
+      expect(stubs.scheduleMemoriesSync).toHaveBeenCalledTimes(1);
+      expect(stubs.scheduleMemoriesSync).toHaveBeenCalledWith([STALE_MEMORY_ID]);
+      expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));
   });
 
@@ -93,6 +98,7 @@ describe("ReinforceMemories", () => {
       );
 
       expect(stubs.markUsed).not.toHaveBeenCalled();
+      expect(stubs.scheduleMemoriesSync).not.toHaveBeenCalled();
       expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));
   });

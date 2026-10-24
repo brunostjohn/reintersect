@@ -173,11 +173,9 @@ export const recordAppMemory = Effect.fn("appMemories.record")(function* (
     ],
   });
 
-  yield* Effect.forEach(
-    recorded.added,
-    ({ id }) => searchSync.scheduleMemorySync(id).pipe(scheduleMemoryFollowup),
-    { concurrency: 1, discard: true },
-  );
+  yield* searchSync
+    .scheduleMemoriesSync(Array.map(recorded.added, ({ id }) => id))
+    .pipe(scheduleMemoryFollowup);
   yield* memoryScheduling
     .scheduleProfileRefresh({ organizationId: install.organizationId, scopeKey: scopeKey(scope) })
     .pipe(

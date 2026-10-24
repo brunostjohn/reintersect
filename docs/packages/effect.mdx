@@ -1877,7 +1877,7 @@ environment variables or expose provider lifecycle and repository setup as chat 
 
 `MeilisearchService` exposes one capability per index, `assets` and `assetParts` included. Each index capability supports individual and batch document writes and deletes. `listDocumentIdsPage` loads one bounded page of stored IDs without document bodies; full-reindex jobs scan those pages backward while removing orphaned search documents.
 
-`MeilisearchService.waitForTask` uses a one-minute default timeout for ordinary incremental writes and accepts a caller-owned timeout for larger bounded workflows.
+`MeilisearchService.waitForTask` polls the task with a jittered exponential backoff that starts at 100ms and is capped at 500ms (`MEILISEARCH_TASK_POLL_INITIAL_DELAY`, `MEILISEARCH_TASK_POLL_MAX_DELAY`; jitter moves each delay by up to 20% either way). A status check that Meilisearch rejects with HTTP 429 is retried up to five times (`MEILISEARCH_RATE_LIMIT_RETRIES`) on a jittered exponential schedule from 500ms (`MEILISEARCH_RATE_LIMIT_RETRY_BASE_DELAY`), about 15.5s of delays before jitter, and then fails as `Failed to wait for Meilisearch task`; any other status-check failure fails at once. The one-minute default timeout, or a caller-owned timeout for larger bounded workflows, bounds the whole wait including those retries.
 
 `MeilisearchService.federatedSearch` wraps the abortable multi-index search transport and maps SDK
 failures into `MeilisearchError`. Callers still own tenancy and authorization; the worker's

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
-import { Effect, Layer } from "effect";
+import { Array, Effect, Layer } from "effect";
 import { SearchSyncScheduler } from "./searchSync";
 import { SearchSyncSchedulerLive } from "./searchSyncScheduler";
 
@@ -80,7 +80,7 @@ describe("SearchSyncScheduler", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("deduplicates a memory reconciliation per memory", () =>
+  it.effect("queues a single memory reconciliation as a batch deduplicated per memory", () =>
     Effect.gen(function* () {
       const scheduler = yield* SearchSyncScheduler;
       const backgroundJobs = yield* BackgroundJobsTest;
@@ -89,8 +89,8 @@ describe("SearchSyncScheduler", () => {
 
       expect(yield* backgroundJobs.getScheduledJobs).toEqual([
         {
-          jobId: "sync-memory-to-meilisearch",
-          payload: { memoryId: "memory-1" },
+          jobId: "sync-memories-to-meilisearch",
+          payload: { memoryIds: ["memory-1"] },
           idempotencyKey: undefined,
           options: {
             attempts: 3,
@@ -105,6 +105,47 @@ describe("SearchSyncScheduler", () => {
           },
         },
       ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("batches memory reconciliations 25 at a time without a deduplication id", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* SearchSyncScheduler;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      const memoryIds = Array.makeBy(26, (index) => `memory-${index}`);
+      yield* scheduler.scheduleMemoriesSync([...memoryIds, "memory-0"]);
+
+      const options = {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+        delay: 1000,
+      };
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        {
+          jobId: "sync-memories-to-meilisearch",
+          payload: { memoryIds: Array.take(memoryIds, 25) },
+          idempotencyKey: undefined,
+          options,
+        },
+        {
+          jobId: "sync-memories-to-meilisearch",
+          payload: { memoryIds: ["memory-25"] },
+          idempotencyKey: undefined,
+          options,
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("schedules nothing for an empty memory batch", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* SearchSyncScheduler;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleMemoriesSync([]);
+
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([]);
     }).pipe(Effect.provide(TestLayer)),
   );
 

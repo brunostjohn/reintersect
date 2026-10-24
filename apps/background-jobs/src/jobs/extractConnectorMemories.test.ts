@@ -180,6 +180,10 @@ const StubsLayer = Layer.mergeAll(
       Effect.sync(() => {
         syncedMemoryIds.push(memoryId);
       }),
+    scheduleMemoriesSync: (memoryIds) =>
+      Effect.sync(() => {
+        syncedMemoryIds.push(...memoryIds);
+      }),
   }),
   Layer.succeed(MemoryScheduling, {
     scheduleConversationExtraction: () => Effect.void,

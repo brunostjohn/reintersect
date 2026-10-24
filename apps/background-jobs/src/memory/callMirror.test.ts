@@ -142,6 +142,7 @@ const laterSummary = (): CallSummary => ({
 
 const extractions: ScheduleCallExtractionOptions[] = [];
 const synced: string[] = [];
+const syncBatches: ReadonlyArray<string>[] = [];
 const refreshedScopes: string[] = [];
 const debriefs: ScheduleCallDebriefOptions[] = [];
 
@@ -156,6 +157,10 @@ const StubsLayer = Layer.mergeAll(
     scheduleMemorySync: (memoryId: string) =>
       Effect.sync(() => {
         synced.push(memoryId);
+      }),
+    scheduleMemoriesSync: (memoryIds) =>
+      Effect.sync(() => {
+        syncBatches.push(memoryIds);
       }),
   }),
   Layer.succeed(MemoryScheduling, {
@@ -369,6 +374,7 @@ beforeEach(() => {
   flags.extras = true;
   extractions.length = 0;
   synced.length = 0;
+  syncBatches.length = 0;
   refreshedScopes.length = 0;
   debriefs.length = 0;
 });
@@ -470,7 +476,9 @@ describe("mirrorCallMemory", () => {
         expect(churn?.provenance).toEqual([
           expect.objectContaining({ authorMemberId: BRUNO_MEMBER_ID, callSegmentSeq: 6 }),
         ]);
-        expect([...synced].sort()).toEqual(rows.map(({ id }) => id).sort());
+        expect(syncBatches).toHaveLength(1);
+        expect([...(syncBatches[0] ?? [])].sort()).toEqual(rows.map(({ id }) => id).sort());
+        expect(synced).toEqual([]);
         expect(refreshedScopes).toEqual([CIRCLE_SCOPE_KEY]);
         expect(extractions).toEqual([
           { callId: CALL_ID, delayMs: MEMORY_EXTRACTION_DELAY_MS, transcriptVersion: 1 },

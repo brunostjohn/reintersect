@@ -262,10 +262,7 @@ export const mirrorCallMemory = Effect.fn("memory.callMirror.run")(function* ({
     [...recorded.touchedScopes, ...retraction.touchedScopes].map(scopeKey),
   );
 
-  yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 1,
-    discard: true,
-  });
+  yield* searchSync.scheduleMemoriesSync(syncIds);
   yield* Effect.forEach(
     touchedScopeKeys,
     (key) =>

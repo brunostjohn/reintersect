@@ -43,10 +43,7 @@ export const ReExtractEditedMessage = implementJob(ReExtractEditedMessageDefinit
       missingEventIds: [event.value.id],
     });
 
-    yield* Effect.forEach(retracted, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-      concurrency: 4,
-      discard: true,
-    });
+    yield* searchSync.scheduleMemoriesSync(retracted);
     yield* refreshProfilesPromptly(touchedScopes);
     yield* agentMemory.cursors.rewindConversation({
       beforeSortPath: event.value.sortPath,

@@ -15,6 +15,7 @@ import {
   entityDocumentId,
   loadEntityDocuments,
   loadEntityDocumentsPage,
+  loadEntityKeysForMemories,
   loadLiveEntityDocumentIds,
 } from "./entityDocuments";
 
@@ -168,6 +169,35 @@ describe("loadEntityDocuments", () => {
         ]);
         expect(Option.isNone(page.nextCursor)).toBe(true);
         expect(live).toStrictEqual([entityDocumentId(ZERO)]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("loadEntityKeysForMemories", () => {
+  it.effect(
+    "loads the names every memory in the batch carries",
+    () =>
+      Effect.gen(function* () {
+        yield* seedEntity(REINTERSECT_WORKSPACE_MEMORY_ID, WORKSPACE_SCOPE_KEY, "Zero", "system");
+        yield* seedEntity(BRUNO_MEMORY_ID, MEMBER_SCOPE_KEY, "Bruno St John", "person");
+
+        const keys = yield* loadEntityKeysForMemories([
+          REINTERSECT_WORKSPACE_MEMORY_ID,
+          BRUNO_MEMORY_ID,
+        ]);
+
+        expect(keys).toHaveLength(2);
+        expect(keys).toEqual(
+          expect.arrayContaining([
+            ZERO,
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              scopeKey: MEMBER_SCOPE_KEY,
+              normalizedName: "bruno st john",
+            },
+          ]),
+        );
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

@@ -207,10 +207,7 @@ export const learnAnswerStyle = Effect.fn("memory.answerStyle.learn")(function* 
     ...recorded.superseded.map(({ previousId }) => previousId),
   ]);
 
-  yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 1,
-    discard: true,
-  });
+  yield* searchSync.scheduleMemoriesSync(syncIds);
   yield* memoryScheduling
     .scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) })
     .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(recorded.touchedScopes)));

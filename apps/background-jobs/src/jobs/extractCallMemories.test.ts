@@ -132,6 +132,10 @@ const StubsLayer = Layer.mergeAll(
       Effect.sync(() => {
         synced.push(memoryId);
       }),
+    scheduleMemoriesSync: (memoryIds) =>
+      Effect.sync(() => {
+        synced.push(...memoryIds);
+      }),
   }),
   Layer.succeed(MemoryScheduling, {
     ...memorySchedulingNoop,

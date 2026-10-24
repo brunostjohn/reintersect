@@ -31,10 +31,16 @@ const INDEXED_JUST_NOW: PreviousUse = {
   usageIndexedAt: new Date(USED_AT.getTime() - 60_000),
 };
 
-const makeSchedulerLayer = (scheduleMemorySync: () => Effect.Effect<void>) =>
+interface MemorySyncStubs {
+  readonly scheduleMemoriesSync: () => Effect.Effect<void>;
+  readonly scheduleMemorySync: () => Effect.Effect<void>;
+}
+
+const makeSchedulerLayer = ({ scheduleMemoriesSync, scheduleMemorySync }: MemorySyncStubs) =>
   Layer.succeed(SearchSyncScheduler, {
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
+    scheduleMemoriesSync,
     scheduleMemorySync,
   } as never);
 
@@ -48,6 +54,7 @@ const makeLayer = ({
   const findMany = vi.fn(() => Effect.succeed(previous));
   const stampUsageIndexed = vi.fn(() => Effect.succeed([]));
   const markUsed = vi.fn(() => Effect.succeed(marked));
+  const scheduleMemoriesSync = vi.fn(() => Effect.void);
   const scheduleMemorySync = vi.fn(() => Effect.void);
 
   return {
@@ -58,9 +65,10 @@ const makeLayer = ({
         agentMemory: { findMany },
       } as never),
       Layer.succeed(AgentMemory, { markUsed } as never),
-      makeSchedulerLayer(scheduleMemorySync),
+      makeSchedulerLayer({ scheduleMemoriesSync, scheduleMemorySync }),
     ),
     markUsed,
+    scheduleMemoriesSync,
     scheduleMemorySync,
     stampUsageIndexed,
   };
@@ -80,6 +88,7 @@ const makeStampingLayer = (memoryId: string) => {
       }),
   );
   const markUsed = vi.fn(() => Effect.succeed([memoryId]));
+  const scheduleMemoriesSync = vi.fn(() => Effect.void);
   const scheduleMemorySync = vi.fn(() => Effect.void);
 
   return {
@@ -89,8 +98,9 @@ const makeStampingLayer = (memoryId: string) => {
         agentMemory: { findMany },
       } as never),
       Layer.succeed(AgentMemory, { markUsed } as never),
-      makeSchedulerLayer(scheduleMemorySync),
+      makeSchedulerLayer({ scheduleMemoriesSync, scheduleMemorySync }),
     ),
+    scheduleMemoriesSync,
     scheduleMemorySync,
   };
 };
@@ -122,10 +132,12 @@ describe("recordMemoryUses", () => {
         INDEXED_JUST_NOW.id,
       ]);
       expect(result.reindexed).toStrictEqual([NEVER_INDEXED.id, INDEXED_LONG_AGO.id]);
-      expect(stubs.scheduleMemorySync.mock.calls.flat()).toStrictEqual([
+      expect(stubs.scheduleMemoriesSync).toHaveBeenCalledTimes(1);
+      expect(stubs.scheduleMemoriesSync).toHaveBeenCalledWith([
         NEVER_INDEXED.id,
         INDEXED_LONG_AGO.id,
       ]);
+      expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));
   });
 
@@ -170,10 +182,11 @@ describe("recordMemoryUses", () => {
       expect(first.reindexed).toStrictEqual([REINDEXED_ID]);
       expect(second.reindexed).toStrictEqual([]);
       expect(third.reindexed).toStrictEqual([REINDEXED_ID]);
-      expect(stubs.scheduleMemorySync.mock.calls.flat()).toStrictEqual([
+      expect(stubs.scheduleMemoriesSync.mock.calls.flat(2)).toStrictEqual([
         REINDEXED_ID,
         REINDEXED_ID,
       ]);
+      expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));
   });
 
@@ -190,6 +203,7 @@ describe("recordMemoryUses", () => {
 
       expect(result.reindexed).toStrictEqual([]);
       expect(stubs.stampUsageIndexed).not.toHaveBeenCalled();
+      expect(stubs.scheduleMemoriesSync.mock.calls.flat(2)).toStrictEqual([]);
       expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));
   });
@@ -208,6 +222,7 @@ describe("recordMemoryUses", () => {
       expect(result).toStrictEqual({ reindexed: [], touched: [] });
       expect(stubs.findMany).not.toHaveBeenCalled();
       expect(stubs.markUsed).not.toHaveBeenCalled();
+      expect(stubs.scheduleMemoriesSync).not.toHaveBeenCalled();
       expect(stubs.scheduleMemorySync).not.toHaveBeenCalled();
     }).pipe(Effect.provide(stubs.layer));
   });

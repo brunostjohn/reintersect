@@ -15,10 +15,7 @@ export const RetractMemories = implementJob(RetractMemoriesDefinition, {
       organizationId,
     });
 
-    yield* Effect.forEach(retracted, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-      concurrency: 4,
-      discard: true,
-    });
+    yield* searchSync.scheduleMemoriesSync(retracted);
     yield* refreshProfilesPromptly(touchedScopes);
     yield* Effect.annotateCurrentSpan({ "memory.retracted": retracted.length });
   }),

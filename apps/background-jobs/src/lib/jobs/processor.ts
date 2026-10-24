@@ -7,6 +7,7 @@ import { Cause, Clock, Duration, Effect, Option, Runtime, Schedule, Schema } fro
 import { PersistCronCheckInError } from "#exports/errors/index";
 import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { withCronCheckIn } from "./cronCheckIn";
+import { CurrentQueuedJob } from "./queuedJob";
 
 const RECORD_TERMINAL_FAILURE_RETRY = Schedule.exponential(Duration.seconds(1)).pipe(
   Schedule.intersect(Schedule.recurs(4)),
@@ -104,6 +105,7 @@ export const processQueuedJob = Effect.fn("worker.processQueuedJob")(function* <
       );
 
       yield* run(payload, Option.fromNullable(job.data.mutationId)).pipe(
+        Effect.provideService(CurrentQueuedJob, { id: jobId }),
         Effect.tap(() => Effect.logDebug(`Completed ${definitionId} job`, { jobId })),
         Effect.onError((cause) =>
           Effect.logError(`Failed to run ${definitionId} job`, { jobId, cause }),

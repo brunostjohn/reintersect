@@ -145,6 +145,7 @@ const runBackfill = Effect.fn("test.runBackfill")(function* (dryRun: boolean) {
       schedulePostSync: (postId) => Ref.update(postSyncs, (ids) => [...ids, postId]),
       schedulePostDecisionSync: () => Effect.void,
       scheduleMemorySync: () => Effect.void,
+      scheduleMemoriesSync: () => Effect.void,
       scheduleAssetSync: () => Effect.void,
       scheduleLinkSync: () => Effect.void,
       scheduleCallTranscriptSync: () => Effect.void,

@@ -5,8 +5,6 @@ import { Array, Effect, HashSet, Match, Option, pipe, Record } from "effect";
 import { refreshProfilesPromptly } from "#memory/followups";
 import { SearchSyncScheduler } from "#services/searchSync";
 
-const MEMORY_SYNC_CONCURRENCY = 4;
-
 const PROVENANCE_SELECT = {
   memoryId: true,
   sourceKind: true,
@@ -96,10 +94,7 @@ export const retractSourcedMemories = Effect.fn("connect.chat.forget.memories")(
     "connect.forget.memories.sourced": sourced.length,
     "connect.forget.memories.retracted": retracted.length,
   });
-  yield* Effect.forEach(retracted, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: MEMORY_SYNC_CONCURRENCY,
-    discard: true,
-  });
+  yield* searchSync.scheduleMemoriesSync(retracted);
   yield* refreshProfilesPromptly(
     Array.flatMap(retractions, (retraction) => retraction.touchedScopes),
   );

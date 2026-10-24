@@ -26,7 +26,7 @@ import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 class MemorySyncs extends Context.Tag("forget.test/MemorySyncs")<
   MemorySyncs,
-  Ref.Ref<ReadonlyArray<string>>
+  Ref.Ref<ReadonlyArray<ReadonlyArray<string>>>
 >() {}
 
 const SearchSyncTestLayer = Layer.effect(
@@ -37,13 +37,16 @@ const SearchSyncTestLayer = Layer.effect(
       scheduleAgentConversationMessagesSync: () => Effect.void,
       schedulePostSync: () => Effect.void,
       schedulePostDecisionSync: () => Effect.void,
-      scheduleMemorySync: (memoryId) => Ref.update(synced, Array.append(memoryId)),
+      scheduleMemorySync: () => Effect.void,
+      scheduleMemoriesSync: (memoryIds) => Ref.update(synced, Array.append(memoryIds)),
       scheduleAssetSync: () => Effect.void,
       scheduleCallTranscriptSync: () => Effect.void,
       scheduleLinkSync: () => Effect.void,
     }),
   ),
-).pipe(Layer.provideMerge(Layer.effect(MemorySyncs, Ref.make<ReadonlyArray<string>>([]))));
+).pipe(
+  Layer.provideMerge(Layer.effect(MemorySyncs, Ref.make<ReadonlyArray<ReadonlyArray<string>>>([]))),
+);
 
 class ProfileRefreshes extends Context.Tag("forget.test/ProfileRefreshes")<
   ProfileRefreshes,
@@ -195,7 +198,7 @@ const seedForgettable = Effect.gen(function* () {
   return { post, adaReply, memberReply };
 });
 
-const syncedMemoryIds = Effect.flatMap(MemorySyncs, Ref.get);
+const memorySyncBatches = Effect.flatMap(MemorySyncs, Ref.get);
 
 const profileRefreshes = Effect.flatMap(ProfileRefreshes, Ref.get);
 
@@ -274,7 +277,7 @@ describe("forgetChatPerson", () => {
           },
         ]);
         expect(yield* retractedMemoryIds).toEqual(["forget-post-memory", "forget-reply-memory"]);
-        expect(Array.sort(yield* syncedMemoryIds, Order.string)).toEqual([
+        expect(Array.sort(Array.flatten(yield* memorySyncBatches), Order.string)).toEqual([
           "forget-post-memory",
           "forget-reply-memory",
         ]);
@@ -300,7 +303,7 @@ describe("forgetChatPerson", () => {
       const deliveries = yield* db.connectDelivery.count({
         where: { sourcePeerId: DISCORD_PEER_ID },
       });
-      const synced = yield* syncedMemoryIds;
+      const synced = yield* memorySyncBatches;
       const refreshed = yield* profileRefreshes;
 
       yield* forgetAda;
@@ -308,7 +311,7 @@ describe("forgetChatPerson", () => {
       expect(yield* db.connectDelivery.count({ where: { sourcePeerId: DISCORD_PEER_ID } })).toBe(
         deliveries,
       );
-      expect(yield* syncedMemoryIds).toEqual(synced);
+      expect(yield* memorySyncBatches).toEqual(synced);
       expect(yield* profileRefreshes).toEqual(refreshed);
     }).pipe(Effect.provide(testLayer)),
   );

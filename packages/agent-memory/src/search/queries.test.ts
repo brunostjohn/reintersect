@@ -2,11 +2,13 @@ import type { MemoryScope } from "#schema/index";
 import type { MemoryDedupFact } from "./types";
 import { describe, expect, it } from "vitest";
 import {
+  ENTITIES_INDEX_UID,
   MEMORIES_INDEX_UID,
   MEMORY_DEDUP_CANDIDATES_PER_FACT,
   MEMORY_DEDUP_MAX_QUERIES,
   MEMORY_EMBEDDER,
   MEMORY_HYBRID_RANKING_SCORE_THRESHOLD,
+  MEMORY_JOIN_ENTITY_LIMIT,
   MEMORY_KEYWORD_RANKING_SCORE_THRESHOLD,
   MEMORY_NEAR_DUPLICATE_CANDIDATES,
   MEMORY_NEAR_DUPLICATE_QUERY_LIMIT,
@@ -15,7 +17,13 @@ import {
   MEMORY_RETRIEVAL_OVER_FETCH,
   MEMORY_SEMANTIC_RATIO,
 } from "./constants";
-import { buildDedupQueries, buildNearDuplicateQueries, buildRetrievalQuery } from "./queries";
+import { joinEntityFilter } from "./filters";
+import {
+  buildDedupQueries,
+  buildJoinEntityQuery,
+  buildNearDuplicateQueries,
+  buildRetrievalQuery,
+} from "./queries";
 
 const ORGANIZATION_ID = "org_2h9k";
 const NOW_EPOCH_SECONDS = 1_770_000_000;
@@ -68,6 +76,21 @@ describe("buildRetrievalQuery", () => {
     expect(query.hybrid).toBeUndefined();
     expect(query.matchingStrategy).toBe("frequency");
     expect(query.rankingScoreThreshold).toBe(MEMORY_KEYWORD_RANKING_SCORE_THRESHOLD);
+  });
+});
+
+describe("buildJoinEntityQuery", () => {
+  it("asks the entities index for the busiest neighbours' ids alone, capped", () => {
+    const options = { orgId: ORGANIZATION_ID, scopes: SCOPES, seeds: ["zero"] };
+
+    expect(buildJoinEntityQuery(options)).toStrictEqual({
+      indexUid: ENTITIES_INDEX_UID,
+      q: "",
+      filter: joinEntityFilter(options),
+      sort: ["memoryCount:desc"],
+      limit: MEMORY_JOIN_ENTITY_LIMIT,
+      attributesToRetrieve: ["id"],
+    });
   });
 });
 

@@ -4,6 +4,7 @@ import { agentMemoryJobs, chatImportJobs, decisionJobs, jobs, jobsToConsume } fr
 
 const MEILISEARCH_MEMORY_JOB_IDS = [
   "sync-memory-to-meilisearch",
+  "sync-memories-to-meilisearch",
   "reindex-memories-in-meilisearch",
 ];
 

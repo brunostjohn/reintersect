@@ -42,6 +42,7 @@ const OPTIONS: RecordDocumentMemoryOptions = {
 interface Harness {
   readonly operations: MemoryRecordOperation[];
   readonly profiles: string[];
+  readonly syncBatches: ReadonlyArray<string>[];
   readonly synced: string[];
 }
 
@@ -52,7 +53,7 @@ const makeLayer = ({
   readonly previousId?: string | null;
   readonly recordedRevision?: boolean;
 }) => {
-  const harness: Harness = { operations: [], profiles: [], synced: [] };
+  const harness: Harness = { operations: [], profiles: [], syncBatches: [], synced: [] };
   const layer = Layer.mergeAll(
     Layer.succeed(PosthogService, {} as never),
     Layer.succeed(PrismaService, {
@@ -95,6 +96,7 @@ const makeLayer = ({
       schedulePostSync: () => Effect.void,
       schedulePostDecisionSync: () => Effect.void,
       scheduleMemorySync: (memoryId) => Effect.sync(() => harness.synced.push(memoryId)),
+      scheduleMemoriesSync: (memoryIds) => Effect.sync(() => harness.syncBatches.push(memoryIds)),
     }),
   );
 
@@ -189,7 +191,8 @@ describe("recordDocumentMemory", () => {
           ],
         },
       });
-      expect(harness.synced).toEqual(["memory-new"]);
+      expect(harness.syncBatches).toEqual([["memory-new"]]);
+      expect(harness.synced).toEqual([]);
       expect(harness.profiles).toEqual(["circle:team-1"]);
     }).pipe(Effect.provide(layer));
   });
@@ -203,7 +206,7 @@ describe("recordDocumentMemory", () => {
       yield* recordDocumentMemory(OPTIONS);
 
       expect(harness.operations).toEqual([]);
-      expect(harness.synced).toEqual([]);
+      expect(harness.syncBatches).toEqual([]);
     }).pipe(Effect.provide(layer));
   });
 
@@ -220,7 +223,8 @@ describe("recordDocumentMemory", () => {
         supersedesId: "memory-old",
         memory: { provenance: [{ source: { revision: 4 } }] },
       });
-      expect(harness.synced).toEqual(["memory-new", "memory-old"]);
+      expect(harness.syncBatches).toEqual([["memory-new", "memory-old"]]);
+      expect(harness.synced).toEqual([]);
     }).pipe(Effect.provide(layer));
   });
 

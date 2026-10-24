@@ -1,6 +1,12 @@
 import type { MemoryScope } from "#schema/index";
 import { describe, expect, it } from "vitest";
-import { memoryDedupFilter, memoryRetrievalFilter, memoryScopeFilter } from "./filters";
+import {
+  joinEntityFilter,
+  memoryDedupFilter,
+  memoryEntityIdFilter,
+  memoryRetrievalFilter,
+  memoryScopeFilter,
+} from "./filters";
 
 const ORGANIZATION_ID = "org_2h9k";
 const NOW_EPOCH_SECONDS = 1_770_000_000;
@@ -40,6 +46,46 @@ describe("memoryRetrievalFilter", () => {
         scopes: SCOPES,
       }),
     ).toContain(String.raw`orgId = "org\" OR status = \"forgotten"`);
+  });
+
+  it("narrows to the memories that carry one of the entity documents", () => {
+    expect(
+      memoryRetrievalFilter({
+        entityIds: ["entity_postgres", "entity_replication"],
+        nowEpochSeconds: NOW_EPOCH_SECONDS,
+        orgId: ORGANIZATION_ID,
+        scopes: SCOPES,
+      }),
+    ).toBe(
+      `orgId = "${ORGANIZATION_ID}" AND ${memoryScopeFilter(SCOPES)} AND status = "current" AND validUntil > ${NOW_EPOCH_SECONDS} AND ${memoryEntityIdFilter(["entity_postgres", "entity_replication"])}`,
+    );
+  });
+
+  it("leaves the entity documents out when there are none", () => {
+    expect(
+      memoryRetrievalFilter({
+        entityIds: [],
+        nowEpochSeconds: NOW_EPOCH_SECONDS,
+        orgId: ORGANIZATION_ID,
+        scopes: SCOPES,
+      }),
+    ).not.toContain("entityIds");
+  });
+});
+
+describe("memoryEntityIdFilter", () => {
+  it("matches the entity document ids directly", () => {
+    expect(memoryEntityIdFilter(["entity_postgres"])).toBe('entityIds IN ["entity_postgres"]');
+  });
+});
+
+describe("joinEntityFilter", () => {
+  it("keeps the neighbour lookup inside the workspace and the turn's scopes", () => {
+    expect(
+      joinEntityFilter({ orgId: ORGANIZATION_ID, scopes: SCOPES, seeds: ["zero", "postgres"] }),
+    ).toBe(
+      `orgId = "${ORGANIZATION_ID}" AND ${memoryScopeFilter(SCOPES)} AND neighbours IN ["zero","postgres"]`,
+    );
   });
 });
 

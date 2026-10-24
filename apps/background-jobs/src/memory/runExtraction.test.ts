@@ -234,6 +234,7 @@ const testLayer = Layer.mergeAll(
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleMemoriesSync: () => Effect.void,
   }),
 );
 
@@ -500,7 +501,7 @@ describe("runMemoryExtraction", () => {
             scheduleCallTranscriptSync: () => Effect.void,
             schedulePostSync: () => Effect.void,
             schedulePostDecisionSync: () => Effect.void,
-            scheduleMemorySync: () =>
+            scheduleMemoriesSync: () =>
               Effect.fail(new GenericError({ message: "the queue is unreachable" })),
           } as never),
         ),
@@ -509,6 +510,39 @@ describe("runMemoryExtraction", () => {
 
       expect(Exit.isFailure(exit)).toBe(true);
       expect(yield* Ref.get(advanced)).toBe(true);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("schedules one search sync for every memory the run wrote", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+
+      attempts.operations.push(
+        addition({ text: "Bruno St John prefers short answers" }),
+        addition({ text: "Bruno St John ships the notifications rewrite on 30 November 2026" }),
+      );
+
+      const batches = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([]);
+      const singles = yield* Ref.make<ReadonlyArray<string>>([]);
+
+      yield* runExtraction().pipe(
+        Effect.provide(
+          Layer.succeed(SearchSyncScheduler, {
+            scheduleAssetSync: () => Effect.void,
+            scheduleCallTranscriptSync: () => Effect.void,
+            schedulePostSync: () => Effect.void,
+            schedulePostDecisionSync: () => Effect.void,
+            scheduleMemorySync: (memoryId: string) => Ref.update(singles, Array.append(memoryId)),
+            scheduleMemoriesSync: (memoryIds: ReadonlyArray<string>) =>
+              Ref.update(batches, Array.append(memoryIds)),
+          } as never),
+        ),
+      );
+
+      expect(yield* Ref.get(batches)).toStrictEqual([
+        ["run-extraction-recorded-0", "run-extraction-recorded-1"],
+      ]);
+      expect(yield* Ref.get(singles)).toStrictEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 

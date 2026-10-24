@@ -64,6 +64,7 @@ const makeLayer = ({
   const harness = {
     operations: [] as MemoryRecordOperation[],
     profiles: [] as string[],
+    syncBatches: [] as ReadonlyArray<string>[],
     synced: [] as string[],
   };
   const layer = Layer.mergeAll(
@@ -100,6 +101,7 @@ const makeLayer = ({
       schedulePostSync: () => Effect.void,
       schedulePostDecisionSync: () => Effect.void,
       scheduleMemorySync: (memoryId) => Effect.sync(() => harness.synced.push(memoryId)),
+      scheduleMemoriesSync: (memoryIds) => Effect.sync(() => harness.syncBatches.push(memoryIds)),
     }),
     AnalyticsTestLayer,
   );
@@ -154,7 +156,8 @@ describe("recordAppMemory", () => {
           quote: null,
         },
       ]);
-      expect(harness.synced).toEqual(["memory-new"]);
+      expect(harness.syncBatches).toEqual([["memory-new"]]);
+      expect(harness.synced).toEqual([]);
       expect(harness.profiles).toEqual([`workspace:${ORG_ID}`]);
       expect(fakes.memoryEnabled).toHaveBeenCalledWith({
         organizationId: ORG_ID,
@@ -285,7 +288,7 @@ describe("recordAppMemory", () => {
       yield* posthog.failCaptures;
 
       expect(yield* recordAppMemory(REQUEST)).toEqual({ status: "succeeded", added: 1 });
-      expect(harness.synced).toEqual(["memory-new"]);
+      expect(harness.syncBatches).toEqual([["memory-new"]]);
     }).pipe(Effect.provide(layer));
   });
 });

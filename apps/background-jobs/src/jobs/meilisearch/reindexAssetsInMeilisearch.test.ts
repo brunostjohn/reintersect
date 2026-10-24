@@ -1,4 +1,5 @@
 import type { AssetPartsIndexDocument, AssetsIndexDocument } from "@reintersect/effect/types";
+import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchError, MeilisearchWaitForTaskCause } from "@reintersect/effect/errors";
@@ -119,6 +120,7 @@ const EmbeddingAlwaysFailsLayer = makeEmbeddingFailureLayer(Array.isNonEmptyRead
 
 const makeSchedulerLayer = (scheduled: string[], summaries: string[] = []) =>
   Layer.mergeAll(
+    KeyValueStore.layerMemory,
     Layer.succeed(PrismaService, {} as never),
     Layer.succeed(SearchSyncScheduler, {
       scheduleAssetSync: (fileUploadId: string) => Effect.sync(() => scheduled.push(fileUploadId)),

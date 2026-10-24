@@ -26,6 +26,7 @@ export * from "./syncCommentToMeilisearch";
 export * from "./syncConversationAssetsToMeilisearch";
 export * from "./syncDirectMessageToMeilisearch";
 export * from "./syncLinkToMeilisearch";
+export * from "./syncMemoriesToMeilisearch";
 export * from "./syncMemoryToMeilisearch";
 export * from "./syncPostDecisionToMeilisearch";
 export * from "./syncPostToMeilisearch";
