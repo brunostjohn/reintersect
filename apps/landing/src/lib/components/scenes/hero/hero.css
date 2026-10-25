@@ -1,9 +1,9 @@
 .hero {
-  --hero-gap: clamp(56px, 7svh, 80px);
+  --hero-gap: clamp(56px, 7 * var(--locked-svh, 1svh), 80px);
   --hero-width: min(100% - 144px, 1296px);
   position: relative;
   isolation: isolate;
-  padding: clamp(104px, 13svh, 152px) 0 72px;
+  padding: clamp(104px, 13 * var(--locked-svh, 1svh), 152px) 0 72px;
 }
 .hero-copy {
   display: grid;

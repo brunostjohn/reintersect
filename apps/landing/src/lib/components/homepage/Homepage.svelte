@@ -17,15 +17,20 @@
   import WaitingSection from "$lib/components/scenes/waiting/WaitingSection.svelte";
   import HomeFooter from "./HomeFooter.svelte";
   import HomeHeader from "./HomeHeader.svelte";
+  import { lockSmallViewport } from "./small-viewport";
   import "./surface.css";
   import "./homepage.css";
 
   let coordinator = $state<SceneCoordinator>();
 
   onMount(() => {
+    const unlockSmallViewport = lockSmallViewport();
     const instance = createSceneCoordinator();
     coordinator = instance;
-    return () => instance.destroy();
+    return () => {
+      instance.destroy();
+      unlockSmallViewport();
+    };
   });
 </script>
 

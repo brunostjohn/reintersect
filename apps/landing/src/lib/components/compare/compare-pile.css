@@ -192,13 +192,24 @@
   line-height: 18px;
 }
 
+@keyframes compare-pile-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes compare-pile-drop {
+  from {
+    translate: 0 -28px;
+    rotate: calc(var(--r) * 3);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   [data-play] .compare-pile-item {
-    transition:
-      opacity 360ms ease-out,
-      translate 560ms cubic-bezier(0.2, 0.9, 0.3, 1.12),
-      rotate 560ms cubic-bezier(0.2, 0.9, 0.3, 1.12);
-    transition-delay: calc(var(--i) * 180ms + 150ms);
+    animation:
+      compare-pile-fade 360ms ease-out both,
+      compare-pile-drop 560ms cubic-bezier(0.2, 0.9, 0.3, 1.12) both;
+    animation-delay: calc(var(--i) * 180ms + 150ms);
   }
   .compare-sides[data-play] .compare-flow-event {
     transition:
@@ -208,8 +219,6 @@
   }
   [data-armed]:not([data-play]) .compare-pile-item {
     opacity: 0;
-    translate: 0 -28px;
-    rotate: calc(var(--r) * 3);
   }
   .compare-sides[data-armed]:not([data-play]) .compare-flow-event {
     opacity: 0;

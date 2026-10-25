@@ -149,7 +149,7 @@
 }
 @container scene-demo (max-width: 599px) {
   .scene-frame {
-    height: min(70svh, 600px);
+    height: min(70 * var(--locked-svh, 1svh), 600px);
     aspect-ratio: auto;
   }
   .scene-demo:not([data-hydrated]) .scene-variant {
@@ -159,7 +159,7 @@
     display: block;
   }
   .scene-demo:not([data-hydrated]) .scene-variant-compact .scene-camera {
-    --scene-viewport-height: min(70svh, 600px);
+    --scene-viewport-height: min(70 * var(--locked-svh, 1svh), 600px);
     top: auto;
     bottom: 0;
   }

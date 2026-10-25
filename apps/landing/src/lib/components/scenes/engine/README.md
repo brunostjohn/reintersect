@@ -248,6 +248,12 @@ Canvas rules:
 - Create the coordinator in the page's `onMount` with `createSceneCoordinator()` from
   `$lib/components/scenes/engine/coordinator`,
   pass it to every `SceneDemo`, and call `destroy()` on unmount.
+- Call `lockSmallViewport()` from `$lib/components/homepage/small-viewport` in the same `onMount`,
+  and call the function it returns on unmount. Phone frames are `min(70svh, 600px)` and the hero's
+  padding and gap use `svh` too, but third-party iOS browsers such as Brave resize `svh` as their
+  toolbars slide, so everything above the reader grew or shrank and the page shifted under them (56px
+  per phone frame for an 80px toolbar). The lock writes `1svh` in pixels to `--locked-svh`, which those
+  rules multiply instead of `svh`, and measures it again only when the width changes.
 - Tune the light per section on `.scene-demo-field`: `--dither-bleed-top`, `--dither-bleed-x` and
   `--dither-gap`. Any `avoid` block that sits fully above the frame clears the whole field above its
   bottom edge, so the light only lives between the copy and the frame.

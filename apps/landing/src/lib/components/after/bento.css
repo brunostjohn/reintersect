@@ -26,6 +26,7 @@
   border-radius: 14px;
   background: #131216;
   isolation: isolate;
+  overflow-anchor: none;
   transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .bento-panel::after {
