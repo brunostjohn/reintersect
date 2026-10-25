@@ -32,6 +32,8 @@ export const createDitherProgram = ({
   const avoidCount = uniform("u_avoidCount");
   const intensity = uniform("u_intensity");
   const time = uniform("u_time");
+  const order = uniform("u_order");
+  const find = uniform("u_find");
   const avoidBuffer = new Float32Array(DITHER_MAX_AVOID * 4);
   // biome-ignore lint/correctness/useHookAtTopLevel: WebGL program binding, not a React hook
   gl.useProgram(program);
@@ -45,6 +47,7 @@ export const createDitherProgram = ({
   gl.uniform1f(uniform("u_bright"), preset.bright);
   gl.uniform4fv(uniform("u_inkDeep"), new Float32Array(preset.inkDeep));
   gl.uniform4fv(uniform("u_inkBright"), new Float32Array(preset.inkBright));
+  gl.uniform2f(uniform("u_findShape"), (preset.find?.width ?? 0) / 2, preset.find?.gain ?? 0);
   gl.disable(gl.BLEND);
   gl.disable(gl.DEPTH_TEST);
 
@@ -84,6 +87,8 @@ export const createDitherProgram = ({
     gl.uniform4fv(avoidRects, avoidBuffer);
     gl.uniform1i(avoidCount, count);
     gl.uniform1f(intensity, frame.intensity);
+    gl.uniform1f(order, frame.order);
+    gl.uniform2f(find, frame.find?.x ?? 0, preset.find && frame.find ? frame.find.strength : 0);
     gl.uniform1f(time, (frame.elapsedMs * preset.speed) / 1000);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };

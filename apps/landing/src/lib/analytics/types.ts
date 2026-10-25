@@ -1,12 +1,25 @@
 import type { PostHogConfig } from "posthog-js";
-import type { LandingAnalyticsEvents } from "$lib/components/homepage/feature-types";
+import type { SiteAnalyticsEvents } from "./landing-events";
 
-export type WaitlistSurface = "hero" | "closing";
+export type OrnamentSurface = "sculpture" | "wordmark" | "portrait";
 
-export interface AnalyticsEvents extends LandingAnalyticsEvents {
-  waitlist_joined: {
-    email: string;
-    surface: WaitlistSurface;
+export type OrnamentGesture = "tap" | "drag" | "hover";
+
+export type OrnamentPointer = "touch" | "pen" | "mouse";
+
+export interface OrnamentEngagement {
+  gesture: OrnamentGesture;
+  pointer: OrnamentPointer;
+}
+
+export interface AnalyticsEvents extends SiteAnalyticsEvents {
+  landing_ornament_touched: {
+    surface: OrnamentSurface;
+    gesture: OrnamentGesture;
+    pointer_type: OrnamentPointer;
+  };
+  landing_error_viewed: {
+    status: number;
   };
 }
 
@@ -14,7 +27,6 @@ export type AnalyticsEventName = keyof AnalyticsEvents;
 
 export interface AnalyticsClient {
   capture: (event: string, properties?: Record<string, unknown>) => unknown;
-  identify: (distinctId: string) => unknown;
 }
 
 export interface AnalyticsOptions {
@@ -24,6 +36,7 @@ export interface AnalyticsOptions {
   defaults: PostHogConfig["defaults"];
 }
 
-export type QueuedCall =
-  | { kind: "capture"; event: AnalyticsEventName; properties: Record<string, unknown> }
-  | { kind: "identify"; distinctId: string };
+export interface QueuedCall {
+  event: AnalyticsEventName;
+  properties: Record<string, unknown>;
+}

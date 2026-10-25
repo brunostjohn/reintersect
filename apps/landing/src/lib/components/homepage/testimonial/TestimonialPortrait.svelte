@@ -1,7 +1,7 @@
 <script lang="ts">
-  import portrait from "$lib/assets/testimonials/konstantin-wohlwend.jpg?enhanced";
+  import { createOrnamentCapture } from "$lib/analytics/ornament";
+  import portrait from "$lib/assets/testimonials/konstantin-wohlwend.jpg?w=200;320;480;640&enhanced";
   import DitherImage from "$lib/components/homepage/DitherImage.svelte";
-  import { createOrnamentCapture } from "$lib/components/homepage/feature-analytics";
 
   interface Props {
     suspended: boolean;
@@ -18,6 +18,7 @@
   <enhanced:img
     class="proof-portrait-standin"
     src="$lib/assets/testimonials/konstantin-wohlwend-dither.png?w=298&format=webp;png&lossless=true"
+    sizes="298px"
     alt=""
     loading="lazy"
   />

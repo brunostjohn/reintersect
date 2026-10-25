@@ -1,0 +1,26 @@
+.og-desktop-lockup {
+  position: absolute;
+  top: 84px;
+  bottom: 0;
+  left: 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 36px;
+}
+.og-desktop-lockup img {
+  display: block;
+  width: 232px;
+  max-width: none;
+  height: 232px;
+  margin-left: -20px;
+}
+.og-desktop-heading {
+  margin: 0;
+  color: #eeedef;
+  font-size: 88px;
+  font-weight: 540;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}

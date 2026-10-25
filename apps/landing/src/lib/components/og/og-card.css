@@ -4,6 +4,7 @@
   --og-brand-width: 216px;
   --og-mockup-width: 1072px;
   --og-mockup-top: 176px;
+  --og-canvas-scale: 0.8375;
   position: fixed;
   top: 0;
   left: 0;
@@ -39,6 +40,21 @@
   height: 100%;
   overflow: hidden;
   border-radius: 12px;
+  background: #09090b;
+}
+.og-mockup-clip::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 1px solid #303036;
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+.og-canvas {
+  width: 1280px;
+  transform: scale(var(--og-canvas-scale));
+  transform-origin: 0 0;
 }
 .og-light {
   --dither-bleed-top: 84px;

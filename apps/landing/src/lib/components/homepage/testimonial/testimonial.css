@@ -2,7 +2,9 @@
   --proof-portrait: 300px;
   position: relative;
   isolation: isolate;
-  padding-block: 112px 152px;
+  width: min(100% - 144px, 1296px);
+  margin-inline: auto;
+  padding-block: 280px 152px;
 }
 .proof-figure {
   display: grid;
@@ -173,7 +175,8 @@
 @container homepage-surface (max-width: 1100px) {
   .proof {
     --proof-portrait: 240px;
-    padding-block: 72px 104px;
+    width: calc(100% - 48px);
+    padding-block: 200px 104px;
   }
   .proof-figure {
     column-gap: 40px;
@@ -186,7 +189,8 @@
 @container homepage-surface (max-width: 599px) {
   .proof {
     --proof-portrait: 200px;
-    padding-block: 56px 80px;
+    width: calc(100% - 32px);
+    padding-block: 136px 80px;
   }
   .proof-figure {
     grid-template-columns: minmax(0, 1fr);

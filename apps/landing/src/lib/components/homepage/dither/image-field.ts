@@ -1,4 +1,4 @@
-import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { OrnamentEngagement } from "$lib/analytics/types";
 import type {
   DitherImageController,
   DitherImageMotion,
@@ -77,6 +77,7 @@ export const createDitherImageField = ({
     renderedMs: 0,
     width: 0,
     height: 0,
+    extent: 0,
     light: { x: 0, y: 0 } as DitherImagePoint,
     target: { x: 0, y: 0 } as DitherImagePoint,
     open: 0,
@@ -127,17 +128,13 @@ export const createDitherImageField = ({
   const draw = () => {
     if (!runtime.program) return;
 
-    const radii = lensRadii({
-      preset,
-      width: runtime.width,
-      height: runtime.height,
-      open: runtime.open,
-    });
+    const radii = lensRadii({ preset, extent: runtime.extent, open: runtime.open });
     try {
       runtime.program.render({
         elapsedMs: runtime.elapsedMs,
         width: runtime.width,
         height: runtime.height,
+        extent: runtime.extent,
         pixelRatio: window.devicePixelRatio,
         light: runtime.light,
         lensCore: radii.core,
@@ -223,6 +220,10 @@ export const createDitherImageField = ({
     const box = stage.getBoundingClientRect();
     runtime.width = box.width;
     runtime.height = box.height;
+    runtime.extent = Math.max(
+      Math.min(box.width, surface.clientWidth || box.width),
+      Math.min(box.height, surface.clientHeight || box.height),
+    );
     if (!runtime.hovering) {
       runtime.target = restPoint();
       snapToTarget();

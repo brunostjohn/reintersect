@@ -1,0 +1,103 @@
+.knows-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "heading slack"
+    "line slack";
+  column-gap: 64px;
+}
+.knows-copy h2 {
+  grid-area: heading;
+}
+.knows-copy .story-scene-line {
+  grid-area: line;
+}
+.knows-slack {
+  grid-area: slack;
+  align-self: center;
+  justify-self: end;
+  max-width: 32ch;
+  margin: 0;
+  color: #a9a6b0;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: right;
+  text-wrap: pretty;
+}
+.knows-marker {
+  margin-left: 2px;
+  color: #b99cf9;
+  font-size: 0.7em;
+  font-variant-numeric: tabular-nums;
+  line-height: 0;
+}
+.knows-ref {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+  transition: color 120ms ease-out;
+}
+.knows-ref::after {
+  content: "";
+  position: absolute;
+  inset: -8px -5px;
+}
+.knows-ref:hover {
+  color: #d9ccfb;
+}
+.knows-footnote {
+  max-width: 72ch;
+  margin: 20px 0 0;
+  color: #8f8b97;
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.knows-footnote .knows-marker {
+  margin: 0 4px 0 0;
+}
+.knows-footnote a {
+  color: #c9c5d0;
+  text-decoration: underline;
+  text-decoration-color: rgb(201 197 208 / 0.4);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition:
+    color 150ms ease-out,
+    text-decoration-color 150ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .knows-footnote a:hover {
+    color: #eeedef;
+    text-decoration-color: rgb(238 237 239 / 0.7);
+  }
+}
+@container homepage-surface (max-width: 1100px) {
+  .knows-copy {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "heading"
+      "line"
+      "slack";
+  }
+  .knows-slack {
+    justify-self: start;
+    max-width: 44ch;
+    margin-top: 16px;
+    text-align: left;
+  }
+}
+@container homepage-surface (max-width: 599px) {
+  .knows-slack {
+    margin-top: 12px;
+    font-size: 14px;
+  }
+  .knows-footnote {
+    margin-top: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .knows-footnote a {
+    transition: none;
+  }
+}

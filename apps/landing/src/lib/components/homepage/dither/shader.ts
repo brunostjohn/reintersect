@@ -89,9 +89,31 @@ uniform float u_gain;
 uniform float u_bright;
 uniform vec4 u_inkDeep;
 uniform vec4 u_inkBright;
+uniform float u_order;
+uniform vec2 u_find;
+uniform vec2 u_findShape;
 
 out vec4 outColor;
 ${DITHER_GLSL_COMMON}
+const float NOISE_PERIOD = 0.4;
+const float FIND_CORE = 0.3;
+const vec2 SETTLE_SEED = vec2(71.0, 113.0);
+
+const float NOISE_MIN_LEVEL = 0.004;
+
+float noiseThreshold(ivec2 cell) {
+  vec2 point = vec2(cell);
+  float epoch = mod(floor(u_time / NOISE_PERIOD + hash(point + 41.0)), 251.0);
+  return hash(point + epoch * vec2(17.13, 9.71));
+}
+
+float findBand(vec2 px, vec2 frameSize) {
+  if (u_find.y <= 0.0) return 0.0;
+  float centre = u_frame.x + u_find.x * frameSize.x;
+  float offset = abs(px.x - centre) / max(u_findShape.x * frameSize.x, 1.0);
+  return u_find.y * (1.0 - smoothstep(FIND_CORE, 1.0, offset));
+}
+
 float clearance(vec2 px) {
   float keep = 1.0;
   for (int i = 0; i < MAX_AVOID; i++) {
@@ -117,8 +139,15 @@ void main() {
     return;
   }
   float breath = mix(0.82, 1.0, fbm(px * u_noiseScale + u_drift * u_time));
-  float density = u_gain * u_intensity * pow(glow, 1.4) * breath * clearance(px);
-  float level = threshold(ivec2(gl_FragCoord.xy));
+  float keep = clearance(px);
+  float density = u_gain * u_intensity * pow(glow, 1.4) * breath * keep;
+  float band = findBand(px, frameSize);
+  float rise = 1.0 - smoothstep(0.0, 1.0, (u_frame.y - px.y) / radius.y);
+  float lift = band * rise * smoothstep(0.0, 0.08, glow);
+  density = max(density, u_findShape.y * u_intensity * pow(lift, 1.4) * breath * keep);
+  ivec2 cell = ivec2(gl_FragCoord.xy);
+  bool ordered = u_order >= 1.0 || hash(vec2(cell) + SETTLE_SEED) < max(u_order, band);
+  float level = ordered ? threshold(cell) : max(noiseThreshold(cell), NOISE_MIN_LEVEL);
   float deep = step(level, density);
   float bright = step(level, density - u_bright);
   outColor = mix(u_inkDeep * deep, u_inkBright, bright);

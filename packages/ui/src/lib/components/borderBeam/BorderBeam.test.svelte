@@ -3,13 +3,14 @@
 
   interface Props {
     active?: boolean;
+    strength?: number;
     onActivate?: () => void;
     onDeactivate?: () => void;
   }
 
-  const { active = true, onActivate, onDeactivate }: Props = $props();
+  const { active = true, strength, onActivate, onDeactivate }: Props = $props();
 </script>
 
-<BorderBeam {active} {onActivate} {onDeactivate} class="beam-host">
+<BorderBeam {active} {strength} {onActivate} {onDeactivate} class="beam-host">
   <div data-testid="beam-child">Content</div>
 </BorderBeam>

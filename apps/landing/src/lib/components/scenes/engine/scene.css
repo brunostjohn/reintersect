@@ -1,0 +1,209 @@
+.scene-demo {
+  container: scene-demo / inline-size;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  margin: 0;
+}
+.scene-demo-field {
+  --dither-bleed-top: 300px;
+  --dither-bleed-x: 220px;
+  --dither-gap: 80px;
+}
+.scene-frame {
+  --scene-fit: tan(atan2(100cqw, 1280px));
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--scene-aspect, 1280 / 820);
+  overflow: hidden;
+  border-radius: 12px;
+  background: #09090b;
+  contain: layout paint;
+  pointer-events: none;
+  user-select: none;
+}
+.scene-frame::after {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 1px solid #303036;
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+.scene-variant {
+  position: absolute;
+  inset: 0;
+}
+.scene-demo:not([data-hydrated]) .scene-variant-compact {
+  display: none;
+}
+.scene-camera {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1280px;
+  height: 820px;
+  transform: scale(var(--scene-fit));
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.scene-variant-compact .scene-camera {
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  transform: none;
+}
+.scene-cursor {
+  position: absolute;
+  z-index: 15;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 2px 2px #0008);
+  pointer-events: none;
+}
+.scene-control-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  margin-top: 12px;
+}
+.scene-controls {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.scene-control {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  color: #a9a6b0;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    background-color 150ms ease-out;
+}
+.scene-control:focus-visible,
+.scene-beat:focus-visible {
+  outline: 2px solid #b99cf9;
+  outline-offset: 2px;
+}
+.scene-beats {
+  display: flex;
+  align-items: center;
+  margin-left: 4px;
+}
+.scene-beat {
+  display: inline-grid;
+  height: 32px;
+  min-width: 24px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 9px;
+  background: transparent;
+  cursor: pointer;
+}
+.scene-beat-track {
+  position: relative;
+  display: block;
+  width: 6px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(238 237 239 / 0.2);
+  transition:
+    width 240ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 150ms ease-out;
+}
+.scene-beat[aria-current="step"] .scene-beat-track {
+  width: 20px;
+}
+.scene-beat-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #eeedef;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+@media (hover: hover) and (pointer: fine) {
+  .scene-control:hover {
+    background: rgb(255 255 255 / 0.06);
+    color: #eeedef;
+  }
+  .scene-beat:hover .scene-beat-track {
+    background: rgb(238 237 239 / 0.38);
+  }
+}
+@container scene-demo (max-width: 599px) {
+  .scene-frame {
+    height: min(70svh, 600px);
+    aspect-ratio: auto;
+  }
+  .scene-demo:not([data-hydrated]) .scene-variant {
+    display: none;
+  }
+  .scene-demo:not([data-hydrated]) .scene-variant-compact {
+    display: block;
+  }
+  .scene-demo:not([data-hydrated]) .scene-variant-compact .scene-camera {
+    --scene-viewport-height: min(70svh, 600px);
+    top: auto;
+    bottom: 0;
+  }
+  .scene-control-row {
+    margin-top: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-control,
+  .scene-beat-track {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .scene-beat-track {
+    background: GrayText;
+    forced-color-adjust: none;
+  }
+  .scene-beat-fill {
+    background: CanvasText;
+  }
+}
+@media print {
+  .scene-control-row {
+    display: none;
+  }
+}
+
+.scene-frame {
+  --scene-fade-top: 0px;
+  --scene-fade-bottom: 0px;
+}
+.scene-frame[data-fade-top] {
+  --scene-fade-top: 24px;
+}
+.scene-frame[data-fade-bottom] {
+  --scene-fade-bottom: 24px;
+}
+.scene-frame:is([data-fade-top], [data-fade-bottom]) .scene-variant {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--scene-fade-top),
+    #000 calc(100% - var(--scene-fade-bottom)),
+    transparent 100%
+  );
+}

@@ -1,0 +1,153 @@
+.desktop {
+  width: min(100% - 144px, 1296px);
+  margin-inline: auto;
+  padding: 184px 0 160px;
+}
+
+.desktop-intro {
+  max-width: 680px;
+}
+.desktop-icon {
+  display: block;
+  width: 128px;
+  height: 128px;
+  margin: 0 0 32px -12px;
+}
+.desktop-intro h1 {
+  margin: 0;
+  color: #eeedef;
+  font-size: clamp(56px, 5.6cqw, 80px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.desktop-lead {
+  margin: 28px 0 0;
+  color: #b9b5c1;
+  font-size: 18px;
+  line-height: 1.65;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+.desktop-get {
+  margin-top: 40px;
+}
+.desktop-get-mac,
+.desktop-get-other {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.desktop-get-mac {
+  display: none;
+}
+:root[data-mac] .desktop-get-mac {
+  display: flex;
+}
+:root[data-mac] .desktop-get-other {
+  display: none;
+}
+.desktop-note,
+.desktop-other-line {
+  margin: 0;
+  color: #8c8596;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.desktop-other-line {
+  max-width: 46ch;
+  color: #b9b5c1;
+  font-size: 16px;
+}
+.desktop-get-other .cta-link {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.desktop-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px 24px;
+  max-width: 1040px;
+  margin: 120px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.desktop-fact {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 20px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+.desktop-fact-title {
+  margin: 0;
+  color: #eeedef;
+  font-size: 17px;
+  font-weight: 550;
+  line-height: 1.3;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+.desktop-fact-body {
+  max-width: 46ch;
+  margin: 0;
+  color: #a9a6b0;
+  font-size: 14px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+@container homepage-surface (max-width: 1100px) {
+  .desktop {
+    width: calc(100% - 80px);
+    padding: 168px 0 128px;
+  }
+}
+
+@container homepage-surface (max-width: 899px) {
+  .desktop-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container homepage-surface (max-width: 800px) {
+  .desktop {
+    width: calc(100% - 48px);
+    padding-top: 152px;
+  }
+  .desktop-facts {
+    margin-top: 88px;
+  }
+}
+
+@container homepage-surface (max-width: 599px) {
+  .desktop {
+    width: calc(100% - 32px);
+    padding: 120px 0 96px;
+  }
+  .desktop-icon {
+    width: 96px;
+    height: 96px;
+    margin: 0 0 24px -9px;
+  }
+  .desktop-intro h1 {
+    font-size: clamp(40px, 11cqw, 52px);
+  }
+  .desktop-lead {
+    margin-top: 20px;
+    font-size: 16px;
+  }
+  .desktop-get {
+    margin-top: 32px;
+  }
+  .desktop-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 64px;
+  }
+}

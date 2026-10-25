@@ -11,7 +11,6 @@ import {
   FONT_FAMILY,
   PROBE_STYLE_PROPERTIES,
   PROBES,
-  REMOTE_SELECTOR,
   SECTIONS,
 } from "./probes.ts";
 import { writeRunIndex } from "./report.ts";
@@ -31,7 +30,6 @@ const RECORDER_CONFIG: RecorderConfig = {
   family: FONT_FAMILY,
   ditherSelector: DITHER_SELECTOR,
   ditherResolvedSelector: DITHER_RESOLVED_SELECTOR,
-  remoteSelector: REMOTE_SELECTOR,
   fontDeadlineMs: FONT_DEADLINE_MS,
   fontWidthEpsilon: FONT_WIDTH_EPSILON,
   styleProperties: PROBE_STYLE_PROPERTIES,

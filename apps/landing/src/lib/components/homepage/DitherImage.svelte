@@ -1,10 +1,10 @@
 <script lang="ts">
+  import type { OrnamentEngagement } from "$lib/analytics/types";
   import type {
     DitherImageController,
     DitherImageMotion,
     DitherImageSource,
   } from "$lib/components/homepage/dither/types";
-  import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
   import { onMount } from "svelte";
   import { createDitherImageField } from "$lib/components/homepage/dither/image-field";
   import {

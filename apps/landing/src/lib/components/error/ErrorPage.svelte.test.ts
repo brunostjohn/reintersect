@@ -65,7 +65,8 @@ describe("ErrorPage", () => {
     const access = main.getByRole("link", { name: "Get early access" });
     expect(home.getAttribute("href")).toBe("/");
     expect(home.className).toBe("error-primary");
-    expect(access.getAttribute("href")).toBe("/#early-access");
+    expect(access.getAttribute("href")).toBe("https://app.reintersect.com/auth");
+    expect(access.className).toBe("cta-link");
     expect(mark.querySelectorAll("g.scattered-pebble")).toHaveLength(10);
     expect(mark.getAttribute("data-assembled")).toBe("false");
 

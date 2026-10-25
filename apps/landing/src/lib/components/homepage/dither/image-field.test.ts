@@ -1,4 +1,4 @@
-import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { OrnamentEngagement } from "$lib/analytics/types";
 import type { DitherImageFrame, DitherImageMotion, DitherImageSource } from "./types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOUCH_LINGER_MS } from "$lib/components/homepage/touch-gesture";

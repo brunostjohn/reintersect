@@ -57,7 +57,6 @@ export interface RecorderConfig {
   family: string;
   ditherSelector: string;
   ditherResolvedSelector: string;
-  remoteSelector: string;
   fontDeadlineMs: number;
   fontWidthEpsilon: number;
   styleProperties: string[];
@@ -86,7 +85,6 @@ export interface RecorderMarks {
   hydration: boolean;
   fontsApplied: boolean;
   dither: boolean;
-  remote: boolean;
 }
 
 export interface RecorderState {
@@ -248,7 +246,6 @@ export interface LoadSummary {
     loadMs: number | null;
     hydrationStartMs: number | null;
     ditherResolvedMs: number | null;
-    remoteSettledMs: number | null;
     settledMs: number | null;
     settleTimedOut: boolean;
   };

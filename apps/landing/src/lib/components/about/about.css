@@ -1,0 +1,234 @@
+.about {
+  width: min(100% - 144px, 1296px);
+  margin-inline: auto;
+  padding-top: 184px;
+}
+.about + .after-close {
+  margin-top: 184px;
+}
+
+.about-intro {
+  max-width: 680px;
+}
+.about-intro h1 {
+  margin: 0;
+  color: #eeedef;
+  font-size: clamp(56px, 5.6cqw, 80px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.about-intro p {
+  margin: 20px 0 0;
+  color: #b9b5c1;
+  font-size: 18px;
+  line-height: 1.65;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+.about-intro h1 + p {
+  margin-top: 40px;
+}
+
+.about-people {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px;
+  max-width: 1040px;
+  margin: 48px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.about-person {
+  min-width: 0;
+}
+
+.about-portrait {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #303036;
+  border-radius: 12px;
+  background: #09090b;
+  isolation: isolate;
+}
+@media (pointer: coarse) {
+  .about-portrait {
+    touch-action: pan-y;
+  }
+}
+.about-portrait-standin {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.about-portrait-lens {
+  display: none;
+}
+@supports (mask-image: radial-gradient(1px circle at 0px 0px, #000 0px, transparent 1px)) {
+  .about-portrait-lens {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: var(--dither-open, 0);
+    mask-image: radial-gradient(
+      var(--dither-lens, 0px) circle at var(--dither-light-x, 50%) var(--dither-light-y, 50%),
+      #000 var(--dither-lens-core, 0px),
+      transparent var(--dither-lens, 0px)
+    );
+    pointer-events: none;
+  }
+}
+@media print, (forced-colors: active) {
+  .about-portrait-lens {
+    display: none;
+  }
+}
+.about-portrait .about-portrait-image {
+  inset: calc(-100% * var(--portrait-crop-top, 0)) auto auto 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--portrait-aspect, 1);
+}
+
+.about-person-copy {
+  margin-top: 20px;
+}
+.about-person-name {
+  margin: 0;
+  color: #eeedef;
+  font-size: 17px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.about-person-role {
+  margin: 2px 0 0;
+  color: #a9a6b0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.about-person-line {
+  margin: 12px 0 0;
+  color: #b9b5c1;
+  font-size: 15px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.about-person-name + .about-person-line {
+  margin-top: 6px;
+}
+
+.about-section {
+  margin-top: 160px;
+}
+.about-section h2 {
+  margin: 0;
+  color: #eeedef;
+  font-size: clamp(40px, 4.4cqw, 64px);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.about-coda {
+  max-width: 680px;
+  margin-top: 144px;
+}
+.about-coda p {
+  margin: 0;
+  color: #b9b5c1;
+  font-size: 18px;
+  line-height: 1.65;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+@container homepage-surface (max-width: 1100px) {
+  .about {
+    width: calc(100% - 80px);
+    padding-top: 168px;
+  }
+  .about + .after-close {
+    margin-top: 152px;
+  }
+  .about-people {
+    gap: 40px;
+  }
+  .about-section {
+    margin-top: 128px;
+  }
+  .about-coda {
+    margin-top: 120px;
+  }
+}
+
+@container homepage-surface (max-width: 899px) {
+  .about-people {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 680px;
+  }
+  .about-person {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 32px;
+  }
+  .about-person-copy {
+    margin-top: 0;
+  }
+}
+
+@container homepage-surface (max-width: 800px) {
+  .about {
+    width: calc(100% - 48px);
+    padding-top: 152px;
+  }
+}
+
+@container homepage-surface (max-width: 599px) {
+  .about {
+    width: calc(100% - 32px);
+    padding-top: 120px;
+  }
+  .about + .after-close {
+    margin-top: 112px;
+  }
+  .about-intro h1 {
+    font-size: clamp(40px, 11cqw, 52px);
+    line-height: 1.02;
+  }
+  .about-intro h1 + p {
+    margin-top: 28px;
+  }
+  .about-intro p,
+  .about-coda p {
+    font-size: 17px;
+  }
+  .about-people {
+    gap: 48px;
+    margin-top: 32px;
+  }
+  .about-person {
+    display: block;
+  }
+  .about-portrait {
+    width: 200px;
+  }
+  .about-person-copy {
+    margin-top: 20px;
+  }
+  .about-section {
+    margin-top: 96px;
+  }
+  .about-coda {
+    margin-top: 88px;
+  }
+}

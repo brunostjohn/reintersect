@@ -1,0 +1,140 @@
+[data-int-before] {
+  opacity: 0;
+}
+[data-int-glow] {
+  position: relative;
+}
+[data-int-glow]::before {
+  position: absolute;
+  z-index: -1;
+  inset: -2px -6px;
+  border-radius: 6px;
+  background: rgb(144 104 247 / 0.18);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bento-card [data-int-before] {
+    opacity: 1;
+  }
+  .bento-card :is([data-int-after], [data-int-pop], [data-int-rise]) {
+    opacity: 0;
+  }
+  .bento-card [data-int-rail] {
+    transform: translateX(-50%) scaleY(0);
+  }
+
+  .bento-card[data-play] [data-int-before] {
+    animation: int-out 1000ms cubic-bezier(0.33, 1, 0.68, 1) var(--int-delay, 0ms) both;
+  }
+  .bento-card[data-play] [data-int-after] {
+    animation: int-in 1000ms cubic-bezier(0.33, 1, 0.68, 1) var(--int-delay, 0ms) both;
+  }
+  .bento-card[data-play] [data-int-pop] {
+    animation: int-pop 1000ms cubic-bezier(0.16, 1, 0.3, 1) var(--int-delay, 0ms) both;
+  }
+  .bento-card[data-play] [data-int-glow]::before {
+    animation: int-glow 640ms ease-out var(--int-delay, 0ms) both;
+  }
+  .bento-card[data-play] [data-int-rise] {
+    animation: int-rise 460ms cubic-bezier(0.33, 1, 0.68, 1) var(--int-delay, 0ms) both;
+  }
+  .bento-card[data-play] [data-int-rail] {
+    animation: int-rail 320ms cubic-bezier(0.33, 1, 0.68, 1) var(--int-delay, 0ms) both;
+  }
+
+  .bento-card[data-rewind] [data-int-before] {
+    animation: int-return var(--bento-rewind) cubic-bezier(0.65, 0, 0.35, 1) both;
+  }
+  .bento-card[data-rewind] :is([data-int-after], [data-int-pop], [data-int-rise]) {
+    animation: int-leave var(--bento-rewind) cubic-bezier(0.65, 0, 0.35, 1) both;
+  }
+  .bento-card[data-rewind] [data-int-rail] {
+    animation: int-rail var(--bento-rewind) cubic-bezier(0.65, 0, 0.35, 1) reverse both;
+  }
+}
+
+@keyframes int-out {
+  0%,
+  50% {
+    opacity: 1;
+    transform: none;
+  }
+  64%,
+  100% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@keyframes int-in {
+  0%,
+  50% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  68%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes int-pop {
+  0%,
+  50% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  66% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes int-glow {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+@keyframes int-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes int-rail {
+  from {
+    transform: translateX(-50%) scaleY(0);
+  }
+  to {
+    transform: translateX(-50%) scaleY(1);
+  }
+}
+@keyframes int-return {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes int-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

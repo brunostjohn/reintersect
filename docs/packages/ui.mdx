@@ -77,8 +77,8 @@ global rule for every nested scroller.
   `@reintersect/ui/components/TooltipProvider`, `@reintersect/ui/components/WorkspaceAvatar`,
   `@reintersect/ui/components/Badge`, `@reintersect/ui/components/Separator`,
   `@reintersect/ui/components/Timestamp`, `@reintersect/ui/components/AsyncActionButton`,
-  `@reintersect/ui/components/BlobatarAvatar`, `@reintersect/ui/components/BlurhashCanvas`,
-  `@reintersect/ui/components/Checkbox`, `@reintersect/ui/components/DateTimePicker`,
+  `@reintersect/ui/components/BlobatarAvatar`, `@reintersect/ui/components/BorderBeam`,
+  `@reintersect/ui/components/BlurhashCanvas`, `@reintersect/ui/components/Checkbox`, `@reintersect/ui/components/DateTimePicker`,
   `@reintersect/ui/components/ProgressiveBlur`, `@reintersect/ui/components/ReintersectMarkAvatar`,
   `@reintersect/ui/components/OrgAvatarWrapper`, `@reintersect/ui/components/StaggeredShow`,
   `@reintersect/ui/components/PostPreviewSkeleton`, `@reintersect/ui/components/Switch`,
@@ -101,7 +101,8 @@ global rule for every nested scroller.
 
 Each `components/<Name>` subpath points at a one-line module in `src/lib/components/leaves/` that
 re-exports one component as its default (`import Button from "@reintersect/ui/components/Button"`).
-`components/Button` also exports the `ButtonProps` type and `buttonVariants`. The multi-part
+`components/Button` also exports the `ButtonProps` type and `buttonVariants`, and
+`components/BlobatarAvatar` also exports `blobatarHue`. The multi-part
 primitives are the exception: `components/DropdownMenu`, `components/Avatar`, `components/Breadcrumb`,
 `components/HoverCard`, `components/Popover`, `components/Tooltip`, `components/Collapsible`,
 `components/Drawer`, `components/DropdownContextMenu`, `components/ScrollArea`, `components/Select`,
@@ -776,7 +777,13 @@ across all instances rather than ~15 CSS `@property` animations each; the compon
 it while the element is off-screen (an `IntersectionObserver` with a 256px margin sets
 `data-paused`) and never registers under `prefers-reduced-motion: reduce`. Setting `active={false}`
 fades out first and only clears `data-active` when the fade-out animation ends, so
-`onDeactivate` fires after the glow is actually gone. Keep the component mounted and toggle `active`
+`onDeactivate` fires after the glow is actually gone. The host's own `--beam-strength` and
+`--beam-hue-base` are set as individual `style:` properties, never as a `style` string, because the
+driver writes its breathing and hue values onto the same element's inline style and a rewritten
+attribute would wipe them until its next tick, flashing the glow back to its default colour and size;
+`primePulse.ts` also writes those values the moment the beam starts painting, before the shared loop's
+first frame, so an animated `strength` (the landing's run card ramps it) fades in on the right colour.
+Keep the component mounted and toggle `active`
 rather than wrapping it in `{#if}`: swapping between a wrapped and an unwrapped child remounts that
 whole subtree, which loses the fade and resets any state the child holds.
 

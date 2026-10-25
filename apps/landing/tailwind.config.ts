@@ -7,7 +7,6 @@ export default {
   darkMode: ["class"],
   content: [
     "./src/**/*.{html,js,svelte,ts}",
-    "../../packages/ui/src/lib/components/ui/dialog/*.svelte",
     "../../packages/ui/src/lib/components/ui/BlobatarAvatar.svelte",
     "../../packages/ui/src/lib/components/ui/skeleton/*.svelte",
   ],

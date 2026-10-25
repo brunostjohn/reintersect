@@ -1,4 +1,4 @@
-import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { OrnamentEngagement } from "$lib/analytics/types";
 import type { TouchGesturePoint } from "$lib/components/homepage/types";
 import type { WordmarkController } from "./types";
 import { createTouchGesture } from "$lib/components/homepage/touch-gesture";

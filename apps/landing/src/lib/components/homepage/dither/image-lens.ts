@@ -13,13 +13,12 @@ export const DITHER_LENS_PROPERTIES = [
 
 interface LensRadiiOptions {
   preset: DitherImagePreset;
-  width: number;
-  height: number;
+  extent: number;
   open: number;
 }
 
-export const lensRadii = ({ preset, width, height, open }: LensRadiiOptions): DitherLensRadii => {
-  const scale = Math.max(width, height) * open;
+export const lensRadii = ({ preset, extent, open }: LensRadiiOptions): DitherLensRadii => {
+  const scale = extent * open;
 
   return { outer: preset.lens * scale, core: preset.lensCore * scale };
 };

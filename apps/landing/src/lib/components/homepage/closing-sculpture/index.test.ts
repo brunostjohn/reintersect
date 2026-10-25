@@ -1,4 +1,4 @@
-import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { OrnamentEngagement } from "$lib/analytics/types";
 import type { TouchGesturePoint } from "$lib/components/homepage/types";
 import type { SculptureFrame } from "./types";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -137,6 +137,7 @@ const createHarness = async ({
     document: vi.spyOn(document, "removeEventListener"),
     motion: vi.spyOn(motion, "removeEventListener"),
     interaction: vi.spyOn(interactionRoot, "removeEventListener"),
+    page: vi.spyOn(document.documentElement, "removeEventListener"),
     stage: vi.spyOn(stage, "removeEventListener"),
     canvas: vi.spyOn(canvas, "removeEventListener"),
   };
@@ -189,11 +190,15 @@ const createHarness = async ({
     document.dispatchEvent(new Event("visibilitychange"));
   };
 
-  const movePointer = (clientX: number, clientY: number) => {
+  const movePointer = (clientX: number, clientY: number, target: Element = interactionRoot) => {
     const event = new MouseEvent("pointermove", { clientX, clientY, bubbles: true });
     Object.defineProperty(event, "pointerType", { value: "mouse" });
     Object.defineProperty(event, "pointerId", { value: 1 });
-    interactionRoot.dispatchEvent(event);
+    target.dispatchEvent(event);
+  };
+
+  const leavePage = () => {
+    document.documentElement.dispatchEvent(new Event("pointerleave"));
   };
 
   const touchPointer = (type: string, point: TouchGesturePoint) => {
@@ -245,6 +250,7 @@ const createHarness = async ({
     releaseImport,
     setHidden,
     movePointer,
+    leavePage,
     setScrollY,
     wheel,
     touch,
@@ -500,7 +506,7 @@ describe("closing sculpture lifecycle", () => {
     },
   );
 
-  it("clears the local hover interaction on pointer leave and form focus", async () => {
+  it("clears the hover push when the pointer leaves the page and on form focus", async () => {
     const harness = await createHarness();
     harness.setNear(true);
     harness.setVisible(true);
@@ -513,7 +519,7 @@ describe("closing sculpture lifecycle", () => {
       pointerActive: true,
     });
 
-    harness.interactionRoot.dispatchEvent(new Event("pointerleave"));
+    harness.leavePage();
     harness.frame();
     expect(harness.lastFrame()?.pointerActive).toBe(false);
     harness.movePointer(260, 280);
@@ -528,6 +534,21 @@ describe("closing sculpture lifecycle", () => {
       pointerCanvasY: 0,
       pointerActive: false,
     });
+  });
+
+  it("keeps the light on the pointer outside the section instead of recentring", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    harness.setVisible(true);
+    await harness.releaseImport();
+    harness.movePointer(1400, 900, document.body);
+    harness.advance(800);
+    expect(harness.lastFrame()).toMatchObject({ pointerX: 1, pointerY: 1, pointerActive: false });
+
+    harness.leavePage();
+    harness.setScrollY(860);
+    harness.advance(800);
+    expect(harness.lastFrame()).toMatchObject({ pointerX: 1, pointerY: 1, pointerActive: false });
   });
 
   it("freezes parallax while the waitlist has focus and resumes after focus leaves", async () => {
@@ -621,7 +642,7 @@ describe("closing sculpture lifecycle", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     harness.touchDown(260, 280);
     harness.touchUp(262, 281);
-    harness.interactionRoot.dispatchEvent(new Event("pointerleave"));
+    harness.leavePage();
     harness.frame();
     expect(harness.lastFrame()?.pointerActive).toBe(true);
 
@@ -794,19 +815,13 @@ describe("closing sculpture lifecycle", () => {
     );
     expect(harness.removals.motion).toHaveBeenCalledWith("change", expect.any(Function));
     expect(harness.removals.window).toHaveBeenCalledWith("scroll", expect.any(Function));
-    [
-      "pointermove",
-      "pointerleave",
-      "focusin",
-      "focusout",
-      "wheel",
-      "touchstart",
-      "touchmove",
-      "touchend",
-      "touchcancel",
-    ].forEach((name) => {
-      expect(harness.removals.interaction).toHaveBeenCalledWith(name, expect.any(Function));
-    });
+    expect(harness.removals.window).toHaveBeenCalledWith("pointermove", expect.any(Function));
+    expect(harness.removals.page).toHaveBeenCalledWith("pointerleave", expect.any(Function));
+    ["focusin", "focusout", "wheel", "touchstart", "touchmove", "touchend", "touchcancel"].forEach(
+      (name) => {
+        expect(harness.removals.interaction).toHaveBeenCalledWith(name, expect.any(Function));
+      },
+    );
     ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture"].forEach(
       (name) => {
         expect(harness.removals.stage).toHaveBeenCalledWith(name, expect.any(Function));

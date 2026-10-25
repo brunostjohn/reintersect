@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { SculptureController } from "$lib/components/homepage/closing-sculpture/types";
   import { onMount } from "svelte";
+  import { createOrnamentCapture } from "$lib/analytics/ornament";
   import {
     SCULPTURE_DOTS,
     SCULPTURE_RADIUS_X,
     SCULPTURE_RADIUS_Y,
   } from "$lib/components/homepage/closing-sculpture/geometry";
   import { createClosingSculpture } from "./closing-sculpture";
-  import { createOrnamentCapture } from "./feature-analytics";
 
   interface Props {
     suspended: boolean;

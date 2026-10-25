@@ -1,45 +1,416 @@
 ---
 title: "Landing app"
-description: "Marketing site ownership, static hero, chapter playback, waitlist, and maintenance notes."
+description: "Marketing site ownership, the camera-tour homepage, scene playback, SEO, analytics, and maintenance notes."
 ---
 
-`apps/landing` is the SvelteKit marketing site. The root page uses the selected Type opening,
-a static product preview, and four independently played product demonstrations.
+`apps/landing` is the SvelteKit marketing site at reintersect.com. The homepage tells one story in one
+app canvas: a fictional team, Fathom, chatting while Reintersect sorts the chat, answers from a
+spreadsheet nobody linked, keeps the decision, puts an agent to work, and remembers why weeks later.
+`/about`, `/compare/slack` and `/integrations` sit beside it.
 
 ## Routes
 
 | Route | Content |
 | --- | --- |
-| `/` | `Homepage.svelte`: locked hero copy, shared waitlist, static `HeroPreview`, Discuss, Decide, Remember, and Build together chapters, supplied testimonial after Decide, practical capabilities, closing waitlist, and footer. |
+| `/` | `Homepage.svelte`: header, hero, the Slack pile, six story scenes, testimonial, bento, FAQ, close, and footer. Served through Vercel ISR. |
+| `/about` | `AboutPage.svelte`: the mission, a Team section with the three co-founders' dithered portraits, Backed by, place, contact, and the close. Prerendered. |
+| `/compare/slack` | `ComparePage.svelte`: what Slack and Reintersect each keep from the same chat, three sourced facts, a side-by-side table, a table of common Slack add-ons, Should you switch, a numbered source list, and the close. Prerendered. |
+| `/integrations` | `IntegrationsPage.svelte`: the built-in integrations, Slack and Discord imports and Connect, the searchable tool catalogue, and the SDK. ISR, hourly. See [Integrations](#integrations). |
+| `/desktop` | `DesktopPage.svelte`: the Mac app icon, "Reintersect for Mac", a download button to `https://reinte.rs/desktop` on Macs only, and three facts. Prerendered. See [Desktop download](#desktop-download). |
+| `/session` | Dynamic `+server.ts`, `private, no-store`: `{ app: boolean }`, whether the visitor's Reintersect session is past onboarding. See [Header, footer, and CTAs](#header-footer-and-ctas). |
+| `/integrations/catalog.json` | ISR `+server.ts`: the slim tool index (`slug`, `name`, `description`, `groups`) the catalogue's search fetches. |
 | `+error.svelte` | `ErrorPage.svelte` in `src/lib/components/error/`: shared header and footer, scattered-mark composition, 404 and generic copy, `landing_error_viewed`. |
-| `/robots.txt` | Prerendered `+server.ts`: allows every crawler, states the `Content-Signal` line, and points at the sitemap. |
-| `/sitemap.xml` | Prerendered `+server.ts`: one `<loc>` for the homepage with `HOMEPAGE_CONTENT_REVISION` as its `<lastmod>`. |
-| `/llms.txt` | ISR `+server.ts`: `renderLlmsTxt()`, the site summary and its page list. |
-| `/agents/homepage-2026-09.md` | ISR `+server.ts`: `renderHomepageMarkdown()` as `text/markdown`. |
-| `/__og` | `OgCard.svelte`, the source of the sharing image. `+page.ts` calls `error(404)` outside `dev`, so the card exists only on a development server. |
+| `/robots.txt` | Prerendered `+server.ts`: allows every crawler, keeps them off the development-only and session routes, states the `Content-Signal` line, and points at the sitemap. |
+| `/sitemap.xml` | Prerendered `+server.ts`: one `<url>` per entry in `SEO_PAGES`, with the page's `revision` as `<lastmod>` and its sharing image as an `<image:image>`. |
+| `/llms.txt` | ISR `+server.ts`: `renderLlmsTxt()`, the site summary, the page list, and the markdown alternates. |
+| `/agents/homepage-2026-10.md`, `/agents/about-2026-10.md`, `/agents/compare-slack-2026-10.md`, `/agents/integrations-2026-10.md`, `/agents/desktop-2026-10.md` | ISR `+server.ts`: each page's markdown alternate as `text/markdown`, with a canonical `Link` header. |
+| `/agents/homepage-2026-09.md` | A 301 to the current homepage markdown, for agents that cached the September path. |
+| `/__og` | The sharing cards in `components/og/`, one per page, picked with `?card=` (`home` when absent). `+page.ts` calls `error(404)` outside `dev` and for an unknown card. |
+| `/__replica` | The replica gallery (`replica/gallery/`), guarded the same way as `/__og`. |
 
-The four endpoints read their content from `src/lib/seo`, so the served files and the page head
-cannot drift apart. `robots.txt` and `sitemap.xml` are prerendered; `llms.txt` and the markdown
-alternate export the same `config.isr` as `/` (`expiration: 3600`, `allowQuery: []`), so they are
-rendered on the server and refreshed from Vercel's durable cache rather than frozen at build time.
+`src/routes/+page.ts` exports `config.isr` with `expiration: 3600`, `allowQuery: []` and no bypass token, so the HTML
+comes from Vercel's durable cache and query strings never split it. There is no content negotiation on
+`/`: the ISR cache is keyed by path alone, so every client receives the same HTML. The invite code and
+UTM forwarding therefore happen in the browser (see [CTAs](#header-footer-and-ctas)). `/about`,
+`/compare/slack` and `/desktop` export `prerender = true`. The three integrations routes export the same
+`config.isr` with `expiration: 3600` and `allowQuery: []` and no bypass token, because they read the
+tool catalogue live. `src/hooks.server.ts` passes every request through; `/about`
+is a real page again and `/manifesto` answers 404.
 
-The homepage and the error page share `HomeHeader.svelte`, so both carry the same header and
-early-access action. `src/hooks.server.ts` runs ahead of every route and answers `/about` and
-`/manifesto` with a 301 to `/`. There is no content negotiation on `/`: every client receives the
-same HTML, because `/` is served through Vercel ISR: `src/routes/+page.ts` exports `config.isr`
-with `expiration: 3600` and `allowQuery: []`, so the HTML comes from Vercel's durable cache and the
-57 MB serverless function only regenerates it in the background. The ISR cache is keyed by path
-alone, so any negotiation inside the function would let the first response, HTML or markdown, be
-served to everyone. The remote functions keep their own non-ISR route (`/_app/remote/*`,
-`cache-control: private, no-store`), so the waitlist count and signup are unaffected.
+`src/lib/components/SiteHead.svelte` renders `MetaTags` and `JsonLd` from `routeHead(pathname)` in
+`src/lib/seo/head.ts`, preloads the Geist latin font file, and emits the markdown alternate and
+`llms.txt` discovery links for the four indexable paths. Any other path, and any status of 400 or
+above, gets `errorMetaTags` with `noindex,nofollow`. `src/routes/+layout.svelte` passes it
+`page.url.pathname` and `page.status` and holds no metadata of its own.
 
-`src/lib/seo/index.ts` owns every site-wide SEO constant.
-`src/lib/components/SiteHead.svelte` renders `MetaTags` and `JsonLd` from those constants, preloads
-the Geist latin font file, emits the markdown alternate and llms.txt discovery links on the
-indexable route, and switches to `noindex,nofollow` for any status of 400 or above and for any path
-other than `/`.
-`src/routes/+layout.svelte` passes it `page.url.pathname` and `page.status` and holds no metadata of
-its own.
+## Source layout
+
+Everything below lives under `apps/landing/src/lib/`.
+
+| Path | Owns |
+| --- | --- |
+| `copy/` | Every page string: `site.ts` (meta, nav, CTAs, footer), `home.ts`, `about.ts`, `compare.ts`, `integrations.ts`, and their types. |
+| `story/` | The Fathom cast, transcripts, sheets, decision, run, PR, and references (`fixtures.ts`, `types.ts`, `hero-history.ts`, `data-history.ts`). |
+| `components/homepage/` | `Homepage.svelte`, the header and footer, the dither fields (`DitherField`, `DitherImage`, `dither/`), the closing sculpture, the footer wordmark, the testimonial, the Slack pile section (`pile/`, which reuses the `/compare/slack` pile cards and their `dropIn` attachment), touch gestures, and the shared surface CSS. |
+| `components/scenes/` | The hero and the five scenes, one folder each, plus the scene engine (`engine/`). |
+| `components/replica/` | The circle chat replica: `shell/`, `chat/`, `conversations/` (the Conversations page head, display menu and Table rows), `board/`, `files/`, `machine/`, `pane/`, `agent/`, `references/`, `base/`, the `data-demo` names in `targets.ts`, and the display types in `types.ts`. |
+| `components/after/` | The bento and its fragments, the FAQ, and the close. |
+| `components/cta/` | `PrimaryCta`, `TalkCta`, and `Backers` (the hero's backers line, with both backers' dithered faces from `assets/backers/`, linking to `/about#backers`). |
+| `components/about/`, `components/compare/`, `components/integrations/`, `components/error/`, `components/og/` | The other routes and the sharing card. |
+| `integrations/` | Client-safe catalogue code: the tool types, search ranking and paging helpers (`search.ts`), and the `CatalogSearch` state class (`catalog-search.svelte.ts`). |
+| `server/integrations/` | The live tool catalogue: the fetch (`catalog.ts`), the category to group table (`groups.ts`), and the filtering and mapping (`toolkits.ts`). Server only. |
+| `analytics/` | The PostHog loader, the event types, and the capture helpers. |
+| `seo/` | Metadata, JSON-LD, the markdown renderers, and the page registry. |
+| `links.ts` | The app origin, sign-in and talk links, `signupHref`, `DEVELOPERS_HREF`, `TOOLKIT_LOGO_ORIGIN` and `TOOLKIT_LOGO_PATH`. |
+
+Page strings come only from `copy/`, and demo content only from `story/fixtures.ts`. Use no en or em
+dashes in either, write "Reintersect" (never "Rei"), and use the single ellipsis character.
+
+A string that links somewhere is a `CopyText`: plain text, or segments where a link names a
+`CopyLinkTarget`. `seo/segments.ts` maps each target to its href, including section anchors on
+other pages such as `/integrations#built-in` and `/compare/slack#moving-over`. Render it with
+`components/CopySegments.svelte`, which routes talk and sign-up links through the tracked CTAs and
+drops a link that points at the page it sits on, so shared copy like `BENTO_SLACK_CARD` can carry a
+link to `/compare/slack` without linking that page to itself. `segmentMarkdown` does the same for
+the markdown alternates when given the page's path.
+
+## Homepage
+
+`Homepage.svelte` composes the page in this order: `HeroSection`, `PileSection`, `KnowsSection`, `WaitingSection`,
+`DecisionSection`, `AgentSection`, `RemembersSection`, `CallsSection`, `Testimonial`, `BentoSection`, `FaqSection`,
+and `CloseSection`, between `HomeHeader` and `HomeFooter`. It creates the page's one
+scene coordinator in `onMount` with `createSceneCoordinator()` and destroys it on unmount.
+
+| Scene | Folder | Heading | Dither preset |
+| --- | --- | --- | --- |
+| Hero | `scenes/hero/` | "Get back to building." | `hero`: noise settling into the ordered screen as tags resolve |
+| 1 | `scenes/knows/` | "Nobody has to ask around." | `knows`: noise while Reintersect works, then a find patch above the source |
+| 2 | `scenes/waiting/` | "No standup needed." | `waiting`: lines |
+| 3 | `scenes/decision/` | "You don't need to write a doc." | `decision`: coarse 4×4 Bayer |
+| 4 | `scenes/agent/` | "Skip the ticket, the prompt, and the meat proxying." | `agent`: dots in the agent periwinkle |
+| 5 | `scenes/remembers/` | "New hires skip the walkthrough." | `remembers`: noise, then a find patch above the cited source |
+| 6 | `scenes/calls/` | 'No "circling back".' | `calls`: lines, then a find patch above the echo and the request |
+
+Each scene is three files: a timeline (time to state), a canvas (state to markup), and a section
+(heading, line, `SceneDemo`, narration). Scene 1 adds the quiet Slack line and its footnote.
+
+### Scene engine
+
+`src/lib/components/scenes/engine/README.md` is the guide for timelines, step timing, the clock,
+camera targets, the cursor, dither cues, beats, and `SceneDemo` props. In short:
+
+- **Camera.** The native canvas is 1280 × 820 with the 288px sidebar (the hero's is 1280 × 720). The
+  hero sits at fit scale and scenes frame their moment at 1.4× to 1.8×. Travel takes 600ms on
+  `cubic-bezier(0.77, 0, 0.175, 1)`, and reading holds start when it settles. Below 600px the canvas
+  renders at the frame's width in the compact app layout, the frame is `min(70svh, 600px)` tall with no
+  inner scroll, and the camera only pans.
+- **Playback.** One scene plays at a time. A scene starts once half its frame has been visible for
+  200ms (30% for the hero, through `minVisibility`, so it plays on load on short laptops), pauses
+  below that or while the document is hidden, plays once and holds its final frame until Replay, and
+  resets to its first, unplayed frame once it has been fully offscreen for eight seconds, while it is
+  still out of view.
+- **Controls.** Pause/Play, Replay, and beat dots are real buttons outside the inert frame; the dots
+  seek. Reduced motion shows the finished frame, hides Pause/Play and the cursor, and turns the dots
+  into a stepper.
+- **SSR.** The server renders both the desktop and the compact canvas at the scene's first frame, and
+  a container query picks one before hydration; the client mounts only the one it needs. Before a
+  scene plays, the client keeps that first frame and frames its first camera cue, so playback starts
+  where the frame already is instead of cutting to it. Reduced motion swaps in the finished frame
+  after hydration.
+- **Dither.** The light only lives between a scene's copy and its frame: an `avoid` block above the
+  frame clears the whole field above it. Only the playing scene's field animates. Every field shows
+  the CSS stand-in before hydration and wherever WebGL2 is missing or lost.
+
+### Replica
+
+The replica reproduces the dashboard's circle chat from the current `apps/dashboard` source:
+geometry, typography, colour, radius, spacing, and icons. `ReplicaRoot.svelte` scopes the dashboard's
+dark tokens on `.replica-root`. Every replica component is a pure function of its props: no timers, no
+`requestAnimationFrame`, and no CSS or Svelte motion that runs on its own; motion arrives as `progress`
+props, and shimmers take `elapsedMs`. The one exception is the run card's beam: it is the dashboard's
+own `BorderBeam` (`@reintersect/ui/components/BorderBeam`, `pulse-outside`, the `ocean` palette
+anchored on the run's `blobatarHue` with 70° of drift, strength 0.85), which breathes on its own
+clock; the timeline only turns it on and scales its `strength` by the run's `beam`.
+
+Reintersect's replies carry their run and pull request in the message body, as the dashboard's
+`agentBlock` and `referenceBlock` nodes do, so both span the message column. The run card sits 12px
+below the text (the `.agent-block` margin) and its time hugs its text instead of the dashboard's
+96px centred column. `references/PullRequestCard.svelte` follows `InteractiveReferenceBlock`: a
+`my-3` frame, title and "GitHub · Pull request" source line, the GitHub body (description, base ←
+head branch, diff and file count), the state line ("Draft · Checks passed", green for passed
+checks), and the author footer. Times use the dashboard's relative wording ("just now",
+"6 minutes ago").
+
+Rows enter in two phases from `base/motion.ts`: `arrivalOpen` opens the row while its content is
+still hidden, then `arrivalStyle` fades the content in with a short rise and blur once the row is
+fully open, so a bottom-anchored list never shows a message cut by its own row. A highlighted row or
+hint uses the dashboard's navigation highlight: its `#a48bfa` 12% tint, driven by
+`navigationPulse(ms)`, a scene-clock copy of the dashboard's 2.4s `chat-row-pulse` keyframes. The decision
+scene holds on the new decision card for 3.2s and pulses it the same way before the cursor opens "Show the
+full decision". The agent
+thread streams its words the way the dashboard's Streamdown `fade` animation does:
+`base/StreamedText.svelte` splits on whitespace and fades each word in over 500ms on
+`cubic-bezier(0.42, 0, 1, 1)` once the thread's `TextStream` (`elapsedMs`, `durationMs`) reaches
+it, and unarrived words keep their place at zero opacity. Messages in circle chat, including
+@Reintersect's replies, arrive whole and never stream. Conversation tags follow the dashboard's inline structure:
+`chat/tagOwners.ts` shows a message's tag only when it is the first message in view, follows a day
+separator, or switches from the previous filed message's conversation, so a run in one conversation
+carries one tag. The run's other messages point at that tag, and a Why popover opens on it; in the compact app it opens as the app's phone drawer instead (`chat/WhyDrawer.svelte`: an 80% black backdrop and a sheet with a handle rising from the bottom), and both share `chat/WhyCard.svelte`. The conversation pane follows the dashboard's: the opening post, then the conversation's replies as `pane/PaneMessage.svelte` rows (avatar, name and time, consecutive messages from one person grouped, reply lines and reactions kept) from `PANE_THREADS` in `story/fixtures.ts`, split by the day divider, then the Moved to Decided event and the decision card. The decision's cited span works the same way: on desktop it opens the citation popover, and in the compact app `ConversationPane` raises the sources drawer, with the provenance step's `compactOnly` camera moving the phone onto `provenance-sources` so the whole sheet is in frame while desktop keeps the expand step's framing. A tag whose conversation changes phase takes `from` and `phaseProgress`, and `base/PhaseMorph.svelte` crossfades the old status glyph out as it shrinks to 60% while the new one grows in from 60%; the call recap's topics use the same morph, so no status ever swaps in a single frame. When a scene moves from one person's screen to another's, `ChatView`'s `handoff` crossfades each mention between the two viewers' styles, so the new viewer's own mention turns violet over the handoff instead of at the cut. The static fragments follow the same rule by hand: `FragmentRow` takes `showTag`, so the Connect card tags only the guest's question, and the Linear moment tags only Leo's report. The
+sidebar follows the dashboard's default section order: Circles, External, Agents, People. External
+has three circles from `EXTERNAL_CIRCLES`, each with its partner's made-up logo (`base/PeerLogo.svelte`:
+a white mark on a gradient tile with the dashboard's 1px ring, picked by the circle's `logo`) and the source
+glyph right after the name. As in the dashboard's `TeamsCollapsible`, the circle's own name shows in grey
+only when it differs from the partner's, and the fixtures name each circle after its partner:
+Kestrel Studio over Slack (the bento's Connect partner), Orbit Collective over Discord and Northwind
+over Reintersect Connect. Agents has New Agent and the chats in `AGENT_CHATS`, the first being the
+checklist run with its blobatar. The sections run taller than the canvas, so the scroll area keeps
+the dashboard's 28px `overflow-fade` at the bottom and People sits below it, as it would in a
+scrolled sidebar. People and the footer carry the dashboard's presence dot, cut out of the avatar's
+ring, from `PRESENCE` (Maya and Leo online, Sam idle, Priya offline). The
+engine sets `inert`, `aria-hidden`, and `data-nosnippet` on
+each frame, so replicas add no tabbable elements. `targets.ts` names every `data-demo` target the camera
+and cursor resolve. Replica chrome strings come verbatim from the dashboard source or
+`packages/copy/messages/en/*.json`.
+
+The replica follows dev as of 2026-10-21 (#2269, #2304, #2309). A circle's subnav is Chat and
+Conversations; the shell's `board` lens is the Conversations page (`conversations/`), which opens in
+Table display, and Board sits in its display menu. In the compact app the rows take the dashboard's phone List layout instead of squeezed table columns: a 104px row with the title, the where-it-stands line and the 44px menu on top, and the status, faces and time underneath. The hero therefore clicks Conversations, the display
+button, then Board. In the compact app, a shell with a `board` lens is one phone screen:
+`SceneCamera` sets `--scene-viewport-height` to the frame's height, both lenses fill that height and
+clip, the chat pinned to its bottom and the Conversations page to its top, so switching lenses
+crossfades in place instead of panning the camera down a table taller than the chat. The call room fills that height the same way and follows the dashboard's phone `CallStage`: the status strip, then a stage whose tiles use the app's best-fit grid from the measured stage size (one column of wide tiles for four people in portrait), with the echo lines and captions floating over the bottom of the tiles edge to edge, and the control tray pinned at the bottom. Echoes keep coming after Do it, one at a time like the app's `EchoPresenter`: `CALL.followUps` ties a still-open promise and a figure to the lines that prompt them, each crossfading into the next in the stage's echo slot on phones and joining the Context panel's Related list on desktop, where the panel is docked. `BOARD` in `story/fixtures.ts` holds 39 Product conversations, six to eight per
+lane so every lane overflows the way a busy workspace does; only the pricing FAQ waits on Maya, so
+"1 waiting on you" and Needs me stay at one, and the topbar's "things this week" counts the cards
+active in the last seven days. The knows scene's Data circle reads `dataHistory(flash)` from
+`story/data-history.ts`: three days of Data chat around Sam's funnel sheet, with a second file
+(`TRIALS_SHEET`) answering Priya's trial question, so the camera lands in a lived-in circle. Phones
+get its `recent` slice, which stays shorter than the Product layer so the stacked canvas keeps its
+height. Each file card's target is `TARGETS.fileCard(sheet.id)`, so the scene clicks Sam's sheet
+and not whichever card comes first. Agent chains start collapsed, and the agent scene clicks the chain open. The agent composer shows the run's
+`StoryRunSettings` the way the dashboard does once a harness is locked: Claude Code, the model and the effort
+on desktop, and the provider icon, short model and effort in one control on phones. The agent scene frames the
+composer when the run opens, then moves up to the thread as the chain opens. When the
+dashboard changes again, diff its `circleChat/`, `ui/sidebar/` and `agents/` folders against this
+replica before trusting a scene.
+
+### After the story
+
+- **Testimonial.** `homepage/testimonial/`, unchanged from September: the dithered portrait and the
+  payoff sweep.
+- **Bento.** `after/BentoSection.svelte` lays seven cards out on three columns from 1100px (the second
+  and sixth span two), two columns from 600px, and one column below. Each card holds one inert fragment
+  from `after/bento/`, then its title and body.
+- **Bento motion.** `BentoCard.svelte` sets two attributes through an attachment (pointer listeners
+  on a static element would trip Svelte's a11y check). `data-held` lasts while a mouse or pen is over
+  the card, or while a finger is down: the edge brightens, and the card lifts 3px (mouse) or presses to
+  98.5% (touch). The article is a fixed hit box and `.bento-panel` inside it moves, so the lift never
+  pulls the edge out from under the pointer. The faint glare (`.bento-panel::before`) comes from
+  `bento/pointer-glare.ts`: one page-wide `pointermove` listener (mouse and pen only) and one rAF loop
+  for every card. Only the card under the pointer gets a glare; the loop writes `--bento-gx`,
+  `--bento-gy` and `--bento-glow` on it and eases them per frame (the glare trails the pointer at
+  120ms and fades over 280ms). Because the pointer's position is always known, the glare starts exactly
+  where the pointer enters and fades in there instead of sliding or popping. A card the pointer isn't
+  over is never written to, cards off screen are skipped through an `IntersectionObserver`, and the loop
+  stops once every card has settled. There is no parallax and no tilt. `data-play` is a one-shot
+  flourish, 1400ms, started on pointer enter or on a touch
+  `pointerup` (a scroll sends `pointercancel` instead, so scrolling never plays it), and cleared on its
+  own timer, never on leave. A flourish that is still running is never restarted, so a pointer that
+  leaves and comes back, or a second tap, lets it finish; the next one plays from rest. Every flourish starts and ends on the resting frame, so leaving mid-way
+  never snaps. Fragments own the hooks (`data-bento-sheen`, `-rise`, `-pulse`, `-flash`, `-cursor`,
+  `-caret`, `-flip`, `-code`, `-lift`, `-pop`, `-press`, `-bob`); the Instant card also targets the
+  dashboard's `data-chat-reactions` attribute, so check it after a replica sync. Reduced motion keeps
+  the edge change and drops the glare, every transform and every keyframe.
+
+  A card passed `rewinds` (the integrations page's Built in cards) plays a state change instead: it
+  rests on the moment's starting frame, `data-play` carries it to the finished frame and stays on,
+  and the card holds that frame while the pointer is over it and for 3s after the pointer leaves or
+  the tap ends. Then `data-rewind` crossfades back to the starting frame over 600ms (the duration
+  reaches the CSS as `--bento-rewind`). Hovering back in during the hold keeps the frame; hovering
+  in during the rewind plays again once it lands. Reduced motion shows the finished frame and never
+  plays.
+- **FAQ.** `after/FaqSection.svelte`: seven rows, all text visible, question left and answer right from
+  900px. Rules sit only between rows, with none above the first or below the last. The same copy feeds the `FAQPage` JSON-LD.
+- **Close.** `after/CloseSection.svelte`: the closing line, both CTAs, the code microcopy, and the
+  pebble sculpture.
+
+## Header, footer, and CTAs
+
+`HomeHeader.svelte` is sticky on every route: the logo, then About, Integrations, vs Slack, Sign in,
+and one compact primary button. It is transparent at rest; the dark band with blur fades in through
+a scroll-driven animation, and an `IntersectionObserver` sets `data-scrolled` where
+`animation-timeline` is unsupported. Below 800px About, Integrations, vs Slack and Sign in move into
+a menu: a two-line toggle right of the button opens `#homepage-menu`, a native `popover="auto"` panel
+under the header with the links as 52px rows. The popover gives Escape and tap-outside dismissal
+without JavaScript, links close it before navigating, the toggle's lines cross into an X and the
+header band turns solid while it is open, and a member with an app session sees no Sign in there.
+
+Everyone except a member whose session is past onboarding gets Sign in and "Get early access"
+(`PrimaryCta`); that member gets "Go to app" linking to `https://app.reintersect.com` instead. Sign
+in links to `https://app.reintersect.com/auth`, whose guard sends a visitor who already has a session
+on to their next onboarding step or into the app, so someone halfway through onboarding can get back
+from the landing. Both sets of anchors are always rendered; `data-app-session` on `<html>` picks one
+in CSS, so the swap needs no hydration and never changes anything for anonymous visitors. The session cookie is `HttpOnly` with
+`Domain=reintersect.com`, so only the server can see it: `/session` (`src/lib/server/app-session.ts`)
+answers `false` at once when the request has no `*.session_token` cookie, and otherwise forwards just
+the `session_token` and `session_data` cookies to the backend's `GET /user/auth-data` (the
+`STACK_BACKEND_PORT` loopback in a stack, `api.reintersect.com` otherwise, 3 second timeout) and
+applies the dashboard's own guard rule from `authGuard/decision.ts`: a `Full` response, a first and
+last name that aren't `"null"`, no open domain join offer, an active workspace, a member, and an
+active subscription. Any failure counts as signed out. The browser can't call the backend itself
+because its CORS check doesn't allow the apex, and `/` is ISR, so the page can't vary by cookie.
+`app-session.ts` beside the header fetches `/session` once per page load and keeps the answer in
+`localStorage` (`reintersect::app-session`); an inline head script reads it before first paint, so a
+returning member sees "Go to app" immediately and the fetch corrects it either way. When the rule in
+`decision.ts` changes, change `isPastOnboarding` with it. A domain join offer snoozed in an app tab
+lives in that tab's `sessionStorage`, so the landing can't see the snooze and keeps showing "Get
+early access" to that member. `HomeFooter.svelte` keeps the two bands (links and the outlined
+wordmark) with About, "Reintersect vs Slack", X, LinkedIn, the email address, and the postal address.
+Terms and Privacy stay out until those pages exist.
+
+`PrimaryCta` links to `signupHref()` from `src/lib/links.ts`, which points at
+`https://app.reintersect.com/auth`. The server renders the bare URL; on mount the component reads
+`location.search` and forwards an invite `code` (or its `ref` alias, sent as `code`) and every
+non-empty `utm_*` parameter. `TalkCta` links to `TALK_HREF`, Fabia's 30-minute Cal.com booking
+page. Sign in captures `landing_cta_clicked` with `destination: "signin"` and "Go to app" with
+`destination: "app"`; `PrimaryCta` and `TalkCta` capture it with their own `surface` and
+`destination`.
+
+`/about`, `/compare/slack` and `/integrations` end on the homepage's `CloseSection`, 224 px below
+their last section (152 px at 1100 px, 112 px on phones, counted from the close's own padding). Each
+passes its page as `surface`, so close clicks there record `about`, `compare` or `integrations`; the
+homepage keeps the default `close`. Their markdown ends with the same `CLOSE_BLOCKS` from
+`seo/markdown/blocks.ts`.
+
+## About and compare
+
+`/about` is a single reading column: the mission, then Team with the three co-founders from `copy/about.ts`, then Backed by. Each portrait is a
+`DitherImage` with the `portrait` preset over a dithered PNG stand-in, from
+`src/lib/assets/{fabia,bruno,powers}.jpeg` and `{fabia,bruno,powers}-dither.png` (the backers'
+live in `assets/backers/`). Re-render a stand-in whenever its photo changes; `assets/backers/SOURCES.md` describes how. Its JSON-LD adds the founders to the `Organization` node
+and a `Person` node for each person.
+
+`/compare/slack` has no app frames and no Slack UI. `CompareContrast` shows `COMPARE_THREAD` twice
+through `CompareThread` (replica avatars and chat rows), then `ComparePile` (the follow-up work
+Slack leaves behind: one card per file in `compare/pile/`, each wrapped in `PileCard`, with copy in
+`COMPARE_CONTRAST.slack`) against `CompareFlow` (what Reintersect does instead, built from the
+dashboard's own pieces: `PaneStatusEvent`, `DecisionCard`, the `MessageBody` mention chip,
+`RunCard` and `ReplyHint`, with copy in `COMPARE_CONTRAST.reintersect`). The pile lays out as two
+flowing columns rather than absolute positions, so card heights can change with copy and width;
+below 600px the columns use `display: contents` and the cards stack in story order. The pile and
+flow animate through `compare-pile.css` rules specific enough to beat the transition reset in
+`replica.css`; the figure gets `data-armed` on mount and `data-play` once its top enters the upper three quarters of the viewport (a `rootMargin`, not a
+ratio threshold, because the stacked mobile figure is taller than any viewport fraction can cover). `COMPARE_FACTS` feeds `CompareFacts`, three sourced facts
+from Slack's API terms and help pages. `CompareTable` takes `columns` and `rows` and renders both
+`COMPARE_ROWS` (Slack against Reintersect) and `COMPARE_ADDONS` (Claude in Slack, Linear in Slack,
+Notion, memory layers and a home-built company brain). `CompareProof` reuses the homepage's
+`TestimonialPortrait` and `TestimonialAttribution` with the quote from `TESTIMONIAL_COPY` in
+`copy/home.ts`. `CompareSwitch` holds Switch if and Stay on
+Slack if, then the integrations page's two bento cards under Moving over. Every claim links to the
+numbered source list in `COMPARE_SOURCES`; Slack, Claude Tag, Linear and Notion change often, so re-check
+each source before editing a claim that cites it.
+
+## Desktop download
+
+`/desktop` offers the download only on a Mac. The page is prerendered, so it renders both blocks and
+CSS picks one from a `data-mac` attribute on `<html>`: `MAC_PLATFORM_PROBE` in
+`components/desktop/platform.ts` sets it from `<svelte:head>` before first paint, and the component sets
+it again on client navigation, where an inline script never runs. A Mac means a platform matching
+`mac` (`navigator.userAgentData.platform`, else `navigator.platform`) with fewer than two touch points,
+which keeps iPads on the other block. Without JavaScript the page shows the "runs on macOS" line and
+the link to the web app. Clicks record `landing_cta_clicked` with surface `desktop` and destination
+`download` or `signin`. The icon is `src/lib/assets/reintersect-mac.png`, copied from
+`apps/desktop/icons/ProdIcon512.png`.
+
+## Integrations
+
+`/integrations` is one directory page in the about and compare rhythm: a heading column at 25% and
+content beside it, stacking below 900px. Space separates the sections (224 px, 176 px at 1100 px,
+128 px on phones); none has a rule. In order:
+
+- The intro with the live count.
+- **Coming from Slack or Discord**: `HistorySection` puts the homepage's `ImportFragment` and
+  `ConnectFragment` in homepage `BentoCard`s, under a line saying you can switch without starting
+  over or leaving anyone behind. Their titles and bodies are the homepage bento's
+  (`BENTO_SLACK_CARD` and `BENTO_CONNECT_CARD` in `copy/home.ts`), so the two pages say it one way.
+- **Built in**: `BuiltInSection` has a line under its heading saying GitHub, Linear and Granola sync
+  into the context graph as they change. It renders GitHub, Linear, Granola, MCP servers, Coding agents
+  and Webhooks in the same cards: GitHub and MCP span both columns. Coding agents reuses the
+  homepage's `MemoryFragment` with its usual flash. The others hold a moment from
+  `components/integrations/moments/` that replicates the app and pass `rewinds`, so each rests on
+  its starting frame (a draft pull request, an issue in progress, the Granola note alone, the agent
+  run before its tool call, the app log with three deploy events, copied from the dashboard's `AppLog`) and plays to the finished one. The moments' fixtures live in `moments/content.ts`,
+  their `data-int-*` states in `moments.css`, and `/__replica` shows them at every card width, at
+  rest, mid-play and held (`IntegrationMomentsGallery`).
+- **Build your own.**: `DevelopersSection` (`components/integrations/developers/`) breaks out of the
+  column grid. A frame pairs the scaffolded Task block's code with the block in a replica chat and
+  plays once when half of it has been in view for 200 ms, under the `hero` dither settling from
+  noise to order. Under it sit the developers.reintersect.com link (`DEVELOPERS_HREF`, same tab) and
+  `npm create reintersect@latest` with a copy button. Server render, no JavaScript and reduced
+  motion show the finished frame.
+- The catalogue, then the homepage's `CloseSection` ("Pick one thing to stop doing.", the
+  closing sculpture, and `PrimaryCta` and `TalkCta` on `surface="integrations"`), 224 px below it.
+
+Every page string comes from `copy/integrations.ts`; replica fixtures stay beside their moments.
+
+Two naming rules hold everywhere on the page, in its markdown, and in its metadata:
+
+- The catalogue's vendor is never named. The product is vendor neutral, and marketing follows.
+  `markdown.test.ts` fails if the integrations document contains it.
+- Slack and Discord are never called integrations. They are imports, plus Connect for sharing
+  channels with people who stay on them, so the catalogue drops their toolkits.
+
+### Live catalogue
+
+There is no committed snapshot and no capture script. `loadIntegrationsCatalog(fetch)` in
+`server/integrations/catalog.ts` calls the vendor's toolkit list,
+`GET https://backend.composio.dev/api/v3.1/toolkits?sort_by=usage&limit=1000` with an `x-api-key`
+header, and follows `next_cursor` until it is null (two requests today, capped at 20 pages). It reads
+`COMPOSIO_API_KEY` from `$env/dynamic/private` at request time, never at build: the key lives in the
+Vercel landing project's runtime environment, and local development gets it from Infisical because
+`pnpm --filter @reintersect/landing dev` already runs under `infisical run --env=dev`. A missing key or
+a non-OK response throws SvelteKit `error(503)`; there is no fallback data. Each of the three routes
+fetches on its own and is cached by ISR for an hour.
+
+`toolkits.ts` keeps toolkits that need auth, are not local and are not custom, drops `slack`,
+`slackbot`, `discord`, `discordbot` and `granola_mcp`, dedupes by slug, and keeps usage order. Each
+toolkit's vendor categories map to one or more page groups through the table in `groups.ts` (a toolkit
+with no mapped category is `other`), and the group labels live in `INTEGRATIONS_COPY.groups`. Names and
+descriptions have every en or em dash replaced with a comma, and descriptions are cut at a word
+boundary at 160 characters with an ellipsis. The count label is the live count rounded down to the
+hundred in `en-US` format ("1,600").
+
+### Search and paging
+
+The page's server load sends the count label, the group counts and the first 48 tools, so the first
+grid is server-rendered. The rest of the index loads once from `/integrations/catalog.json`, on the
+first search focus, category change or "Show more"; until then search filters the first 48. Search is
+case-insensitive and ranks name prefix matches, then other name matches, then description matches,
+each tier in usage order. The grid is paged, never virtualized: 48 tiles at a time with "Show more",
+and the results count is announced from an `aria-live="polite"` region while a search or category is
+active. A query with no match shows the empty line with its link to the developer docs. Search,
+results count and category share one full-width `.integrations-bar` at every width: the input fills it,
+the count follows the query, and the category `<select>` sits at the right end behind a short divider
+(248px, 208px at 1100px, 144px on phones). The bar draws the border, hover and focus ring for both
+controls. On desktop the toolbar sticks under the header.
+
+Each tile loads its logo from `/integrations/logo/[slug]`, a same-origin route that re-serves the
+backend's cached toolkit logo proxy (`TOOLKIT_LOGO_ORIGIN`, which answers 404 for the vendor's
+placeholder) under a 30-day cache, a locked-down CSP and `nosniff`. Same origin is the point: the API's
+CORS allows `*.reintersect.com` but not the bare `reintersect.com` the landing is served from, so a
+cross-origin logo would taint the canvas. The route fetches with the platform `fetch`, not SvelteKit's
+`event.fetch`: the latter adds the page's `Origin` header to cross-origin requests, and the API answers 403
+for origins it doesn't know, such as preview deployments. On load, `integrations/logo-fit.ts` draws the
+logo into a 64px canvas and measures its ink bounds. A logo is a tile when its bounds are square and
+at least half the canvas, and its silhouette (opaque pixels plus any holes cut into them) matches a
+rounded square with a corner radius of at most 35% at 96% overlap or better, with holes under half its
+area. That keeps lopsided shapes (Notion's cube, Google Calendar's pillow), discs and outlines off.
+A tile is cropped to its bounds with a 4% overscan and fills the 40px square edge to edge with a 12%
+white inner ring, 24% when the tile is dark (median luminance under 0.04 on a ring 10% in), so a black
+tile like Perplexity's or X's still has an edge against the page. A tile with holes (Tavily's arrows,
+Trello's lists) sits on a light underlay inset 2px, so the cut-outs read light as their designs
+expect. Everything else stays at 32px on the light square, unless 80% of its solid ink is light
+(luminance over 0.6, white and yellow marks), which gets a dark square with a faint ring instead. A
+failed image swaps to a monogram. GitHub and Linear carry the "Built in" badge.
 
 ## Typography and theme
 
@@ -50,85 +421,62 @@ plus a `Geist Fallback` face over local Arial or Helvetica with `size-adjust: 10
 `ascent-override: 97.93%`, `descent-override: 28.75%` and a `100 900` weight range, measured against
 the page copy so text set in the fallback wraps and sits where Geist will. Every sans stack reads
 `"Geist Variable", "Geist Fallback", sans-serif` (the tailwind `sans` family and the hard-coded
-`font-family` rules under `homepage/`); keep that order in any new rule. `SiteHead.svelte` preloads
-the latin file, whose hashed URL must equal the `src` of the latin face. The shared
-`@reintersect/tailwind-config/styles.css` carries no remote `@import`; Instrument Serif is imported
-by `apps/memo` alone, the only app that renders it.
+`font-family` rules under `src/lib/components/`); keep that order in any new rule. `SiteHead.svelte`
+preloads the latin file, whose hashed URL must equal the `src` of the latin face. The replica keeps the
+dashboard's own system font stack inside `.replica-root`.
 
 Server HTML renders the state each section is in at the instant JavaScript arms it, never a state
-JavaScript will immediately revert: the testimonial ships `data-reveal="armed"`, the footer wordmark
-ships `data-draw="armed"` with `pathLength="1"` on every outline path. One media list, `@media (prefers-reduced-motion: reduce), (scripting: none)`,
-restores the finished look for visitors without JavaScript or with reduced motion.
+JavaScript will immediately revert: the testimonial ships `data-reveal="armed"`, and the footer
+wordmark ships `data-draw="armed"` with `pathLength="1"` on every outline path. One media list,
+`@media (prefers-reduced-motion: reduce), (scripting: none)`, restores the finished look for visitors
+without JavaScript or with reduced motion.
 
-The selected
-homepage uses dark neutrals, off-white text, and selective brand violet independently of system
-appearance. `src/app.html` sets `class="dark"` statically on the document element, so the site is
-dark-only and carries no theme switch.
-
-Preserve the eleven-dot logo, locked hero heading and paragraph, supplied Konsti / Hexclave (YC S24)
-testimonial and attribution, closing heading, and footer wording. Metadata changes go through
-`src/lib/seo/index.ts` and must keep `src/lib/seo/index.test.ts` green.
+`src/app.html` sets `class="dark"` statically on the document element, so the site is dark-only and
+carries no theme switch. Tailwind scans `packages/ui` only for the Blobatar avatar and the skeleton it
+renders (`tailwind.config.ts`), the components the landing imports.
 
 ## SEO and answer engines
 
-`robots.txt` allows every crawler. Search crawlers, answer engines, and training crawlers all get
-the page, which is a deliberate owner decision rather than a default: the body is `User-agent: *`
-with `Allow: /`, the advisory `Content-Signal: search=yes, ai-input=yes, ai-train=yes` line stating
-the same permission in Cloudflare's format, and the sitemap URL. Nothing is disallowed, `/_app/`
-included, because Googlebot renders the page. `sitemap.xml` lists the single indexable URL and
-carries no `lastmod`; there is nothing to source one from, and a deploy stamp would claim a change
-that did not happen.
+`src/lib/seo/pages.ts` registers the five indexable pages in `SEO_PAGES` (`HOME_PAGE`, `ABOUT_PAGE`,
+`COMPARE_SLACK_PAGE`, `INTEGRATIONS_PAGE`, `DESKTOP_PAGE`), each with its title, description, markdown
+path, `revision`, and its own sharing image. The sitemap, `llms.txt`, the meta tags, and the markdown
+responses all read that registry, so they cannot drift apart. Titles put the page first and the brand
+last after a spaced hyphen ("Integrations - Reintersect"); the homepage and the Slack comparison lead
+with the brand instead. Titles carry no trailing period, stay within 60 characters, and descriptions
+run 120 to 160; `seo/index.test.ts` enforces both, plus the banned wording and the no-dash rule, for
+every title, description, and sharing image alt. Error pages read "These paths didn't cross -
+Reintersect" and "This page didn't load - Reintersect".
 
-`SITE_JSON_LD` publishes one `Organization` node and one `WebSite` node, rendered by `SiteHead` as a
-single `application/ld+json` block. Both carry `ORGANIZATION_DESCRIPTION`, so the one-sentence
-definition of the product is identical in the meta description, the structured data, and the
-markdown rendering. There is no `SoftwareApplication` node: it needs offers or ratings to be
-complete, a pre-launch product has neither, and Google flags incomplete claims.
+`robots.txt` allows every crawler. Search crawlers, answer engines, and training crawlers all get the
+pages, which is a deliberate owner decision: the body is `User-agent: *` with `Allow: /`, the advisory
+`Content-Signal: search=yes, ai-input=yes, ai-train=yes` line, and the sitemap URL. Nothing is
+disallowed from the site itself, `/_app/` included, because Googlebot renders the page. Only
+`/__og` and `/__replica`, which answer 404 in production, and the private `/session` endpoint are
+disallowed.
 
-The three inert product replicas carry `data-nosnippet`: `hero-product-display` in
-`HeroPreview.svelte`, `chapter-product-stage` in `ProductScene.svelte`, and `feature-art` in
-`FeatureIllustration.svelte`, each covering its descendants. Only Google honours the attribute,
-across snippets, AI Overviews, and AI Mode. Every other crawler reads the server-rendered HTML,
-replicas included, which is why the markdown alternate exists: one plain-text representation of the
-page in reading order, with the demonstration copy labelled as narration.
+JSON-LD is per route. The homepage carries `Organization`, `WebSite`, and the `FAQPage` built from the
+FAQ copy. `/about` adds the founders to `Organization` and a `Person` node per person.
+`/compare/slack` adds a `WebPage` node with its `dateModified`, and `/integrations` a `CollectionPage`
+node of the same shape. There is no `SoftwareApplication` node:
+a pre-launch product has no offers or ratings to make it complete.
 
-`src/lib/seo/markdown.ts` renders `renderHomepageMarkdown()` and `renderLlmsTxt()` from the page's
-own text, so the markdown alternate is the whole homepage rather than a summary. It opens with the title, the
-organization description and the hero paragraph's tail, the early-access invitation, a sentence
-naming the animated demonstrations as the core experience and pointing at the homepage, and the
-hero's sr-only figcaption as `Screen reader narration of the opening demonstration`. Each chapter
-then follows as its title, its introduction, `Screen reader narration of the <label> demonstration`
-carrying that chapter's `description`, and every feature of that chapter as an `###` heading with
-its `summary` and `detail`. The supporting section, the supplied testimonial and its attribution,
-the contact email and social links, and the footer line close it.
+Every scene frame carries `data-nosnippet`, which only Google honours. Every other crawler reads the
+server-rendered replica too, which is why each page has a markdown alternate: the page's text in
+reading order, with each demo's narration labelled as screen-reader narration. `markdown.test.ts`
+keeps the workspace name "Fathom" and the full names Sam Rivera and Leo Park out of every document,
+since Fathom is a real company an engine could otherwise associate with Reintersect. The integrations
+document is the one exception for "Fathom": the real Fathom toolkit is in the catalogue, so the test
+allows it only as a tool list item and still keeps the demo cast out.
 
-The demo cast and the checklist story therefore appear, inside the labelled narration and the
-feature details, as narration of a demonstration rather than as fact. Two things stay out of both
-documents, and `markdown.test.ts` asserts it: the fictional workspace name "Fathom", which belongs
-to a real company an engine could otherwise associate with Reintersect, and the full names Sam
-Rivera and Leo Park. `renderLlmsTxt()` keeps the llmstxt.org shape, a heading, the organization
-description as a blockquote, a short paragraph on who the product is for and its pre-launch status,
-and a page list that names the homepage as the core experience and the markdown alternate as its
-complete text.
+The integrations markdown renders the page text and then every tool name under its first group's label,
+as plain lists, so an agent can answer "does Reintersect work with X". It lists names only, never the
+vendor's descriptions.
 
-`renderHomepageMarkdown()` reaches clients two ways: at `HOMEPAGE_MARKDOWN_URL`, the absolute
-`<link rel="alternate" type="text/markdown">` in the homepage head, and through the `/llms.txt` page
-list. The path is `/agents/homepage-2026-09.md` and must never end in `index.md`: Vercel treats an
-emitted `index.md` as the directory index for `/`, answers the markdown URL with the HTML 404, and
-agents then keep serving an old cached copy. `HOMEPAGE_CONTENT_REVISION` in `src/lib/seo/index.ts`
-is the sitemap `<lastmod>`; update it when the homepage copy materially changes, and bump the date in
-`HOMEPAGE_MARKDOWN_URL` and the route directory with it so agents that cached the old document fetch
-the new one.
-
-`HOMEPAGE_INTRODUCTION_TAIL`, the hero narration, and the testimonial quote and attribution are
-plain string constants in `markdown.ts` that duplicate copy the page renders. Change them together
-with the hero paragraph and its figcaption in `Homepage.svelte` and the components under
-`homepage/testimonial/`, and keep `markdown.test.ts` green.
-
-`src/hooks.server.ts` redirects `/about` and `/manifesto` to `/` with a 301. Both URLs were live for
-months, so index entries and external links may still point at them. Delete the redirect map and its
-cases in `hooks.server.test.ts` after 90 days of no requests to either path in Vercel logs or Search
-Console following the deploy.
+Markdown paths carry a date (`/agents/homepage-2026-10.md`) and must never end in `index.md`: Vercel
+treats an emitted `index.md` as the directory index for `/` and answers the markdown URL with the HTML
+404. When a page's copy materially changes, update its `revision` in `pages.ts` and bump the date in its
+markdown path and route directory together, so agents that cached the old document fetch the new one.
+Leave a 301 at the old path, as `/agents/homepage-2026-09.md` does.
 
 `static/` carries the brand icon set (`favicon.ico`, `favicon.svg`, `apple-touch-icon-180x180.png`,
 `pwa-192x192.png`, `pwa-512x512.png`, `maskable-icon-512x512.png`) copied from
@@ -136,272 +484,215 @@ Console following the deploy.
 `site.webmanifest`. Regenerate the set in the dashboard, then copy the files across; `src/app.html`
 links the icons and the manifest and `src/error.html` links the icons.
 
-Four items are deferred, each with the trigger that reopens it. Mounting the product replicas on the
-client only would take the fictional copy out of the HTML for every crawler, at the cost of the
-contract that the hero and feature cards paint before JavaScript; revisit it when a monthly "What is
-Reintersect?" probe on ChatGPT search, Perplexity, Claude, AI Mode, or Copilot repeats a fixture name
-as fact. A visible FAQ block is new page copy and needs its own copy pass. An IndexNow key file and a
-post-deploy ping wait on Bing Webmaster Tools verification. ISR on `/` shipped on 2026-09-11; verify
-it on a preview deploy with a second `curl -I` showing `x-vercel-cache: HIT`, a
-`curl -H 'Accept: text/markdown'` returning the markdown, and a no-JS form submit (`POST /?/remote=…`)
-still reaching the function.
+The landing app ships no `@qwik.dev/partytown` snippet, `posthog-js` is a runtime dependency, and
+`build.sourcemap` is `false` in `vite.config.ts`, so no source maps are published.
 
-The landing app ships no `@qwik.dev/partytown` snippet; the catalog entry stays because
-`apps/dashboard` still uses it. `botid` is gone, `posthog-js` is a runtime dependency, and
-`build.sourcemap` is `false` in `vite.config.ts`, so no source maps are published. None of this
-changes a user-observable product outcome, so the metadata, the discovery files, and the sharing
-image add no analytics events.
-
-## Analytics loading
+## Analytics
 
 `src/lib/analytics/` owns the PostHog client. `posthog-js` is never a static import: `+layout.ts`
-calls `startAnalytics` with the token, `api_host`, `ui_host` and `defaults`, which waits for the
+calls `startAnalytics` with the token, `api_host`, `ui_host`, and `defaults`, which waits for the
 `load` event and then an idle callback (2.5 s timeout, `setTimeout` fallback where
-`requestIdleCallback` is missing) before it `import()`s the library and calls `init`. `capture` and
-`identify` are the only entry points components use (`Waitlist.svelte`, `feature-analytics.ts`,
-`error-analytics.ts`); calls made before the client is ready are queued (32 entries) and replayed in
-order once `init` returns, and every path swallows errors, so analytics can never break the page.
-Event names and properties are typed through `AnalyticsEvents`, which extends
-`LandingAnalyticsEvents` with `waitlist_joined`. The `$pageview` still fires from `init`, one to
-three seconds later than a static import would; an event captured in the first seconds and lost to a
-closed tab is accepted rather than adding `sendBeacon`. Session replay is initialised with
-`session_recording.blockSelector` set to `.product-replica`, so the hero preview and the four chapter
-demonstrations appear in recordings as same-sized placeholders and their per-frame style mutations
-are never serialised; the recorder was the largest single script cost on the page before that. Tests
-mock `$lib/analytics`, not `posthog-js`. Tailwind scans `packages/ui` only for the dialog, the Blobatar avatar and the skeleton
-(`tailwind.config.ts`), the three components the landing imports, which keeps the layout stylesheet
-to about 23 KB instead of the dashboard's full utility set.
+`requestIdleCallback` is missing) before it `import()`s the library and calls `init`. `capture` is the
+only entry point; calls made before the client is ready are queued (32 entries) and replayed in order,
+and every path swallows errors, so analytics can never break the page. The landing captures no email
+and calls no `identify`.
+
+| Event | Properties | Captured by |
+| --- | --- | --- |
+| `landing_cta_clicked` | `surface` (`bento` for a CTA inside a homepage bento card), `destination` (`signup`, `signin`, `talk`, `download`, `app`, `developers`) | `PrimaryCta`, `TalkCta`, `HomeHeader` (Sign in, "Go to app"), `DesktopPage`, `DevelopersSection` (the developers.reintersect.com link) |
+| `landing_demo_controlled` | `scene`, `action` (`pause`, `play`, `replay`, `seek`) | `SceneControls` |
+| `landing_scene_reached` | `scene`, once per scene per page view | `scene-player.svelte.ts` |
+| `landing_ornament_touched` | `surface`, `gesture`, `pointer_type`, once per gesture per surface | `createOrnamentCapture` in `ornament.ts` (sculpture, wordmark, portrait) |
+| `landing_error_viewed` | `status` | `ErrorPage` |
+| `landing_integrations_searched` | `query` (trimmed, lowercased, at most 60 characters), `category` (a group id or null), `results` | `CatalogSearch`: 800 ms after typing stops once the query has two characters, and on every category change |
+| `landing_command_copied` | `surface`, `command` (`create_app`) | `CopyCommand`: after the clipboard write succeeds |
+
+`landing-events.ts` holds the page events and their helpers; `types.ts` holds `AnalyticsEvents` and
+the ornament types. `/about`, `/compare/slack` and `/integrations` rely on `$pageview`. Automatic scene
+playback adds no event of its own.
+
+Invite codes are secrets, as in the dashboard. `init` passes `before_send: redactInviteCodes` from
+`redact.ts`, which removes the `code` and `ref` query parameters from every string value in an event's
+`properties`, `$set`, and `$set_once` before it leaves the browser. That covers `$current_url`,
+`$referrer`, `$pathname`, their `$initial_` and `$session_entry_` copies, and the CTA's `href` inside
+autocapture's `$elements_chain`. Session recording snapshots (`$snapshot_data`) are passed through
+untouched. Session replay sets `session_recording.blockSelector` to `.scene-frame`, so the scene frames
+appear in recordings as same-sized placeholders and their per-frame style mutations are never
+serialised.
+
+Tests mock `$lib/analytics`, not `posthog-js`, except `index.test.ts`, which mocks the library to
+cover the loader.
 
 ## Icons
 
-Icons are one SVG sprite. `src/lib/components/Icon.svelte` exports `LUCIDE_ICON_IDS` from its
-module script (a literal array, one kebab-case id per icon the site uses) and renders
-`<svg><use href="/lucide.svg#<id>"></use></svg>` with the same attributes the `@lucide/svelte`
-components emitted (`width`/`height` from `size`, `stroke-width` from `strokeWidth`, `fill="none"`,
-round caps and joins, `lucide-icon lucide lucide-<id>` classes, so every existing `svg` selector
-still matches). `vite-plugin-lucide-sprite` in `vite.config.ts` reads that array, builds
-`lucide.svg` from `lucide-static` (pinned to the same version the components came from, so the
-glyphs are identical), serves it in dev and emits it in the build. Use `<Icon id="check" size={16} />`;
-adding an icon means adding its id to the array, and the build fails on an id that `lucide-static`
-does not know. The sprite replaced about 490 inline SVGs (roughly 220 KB of server HTML and 700 DOM
-nodes) and took the icon components out of the JavaScript bundle. Do not add `@lucide/svelte` back
-to the landing's dependencies; the shared UI package still imports it for its own controls, which is
-why `vite.config.ts` lists it in `ssr.noExternal`: SvelteKit only bundles Svelte libraries that are
-the app's own dependencies, and an externalised `.svelte` file crashes Node's loader in both the dev
-server and the deployed function.
+Icons are one SVG sprite. `src/lib/components/Icon.svelte` exports `LUCIDE_ICON_IDS` from its module
+script (a sorted literal array, one kebab-case id per icon the site uses) and renders
+`<svg><use href="/lucide.svg#<id>"></use></svg>` with the attributes the `@lucide/svelte` components
+emitted (`width` and `height` from `size`, `stroke-width` from `strokeWidth`, `fill="none"`, round caps
+and joins, and `lucide-icon lucide lucide-<id>` classes). `vite-plugin-lucide-sprite` in
+`vite.config.ts` reads that array, builds `lucide.svg` from `lucide-static` (pinned to `0.482.0`, the
+version the dashboard's icons match), serves it in dev, and emits it in the build. The plugin resolves
+`lucide-static` at runtime, so keep it in the landing's `devDependencies`. Use
+`<Icon id="check" size={16} />`; adding an icon means adding its id to the union and the array, and the
+build fails on an id that `lucide-static` does not know.
+
+The replica uses the sprite for every lucide glyph. The one custom glyph, the composer's GIF button, is
+`replica/base/GifGlyph.svelte`. Do not add `@lucide/svelte` back to the landing's dependencies; the
+shared UI package still imports it for its own controls, which is why `vite.config.ts` lists it in
+`ssr.noExternal`.
 
 ## Sharing image
 
-`static/homepage-og.png` is the single sharing image for every route, a 2400 x 1260 capture of
-`src/lib/components/og/OgCard.svelte`: the wordmark top-left at 216px wide, 64px from the left and
-44px from the top; the desktop hero product frame from 176px down, 1072px wide so its left edge
-aligns with the wordmark, clipped by the 1200 x 630 card on the `#080809` ground; and the hero dither
-preset rising 84px above the frame so the light never sits beneath the wordmark. It is a rendered
-composition of the real components, not raster art.
+Every indexable page has its own 2400 × 1260 sharing image, captured at device scale 2 from a card in
+`src/lib/components/og/`: `static/homepage-og.png` from `OgCard.svelte`, and `static/og/about.png`,
+`compare-slack.png`, `integrations.png`, and `desktop.png` from `OgAbout`, `OgCompare`,
+`OgIntegrations`, and `OgDesktop`. Each card is 1200 × 630 on the `#080809` ground with the wordmark
+in the same top-left spot. `OgCompare` puts the same chat side by side under Slack and Reintersect
+labels at 0.8125 scale: the Slack window with the pile spilling off the bottom, and the Reintersect
+window with its flow under the hero dither stand-in. `OgAbout` sets the three co-founders'
+`AboutPortrait`s, so the dither renders live at full resolution, in three columns spanning the same
+64px margins as the header, with names and roles under them and "Based in San Francisco." top
+right. `OgIntegrations` puts the muted Slack, Discord, GitHub, Linear, Granola, Claude, and Codex marks
+bottom-left, 44px from the bottom to mirror the wordmark's 44px from the top, centres "Bring
+everything with you." between the two, and fills the right with a Frame running between the same
+44px margins: the homepage's settled `REMEMBERS_HISTORY` thread in `ChatView` at 0.7 scale (Maya and
+Leo settling on three steps, Maya asking @Reintersect, the finished Claude Code run, and the pull
+request) above the composer, its top fading out under a 72px mask.
+`OgDesktop` left-aligns the Mac app icon above "Reintersect for Mac", with no dither and no lead.
+The capture also waits for every dither image on a card to be ready.
 
-`/__og` serves that card on a development server and answers 404 anywhere else, so the composition
-can be inspected at 1x and 2x in a browser before it is captured. Capture it with the landing profile
-running:
+The homepage card has the wordmark top-left at 216px wide, 64px from the left and 44px from the top, and the hero
+canvas from 176px down, 1072px wide, clipped by the card. The canvas is `HeroCanvas` at
+`HERO_TIMELINE.frameAt(posterMs).state`, the hero's poster frame just before the tag preview, rendered
+on a 1280 × 560 canvas (`CANVAS_HEIGHT` in `OgCard.svelte`, shorter than the homepage hero's 720) and
+scaled to 1072px. Above it, `DitherField` with the `hero` preset and the
+`standin` prop shows the CSS stand-in only, so the card needs no WebGL and renders the same on every
+machine. It is a composition of the real components, not raster art.
+
+`/__og?card=<id>` serves a card on a development server and answers 404 anywhere else. Capture one, or
+every card with `all`, with the landing profile running:
 
 ```sh
-pnpm stack exec -- pnpm --filter @reintersect/landing og:capture
+pnpm stack exec -- pnpm --filter @reintersect/landing og:capture --card all
 ```
 
 `scripts/capture-og.ts` reads `STACK_LANDING_PORT` and throws when it is unset rather than guessing a
-port. It launches headless Chromium with `--enable-unsafe-swiftshader`, a 1200 x 630 viewport at
-`deviceScaleFactor` 2, `reducedMotion: "reduce"` and `colorScheme: "dark"`, and aborts the PostHog
-and Google Fonts requests. Reduced motion pins the dither breath at its first frame and removes the
-crossfades, and SwiftShader makes the render machine-independent, so the command produces a
-byte-identical PNG every time; capture twice to different paths and `cmp` them to confirm it.
+port. It launches headless Chromium with a 1200 × 630 viewport at `deviceScaleFactor` 2,
+`reducedMotion: "reduce"`, and `colorScheme: "dark"`, and aborts the PostHog and Google Fonts
+requests. For each card it waits for `document.fonts.status === "loaded"` and for every dither field
+on the card to reach `dither-fallback`, decodes every image, waits two animation frames, and refuses
+to write the file if the page threw, if the wordmark mask appears other than once, or if the card is
+not exactly at 0,0,1200,630. `--card` takes `home` (the default), `about`, `compare-slack`,
+`integrations`, `desktop`, or `all`; `--scale` changes the device pixel ratio and `--out` writes a
+single card somewhere other than its file in `static/`. The script prints the PNG's width, height, and byte count and fails above
+4 MB, inside X's and LinkedIn's 5 MB limit, with a hint to rerun at `--scale 1`.
 
-`dither/gl.ts` asks for its WebGL2 context with `failIfMajorPerformanceCaveat: true`, which
-SwiftShader answers with `null`, so a capture-only `addInitScript` rewrites that one attribute and
-leaves the rest of the request alone. The script then waits for `document.fonts.status === "loaded"`
-and for the card's dither field to reach `dither-ready` or `dither-fallback`, decodes every image,
-waits two animation frames, and refuses to write the file if the page threw, if the field fell back
-to the CSS stand-in, if the wordmark mask appears more than once, or if the card is not exactly at
-0,0,1200,630. `--standin` skips the shim and accepts the CSS stand-in, `--scale` changes the device
-pixel ratio, and `--out` writes somewhere other than `static/homepage-og.png`. The script prints the
-width, height, and byte count from the PNG header and fails above 4MB, inside X's and LinkedIn's 5MB
-limit, with a hint to rerun at `--scale 1`.
-
-`OG_IMAGE_WIDTH` and `OG_IMAGE_HEIGHT` in `src/lib/seo/index.ts` are the dimensions social scrapers
-read, so they have to equal the captured file, 2400 x 1260 today. The image URL carries a `?v=`
-query; bump it whenever the capture changes, because LinkedIn, X, and Facebook cache their scrapes by
-URL.
-
-## Waitlist
-
-`src/lib/components/Waitlist.svelte` is the shared conversion component. Its remote functions in
-`src/lib/remote` retain the existing signup path and count query. The helper renders a fixed
-509 placeholder count on the server and while the query is pending or failed, then rolls each digit
-to the returned count (`RollingCount.svelte`, an odometer whose columns the server renders
-statically, so hydration changes nothing and only a later value change animates; reduced motion
-swaps instantly). The status line under the field is screen-reader-only, since the button already
-names the pending and joined states; a failed submit takes over the helper line in place with the
-retry message. The count arrives a microtask after hydration and changes only the digits in place: the long string never
-wraps at any width the narrow-width `min-height` rules do not already reserve (measured 2026-09-11:
-314px at 12px in a hero form that is never narrower than 328px above 359px viewports, 371px at
-14px in a closing form of 552px and up above 599px). Do not await the query inside the component:
-an `await` in `$derived` switches the whole SSR render into async mode and measured 65 to 75ms TTFB
-against 14 to 18ms without it. The
-existing count endpoint adds 407 to database rows; do not describe that total as verified customer
-or active-team usage.
-
-`waitlist_joined` is captured only after confirmed signup success, with `surface` set to `hero` or
-`closing`. Duplicate submissions are disabled, recoverable errors remain visible, and analytics
-failure does not reverse a successful signup. Decorative product playback adds no analytics event.
-Routes containing remote query or form functions cannot prerender.
-
-## Static hero preview
-
-`src/lib/components/homepage/HeroPreview.svelte` renders desktop and compact `ProductCanvas`
-instances during SSR. `hero-preview.css` chooses the visible layout through container queries,
-without a JavaScript width probe or initial mobile layout on desktop. On the client the component
-keeps only one of the two: each replica sits behind `{#if !(browser && compact)}` or
-`{#if !browser || compact}`, with `compact` seeded from a `(max-width: 695px)` media hint and then
-settled by `bind:clientWidth` against the 600px container breakpoint in the same flush, so the
-first paint is unchanged and the hidden replica's nodes are dropped instead of hydrated.
-
-The hero begins at the top of the conversation and includes the full published Decision and
-completed agent card. Its height follows the content, and the reply feed is excluded from this
-static excerpt. Fully inserted conversation Decision slots use normal document flow; fully
-published Decision stacks use intrinsic height. Neither depends on a first client measurement to
-reserve its space. Keep these rules when changing hero framing so hydration does not move the body
-or leave either card clipped.
-
-## Four chapter demonstrations
-
-Discuss covers the draft, the related conversation, and the human replies. Decide shows direct Resolve
-and the native gathering, extracting, and composing states. Remember follows a citation and updates
-the Decision after a clarification. Build together starts execution, shows shared agent work and
-checks, opens a draft PR, and returns to the originating conversation.
-
-| File under `src/lib/components/homepage/` | Responsibility |
-| --- | --- |
-| `Homepage.svelte`, `chapters.ts`, `chapters.css` | Four sections in native page flow, copy, captions, and responsive layout. |
-| `ChapterDemo.svelte` | Per-chapter elapsed time, completion, manual Pause/Resume, Replay, and lazy playback loading. |
-| `chapter-coordinator.ts`, `visibility.ts` | Select at most one visible eligible chapter; pause offscreen and while the document is hidden. |
-| `chapter-playback.ts` | Client-only `requestAnimationFrame` clock (`performance.now()` deltas, GSAP-style lag smoothing: a gap above 500ms advances 33ms) that advances local elapsed time. |
-| `chapter-timeline.ts` | Pure mapping from chapter and elapsed time to fixture state and cursor cues. |
-| `ProductScene.svelte`, `chapter-camera.ts`, `StoryCursor.svelte`, `cursor-target.ts` | Fixed-canvas chapter framing, native shimmer clock, and pre-action cursor target measurement (inline-opacity walk and a cached target node per key; no measurement while the cursor idles invisibly). The scene server-renders both replica variants and the CSS container query picks one before hydration; on the client only the measured variant is mounted (`{#if !(browser && compact)}` / `{#if !browser \|\| compact}`, `compact` seeded from a `(max-width: 599px)` hint and settled by `bind:clientWidth` in the same flush), and one timeline frame is computed per tick. |
-| `product/` | Typed illustrative data and faithful dashboard component replicas. |
-
-Page scrolling remains native. A chapter becomes ready after 60% normalized visibility for 200ms;
-the current chapter may continue down to 35%. Visibility uses the smaller of frame and viewport
-height. Offscreen or hidden-document playback pauses and later resumes at the saved time. Each
-chapter plays once and remains on its final frame until Replay resets it. Explicit Pause persists
-until Resume or Replay.
-
-The playback clock loads lazily when a visible chapter needs playback; there is no animation
-library in the landing bundle. The implementation does not capture wheel or touch gestures, animate
-page scroll, or use scroll plugins. Timelines, observers, listeners, and pending work are cleaned up
-on unmount. The chapter coordinator observes its sections at 5% intersection steps and looks entries
-up by element; the dither fields, the closing sculpture and the feature-card glow all measure the
-DOM at most once per animation frame (the sculpture also caches its pointer rectangles until the
-next scroll or resize, defers its environment bake to an idle callback, and caps its pixel ratio at
-2 on phones and 1.5 elsewhere). Chapter stages and the hero preview carry `contain: layout paint`. Reduced motion and a failed playback import render each
-chapter's static final frame with the same explanations and captions. The product frames are inert
-and hidden from assistive technology; captions and keyboard-accessible playback controls remain
-outside them. Reduced-motion and unavailable playback states omit the controls.
+`shareImage()` in `src/lib/seo/pages.ts` carries the dimensions social scrapers read, so its `width`
+and `height` must equal the captured files. Each URL carries a `?v=` query; bump it whenever that card
+changes, because LinkedIn, X, and Facebook cache their scrapes by URL. Each page's alt text lives with
+its copy (`SITE_META.shareImageAlt` and each page copy's `shareImageAlt`) and describes what its card
+shows.
 
 ## Error page
 
 `src/routes/+error.svelte` renders `src/lib/components/error/ErrorPage.svelte` with the `status` and
 `href` from `$app/state`, reusing the homepage world: `HomeHeader.svelte`, the two-band
-`HomeFooter.svelte`, the `#080809` ground, Geist, and the closing invitation's 7fr/5fr grid with the
-mark above the copy at 1100px and below. A 404 says "These paths didn't cross." and offers a violet
-"Go to the homepage" button beside a "Get early access" link to `/#early-access`; every other status
-says "This page didn't load." and offers "Try again", a full document reload through
-`data-sveltekit-reload`, with a quiet "Error {status}" line after the actions. `error/ErrorMark.svelte`
-reuses the closing sculpture's WebGL scene with `holdAssembly` and the authored offsets in
-`error/scatter.ts`, so the ten graphite pebbles rest scattered until the pointer enters or focus
-lands on the home link, then settle into the exact mark over 1600ms with a 24ms per-pebble stagger
-and stay assembled. `error/ScatteredMark.svelte` is the server-rendered SVG of the same scattered
-pebbles; it stands in before the scene is ready, wherever WebGL2 is unavailable, and under reduced
-motion, where the assembly is instant. `src/error.html` is the static dark fallback for layout-level
-failures. The browser captures `landing_error_viewed` once on mount with its `status`; the mark
-motion and the footer add no events.
+`HomeFooter.svelte`, the `#080809` ground, Geist, and the same 7fr/5fr grid as the close section,
+with the mark above the copy at 1100px and below. A 404 says "These paths didn't cross." and offers a violet "Go to
+the homepage" button beside the "Get early access" link (`PrimaryCta` with `surface: "error"`); every
+other status says "This page didn't load." and offers "Try again", a full document reload through
+`data-sveltekit-reload`, with a quiet "Error {status}" line after the actions.
+`error/ErrorMark.svelte` reuses the closing sculpture's WebGL scene with `holdAssembly` and the
+authored offsets in `error/scatter.ts`, so the ten graphite pebbles rest scattered until the pointer
+enters or focus lands on the home link, then settle into the exact mark over 1600ms with a 24ms
+per-pebble stagger and stay assembled. `error/ScatteredMark.svelte` is the server-rendered SVG of the
+same scattered pebbles; it stands in before the scene is ready, wherever WebGL2 is unavailable, and
+under reduced motion, where the assembly is instant. `src/error.html` is the static dark fallback for
+layout-level failures.
 
 ## Raster images
 
-Every raster the page renders lives under `src/lib/assets/` and, with one exception, goes through
+Every raster the page renders lives under `src/lib/assets/` and goes through
 `@sveltejs/enhanced-img`, which emits a `<picture>` with avif, webp, and a fallback format, hashed
-immutable URLs, and the intrinsic `width` and `height`. Use the static string form with pinned
-widths and a `sizes` that names the largest slot the image fills, for example `?w=24;48;72` with
-`sizes="24px"` for the Fathom tile in `product/ProductSidebar.svelte`. The exception is the demo
-cast: `product/PersonAvatar.svelte` appears about 270 times on the page, so it is one `<span>` whose
-background is a CSS `image-set()` of the checked-in `*-80.webp`, `*-160.webp` and `*-256.webp`
-portraits (generated once from the 256px sources; regenerate all three when a portrait changes),
-which selects by device pixel ratio exactly as the old `sizes="80px"` srcset did without five DOM
-nodes per avatar. Those imports carry `?no-inline`: Vite inlines assets under 4 KB as base64
-otherwise, which would put the whole image into every span's inline style in the server HTML. The
-generated `enhanced:img` candidates carry `w` descriptors, so an element
-without `sizes` is treated as full-viewport and always fetches the largest variant, and the plugin
-never upscales, so widths above the source collapse into duplicates rather than larger files. A
-`?enhanced` import only types when the specifier ends in `?enhanced`, so directives cannot ride on
-an imported `Picture`; keep those imports for images whose default half and full width pair is
-already right, such as the 640px testimonial photo in `testimonial/TestimonialPortrait.svelte`.
-That photo is a WebGL texture rather than an `<img>`: `dither/image-field.ts` `loadPicture` builds a
-detached `<picture>` from the `Picture` sources with the slot's `sizes`, lets the browser pick the
-format and width, decodes it, and uploads the resulting image. The dithered stand-in beside it is
-an ordered dither drawn with `image-rendering: pixelated`, so it pins `?w=298&format=webp;png&lossless=true`
-because lossy avif or webp would smear the pattern. Judge format fidelity from the production build:
-the dev server re-encodes `node_modules/.cache/imagetools` hits through a fresh sharp pipeline, so a
-lossless webp arrives as lossy VP8 with an `image/undefined` content type. `static/` holds only the
-icon set, `site.webmanifest`, and `homepage-og.png`, which crawlers and social scrapers fetch by
-stable URL.
+immutable URLs, and the intrinsic `width` and `height`. Pin a width ladder that covers the slot at 1x
+to 2x (3x on phones) and never exceeds the source, and pass a `sizes` that names the largest slot the
+image fills. Markup with a fixed image uses the static string form (`src="$lib/assets/x.png?w=128;256;384"`).
+An image that is passed around as data is imported as a `Picture` with its directives before
+`&enhanced`, such as `x.jpg?w=200;320;480;640&enhanced`; `src/enhanced-images.d.ts` types that form,
+because the plugin only declares the bare `?enhanced`. The generated candidates carry `w`
+descriptors, so an element without `sizes` is treated as full-viewport and always fetches the largest
+variant, and the plugin never upscales. Replica avatars name twice their rendered size in `sizes`,
+because the scene camera zooms the canvas up to about 2x. The integration catalogue's vendor logos are
+the one exception: they come from the logo API at runtime as plain `<img>` elements.
+
+The testimonial and `/about` portraits are WebGL textures as well as `<img>` stand-ins:
+`dither/image-field.ts` `loadPicture` builds a detached `<picture>` from the `Picture` sources with the
+slot's `sizes`, lets the browser pick the format and width, decodes it, and uploads the result. The
+testimonial's dithered stand-in pins `?w=298&format=webp;png&lossless=true` and `sizes="298px"`,
+because lossy avif or webp would smear the pattern; the `/about` stand-ins are four-colour PNGs
+imported the same way at 313 wide. Judge format fidelity from the production build: the dev server
+re-encodes `node_modules/.cache/imagetools` hits through a fresh sharp pipeline. Every stand-in is
+the shader's first frame (elapsed 0, light at the preset's `rest`, lens closed) at device pixel
+ratio 2 for the desktop slot, one canvas pixel per CSS pixel, from the 640 wide candidate the ladder
+serves at that ratio (Jeff's 400 wide source is used whole). The live canvas then fades in over the
+same pattern. Re-render a stand-in whenever its photo, ladder, slot size or the `portrait` preset
+changes. The lens and the light around it are sized off the visible frame (the portrait box), not
+the photo, so a cropped portrait such as Leah's gets the same lens as a square one.
+
+The hero's backer faces are dithered by hand at each density (`backers/*-avatar-56.png` and
+`*-avatar-84.png`, 2x and 3x of 28px), so resampling one into the other would smear the pattern.
+`Backers` imports both files as `?format=png&enhanced` `Picture`s and merges their sources into one
+ladder for `enhanced:img` with `sizes="28px"`, so a 2x screen gets the 56 file and a 3x screen the 84
+file untouched.
+
+The demo cast avatars (`demo/{leo-park,maya-chen,sam-rivera}.jpg`, 256 square) and the Fathom tile
+(`demo/fathom-logo.png`) are `Picture` imports in `story/fixtures.ts` with ladders from 32 and 24 up
+to the source. `static/` holds only the icon set, `site.webmanifest`, `homepage-og.png`, and the
+other sharing images in `static/og/`, which crawlers and social scrapers fetch by stable URL.
 
 ## Dashboard fidelity
 
 Use the current `apps/dashboard` implementation as the literal reference for markup, geometry,
-typography, spacing, controls, and responsive states. Product data is fictional and local; do not
-import dashboard queries, authentication, editor runtime, backend simulation, or private content.
-Shared UI primitives may be reused. Chapter framing can change around the product without
-redesigning the product internals.
-
-Resolve and Execute demonstrate the native Alt-click shortcut with the preset model selection.
-They start directly without initiation dialogs. Alt-Execute creates no initial user transcript
-message; the demo begins with the assistant response and later contributions from Leo and Sam.
-Update retains the native confirmation, with an empty optional note: a desktop alert dialog or
-compact mobile drawer. The published Decision remains available during its update. Native shimmers follow the local elapsed time and freeze on Pause. Cursor clicks cache the button center before panel insertion can move it; pane measurements settle before paint. Mobile uses consistent 16px page gutters, a 400–480px hero teaser, and 400–520px chapter frames.
-
-Source references and visual constraints are recorded in `apps/landing/PRODUCT.md`,
-`apps/landing/DESIGN.md`, and `src/lib/components/homepage/DESIGN.md`. In particular, preserve the
-app shell's 18rem sidebar, native Decision and run-card structure, provenance popover/drawer, and
-shared agent conversation origin.
+typography, spacing, controls, and responsive states; `replica/replica.css` holds the dashboard's
+dark token values. Product data is fictional and local; do not import
+dashboard queries, authentication, editor runtime, backend simulation, or private content. Shared UI
+primitives may be reused. The camera frames the product; it never restyles or recomposes it. Preserve
+the app shell's 18rem sidebar and the circle chat's inline conversation tags, status icons, catch-up
+strip, Agreed nudge, run card, and decision card structure.
 
 ## Validation
 
-Run the landing package's focused tests and `check` script. Local applications and browser checks
-must use the worktree's `pnpm stack` workflow. `chapter-timeline.test.ts` and `visibility.test.ts`
-cover fixture progression and viewport selection; they do not establish rendered fidelity.
+Run the landing package's focused tests and `check` script through the repository's changed-check
+workflow. Local applications and browser checks use the worktree's `pnpm stack` workflow.
 
-Three test groups cover the metadata and discovery surfaces. `src/lib/seo/**/*.test.ts` holds the
-copy budgets and banned wording, the canonical and Open Graph shape, one `Organization` and one
-`WebSite` node, and both rendered markdown documents, chapter by chapter and feature by feature,
-with the assertion that the workspace name and the two full names stay out of them.
-`src/lib/components/SiteHead.svelte.test.ts` renders the head for an indexable route and for an
-error route. `src/hooks.server.test.ts` covers the two legacy redirects and that `/` passes through
-untouched whatever the `Accept` header says.
+- `src/lib/components/scenes/engine/*.test.ts` cover timelines, beats, camera geometry, the
+  coordinator, visibility, playback, and cursor targets.
+- `src/lib/components/homepage/dither/*.test.ts` cover the presets, the program, the stand-in,
+  and the image field.
+- `src/lib/analytics/*.test.ts` cover the loader, the queue, ornament capture, and invite-code
+  redaction.
+- `src/lib/seo/**/*.test.ts` hold the copy budgets and banned wording, the canonical and Open Graph
+  shape, the JSON-LD nodes, and every rendered markdown document.
+  `src/lib/components/SiteHead.svelte.test.ts` renders the head for an indexable route and for an error
+  route, and `src/hooks.server.test.ts` covers the passthrough.
+- `src/lib/integrations/search.test.ts` covers search ranking and the count label, and
+  `src/lib/server/integrations/toolkits.test.ts` the catalogue filtering, groups, descriptions and page
+  data, both from fixtures with no network.
 
 After the production build, confirm that `robots.txt`, `sitemap.xml`, `site.webmanifest`, the six
-icons, and `homepage-og.png` are all in `.vercel/output/static/`, that no `index.md` is emitted, and
-that the `geist-latin-wght-normal` hash in the emitted CSS equals the `href` of the preload link, so
-the preload warms the file the font face actually requests.
+icons, `homepage-og.png`, and the four images in `og/` are in `.vercel/output/static/`, that no `index.md` is emitted, and that
+the `geist-latin-wght-normal` hash in the emitted CSS equals the `href` of the preload link.
 
 `pnpm --filter @reintersect/landing load:capture` (`scripts/capture-load.ts`) records a page load
-frame by frame: a CDP screencast started before navigation, an in-page recorder for layout shifts
-with their source elements, paint and resource timings, per-probe `document.fonts.check` results
-and hydration markers, plus per-frame diff statistics against the settled frame and 6x6 contact
-sheets. Run it against a production preview (`vite preview` of the build on a spare port, passed as
-`--origin`), never against `vite dev`, which inlines every stylesheet into the HTML and revalidates
-fonts on each reload. Flags: `--viewport desktop|mobile`, `--cache cold|warm`, `--at <section>`
-(warm only: reload with the scroll offset restored on that section), `--throttle fast3g|slow4g`,
-`--cpu <n>`, `--scroll`, `--repeat <n>`, `--allow-google-fonts`, `--out <dir>`. Compare
-`summary.json` `fonts.appliedMs` against `timings.fcpMs`, `frames.fallbackFontFrames`,
-`cls.byPhase` and `probeDrift` between a before and an after run. Frames up to 16ms before FCP
-count as content frames because screencast timestamps mark frame production, not presentation.
+frame by frame: a CDP screencast started before navigation, an in-page recorder for layout shifts with
+their source elements, paint and resource timings, per-probe `document.fonts.check` results and
+hydration markers, plus per-frame diff statistics against the settled frame and 6x6 contact sheets.
+Its probes and sections in `scripts/load-capture/probes.ts` follow the current page: `nav`, `hero`,
+`knows`, `waiting`, `decision`, `agent`, `remembers`, `testimonial`, `bento`, `faq`,
+`close`, and `footer`. Run it against a production preview (`vite preview` of the build on a spare
+port, passed as `--origin`), never against `vite dev`. Flags: `--viewport desktop|mobile`,
+`--cache cold|warm`, `--at <section>` (warm only), `--throttle fast3g|slow4g`, `--cpu <n>`, `--scroll`,
+`--repeat <n>`, `--allow-google-fonts`, `--out <dir>`.
 
 Against the running landing profile, with `P` set from `pnpm stack status --json`:
 
@@ -409,11 +700,8 @@ Against the running landing profile, with `P` set from `pnpm stack status --json
 curl -s http://127.0.0.1:$P/robots.txt
 curl -s http://127.0.0.1:$P/sitemap.xml
 curl -s http://127.0.0.1:$P/llms.txt
-curl -sI http://127.0.0.1:$P/agents/homepage-2026-09.md | grep -i 'content-type'  # text/markdown; charset=utf-8
-curl -sI http://127.0.0.1:$P/about | grep -i '^HTTP\|^location'                    # 301, /
+curl -sI http://127.0.0.1:$P/agents/homepage-2026-10.md | grep -i 'content-type'  # text/markdown; charset=utf-8
+curl -sI http://127.0.0.1:$P/agents/homepage-2026-09.md | grep -i '^HTTP\|^location'  # 301 to the 2026-10 path
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$P/about                 # 200
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$P/__og                  # 200 in dev, 404 in production
 ```
-
-Local validation on 2026-09-09 passed: 47 tests, Svelte check with zero errors/warnings, and the production build. Chromium recordings cover all four complete chapters at 1440px and 390px. All 30 click arrivals match the pre-action button centers within 0.06px. SSR and hydrated hero/chapter geometry match at 1440px, 390px, and 320px, with no horizontal overflow. Pause, Resume, Replay, offscreen recovery, and shimmer pause behavior passed at desktop and phone widths; the document-visibility handler was tested with visibility events. Reduced motion at 390px has static final frames, hidden cursors, and no shimmer animation. Physical mobile/Safari behavior and live email delivery were not exercised by these checks.
-
-Build output still reports the existing Tailwind content configuration warning and optional adapter dependency warnings for `bun`, `pg-native`, and `cloudflare:sockets`. These checks do not establish production email delivery.

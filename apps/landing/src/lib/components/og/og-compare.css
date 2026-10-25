@@ -1,0 +1,43 @@
+.og-compare {
+  --og-compare-top: 132px;
+  --og-compare-width: 520px;
+  --og-compare-scale: 0.8125;
+}
+.og-compare-side {
+  position: absolute;
+  top: var(--og-compare-top);
+  width: var(--og-compare-width);
+  height: calc(630px - var(--og-compare-top));
+}
+.og-compare-slack {
+  left: 64px;
+}
+.og-compare-reintersect {
+  right: 64px;
+}
+.og-compare-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #b9b5c1;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 24px;
+}
+.og-compare-stage {
+  position: relative;
+  isolation: isolate;
+  height: calc(100% - 44px);
+  margin-top: 20px;
+}
+.og-compare-scale {
+  width: calc(var(--og-compare-width) / var(--og-compare-scale));
+  transform: scale(var(--og-compare-scale));
+  transform-origin: 0 0;
+}
+.og-compare-light {
+  --dither-bleed-top: 64px;
+  --dither-bleed-x: 120px;
+  --dither-gap: 64px;
+}

@@ -1,10 +1,5 @@
-import type { Config } from "@sveltejs/adapter-vercel";
 import type { RequestHandler } from "./$types";
-import { renderHomepageMarkdown } from "$lib/seo/markdown";
+import { redirect } from "@sveltejs/kit";
+import { HOME_PAGE } from "$lib/seo";
 
-export const config: Config = { isr: { expiration: 3600, allowQuery: [] } };
-
-export const GET: RequestHandler = () =>
-  new Response(renderHomepageMarkdown(), {
-    headers: { "content-type": "text/markdown; charset=utf-8" },
-  });
+export const GET: RequestHandler = () => redirect(301, HOME_PAGE.markdownPath);

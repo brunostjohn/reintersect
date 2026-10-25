@@ -201,7 +201,6 @@ export const buildSummary = (input: SummaryInput): LoadSummary => {
       loadMs: facts.loadMs,
       hydrationStartMs,
       ditherResolvedMs: markerMs(state.events, "dither:resolved"),
-      remoteSettledMs: markerMs(state.events, "waitlist:count-resolved"),
       settledMs: state.snapshots.settle?.[0]?.at ?? null,
       settleTimedOut: input.settleTimedOut,
     },

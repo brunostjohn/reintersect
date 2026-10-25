@@ -23,3 +23,12 @@
   outline: 2px solid #b99cf9;
   outline-offset: 5px;
 }
+.homepage-surface :where([id]) {
+  scroll-margin-top: 112px;
+}
+
+@container homepage-surface (max-width: 599px) {
+  .homepage-surface :where([id]) {
+    scroll-margin-top: 88px;
+  }
+}

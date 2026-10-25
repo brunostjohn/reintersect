@@ -45,7 +45,6 @@ export const writeRunIndex = async ({
     `| load | ${ms(timings.loadMs)} |`,
     `| hydration start | ${ms(timings.hydrationStartMs)} |`,
     `| dither resolved | ${ms(timings.ditherResolvedMs)} |`,
-    `| waitlist count resolved | ${ms(timings.remoteSettledMs)} |`,
     `| settled | ${ms(timings.settledMs)} |`,
     `| settle timed out | ${timings.settleTimedOut} |`,
     "",

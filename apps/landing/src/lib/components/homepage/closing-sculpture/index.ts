@@ -1,4 +1,4 @@
-import type { OrnamentEngagement } from "$lib/components/homepage/feature-types";
+import type { OrnamentEngagement } from "$lib/analytics/types";
 import type { TouchGesturePoint } from "$lib/components/homepage/types";
 import type { PebbleTransform, SculptureController, SculptureScene } from "./types";
 import { createTouchGesture } from "$lib/components/homepage/touch-gesture";
@@ -56,6 +56,7 @@ export const createClosingSculpture = ({
     impulseY: 0,
     targetX: 0,
     targetY: 0,
+    lastPointer: null as TouchGesturePoint | null,
     compact: false,
     rects: null as { root: DOMRect; stage: DOMRect } | null,
   };
@@ -271,6 +272,7 @@ export const createClosingSculpture = ({
       return;
 
     const engaged = runtime.pointerActive;
+    runtime.lastPointer = { clientX: event.clientX, clientY: event.clientY };
     aimAt(event);
     if (!engaged && runtime.pointerActive) onEngage?.({ gesture: "hover", pointer: "mouse" });
     requestFrame();
@@ -280,9 +282,6 @@ export const createClosingSculpture = ({
     if (runtime.touching) return;
 
     runtime.pointerActive = false;
-    if (runtime.focused) return;
-    runtime.targetX = 0;
-    runtime.targetY = 0;
     requestFrame();
   };
 
@@ -332,9 +331,11 @@ export const createClosingSculpture = ({
       if (runtime.held || !canRender() || runtime.focused || runtime.touching) return;
 
       runtime.scrollDelta = Math.max(-120, Math.min(120, runtime.scrollDelta + delta));
+      if (runtime.lastPointer) {
+        invalidateRects();
+        aimAt(runtime.lastPointer);
+      }
       runtime.pointerActive = false;
-      runtime.targetX = 0;
-      runtime.targetY = 0;
       requestFrame();
     },
   });
@@ -344,8 +345,8 @@ export const createClosingSculpture = ({
   resizeObserver.observe(stage);
   document.addEventListener("visibilitychange", handleVisibility);
   reducedMotion.addEventListener("change", handleMotionPreference);
-  interactionRoot.addEventListener("pointermove", handlePointer);
-  interactionRoot.addEventListener("pointerleave", handlePointerLeave);
+  window.addEventListener("pointermove", handlePointer, { passive: true });
+  document.documentElement.addEventListener("pointerleave", handlePointerLeave);
   interactionRoot.addEventListener("focusin", handleFocusIn);
   interactionRoot.addEventListener("focusout", handleFocusOut);
   canvas.addEventListener("webglcontextlost", handleContextLost);
@@ -373,8 +374,8 @@ export const createClosingSculpture = ({
       touchGesture.destroy();
       document.removeEventListener("visibilitychange", handleVisibility);
       reducedMotion.removeEventListener("change", handleMotionPreference);
-      interactionRoot.removeEventListener("pointermove", handlePointer);
-      interactionRoot.removeEventListener("pointerleave", handlePointerLeave);
+      window.removeEventListener("pointermove", handlePointer);
+      document.documentElement.removeEventListener("pointerleave", handlePointerLeave);
       interactionRoot.removeEventListener("focusin", handleFocusIn);
       interactionRoot.removeEventListener("focusout", handleFocusOut);
       canvas.removeEventListener("webglcontextlost", handleContextLost);

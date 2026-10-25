@@ -1,7 +1,7 @@
 <script lang="ts">
   import geistLatinUrl from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
   import { JsonLd, MetaTags } from "svelte-meta-tags";
-  import { errorMetaTags, HOMEPAGE_MARKDOWN_URL, HOMEPAGE_META_TAGS, SITE_JSON_LD } from "$lib/seo";
+  import { errorMetaTags, routeHead } from "$lib/seo";
 
   interface Props {
     pathname: string;
@@ -10,21 +10,21 @@
 
   const { pathname, status }: Props = $props();
 
-  const indexable = $derived(status < 400 && pathname === "/");
-  const metaTags = $derived(indexable ? HOMEPAGE_META_TAGS : errorMetaTags(status));
+  const head = $derived(status < 400 ? routeHead(pathname) : undefined);
+  const metaTags = $derived(head?.metaTags ?? errorMetaTags(status));
 </script>
 
 <MetaTags {...metaTags} />
 
-{#if indexable}
-  <JsonLd schema={SITE_JSON_LD} />
+{#if head}
+  <JsonLd schema={head.jsonLd} />
 {/if}
 
 <svelte:head>
   <link rel="preload" as="font" type="font/woff2" crossorigin="anonymous" href={geistLatinUrl}>
 
-  {#if indexable}
-    <link rel="alternate" type="text/markdown" href={HOMEPAGE_MARKDOWN_URL}>
+  {#if head}
+    <link rel="alternate" type="text/markdown" href={head.markdownUrl}>
     <link rel="describedby" href="/llms.txt">
   {/if}
 </svelte:head>

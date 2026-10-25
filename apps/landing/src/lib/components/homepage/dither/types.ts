@@ -4,6 +4,16 @@ export type DitherInk = readonly [number, number, number, number];
 
 export type DitherPattern = "bayer8" | "bayer4" | "lines" | "dots";
 
+export interface DitherFind {
+  x: number;
+  strength: number;
+}
+
+export interface DitherFindShape {
+  width: number;
+  gain: number;
+}
+
 export interface DitherPreset {
   cell: number;
   pattern: DitherPattern;
@@ -18,6 +28,7 @@ export interface DitherPreset {
   bright: number;
   inkDeep: DitherInk;
   inkBright: DitherInk;
+  find?: DitherFindShape;
 }
 
 export interface DitherRect {
@@ -33,6 +44,8 @@ export interface DitherFrame {
   height: number;
   pixelRatio: number;
   intensity: number;
+  order: number;
+  find: DitherFind | null;
   frame: DitherRect;
   avoid: readonly DitherRect[];
 }
@@ -45,6 +58,8 @@ export interface DitherProgram {
 export interface DitherController {
   setLit: (lit: boolean) => void;
   setSuspended: (suspended: boolean) => void;
+  setOrder: (order: number) => void;
+  setFind: (find: DitherFind | null) => void;
   destroy: () => void;
 }
 
@@ -97,6 +112,7 @@ export interface DitherImageFrame {
   elapsedMs: number;
   width: number;
   height: number;
+  extent: number;
   pixelRatio: number;
   light: DitherImagePoint;
   lensCore: number;

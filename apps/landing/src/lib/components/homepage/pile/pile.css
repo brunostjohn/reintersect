@@ -1,0 +1,43 @@
+.pile-heap {
+  column-count: 4;
+  column-gap: 0;
+}
+.pile-heap .compare-pile-item {
+  width: calc(100% + 20px);
+  margin-left: -10px;
+  break-inside: avoid;
+}
+
+@container homepage-surface (max-width: 1099px) {
+  .pile-heap {
+    column-count: 3;
+  }
+  .pile-heap :is([data-item="prompt"], [data-item="files"], [data-item="granola"]) {
+    display: none;
+  }
+}
+
+@container homepage-surface (max-width: 899px) {
+  .pile-heap {
+    column-count: 2;
+  }
+  .pile-heap :is([data-item="brain"], [data-item="standup"], [data-item="thread"]) {
+    display: none;
+  }
+}
+
+@container homepage-surface (max-width: 599px) {
+  .pile-heap {
+    column-count: 1;
+  }
+  .pile-heap .compare-pile-item {
+    width: 92%;
+    margin-left: 0;
+  }
+  .pile-heap :is([data-item="ticket"], [data-item="meeting"]) {
+    margin-left: 8%;
+  }
+  .pile-heap :is([data-item="claude"], [data-item="review"]) {
+    display: none;
+  }
+}

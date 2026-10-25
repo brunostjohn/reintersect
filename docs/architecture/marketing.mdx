@@ -82,7 +82,7 @@ mailing lists, or firing workflows. Unit tests should provide `LoopsTestLayer` (
 | Churned | `userChurned` | `isPaying=false`, `churnedAt` | `sync-org-marketing-properties` → same |
 | Resubscribed | `userResubscribed` (+`plan`) | `isPaying=true`, `plan`, `resubscribedAt`, clears `churnedAt` | `sync-org-marketing-properties` → same |
 
-Plus `userAddedToWaitlist` (+`waitlist` list) from `apps/landing`, and `source` set by `onboardUser`.
+Plus `userAddedToWaitlist` (+`waitlist` list), and `source` set by `onboardUser`.
 
 `userOnboarded` carries one of four sources: `selfOnboarded`, `waitlist`, `invited`, and `autoJoined`. `routes/onboarding.ts` picks `autoJoined` when the profile-completion handler joined the user into a workspace that claimed their email domain, `invited` when a pending non-expired invitation exists, and `selfOnboarded` otherwise. Use it to keep the welcome sequence for a member who landed inside an existing workspace apart from a founder starting alone. See [Auth and authorization](/architecture/auth) for the claimed-domain flow.
 

@@ -205,7 +205,7 @@ describe("dither field lifecycle", () => {
       intensity: 1,
       frame: { left: 140, top: 180, right: 1524, bottom: 1240 },
       avoid: [
-        { left: -1664, top: 20, right: 3328, bottom: 140 },
+        { left: -1664, top: -1300, right: 3328, bottom: 140 },
         { left: 0, top: 300, right: 100, bottom: 500 },
       ],
     });
@@ -333,6 +333,82 @@ describe("dither field lifecycle", () => {
     harness.controller.setLit(false);
     expect(harness.program.render).toHaveBeenCalledTimes(2);
     expect(harness.lastFrame()?.intensity).toBe(0.25);
+    expect(harness.frames.size).toBe(0);
+  });
+
+  it("draws the ordered screen with no find patch by default", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+
+    expect(harness.lastFrame()).toMatchObject({ order: 1, find: null });
+  });
+
+  it("redraws once for a new order or find patch while the field is still", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    expect(harness.program.render).toHaveBeenCalledOnce();
+
+    harness.controller.setOrder(0.3);
+    expect(harness.program.render).toHaveBeenCalledTimes(2);
+    expect(harness.lastFrame()).toMatchObject({ order: 0.3, find: null });
+    harness.controller.setFind({ x: 0.42, strength: 1 });
+    expect(harness.program.render).toHaveBeenCalledTimes(3);
+    expect(harness.lastFrame()).toMatchObject({ order: 0.3, find: { x: 0.42, strength: 1 } });
+    harness.controller.setOrder(0.3);
+    harness.controller.setFind({ x: 0.42, strength: 1 });
+    expect(harness.program.render).toHaveBeenCalledTimes(3);
+    expect(harness.frames.size).toBe(0);
+  });
+
+  it("clamps order and find strength to the unit range", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+
+    harness.controller.setOrder(-2);
+    expect(harness.lastFrame()?.order).toBe(0);
+    harness.controller.setFind({ x: 1.2, strength: 3 });
+    expect(harness.lastFrame()?.find).toEqual({ x: 1.2, strength: 1 });
+  });
+
+  it("carries order and find on the running loop without a second animation frame", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    harness.setVisible(true);
+    harness.frame();
+    const rendered = harness.program.render.mock.calls.length;
+
+    harness.controller.setOrder(0);
+    harness.controller.setFind({ x: 0.6, strength: 0.5 });
+    expect(harness.program.render).toHaveBeenCalledTimes(rendered);
+    expect(harness.frames.size).toBe(1);
+    harness.advance(48);
+    expect(harness.lastFrame()).toMatchObject({ order: 0, find: { x: 0.6, strength: 0.5 } });
+    expect(harness.frames.size).toBe(1);
+  });
+
+  it("holds a static ordered frame under reduced motion", async () => {
+    const harness = await createHarness({ reducedMotion: true });
+    harness.setNear(true);
+
+    harness.controller.setOrder(0);
+    expect(harness.lastFrame()?.order).toBe(1);
+    harness.controller.setFind({ x: 0.5, strength: 1 });
+    expect(harness.lastFrame()).toMatchObject({ order: 1, find: { x: 0.5, strength: 1 } });
+    harness.setVisible(true);
+    harness.advance(500);
+    expect(harness.frames.size).toBe(0);
+  });
+
+  it("settles a noisy field into order when reduced motion turns on", async () => {
+    const harness = await createHarness();
+    harness.setNear(true);
+    harness.setVisible(true);
+    harness.controller.setOrder(0);
+    harness.advance(48);
+    expect(harness.lastFrame()?.order).toBe(0);
+
+    harness.motion.setMatches(true);
+    expect(harness.lastFrame()?.order).toBe(1);
     expect(harness.frames.size).toBe(0);
   });
 

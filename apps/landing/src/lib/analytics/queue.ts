@@ -4,8 +4,7 @@ export const ANALYTICS_QUEUE_LIMIT = 32;
 
 const replay = (client: AnalyticsClient, call: QueuedCall) => {
   try {
-    if (call.kind === "identify") client.identify(call.distinctId);
-    else client.capture(call.event, call.properties);
+    client.capture(call.event, call.properties);
   } catch {
     return;
   }

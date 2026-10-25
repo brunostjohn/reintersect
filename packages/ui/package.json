@@ -223,6 +223,11 @@
       "svelte": "./src/lib/components/leaves/BlobatarAvatar.ts",
       "default": "./src/lib/components/leaves/BlobatarAvatar.ts"
     },
+    "./components/BorderBeam": {
+      "types": "./src/lib/components/leaves/BorderBeam.ts",
+      "svelte": "./src/lib/components/leaves/BorderBeam.ts",
+      "default": "./src/lib/components/leaves/BorderBeam.ts"
+    },
     "./components/BlurhashCanvas": {
       "types": "./src/lib/components/leaves/BlurhashCanvas.ts",
       "svelte": "./src/lib/components/leaves/BlurhashCanvas.ts",

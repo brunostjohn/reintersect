@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WordmarkController } from "$lib/components/homepage/footer-wordmark/types";
   import { onMount } from "svelte";
+  import { createOrnamentCapture } from "$lib/analytics/ornament";
   import {
     WORDMARK_DRAW_MS,
     WORDMARK_GLYPH_STAGGER_MS,
@@ -11,7 +12,7 @@
   import { WORDMARK_GLYPHS } from "$lib/components/homepage/footer-wordmark/glyphs";
   import Icon from "$lib/components/Icon.svelte";
   import Logo from "$lib/components/Logo.svelte";
-  import { createOrnamentCapture } from "./feature-analytics";
+  import { FOOTER_COPY } from "$lib/copy/site";
   import { createFooterWordmark } from "./footer-wordmark";
   import "./footer.css";
 
@@ -52,12 +53,18 @@
     <a href="/" class="homepage-footer-brand">
       <Logo />
       <span
-        >Made by humans, together.
-        <span class="homepage-footer-keep">With unreasonable care.</span></span
+        >Designed and engineered by Reintersect
+        <span class="homepage-footer-keep">in San Francisco, California.</span></span
       >
     </a>
     <nav aria-label="Reintersect elsewhere">
       <ul>
+        <li><a href="/about">{FOOTER_COPY.about}</a></li>
+        <li><a href="/integrations">{FOOTER_COPY.integrations}</a></li>
+        <li><a href="/compare/slack">{FOOTER_COPY.compare}</a></li>
+      </ul>
+      <ul>
+        <li><a href="mailto:hello@reintersect.com">hello@reintersect.com</a></li>
         <li>
           <a href="https://x.com/reintersect" rel="me">
             X <Icon id="arrow-up-right" size={14} aria-hidden="true" />
@@ -68,7 +75,6 @@
             LinkedIn <Icon id="arrow-up-right" size={14} aria-hidden="true" />
           </a>
         </li>
-        <li><a href="mailto:hello@reintersect.com">hello@reintersect.com</a></li>
       </ul>
     </nav>
     <address class="homepage-footer-address">

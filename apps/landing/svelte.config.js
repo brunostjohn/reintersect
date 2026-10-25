@@ -24,18 +24,11 @@ const config = {
       runtime: "nodejs24.x",
     }),
 
-    experimental: {
-      remoteFunctions: true,
-    },
-
     typescript: {
       config: (c) => {
         c.extends = ["../../../tsconfig.json", "@reintersect/typescript-config/base.json"];
 
         c.compilerOptions.types = [];
-
-        // @reintersect/emails is consumed as raw .tsx source
-        c.compilerOptions.jsx = "react-jsx";
 
         c.include = [...c.include, "../scripts/**/*.ts"];
 

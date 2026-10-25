@@ -5,6 +5,9 @@ export const prerender = true;
 
 const ROBOTS_TXT = `User-agent: *
 Allow: /
+Disallow: /__og
+Disallow: /__replica
+Disallow: /session
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 
 Sitemap: ${SITE_URL}/sitemap.xml

@@ -8,7 +8,7 @@ import { loadPostHog } from "./posthog";
 import { createAnalyticsQueue } from "./queue";
 import { afterPageInteractive } from "./schedule";
 
-export type { AnalyticsEvents, AnalyticsOptions, WaitlistSurface } from "./types";
+export type { AnalyticsEvents, AnalyticsOptions } from "./types";
 
 type AnalyticsStatus = "idle" | "loading" | "ready" | "failed";
 
@@ -24,16 +24,7 @@ export const capture = <Event extends AnalyticsEventName>(
 ) => {
   try {
     if (runtime.client) runtime.client.capture(event, properties);
-    else if (runtime.status !== "failed") queue.push({ kind: "capture", event, properties });
-  } catch {
-    return;
-  }
-};
-
-export const identify = (distinctId: string) => {
-  try {
-    if (runtime.client) runtime.client.identify(distinctId);
-    else if (runtime.status !== "failed") queue.push({ kind: "identify", distinctId });
+    else if (runtime.status !== "failed") queue.push({ event, properties });
   } catch {
     return;
   }

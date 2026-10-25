@@ -24,9 +24,7 @@ export const installLoadRecorder = (config: RecorderConfig) => {
     hydration: false,
     fontsApplied: false,
     dither: false,
-    remote: false,
   };
-  const initial = { remote: null as string | null };
 
   const push = (event: Record<string, unknown>) => {
     state.events.push({ at: performance.now(), ...event } as RecordedEvent);
@@ -181,9 +179,6 @@ export const installLoadRecorder = (config: RecorderConfig) => {
     });
   });
 
-  const remoteText = () =>
-    document.querySelector(config.remoteSelector)?.textContent?.trim() ?? null;
-
   const markFonts = () => {
     for (const probe of pendingFonts()) {
       if (familyApplied(probe)) {
@@ -216,24 +211,17 @@ export const installLoadRecorder = (config: RecorderConfig) => {
       marks.dither = true;
       push({ kind: "dither:resolved" });
     }
-    const remote = remoteText();
-    if (!marks.remote && initial.remote !== null && remote !== null && remote !== initial.remote) {
-      marks.remote = true;
-      push({ kind: "waitlist:count-resolved", text: remote });
-    }
   };
 
   const schedule = () => {
-    if (marks.fontsApplied && marks.dither && marks.remote) return;
+    if (marks.fontsApplied && marks.dither) return;
     if (performance.now() > config.fontDeadlineMs) return;
-    if (marks.fontsApplied && marks.dither) setTimeout(tick, 100);
-    else requestAnimationFrame(tick);
+    requestAnimationFrame(tick);
   };
 
   const tick = () => {
     if (!marks.t0) {
       marks.t0 = true;
-      initial.remote = remoteText();
       snapshot("t0");
     }
     markPhases();

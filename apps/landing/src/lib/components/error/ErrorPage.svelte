@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { ErrorAction } from "./types";
   import { onMount } from "svelte";
+  import PrimaryCta from "$lib/components/cta/PrimaryCta.svelte";
   import HomeFooter from "$lib/components/homepage/HomeFooter.svelte";
   import HomeHeader from "$lib/components/homepage/HomeHeader.svelte";
   import Icon from "$lib/components/Icon.svelte";
-  import { EARLY_ACCESS_HREF } from "$lib/earlyAccess";
   import { FAILED_COPY, MISSING_COPY } from "./copy";
   import ErrorMark from "./ErrorMark.svelte";
   import { captureErrorViewed } from "./error-analytics";
@@ -32,14 +32,6 @@
             home: true,
             reload: false,
           },
-          {
-            id: "access",
-            href: EARLY_ACCESS_HREF,
-            label: "Get early access",
-            primary: false,
-            home: false,
-            reload: false,
-          },
         ]
       : [
           { id: "retry", href, label: "Try again", primary: true, home: false, reload: true },
@@ -64,7 +56,7 @@
 </script>
 
 <div class="homepage-surface error-surface">
-  <HomeHeader earlyAccessHref={EARLY_ACCESS_HREF} />
+  <HomeHeader surface="nav" />
   <main class="error-main" aria-labelledby="error-title">
     <div class="error-page">
       <ErrorMark {assembled} />
@@ -86,6 +78,9 @@
               {/if}
             </a>
           {/each}
+          {#if missing}
+            <PrimaryCta surface="error" variant="link" />
+          {/if}
         </div>
         <p class="error-status">Error {status}</p>
       </div>

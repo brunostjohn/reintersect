@@ -4,7 +4,7 @@ import { createDitherProgram } from "./program";
 
 const FRAME = { left: 140, top: 180, right: 1297, bottom: 1240 };
 const AVOID = [{ left: 20, top: 30, right: 400, bottom: 160 }];
-const VIEW = { pixelRatio: 2, intensity: 1, frame: FRAME, avoid: AVOID };
+const VIEW = { pixelRatio: 2, intensity: 1, order: 1, find: null, frame: FRAME, avoid: AVOID };
 
 interface ContextOptions {
   failingShader?: number;
@@ -140,12 +140,54 @@ describe("dither program", () => {
     expect(gl.drawArrays).toHaveBeenCalledTimes(2);
   });
 
+  it("uploads the order and a find patch only for a find-capable preset", () => {
+    const { gl } = createContext();
+    const canvas = createCanvas(gl);
+    const preset = DITHER_PRESETS.knows;
+    const program = createDitherProgram({ canvas, preset });
+    if (!program) throw new Error("Expected a dither program");
+
+    expect(gl.uniform2f).toHaveBeenCalledWith(
+      { name: "u_findShape" },
+      (preset.find?.width ?? 0) / 2,
+      preset.find?.gain,
+    );
+    program.render({
+      elapsedMs: 0,
+      width: 1437,
+      height: 1300,
+      ...VIEW,
+      order: 0.25,
+      find: { x: 0.4, strength: 0.75 },
+    });
+    expect(gl.uniform1f).toHaveBeenCalledWith({ name: "u_order" }, 0.25);
+    expect(gl.uniform2f).toHaveBeenLastCalledWith({ name: "u_find" }, 0.4, 0.75);
+  });
+
+  it("ignores a find patch on a preset without one", () => {
+    const { gl } = createContext();
+    const canvas = createCanvas(gl);
+    const program = createDitherProgram({ canvas, preset: DITHER_PRESETS.waiting });
+    if (!program) throw new Error("Expected a dither program");
+
+    expect(gl.uniform2f).toHaveBeenCalledWith({ name: "u_findShape" }, 0, 0);
+    program.render({
+      elapsedMs: 0,
+      width: 1437,
+      height: 1300,
+      ...VIEW,
+      find: { x: 0.4, strength: 1 },
+    });
+    expect(gl.uniform1f).toHaveBeenCalledWith({ name: "u_order" }, 1);
+    expect(gl.uniform2f).toHaveBeenLastCalledWith({ name: "u_find" }, 0.4, 0);
+  });
+
   it("freezes time for a static preset", () => {
     const { gl } = createContext();
     const canvas = createCanvas(gl);
     const program = createDitherProgram({
       canvas,
-      preset: { ...DITHER_PRESETS.discuss, speed: 0 },
+      preset: { ...DITHER_PRESETS.waiting, speed: 0 },
     });
     if (!program) throw new Error("Expected a dither program");
 

@@ -5,13 +5,13 @@ import { DITHER_IMAGE_PRESETS } from "./image-presets";
 const preset = DITHER_IMAGE_PRESETS.portrait;
 
 describe("dither image lens", () => {
-  it("scales both radii off the larger side and collapses when shut", () => {
-    const open = lensRadii({ preset, width: 300, height: 240, open: 1 });
+  it("scales both radii off the frame's extent and collapses when shut", () => {
+    const open = lensRadii({ preset, extent: 300, open: 1 });
 
     expect(open.outer).toBeCloseTo(preset.lens * 300, 6);
     expect(open.core).toBeCloseTo(preset.lensCore * 300, 6);
     expect(open.core).toBeLessThan(open.outer);
-    expect(lensRadii({ preset, width: 300, height: 240, open: 0 })).toEqual({ outer: 0, core: 0 });
+    expect(lensRadii({ preset, extent: 300, open: 0 })).toEqual({ outer: 0, core: 0 });
   });
 
   it("opens on the first frame of a hover", () => {

@@ -1,4 +1,10 @@
-import type { DitherController, DitherPreset, DitherProgram, DitherRect } from "./types";
+import type {
+  DitherController,
+  DitherFind,
+  DitherPreset,
+  DitherProgram,
+  DitherRect,
+} from "./types";
 import {
   DITHER_FRAME_INTERVAL_MS,
   DITHER_INTENSITY_EASE_MS,
@@ -31,11 +37,17 @@ const overlaps = (rect: DitherRect, width: number, height: number) =>
 const blocksRow = (rect: DitherRect, box: DitherRect) =>
   rect.bottom <= box.top + 1 && rect.right > box.left && rect.left < box.right;
 
-const spanRow = (rect: DitherRect, width: number): DitherRect => ({
-  ...rect,
-  left: -width,
-  right: 2 * width,
+const clearAbove = (rect: DitherRect, field: DOMRect): DitherRect => ({
+  left: -field.width,
+  top: -field.height,
+  right: 2 * field.width,
+  bottom: rect.bottom,
 });
+
+const unit = (value: number) => Math.min(1, Math.max(0, value));
+
+const sameFind = (next: DitherFind | null, current: DitherFind | null) =>
+  next?.x === current?.x && next?.strength === current?.strength;
 
 export const createDitherField = ({
   stage,
@@ -61,6 +73,8 @@ export const createDitherField = ({
     height: 0,
     intensity: 1,
     targetIntensity: 1,
+    order: 1,
+    find: null as DitherFind | null,
     box: { left: 0, top: 0, right: 0, bottom: 0 } as DitherRect,
     avoid: [] as DitherRect[],
   };
@@ -100,6 +114,8 @@ export const createDitherField = ({
         height: runtime.height,
         pixelRatio: window.devicePixelRatio,
         intensity: runtime.intensity,
+        order: reducedMotion.matches ? 1 : runtime.order,
+        find: runtime.find,
         frame: runtime.box,
         avoid: runtime.avoid,
       });
@@ -135,6 +151,11 @@ export const createDitherField = ({
     runtime.frame = requestAnimationFrame(tick);
   };
 
+  const refresh = () => {
+    if (canDrift()) requestFrame();
+    else draw();
+  };
+
   const measureAvoid = (field: DOMRect, box: DitherRect) => {
     if (!avoid) return [];
 
@@ -142,7 +163,7 @@ export const createDitherField = ({
     return Array.from(root.querySelectorAll(avoid))
       .map((element) => toFieldRect(element.getBoundingClientRect(), field))
       .filter((rect) => overlaps(rect, field.width, field.height))
-      .map((rect) => (blocksRow(rect, box) ? spanRow(rect, field.width) : rect))
+      .map((rect) => (blocksRow(rect, box) ? clearAbove(rect, field) : rect))
       .slice(0, DITHER_MAX_AVOID);
   };
 
@@ -201,8 +222,13 @@ export const createDitherField = ({
   };
 
   const handleMotionPreference = () => {
-    if (reducedMotion.matches) cancelFrame();
-    else requestFrame();
+    if (!reducedMotion.matches) {
+      requestFrame();
+      return;
+    }
+
+    cancelFrame();
+    if (runtime.order < 1) draw();
   };
 
   const handleContextLost = (event: Event) => {
@@ -245,6 +271,20 @@ export const createDitherField = ({
       runtime.suspended = suspended;
       if (suspended) cancelFrame();
       else requestFrame();
+    },
+    setOrder: (order) => {
+      const next = unit(order);
+      if (next === runtime.order) return;
+
+      runtime.order = next;
+      refresh();
+    },
+    setFind: (find) => {
+      const next = find && { x: find.x, strength: unit(find.strength) };
+      if (sameFind(next, runtime.find)) return;
+
+      runtime.find = next;
+      refresh();
     },
     destroy: () => {
       runtime.destroyed = true;

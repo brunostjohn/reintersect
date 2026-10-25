@@ -1,4 +1,4 @@
-import type { DitherController } from "$lib/components/homepage/dither/types";
+import type { DitherController, DitherFind } from "$lib/components/homepage/dither/types";
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,8 @@ vi.mock("./dither", () => ({
     const controller = {
       setLit: vi.fn<(lit: boolean) => void>(),
       setSuspended: vi.fn<(suspended: boolean) => void>(),
+      setOrder: vi.fn<(order: number) => void>(),
+      setFind: vi.fn<(find: DitherFind | null) => void>(),
       destroy: vi.fn<() => void>(),
     };
     created.push({ options, controller });
@@ -26,7 +28,15 @@ afterEach(() => {
   created.length = 0;
 });
 
-const mount = async (props: { preset: "hero" | "discuss"; lit?: boolean }) => {
+interface MountProps {
+  preset: "hero" | "waiting" | "knows";
+  lit?: boolean;
+  order?: number;
+  find?: DitherFind | null;
+  standin?: boolean;
+}
+
+const mount = async (props: MountProps) => {
   const { default: DitherField } = await import("./DitherField.svelte");
   const view = render(DitherField, { props });
   const field = view.container.querySelector(".dither-field");
@@ -51,12 +61,12 @@ describe("DitherField", () => {
     );
   });
 
-  it("keeps chapter stand-ins dim until lit", async () => {
-    const { view, field } = await mount({ preset: "discuss", lit: false });
+  it("keeps scene stand-ins dim until lit", async () => {
+    const { view, field } = await mount({ preset: "waiting", lit: false });
 
     expect(field.style.getPropertyValue("--dither-idle")).toBe("0.22");
     expect(field.classList.contains("dither-lit")).toBe(false);
-    await view.rerender({ preset: "discuss", lit: true });
+    await view.rerender({ preset: "waiting", lit: true });
     expect(field.classList.contains("dither-lit")).toBe(true);
     expect(created[0]?.controller.setLit).toHaveBeenLastCalledWith(true);
   });
@@ -74,6 +84,41 @@ describe("DitherField", () => {
     hooks.onFallback();
     await vi.waitFor(() => {
       expect(field.classList.contains("dither-ready")).toBe(false);
+      expect(field.classList.contains("dither-fallback")).toBe(true);
+    });
+  });
+
+  it("starts ordered with no find patch by default", async () => {
+    await mount({ preset: "hero" });
+    const controller = created[0]?.controller;
+
+    expect(controller?.setOrder).toHaveBeenLastCalledWith(1);
+    expect(controller?.setFind).toHaveBeenLastCalledWith(null);
+  });
+
+  it("forwards order and the find patch to the controller", async () => {
+    const { view } = await mount({ preset: "knows", order: 0 });
+    const controller = created[0]?.controller;
+
+    expect(controller?.setOrder).toHaveBeenLastCalledWith(0);
+    await view.rerender({ preset: "knows", order: 0.4, find: { x: 0.3, strength: 1 } });
+    expect(controller?.setOrder).toHaveBeenLastCalledWith(0.4);
+    expect(controller?.setFind).toHaveBeenLastCalledWith({ x: 0.3, strength: 1 });
+    expect(created).toHaveLength(1);
+  });
+
+  it("keeps the ordered stand-in whatever the order", async () => {
+    const { field } = await mount({ preset: "knows", order: 0 });
+
+    expect(field.querySelectorAll(".dither-field-layer")).toHaveLength(15);
+    expect(field.style.getPropertyValue("--dither-ink-deep")).toBe("rgb(140 101 240 / 0.62)");
+  });
+
+  it("holds the stand-in without starting the field when asked to", async () => {
+    const { field } = await mount({ preset: "hero", standin: true });
+
+    expect(created).toHaveLength(0);
+    await vi.waitFor(() => {
       expect(field.classList.contains("dither-fallback")).toBe(true);
     });
   });

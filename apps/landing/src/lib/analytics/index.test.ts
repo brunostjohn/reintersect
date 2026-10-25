@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const client = vi.hoisted(() => ({ capture: vi.fn(), identify: vi.fn() }));
+const client = vi.hoisted(() => ({ capture: vi.fn() }));
 const posthog = vi.hoisted(() => ({ init: vi.fn(() => client) }));
 
 vi.mock("posthog-js", () => ({ default: posthog }));
@@ -40,7 +40,7 @@ describe("analytics facade", () => {
 
   it("replays queued calls in order once PostHog has loaded", async () => {
     const analytics = await loadModule();
-    analytics.identify("person@example.com");
+    analytics.capture("landing_scene_reached", { scene: "hero" });
     analytics.capture("landing_error_viewed", { status: 404 });
     expect(posthog.init).not.toHaveBeenCalled();
 
@@ -52,13 +52,12 @@ describe("analytics facade", () => {
       api_host: "https://n.example.com",
       ui_host: "https://eu.example.com",
       defaults: "2026-01-30",
-      session_recording: { blockSelector: ".product-replica" },
+      session_recording: { blockSelector: ".scene-frame" },
+      disable_session_recording: false,
+      before_send: expect.any(Function),
     });
-    expect(client.identify).toHaveBeenCalledExactlyOnceWith("person@example.com");
-    expect(client.capture).toHaveBeenCalledExactlyOnceWith("landing_error_viewed", { status: 404 });
-    expect(client.identify.mock.invocationCallOrder[0]).toBeLessThan(
-      client.capture.mock.invocationCallOrder[0] ?? 0,
-    );
+    expect(client.capture).toHaveBeenNthCalledWith(1, "landing_scene_reached", { scene: "hero" });
+    expect(client.capture).toHaveBeenNthCalledWith(2, "landing_error_viewed", { status: 404 });
   });
 
   it("forwards calls directly once ready", async () => {
@@ -67,10 +66,11 @@ describe("analytics facade", () => {
     await vi.runAllTimersAsync();
     await flush();
 
-    analytics.capture("landing_chapter_replayed", { chapter_id: "discuss" });
+    analytics.capture("landing_demo_controlled", { scene: "knows", action: "replay" });
 
-    expect(client.capture).toHaveBeenCalledExactlyOnceWith("landing_chapter_replayed", {
-      chapter_id: "discuss",
+    expect(client.capture).toHaveBeenCalledExactlyOnceWith("landing_demo_controlled", {
+      scene: "knows",
+      action: "replay",
     });
   });
 

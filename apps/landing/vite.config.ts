@@ -12,16 +12,6 @@ const bannerPlugin = {
   banner: `/*! ${banner} */`,
 };
 
-const PDFIUM_WASM = "@hyzyla/pdfium/pdfium.wasm";
-
-const externalPdfiumWasm = {
-  name: "reintersect:external-pdfium-wasm",
-  enforce: "pre" as const,
-  resolveId(id: string) {
-    return id === PDFIUM_WASM ? { id, external: true } : null;
-  },
-};
-
 export default defineConfig({
   test: {
     environment: "jsdom",
@@ -47,9 +37,6 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
-    rolldownOptions: {
-      external: ["bun", "bun:*"],
-    },
   },
   plugins: [
     lucideSprite({ icon_component_path: "src/lib/components/Icon.svelte" }),
@@ -57,16 +44,18 @@ export default defineConfig({
     sveltekit(),
     copyVitePlugin(),
     bannerPlugin,
-    externalPdfiumWasm,
   ],
   optimizeDeps: {
     exclude: ["@reintersect/copy", "@reintersect/ui"],
   },
   ssr: {
-    // react-email (reached through @reintersect/emails source) imports
-    // tailwindcss v4's `compile`. Externalized, the bare import would resolve
-    // to landing's own tailwind v3 at runtime; bundling keeps the resolution
-    // anchored to react-email's dependency context.
-    noExternal: ["tailwindcss", "@lucide/svelte", /^@reintersect\//],
+    noExternal: [
+      "@lucide/svelte",
+      "@blobatar/svelte",
+      "bits-ui",
+      "svelte-toolbelt",
+      "runed",
+      /^@reintersect\//,
+    ],
   },
 });

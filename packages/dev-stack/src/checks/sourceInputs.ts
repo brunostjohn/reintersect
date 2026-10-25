@@ -128,10 +128,6 @@ export const SOURCE_TEST_INPUTS: Readonly<
       "apps/landing/src/lib/components/homepage/footer.css",
     ],
   },
-  "apps/landing/src/lib/components/homepage/product/ProductCitation.svelte.test.ts": {
-    sourceHash: "56e7cc49462f2c372d9ad2e62692e08b1d07a36c739b688c88c83f9cf3b1da18",
-    inputs: ["apps/landing/src/lib/components/homepage/product/citation.css"],
-  },
   "apps/landing/src/lib/components/homepage/testimonial/reveal.test.ts": {
     sourceHash: "c800b96520c5a1cf23db2441752cae17e3d18c07026fca07293a1b128c4e46dc",
     inputs: ["apps/landing/src/lib/components/homepage/testimonial/testimonial.css"],

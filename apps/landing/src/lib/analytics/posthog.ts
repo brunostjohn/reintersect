@@ -1,6 +1,7 @@
 import type { AnalyticsClient, AnalyticsOptions } from "./types";
+import { carriesInviteCode, redactInviteCodes } from "./redact";
 
-export const REPLAY_BLOCK_SELECTOR = ".product-replica";
+export const REPLAY_BLOCK_SELECTOR = ".scene-frame";
 
 export const loadPostHog = async ({
   token,
@@ -16,6 +17,8 @@ export const loadPostHog = async ({
       ui_host: uiHost,
       defaults,
       session_recording: { blockSelector: REPLAY_BLOCK_SELECTOR },
+      disable_session_recording: carriesInviteCode(window.location.search),
+      before_send: redactInviteCodes,
     });
   } catch {
     return null;

@@ -14,6 +14,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { BorderBeamProps } from "#lib/components/borderBeam/types.js";
   import { untrack } from "svelte";
+  import { primePulse } from "#lib/components/borderBeam/primePulse.js";
   import { registerPulseInstance } from "#lib/components/borderBeam/vendor/pulseDriver.js";
   import {
     generateBeamCSS,
@@ -103,11 +104,7 @@
     return { ...config, hue: { ...config.hue, range: hueRange, continuous: false } };
   });
 
-  const hostStyle = $derived.by(() => {
-    const beamStrength = `--beam-strength:${Math.min(1, Math.max(0, strength))}`;
-
-    return hueBase === undefined ? beamStrength : `${beamStrength};--beam-hue-base:${hueBase}deg`;
-  });
+  const beamStrength = $derived(Math.min(1, Math.max(0, strength)));
 
   const injectStylesheet =
     (css: string): Attachment<HTMLElement> =>
@@ -190,8 +187,20 @@
     const element = root;
     const config = driverConfig;
 
+    if (!(element && config && painting)) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+
+    primePulse(element, config, performance.now() / 1000);
+  });
+
+  $effect(() => {
+    const element = root;
+    const config = driverConfig;
+
     if (!(element && config && painting && isVisible)) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+
+    primePulse(element, config, performance.now() / 1000);
 
     return registerPulseInstance(element, config);
   });
@@ -215,7 +224,8 @@
   data-fading={isFading ? "" : undefined}
   data-paused={isActive && !isFading && !isVisible ? "" : undefined}
   class={className}
-  style={hostStyle}
+  style:--beam-strength={beamStrength}
+  style:--beam-hue-base={hueBase === undefined ? undefined : `${hueBase}deg`}
   onanimationend={handleAnimationEnd}
   {@attach injectStylesheet(beamCss)}
 >

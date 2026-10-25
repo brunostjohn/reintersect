@@ -1,0 +1,35 @@
+.og-about-place {
+  position: absolute;
+  top: 48px;
+  right: 64px;
+  margin: 0;
+  color: #aaa3b6;
+  font-size: 20px;
+  line-height: 32px;
+}
+.og-about-team {
+  position: absolute;
+  top: 128px;
+  right: 64px;
+  left: 64px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.og-about-name {
+  margin: 20px 0 0;
+  color: #eeedef;
+  font-size: 24px;
+  font-weight: 540;
+  line-height: 30px;
+  letter-spacing: -0.02em;
+}
+.og-about-role {
+  margin: 4px 0 0;
+  color: #aaa3b6;
+  font-size: 18px;
+  line-height: 26px;
+}

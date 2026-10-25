@@ -1,0 +1,122 @@
+.after-close {
+  display: grid;
+  grid-template-areas: "copy art";
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  column-gap: 24px;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: 40px 72px 120px;
+}
+.after-close > .closing-sculpture {
+  grid-area: art;
+  height: clamp(500px, 40cqw, 620px);
+  min-width: 0;
+}
+.after-close-copy {
+  grid-area: copy;
+  min-width: 0;
+  padding-block: 40px;
+}
+.after-close-copy h2 {
+  max-width: 9.5em;
+  margin: 0;
+  color: #eeedef;
+  font-size: clamp(72px, 6.8cqw, 112px);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.after-close-copy > p {
+  max-width: 46ch;
+  margin: 32px 0 28px;
+  color: #aaa3b6;
+  font-size: 18px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.after-close-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@container homepage-surface (max-width: 1100px) {
+  .after-close {
+    --closing-mark-width: clamp(320px, 40cqw, 420px);
+    --closing-mark-bleed: min(24px, calc(var(--closing-mark-width) * 26 / 394));
+    grid-template-areas: "art" "copy";
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 24px 24px 100px;
+  }
+
+  .after-close > .closing-sculpture {
+    width: var(--closing-mark-width);
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 394 / 421;
+    justify-self: start;
+    margin-inline-start: calc(-1 * var(--closing-mark-bleed));
+  }
+
+  .after-close-copy {
+    width: 100%;
+    max-width: 760px;
+    padding-block: 0;
+  }
+
+  .after-close-copy h2 {
+    font-size: clamp(64px, 8.8cqw, 88px);
+  }
+
+  .after-close-copy > p {
+    margin-top: 28px;
+  }
+}
+
+@container homepage-surface (max-width: 599px) {
+  .after-close {
+    --closing-mark-width: clamp(220px, 62cqw, 320px);
+    --closing-mark-bleed: min(16px, calc(var(--closing-mark-width) * 26 / 394));
+    padding: 16px 16px 64px;
+  }
+
+  .after-close-copy h2 {
+    font-size: clamp(38px, 11cqw, 58px);
+    line-height: 1.02;
+  }
+
+  .after-close-copy > p {
+    margin: 24px 0;
+    font-size: 16px;
+  }
+
+  .after-close-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.faq + .after-close {
+  margin-top: 56px;
+}
+
+@container homepage-surface (max-width: 1100px) {
+  .faq + .after-close {
+    margin-top: 48px;
+  }
+}
+
+@container homepage-surface (max-width: 899px) {
+  .faq + .after-close {
+    margin-top: 32px;
+  }
+}
+
+@container homepage-surface (max-width: 599px) {
+  .faq + .after-close {
+    margin-top: 16px;
+  }
+}

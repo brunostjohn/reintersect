@@ -3307,52 +3307,25 @@ importers:
       '@vercel/speed-insights':
         specifier: 'catalog:'
         version: 1.3.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(next@16.2.3(@babel/core@7.29.0(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))(react@19.2.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
-      gsap:
-        specifier: 3.13.0
-        version: 3.13.0
-      ioredis:
-        specifier: 'catalog:'
-        version: 5.8.2(supports-color@10.2.2)
       posthog-js:
         specifier: 'catalog:'
         version: 1.374.2
-      resend:
-        specifier: 'catalog:'
-        version: 6.9.1(@react-email/render@2.0.8(react-dom@19.2.3(react@19.2.7))(react@19.2.7))
       svelte-meta-tags:
         specifier: 'catalog:'
         version: 4.7.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       three:
         specifier: 'catalog:'
         version: 0.182.0
-      zod:
-        specifier: 'catalog:'
-        version: 4.4.3
     devDependencies:
-      '@effect/experimental':
-        specifier: 0.61.1
-        version: 0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2))
-      '@effect/platform':
-        specifier: 0.97.1
-        version: 0.97.1(effect@3.22.1)
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.57.0
-      '@prisma/adapter-pg':
-        specifier: 'catalog:'
-        version: 7.9.1
-      '@reintersect/background-jobs':
-        specifier: workspace:*
-        version: link:../background-jobs
       '@reintersect/copy':
         specifier: workspace:*
         version: link:../../packages/copy
-      '@reintersect/database':
+      '@reintersect/facehash':
         specifier: workspace:*
-        version: link:../../packages/database
-      '@reintersect/effect':
-        specifier: workspace:*
-        version: link:../../packages/effect
+        version: link:../../packages/facehash
       '@reintersect/tailwind-config':
         specifier: workspace:*
         version: link:../../config/tailwind-config
@@ -3371,9 +3344,6 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
-      '@tanstack/svelte-query':
-        specifier: 'catalog:'
-        version: 6.1.48(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       '@testing-library/svelte':
         specifier: 'catalog:'
         version: 5.3.1(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@5.0.4)
@@ -3389,21 +3359,12 @@ importers:
       autoprefixer:
         specifier: 'catalog:'
         version: 10.4.22(postcss@8.5.13)
-      effect:
-        specifier: 3.22.1
-        version: 3.22.1
-      fuse.js:
-        specifier: 'catalog:'
-        version: 7.1.0
       jsdom:
         specifier: 'catalog:'
         version: 27.3.0(supports-color@10.2.2)
       lucide-static:
         specifier: 0.482.0
         version: 0.482.0
-      nock:
-        specifier: 'catalog:'
-        version: 14.0.10
       svelte:
         specifier: 'catalog:'
         version: 5.56.8(@typescript-eslint/types@8.64.0)
@@ -3413,9 +3374,6 @@ importers:
       svelte-check:
         specifier: 'catalog:'
         version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
-      svelte-sonner:
-        specifier: 'catalog:'
-        version: 1.1.1(patch_hash=1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -46791,14 +46749,6 @@ snapshots:
       react: 19.2.0
       react-dom: 19.2.0(react@19.2.0)
 
-  '@react-email/render@2.0.8(react-dom@19.2.3(react@19.2.7))(react@19.2.7)':
-    dependencies:
-      html-to-text: 9.0.5
-      prettier: 3.8.1
-      react: 19.2.7
-      react-dom: 19.2.3(react@19.2.7)
-    optional: true
-
   '@react-email/ui@6.1.1(@babel/core@7.29.0(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)':
     dependencies:
       esbuild: 0.28.0
@@ -65727,13 +65677,6 @@ snapshots:
       svix: 1.84.1
     optionalDependencies:
       '@react-email/render': 2.0.8(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-
-  resend@6.9.1(@react-email/render@2.0.8(react-dom@19.2.3(react@19.2.7))(react@19.2.7)):
-    dependencies:
-      mailparser: 3.9.1
-      svix: 1.84.1
-    optionalDependencies:
-      '@react-email/render': 2.0.8(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
 
   resolve-alpn@1.2.1: {}
 

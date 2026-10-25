@@ -37,6 +37,18 @@ describe("HomeFooter", () => {
     });
   });
 
+  it("links to About, Integrations and the Slack comparison", () => {
+    const view = render(HomeFooter, { props: { suspended: false } });
+
+    expect(view.getByRole("link", { name: "About" }).getAttribute("href")).toBe("/about");
+    expect(view.getByRole("link", { name: "Integrations" }).getAttribute("href")).toBe(
+      "/integrations",
+    );
+    expect(view.getByRole("link", { name: "Reintersect vs Slack" }).getAttribute("href")).toBe(
+      "/compare/slack",
+    );
+  });
+
   it("leaves the revealed copy undashed", () => {
     const band = mount();
     const reveal = Array.from(band.querySelectorAll(".wordmark-reveal path"));

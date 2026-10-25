@@ -9,15 +9,42 @@ const unpremultiply = (channel: number, alpha: number) =>
     .padStart(2, "0");
 
 describe("dither presets", () => {
-  it("exposes the hero and one preset per chapter", () => {
-    expect(Object.keys(DITHER_PRESETS)).toEqual(["hero", "discuss", "decide", "remember", "build"]);
+  it("exposes the hero and one preset per scene", () => {
+    expect(Object.keys(DITHER_PRESETS)).toEqual([
+      "hero",
+      "knows",
+      "waiting",
+      "decision",
+      "agent",
+      "remembers",
+      "calls",
+    ]);
   });
 
-  it("gives every chapter its own dither screen", () => {
-    const patterns = ["discuss", "decide", "remember", "build"].map(
-      (name) => DITHER_PRESETS[name as keyof typeof DITHER_PRESETS].pattern,
+  it("gives the scenes the screens from the shape brief", () => {
+    expect(DITHER_PRESETS.knows.pattern).toBe("bayer8");
+    expect(DITHER_PRESETS.waiting.pattern).toBe("lines");
+    expect(DITHER_PRESETS.decision.pattern).toBe("bayer4");
+    expect(DITHER_PRESETS.agent.pattern).toBe("dots");
+    expect(DITHER_PRESETS.remembers.pattern).toBe("bayer8");
+    expect(DITHER_PRESETS.calls.pattern).toBe("lines");
+    expect(inkToCss(DITHER_PRESETS.knows.inkDeep)).toBe(inkToCss(DITHER_PRESETS.hero.inkDeep));
+    expect(inkToCss(DITHER_PRESETS.knows.inkBright)).toBe(inkToCss(DITHER_PRESETS.hero.inkBright));
+    expect(inkToCss(DITHER_PRESETS.agent.inkDeep)).toBe("rgb(124 128 235 / 0.68)");
+  });
+
+  it("lets only the knows, remembers and calls scenes carry a find patch", () => {
+    const capable = Object.entries(DITHER_PRESETS)
+      .filter(([, preset]) => "find" in preset && preset.find)
+      .map(([name]) => name);
+    expect(capable).toEqual(["knows", "remembers", "calls"]);
+    [DITHER_PRESETS.knows.find, DITHER_PRESETS.remembers.find, DITHER_PRESETS.calls.find].forEach(
+      (find) => {
+        expect(find?.width).toBeGreaterThanOrEqual(0.18);
+        expect(find?.width).toBeLessThanOrEqual(0.24);
+        expect(find?.gain).toBeGreaterThan(DITHER_PRESETS.knows.gain);
+      },
     );
-    expect(new Set(patterns).size).toBe(patterns.length);
   });
 
   it("stores every ink premultiplied from a palette violet", () => {
@@ -37,11 +64,11 @@ describe("dither presets", () => {
 
   it("serialises every ink as an unpremultiplied CSS colour", () => {
     expect(inkToCss(DITHER_PRESETS.hero.inkDeep)).toBe("rgb(140 101 240 / 0.62)");
-    expect(inkToCss(DITHER_PRESETS.build.inkDeep)).toBe("rgb(124 128 235 / 0.68)");
+    expect(inkToCss(DITHER_PRESETS.agent.inkDeep)).toBe("rgb(124 128 235 / 0.68)");
     expect(inkToCss(DITHER_PRESETS.hero.inkBright)).toBe("rgb(185 156 249 / 0.8)");
   });
 
-  it("uses whole-pixel cells, bounded radii, a feather, and a dimmed idle chapter light", () => {
+  it("uses whole-pixel cells, bounded radii, a feather, and a dimmed idle scene light", () => {
     Object.values(DITHER_PRESETS).forEach((preset) => {
       expect(Number.isInteger(preset.cell)).toBe(true);
       expect(preset.cell).toBeGreaterThanOrEqual(1);
@@ -56,6 +83,6 @@ describe("dither presets", () => {
       expect(preset.idle).toBeLessThanOrEqual(1);
     });
     expect(DITHER_PRESETS.hero.idle).toBe(1);
-    expect(DITHER_PRESETS.discuss.idle).toBeLessThan(1);
+    expect(DITHER_PRESETS.knows.idle).toBeLessThan(1);
   });
 });

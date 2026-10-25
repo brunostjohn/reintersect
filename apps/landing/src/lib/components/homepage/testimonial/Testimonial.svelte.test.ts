@@ -9,7 +9,7 @@ interface FieldOptions {
 }
 
 const QUOTE =
-  "“We recently grew our team from 3 to 7. I used to spend half my day making sure everyone was on the same page. Once we moved to Reintersect, I got my full days back.”";
+  "“No one on our team has time to track all our iterations and micro decisions. Since moving to Reintersect, we noticed our conversations shifted from quick questions and repeating stuff to discussing bigger things because everyone (even Claude/Codex) was already on the same page.”";
 
 const fields = vi.hoisted(() => ({
   created: [] as Array<{ options: FieldOptions; setSuspended: ReturnType<typeof vi.fn> }>,
@@ -61,7 +61,7 @@ describe("Testimonial", () => {
       paragraphs.map((paragraph) => paragraph.textContent?.replace(/\s+/gu, " ").trim()).join(" "),
     ).toBe(QUOTE);
     expect(section.querySelector("strong.proof-payoff")?.textContent).toBe(
-      "I got my full days back.",
+      "because everyone (even Claude/Codex) was already on the same page.",
     );
     expect(section.querySelector("figure[aria-label]")?.getAttribute("aria-label")).toBe(
       "Konstantin Wohlwend’s experience with Reintersect",

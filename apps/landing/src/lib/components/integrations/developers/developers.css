@@ -1,0 +1,515 @@
+.dev {
+  position: relative;
+  isolation: isolate;
+  margin-top: 224px;
+}
+.dev-head {
+  margin-bottom: 80px;
+}
+.dev-head h2 {
+  max-width: 18ch;
+  margin: 0;
+  color: #eeedef;
+  font-size: clamp(38px, 3.7cqw, 58px);
+  font-weight: 510;
+  line-height: 1.07;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.dev-head p {
+  max-width: 60ch;
+  margin: 20px 0 0;
+  color: #a9a6b0;
+  font-size: 18px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.dev-stage-wrap {
+  position: relative;
+}
+.dev-field {
+  --dither-bleed-top: 300px;
+  --dither-bleed-x: 220px;
+  --dither-gap: 80px;
+}
+.dev-stage {
+  position: relative;
+  display: grid;
+  min-height: 600px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 12px;
+  background: #09090b;
+  contain: layout paint;
+  pointer-events: none;
+  user-select: none;
+}
+.dev-stage::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 1px solid #303036;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+}
+
+.dev-code {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: #131216;
+  font-family:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, "Geist Mono Variable", Consolas,
+    "Liberation Mono", monospace;
+  font-variant-ligatures: none;
+}
+.dev-code-bar {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  padding: 0 20px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+.dev-code-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #b8b6bd;
+  font-size: 12.5px;
+}
+.dev-code-tab .lucide {
+  color: #b99cf9;
+}
+.dev-code-lines {
+  margin: 0;
+  padding: 20px 0 28px;
+  counter-reset: dev-line;
+  font-size: 13px;
+  line-height: 22px;
+  list-style: none;
+}
+.dev-code-line {
+  display: flex;
+  padding-right: 24px;
+  counter-increment: dev-line;
+  white-space: pre-wrap;
+}
+.dev-code-line::before {
+  width: 56px;
+  flex: none;
+  padding-right: 20px;
+  color: #4d4856;
+  content: counter(dev-line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dev-code-text {
+  min-width: 0;
+  flex: 1;
+  padding-left: calc(var(--indent) * 2ch + 4ch);
+  overflow-wrap: anywhere;
+  text-indent: -4ch;
+}
+.dev-code [data-tone="plain"] {
+  color: rgb(238 237 239 / 0.86);
+}
+.dev-code [data-tone="keyword"] {
+  color: #8c8596;
+}
+.dev-code [data-tone="tag"] {
+  color: #b99cf9;
+}
+.dev-code [data-tone="string"] {
+  color: #b6adbf;
+}
+
+.dev-preview {
+  --info: 213.3 94.5% 66.7%;
+  --tone-info-ink: 213.3 94.5% 66.7%;
+  --success: 133.4 44.8% 48.7%;
+  --tone-success-ink: 133.4 44.8% 48.7%;
+  --tone-neutral-ink: 240 5% 64.9%;
+  position: relative;
+  min-width: 0;
+}
+.dev-preview > .replica-root {
+  height: 100%;
+}
+.dev-chat {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  padding: 32px 24px 32px 8px;
+}
+.dev-block-slot {
+  max-width: 440px;
+  padding: 8px 0 0 60px;
+}
+.dev-block-slot article {
+  box-shadow:
+    0 18px 32px -14px rgb(0 0 0 / 0.85),
+    0 3px 8px rgb(0 0 0 / 0.4);
+}
+[data-dev-before] {
+  opacity: 0;
+}
+
+@container homepage-surface (min-width: 1101px) {
+  .dev-chat {
+    zoom: 1.2;
+  }
+}
+
+.dev-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 48px;
+  margin-top: 48px;
+}
+.dev-docs {
+  display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  color: #eeedef;
+  font-size: clamp(32px, 3.4cqw, 52px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-decoration-line: underline;
+  text-decoration-color: rgb(238 237 239 / 0.35);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+  transition: text-decoration-color 120ms ease-out;
+}
+.dev-docs-tail {
+  white-space: nowrap;
+}
+.dev-docs .lucide {
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin-left: 0.2em;
+  color: #b99cf9;
+  vertical-align: -0.04em;
+  transition: translate 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dev-docs:hover {
+  text-decoration-color: currentColor;
+}
+.dev-docs:hover .lucide {
+  translate: 3px -3px;
+}
+
+.dev-command {
+  display: inline-flex;
+  height: 48px;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 18px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.06);
+}
+.dev-command-text {
+  overflow: hidden;
+  color: #eeedef;
+  font-family:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, "Geist Mono Variable", Consolas,
+    "Liberation Mono", monospace;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dev-command-text::selection,
+.dev-command-prompt::selection {
+  background: rgb(185 156 249 / 0.35);
+}
+.dev-command-prompt {
+  margin-right: 0.6ch;
+  color: #8c8596;
+  user-select: none;
+}
+.dev-copy {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  background: transparent;
+  color: #b8b6bd;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.dev-copy:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: #eeedef;
+}
+.dev-copy:focus-visible {
+  outline: 2px solid #b99cf9;
+  outline-offset: 2px;
+}
+.dev-copy-glyph {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  transition:
+    opacity 160ms ease-out,
+    filter 160ms ease-out,
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dev-copy-glyph[data-glyph="check"],
+.dev-copy[data-copied] [data-glyph="copy"] {
+  opacity: 0;
+  filter: blur(2px);
+  transform: scale(0.6);
+}
+.dev-copy[data-copied] [data-glyph="check"] {
+  color: #eeedef;
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+.dev[data-phase="armed"] .dev-code-line,
+.dev[data-phase="armed"] [data-dev-message],
+.dev[data-phase="armed"] [data-dev-block],
+.dev[data-phase="armed"] [data-dev-after] {
+  opacity: 0;
+}
+.dev[data-phase="armed"] [data-dev-before] {
+  opacity: 1;
+}
+.dev[data-phase="armed"] .dev-spin,
+.dev[data-phase="play"] .dev-spin {
+  animation: dev-spin 900ms linear infinite;
+}
+.dev[data-phase="play"] .dev-code-line {
+  animation: dev-type 420ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--line) * 40ms) both;
+}
+.dev[data-phase="play"] [data-dev-message] {
+  animation: dev-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) 700ms both;
+}
+.dev[data-phase="play"] [data-dev-block] {
+  animation: dev-assemble 760ms cubic-bezier(0.16, 1, 0.3, 1) 1100ms both;
+}
+.dev[data-phase="play"] [data-dev-action] {
+  animation:
+    dev-type 420ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--line) * 40ms) both,
+    dev-trace 1200ms ease-out 2150ms both;
+}
+.dev[data-phase="play"] [data-dev-press] {
+  animation: dev-press 320ms ease-in-out 2300ms both;
+}
+.dev[data-phase="play"] [data-dev-before] {
+  animation: dev-out 200ms ease-in 2480ms both;
+}
+.dev[data-phase="play"] [data-dev-after] {
+  animation: dev-in 520ms cubic-bezier(0.16, 1, 0.3, 1) 2540ms both;
+}
+
+@keyframes dev-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dev-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dev-assemble {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+@keyframes dev-trace {
+  0% {
+    background: rgb(185 156 249 / 0);
+  }
+  20% {
+    background: rgb(185 156 249 / 0.16);
+  }
+  100% {
+    background: rgb(185 156 249 / 0);
+  }
+}
+@keyframes dev-press {
+  50% {
+    transform: scale(0.94);
+  }
+}
+@keyframes dev-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+@keyframes dev-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dev-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@container homepage-surface (max-width: 1100px) {
+  .dev {
+    margin-top: 176px;
+  }
+  .dev-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .dev-code-lines {
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .dev-code-line::before {
+    width: 44px;
+    padding-right: 16px;
+  }
+}
+
+@container homepage-surface (max-width: 899px) {
+  .dev-stage {
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dev-preview {
+    order: -1;
+    border-bottom: 1px solid rgb(255 255 255 / 0.06);
+  }
+  .dev-chat {
+    padding: 24px 16px 28px 0;
+  }
+  .dev-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@container homepage-surface (max-width: 800px) {
+  .dev-head {
+    margin-bottom: 56px;
+  }
+  .dev-field {
+    --dither-bleed-top: 260px;
+    --dither-bleed-x: 140px;
+    --dither-gap: 56px;
+  }
+}
+
+@container homepage-surface (max-width: 599px) {
+  .dev {
+    margin-top: 128px;
+  }
+  .dev-head {
+    margin-bottom: 40px;
+  }
+  .dev-head h2 {
+    font-size: clamp(32px, 9cqw, 40px);
+    line-height: 1.08;
+  }
+  .dev-head p {
+    margin-top: 14px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .dev-field {
+    --dither-bleed-top: 210px;
+    --dither-bleed-x: 96px;
+    --dither-gap: 40px;
+  }
+  .dev-code-bar {
+    height: 40px;
+    padding: 0 16px;
+  }
+  .dev-code-lines {
+    padding: 14px 0 18px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+  .dev-code-line {
+    padding-right: 16px;
+  }
+  .dev-code-line::before {
+    width: 32px;
+    padding-right: 12px;
+  }
+  .dev-code-text {
+    padding-left: calc(var(--indent) * 2ch + 2ch);
+    text-indent: -2ch;
+  }
+  .dev-block-slot {
+    padding-left: 16px;
+  }
+  .dev-docs {
+    font-size: clamp(28px, 8.4cqw, 36px);
+  }
+  .dev-command {
+    width: 100%;
+  }
+  .dev-command-text {
+    flex: 1;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dev[data-phase]
+    :is(
+      .dev-code-line,
+      [data-dev-message],
+      [data-dev-block],
+      [data-dev-action],
+      [data-dev-press],
+      [data-dev-before],
+      [data-dev-after],
+      .dev-spin
+    ) {
+    animation: none;
+  }
+  .dev-docs .lucide,
+  .dev-copy-glyph {
+    transition: none;
+  }
+}

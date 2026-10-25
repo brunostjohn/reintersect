@@ -90,7 +90,7 @@ export const createDitherImageProgram = ({
     }
 
     const reach = preset.lightRadius + (preset.haloRadius - preset.lightRadius) * frame.open;
-    gl.uniform1f(lightRadius, reach * Math.max(frame.width, frame.height));
+    gl.uniform1f(lightRadius, reach * frame.extent);
     gl.uniform1f(inner, frame.lensCore);
     gl.uniform2f(light, frame.light.x, frame.light.y);
     gl.uniform1f(time, (frame.elapsedMs * preset.speed) / 1000);

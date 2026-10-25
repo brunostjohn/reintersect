@@ -70,6 +70,28 @@ describe("BorderBeam", () => {
     expect(onDeactivate).toHaveBeenCalledOnce();
   });
 
+  it("paints its first frame with the breathing values already in place", () => {
+    render(BorderBeamTest);
+
+    const root = beamRoot();
+    const id = root.getAttribute("data-beam");
+    expect(root.style.getPropertyValue(`--bw1-${id}`)).not.toBe("");
+    expect(root.style.getPropertyValue(`--beam-hue-${id}`)).toMatch(/deg$/);
+  });
+
+  it("keeps the breathing values when the strength changes", async () => {
+    const { rerender } = render(BorderBeamTest, { strength: 0.2 });
+
+    const root = beamRoot();
+    const id = root.getAttribute("data-beam");
+    const width = root.style.getPropertyValue(`--bw1-${id}`);
+
+    await rerender({ strength: 0.6 });
+
+    expect(root.style.getPropertyValue("--beam-strength")).toBe("0.6");
+    expect(root.style.getPropertyValue(`--bw1-${id}`)).toBe(width);
+  });
+
   it("reports activation once the fade-in lands", async () => {
     const onActivate = vi.fn();
     render(BorderBeamTest, { onActivate });
