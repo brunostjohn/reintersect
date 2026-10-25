@@ -70,8 +70,8 @@ describe("inline tags in agent markdown", () => {
       [
         {
           list: [
-            { list_item: [{ text: ["<Mention>", " owns the rollout"] }] },
-            { list_item: [{ text: ["<Mention>", " reviews it"] }] },
+            { list_item: [{ paragraph: ["<Mention>", " owns the rollout"] }] },
+            { list_item: [{ paragraph: ["<Mention>", " reviews it"] }] },
           ],
         },
       ],

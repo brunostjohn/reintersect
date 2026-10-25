@@ -230,6 +230,67 @@ index 1131b2c3261d104c151289c31e126dea2167ab30..751a0d4f578045fc358a44e134f02629
                  : undefined;
      }
      constructor(props) {
+diff --git a/dist/marked/marked-list.js b/dist/marked/marked-list.js
+index a1cf02477de53493ed94cb750540c52abbc008f8..0cb92301ba88c7f0e62ff93bca5b4b7b458c547a 100644
+--- a/dist/marked/marked-list.js
++++ b/dist/marked/marked-list.js
+@@ -86,6 +86,19 @@ function finalizeList(list, lexer) {
+             lexer.state.top = true;
+             item.tokens = lexer.blockTokens(item.text, []);
+         }
++        return;
++    }
++    // Tight items keep their line-by-line lexing (so nested alpha and roman lists
++    // still interrupt the text), but render their text as paragraphs: list items
++    // then always hold block content, never bare inline runs, which grid-based
++    // list layouts cannot place. Task items stay inline beside their checkbox.
++    for (const item of list.tokens) {
++        if (item.task)
++            continue;
++        for (const token of item.tokens) {
++            if (token.type === 'text')
++                token.type = 'paragraph';
++        }
+     }
+ }
+ function escapeForRegex(s) {
+diff --git a/dist/marked/marked-math.js b/dist/marked/marked-math.js
+index 6410baf2e2d586647b47639ab72f9e041cd4a158..1fdc7c0196d21b899bbde4bbc7edc1acb2afd3b2 100644
+--- a/dist/marked/marked-math.js
++++ b/dist/marked/marked-math.js
+@@ -3,7 +3,13 @@
+ const blockRule = /^(\$\$)(?:\n((?:\\[\s\S]|[^\\])+?)\n\1(?:\n|$)|([^$\n]+?)\1(?=\s|$|$))/;
+ // Inline math: handles both single ($) and double ($$) dollar delimiters
+ // Avoids matching currency by checking context and requiring proper content
+-const inlineRule = /^(\${1,2})(?!\$)((?:[^$\n]|\\\$)*?)\1(?!\d)/;
++const inlineDoubleRule = /^(\$\$)(?!\$)((?:[^$\n]|\\\$)*?)\1(?!\d)/;
++// Single dollars follow Pandoc's rule, tightened for code-heavy prose: the opening $
++// is followed by a non-space, the closing $ follows a non-space and does not run into
++// a word. Text mentioning shell variables or Svelte runes ($HOME, $state, $effect's …)
++// then stays text instead of becoming one long italic math span.
++const inlineSingleRule = /^(\$)(?![\s$])((?:\\\$|[^$\n])*?[^\s\\$])\1(?![\w$])/;
++const matchInline = (src) => src.match(inlineDoubleRule) ?? src.match(inlineSingleRule);
+ // Enhanced currency detection patterns
+ const currencyPatterns = {
+     // Simple price patterns: $123, $123.45, $1,234.56
+@@ -48,7 +54,7 @@ export const markedMath = [
+                 const currentIndex = index + dollarIndex;
+                 const possibleMath = src.substring(currentIndex);
+                 // Check if this could be math (not currency)
+-                const match = possibleMath.match(inlineRule);
++                const match = matchInline(possibleMath);
+                 if (match) {
+                     const content = match[2];
+                     const dollarCount = match[1]; // '$' or '$$'
+@@ -67,7 +73,7 @@ export const markedMath = [
+             }
+         },
+         tokenizer(src) {
+-            const match = src.match(inlineRule);
++            const match = matchInline(src);
+             if (match) {
+                 const content = match[2];
+                 const dollarCount = match[1]; // '$' or '$$'
 diff --git a/dist/parser.d.ts b/dist/parser.d.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5b0bee742a2aeb90e298d30dd19d4e604419e7e8
@@ -248,7 +309,7 @@ index 0000000000000000000000000000000000000000..bec419c8ecc63551c34bd6a92a3dab69
 +export { createParseBlocksCache, lex, parseBlocks } from './marked/index.js';
 +export { parseIncompleteMarkdown } from './utils/parse-incomplete-markdown.js';
 diff --git a/dist/utils/parse-incomplete-markdown.js b/dist/utils/parse-incomplete-markdown.js
-index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..e4205c8438b5b32d261aefcb9638b6e398bd6899 100644
+index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..158614cc06166e38b8fd33c62d175dc75d5ef0b3 100644
 --- a/dist/utils/parse-incomplete-markdown.js
 +++ b/dist/utils/parse-incomplete-markdown.js
 @@ -191,10 +191,11 @@ export class IncompleteMarkdownParser {
@@ -513,7 +574,7 @@ index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..e4205c8438b5b32d261aefcb9638b6e3
                              if (prevChar === '\\')
                                  continue;
                              if (prevChar === '$' || nextChar === '$')
-@@ -585,10 +597,10 @@ export class IncompleteMarkdownParser {
+@@ -585,14 +597,15 @@ export class IncompleteMarkdownParser {
                      }
                      if (singleDollars % 2 === 1) {
                          let lastDollarIndex = -1;
@@ -528,7 +589,27 @@ index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..e4205c8438b5b32d261aefcb9638b6e3
                                  if (prevChar !== '\\' &&
                                      prevChar !== '$' &&
                                      nextChar !== '$' &&
-@@ -615,10 +627,11 @@ export class IncompleteMarkdownParser {
+                                     nextChar !== '' &&
++                                    !/\s/.test(nextChar) &&
+                                     !/\d/.test(nextChar)) {
+                                     lastDollarIndex = i;
+                                     break;
+@@ -601,7 +614,13 @@ export class IncompleteMarkdownParser {
+                         }
+                         if (lastDollarIndex !== -1) {
+                             const endOfCellOrLine = findEndOfCellOrLineContaining(line, lastDollarIndex);
+-                            return line.substring(0, endOfCellOrLine) + '$' + line.substring(endOfCellOrLine);
++                            const before = line.substring(0, endOfCellOrLine);
++                            if (!looksLikeOpenMath(before.substring(lastDollarIndex + 1))) {
++                                return line;
++                            }
++                            // Close right after the last non-space so the span still reads as math.
++                            const closeAt = before.trimEnd().length;
++                            return before.substring(0, closeAt) + '$' + line.substring(closeAt);
+                         }
+                     }
+                     return line;
+@@ -615,10 +634,11 @@ export class IncompleteMarkdownParser {
                      // Don't process block boundaries (lines that are just $$)
                      if (line.trim() === '$$')
                          return line;
@@ -542,7 +623,7 @@ index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..e4205c8438b5b32d261aefcb9638b6e3
                      // Only complete if there's content after $$ on the same line (no newline immediately after)
                      const hasNewlineAfterStart = line.indexOf('\n', firstDollarIndex) !== -1;
                      if (!hasNewlineAfterStart) {
-@@ -866,6 +879,63 @@ export const parseIncompleteMarkdown = (text) => {
+@@ -866,6 +886,70 @@ export const parseIncompleteMarkdown = (text) => {
      return defaultParser.parse(text);
  };
  // Utility functions
@@ -603,6 +684,13 @@ index 3ea67e6ea3b6805339846252d1a3cd85914e2dd6..e4205c8438b5b32d261aefcb9638b6e3
 +    }
 +    return result;
 +};
++// This repair also runs on finished messages, so a wrong guess turns the rest of the
++// line into italic math for good. Only complete a lone `$` when what follows reads like
++// TeX: not a word-like name such as a shell variable or Svelte rune ($HOME, $state,
++// $effect's …), and not a run of prose.
++const looksLikeOpenMath = (content) => !/^\p{L}{2,}/u.test(content) &&
++    !/\p{L}['’]\p{L}/u.test(content) &&
++    !/\p{L}{2,}\s+\p{L}{2,}\s+\p{L}{2,}/u.test(content);
  const findEndOfCellOrLineContaining = (text, position) => {
      let endPos = position;
      while (endPos < text.length && text[endPos] !== '\n' && text[endPos] !== '|') {

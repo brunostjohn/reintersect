@@ -64,3 +64,56 @@ describe("MarkdownParser", () => {
     expect(patch.changes.map((change) => change.tokens)).toEqual(parseOriginal(content));
   });
 });
+
+type Token = { type: string; text?: string; tokens?: Token[] };
+
+const parseTokens = (content: string) =>
+  new MarkdownParser().parse(content).changes.flatMap((change) => change.tokens as Token[]);
+
+const findTokens = (tokens: Token[], type: string): Token[] =>
+  tokens.flatMap((token) => [
+    ...(token.type === type ? [token] : []),
+    ...findTokens(token.tokens ?? [], type),
+  ]);
+
+describe("list items", () => {
+  it("hold their text as paragraphs, like rich-text list items", () => {
+    const items = findTokens(
+      parseTokens("3. **Graph.** The answer, unchanged.\n4. Next step\n   a. nested detail"),
+      "list_item",
+    );
+
+    expect(items.map((item) => item.tokens?.map((token) => token.type))).toEqual([
+      ["paragraph"],
+      ["paragraph", "list"],
+      ["paragraph"],
+    ]);
+  });
+
+  it("keep task text inline beside its checkbox", () => {
+    const [item] = findTokens(parseTokens("- [ ] Ship the fix"), "list_item");
+
+    expect(item?.tokens?.map((token) => token.type)).toEqual(["text"]);
+  });
+});
+
+describe("inline math", () => {
+  const mathIn = (content: string) =>
+    findTokens(parseTokens(content), "math").map((token) => token.text);
+
+  it.each([
+    "Svelte 5 replaces stores with $state",
+    "Check the $effect's re-plan comparisons since the values converge",
+    "Check the $effect's re-plan comparisons even if state lags $state",
+    "Paths like $HOME/$USER and runes like $state/$derived",
+    "Plans cost $5 to $10 a seat",
+  ])("leaves dollar-prefixed names and prices as text: %s", (content) => {
+    expect(mathIn(content)).toEqual([]);
+  });
+
+  it("still renders closed math and completes math that is still streaming", () => {
+    expect(mathIn("Inline $x^2$ and $$\\frac{a}{b}$$ math")).toEqual(["x^2", "\\frac{a}{b}"]);
+    expect(mathIn("The sum $x + y")).toEqual(["x + y"]);
+    expect(mathIn("The sum $x + ")).toEqual(["x +"]);
+  });
+});

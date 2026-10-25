@@ -112,6 +112,34 @@ describe("AgentMarkdown incomplete-markdown repair", () => {
 
     expect(math).not.toBeNull();
   });
+
+  it("leaves a lone Svelte rune in prose as text", async () => {
+    render(Harness, { content: "The $effect's re-plan comparisons settle even if state lags" });
+
+    await screen.findByText("re-plan comparisons settle", { exact: false });
+
+    expect(document.querySelector(".katex")).toBeNull();
+    expect(document.body.textContent).toContain("The $effect's re-plan comparisons settle");
+  });
+});
+
+describe("AgentMarkdown lists", () => {
+  it("wraps tight numbered item text in a paragraph so the number grid stays aligned", async () => {
+    render(Harness, { content: "3. **Graph.** The answer, unchanged.\n4. Next step" });
+
+    await screen.findByText("Next step");
+
+    const items = [...document.querySelectorAll("ol > li")];
+    const bareText = items.flatMap((item) =>
+      [...item.childNodes].filter(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      ),
+    );
+
+    expect(items).toHaveLength(2);
+    expect(items.map((item) => item.firstElementChild?.tagName)).toEqual(["P", "P"]);
+    expect(bareText).toEqual([]);
+  });
 });
 
 describe("AgentMarkdown custom emoji", () => {
