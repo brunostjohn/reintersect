@@ -135,6 +135,7 @@ describe("connect peers", () => {
             target_circle_id: teamId,
             target_connection_id: created.connection.id,
             backfill: "all",
+            via: "member",
           },
         },
       ]);

@@ -402,3 +402,18 @@ model ConnectCallMirror {
   @@index([originPeerId])
   @@index([createdByActorId])
 }
+
+model ProspectCircle {
+  id        String          @id @default(cuid())
+  teamId    String          @unique
+  team      Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  email     String?         @unique
+  domain    String?
+  backfill  ConnectBackfill @default(days30)
+  createdBy String
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([domain])
+  @@map("prospect_circle")
+}

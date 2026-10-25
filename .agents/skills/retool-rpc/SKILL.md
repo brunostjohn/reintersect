@@ -88,6 +88,22 @@ export const RevokeInviteCode = makeRpc({
 Referral codes sync to their workspace's members through Zero as whole rows, so they never carry a
 `note` or `createdBy`.
 
+## Prospect circle RPCs
+
+`src/rpcs/prospects.ts`, logic in `src/waitlist/prospectCircles.ts`, `prospectCircleList.ts` and
+`prospectCircleRows.ts`, sharing the waitlist envelope and errors. They manage `ProspectCircle`
+links between an external circle in the Reintersect workspace (`REINTERSECT_HOME_ORGANIZATION_ID`
+on the worker) and a prospect's email or company domain; when a matching person creates a
+workspace, the home connection (`docs/architecture/connect.mdx`, "Home connection") goes through
+that circle. A circle is named by its slug. Extra error codes: `not_configured` (no home
+workspace), `not_external`, `already_connected`, `email_taken`.
+
+| RPC | request | data |
+| --- | --- | --- |
+| `ListProspectCircles` | `{ status?: "open" \| "connected" \| "all" (open), search?, after?, limit? }` | `{ items, nextCursor }`, newest circle first; an item is `{ teamId, slug, name, emoji, visibility, createdAt, link: { email, domain, backfill, createdBy, updatedAt } \| null, connectedTo: [live peer workspace names] }`; `search` matches name, slug, email and domain |
+| `LinkProspectCircle` | `{ circle, email?, domain?, backfill?: "none" \| "days30" \| "all" (days30) }` | the item; replaces the circle's link, needs an email or a domain, refuses public domains, an internal or connected circle, and an email linked to another circle. The backfill shares the circle's non-internal posts, replies and call summaries in that window with the prospect |
+| `UnlinkProspectCircle` | `{ circle }` | the item with `link: null`; `not_found` without a link |
+
 ## Testing
 
 - Registration: build every RPC layer against a fake `RetoolRPCService` whose `register` collects

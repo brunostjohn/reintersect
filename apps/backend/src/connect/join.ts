@@ -1,83 +1,25 @@
+import type { TeamVisibility } from "@reintersect/database/generatedClient";
 import type { Paid } from "#middleware/paid/definition";
+import type { ExternalCircleOrigin } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { ConnectAlreadyConnectedError } from "@reintersect/effect/errors";
 import { CONNECT_LIVE_PEER_STATUSES } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { wakeConnectDrain } from "@reintersect/effect/services/connect";
-import { AlreadyExistsException, InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { createCircleSlugSuffixes } from "@reintersect/zero/helpers";
-import { freeCircleSlug } from "@reintersect/zero/mutations";
-import { Clock, Effect, Match, Option, Predicate, pipe, Schema } from "effect";
-import slugify from "slugify";
+import { Clock, Effect, Option } from "effect";
 import { alignConnectedCircleKind, captureCircleKindChange } from "#connect/circleKind";
 import { DbError } from "#errors/index";
-import { teamServerMutators } from "#mutations/server/team";
 import { runDeferredAfterCommit, runZeroInPrismaTransaction } from "#zero/effect/prismaTransaction";
 import { insertBackfillDeliveries } from "./backfill";
+import { createExternalCircle } from "./circles";
 import { conversionTransitionFor } from "./conversionSource";
 import { consumeInvite, loadUsableInvite } from "./invite";
 import { loadWorkspaceIdentity } from "./workspace";
 
-const FALLBACK_CIRCLE_SLUG = "connected";
-
 const JOIN_TRANSACTION_TIMEOUT_MS = 30_000;
 
-const CircleCreationFailure = Schema.Union(InvalidArgumentException, AlreadyExistsException);
-
 const dbFailure = (message: string) => () => new DbError({ message });
-
-const circleSlug = (name: string) =>
-  pipe(
-    slugify(name, { lower: true, strict: true, trim: true }).replace(/-+/g, "-"),
-    Option.liftPredicate((slug) => slug.length > 0),
-    Option.getOrElse(() => FALLBACK_CIRCLE_SLUG),
-  );
-
-interface CreateMirroredCircleOptions {
-  readonly paid: Paid;
-  readonly teamId: string;
-  readonly name: string;
-  readonly emoji: string;
-  readonly createdAt: number;
-}
-
-const createMirroredCircle = Effect.fn("connect.createMirroredCircle")(
-  function* ({ paid, teamId, name, emoji, createdAt }: CreateMirroredCircleOptions) {
-    const ctx = { memberId: paid.member.id, orgId: paid.org.id, userId: paid.user.id };
-
-    const slug = yield* freeCircleSlug({
-      slug: circleSlug(name),
-      suffixes: createCircleSlugSuffixes(),
-      orgId: ctx.orgId,
-    });
-
-    yield* teamServerMutators.create.effect({
-      args: {
-        id: teamId,
-        teamMemberId: createId(),
-        slug,
-        name,
-        emoji,
-        visibility: "private",
-        external: true,
-        createdAt,
-      },
-      ctx,
-    });
-
-    return slug;
-  },
-  Effect.catchAll((error) =>
-    Match.value(error).pipe(
-      Match.when(Schema.is(CircleCreationFailure), (failure) => Effect.fail(failure)),
-      Match.when(Predicate.isTagged("ZeroError"), () =>
-        Effect.fail(new DbError({ message: "Failed to create the connected circle" })),
-      ),
-      Match.orElse((unexpected) => Effect.die(unexpected)),
-    ),
-  ),
-);
 
 interface AssertWorkspaceNotConnectedOptions {
   readonly connectionId: string;
@@ -104,13 +46,19 @@ export interface JoinAsReintersectPeerOptions {
   readonly token: string;
   readonly paid: Paid;
   readonly circleName?: string;
-  readonly via?: "invite" | "conversion";
+  readonly circleEmoji?: string;
+  readonly visibility?: TeamVisibility;
+  readonly origin?: ExternalCircleOrigin;
+  readonly via?: "invite" | "conversion" | "home";
 }
 
 export const joinAsReintersectPeer = Effect.fn("connect.joinAsReintersectPeer")(function* ({
   token,
   paid,
   circleName,
+  circleEmoji,
+  visibility = "private",
+  origin = "member",
   via = "invite",
 }: JoinAsReintersectPeerOptions) {
   const db = yield* PrismaService;
@@ -140,11 +88,13 @@ export const joinAsReintersectPeer = Effect.fn("connect.joinAsReintersectPeer")(
   } = yield* db.$transaction(
     Effect.gen(function* () {
       const created = yield* runZeroInPrismaTransaction(
-        createMirroredCircle({
+        createExternalCircle({
           paid,
           teamId,
           name: circleName ?? hostTeam.name,
-          emoji: hostTeam.emoji,
+          emoji: circleEmoji ?? hostTeam.emoji,
+          visibility,
+          origin,
           createdAt: now,
         }),
       );

@@ -27,12 +27,14 @@ export interface CreateHostConnectionOptions {
   readonly paid: Paid;
   readonly teamId: string;
   readonly backfill: ConnectBackfill;
+  readonly via?: "member" | "home";
 }
 
 export const createHostConnection = Effect.fn("connect.createHostConnection")(function* ({
   paid,
   teamId,
   backfill,
+  via = "member",
 }: CreateHostConnectionOptions) {
   const db = yield* PrismaService;
   const analytics = yield* AnalyticsService;
@@ -90,6 +92,7 @@ export const createHostConnection = Effect.fn("connect.createHostConnection")(fu
       target_circle_id: teamId,
       target_connection_id: connectionId,
       backfill,
+      via,
     });
 
   return { connection: { id: connectionId, secret: { linkNonce } }, hostPeerId, invite };

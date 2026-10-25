@@ -22,8 +22,10 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
 - `@reintersect/effect/services/appInvocationJobIds` (stable app invocation worker job IDs)
 - `@reintersect/effect/services/connectors/resourceSignals` (connector resource signal schemas and mappers)
 - `@reintersect/effect/services/webReferences/types` (web crawl requester and trigger schemas and types)
-- `@reintersect/effect/services/connect` (the Connect chat core the backend and worker share; see
-  [Connect](#connect))
+- `@reintersect/effect/services/connect` (the Connect chat core the backend and worker share, and
+  `homeWorkspace` / `homeOrganizationId`, the `Config` for the Reintersect workspace every new
+  workspace connects to; see [Connect](#connect) and
+  [Connect: Home connection](/architecture/connect#home-connection))
 - `@reintersect/effect/services/agentTyping` (Reintersect's typing entry writes the backend and
   worker share; see [Circle agent](/architecture/circle-agent#context))
 - `@reintersect/effect/services/discordGateway` (`DiscordGatewayConnector` and `connectDiscordGateway`;

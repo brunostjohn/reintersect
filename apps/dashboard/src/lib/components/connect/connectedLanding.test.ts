@@ -7,22 +7,48 @@ import {
   withoutConnectedWelcome,
 } from "$lib/components/connect/connectedLanding";
 
+const peer = (connectionId: string) => ({ role: "peer", kind: "reintersect", connectionId });
+
 describe("convertedCircleSlug", () => {
-  it("picks the newest circle joined as a Reintersect peer", () => {
+  it("picks the first circle joined as a Reintersect peer without an invite connection", () => {
     expect(
-      convertedCircleSlug([
-        { slug: "hosted", connectPeer: { role: "host", kind: "reintersect" } },
-        { slug: "older", connectPeer: { role: "peer", kind: "reintersect" } },
-        { slug: "acme", connectPeer: { role: "peer", kind: "reintersect" } },
-        { slug: "plain" },
-      ]),
+      convertedCircleSlug(
+        [
+          { slug: "hosted", connectPeer: { ...peer("c1"), role: "host" } },
+          { slug: "plain" },
+          { slug: "acme", connectPeer: peer("c2") },
+          { slug: "reintersect", connectPeer: peer("home") },
+        ],
+        Option.none(),
+      ),
+    ).toEqual(Option.some("acme"));
+  });
+
+  it("picks the circle of the invite's connection over any other peer circle", () => {
+    expect(
+      convertedCircleSlug(
+        [
+          { slug: "reintersect", connectPeer: peer("home") },
+          { slug: "acme", connectPeer: peer("invited") },
+        ],
+        Option.some("invited"),
+      ),
     ).toEqual(Option.some("acme"));
   });
 
   it("finds nothing until the peer circle syncs", () => {
-    expect(convertedCircleSlug([])).toEqual(Option.none());
+    expect(convertedCircleSlug([], Option.none())).toEqual(Option.none());
     expect(
-      convertedCircleSlug([{ slug: "hosted", connectPeer: { role: "host", kind: "reintersect" } }]),
+      convertedCircleSlug(
+        [{ slug: "hosted", connectPeer: { ...peer("c1"), role: "host" } }],
+        Option.none(),
+      ),
+    ).toEqual(Option.none());
+    expect(
+      convertedCircleSlug(
+        [{ slug: "reintersect", connectPeer: peer("home") }],
+        Option.some("invited"),
+      ),
     ).toEqual(Option.none());
   });
 });

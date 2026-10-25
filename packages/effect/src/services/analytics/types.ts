@@ -2474,11 +2474,12 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id: string;
     target_connection_id: string;
     backfill: ConnectAnalyticsBackfill;
+    via: "member" | "home";
   };
   circle_connection_peer_joined: {
     target_connection_id: string;
     peer_kind: ConnectPeerKind;
-    via: "invite" | "conversion";
+    via: "invite" | "conversion" | "home";
   };
   connect_chat_installed: {
     target_connection_id: string;

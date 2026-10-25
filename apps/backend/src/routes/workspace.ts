@@ -7,6 +7,7 @@ import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Effect, Layer, Match, Option } from "effect";
 import { Api } from "#api";
 import { joinConvertedWorkspace } from "#connect/conversion";
+import { connectHomeWorkspace } from "#connect/home";
 import { DbError, WorkspaceAccessRequiredError } from "#errors/index";
 import { previousOrganizationLogo, scheduleImageTransform } from "#imageTransforms";
 import { scheduleUserMembersSync } from "#meilisearchSync";
@@ -121,17 +122,20 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
 
           yield* joinConvertedWorkspace({
             cookieHeader: request.headers.cookie,
-            workspace: {
-              organizationId: org.id,
-              organizationName: org.name,
-              user: { id: user.id, email: user.email },
-            },
+            workspace: { organizationId: org.id, userId: user.id },
           }).pipe(
             Effect.catchAllDefect((defect) =>
               Effect.logError("Failed to join the new workspace to its connect invite", {
                 cause: defect,
               }),
             ),
+          );
+
+          yield* connectHomeWorkspace({ organizationId: org.id, ownerUserId: user.id }).pipe(
+            logAndIgnoreFailure({
+              label: "Failed to connect the new workspace to the home workspace",
+              context: { organizationId: org.id },
+            }),
           );
 
           yield* Effect.transposeMapOption(recordedApprovalVia(accessVia), (via) =>

@@ -13,8 +13,6 @@ const TestLayer = createServerTestLayer({ seed: true });
 
 const NOW = Date.parse("2026-09-28T12:00:00.000Z");
 
-const BRUNO = { id: BRUNO_USER_ID, email: `${BRUNO_USER_ID}@example.com` };
-
 const seedClaim = Effect.gen(function* () {
   const teamId = yield* seedHostCircle(BRUNO_OWNER_FABIA_MEMBER);
 
@@ -41,7 +39,7 @@ describe("joinConvertedWorkspace", () => {
 
       const joined = yield* joinConvertedWorkspace({
         cookieHeader,
-        workspace: { organizationId: SANDBOX_ORG_ID, organizationName: "Sandbox", user: BRUNO },
+        workspace: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
       });
 
       expect(Option.isSome(joined)).toBe(true);
@@ -91,11 +89,7 @@ describe("joinConvertedWorkspace", () => {
 
       const joined = yield* joinConvertedWorkspace({
         cookieHeader,
-        workspace: {
-          organizationId: REINTERSECT_ORG_ID,
-          organizationName: "Reintersect",
-          user: BRUNO,
-        },
+        workspace: { organizationId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
       });
 
       expect(joined).toStrictEqual(Option.none());
@@ -120,11 +114,7 @@ describe("joinConvertedWorkspace", () => {
 
       const joined = yield* joinConvertedWorkspace({
         cookieHeader,
-        workspace: {
-          organizationId: SANDBOX_ORG_ID,
-          organizationName: "Sandbox",
-          user: { id: "user-without-membership", email: "nobody@example.com" },
-        },
+        workspace: { organizationId: SANDBOX_ORG_ID, userId: "user-without-membership" },
       });
 
       expect(joined).toStrictEqual(Option.none());
@@ -139,7 +129,7 @@ describe("joinConvertedWorkspace", () => {
     Effect.gen(function* () {
       const joined = yield* joinConvertedWorkspace({
         cookieHeader: "other=1",
-        workspace: { organizationId: SANDBOX_ORG_ID, organizationName: "Sandbox", user: BRUNO },
+        workspace: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
       });
 
       expect(joined).toStrictEqual(Option.none());

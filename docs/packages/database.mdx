@@ -1824,7 +1824,7 @@ nullable `payload` (`/// [ConnectChatEventPayload]`), kept only for events in a 
 
 `TeamConnectionSecret`, `ConnectInvite`, `ConnectDelivery`, `ConnectObject`,
 `ConnectChatInstallation`, `ConnectChatInstallationSecret`, `ConnectChatEvent`,
-`ConnectChatPeerSecret`, `ConnectViewerSession` and `ConnectLaneLease` are in `excludeTables`
+`ConnectChatPeerSecret`, `ConnectViewerSession`, `ConnectLaneLease` and `ProspectCircle` are in `excludeTables`
 (`packages/zero/src/schema.test.ts` asserts the chat tables stay out), so webhook tokens and session
 hashes never reach a browser; `TeamConnection`, `TeamConnectionPeer`, `ConnectReplica`,
 `ConnectCallMirror` and `ConnectChannelMember` sync through Zero. The production snapshot exports the connections a workspace's circles belong to with active
@@ -1852,6 +1852,7 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 | `20261114120000_connect_chat_messages` | Connect 1:1: `ConnectObjectKind.message`, the `connect_messages` registry markers and the replaced `connect_capture_reply_reaction`, whose `message` literal is used only inside function bodies |
 | `20261121120000_connect_chat_structure_kinds` | `ConnectObjectKind` `card`, `filing` and `circleStatus`, for the shared structure of a chat circle shared with another workspace; nothing else in the migration uses them |
 | `20261122120000_connect_chat_structure_capture` | The replaced `connect_enqueue_chat_message` and `connect_capture_message` (chat messages reach Reintersect peers too) and the `connect_structure` registry markers |
+| `20261222101200_prospect_circle` | `ProspectCircle` (`prospect_circle`): a home workspace circle linked to a prospect's email (unique) and company domain (indexed) with the `ConnectBackfill` the [home connection](/architecture/connect#home-connection) uses; one per circle, cascading with it, excluded from Zero and from workspace snapshots |
 
 ## Public link models
 

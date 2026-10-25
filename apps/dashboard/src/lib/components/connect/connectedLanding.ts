@@ -6,13 +6,24 @@ export const CONVERTED_CIRCLE_WAIT = Duration.seconds(8);
 
 interface ConvertedCircleCandidate {
   readonly slug: string;
-  readonly connectPeer?: { readonly role: string; readonly kind: string } | undefined;
+  readonly connectPeer?:
+    | { readonly role: string; readonly kind: string; readonly connectionId: string }
+    | undefined;
 }
 
-export const convertedCircleSlug = (circles: ReadonlyArray<ConvertedCircleCandidate>) =>
-  Array.findLast(
+export const convertedCircleSlug = (
+  circles: ReadonlyArray<ConvertedCircleCandidate>,
+  connectionId: Option.Option<string>,
+) =>
+  Array.findFirst(
     circles,
-    ({ connectPeer }) => connectPeer?.role === "peer" && connectPeer.kind === "reintersect",
+    ({ connectPeer }) =>
+      connectPeer?.role === "peer" &&
+      connectPeer.kind === "reintersect" &&
+      Option.match(connectionId, {
+        onNone: () => true,
+        onSome: (id) => id === connectPeer.connectionId,
+      }),
   ).pipe(Option.map(({ slug }) => slug));
 
 export const withConnectedWelcome = (circlePath: string) =>

@@ -1,19 +1,16 @@
-import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
-import { DbError } from "#errors/index";
-import { Paid } from "#middleware/paid/definition";
 import {
   connectInviteClaimNonce,
   dropConnectInviteClaim,
   readConnectInviteClaim,
 } from "./inviteClaim";
 import { joinAsReintersectPeer } from "./join";
+import { workspaceMemberPaid } from "./paid";
 
 export interface ConvertedWorkspace {
   readonly organizationId: string;
-  readonly organizationName: string;
-  readonly user: { readonly id: string; readonly email: string };
+  readonly userId: string;
 }
 
 export interface JoinConvertedWorkspaceOptions {
@@ -35,33 +32,6 @@ const joinFailed = (failure: JoinFailure) =>
     cause: failure,
   }).pipe(Effect.as(Option.none()));
 
-const ownerPaid = Effect.fn("connect.conversion.ownerPaid")(function* ({
-  organizationId,
-  organizationName,
-  user,
-}: ConvertedWorkspace) {
-  const db = yield* PrismaService;
-
-  const row = yield* db.member
-    .findFirst({ where: { organizationId, userId: user.id } })
-    .pipe(Effect.mapError(() => new DbError({ message: "Failed to load the workspace owner" })));
-  const member = yield* Option.fromNullable(row);
-
-  return new Paid({
-    paid: true,
-    org: { id: organizationId, name: organizationName },
-    member: {
-      id: member.id,
-      role: member.role,
-      userId: member.userId,
-      organizationId,
-      createdAt: member.createdAt,
-    },
-    session: { userId: user.id, activeOrganizationId: organizationId },
-    user,
-  });
-});
-
 interface JoinFromClaimOptions {
   readonly nonce: string;
   readonly workspace: ConvertedWorkspace;
@@ -77,7 +47,11 @@ const joinFromClaim = Effect.fn("connect.conversion.join")(function* ({
 
   if (Option.isNone(token)) return Option.none();
 
-  const paid = yield* ownerPaid(workspace);
+  const owner = yield* workspaceMemberPaid({
+    organizationId: workspace.organizationId,
+    member: { userId: workspace.userId },
+  });
+  const paid = yield* owner;
   const joined = yield* joinAsReintersectPeer({ token: token.value, paid, via: "conversion" });
 
   yield* analytics

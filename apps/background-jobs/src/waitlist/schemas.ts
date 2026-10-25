@@ -80,3 +80,30 @@ export const ApproveDomainRequest = Schema.Struct({
 });
 
 export type ApproveDomainRequest = typeof ApproveDomainRequest.Type;
+
+const CircleSlug = Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(256));
+
+export const ListProspectCirclesRequest = Schema.Struct({
+  status: Schema.optionalWith(Schema.Literal("open", "connected", "all"), {
+    default: () => "open" as const,
+  }),
+  search: Schema.optional(Search),
+  ...PaginationFields,
+});
+
+export type ListProspectCirclesRequest = typeof ListProspectCirclesRequest.Type;
+
+export const LinkProspectCircleRequest = Schema.Struct({
+  circle: CircleSlug,
+  email: Schema.optional(EmailAddress),
+  domain: Schema.optional(Schema.String.pipe(Schema.maxLength(320))),
+  backfill: Schema.optionalWith(Schema.Literal("none", "days30", "all"), {
+    default: () => "days30" as const,
+  }),
+});
+
+export type LinkProspectCircleRequest = typeof LinkProspectCircleRequest.Type;
+
+export const CircleRequest = Schema.Struct({ circle: CircleSlug });
+
+export type CircleRequest = typeof CircleRequest.Type;

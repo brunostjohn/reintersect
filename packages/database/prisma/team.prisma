@@ -70,6 +70,7 @@ model Team {
   chatImportGroups          ChatImportGroup[]
   chatArchiveMessages       ChatArchiveMessage[]
   connectPeer               TeamConnectionPeer?
+  prospectCircle            ProspectCircle?
   agentChatAutoShareOrgs    Organization[]                          @relation("OrganizationAgentChatAutoShare")
   publicLinks               PublicLink[]
   kind                      TeamKind                                @default(chat)

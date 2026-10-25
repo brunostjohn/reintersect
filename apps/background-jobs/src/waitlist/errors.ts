@@ -48,6 +48,26 @@ export class DomainAlreadyApproved extends Schema.TaggedError<DomainAlreadyAppro
   { message: Schema.String },
 ) {}
 
+export class ProspectsNotConfigured extends Schema.TaggedError<ProspectsNotConfigured>()(
+  "ProspectsNotConfigured",
+  { message: Schema.String },
+) {}
+
+export class ProspectCircleNotExternal extends Schema.TaggedError<ProspectCircleNotExternal>()(
+  "ProspectCircleNotExternal",
+  { message: Schema.String },
+) {}
+
+export class ProspectCircleConnected extends Schema.TaggedError<ProspectCircleConnected>()(
+  "ProspectCircleConnected",
+  { message: Schema.String },
+) {}
+
+export class ProspectEmailTaken extends Schema.TaggedError<ProspectEmailTaken>()(
+  "ProspectEmailTaken",
+  { message: Schema.String },
+) {}
+
 export const WaitlistOperatorError = Schema.Union(
   WaitlistInvalidRequest,
   WaitlistUnauthenticated,
@@ -59,6 +79,10 @@ export const WaitlistOperatorError = Schema.Union(
   PublicEmailDomain,
   InvalidEmailDomain,
   DomainAlreadyApproved,
+  ProspectsNotConfigured,
+  ProspectCircleNotExternal,
+  ProspectCircleConnected,
+  ProspectEmailTaken,
 );
 
 export const WAITLIST_ERROR_CODES = {
@@ -72,4 +96,8 @@ export const WAITLIST_ERROR_CODES = {
   PublicEmailDomain: "public_domain",
   InvalidEmailDomain: "invalid_domain",
   DomainAlreadyApproved: "already_approved",
+  ProspectsNotConfigured: "not_configured",
+  ProspectCircleNotExternal: "not_external",
+  ProspectCircleConnected: "already_connected",
+  ProspectEmailTaken: "email_taken",
 } as const satisfies Record<(typeof WaitlistOperatorError.Type)["_tag"], string>;

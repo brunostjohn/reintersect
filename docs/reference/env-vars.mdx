@@ -313,6 +313,18 @@ rotated token or secret is written to both, then the Backend and Worker are rede
 the bot token in the Developer Portal disconnects the live Gateway until the worker restarts with
 the new value.
 
+Every new workspace is connected to the Reintersect company's own workspace through a circle on
+each side: 🤝 and the new workspace's name on ours, 💜 Reintersect on theirs. The backend reads both variables with `Config.option` and connects nothing while
+either is unset, so development, tests and E2E never connect. Neither is secret; for a deployed
+stage, set both in Infisical and on the Railway Backend service, and the organization id on the
+Worker service too, then redeploy both. See
+[Connect: Home connection](/architecture/connect#home-connection).
+
+| Variable | Use |
+| --- | --- |
+| `REINTERSECT_HOME_ORGANIZATION_ID` | Backend and worker, optional. The Reintersect company's own workspace, which every new workspace is connected to at creation, and whose external circles the prospect circle Retool RPCs link to prospects. Set it per stage to that stage's Reintersect workspace; a value that matches no workspace is skipped and logged, and without it the RPCs answer `not_configured`. |
+| `REINTERSECT_HOME_MEMBER_ID` | Backend, optional. The member of that workspace who owns the 🤝 circles created there and is recorded as each connection's creator. A missing or deactivated member is skipped and logged. |
+
 ### Apps platform
 
 Every value here is a secret read with `Config.redacted` and never logged. The backend and the worker

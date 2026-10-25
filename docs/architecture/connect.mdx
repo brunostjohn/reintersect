@@ -110,7 +110,8 @@ the connection. The Gateway, the drain, rosters and the viewer gate are never fl
 
 - `createHostConnection` (`peers.ts`) writes the connection, its secret, the host peer (`active`,
   carrying the inviter's `backfill` choice) and the first invite in one transaction, then captures
-  `circle_connection_created`. A circle that already has a peer row, or a concurrent second attempt
+  `circle_connection_created` with `via` (`member`, or `home` for the
+  [home connection](#home-connection)). A circle that already has a peer row, or a concurrent second attempt
   for the same circle, fails with `ConnectAlreadyConnectedError`. A circle that is not external
   fails with `ConnectCircleNotExternalError` (409) from `assertCircleExternal` (`access.ts`), checked
   in the same transaction.
@@ -137,8 +138,11 @@ the connection. The Gateway, the drain, rosters and the viewer gate are never fl
   mutator's deferred effects and runs them only after commit. The host's own workspace and a
   workspace that already has a live peer in the connection are refused with
   `ConnectAlreadyConnectedError`. It captures
-  `circle_connection_peer_joined { peer_kind: "reintersect", via }`, where `via` is `invite` or
-  `conversion`.
+  `circle_connection_peer_joined { peer_kind: "reintersect", via }`, where `via` is `invite`,
+  `conversion` or `home` (see [Home connection](#home-connection)). The mirrored circle is created
+  through `createExternalCircle` (`circles.ts`) with the caller's `visibility` and `origin`:
+  private and through `teamServerMutators.create` by default, public and as a system circle for
+  the home connection.
 - Backfill follows the host's choice: `none`, `days30` (default) or `all`. `insertBackfillDeliveries`
   (`backfill.ts`) queues `ConnectDelivery { op: backfill }` rows for every post authored by a member
   or external actor in the host circle inside the window, each followed by its reactions, its
@@ -174,6 +178,85 @@ the connection. The Gateway, the drain, rosters and the viewer gate are never fl
   Inviting, reading and rotating the link are host-only (`loadHostConnectionForAdmin`,
   `ConnectPeerStateError { expected: "host" }`); disconnecting and retrying act on any peer from
   the host, or on itself from a peer.
+
+## Home connection
+
+Every new workspace is connected to the Reintersect company's own workspace (the home workspace)
+the moment it is created, so each customer has a line to the team without switching workspaces.
+`REINTERSECT_HOME_ORGANIZATION_ID` names the home workspace and `REINTERSECT_HOME_MEMBER_ID` the
+member there who owns the circles made for it and is recorded as each connection's creator. Both
+are read with `Config.option` (`homeWorkspace` in `@reintersect/effect/services/connect`) and
+have no default: while either is unset, nothing is connected,
+which is how development, tests and E2E stay untouched and how the behaviour is switched off.
+
+- **Two circles, created empty.** The home workspace gets an external, public chat circle named
+  after the new workspace, with the 🤝 emoji. The new workspace gets an external, public chat
+  circle named "Reintersect" with the 💜 emoji, so everyone who joins it later has it too. Both
+  show in the External sidebar section like any connected circle. The backfill is `none`, and
+  nothing is written into either circle.
+- **System circles.** Both circles are created through `createExternalCircle` with
+  `origin: "system"`: the client `team.create` mutator plus the search sync, token invalidation and
+  PostHog `team` group the server mutator would write, without `circle_created` or the
+  `createdCircle` activation, so neither the home member nor the new owner is credited with making
+  a circle. `circle_connection_created` and `circle_connection_peer_joined` both carry
+  `via: "home"`, so the home connection never counts as a member connecting a circle.
+- **Everyone on the team is in it.** In the same transaction that creates the home circle, every
+  active member of the home workspace is joined to it (`joinedAt` set on the membership rows the
+  public circle provisions), so the whole team sees the circle as joined and gets its
+  notifications, not only the home member who owns it. Nobody is credited with joining:
+  `CircleJoinLog` is not written. Someone who joins the home workspace later is added to existing
+  home circles the way any public circle adds them, without joining. On the new workspace's side
+  the owner holds the circle and later members are added the same way.
+- **Prospect circles.** The team often makes an external circle for a high-intent prospect before
+  they sign up, to plan calls in it. `ProspectCircle` (Zero-excluded) links such a circle to an
+  email, a company domain or both, with the backfill the connection will use (`days30` by
+  default). When the owner of a new workspace matches, the home connection is made through that
+  circle instead of a new 🤝 one: an exact email (case-insensitive) wins over a domain, a domain
+  only matches the owner's exact email domain (`eu.acme.com` is not `acme.com`) and never a public
+  mail provider (`isPublicEmailDomain`), and the oldest link wins among several. Matching runs
+  only when the workspace is created, so a link added after the prospect signed up does nothing.
+  Only an external circle in the home workspace with no peer row can match (`findProspectCircle`
+  in `prospectCircle.ts`, which annotates its span with `prospect_match`: `email`, `domain` or
+  `none`), so an internal circle or one already connected is ignored and the 🤝 circle is made as
+  usual; so is a circle a colleague's signup connected a moment earlier
+  (`ConnectAlreadyConnectedError` falls back to a new circle). The circle keeps its name, emoji,
+  visibility and members. What reaches the new workspace's 💜 Reintersect circle is the ordinary
+  [backfill](#connections-peers-and-invites) of the link's window: member-written posts created in
+  it with their non-internal replies and reactions, and their calls with the call summary (never
+  the transcript). Internal replies, agent, app and imported content, and chat messages that
+  were never filed into a conversation stay behind. The team used the circle before anyone else
+  could read it, so anything written there that should stay inside is marked internal before the
+  link, or the link uses `backfill: "none"`. When the join fails after the connection opened, the
+  host peer is released (`teamId` cleared, `disconnected`, `home_join_failed`) while the
+  connection is still pending, so the circle is never deleted and the next signup can still
+  match it. The link stays after the match, so the list shows which prospect joined. The links are managed from Retool with `ListProspectCircles`, `LinkProspectCircle` and
+  `UnlinkProspectCircle` (the worker's waitlist family; see the `retool-rpc` skill), which only
+  accept an external, unconnected circle in the home workspace, refuse public domains, and keep
+  an email on one circle.
+- **Code.** `connectHomeWorkspace` (`apps/backend/src/connect/home.ts`) builds both sides' `Paid`
+  with `workspaceMemberPaid` (`paid.ts`, shared with the conversion join), finds a prospect
+  circle or creates the home circle (`homeCircle.ts`), runs `createHostConnection` with the home
+  member and then
+  `joinAsReintersectPeer({ via: "home" })` with the new owner and the home workspace's name. It
+  returns the connection and both circle ids, or skips with a log (`HomeConnectionSkip`) when the
+  home workspace is not configured, when the home workspace or its member is missing or
+  deactivated, when the owner has no active membership, and when the workspace already has a
+  peer, in any state, in a connection the home workspace hosts. A new home circle commits before
+  the connection and the join, so when either of those fails (or the request is interrupted) its
+  pending host peer is released and the circle is deleted again through `team.delete` as the home
+  member; nothing is left for a retry to duplicate.
+- **Workspace creation.** `createWorkspace` (`routes/workspace.ts`) runs it after
+  `joinConvertedWorkspace`, so a workspace that converted from a circle the home workspace hosts
+  keeps that circle as its line to the team and gets no second one, while one that converted from
+  another workspace's circle gets both. Any failure is logged and ignored
+  (`logAndIgnoreFailure`): the workspace is still created and `POST /workspace` answers as before.
+  The conversion landing picks the circle of the invite it holds, not the newest connected circle
+  (see [Conversion](#conversion)).
+- **What the flag does not gate.** The `connect` PostHog flag is never consulted on this path: the
+  home workspace hosts the connection, and an invite created by a host is the capability.
+- **Existing workspaces.** Workspaces created before the variables were set are not connected.
+  When that is wanted it will be a [Backfill Central](/reference/backfill-central) definition that
+  runs `connectHomeWorkspace` for each workspace's first owner.
 
 ## Capture
 
@@ -3038,9 +3121,13 @@ are consumed.
    step. When the workspace is created with a pending invite, the workspace step captures
    `onboarding_step_completed { step: "workspace" }` and `onboarding_completed`, then navigates to
    `/(app)/connected`. The invite token is never in that URL: the page reads it from
-   sessionStorage (`pendingConnectInvite`), reads Zero `connect.mine()`, picks the newest
-   Reintersect `peer`-role circle (`convertedCircleSlug` in `connectedLanding.ts`), clears the
-   pending token and replaces the route with `/circles/<slug>?connected=1`. `TeamWrapper` shows
+   sessionStorage (`pendingConnectInvite`), reads the invite through
+   `ConnectInvite.getConnectInvite` for its `connectionId` and Zero `connect.mine()`, picks the
+   Reintersect `peer`-role circle in that connection (`convertedCircleSlug` in
+   `connectedLanding.ts`), clears the pending token and replaces the route with
+   `/circles/<slug>?connected=1`. When no invite is stored or it cannot be read, it picks the
+   oldest `peer`-role circle, which is still the converted one, because `createWorkspace` joins
+   the conversion before the [home connection](#home-connection). `TeamWrapper` shows
    `ConnectedWelcomeBanner` once for that parameter. When no peer circle appears within 8 seconds
    (`CONVERTED_CIRCLE_WAIT`, for example because the claim expired), the page clears the pending
    token and falls back to `/connect/join/<token>/reintersect`, or to `/` when no pending invite
@@ -3790,10 +3877,10 @@ names or tokens are captured.
 
 | Event | Captured by | Properties |
 | --- | --- | --- |
-| `circle_connection_created` | `createHostConnection` | `target_circle_id`, `target_connection_id`, `backfill` |
+| `circle_connection_created` | `createHostConnection` | `target_circle_id`, `target_connection_id`, `backfill`, `via` (`member`, `home`) |
 | `import_partners_confirmed` | `confirmSlackImportPartners`, once per import | `import_id`, `provider` (`slack`), `offered` (shared channels alone in a new circle), `connected` (those switched on) |
 | `import_partner_invites_posted` | `announceSlackImport`, when an invite posted | `import_id`, `provider` (`slack`), `posted`, `failed` |
-| `circle_connection_peer_joined` | `joinAsReintersectPeer`, `chooseChannel`, `chooseDiscordChannel` | `target_connection_id`, `peer_kind`, `via` (`invite`, `conversion`) |
+| `circle_connection_peer_joined` | `joinAsReintersectPeer`, `chooseChannel`, `chooseDiscordChannel` | `target_connection_id`, `peer_kind`, `via` (`invite`, `conversion`, `home`) |
 | `circle_kind_changed` (`via: "connect"`) | `chooseChannel` and `chooseDiscordChannel` for the host circle, attributed to the connection creator; `joinAsReintersectPeer` for the joining circle (the joiner) and the host circle (the connection creator). Only when the kind actually changed | `from_kind`, `to_kind`, `via` |
 | `connect_chat_installed` | `chooseChannel`, `chooseDiscordChannel` | `target_connection_id`, `provider`, `channel_kind` (`text`, `announcement`, `forum`, `media`), `private_channel`, `resumed` (a paused chat peer resumed in place; no `circle_connection_peer_joined` then) |
 | `connect_conversation_mirrored` | Worker, on a new mirrored conversation | `target_connection_id`, `direction` (`inbound`, `outbound`), `peer_kind` |
@@ -3945,6 +4032,8 @@ suites use the Playwright fake in `apps/dashboard/e2e/fakeDiscord`.
 | `DISCORD_CONNECT_BOT_TOKEN` | Backend and worker | Every bot call and the worker's Gateway; unset, the worker opens no Gateway. |
 | `DISCORD_CONNECT_PUBLIC_KEY` | Backend | Verifies interactions; unset answers 503 on `POST /connect/discord/interactions` instead of failing boot. |
 | `DISCORD_GATEWAY_URL` | Worker, optional | Gateway URL override for the emulator. |
+| `REINTERSECT_HOME_ORGANIZATION_ID` | Backend and worker, optional | The [home workspace](#home-connection) every new workspace is connected to, and whose circles the prospect circle RPCs manage. Unset connects nothing, and the RPCs answer `not_configured`. |
+| `REINTERSECT_HOME_MEMBER_ID` | Backend, optional | The home workspace member who owns the circles made there and creates each home connection. Unset connects nothing. |
 
 The worker needs none of the Slack variables: it posts with the stored, sealed bot token. It does
 need the Discord bot token and application id, because one bot serves every server. Values live

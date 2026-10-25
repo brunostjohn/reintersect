@@ -1,4 +1,5 @@
 import type {
+  ConnectBackfill,
   ConnectPeerKind,
   ConnectPeerStatus,
   SlackReplyBlock,
@@ -31,3 +32,17 @@ export interface SlackReply {
   readonly text: string;
   readonly blocks: ReadonlyArray<SlackReplyBlock>;
 }
+
+export type ExternalCircleOrigin = "member" | "system";
+
+export interface HomeCircle {
+  readonly id: string;
+  readonly slug: string;
+  readonly backfill: ConnectBackfill;
+}
+
+export type HomeConnectionSkip =
+  | "not_configured"
+  | "home_missing"
+  | "owner_missing"
+  | "already_connected";
