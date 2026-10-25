@@ -12,6 +12,11 @@ const AuthorKindsSchema = Schema.Struct({
   complete: Schema.Boolean,
 });
 
+const PullRequestAuthorSchema = Schema.Union(
+  Schema.Struct({ verdict: Schema.Literal("machine"), name: Schema.String }),
+  Schema.Struct({ verdict: Schema.Literal("human") }),
+);
+
 const PullRequestAuthorsSchema = Schema.Struct({
   listedAt: Schema.Number,
   issueComments: AuthorKindsSchema,
@@ -21,7 +26,10 @@ const PullRequestAuthorsSchema = Schema.Struct({
     key: Schema.String,
     value: Schema.Literal("machine", "human", "unknown"),
   }),
+  pullRequestAuthor: Schema.optional(PullRequestAuthorSchema),
 });
+
+export type PullRequestAuthor = typeof PullRequestAuthorSchema.Type;
 
 export type PullRequestAuthors = typeof PullRequestAuthorsSchema.Type;
 

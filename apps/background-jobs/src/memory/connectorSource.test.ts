@@ -11,8 +11,14 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
-import { buildConnectorMemorySource, connectorEventMachineWritten } from "#memory/connectorSource";
 import {
+  buildConnectorMemorySource,
+  connectorAppDescriptionEvent,
+  connectorEventMachineWritten,
+  pullRequestEditAddedNoText,
+} from "#memory/connectorSource";
+import {
+  githubPullRequestDetails,
   githubPullRequestEvent,
   linearIssueEvent as issueEvent,
 } from "#testFixtures/connectorEvents";
@@ -40,6 +46,8 @@ const seedGithubConnection = Effect.fn("test.seedGithubConnection")(function* ()
 
 const pullRequestEvent: ConnectorMemoryEvent = {
   ...githubPullRequestEvent,
+  eventId: "backfill:2026-09-16T13:00:00.000Z",
+  action: "imported",
   author: { login: "brunostjohn", name: "Bruno St John" },
   comments: [
     {
@@ -63,6 +71,22 @@ const botComment = {
   bot: true,
   botName: "graphite-app",
 };
+
+const editComment = {
+  author: { login: "fabia" },
+  body: "Skips descriptions an app wrote.",
+  createdAt: "2026-09-16T13:00:00.000Z",
+  id: "edit:2026-09-16T13:00:00.000Z",
+};
+
+const editEvent: ConnectorMemoryEvent = {
+  ...githubPullRequestEvent,
+  eventId: "edited:2026-09-16T13:00:00.000Z",
+  action: "updated",
+  comments: [editComment],
+};
+
+const appPullRequestEvent: ConnectorMemoryEvent = { ...githubPullRequestEvent, bot: true };
 
 const REPOSITORY_TARGET: ConnectorMemoryTarget = {
   kind: "repository",
@@ -135,10 +159,7 @@ describe("buildConnectorMemorySource", () => {
     "extracts an imported pull request's description beside its reviews",
     () =>
       Effect.gen(function* () {
-        const built = yield* build(
-          { ...pullRequestEvent, eventId: "backfill:2026-09-16T13:00:00.000Z", action: "imported" },
-          REPOSITORY_TARGET,
-        );
+        const built = yield* build(pullRequestEvent, REPOSITORY_TARGET);
 
         expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([
           false,
@@ -149,16 +170,79 @@ describe("buildConnectorMemorySource", () => {
   );
 
   it.effect(
+    "keeps an imported description an app wrote as background beside the human reviews",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build({ ...pullRequestEvent, bot: true }, REPOSITORY_TARGET);
+
+        expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([true, false]);
+        expect(built.source.newMessages[1]?.text).toContain("Confirmed the cap holds");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the description as background on an edit and extracts only the added text",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build(editEvent, REPOSITORY_TARGET);
+
+        expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([true, false]);
+        expect(built.source.newMessages[0]?.text).toContain("Cap the memory window");
+        expect(built.source.newMessages[1]?.text).toContain(editComment.body);
+        expect(built.source.newMessages[1]?.observedOn).toBe(editComment.createdAt);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "renders a merge as one merged fact beside the background description",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build(
+          { ...githubPullRequestEvent, github: { ...githubPullRequestDetails, baseRef: "dev" } },
+          REPOSITORY_TARGET,
+        );
+        const unnamedBase = yield* build(githubPullRequestEvent, REPOSITORY_TARGET);
+        const { github: _github, ...withoutDetails } = githubPullRequestEvent;
+        const unnumbered = yield* build(withoutDetails, REPOSITORY_TARGET);
+
+        expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([true, false]);
+        expect(built.source.newMessages[1]?.text).toContain(
+          "Pull request #12 (Cap the memory window) was merged into dev.",
+        );
+        expect(built.source.newMessages[1]?.observedOn).toBe(githubPullRequestEvent.updatedAt);
+        expect(unnamedBase.source.newMessages).toHaveLength(2);
+        expect(unnamedBase.source.newMessages[1]?.text).toContain(
+          "Pull request #12 (Cap the memory window) was merged.",
+        );
+        expect(unnumbered.source.newMessages[1]?.text).toContain(
+          "This pull request (Cap the memory window) was merged.",
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps a Linear issue update's description as text it extracts",
+    () =>
+      Effect.gen(function* () {
+        const built = yield* build(
+          { ...issueEvent, eventId: "updated:2026-09-16T11:00:00.000Z", action: "updated" },
+          { kind: "workspace" },
+        );
+
+        expect(built.source.newMessages.map(({ context }) => context)).toStrictEqual([false]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "leaves bot and app reviews out of an imported pull request",
     () =>
       Effect.gen(function* () {
         const built = yield* build(
-          {
-            ...pullRequestEvent,
-            eventId: "backfill:2026-09-16T13:00:00.000Z",
-            action: "imported",
-            comments: [botComment, ...pullRequestEvent.comments],
-          },
+          { ...pullRequestEvent, comments: [botComment, ...pullRequestEvent.comments] },
           REPOSITORY_TARGET,
         );
 
@@ -267,6 +351,80 @@ describe("connectorEventMachineWritten", () => {
         ...pullRequestEvent,
         action: "imported",
         comments: [botComment],
+      }),
+    ).toBe(false);
+  });
+
+  it("flags every description event on a pull request an app opened", () => {
+    expect(
+      connectorEventMachineWritten({ ...appPullRequestEvent, eventId: "opened", action: "opened" }),
+    ).toBe(true);
+    expect(connectorEventMachineWritten({ ...editEvent, bot: true })).toBe(true);
+    expect(connectorEventMachineWritten(appPullRequestEvent)).toBe(true);
+  });
+
+  it("flags a pull request edit a bot or app made", () => {
+    expect(
+      connectorEventMachineWritten({
+        ...editEvent,
+        comments: [{ ...editComment, bot: true, botName: "graphite-app[bot]" }],
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps what people wrote, on their own pull requests and on one an app opened", () => {
+    expect(
+      connectorEventMachineWritten({
+        ...githubPullRequestEvent,
+        eventId: "opened",
+        action: "opened",
+      }),
+    ).toBe(false);
+    expect(connectorEventMachineWritten(editEvent)).toBe(false);
+    expect(connectorEventMachineWritten(githubPullRequestEvent)).toBe(false);
+    expect(connectorEventMachineWritten({ ...commentEvent, bot: true })).toBe(false);
+    expect(
+      connectorEventMachineWritten({ ...commentEvent, action: "review_submitted", bot: true }),
+    ).toBe(false);
+    expect(connectorEventMachineWritten({ ...pullRequestEvent, bot: true })).toBe(false);
+  });
+});
+
+describe("connectorAppDescriptionEvent", () => {
+  it("marks the open, edit and merge of a pull request an app opened", () => {
+    expect(
+      connectorAppDescriptionEvent({ ...appPullRequestEvent, eventId: "opened", action: "opened" }),
+    ).toBe(true);
+    expect(connectorAppDescriptionEvent({ ...editEvent, bot: true })).toBe(true);
+    expect(connectorAppDescriptionEvent(appPullRequestEvent)).toBe(true);
+  });
+
+  it("leaves out bot comments and edits, and a pull request a person opened", () => {
+    expect(connectorAppDescriptionEvent({ ...commentEvent, comments: [botComment] })).toBe(false);
+    expect(connectorAppDescriptionEvent({ ...commentEvent, bot: true })).toBe(false);
+    expect(
+      connectorAppDescriptionEvent({
+        ...editEvent,
+        comments: [{ ...editComment, bot: true, botName: "graphite-app[bot]" }],
+      }),
+    ).toBe(false);
+    expect(connectorAppDescriptionEvent(githubPullRequestEvent)).toBe(false);
+  });
+});
+
+describe("pullRequestEditAddedNoText", () => {
+  it("flags a pull request edit that carries no added text", () => {
+    expect(pullRequestEditAddedNoText({ ...editEvent, comments: [] })).toBe(true);
+  });
+
+  it("keeps an edit with added text, a merge and a Linear issue update", () => {
+    expect(pullRequestEditAddedNoText(editEvent)).toBe(false);
+    expect(pullRequestEditAddedNoText(githubPullRequestEvent)).toBe(false);
+    expect(
+      pullRequestEditAddedNoText({
+        ...issueEvent,
+        eventId: "updated:2026-09-16T11:00:00.000Z",
+        action: "updated",
       }),
     ).toBe(false);
   });

@@ -4927,28 +4927,52 @@ triggered the push. It is resolved only for members with a deliverable token.
 ## Connector event extraction
 
 `extract-connector-memories { organizationId, event }` syncs the record an event describes, returns
-on `closed`, and then decides whether the event has anything new to learn from. Two exported
-predicates in `memory/connectorSource.ts` make that call. `connectorCommentEvent` is true for the
-`commented` and `review_submitted` actions, the events where a comment or a review arrived on an
-item the extractor has already seen. `connectorEventMachineWritten` is true for such an event when
-it carries at least one comment and every comment has `bot: true`, the flag the GitHub and Linear
-webhook mappers set for a bot account or a comment posted through an app
-(`performed_via_github_app`, a Linear bot or application actor). The job then logs
+on `closed`, and then decides whether the event has anything new to learn from. Three exported
+predicates in `memory/connectorSource.ts` make that call, after the record sync, so an app's pull
+request still keeps its state and title fresh. `connectorAppDescriptionEvent` is true for a GitHub
+`opened`, `updated` or `merged` event with `bot: true`, the event flag the GitHub webhook and
+history mappers set when the pull request's author has `type: "Bot"` (a GitHub App opened it), so
+an app's description never becomes memories on open, edit or merge. `connectorEventMachineWritten`
+is true for those events and for an event whose new text arrives as comments (`commented`,
+`review_submitted`, or a GitHub `updated` edit) that carries at least one comment where every
+comment has `bot: true`, the comment flag the GitHub and Linear webhook mappers set for a bot
+account, a comment posted through an app (`performed_via_github_app`, a Linear bot or application
+actor) or a description edit an app made. The job then logs
 `Skipped a connector event written by a bot or app` with the reference, event id, provider and
-workspace, and neither extracts nor schedules a write-back. The rule reads authors only: a comment
-without `bot: true` always extracts, so a person whose login merely looks like a bot keeps
-extracting. Imported history (`imported`) and Granola notes are never skipped this way, because
-their body is the first and only time the extractor sees that text. Comments with `bot: true` never become
-messages on any event, so an imported pull request keeps its description and its human reviews but
-not the reviews a bot or app wrote.
+workspace, and extracts nothing. For an event `connectorAppDescriptionEvent` matches it still
+schedules the write-back with no memory ids, so the Reintersect context comment on a pull request
+an app opened is posted and kept current from the posts bound to it. Any other skipped event, such
+as a comment or review a bot or app wrote, schedules no write-back. Right after that check,
+`pullRequestEditAddedNoText` is true for a GitHub `updated` event with no comment (a title or base
+branch change, or an edit that only removed or reordered lines), and the job logs
+`Skipped a pull request edit that added no text` with the same fields and returns. Both rules read
+GitHub's account `type` and the app markers only: a person whose login merely looks like a bot
+keeps extracting. People's comments and reviews on a pull request an app opened still extract, with
+the description as background. Imported history (`imported`) and Granola notes are never skipped
+this way, because their body is the first and only time the extractor sees that text. Comments with
+`bot: true` never become messages on any event, so an imported pull request keeps its description
+and its human reviews but not the reviews a bot or app wrote.
 
-On a comment event, `buildConnectorMemorySource` renders the title and description as `s1` with
-`context: true` and each comment as a normal message. The extraction prompt reads the description
-as background, grounding drops a memory whose only support is a context message, and the dedup facts
-and the gate leave it out, so only the new comment can produce memories and the description is not
-re-mined on every comment. Every other action keeps the head as a normal message. Context entries
-still count toward the 60,000 character window and the head comes first, so a description long
-enough to fill the window pushes the comment out and the event is skipped.
+`buildConnectorMemorySource` renders the title and description as `s1` and each comment as a
+normal message. `s1` is `context: true` on a comment or review, on a GitHub edit or merge, and on
+every event of a pull request an app opened, imports included. The extraction prompt reads the
+description as background, grounding drops a memory whose only support is a context message, and
+the dedup facts and the gate leave it out, so a description is mined once, when a person opens the
+pull request or history imports it, and not again on every comment, edit or merge. A GitHub edit
+carries the text a person added as its one comment: `githubWebhookMapper.ts` compares the new
+description with `changes.body.from` and keeps, in order, the lines whose trimmed text is not among
+the old lines, authored by the webhook `sender` and marked `bot` when the sender is an app. An
+edited comment applies the same rule and carries only its added lines, dated by the comment's
+`updated_at`, or no comment when it added nothing. A merge adds one normal message after `s1`,
+authored by the pull request author and dated by the event's `updatedAt`:
+`Pull request #<number> (<title>) was merged into <base>.`, ending `was merged.` without a base
+ref and starting `This pull request (<title>)` without a number, so a merge yields at most one
+short fact that names the pull request. A
+person's `opened` event and an `imported` pull request keep the head as a normal message. The GitHub
+rules check `provider`, so a Linear issue update, also `updated`, keeps its head as a normal message
+too. Context entries still count toward the 60,000 character window and the head comes first, so a
+description long enough to fill the window pushes the comment or the merge message out and the
+event is skipped.
 
 Before that check, a GitHub `review_submitted` event goes through `withGithubReviewComments`
 (`memory/githubReviewComments.ts`), which fetches the review's inline comments with the
@@ -4957,8 +4981,9 @@ review extracts once instead of once per inline comment. It reads at most three 
 fails soft: no credential or a failed request leaves the event as it was. The bot check runs on the
 enriched event, so a bot review whose inline comments are all bot-written is skipped too.
 
-A window whose messages are all `context: true` (a blank comment, or nothing but the description)
-does nothing: no extraction runs and no write-back is scheduled. An event with no memory scope is
+A window whose messages are all `context: true` (a blank comment, a comment edit that added
+nothing, or nothing but the description) does nothing: no extraction runs and no write-back is
+scheduled. An event with no memory scope is
 logged and still schedules its write-back, as before.
 
 ## Connector history import

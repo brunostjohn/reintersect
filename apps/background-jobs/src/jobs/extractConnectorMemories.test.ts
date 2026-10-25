@@ -296,6 +296,27 @@ const blankCommentEvent: ConnectorMemoryEvent = {
   comments: [{ ...humanComment, body: "   " }],
 };
 
+const appOpenedEvent: ConnectorMemoryEvent = {
+  ...pullRequestEvent,
+  eventId: "opened",
+  action: "opened",
+  bot: true,
+};
+
+const humanEdit = {
+  author: { login: "fabia" },
+  body: "The window cap now covers inline review comments too.",
+  createdAt: "2026-09-16T15:00:00.000Z",
+  id: "edit:2026-09-16T15:00:00.000Z",
+};
+
+const editedPullRequestEvent: ConnectorMemoryEvent = {
+  ...pullRequestEvent,
+  eventId: "edited:2026-09-16T15:00:00.000Z",
+  action: "updated",
+  comments: [humanEdit],
+};
+
 const writeBackJobs = Effect.fn("test.writeBackJobs")(function* () {
   const scheduled = yield* BackgroundJobsTest;
 
@@ -951,6 +972,177 @@ describe("ExtractConnectorMemories", () => {
         expect(yield* db.agentMemory.count({ where: { text: REPOSITORY_MEMORY } })).toBe(0);
         expect(extracted).toHaveLength(0);
         expect(yield* writeBackJobs()).toHaveLength(0);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "syncs and writes back a pull request an app opened without extracting its description",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const logs: CapturedLog[] = [];
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* ExtractConnectorMemories.run(
+          { organizationId: REINTERSECT_ORG_ID, event: appOpenedEvent },
+          Option.none(),
+        ).pipe(Effect.provide(captureLogs(logs)));
+
+        const extracted = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "agent_memory_extracted",
+        );
+        const writeBacks = yield* writeBackJobs();
+
+        expect(
+          yield* db.connectorResource.findMany({
+            where: { externalRef: pullRequestEvent.externalRef },
+          }),
+        ).toMatchObject([{ title: pullRequestEvent.title }]);
+        expect(yield* db.agentMemory.count({ where: { text: REPOSITORY_MEMORY } })).toBe(0);
+        expect(extracted).toHaveLength(0);
+        expect(writeBacks).toHaveLength(1);
+        expect(writeBacks[0]?.payload).toMatchObject({
+          organizationId: REINTERSECT_ORG_ID,
+          trigger: { _tag: "providerEvent", event: { externalRef: pullRequestEvent.externalRef } },
+          memoryIds: [],
+        });
+        expect(writeBacks[0]?.options).toMatchObject({
+          deduplication: { id: "write-back:github:pr:reintersect/reintersect#12:opened" },
+        });
+        expect(logs.map(({ message }) => String(message)).join("\n")).toContain(
+          "Skipped a connector event written by a bot or app",
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips a pull request edit that added no text",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const logs: CapturedLog[] = [];
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* ExtractConnectorMemories.run(
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            event: { ...editedPullRequestEvent, comments: [] },
+          },
+          Option.none(),
+        ).pipe(Effect.provide(captureLogs(logs)));
+
+        const extracted = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "agent_memory_extracted",
+        );
+
+        expect(yield* db.agentMemory.count({ where: { text: REPOSITORY_MEMORY } })).toBe(0);
+        expect(extracted).toHaveLength(0);
+        expect(yield* writeBackJobs()).toHaveLength(0);
+        expect(logs.map(({ message }) => String(message)).join("\n")).toContain(
+          "Skipped a pull request edit that added no text",
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips a pull request edit a bot or app made",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const logs: CapturedLog[] = [];
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* ExtractConnectorMemories.run(
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            event: {
+              ...editedPullRequestEvent,
+              comments: [
+                {
+                  ...humanEdit,
+                  author: { login: "graphite-app[bot]" },
+                  bot: true,
+                  botName: "graphite-app[bot]",
+                },
+              ],
+            },
+          },
+          Option.none(),
+        ).pipe(Effect.provide(captureLogs(logs)));
+
+        expect(yield* db.agentMemory.count({ where: { text: REPOSITORY_MEMORY } })).toBe(0);
+        expect(yield* writeBackJobs()).toHaveLength(0);
+        expect(logs.map(({ message }) => String(message)).join("\n")).toContain(
+          "Skipped a connector event written by a bot or app",
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts the text a person added to a pull request description",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* ExtractConnectorMemories.run(
+          { organizationId: REINTERSECT_ORG_ID, event: editedPullRequestEvent },
+          Option.none(),
+        );
+
+        const memories = yield* db.agentMemory.findMany({
+          where: { text: REPOSITORY_MEMORY },
+          include: { provenance: true },
+        });
+        const extracted = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "agent_memory_extracted",
+        );
+
+        expect(memories).toHaveLength(1);
+        expect(memories[0]?.provenance).toEqual([
+          expect.objectContaining({
+            sourceKey:
+              "connector:github:pr:reintersect/reintersect#12:edited:2026-09-16T15:00:00.000Z",
+          }),
+        ]);
+        expect(extracted).toHaveLength(1);
+        expect(extracted[0]?.properties).toMatchObject({ message_count: 2 });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts a merged pull request from its one merged fact",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedWorkspaceIntegration("Github");
+        yield* runPullRequestEvent;
+
+        const extracted = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "agent_memory_extracted",
+        );
+
+        expect(yield* db.agentMemory.count({ where: { text: REPOSITORY_MEMORY } })).toBe(1);
+        expect(extracted).toHaveLength(1);
+        expect(extracted[0]?.properties).toMatchObject({ message_count: 2 });
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

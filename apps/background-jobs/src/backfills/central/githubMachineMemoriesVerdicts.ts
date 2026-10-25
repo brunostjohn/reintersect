@@ -31,6 +31,10 @@ const GITHUB_REVIEW_EVENT = /^review:(\d+)$/u;
 
 const GITHUB_IMPORT_EVENT = /^backfill:(.+)$/u;
 
+const GITHUB_DESCRIPTION_EVENT = /^(?:opened|merged|edited:.+)$/u;
+
+export const GITHUB_BOT_TYPE = "Bot";
+
 export const MEMORY_PATHS = [
   "machine",
   "machine_deleted_named",
@@ -92,7 +96,27 @@ const sourceEvent = (eventId: string) =>
         id,
       })),
     ),
+    Option.orElse(() =>
+      Option.map(Option.fromNullable(GITHUB_DESCRIPTION_EVENT.exec(eventId)), ([id]) => ({
+        kind: "description" as const,
+        id,
+      })),
+    ),
   );
+
+interface SourceKeyOptions {
+  readonly event: Option.Option.Value<ReturnType<typeof sourceEvent>>;
+  readonly fullName: string;
+  readonly pullRequestKey: string;
+  readonly memoryId: string;
+}
+
+const sourceKey = ({ event, fullName, pullRequestKey, memoryId }: SourceKeyOptions) => {
+  if (event.kind === "import") return `import:${pullRequestKey}:${memoryId}`;
+  if (event.kind === "description") return `description:${pullRequestKey}`;
+
+  return `${event.kind}:${fullName}:${event.id}`;
+};
 
 export const githubSourceRow = ({
   memoryId,
@@ -108,21 +132,23 @@ export const githubSourceRow = ({
   }).pipe(
     Option.filter(() => sourceKind === "connector"),
     Option.flatMap(({ ref, event }) =>
-      Option.map(parseGithubPullRequestRef(ref), ({ repositoryFullName, number }) => ({
-        key:
-          event.kind === "import"
-            ? `import:${repositoryFullName}#${number}:${memoryId}`
-            : `${event.kind}:${repositoryFullName}:${event.id}`,
-        kind: event.kind,
-        id: event.id,
-        memoryId,
-        fullName: repositoryFullName,
-        number,
-        externalRef: ref,
-        pullRequestKey: `${repositoryFullName}#${number}`,
-        memberReview: event.kind === "review" && authorMemberId !== null,
-        quote,
-      })),
+      Option.map(parseGithubPullRequestRef(ref), ({ repositoryFullName, number }) => {
+        const pullRequestKey = `${repositoryFullName}#${number}`;
+
+        return {
+          key: sourceKey({ event, fullName: repositoryFullName, pullRequestKey, memoryId }),
+          kind: event.kind,
+          id: event.id,
+          memoryId,
+          fullName: repositoryFullName,
+          number,
+          externalRef: ref,
+          pullRequestKey,
+          memberAuthored:
+            (event.kind === "review" || event.kind === "description") && authorMemberId !== null,
+          quote,
+        };
+      }),
     ),
   );
 
@@ -137,14 +163,15 @@ export interface CandidateMemory {
 
 const namesMachineAuthor = (text: string) => BOT_LOGIN.test(text) || MACHINE_AUTHOR_NAME.test(text);
 
-const sourceVerdict = (verdicts: GithubSourceVerdicts, { key, memberReview }: GithubSourceRow) => {
-  if (memberReview) return "human" as const;
+export const sourceVerdict = (verdicts: GithubSourceVerdicts, source: GithubSourceRow) =>
+  source.memberAuthored
+    ? HUMAN_VERDICT
+    : Option.getOrElse(Record.get(verdicts, source.key), () => UNKNOWN_VERDICT);
 
-  return Option.match(Record.get(verdicts, key), {
-    onNone: () => "unknown" as const,
-    onSome: ({ verdict }) => verdict,
-  });
-};
+export const pullRequestAuthorVerdict = ({ user }: GithubPullRequestText) =>
+  user?.type === GITHUB_BOT_TYPE
+    ? ({ verdict: "machine", name: user.login } satisfies GithubSourceVerdict)
+    : HUMAN_VERDICT;
 
 interface MemoryPathOptions {
   readonly memory: CandidateMemory;
@@ -153,7 +180,7 @@ interface MemoryPathOptions {
 }
 
 export const memoryPath = ({ memory, verdicts, pullRequests }: MemoryPathOptions): MemoryPath => {
-  const judged = Array.map(memory.sources, (source) => sourceVerdict(verdicts, source));
+  const judged = Array.map(memory.sources, (source) => sourceVerdict(verdicts, source).verdict);
 
   if (Array.contains(judged, "human")) return "human";
   if (Array.contains(judged, "unknown")) return "unknown";

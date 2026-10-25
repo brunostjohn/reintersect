@@ -305,4 +305,52 @@ describe("getGithubPullRequestText", () => {
       ),
     );
   });
+
+  it.effect("reads the login and account type of the pull request's author", () =>
+    Effect.gen(function* () {
+      const text = yield* getGithubPullRequestText({
+        installationToken: INSTALLATION_TOKEN,
+        fullName: "reintersect/reintersect",
+        number: 2445,
+      });
+
+      expect(text).toStrictEqual({
+        title: "Show compaction while it runs",
+        body: "Keeps the step visible.",
+        user: { login: "reintersect[bot]", type: "Bot" },
+      });
+    }).pipe(
+      Effect.provide(
+        recordingHttpClient({
+          sent: [],
+          reply: () =>
+            jsonResponse({
+              number: 2445,
+              title: "Show compaction while it runs",
+              body: "Keeps the step visible.",
+              user: { id: 1, login: "reintersect[bot]", type: "Bot" },
+            }),
+        }),
+      ),
+    ),
+  );
+
+  it.effect("reads a pull request whose author GitHub no longer returns", () =>
+    Effect.gen(function* () {
+      const text = yield* getGithubPullRequestText({
+        installationToken: INSTALLATION_TOKEN,
+        fullName: "reintersect/reintersect",
+        number: 12,
+      });
+
+      expect(text).toStrictEqual({ title: "Cap the memory window", body: null, user: null });
+    }).pipe(
+      Effect.provide(
+        recordingHttpClient({
+          sent: [],
+          reply: () => jsonResponse({ title: "Cap the memory window", body: null, user: null }),
+        }),
+      ),
+    ),
+  );
 });

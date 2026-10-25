@@ -13,6 +13,8 @@ const GITHUB_SOURCE_PROVENANCE_WHERE = {
     { eventId: { startsWith: "comment:" } },
     { eventId: { startsWith: "review:" } },
     { eventId: { startsWith: "backfill:" } },
+    { eventId: { in: ["opened", "merged"] } },
+    { eventId: { startsWith: "edited:" } },
   ],
 } satisfies Prisma.AgentMemoryProvenanceWhereInput;
 

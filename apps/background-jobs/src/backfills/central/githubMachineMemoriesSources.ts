@@ -11,6 +11,7 @@ import {
 import { Array, Effect, HashMap, Option, Record, Redacted, Ref, Schema } from "effect";
 import { GithubCoding } from "#services/githubCoding";
 import { readPullRequestAuthors, writePullRequestAuthors } from "./githubMachineMemoriesCache";
+import { cacheUpdate, descriptionVerdict, storedAuthor } from "./githubMachineMemoriesDescriptions";
 import { pullRequestImportVerdicts } from "./githubMachineMemoriesImports";
 import { cacheCovers, listPullRequest, verdictFrom } from "./githubMachineMemoriesListings";
 import { awaitsDescription, UNKNOWN_VERDICT } from "./githubMachineMemoriesVerdicts";
@@ -18,6 +19,8 @@ import { awaitsDescription, UNKNOWN_VERDICT } from "./githubMachineMemoriesVerdi
 const GITHUB_BUDGET_FLOOR = 1000;
 
 const GITHUB_BUDGET_FLOOR_SHARE = 0.2;
+
+const LISTED_KINDS: ReadonlyArray<GithubSourceRow["kind"]> = ["comment", "review", "import"];
 
 export class GithubCredentialUnavailableError extends Schema.TaggedError<GithubCredentialUnavailableError>()(
   "GithubCredentialUnavailableError",
@@ -66,8 +69,11 @@ export const readGithubEvidence = Effect.fn("backfills.githubMachineMemories.rea
       rows,
       (left, right) => left.pullRequestKey === right.pullRequestKey,
     );
-    const importsOn = (pullRequestKey: string) =>
-      Array.some(rows, (row) => row.kind === "import" && row.pullRequestKey === pullRequestKey);
+    const rowsOn = (pullRequestKey: string, kinds: ReadonlyArray<GithubSourceRow["kind"]>) =>
+      Array.some(
+        rows,
+        (row) => row.pullRequestKey === pullRequestKey && Array.contains(kinds, row.kind),
+      );
     const readText = (source: GithubSourceRow) =>
       Effect.flatMap(access, (granted) =>
         getGithubPullRequestText({
@@ -87,8 +93,20 @@ export const readGithubEvidence = Effect.fn("backfills.githubMachineMemories.rea
       );
     const listed = yield* Effect.forEach(pullRequestRows, (source) =>
       Effect.gen(function* () {
-        const key = { organizationId, externalRef: source.externalRef };
-        const stored = yield* readPullRequestAuthors(key);
+        const stored = yield* readPullRequestAuthors({
+          organizationId,
+          externalRef: source.externalRef,
+        });
+
+        if (!rowsOn(source.pullRequestKey, LISTED_KINDS)) {
+          return {
+            source,
+            origin: "unlisted",
+            listings: Option.none(),
+            stored,
+          } satisfies ListedPullRequest;
+        }
+
         const usable = Option.filter(stored, (authors) =>
           cacheCovers({ authors, memories, pullRequestKey: source.pullRequestKey }),
         );
@@ -96,13 +114,13 @@ export const readGithubEvidence = Effect.fn("backfills.githubMachineMemories.rea
         if (Option.isSome(usable)) {
           return {
             source,
-            cached: true,
+            origin: "cache",
             listings: Option.some<PullRequestListings>({
               authors: usable.value,
               names: {},
               reviews: [],
             }),
-            previousImports: {},
+            stored,
           } satisfies ListedPullRequest;
         }
 
@@ -115,54 +133,42 @@ export const readGithubEvidence = Effect.fn("backfills.githubMachineMemories.rea
           ),
         );
 
-        return {
-          source,
-          cached: false,
-          listings: fresh,
-          previousImports: Option.match(stored, {
-            onNone: () => ({}),
-            onSome: (authors) => authors.importVerdicts,
-          }),
-        } satisfies ListedPullRequest;
+        return { source, origin: "github", listings: fresh, stored } satisfies ListedPullRequest;
       }),
     ).pipe(Effect.provideService(HttpClient.HttpClient, counted));
-    const textForImports = Array.filter(
+    const textReads = Array.filter(
       listed,
       (entry) =>
-        !entry.cached && Option.isSome(entry.listings) && importsOn(entry.source.pullRequestKey),
+        (entry.origin === "github" &&
+          Option.isSome(entry.listings) &&
+          rowsOn(entry.source.pullRequestKey, ["import"])) ||
+        (rowsOn(entry.source.pullRequestKey, ["description"]) &&
+          Option.isNone(storedAuthor(entry.stored))),
     );
-    const importTexts = HashMap.fromIterable(
-      yield* Effect.forEach(textForImports, (entry) => readText(entry.source)),
+    const texts = HashMap.fromIterable(
+      yield* Effect.forEach(textReads, (entry) => readText(entry.source)),
     );
     const judged = Array.map(listed, (entry) => ({
       entry,
-      imports: pullRequestImportVerdicts({ entry, memories, texts: importTexts }),
+      imports: pullRequestImportVerdicts({ entry, memories, texts }),
+      description: descriptionVerdict({ entry, texts }),
     }));
 
     yield* Effect.forEach(
-      Array.filter(judged, (pullRequest) => !pullRequest.entry.cached),
+      judged,
       (pullRequest) =>
-        Option.match(pullRequest.entry.listings, {
-          onNone: () => Effect.void,
-          onSome: (listings) =>
-            writePullRequestAuthors({
-              organizationId,
-              externalRef: pullRequest.entry.source.externalRef,
-              authors: {
-                ...listings.authors,
-                importVerdicts: {
-                  ...pullRequest.entry.previousImports,
-                  ...(Option.isSome(
-                    Option.flatten(
-                      HashMap.get(importTexts, pullRequest.entry.source.pullRequestKey),
-                    ),
-                  )
-                    ? Record.map(pullRequest.imports, (verdict) => verdict.verdict)
-                    : {}),
-                },
-              },
-            }),
-        }),
+        Option.match(
+          cacheUpdate({ entry: pullRequest.entry, imports: pullRequest.imports, texts }),
+          {
+            onNone: () => Effect.void,
+            onSome: (authors) =>
+              writePullRequestAuthors({
+                organizationId,
+                externalRef: pullRequest.entry.source.externalRef,
+                authors,
+              }),
+          },
+        ),
       { discard: true },
     );
 
@@ -175,6 +181,12 @@ export const readGithubEvidence = Effect.fn("backfills.githubMachineMemories.rea
     const rowVerdict = (source: GithubSourceRow) => {
       const pullRequest = HashMap.get(byPullRequest, source.pullRequestKey);
 
+      if (source.kind === "description") {
+        return Option.getOrElse(
+          Option.map(pullRequest, (found) => found.description),
+          () => UNKNOWN_VERDICT,
+        );
+      }
       if (source.kind !== "import") {
         return verdictFrom(
           Option.flatMap(pullRequest, (found) => found.entry.listings),
@@ -202,17 +214,17 @@ export const readGithubEvidence = Effect.fn("backfills.githubMachineMemories.rea
     );
     const describedRows = Array.filter(
       quotedPullRequests,
-      (source) => !HashMap.has(importTexts, source.pullRequestKey),
+      (source) => !HashMap.has(texts, source.pullRequestKey),
     );
     const describedTexts = yield* Effect.forEach(describedRows, readText);
 
     return {
       verdicts,
-      pullRequests: HashMap.union(importTexts, HashMap.fromIterable(describedTexts)),
+      pullRequests: HashMap.union(texts, HashMap.fromIterable(describedTexts)),
       requests: yield* Ref.get(requests),
-      pullRequestsCached: Array.filter(listed, (entry) => entry.cached).length,
-      pullRequestsListed: Array.filter(listed, (entry) => !entry.cached).length,
-      pullRequestsFetched: textForImports.length + describedRows.length,
+      pullRequestsCached: Array.filter(listed, (entry) => entry.origin === "cache").length,
+      pullRequestsListed: Array.filter(listed, (entry) => entry.origin === "github").length,
+      pullRequestsFetched: textReads.length + describedRows.length,
     };
   },
 );

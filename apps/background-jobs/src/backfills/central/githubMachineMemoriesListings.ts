@@ -13,9 +13,12 @@ import {
   listGithubReviewCommentAuthors,
 } from "@reintersect/effect/services/githubCommentAuthors";
 import { Array, Clock, Effect, Option, Record } from "effect";
-import { DELETED_VERDICT, HUMAN_VERDICT, UNKNOWN_VERDICT } from "./githubMachineMemoriesVerdicts";
-
-const GITHUB_BOT_TYPE = "Bot";
+import {
+  DELETED_VERDICT,
+  GITHUB_BOT_TYPE,
+  HUMAN_VERDICT,
+  UNKNOWN_VERDICT,
+} from "./githubMachineMemoriesVerdicts";
 
 const GITHUB_LISTING_MAX_PAGES = 10;
 
@@ -138,7 +141,11 @@ interface CoveredOptions {
 }
 
 const covered = ({ authors, memory, source }: CoveredOptions) => {
-  if (source.kind === "import") return Record.has(authors.importVerdicts, source.memoryId);
+  if (source.kind === "description") return true;
+  if (source.kind === "import")
+    return (
+      authors.pullRequestAuthor !== undefined && Record.has(authors.importVerdicts, source.memoryId)
+    );
 
   return memory.createdAt.getTime() < authors.listedAt || listedIn(authors, source);
 };

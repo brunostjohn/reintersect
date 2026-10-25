@@ -35,7 +35,15 @@ const RETRACTABLE = [
   "m19-deleted-redescribed",
   "m23-app-comment-by-member",
 ];
+const APP_RETRACTABLE = [
+  "m15-description",
+  "m50-app-edited",
+  "m51-app-merged",
+  "m53-import-app-description",
+];
 const PULL_REQUEST_12_CACHE_KEY = "github-machine-memories::acme::github:pr:acme/app#12";
+const PULL_REQUEST_13_CACHE_KEY = "github-machine-memories::acme::github:pr:acme/app#13";
+const PULL_REQUEST_18_CACHE_KEY = "github-machine-memories::acme::github:pr:acme/app#18";
 
 const resource = (number: number, organizationId = "acme", repository = "acme/app") => ({
   id: `${organizationId}-pr-${number}`,
@@ -49,6 +57,9 @@ const PULL_REQUEST_14 = resource(14);
 const PULL_REQUEST_15 = resource(15);
 const PULL_REQUEST_16 = resource(16);
 const PULL_REQUEST_17 = resource(17);
+const PULL_REQUEST_18 = resource(18);
+const PULL_REQUEST_19 = resource(19);
+const PULL_REQUEST_20 = resource(20);
 const IMPORTED = "backfill:2026-09-24T10:00:00Z";
 const GLOBEX_PULL_REQUEST = resource(7, "globex", "globex/site");
 
@@ -209,6 +220,40 @@ const MEMORIES: ReadonlyArray<SeedMemory> = [
     id: "m45-import-unmatched",
     sources: [connector(IMPORTED, { pullRequest: PULL_REQUEST_17, quote: "the deploy is frozen" })],
   },
+  {
+    id: "m50-app-edited",
+    sources: [connector("edited:2026-10-21T10:00:00Z", { pullRequest: PULL_REQUEST_13 })],
+  },
+  { id: "m51-app-merged", sources: [connector("merged", { pullRequest: PULL_REQUEST_13 })] },
+  {
+    id: "m52-app-opened-and-human-comment",
+    sources: [
+      connector("opened", { pullRequest: PULL_REQUEST_13 }),
+      connector("comment:901", { pullRequest: PULL_REQUEST_13 }),
+    ],
+  },
+  {
+    id: "m53-import-app-description",
+    sources: [
+      connector(IMPORTED, {
+        pullRequest: PULL_REQUEST_13,
+        quote: "Keeps the compaction step visible",
+      }),
+    ],
+  },
+  { id: "m60-person-opened", sources: [connector("opened", { pullRequest: PULL_REQUEST_18 })] },
+  {
+    id: "m61-person-edited",
+    sources: [connector("edited:2026-10-21T11:00:00Z", { pullRequest: PULL_REQUEST_18 })],
+  },
+  { id: "m62-person-merged", sources: [connector("merged", { pullRequest: PULL_REQUEST_18 })] },
+  {
+    id: "m65-member-opened",
+    sources: [
+      connector("opened", { pullRequest: PULL_REQUEST_19, authorMemberId: BRUNO_MEMBER_ID }),
+    ],
+  },
+  { id: "m66-unreadable-opened", sources: [connector("opened", { pullRequest: PULL_REQUEST_20 })] },
 ];
 
 const PULL_REQUEST_12_LISTINGS = {
@@ -239,6 +284,17 @@ const GITHUB_BODIES: Readonly<Record<string, unknown>> = {
   "/repos/acme/app/pulls/12": {
     title: "Cap the memory window",
     body: "The extraction window now stops at 60000 characters.\n\nIt also drops **empty** windows.",
+    user: { login: "brunostjohn", type: "User" },
+  },
+  "/repos/acme/app/issues/13/comments": [
+    { id: 901, body: "This stops the flicker.", user: { login: "Heal-Bot", type: "User" } },
+  ],
+  "/repos/acme/app/pulls/13/comments": [],
+  "/repos/acme/app/pulls/13/reviews": [],
+  "/repos/acme/app/pulls/13": {
+    title: "Show compaction while it runs",
+    body: "Keeps the compaction step visible while Claude Code runs it.",
+    user: { login: "reintersect[bot]", type: "Bot" },
   },
   "/repos/acme/app/pulls/15/comments": [],
   "/repos/acme/app/pulls/15/reviews": [],
@@ -261,6 +317,12 @@ const GITHUB_BODIES: Readonly<Record<string, unknown>> = {
   "/repos/acme/app/pulls/17": {
     title: "Drain the queue",
     body: "Moves the queue drain into the worker.",
+    user: { login: "fabia", type: "User" },
+  },
+  "/repos/acme/app/pulls/18": {
+    title: "Tighten the retry window",
+    body: "Retries stop after five minutes.",
+    user: { login: "Heal-Bot", type: "User" },
   },
 };
 
@@ -275,10 +337,39 @@ const PULL_REQUEST_12_AUTHORS = {
   importVerdicts: {},
 };
 
+const EMPTY_LISTING = { complete: true, authors: {} };
+
+const PULL_REQUEST_13_UNAUTHORED = {
+  listedAt: CUTOFF.getTime(),
+  issueComments: { complete: true, authors: { "901": "human" } },
+  reviewComments: EMPTY_LISTING,
+  reviews: EMPTY_LISTING,
+  importVerdicts: {
+    "m53-import-app-description": "human",
+    "m54-import-on-another-page": "human",
+  },
+};
+
+const PULL_REQUEST_18_UNAUTHORED = {
+  listedAt: CUTOFF.getTime(),
+  issueComments: EMPTY_LISTING,
+  reviewComments: EMPTY_LISTING,
+  reviews: EMPTY_LISTING,
+  importVerdicts: { "m63-import-on-another-page": "human" },
+};
+
 const LISTING_REQUESTS = [
   "/repos/acme/app/issues/12/comments",
   "/repos/acme/app/pulls/12/comments",
   "/repos/acme/app/pulls/12/reviews",
+];
+
+const PULL_REQUEST_13_REQUESTS = [
+  "/rate_limit",
+  "/repos/acme/app/issues/13/comments",
+  "/repos/acme/app/pulls/13/comments",
+  "/repos/acme/app/pulls/13/reviews",
+  "/repos/acme/app/pulls/13",
 ];
 
 const PULL_REQUEST_17_REQUESTS = [
@@ -324,6 +415,37 @@ const githubReply = (
   });
 };
 
+const seedMemory = ({
+  id,
+  sources,
+  text = id,
+  organizationId = "acme",
+  createdAt = BEFORE,
+  supersededAt,
+}: SeedMemory) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.agentMemory.create({
+      data: {
+        id,
+        organizationId,
+        scopeKind: "workspace",
+        scopeKey: `workspace:${organizationId}`,
+        kind: "knowledge",
+        text,
+        contentHash: id,
+        createdAt,
+        supersededAt: supersededAt ?? null,
+        provenance: {
+          create: Array.map(sources, (source, index) => ({
+            ...source,
+            sourceKey: `${id}:${index}`,
+            observedAt: createdAt,
+          })),
+        },
+      },
+    }),
+  );
+
 const seedFixture = Effect.gen(function* () {
   const db = yield* PrismaService;
 
@@ -342,6 +464,9 @@ const seedFixture = Effect.gen(function* () {
         PULL_REQUEST_15,
         PULL_REQUEST_16,
         PULL_REQUEST_17,
+        PULL_REQUEST_18,
+        PULL_REQUEST_19,
+        PULL_REQUEST_20,
         GLOBEX_PULL_REQUEST,
       ],
       (pullRequest) => ({
@@ -355,30 +480,7 @@ const seedFixture = Effect.gen(function* () {
       }),
     ),
   });
-  yield* Effect.forEach(
-    MEMORIES,
-    ({ id, sources, text = id, organizationId = "acme", createdAt = BEFORE, supersededAt }) =>
-      db.agentMemory.create({
-        data: {
-          id,
-          organizationId,
-          scopeKind: "workspace",
-          scopeKey: `workspace:${organizationId}`,
-          kind: "knowledge",
-          text,
-          contentHash: id,
-          createdAt,
-          supersededAt: supersededAt ?? null,
-          provenance: {
-            create: Array.map(sources, (source, index) => ({
-              ...source,
-              sourceKey: `${id}:${index}`,
-              observedAt: createdAt,
-            })),
-          },
-        },
-      }),
-  );
+  yield* Effect.forEach(MEMORIES, seedMemory);
 });
 
 const CREDENTIAL = Option.some({ accessToken: "ghs_installation_token", expiresAt: AFTER });
@@ -453,12 +555,20 @@ const processRequest = ({
 const discover = (scope: BackfillScope) =>
   GithubMachineMemoriesBackfill.discover({ scope, cutoff: CUTOFF, cursor: null, parameters: {} });
 
+const cacheEntry = (key: string, authors: object) =>
+  Effect.flatMap(KeyValueStore.KeyValueStore, (kv) => kv.set(key, JSON.stringify(authors)));
+
 const cachePullRequest12 = (listedAt = CUTOFF.getTime()) =>
-  Effect.flatMap(KeyValueStore.KeyValueStore, (kv) =>
-    kv.set(PULL_REQUEST_12_CACHE_KEY, JSON.stringify({ ...PULL_REQUEST_12_AUTHORS, listedAt })),
+  cacheEntry(PULL_REQUEST_12_CACHE_KEY, { ...PULL_REQUEST_12_AUTHORS, listedAt });
+
+const storedEntry = (key: string) =>
+  Effect.flatMap(KeyValueStore.KeyValueStore, (kv) => kv.get(key)).pipe(
+    Effect.map((stored) => Option.map(stored, (value) => JSON.parse(value))),
   );
 
 const NO_IMPORTS = { import_machine: 0, import_human: 0, import_unknown: 0 };
+
+const NO_DESCRIPTIONS = { description_machine: 0, description_human: 0, description_unknown: 0 };
 
 const EMPTY_PATHS = {
   machine: 0,
@@ -468,6 +578,7 @@ const EMPTY_PATHS = {
   unknown: 0,
   human: 0,
   ...NO_IMPORTS,
+  ...NO_DESCRIPTIONS,
 };
 
 const PULL_REQUEST_12_PATHS = {
@@ -476,8 +587,18 @@ const PULL_REQUEST_12_PATHS = {
   machine_deleted_redescribed: 1,
   deleted_unknown: 3,
   unknown: 0,
-  human: 4,
+  human: 6,
   ...NO_IMPORTS,
+  ...NO_DESCRIPTIONS,
+  description_human: 2,
+};
+
+const PULL_REQUEST_13_PATHS = {
+  ...EMPTY_PATHS,
+  machine: 4,
+  human: 1,
+  import_machine: 1,
+  description_machine: 4,
 };
 
 const PULL_REQUEST_17_PATHS = {
@@ -500,7 +621,7 @@ describe("GithubMachineMemoriesBackfill", () => {
   });
 
   it.effect(
-    "discovers pull requests with comment or review memories, inside the scope",
+    "discovers pull requests with comment, review, import or description memories, inside the scope",
     () => {
       const stubs = makeStubs();
 
@@ -512,10 +633,14 @@ describe("GithubMachineMemoriesBackfill", () => {
 
         expect(Array.map(everywhere.items, ({ id }) => id)).toEqual([
           "acme-pr-12",
+          "acme-pr-13",
           "acme-pr-14",
           "acme-pr-15",
           "acme-pr-16",
           "acme-pr-17",
+          "acme-pr-18",
+          "acme-pr-19",
+          "acme-pr-20",
           "globex-pr-7",
         ]);
         expect(everywhere.nextCursor).toBeNull();
@@ -544,7 +669,7 @@ describe("GithubMachineMemoriesBackfill", () => {
           status: "succeeded",
           metrics: {
             scanned: 19,
-            ineligible: 3,
+            ineligible: 1,
             retractable: 9,
             retracted: 9,
             kept: 10,
@@ -627,7 +752,7 @@ describe("GithubMachineMemoriesBackfill", () => {
   );
 
   it.effect(
-    "makes no listing request on a cache hit",
+    "makes no listing request on a cache hit and reads a missing author once, storing it",
     () => {
       const stubs = makeStubs();
 
@@ -641,9 +766,22 @@ describe("GithubMachineMemoriesBackfill", () => {
 
         expect(result).toMatchObject({
           status: "succeeded",
-          metrics: { retracted: 9, requests: 1, cachedPullRequest: 1, ...PULL_REQUEST_12_PATHS },
+          metrics: {
+            retracted: 9,
+            requests: 1,
+            pullRequestsFetched: 1,
+            cachedPullRequest: 1,
+            ...PULL_REQUEST_12_PATHS,
+          },
         });
         expect(stubs.sent).toEqual(["/rate_limit", "/repos/acme/app/pulls/12"]);
+        expect(yield* storedEntry(PULL_REQUEST_12_CACHE_KEY)).toEqual(
+          Option.some({ ...PULL_REQUEST_12_AUTHORS, pullRequestAuthor: { verdict: "human" } }),
+        );
+        expect(stubs.expire).toHaveBeenCalledWith(
+          `reintersect::{key-value-store}::${PULL_REQUEST_12_CACHE_KEY}`,
+          Duration.days(14),
+        );
       }).pipe(Effect.provide(stubs.layer));
     },
     { timeout: 120_000 },
@@ -887,6 +1025,333 @@ describe("GithubMachineMemoriesBackfill", () => {
           memoryIds: ["m40-import-bot-review"],
         });
         expect(stubs.sent).toEqual(PULL_REQUEST_17_REQUESTS);
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "retracts the description memories of a pull request an app opened, and imports quoted from it",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+
+        const result = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-13" }),
+        );
+
+        expect(result).toEqual({
+          status: "succeeded",
+          metrics: {
+            scanned: 5,
+            ineligible: 0,
+            retractable: 4,
+            retracted: 4,
+            kept: 1,
+            memberShortCircuited: 0,
+            requests: 4,
+            pullRequestsCached: 0,
+            pullRequestsListed: 1,
+            pullRequestsFetched: 1,
+            cachedPullRequest: 0,
+            ...PULL_REQUEST_13_PATHS,
+            "bot:reintersect[bot]": 2,
+          },
+        });
+        expect(stubs.retractMemories).toHaveBeenCalledTimes(1);
+        expect(stubs.retractMemories).toHaveBeenCalledWith({
+          organizationId: "acme",
+          memoryIds: APP_RETRACTABLE,
+        });
+        expect(stubs.sent).toEqual(PULL_REQUEST_13_REQUESTS);
+        expect(Option.getOrNull(yield* storedEntry(PULL_REQUEST_13_CACHE_KEY))).toMatchObject({
+          importVerdicts: { "m53-import-app-description": "machine" },
+          pullRequestAuthor: { verdict: "machine", name: "reintersect[bot]" },
+        });
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "makes no request for a description once a dry run has cached its author",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+        yield* TestClock.setTime(CUTOFF.getTime());
+
+        const dry = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-13", parameters: {} }),
+        );
+        const real = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-13" }),
+        );
+
+        expect(dry).toMatchObject({
+          status: "succeeded",
+          metrics: { retractable: 4, retracted: 0, requests: 4, ...PULL_REQUEST_13_PATHS },
+        });
+        expect(real).toMatchObject({
+          status: "succeeded",
+          metrics: {
+            retractable: 4,
+            retracted: 4,
+            requests: 0,
+            pullRequestsFetched: 0,
+            cachedPullRequest: 1,
+            ...PULL_REQUEST_13_PATHS,
+          },
+        });
+        expect(stubs.retractMemories).toHaveBeenCalledTimes(1);
+        expect(stubs.retractMemories).toHaveBeenCalledWith({
+          organizationId: "acme",
+          memoryIds: APP_RETRACTABLE,
+        });
+        expect(stubs.sent).toEqual(PULL_REQUEST_13_REQUESTS);
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "lists an app-opened pull request again when its cached import verdicts predate its author",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+        yield* cacheEntry(PULL_REQUEST_13_CACHE_KEY, PULL_REQUEST_13_UNAUTHORED);
+
+        const result = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-13" }),
+        );
+        const rewritten = Option.getOrNull(yield* storedEntry(PULL_REQUEST_13_CACHE_KEY));
+
+        expect(result).toMatchObject({
+          status: "succeeded",
+          metrics: {
+            retracted: 4,
+            requests: 4,
+            pullRequestsListed: 1,
+            pullRequestsFetched: 1,
+            cachedPullRequest: 0,
+            ...PULL_REQUEST_13_PATHS,
+          },
+        });
+        expect(stubs.retractMemories).toHaveBeenCalledWith({
+          organizationId: "acme",
+          memoryIds: APP_RETRACTABLE,
+        });
+        expect(stubs.sent).toEqual(PULL_REQUEST_13_REQUESTS);
+        expect(rewritten?.importVerdicts).toEqual({ "m53-import-app-description": "machine" });
+        expect(rewritten?.pullRequestAuthor).toEqual({
+          verdict: "machine",
+          name: "reintersect[bot]",
+        });
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "distrusts stale import verdicts once another record caches an app author for them",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+        yield* seedMemory({
+          id: "m70-described-on-two",
+          sources: [
+            connector("opened", { pullRequest: PULL_REQUEST_18 }),
+            connector("opened", { pullRequest: PULL_REQUEST_13 }),
+          ],
+        });
+        yield* cacheEntry(PULL_REQUEST_13_CACHE_KEY, PULL_REQUEST_13_UNAUTHORED);
+        yield* GithubMachineMemoriesBackfill.process(processRequest({ id: "acme-pr-18" }));
+
+        const authored = Option.getOrNull(yield* storedEntry(PULL_REQUEST_13_CACHE_KEY));
+        const result = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-13" }),
+        );
+
+        expect(authored?.pullRequestAuthor).toEqual({
+          verdict: "machine",
+          name: "reintersect[bot]",
+        });
+        expect(authored?.importVerdicts).toEqual({});
+        expect(result).toMatchObject({
+          status: "succeeded",
+          metrics: { retracted: 4, requests: 4, cachedPullRequest: 0, import_machine: 1 },
+        });
+        expect(stubs.retractMemories).toHaveBeenCalledTimes(1);
+        expect(stubs.retractMemories).toHaveBeenCalledWith({
+          organizationId: "acme",
+          memoryIds: APP_RETRACTABLE,
+        });
+        expect(stubs.sent).toEqual([
+          "/rate_limit",
+          "/repos/acme/app/pulls/18",
+          "/repos/acme/app/pulls/13",
+          ...PULL_REQUEST_13_REQUESTS,
+        ]);
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "keeps the cached import verdicts of a person's pull request when it writes the author back",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+        yield* cacheEntry(PULL_REQUEST_18_CACHE_KEY, PULL_REQUEST_18_UNAUTHORED);
+
+        const result = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-18" }),
+        );
+
+        expect(result).toMatchObject({
+          status: "succeeded",
+          metrics: {
+            retracted: 0,
+            requests: 1,
+            pullRequestsListed: 0,
+            pullRequestsFetched: 1,
+            description_human: 3,
+          },
+        });
+        expect(stubs.sent).toEqual(["/rate_limit", "/repos/acme/app/pulls/18"]);
+        expect(yield* storedEntry(PULL_REQUEST_18_CACHE_KEY)).toEqual(
+          Option.some({ ...PULL_REQUEST_18_UNAUTHORED, pullRequestAuthor: { verdict: "human" } }),
+        );
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "keeps the descriptions of a pull request a person opened, and reads its author only once",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+
+        const dry = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-18", parameters: {} }),
+        );
+        const real = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-18" }),
+        );
+
+        expect(dry).toEqual({
+          status: "succeeded",
+          metrics: {
+            scanned: 3,
+            ineligible: 0,
+            retractable: 0,
+            retracted: 0,
+            kept: 3,
+            memberShortCircuited: 0,
+            requests: 1,
+            pullRequestsCached: 0,
+            pullRequestsListed: 0,
+            pullRequestsFetched: 1,
+            cachedPullRequest: 0,
+            ...EMPTY_PATHS,
+            human: 3,
+            description_human: 3,
+          },
+        });
+        expect(real).toMatchObject({
+          status: "succeeded",
+          metrics: {
+            retracted: 0,
+            requests: 0,
+            pullRequestsFetched: 0,
+            ...EMPTY_PATHS,
+            human: 3,
+            description_human: 3,
+          },
+        });
+        expect(stubs.retractMemories).not.toHaveBeenCalled();
+        expect(stubs.sent).toEqual(["/rate_limit", "/repos/acme/app/pulls/18"]);
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "settles a member's pull request description without any GitHub request",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+
+        const result = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-19" }),
+        );
+
+        expect(result).toMatchObject({
+          status: "succeeded",
+          metrics: {
+            retracted: 0,
+            memberShortCircuited: 1,
+            requests: 0,
+            ...EMPTY_PATHS,
+            human: 1,
+            description_human: 1,
+          },
+        });
+        expect(stubs.sent).toEqual([]);
+        expect(stubs.sandboxCredential).not.toHaveBeenCalled();
+      }).pipe(Effect.provide(stubs.layer));
+    },
+    { timeout: 120_000 },
+  );
+
+  it.effect(
+    "keeps a description whose pull request can't be read",
+    () => {
+      const stubs = makeStubs();
+
+      return Effect.gen(function* () {
+        yield* seedFixture;
+
+        const result = yield* GithubMachineMemoriesBackfill.process(
+          processRequest({ id: "acme-pr-20" }),
+        );
+
+        expect(result).toEqual({
+          status: "succeeded",
+          metrics: {
+            scanned: 1,
+            ineligible: 0,
+            retractable: 0,
+            retracted: 0,
+            kept: 1,
+            memberShortCircuited: 0,
+            requests: 1,
+            pullRequestsCached: 0,
+            pullRequestsListed: 0,
+            pullRequestsFetched: 1,
+            cachedPullRequest: 0,
+            ...EMPTY_PATHS,
+            unknown: 1,
+            description_unknown: 1,
+          },
+        });
+        expect(stubs.retractMemories).not.toHaveBeenCalled();
+        expect(stubs.sent).toEqual(["/rate_limit", "/repos/acme/app/pulls/20"]);
+        expect(stubs.expire).not.toHaveBeenCalled();
       }).pipe(Effect.provide(stubs.layer));
     },
     { timeout: 120_000 },

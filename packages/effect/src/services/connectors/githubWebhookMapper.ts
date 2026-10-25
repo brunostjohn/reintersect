@@ -4,7 +4,7 @@ import { githubPullRequestRef } from "#schema/connectorEvents";
 import { extractReintersectLinks } from "#schema/reintersectLinks";
 import { appUrl, shareUrl } from "#utils/appUrl";
 import { connectorAuthor, optionalField } from "./authors";
-import { connectorBodyLinks, connectorComment } from "./comments";
+import { connectorAddedText, connectorBodyLinks, connectorComment } from "./comments";
 
 const GITHUB_BOT_TYPE = "Bot";
 
@@ -28,6 +28,12 @@ const GithubRepositorySchema = Schema.Struct({
 
 const GithubBranchSchema = Schema.Struct({ ref: Schema.String });
 
+const GithubChangesSchema = Schema.Struct({
+  body: Schema.optional(
+    Schema.NullOr(Schema.Struct({ from: Schema.optional(Schema.NullOr(Schema.String)) })),
+  ),
+});
+
 const GithubPullRequestSchema = Schema.Struct({
   number: Schema.Number,
   title: Schema.String,
@@ -44,8 +50,10 @@ const GithubPullRequestSchema = Schema.Struct({
 
 const GithubPullRequestEventSchema = Schema.Struct({
   action: Schema.String,
+  changes: Schema.optional(Schema.NullOr(GithubChangesSchema)),
   pull_request: GithubPullRequestSchema,
   repository: GithubRepositorySchema,
+  sender: Schema.optional(Schema.NullOr(GithubUserSchema)),
 });
 
 const GithubPullRequestReviewEventSchema = Schema.Struct({
@@ -72,6 +80,7 @@ const GithubCommentSchema = Schema.Struct({
 
 const GithubIssueCommentEventSchema = Schema.Struct({
   action: Schema.String,
+  changes: Schema.optional(Schema.NullOr(GithubChangesSchema)),
   comment: GithubCommentSchema,
   issue: Schema.Struct({
     ...GithubPullRequestSchema.fields,
@@ -82,6 +91,7 @@ const GithubIssueCommentEventSchema = Schema.Struct({
 
 const GithubPullRequestReviewCommentEventSchema = Schema.Struct({
   action: Schema.String,
+  changes: Schema.optional(Schema.NullOr(GithubChangesSchema)),
   comment: GithubCommentSchema,
   pull_request: GithubPullRequestSchema,
   repository: GithubRepositorySchema,
@@ -103,19 +113,31 @@ type GithubPullRequest = typeof GithubPullRequestSchema.Type;
 type GithubRepository = typeof GithubRepositorySchema.Type;
 type GithubComment = typeof GithubCommentSchema.Type;
 type GithubUser = typeof GithubUserSchema.Type;
+type GithubChanges = typeof GithubChangesSchema.Type;
 
-const githubIssueComment = (comment: GithubComment) => {
+const addedBodyText = (changes: GithubChanges | null | undefined, current: string) =>
+  Option.flatMap(Option.fromNullable(changes?.body), (change) =>
+    connectorAddedText({ current, previous: change.from ?? "" }),
+  );
+
+interface GithubIssueCommentOptions {
+  readonly comment: GithubComment;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+const githubIssueComment = ({ comment, body, createdAt }: GithubIssueCommentOptions) => {
   const app = Option.fromNullable(comment.performed_via_github_app);
 
   return connectorComment({
     author: connectorAuthor(comment.user),
-    body: comment.body,
+    body,
     bot: comment.user?.type === GITHUB_BOT_TYPE || Option.isSome(app),
     botName: Option.getOrElse(
       Option.flatMap(app, ({ name, slug }) => Option.fromNullable(slug ?? name)),
       () => comment.user?.login,
     ),
-    createdAt: comment.created_at,
+    createdAt,
     id: String(comment.id),
   });
 };
@@ -163,6 +185,7 @@ const pullRequestEvent = ({
   body: pullRequest.body ?? "",
   comments: [],
   author: connectorAuthor(pullRequest.user),
+  ...(pullRequest.user?.type === GITHUB_BOT_TYPE ? { bot: true } : {}),
   url: pullRequest.html_url,
   createdAt: pullRequest.created_at,
   updatedAt: pullRequest.updated_at,
@@ -183,29 +206,57 @@ const pullRequestEvent = ({
   },
 });
 
+interface CommentRevision {
+  readonly eventId: string;
+  readonly text: Option.Option<string>;
+  readonly createdAt: string;
+}
+
 interface PullRequestCommentOptions {
   readonly comment: GithubComment;
-  readonly eventId: string;
   readonly pullRequest: GithubPullRequest;
   readonly repository: GithubRepository;
+  readonly revision: CommentRevision;
 }
 
 const pullRequestCommentEvent = ({
   comment,
-  eventId,
   pullRequest,
   repository,
+  revision: { eventId, text, createdAt },
 }: PullRequestCommentOptions) =>
   ({
     ...pullRequestEvent({ action: "commented", eventId, pullRequest, repository }),
-    comments: [githubIssueComment(comment)],
+    comments: Option.toArray(
+      Option.map(text, (body) => githubIssueComment({ comment, body, createdAt })),
+    ),
     reintersectLinks: extractReintersectLinks({
       origin: appUrl,
       shareOrigin: shareUrl,
-      texts: [comment.body],
+      texts: Option.toArray(text),
     }),
     bodyLinks: [],
   }) satisfies ConnectorMemoryEvent;
+
+interface PullRequestEditOptions {
+  readonly changes: GithubChanges | null | undefined;
+  readonly pullRequest: GithubPullRequest;
+  readonly sender: GithubUser | null | undefined;
+}
+
+const pullRequestEditComments = ({ changes, pullRequest, sender }: PullRequestEditOptions) =>
+  Option.toArray(
+    Option.map(addedBodyText(changes, pullRequest.body ?? ""), (body) =>
+      connectorComment({
+        author: connectorAuthor(sender),
+        body,
+        bot: sender?.type === GITHUB_BOT_TYPE,
+        botName: sender?.login,
+        createdAt: pullRequest.updated_at,
+        id: `edit:${pullRequest.updated_at}`,
+      }),
+    ),
+  );
 
 interface PullRequestAction {
   readonly name: string;
@@ -231,19 +282,40 @@ const pullRequestAction = (
   return Option.some<PullRequestAction>({ name, eventId: name });
 };
 
-const commentEventId = (action: string, comment: GithubComment) => {
-  if (action === "created") return Option.some(`comment:${String(comment.id)}`);
-  if (action !== "edited") return Option.none<string>();
+interface CommentRevisionOptions {
+  readonly action: string;
+  readonly changes: GithubChanges | null | undefined;
+  readonly comment: GithubComment;
+}
 
-  return Option.some(`comment:${String(comment.id)}:edited:${comment.updated_at}`);
+const commentRevision = ({ action, changes, comment }: CommentRevisionOptions) => {
+  if (action === "created") {
+    return Option.some<CommentRevision>({
+      eventId: `comment:${String(comment.id)}`,
+      text: Option.some(comment.body),
+      createdAt: comment.created_at,
+    });
+  }
+  if (action !== "edited") return Option.none<CommentRevision>();
+
+  return Option.some<CommentRevision>({
+    eventId: `comment:${String(comment.id)}:edited:${comment.updated_at}`,
+    text: addedBodyText(changes, comment.body),
+    createdAt: comment.updated_at,
+  });
 };
 
 const mapPullRequest = (payload: unknown) =>
   Option.flatMap(
     decodePullRequestEvent(payload),
-    ({ action, pull_request: pullRequest, repository }) =>
-      Option.map(pullRequestAction(action, pullRequest), ({ name, eventId }) =>
-        pullRequestEvent({ action: name, eventId, pullRequest, repository }),
+    ({ action, changes, pull_request: pullRequest, repository, sender }) =>
+      Option.map(
+        pullRequestAction(action, pullRequest),
+        ({ name, eventId }): ConnectorMemoryEvent => ({
+          ...pullRequestEvent({ action: name, eventId, pullRequest, repository }),
+          comments:
+            name === "updated" ? pullRequestEditComments({ changes, pullRequest, sender }) : [],
+        }),
       ),
   );
 
@@ -280,12 +352,14 @@ const mapPullRequestReview = (payload: unknown) =>
   );
 
 const mapIssueComment = (payload: unknown) =>
-  Option.flatMap(decodeIssueCommentEvent(payload), ({ action, comment, issue, repository }) =>
-    Option.flatMap(Option.fromNullable(issue.pull_request), () =>
-      Option.map(commentEventId(action, comment), (eventId) =>
-        pullRequestCommentEvent({ comment, eventId, pullRequest: issue, repository }),
+  Option.flatMap(
+    decodeIssueCommentEvent(payload),
+    ({ action, changes, comment, issue, repository }) =>
+      Option.flatMap(Option.fromNullable(issue.pull_request), () =>
+        Option.map(commentRevision({ action, changes, comment }), (revision) =>
+          pullRequestCommentEvent({ comment, pullRequest: issue, repository, revision }),
+        ),
       ),
-    ),
   );
 
 const mapPullRequestReviewComment = (payload: unknown) =>
@@ -294,9 +368,9 @@ const mapPullRequestReviewComment = (payload: unknown) =>
       decodePullRequestReviewCommentEvent(payload),
       ({ action }) => action === "edited",
     ),
-    ({ action, comment, pull_request: pullRequest, repository }) =>
-      Option.map(commentEventId(action, comment), (eventId) =>
-        pullRequestCommentEvent({ comment, eventId, pullRequest, repository }),
+    ({ action, changes, comment, pull_request: pullRequest, repository }) =>
+      Option.map(commentRevision({ action, changes, comment }), (revision) =>
+        pullRequestCommentEvent({ comment, pullRequest, repository, revision }),
       ),
   );
 

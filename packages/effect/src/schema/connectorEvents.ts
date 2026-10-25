@@ -74,6 +74,7 @@ export const ConnectorMemoryEventSchema = Schema.Struct({
   body: Schema.String,
   comments: Schema.Array(ConnectorCommentSchema),
   author: ConnectorAuthorSchema,
+  bot: Schema.optional(Schema.Boolean),
   url: Schema.String,
   createdAt: Schema.String,
   updatedAt: Schema.String,

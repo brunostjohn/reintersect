@@ -52,6 +52,7 @@ describe("mapGithubConnectorEvent", () => {
       login: "brunostjohn",
       avatarUrl: "https://avatars.githubusercontent.com/u/1",
     });
+    expect(mapped.bot).toBeUndefined();
     expect(mapped.reintersectLinks).toStrictEqual([]);
     expect(mapped.github).toStrictEqual({
       repositoryId: "8814",
@@ -75,6 +76,179 @@ describe("mapGithubConnectorEvent", () => {
     expect(mapped.action).toBe("updated");
     expect(mapped.eventId).toBe(`edited:${pullRequest.updated_at}`);
     expect(mapped.title).toBe(pullRequest.title);
+    expect(mapped.comments).toStrictEqual([]);
+  });
+
+  it("carries only the lines a person added to the description as the edit's text", () => {
+    const body = "Reads pull requests into memory.\r\n\r\nSkips descriptions an app wrote.";
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: {
+          action: "edited",
+          changes: { body: { from: pullRequest.body } },
+          pull_request: { ...pullRequest, body },
+          repository,
+          sender: { login: "fabia", type: "User" },
+        },
+      }),
+    );
+
+    expect(mapped.eventId).toBe(`edited:${pullRequest.updated_at}`);
+    expect(mapped.body).toBe(body);
+    expect(mapped.comments).toStrictEqual([
+      {
+        author: { login: "fabia" },
+        body: "Skips descriptions an app wrote.",
+        createdAt: pullRequest.updated_at,
+        id: `edit:${pullRequest.updated_at}`,
+      },
+    ]);
+  });
+
+  it("marks a description edit a bot or app made as a bot comment", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: {
+          action: "edited",
+          changes: { body: { from: pullRequest.body } },
+          pull_request: { ...pullRequest, body: `${pullRequest.body}\nStack: #13, #14` },
+          repository,
+          sender: { login: "graphite-app[bot]", type: "Bot" },
+        },
+      }),
+    );
+
+    expect(mapped.comments).toStrictEqual([
+      {
+        author: { login: "graphite-app[bot]" },
+        body: "Stack: #13, #14",
+        createdAt: pullRequest.updated_at,
+        id: `edit:${pullRequest.updated_at}`,
+        bot: true,
+        botName: "graphite-app[bot]",
+      },
+    ]);
+  });
+
+  it("carries no text for an edit that changed only the title", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: {
+          action: "edited",
+          changes: { title: { from: "Add memories" } },
+          pull_request: pullRequest,
+          repository,
+          sender: { login: "fabia", type: "User" },
+        },
+      }),
+    );
+
+    expect(mapped.action).toBe("updated");
+    expect(mapped.comments).toStrictEqual([]);
+  });
+
+  it("carries no text for an edit that only removed or reordered lines", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: {
+          action: "edited",
+          changes: { body: { from: "First line.\nSecond line.\n  Third line." } },
+          pull_request: { ...pullRequest, body: "Third line.\n\nFirst line." },
+          repository,
+          sender: { login: "fabia", type: "User" },
+        },
+      }),
+    );
+
+    expect(mapped.comments).toStrictEqual([]);
+  });
+
+  it("marks every event on a pull request a GitHub App opened", () => {
+    const appPullRequest = { ...pullRequest, user: { login: "reintersect[bot]", type: "Bot" } };
+    const opened = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: { action: "opened", pull_request: appPullRequest, repository },
+      }),
+    );
+    const merged = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: {
+          action: "closed",
+          pull_request: { ...appPullRequest, merged: true },
+          repository,
+        },
+      }),
+    );
+    const edited = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: {
+          action: "edited",
+          changes: { body: { from: pullRequest.body } },
+          pull_request: { ...appPullRequest, body: `${pullRequest.body}\nAlso reads edits.` },
+          repository,
+          sender: { login: "fabia", type: "User" },
+        },
+      }),
+    );
+    const reviewed = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request_review",
+        payload: {
+          action: "submitted",
+          review: {
+            id: 104,
+            body: "Ship it once the copy lands.",
+            state: "approved",
+            submitted_at: "2026-09-17T12:30:00Z",
+            user: { login: "fabia" },
+          },
+          pull_request: appPullRequest,
+          repository,
+        },
+      }),
+    );
+    const commented = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "issue_comment",
+        payload: {
+          action: "created",
+          comment,
+          issue: { ...pullRequestIssue, user: appPullRequest.user },
+          repository,
+        },
+      }),
+    );
+
+    expect(opened.bot).toBe(true);
+    expect(merged.bot).toBe(true);
+    expect(edited.bot).toBe(true);
+    expect(edited.comments[0]?.bot).toBeUndefined();
+    expect(reviewed.bot).toBe(true);
+    expect(reviewed.comments[0]?.bot).toBeUndefined();
+    expect(commented.bot).toBe(true);
+    expect(commented.comments[0]?.bot).toBeUndefined();
+  });
+
+  it("keeps a pull request a person whose login ends in Bot opened free of the app marker", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "pull_request",
+        payload: {
+          action: "opened",
+          pull_request: { ...pullRequest, user: { login: "Heal-Bot", type: "User" } },
+          repository,
+        },
+      }),
+    );
+
+    expect(mapped.bot).toBeUndefined();
   });
 
   it("maps a merged pull request", () => {
@@ -237,13 +411,17 @@ describe("mapGithubConnectorEvent", () => {
     expect(reviewed.reintersectLinks).toStrictEqual([decisionLink, reviewLink]);
   });
 
-  it("maps a comment on the pull request conversation", () => {
+  it("maps a comment on the pull request conversation, dated when it was created", () => {
     const mapped = Option.getOrThrow(
       mapGithubConnectorEvent({
         event: "issue_comment",
         payload: {
           action: "created",
-          comment: { ...comment, body: `Settled in ${decisionLink}` },
+          comment: {
+            ...comment,
+            body: `Settled in ${decisionLink}`,
+            updated_at: "2026-09-17T13:30:00Z",
+          },
           issue: pullRequestIssue,
           repository,
         },
@@ -273,15 +451,16 @@ describe("mapGithubConnectorEvent", () => {
     });
   });
 
-  it("reads a link added to a comment after the fact under its own event id", () => {
+  it("reads only the lines an edit added to a comment under its own event id and date", () => {
     const mapped = Option.getOrThrow(
       mapGithubConnectorEvent({
         event: "issue_comment",
         payload: {
           action: "edited",
+          changes: { body: { from: comment.body } },
           comment: {
             ...comment,
-            body: `Settled in ${decisionLink}`,
+            body: `${comment.body}\nSettled in ${decisionLink}`,
             updated_at: "2026-09-17T14:00:00Z",
           },
           issue: pullRequestIssue,
@@ -292,7 +471,35 @@ describe("mapGithubConnectorEvent", () => {
 
     expect(mapped.eventId).toBe("comment:555:edited:2026-09-17T14:00:00Z");
     expect(mapped.action).toBe("commented");
+    expect(mapped.comments).toStrictEqual([
+      {
+        author: { login: "fabia" },
+        body: `Settled in ${decisionLink}`,
+        createdAt: "2026-09-17T14:00:00Z",
+        id: "555",
+        links: [decisionLink],
+      },
+    ]);
     expect(mapped.reintersectLinks).toStrictEqual([decisionLink]);
+  });
+
+  it("carries no comment for a comment edit that added no text", () => {
+    const mapped = Option.getOrThrow(
+      mapGithubConnectorEvent({
+        event: "issue_comment",
+        payload: {
+          action: "edited",
+          changes: { body: { from: `${comment.body}\nSettled in ${decisionLink}` } },
+          comment: { ...comment, updated_at: "2026-09-17T14:30:00Z" },
+          issue: pullRequestIssue,
+          repository,
+        },
+      }),
+    );
+
+    expect(mapped.eventId).toBe("comment:555:edited:2026-09-17T14:30:00Z");
+    expect(mapped.comments).toStrictEqual([]);
+    expect(mapped.reintersectLinks).toStrictEqual([]);
   });
 
   it("leaves a created inline review comment to arrive with its review", () => {
@@ -315,6 +522,7 @@ describe("mapGithubConnectorEvent", () => {
         event: "pull_request_review_comment",
         payload: {
           action: "edited",
+          changes: { body: { from: "The first draft of this line." } },
           comment: {
             ...comment,
             id: 556,
@@ -333,7 +541,7 @@ describe("mapGithubConnectorEvent", () => {
       {
         author: { login: "fabia" },
         body: "This line never reaches the mapper.",
-        createdAt: "2026-09-17T13:00:00Z",
+        createdAt: "2026-09-17T14:00:00Z",
         id: "556",
       },
     ]);

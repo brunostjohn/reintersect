@@ -1,12 +1,13 @@
 import type {
   CandidateMemory,
+  GithubSourceRow,
   GithubSourceVerdicts,
   ImportVerdictKind,
   MemoryPath,
 } from "./githubMachineMemoriesVerdicts";
 import { Array, Option, Order, pipe, Record } from "effect";
 import { rollUpImportVerdicts } from "./githubMachineMemoriesImports";
-import { MEMORY_PATHS, UNKNOWN_VERDICT } from "./githubMachineMemoriesVerdicts";
+import { MEMORY_PATHS, sourceVerdict } from "./githubMachineMemoriesVerdicts";
 
 const BOT_METRIC_PREFIX = "bot:";
 
@@ -30,30 +31,51 @@ export const botNameCounts = (verdicts: GithubSourceVerdicts) =>
     Record.map((names) => names.length),
   );
 
+interface RolledUpCounterOptions {
+  readonly memories: ReadonlyArray<CandidateMemory>;
+  readonly verdicts: GithubSourceVerdicts;
+  readonly kind: GithubSourceRow["kind"];
+}
+
+const rolledUpCounter = ({ memories, verdicts, kind }: RolledUpCounterOptions) => {
+  const rolledUp = Array.filterMap(memories, (memory) => {
+    const sources = Array.filter(memory.sources, (source) => source.kind === kind);
+
+    return Array.isNonEmptyReadonlyArray(sources)
+      ? Option.some(
+          rollUpImportVerdicts(Array.map(sources, (source) => sourceVerdict(verdicts, source)))
+            .verdict,
+        )
+      : Option.none();
+  });
+
+  return (verdict: ImportVerdictKind) =>
+    Array.filter(rolledUp, (judged) => judged === verdict).length;
+};
+
 export const importCounts = (
   memories: ReadonlyArray<CandidateMemory>,
   verdicts: GithubSourceVerdicts,
 ) => {
-  const rolledUp = Array.filterMap(memories, (memory) => {
-    const imports = Array.filter(memory.sources, (source) => source.kind === "import");
-
-    return Array.isNonEmptyReadonlyArray(imports)
-      ? Option.some(
-          rollUpImportVerdicts(
-            Array.map(imports, (source) =>
-              Option.getOrElse(Record.get(verdicts, source.key), () => UNKNOWN_VERDICT),
-            ),
-          ).verdict,
-        )
-      : Option.none();
-  });
-  const counted = (kind: ImportVerdictKind) =>
-    Array.filter(rolledUp, (verdict) => verdict === kind).length;
+  const counted = rolledUpCounter({ memories, verdicts, kind: "import" });
 
   return {
     import_machine: counted("machine"),
     import_human: counted("human"),
     import_unknown: counted("unknown"),
+  };
+};
+
+export const descriptionCounts = (
+  memories: ReadonlyArray<CandidateMemory>,
+  verdicts: GithubSourceVerdicts,
+) => {
+  const counted = rolledUpCounter({ memories, verdicts, kind: "description" });
+
+  return {
+    description_machine: counted("machine"),
+    description_human: counted("human"),
+    description_unknown: counted("unknown"),
   };
 };
 

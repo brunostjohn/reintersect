@@ -39,6 +39,7 @@ describe("mapGithubPullRequestHistory", () => {
     expect(mapped.action).toBe("imported");
     expect(mapped.title).toBe("Add connector memories");
     expect(mapped.author).toStrictEqual({ login: "brunostjohn", name: "Bruno St John" });
+    expect("bot" in mapped).toBe(false);
     expect(mapped.comments).toStrictEqual([
       {
         author: { login: "fabia" },
@@ -76,5 +77,22 @@ describe("mapGithubPullRequestHistory", () => {
       { author: { login: "fabia" }, body: "Kept.", createdAt: "2026-09-17T10:00:00Z" },
     ]);
     expect(mapped.reintersectLinks).toStrictEqual([]);
+  });
+
+  it("marks a pull request a GitHub App opened and keeps its human reviews", () => {
+    const mapped = mapGithubPullRequestHistory({
+      pullRequest: { ...pullRequest, user: { login: "graphite-app[bot]", type: "Bot" } },
+      reviews: [review],
+      repositoryId: "8814",
+    });
+
+    expect(mapped).toMatchObject({ bot: true });
+    expect(mapped.comments).toStrictEqual([
+      {
+        author: { login: "fabia" },
+        body: "Ship it once the flag is on.",
+        createdAt: "2026-09-17T08:30:00Z",
+      },
+    ]);
   });
 });

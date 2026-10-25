@@ -10,7 +10,11 @@ import type {
 } from "./githubMachineMemoriesVerdicts";
 import { groundQuote } from "@reintersect/agent-memory/extraction";
 import { Array, HashMap, Option, Record } from "effect";
-import { HUMAN_VERDICT, UNKNOWN_VERDICT } from "./githubMachineMemoriesVerdicts";
+import {
+  HUMAN_VERDICT,
+  pullRequestAuthorVerdict,
+  UNKNOWN_VERDICT,
+} from "./githubMachineMemoriesVerdicts";
 
 const IMPORT_ROLLUP_ORDER: ReadonlyArray<ImportVerdictKind> = ["human", "unknown", "machine"];
 
@@ -30,13 +34,15 @@ export const importRowVerdict = ({ quote, reviews, description }: ImportRowVerdi
   if (quote === null || Option.isNone(description)) return UNKNOWN_VERDICT;
 
   const groundedIn = (messageText: string) => groundQuote({ quote, messageText });
+  const author = pullRequestAuthorVerdict(description.value);
+  const described = groundedIn(description.value.title) || groundedIn(description.value.body ?? "");
 
   if (
-    groundedIn(description.value.title) ||
-    groundedIn(description.value.body ?? "") ||
+    (described && author.verdict === "human") ||
     Array.some(reviews, (review) => !review.machine && groundedIn(review.body))
   )
     return HUMAN_VERDICT;
+  if (described) return author;
 
   return Option.match(
     Array.findFirst(reviews, (review) => review.machine && groundedIn(review.body)),
@@ -55,11 +61,13 @@ export const rollUpImportVerdicts = <V extends GithubSourceVerdict>(verdicts: Re
     () => UNKNOWN_VERDICT,
   );
 
+type ListingOrigin = "cache" | "github" | "unlisted";
+
 export interface ListedPullRequest {
   readonly source: GithubSourceRow;
-  readonly cached: boolean;
+  readonly origin: ListingOrigin;
   readonly listings: Option.Option<PullRequestListings>;
-  readonly previousImports: PullRequestAuthors["importVerdicts"];
+  readonly stored: Option.Option<PullRequestAuthors>;
 }
 
 export type PullRequestTexts = HashMap.HashMap<string, Option.Option<GithubPullRequestText>>;
@@ -80,7 +88,7 @@ const memoryImportVerdict = ({ entry, memory, rows, texts }: MemoryImportVerdict
   Option.match(entry.listings, {
     onNone: () => UNKNOWN_VERDICT,
     onSome: (listings) => {
-      if (entry.cached) {
+      if (entry.origin === "cache") {
         return Option.getOrElse(
           Option.map(Record.get(listings.authors.importVerdicts, memory.id), storedImportVerdict),
           () => UNKNOWN_VERDICT,

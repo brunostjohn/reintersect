@@ -73,6 +73,7 @@ export const mapGithubPullRequestHistory = ({
     body,
     comments,
     author: connectorAuthor(pullRequest.user),
+    ...(pullRequest.user?.type === GITHUB_BOT_TYPE ? { bot: true } : {}),
     url: pullRequest.html_url,
     createdAt: pullRequest.created_at,
     updatedAt: pullRequest.updated_at,

@@ -19,14 +19,15 @@ const GITHUB_RATE_LIMIT_RETRY = Schedule.exponential("2 seconds").pipe(
   Schedule.intersect(Schedule.recurs(GITHUB_RATE_LIMIT_RETRIES)),
 );
 
+const GithubUserSchema = Schema.Struct({
+  login: Schema.String,
+  type: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
 const GithubAuthoredItemSchema = Schema.Struct({
   id: Schema.Number,
   body: Schema.optional(Schema.NullOr(Schema.String)),
-  user: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({ login: Schema.String, type: Schema.optional(Schema.NullOr(Schema.String)) }),
-    ),
-  ),
+  user: Schema.optional(Schema.NullOr(GithubUserSchema)),
   performed_via_github_app: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
@@ -42,6 +43,7 @@ export type GithubAuthoredItem = typeof GithubAuthoredItemSchema.Type;
 const GithubPullRequestTextSchema = Schema.Struct({
   title: Schema.String,
   body: Schema.optional(Schema.NullOr(Schema.String)),
+  user: Schema.optional(Schema.NullOr(GithubUserSchema)),
 });
 
 export type GithubPullRequestText = typeof GithubPullRequestTextSchema.Type;

@@ -42,7 +42,7 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `post-reply-hint-sources` | Every answered reply hint that cites a message that still exists has a source row for it. | 4 |
 | `conversation-engagement` | Every conversation in the circle created by the cutoff stores whether it is engaged, worked out from its whole history. | 4 |
 | `quiet-sweep-restore` | No conversation in the circle is Quiet because the sweep moved it from Done or Decided. | 4 |
-| `github-machine-memories` | No current memory from the pull request rests only on comments or reviews a bot or app wrote. | 1 |
+| `github-machine-memories` | No current memory from the pull request rests only on comments or reviews a bot or app wrote, or on the description of a pull request an app opened. | 1 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`, `circle-chat-unfiled-memory`, which takes
@@ -91,24 +91,27 @@ comments, Graphite stack and merge notices, and approval-only reviews became mem
 GitHub history imports (`backfill-connector-memories`) did the same with bot reviews: an imported
 merged pull request was one event (`backfill:<merged_at or updated_at>`, action `imported`) whose
 messages included sentry[bot] and github-actions reviews beside the description, so an imported
-memory can rest only on bot review text. `github-machine-memories` retracts the memories whose
-only evidence is a comment or review a bot or app wrote, including comments the bot has since
-deleted and imported memories quoted only from bot reviews. It keeps memories from people's
-comments and reviews, including those from accounts whose login ends in "Bot" but whose GitHub
-type is `User`.
+memory can rest only on bot review text. Pull request descriptions were mined too, whoever opened
+the pull request, so every pull request a GitHub App opened (graphite-app, the reintersect app)
+turned its description into memories on `opened`, on every `edited:<time>` and on `merged`.
+`github-machine-memories` retracts the memories whose only evidence is a comment or review a bot or
+app wrote, or the description of a pull request an app opened, including comments the bot has since
+deleted and imported memories quoted only from bot reviews or from an app-opened pull request's
+description. It keeps memories from people's comments, reviews and descriptions, including those
+from accounts whose login ends in "Bot" but whose GitHub type is `User`.
 
 A record is one pull request: a GitHub `ConnectorResource` with a `github:pr:` ref, created by the
 cutoff. Discovery lists the pull requests with at least one current memory, created by the
-cutoff, whose every provenance row is a GitHub pull request comment, review or import event. It
-makes no GitHub request.
+cutoff, whose every provenance row is a GitHub pull request comment, review, import or description
+event. It makes no GitHub request.
 
 Processing reads the pull request's current memories, created by the cutoff, in pages of 200 by
 id, through the provenance rows' `externalRef`, so a row that lost its resource link is still
 read. Only a memory whose every provenance row is a connector row with a `github:pr:` ref and an
-event id of `comment:<id>`, `comment:<id>:edited:<time>`, `review:<id>` or `backfill:<time>` can be
-retracted, and each row is judged by its own rule; the rest (a pull request event such as
-`opened`, `edited:*`, `merged` or `closed`, or any other source kind) are counted as `ineligible`
-and kept.
+event id of `comment:<id>`, `comment:<id>:edited:<time>`, `review:<id>`, `backfill:<time>`, or a
+description event (`opened`, `edited:<time>` or `merged`) can be retracted, and each row is judged
+by its own rule; the rest (a `closed` event, which is never extracted, or any other source kind)
+are counted as `ineligible` and kept.
 
 GitHub authorship comes from three listings of the pull request, 100 a page and at most 10 pages
 each: `GET /repos/{fullName}/issues/{number}/comments`, `GET /repos/{fullName}/pulls/{number}/comments`
@@ -132,27 +135,48 @@ An import row (`backfill:<time>`) has no comment id, so it is judged by quote at
 the review bodies from the reviews listing and the pull request's current title and body, with the
 quote grounding normalisation (`groundQuote`):
 
-- **human**: its quote appears in the title, the body or a person's review.
-- **machine**: its quote appears in at least one bot review (author `type` `Bot`) and nowhere above.
+- **human**: its quote appears in a person's review, or in the title or body of a pull request a
+  person opened.
+- **machine**: its quote appears in the title or body of a pull request an app opened (author `type`
+  `Bot`, named by its login) or in at least one bot review, and nowhere above.
 - **unknown**: the quote is null, appears nowhere, or a listing or the pull request read failed.
   An import memory without a quote is therefore always kept.
 
+A description row (`opened`, `edited:<time>` or `merged`) comes from one of the pull request's own
+events rather than a comment. An `opened` row holds the title and body the pull request's author
+wrote. An `edited:<time>` row holds the lines an edit added, authored by whoever made the edit, and
+a `merged` row holds the one merge sentence, authored by the pull request's author. Older `edited:`
+and `merged` rows hold the whole title and body instead, because those events used to extract the
+description again. Whoever wrote a row, every description row of one pull request shares one
+verdict, from the pull request's author as `GET /repos/{fullName}/pulls/{number}` returns it:
+
+- **machine**: the author's `type` is `Bot`, which is how GitHub returns a pull request a GitHub App
+  opened. The verdict is named by the author's login, such as `reintersect[bot]`.
+- **human**: any other type, or no author. A row whose provenance has an `authorMemberId` is human
+  without any request, because the row's own author resolved to a member and members are people.
+- **unknown**: the pull request read failed.
+
+Logins and display names are never a signal: `Heal-Bot` is a person whose type is `User`. Apart
+from that member check, who edited or merged the pull request doesn't change the verdict.
+
 A memory's import rows on one pull request roll up to one import verdict, human first, then
-unknown, then machine.
+unknown, then machine, and its description rows the same way.
 
 A memory is then judged once, in this order, and retracted only on the first three paths:
 
 | Path | When |
 | --- | --- |
-| `machine` | Every source is machine-written. |
+| `machine` | Every source is machine-written: a bot or app comment or review, a bot-quoted import, or the description of a pull request an app opened. |
 | `machine_deleted_named` | No source is human or unknown, at least one is deleted, and the memory text or one of its provenance quotes names a bot or app: a token ending in `[bot]`, or a whole-word, case-insensitive match for one of `GITHUB_MACHINE_AUTHOR_NAMES` (Graphite Automations and the app slugs graphite-app, github-actions, socket-security, blacksmith-sh, coderabbitai). Bare product names such as Sentry, Vercel or Graphite are not a signal, because people write them too. |
 | `machine_deleted_redescribed` | As above with no name, the memory has at least one quote, and every quote appears verbatim, under the quote grounding normalisation (`groundQuote`), in the current title or body of its row's pull request. Such a memory re-mined the description on a comment event. |
 | `deleted_unknown` | A deleted source with neither signal. Kept. |
 | `unknown` | Any unknown source. Kept. |
 | `human` | Any human source. Kept, even when another source is deleted and named. |
 
-The pull request itself (`GET /repos/{fullName}/pulls/{number}`) is read at most once per page:
-when the page has import rows to attribute, or when a memory reaches the redescribed check.
+The pull request itself (`GET /repos/{fullName}/pulls/{number}`) is read at most once per page,
+and one read serves every use: when the page has import rows to attribute, a description row whose
+author is not cached, or a memory that reaches the redescribed check. A pull request whose rows on
+the page are all description rows needs no listing, only that read.
 Review bodies stay in memory for the page and are never cached or checkpointed. All requests use the read-only installation token from
 `GithubCoding.sandboxCredential` and the `commentAuthors.ts` GitHub adapter, and run one at a time.
 
@@ -164,13 +188,30 @@ one-way, so a cached map stays valid, except for a source created after it was l
 map that lacks one of the record's sources from a memory created after the listing is ignored and
 the pull request is listed again. A failed listing is not cached, and a cache read or write failure
 is logged and falls back to listing. Bot names for the `bot:<name>` metrics come only from a fresh
-listing.
+listing, except a description author's.
 
 The same entry stores each import memory's verdict for that pull request under `importVerdicts`, as
 `machine`, `human` or `unknown` keyed by memory id, because review bodies are not cached. A cached
 entry is used only when it holds a verdict for every import memory on the page, so a real run after
 the dry run settles import memories with no listing and no pull request read. Import verdicts are
 cached only when the pull request read succeeded.
+
+The same entry stores the pull request's author under `pullRequestAuthor` (`machine` with the
+author's login, or `human`, never a person's login), when a pull request read succeeded. Entries
+written before the field existed lack it: a record whose description rows need it makes the one
+pull request read, then writes the author back into the entry without listing again, so a rerun
+over those pull requests costs at most one request for each one with a description row whose
+author is not a member and no import row. A pull request with only description rows and no entry gets an entry that
+lists nothing (`listedAt` 0, every listing incomplete), so any later comment, review or import row
+on it lists it. The import verdicts in an entry written before the author was cached were judged
+without it, so an entry without `pullRequestAuthor` never covers an import row: the record lists
+the pull request and reads it again, once. A record that writes the author into such an entry, by
+listing the pull request or by reading it for a description row, carries the old import verdicts
+forward only when the author is a person, because the old and new import rules agree for a
+person's pull request. When the author is an app, it writes only the import verdicts it judged
+itself, so an import memory on a later page, or one whose pull request another record read first,
+is judged again instead of trusted. An entry that already had `pullRequestAuthor` keeps its
+import verdicts, with the record's fresh ones written over them.
 
 Before its first GitHub request, a record reads `GET /rate_limit`, which costs nothing against the
 budget. When `resources.core.remaining` is under the floor, the larger of 1,000 and 20% of
@@ -191,17 +232,24 @@ profile refresh for the touched scopes. Enqueue failures are logged and don't fa
 per pull request are `scanned` (current memories from the pull request), `ineligible`, one count
 per path above, `import_machine`, `import_human` and `import_unknown` (memories with at least one
 import row, by the rollup of those rows on every pull request they cite; a row nothing judged
-counts as unknown), `retractable`, `retracted` (0 in a dry run), `kept`, `requests` (GitHub
-requests made, without `/rate_limit`), `cachedPullRequest` (1 when every listing the record needed
-came from the cache), `pullRequestsCached`, `pullRequestsListed`, `pullRequestsFetched` (pull
-request reads for import attribution or the redescribed check), `memberShortCircuited` (review
-sources settled by `authorMemberId`), and `bot:<name>` for the 5 bot logins or app slugs behind the
-most machine-written sources (for an import row, the bot whose review held the quote).
+counts as unknown), `description_machine`, `description_human` and `description_unknown` (memories
+with at least one description row, rolled up the same way, so a memory kept by a person's comment
+still counts its app description as machine), `retractable`, `retracted` (0 in a dry run), `kept`,
+`requests` (GitHub requests made, without `/rate_limit`), `cachedPullRequest` (1 when the record
+listed nothing and at least one pull request's listings came from the cache, so 0 for a record
+whose pull requests needed no listing, such as one with only description rows, even when their
+authors were cached), `pullRequestsCached`, `pullRequestsListed`,
+`pullRequestsFetched` (pull request reads for import attribution, description authors or the
+redescribed check), `memberShortCircuited` (review and description sources settled by
+`authorMemberId`, one per pull request for descriptions), and `bot:<name>` for the 5 bot logins or
+app slugs behind the most machine-written sources (for an import row, the bot whose review held the
+quote or the app that opened the pull request).
 
 The GitHub cost is about 3 listing requests per uncached pull request, more for one with over 100
-comments or reviews, plus one pull request read when the page has import rows or a deleted source
-needs the redescribed check. Imports add no request type: they use the reviews listing and the
-same pull request read.
+comments or reviews, plus one pull request read when the page has import rows, a description row
+whose author isn't cached, or a deleted source that needs the redescribed check. A pull request with
+only description rows costs that one read and no listing. Imports and descriptions add no request
+type: they use the reviews listing and the same pull request read.
 Central preview runs discovery only, makes no GitHub request, and reports the number of candidate
 pull requests, so multiply that by about 4 to estimate the dry run's requests. Run the dry run
 first: it warms the cache, so the real run within 14 days makes almost no listing requests and

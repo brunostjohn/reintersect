@@ -7,6 +7,7 @@ import { refreshProfilesPromptly, scheduleMemoryFollowup } from "#memory/followu
 import { SearchSyncScheduler } from "#services/searchSync";
 import {
   botNameCounts,
+  descriptionCounts,
   importCounts,
   pathCounts,
   recordMetrics,
@@ -111,7 +112,7 @@ export const retractGithubMachineMemories = Effect.fn("backfills.githubMachineMe
       ),
     );
     const [needsGithub, memberAuthored] = Array.partition(candidates, (memory) =>
-      Array.some(memory.sources, (source) => source.memberReview),
+      Array.some(memory.sources, (source) => source.memberAuthored),
     );
     const evidence = yield* readGithubEvidence({ organizationId, memories: needsGithub }).pipe(
       Effect.catchTags({
@@ -145,7 +146,7 @@ export const retractGithubMachineMemories = Effect.fn("backfills.githubMachineMe
     const memberShortCircuited = Array.dedupe(
       Array.flatMap(memberAuthored, (memory) =>
         Array.filterMap(memory.sources, (source) =>
-          source.memberReview ? Option.some(source.key) : Option.none(),
+          source.memberAuthored ? Option.some(source.key) : Option.none(),
         ),
       ),
     ).length;
@@ -161,6 +162,7 @@ export const retractGithubMachineMemories = Effect.fn("backfills.githubMachineMe
         ...requested,
         ...pathCounts(Array.map(judged, (memory) => memory.path)),
         ...importCounts(candidates, verdicts),
+        ...descriptionCounts(candidates, verdicts),
         ...botNameCounts(verdicts),
       },
       (left, right) => left + right,

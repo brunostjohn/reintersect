@@ -48,20 +48,57 @@ interface ConnectorEntry {
 }
 
 const COMMENT_EVENT_ACTIONS = ["commented", "review_submitted"];
+const PULL_REQUEST_EDITED_ACTION = "updated";
+const PULL_REQUEST_MERGED_ACTION = "merged";
+const PULL_REQUEST_DESCRIPTION_ACTIONS = [
+  "opened",
+  PULL_REQUEST_EDITED_ACTION,
+  PULL_REQUEST_MERGED_ACTION,
+];
 
-export const connectorCommentEvent = (event: ConnectorMemoryEvent) =>
-  Array.contains(COMMENT_EVENT_ACTIONS, event.action);
+const githubAction = (event: ConnectorMemoryEvent, action: string) =>
+  event.provider === "github" && event.action === action;
+
+const connectorTextInComments = (event: ConnectorMemoryEvent) =>
+  Array.contains(COMMENT_EVENT_ACTIONS, event.action) ||
+  githubAction(event, PULL_REQUEST_EDITED_ACTION);
+
+const connectorDescriptionBackground = (event: ConnectorMemoryEvent) =>
+  connectorTextInComments(event) ||
+  githubAction(event, PULL_REQUEST_MERGED_ACTION) ||
+  event.bot === true;
+
+export const connectorAppDescriptionEvent = (event: ConnectorMemoryEvent) =>
+  event.bot === true &&
+  event.provider === "github" &&
+  Array.contains(PULL_REQUEST_DESCRIPTION_ACTIONS, event.action);
 
 export const connectorEventMachineWritten = (event: ConnectorMemoryEvent) =>
-  connectorCommentEvent(event) &&
-  Array.isNonEmptyReadonlyArray(event.comments) &&
-  Array.every(event.comments, ({ bot }) => bot === true);
+  connectorAppDescriptionEvent(event) ||
+  (connectorTextInComments(event) &&
+    Array.isNonEmptyReadonlyArray(event.comments) &&
+    Array.every(event.comments, ({ bot }) => bot === true));
+
+export const pullRequestEditAddedNoText = (event: ConnectorMemoryEvent) =>
+  githubAction(event, PULL_REQUEST_EDITED_ACTION) && Array.isEmptyReadonlyArray(event.comments);
 
 const safeText = (text: string) =>
   neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
 
 const attributedText = (author: ConnectorAuthor, memberId: string | null, text: string) =>
   memberId === null ? `Author: ${connectorAuthorName(author)}\n\n${text}` : text;
+
+const mergeText = (event: ConnectorMemoryEvent) => {
+  const merged = Option.match(Option.fromNullable(event.github?.number), {
+    onNone: () => `This pull request (${event.title}) was merged`,
+    onSome: (number) => `Pull request #${number} (${event.title}) was merged`,
+  });
+
+  return Option.match(Option.fromNullable(event.github?.baseRef), {
+    onNone: () => `${merged}.`,
+    onSome: (baseRef) => `${merged} into ${baseRef}.`,
+  });
+};
 
 export const connectorTargetScope = (target: ConnectorMemoryTarget, organizationId: string) =>
   Match.value(target).pipe(
@@ -146,21 +183,32 @@ export const buildConnectorMemorySource = Effect.fn("memory.connectorSource")(fu
     ),
     undefined,
   );
+  const eventAuthorMemberId = memberIdOf(event.author);
   const headline = safeText(`${event.title}\n\n${event.body}`);
   const headEntry = pipe(
     headline,
     Option.liftPredicate((value) => value.length > 0),
-    Option.map((value): ConnectorEntry => {
-      const authorMemberId = memberIdOf(event.author);
-
-      return {
+    Option.map(
+      (value): ConnectorEntry => ({
         author: event.author,
-        authorMemberId,
-        context: connectorCommentEvent(event),
+        authorMemberId: eventAuthorMemberId,
+        context: connectorDescriptionBackground(event),
         observedOn: event.createdAt,
-        text: attributedText(event.author, authorMemberId, value),
-      };
-    }),
+        text: attributedText(event.author, eventAuthorMemberId, value),
+      }),
+    ),
+  );
+  const mergeEntry = pipe(
+    Option.liftPredicate(event, (value) => githubAction(value, PULL_REQUEST_MERGED_ACTION)),
+    Option.map(
+      (merged): ConnectorEntry => ({
+        author: merged.author,
+        authorMemberId: eventAuthorMemberId,
+        context: false,
+        observedOn: merged.updatedAt,
+        text: attributedText(merged.author, eventAuthorMemberId, safeText(mergeText(merged))),
+      }),
+    ),
   );
   const humanComments = Array.filter(event.comments, (comment) => comment.bot !== true);
   const commentEntries = Array.filterMap(humanComments, (comment) =>
@@ -182,7 +230,7 @@ export const buildConnectorMemorySource = Effect.fn("memory.connectorSource")(fu
   );
   const window = capMemoryWindow({
     budgetChars: MEMORY_WINDOW_MAX_CHARS,
-    entries: [...Array.getSomes([headEntry]), ...commentEntries],
+    entries: [...Array.getSomes([headEntry, mergeEntry]), ...commentEntries],
   });
   const entries = window.entries.map((entry) => ({
     ...entry,

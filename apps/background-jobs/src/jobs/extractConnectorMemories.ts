@@ -15,8 +15,10 @@ import { connectorRevisionExtracted } from "#memory/connectorRevision";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import {
   buildConnectorMemorySource,
+  connectorAppDescriptionEvent,
   connectorEventMachineWritten,
   connectorTargetScope,
+  pullRequestEditAddedNoText,
 } from "#memory/connectorSource";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { withGithubReviewComments } from "#memory/githubReviewComments";
@@ -163,8 +165,26 @@ export const ExtractConnectorMemories = implementJob(ExtractConnectorMemoriesDef
       organizationId,
     }).pipe(Effect.provide(FetchHttpClient.layer));
 
-    if (connectorEventMachineWritten(enriched))
-      return yield* Effect.logInfo("Skipped a connector event written by a bot or app", {
+    if (connectorEventMachineWritten(enriched)) {
+      yield* Effect.logInfo("Skipped a connector event written by a bot or app", {
+        eventId: enriched.eventId,
+        externalRef: enriched.externalRef,
+        organizationId,
+        provider: enriched.provider,
+      });
+
+      if (connectorAppDescriptionEvent(enriched))
+        yield* scheduling.scheduleConnectorWriteBack({
+          event: enriched,
+          memoryIds: [],
+          organizationId,
+        });
+
+      return;
+    }
+
+    if (pullRequestEditAddedNoText(enriched))
+      return yield* Effect.logInfo("Skipped a pull request edit that added no text", {
         eventId: enriched.eventId,
         externalRef: enriched.externalRef,
         organizationId,
