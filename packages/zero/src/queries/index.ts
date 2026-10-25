@@ -1,5 +1,6 @@
 import type { AgentConversationFilter, PaginationDir, TimeStartRow } from "#helpers/index";
 import { type DefaultSchema, defineQueries, type QueryRegistry } from "@reintersect/database/zero";
+import { AGENT_CONVERSATION_PIN_LIMIT } from "#mutations/agentConversationPin";
 import { ACTIVITY_PAGE_SIZE, activityQueries } from "#queries/activity";
 import { agentAppPreviewQueries } from "#queries/agentAppPreviews";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
@@ -533,7 +534,7 @@ export const getInitialAgentSidebarConversationsPageQuery =
   (): AgentSidebarConversationsPageQueryResult =>
     getAgentSidebarConversationsPageQuery({
       dir: "backward",
-      limit: AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE,
+      limit: AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE + AGENT_CONVERSATION_PIN_LIMIT,
       start: null,
     });
 

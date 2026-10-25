@@ -14,6 +14,17 @@
   const phone = { viewport: { value: "mobile2", isRotated: false } };
   const light = { darkMode: { current: "light" } };
 
+  const PINNED_IDS = ["chat-billing", "chat-hiring"];
+
+  const showsPins = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await canvas.findByRole("link", { name: "Migration plan for the billing tables" });
+    await waitFor(() =>
+      expect(canvas.getAllByLabelText(m.agents_pinned())).toHaveLength(PINNED_IDS.length),
+    );
+  };
+
   const showsOutcomes = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const canvas = within(canvasElement);
 
@@ -29,6 +40,12 @@
 
 <Story name="Dark" play={showsOutcomes}>
   <AgentsAllPagePlayground rows={POPULATED_ROWS}>
+    <AgentsAllPage />
+  </AgentsAllPagePlayground>
+</Story>
+
+<Story name="Pinned chats" play={showsPins}>
+  <AgentsAllPagePlayground rows={POPULATED_ROWS} pinnedIds={PINNED_IDS}>
     <AgentsAllPage />
   </AgentsAllPagePlayground>
 </Story>

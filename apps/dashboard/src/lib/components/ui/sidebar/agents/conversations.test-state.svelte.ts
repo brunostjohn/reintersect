@@ -63,6 +63,8 @@ export const favouritesState = $state<{
   favouritesCollapsed: false,
 });
 
+export const pinsState = $state<{ conversations: ConversationFixture[] }>({ conversations: [] });
+
 export const makeConversations = (count: number): ConversationFixture[] =>
   Array.from({ length: count }, (_, index) =>
     conversationFixture({
@@ -86,6 +88,8 @@ export const resetConversationsQuery = (overrides: Partial<typeof conversationsQ
 
   favouritesState.conversationIds = [];
   favouritesState.favouritesCollapsed = false;
+
+  pinsState.conversations = [];
 };
 
 export const agentNavigation = $state<{

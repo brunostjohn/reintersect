@@ -480,6 +480,10 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "MemberAgentConversationRead", where: `"conversationId" IN (${CONVERSATIONS})` },
   { table: "MemberAgentConversationParticipant", where: `"conversationId" IN (${CONVERSATIONS})` },
   { table: "MemberAgentConversationMute", where: `"conversationId" IN (${CONVERSATIONS})` },
+  {
+    table: "MemberAgentConversationPin",
+    where: `"memberId" IN (${MEMBERS}) AND "conversationId" IN (${CONVERSATIONS})`,
+  },
   { table: "MemberAgentConversationEvent", where: `"conversationId" IN (${CONVERSATIONS})` },
   { table: "MemberAgentConversationUserMessage", where: `"conversationId" IN (${CONVERSATIONS})` },
   {

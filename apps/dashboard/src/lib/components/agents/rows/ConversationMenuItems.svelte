@@ -21,6 +21,7 @@
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
   import { resolve } from "$app/paths";
+  import { ConversationPinMenuItems } from "$lib/components/agents/pins";
   import { FavouriteMenuItems } from "$lib/components/favourites";
 
   interface Props {
@@ -35,6 +36,7 @@
     onDelete: () => void;
     onShare?: () => void;
     onCopy: () => void;
+    movablePin?: boolean;
   }
 
   const {
@@ -49,6 +51,7 @@
     onDelete,
     onShare,
     onCopy,
+    movablePin = false,
   }: Props = $props();
 
   const copyLink = async () => {
@@ -61,6 +64,11 @@
 </script>
 
 <FavouriteMenuItems target={{ _tag: "conversation", conversationId }} />
+<ConversationPinMenuItems
+  {conversationId}
+  archived={archiveState.isArchived}
+  movable={movablePin}
+/>
 
 {#if onShare}
   <DropdownContextMenu.Item onSelect={onShare}>

@@ -10,6 +10,7 @@ import {
   favouritesState,
   makeConversations,
   offListConversationQuery,
+  pinsState,
   resetConversationsQuery,
 } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
 
@@ -77,7 +78,7 @@ vi.mock("$lib/components/zero", async () => {
       if (requested === CONVERSATIONS_PAGE_QUERY)
         return {
           get current() {
-            return testState.conversationsQuery.current.slice(0, 7).map((conversation) => ({
+            return testState.conversationsQuery.current.slice(0, 14).map((conversation) => ({
               id: `participant-${conversation.id}`,
               conversationId: conversation.id,
               conversation,
@@ -141,6 +142,33 @@ vi.mock("$lib/components/favourites", async (importOriginal) => {
   };
 });
 
+vi.mock("$lib/components/agents/pins", async (importOriginal) => {
+  const testState = await import(
+    "$lib/components/ui/sidebar/agents/conversations.test-state.svelte"
+  );
+  const isPinned = (conversationId: string) =>
+    testState.pinsState.conversations.some(({ id }) => id === conversationId);
+
+  return {
+    ...(await importOriginal<typeof import("$lib/components/agents/pins")>()),
+    useConversationPins: () => ({
+      get rows() {
+        return testState.pinsState.conversations.map((conversation, index) => ({
+          id: conversation.id,
+          position: `a${index}`,
+          conversation,
+        }));
+      },
+      get ids() {
+        return new Set(testState.pinsState.conversations.map(({ id }) => id));
+      },
+      isPinned,
+      isPending: () => false,
+      reorder: vi.fn(),
+    }),
+  };
+});
+
 vi.mock("$lib/preferences", async (importOriginal) => {
   const testState = await import(
     "$lib/components/ui/sidebar/agents/conversations.test-state.svelte"
@@ -163,11 +191,14 @@ const visitConversation = (pathname: string, shallowRoutedId?: string) => {
 
 const seeMoreLink = () => screen.getByText("See more").closest("a");
 
-const AUTH_CONTEXT = new Map([
+const SIDEBAR_CONTEXT_KEY = Symbol.for("scn-sidebar");
+
+const RENDER_CONTEXT = new Map<unknown, unknown>([
   [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }],
+  [SIDEBAR_CONTEXT_KEY, { isMobile: false, setOpenMobile: vi.fn() }],
 ]);
 
-const renderAgents = () => render(Agents, { context: AUTH_CONTEXT });
+const renderAgents = () => render(Agents, { context: RENDER_CONTEXT });
 
 beforeEach(() => {
   cleanup();
@@ -205,7 +236,7 @@ describe("Agents sidebar", () => {
     expect(screen.queryByText("Conversation 5")).toBeNull();
   });
 
-  it("hides See more when the only overflow conversation is already pinned", () => {
+  it("hides See more when the only overflow conversation is already carried", () => {
     resetConversationsQuery({ current: makeConversations(6) });
     offListConversationQuery.current = conversationFixture({
       id: "conversation-5",
@@ -220,7 +251,7 @@ describe("Agents sidebar", () => {
     expect(screen.queryByText("See more")).toBeNull();
   });
 
-  it("shows See more when another conversation remains hidden after pinning the current one", () => {
+  it("shows See more when another conversation remains hidden after carrying the current one", () => {
     resetConversationsQuery({ current: makeConversations(7) });
     offListConversationQuery.current = conversationFixture({
       id: "conversation-5",
@@ -245,7 +276,7 @@ describe("Agents sidebar", () => {
     expect(screen.queryByText("See more")).toBeNull();
   });
 
-  it("pins the conversation being viewed when it falls outside the sidebar page", () => {
+  it("carries the conversation being viewed when it falls outside the sidebar page", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     offListConversationQuery.current = conversationFixture({
       id: "conversation-15",
@@ -264,7 +295,7 @@ describe("Agents sidebar", () => {
     expect(screen.getByText("See more")).toBeTruthy();
   });
 
-  it("pins a shallow-routed conversation that falls outside the sidebar page", () => {
+  it("carries a shallow-routed conversation that falls outside the sidebar page", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     offListConversationQuery.current = conversationFixture({
       id: "conversation-15",
@@ -308,7 +339,7 @@ describe("Agents sidebar", () => {
     expect(rows[0]?.dataset.active).toBe("true");
   });
 
-  it("does not pin a conversation the sidebar page already lists", () => {
+  it("does not carry a conversation the sidebar page already lists", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     offListConversationQuery.current = conversationFixture({
       id: "conversation-3",
@@ -326,7 +357,7 @@ describe("Agents sidebar", () => {
     expect(conversationQuery).not.toHaveBeenCalled();
   });
 
-  it("does not pin a conversation the Favorites section already lists", () => {
+  it("does not carry a conversation the Favorites section already lists", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     favouritesState.conversationIds = ["conversation-15"];
     offListConversationQuery.current = conversationFixture({
@@ -343,7 +374,7 @@ describe("Agents sidebar", () => {
     expect(conversationQuery).not.toHaveBeenCalled();
   });
 
-  it("pins a favorited conversation while the Favorites section is collapsed", () => {
+  it("carries a favorited conversation while the Favorites section is collapsed", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     favouritesState.conversationIds = ["conversation-15"];
     favouritesState.favouritesCollapsed = true;
@@ -495,4 +526,109 @@ it("finds overflow beyond the initial page with a carried chat and multiple favo
   await tick();
 
   expect(seeMoreLink()).toBeTruthy();
+});
+
+describe("pinned agent chats", () => {
+  const pinned = (index: number) =>
+    conversationFixture({
+      id: `conversation-${index}`,
+      title: `Conversation ${index}`,
+      memberId: "member-me",
+      toolApprovals: [],
+    });
+
+  it("lists pins first in pin order with five recent chats under them", () => {
+    resetConversationsQuery({ current: makeConversations(10) });
+    pinsState.conversations = [pinned(8), pinned(1)];
+
+    renderAgents();
+
+    const titles = screen.getAllByTestId("agentButton").map((row) => row.textContent?.trim());
+
+    expect(titles).toStrictEqual([
+      "Conversation 8",
+      "Conversation 1",
+      "Conversation 0",
+      "Conversation 2",
+      "Conversation 3",
+      "Conversation 4",
+      "Conversation 5",
+    ]);
+    expect(screen.getAllByLabelText("Pinned")).toHaveLength(2);
+    expect(screen.getByText("See more")).toBeTruthy();
+  });
+
+  it("keeps a pinned chat in place instead of carrying it while you view it", () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    pinsState.conversations = [pinned(15)];
+    visitConversation("/agents/conversation-15");
+
+    renderAgents();
+
+    const rows = screen.getAllByTestId("agentButton");
+
+    expect(rows).toHaveLength(6);
+    expect(rows[0]?.textContent).toContain("Conversation 15");
+    expect(rows[0]?.dataset.active).toBe("true");
+    expect(conversationQuery).not.toHaveBeenCalled();
+  });
+
+  it("puts an unpinned chat back in its old place instead of on top", async () => {
+    resetConversationsQuery({ current: makeConversations(10) });
+    pinsState.conversations = [pinned(3)];
+
+    renderAgents();
+    await tick();
+
+    pinsState.conversations = [];
+    await tick();
+
+    expect(
+      screen.getAllByTestId("agentButton").map((row) => row.textContent?.trim()),
+    ).toStrictEqual([
+      "Conversation 0",
+      "Conversation 1",
+      "Conversation 2",
+      "Conversation 3",
+      "Conversation 4",
+    ]);
+  });
+
+  it("carries the chat you're in once you unpin it, and stops when you pin it again", async () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    offListConversationQuery.current = pinned(15);
+    pinsState.conversations = [pinned(15)];
+    visitConversation("/agents/conversation-15");
+
+    renderAgents();
+    await tick();
+
+    pinsState.conversations = [];
+    await tick();
+
+    const carried = screen.getAllByTestId("agentButton");
+
+    expect(carried).toHaveLength(6);
+    expect(carried[0]?.textContent).toContain("Conversation 15");
+    expect(screen.queryByLabelText("Pinned")).toBeNull();
+
+    pinsState.conversations = [pinned(15)];
+    await tick();
+
+    const repinned = screen.getAllByTestId("agentButton");
+
+    expect(repinned).toHaveLength(6);
+    expect(repinned[0]?.textContent).toContain("Conversation 15");
+    expect(screen.getAllByLabelText("Pinned")).toHaveLength(1);
+  });
+
+  it("hides See more when the only chat beyond the recent list is pinned", () => {
+    resetConversationsQuery({ current: makeConversations(6) });
+    pinsState.conversations = [pinned(5)];
+
+    renderAgents();
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(6);
+    expect(screen.queryByText("See more")).toBeNull();
+  });
 });

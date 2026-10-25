@@ -23,11 +23,13 @@ export {
   executeConversations,
   executeConversationsChip,
   pendingToolApprovals,
+  visibleAgentConversationPins,
   withAgentInitiation,
   withCodingRelated,
   withConversationFilter,
   withConversationRelated,
   withEventMessageRelated,
+  withSidebarConversationRelated,
 } from "./agentConversationQuery";
 export {
   activeWorkspace,

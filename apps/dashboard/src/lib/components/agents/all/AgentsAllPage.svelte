@@ -4,6 +4,7 @@
   import { SkeletonContext } from "@reintersect/ui";
   import { AGENT_CONVERSATIONS_PAGE_SIZE } from "@reintersect/zero";
   import { resolve } from "$app/paths";
+  import { useConversationPins } from "$lib/components/agents/pins";
   import { AgentConversationSearchResults } from "$lib/components/agents/search";
   import { ZeroVirtualList } from "$lib/components/zero";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
@@ -17,6 +18,7 @@
   const SKELETON_TITLE_WIDTHS = ["w-64", "w-48", "w-72", "w-40", "w-56", "w-52", "w-44"] as const;
 
   const list = useAgentListState();
+  const pins = useConversationPins();
   const appShell = useAppShellContext();
   const now = Date.now();
 </script>
@@ -47,7 +49,12 @@
           itemSize={AGENT_ROW_ITEM_SIZE}
         >
           {#snippet children(conversation, _index, previousConversation)}
-            <AgentChatRow {conversation} {previousConversation} {now} />
+            <AgentChatRow
+              {conversation}
+              {previousConversation}
+              {now}
+              pinned={pins.isPinned(conversation.id)}
+            />
           {/snippet}
 
           {#snippet listSkeleton()}

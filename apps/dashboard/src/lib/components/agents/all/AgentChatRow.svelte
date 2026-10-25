@@ -4,6 +4,7 @@
   import type { AgentConversationRow } from "./types";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Pin from "@lucide/svelte/icons/pin";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, Timestamp, useIsPhone } from "@reintersect/ui";
   import { conversationTurnState } from "@reintersect/zero/helpers";
@@ -47,9 +48,10 @@
     conversation: AgentConversationRow;
     previousConversation?: AgentConversationRow | null;
     now?: number;
+    pinned?: boolean;
   }
 
-  const { conversation, previousConversation, now = Date.now() }: Props = $props();
+  const { conversation, previousConversation, now = Date.now(), pinned = false }: Props = $props();
 
   const GROUP_LABELS: Record<RecencyGroup, () => string> = {
     today: m.agents_all_group_today,
@@ -172,6 +174,9 @@
           <div
             class="col-start-2 row-span-2 row-start-1 flex items-center justify-end gap-2 text-xs leading-5 text-muted-foreground"
           >
+            {#if pinned}
+              <Pin class="size-3 shrink-0" aria-label={m.agents_pinned()} />
+            {/if}
             {#if muteState.isMuted}
               <BellOff
                 class="size-3.5 shrink-0"

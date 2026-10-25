@@ -16,12 +16,13 @@
   interface Props {
     children: Snippet;
     rows?: StoryRows<AgentConversationRow>;
+    pinnedIds?: ReadonlyArray<string>;
   }
 
-  const { children, rows = "loading" }: Props = $props();
+  const { children, rows = "loading", pinnedIds = [] }: Props = $props();
 
   const appShell = setAppShellContext();
-  const views = $derived(agentConversationStoryViews(rows));
+  const views = $derived(agentConversationStoryViews(rows, pinnedIds));
   const search = new SvelteURLSearchParams();
 
   const adapter = {

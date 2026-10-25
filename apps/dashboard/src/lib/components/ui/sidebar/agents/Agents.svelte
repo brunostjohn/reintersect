@@ -6,16 +6,19 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { NewConversationLink } from "$lib/components/agents/newConversation";
+  import { useConversationPins } from "$lib/components/agents/pins";
   import { useFavourites } from "$lib/components/favourites";
   import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
   import AgentsError from "$lib/components/ui/sidebar/agents/AgentsError.svelte";
   import AgentsSkeleton from "$lib/components/ui/sidebar/agents/AgentsSkeleton.svelte";
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
   import { SIDEBAR_CONVERSATION_LIMIT } from "$lib/components/ui/sidebar/agents/constants";
+  import PinnedAgents from "$lib/components/ui/sidebar/agents/PinnedAgents.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
   import { preserveSidebarOrder } from "$lib/components/ui/sidebar/sidebarOrder";
   import { useZeroQuery } from "$lib/components/zero";
+  import { PinnedRowDnd } from "$lib/dnd/pinnedRowDnd.svelte";
   import { useAgentNoun, useSidebarSections } from "$lib/preferences";
   import AgentsAllPrefetch from "$lib/prefetches/AgentsAllPrefetch.svelte";
 
@@ -24,6 +27,13 @@
   const favourites = useFavourites();
   const sections = useSidebarSections();
   const agentQuery = useZeroQuery(() => getInitialAgentSidebarConversationsPageQuery());
+  const pins = useConversationPins();
+  const pinnedDnd = new PinnedRowDnd({
+    rows: () =>
+      pins.rows.map(({ id, position, conversation }) => ({ id, position, signal: conversation })),
+    pins,
+    handle: "[data-pinned-agent]",
+  });
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -67,26 +77,31 @@
     }
   });
 
-  const conversations = $derived(orderedRows.slice(0, SIDEBAR_CONVERSATION_LIMIT));
+  const conversations = $derived(
+    orderedRows.filter(({ id }) => !pins.isPinned(id)).slice(0, SIDEBAR_CONVERSATION_LIMIT),
+  );
 
   const activeConversationId = $derived(getActiveConversationId());
   const isActiveConversationListed = $derived(
-    conversations.some(({ id }) => id === activeConversationId),
+    activeConversationId !== undefined &&
+      (pins.isPinned(activeConversationId) ||
+        conversations.some(({ id }) => id === activeConversationId)),
   );
   const isActiveConversationFavourited = $derived(
     activeConversationId !== undefined &&
       !sections.isCollapsed("favourites") &&
       favourites.isFavourited({ _tag: "conversation", conversationId: activeConversationId }),
   );
-  const pinnedConversationId = $derived.by(() => {
+  const offListConversationId = $derived.by(() => {
     if (activeConversationId && !(isActiveConversationListed || isActiveConversationFavourited)) {
       return activeConversationId;
     }
 
     if (
       carriedConversationId &&
-      !sections.isCollapsed("favourites") &&
-      favourites.isFavourited({ _tag: "conversation", conversationId: carriedConversationId })
+      (pins.isPinned(carriedConversationId) ||
+        (!sections.isCollapsed("favourites") &&
+          favourites.isFavourited({ _tag: "conversation", conversationId: carriedConversationId })))
     )
       return undefined;
 
@@ -94,17 +109,17 @@
   });
 
   $effect(() => {
-    if (pinnedConversationId !== undefined) carriedConversationId = pinnedConversationId;
+    if (offListConversationId !== undefined) carriedConversationId = offListConversationId;
   });
 
   const offListQuery = useZeroQuery(() =>
-    pinnedConversationId === undefined
+    offListConversationId === undefined
       ? undefined
-      : queries.ai.conversation({ id: pinnedConversationId }),
+      : queries.ai.conversation({ id: offListConversationId }),
   );
 
   const offListConversation = $derived.by(() => {
-    if (pinnedConversationId === undefined) return undefined;
+    if (offListConversationId === undefined) return undefined;
 
     const conversation = offListQuery.current;
     if (conversation?.archivedAt != null && conversation.id !== activeConversationId)
@@ -120,6 +135,7 @@
       dir: "backward",
       limit: 1,
       excludedConversationIds: [
+        ...pins.ids,
         ...sidebarConversations.map(({ id }) => id),
         ...(sections.isCollapsed("favourites")
           ? []
@@ -139,7 +155,7 @@
   loadingLabel={m.sidebar_agents_loading({ nounPlural: agentNoun.lowerPlural })}
   testId="agentsSidebar"
 >
-  <Sidebar.Menu>
+  <Sidebar.Menu {@attach pinnedDnd.gaps}>
     {#if agentQuery.error}
       <AgentsError onRetry={() => agentQuery.refetch()} />
     {:else if agentQuery.loading}
@@ -159,6 +175,7 @@
           {/snippet}
         </Sidebar.MenuButton>
       </Sidebar.MenuItem>
+      <PinnedAgents dnd={pinnedDnd} />
       {#each sidebarConversations as agent (agent.id)}
         <AgentItem {agent} />
       {/each}

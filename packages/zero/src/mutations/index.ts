@@ -2,6 +2,7 @@ import type {} from "@reintersect/effect";
 import { defineMutators } from "@reintersect/database/zero";
 import { briefClientMutators, homeClientMutators } from "#mutations/activityHome";
 import { activityItemClientMutators } from "#mutations/activityItem";
+import { agentConversationPinClientMutators } from "#mutations/agentConversationPin";
 import {
   AddMessageReactionArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
@@ -317,6 +318,7 @@ export const messageClientMutators = {
 
 const __clientMutators = {
   activity: activityItemClientMutators,
+  agentConversationPin: agentConversationPinClientMutators,
   ai: aiClientMutators,
   apiKey: apiKeyClientMutators,
   brief: briefClientMutators,
@@ -372,6 +374,7 @@ export type * from "#mutations/circleChat/types";
 export { isPrivateThreadKind } from "#chatImport/privacy";
 export * from "#mutations/activityHome";
 export * from "#mutations/activityItem";
+export * from "#mutations/agentConversationPin";
 export * from "#mutations/apiKey";
 export { privacyCounts } from "#mutations/chatImportPrivacy";
 export {

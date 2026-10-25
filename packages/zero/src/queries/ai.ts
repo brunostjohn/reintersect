@@ -19,14 +19,16 @@ import {
   paginateOptional,
   pendingToolApprovals,
   readableCodingCommandById,
+  visibleAgentConversationPins,
   WithPagination,
-  withAgentInitiation,
   withCodingRelated,
   withConversationFilter,
   withConversationRelated,
   withEventMessageRelated,
+  withSidebarConversationRelated,
 } from "#helpers/index";
 import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/search";
+import { AGENT_CONVERSATION_PIN_LIMIT } from "#mutations/agentConversationPin";
 
 export const UNFINISHED_CONVERSATIONS_QUERY_LIMIT = 40;
 
@@ -232,15 +234,7 @@ export const aiQueries = {
                 .where("archivedAt", "IS", null),
             { flip: false },
           )
-          .related("conversation", (conversation) =>
-            withAgentInitiation(conversation)
-              .related("toolApprovals", pendingToolApprovals)
-              .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
-              .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
-              .related("sharedWithMembers", (share) => share.limit(1))
-              .related("sharedWithCircles", (share) => share.limit(1))
-              .related("state"),
-          ),
+          .related("conversation", withSidebarConversationRelated(ctx)),
         {
           limit,
           dir,
@@ -248,6 +242,11 @@ export const aiQueries = {
           orderBy: "lastParticipatedAt",
         },
       ),
+  ),
+  pinnedConversations: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    visibleAgentConversationPins(ctx)(builder.memberAgentConversationPin)
+      .related("conversation", withSidebarConversationRelated(ctx))
+      .limit(AGENT_CONVERSATION_PIN_LIMIT),
   ),
   unfinishedConversations: defineQuery(
     Schema.Struct({ since: Schema.Number }),

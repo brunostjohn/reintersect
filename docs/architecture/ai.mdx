@@ -373,7 +373,9 @@ shared list is already where those conversations are found.
 These participation rules determine query candidate order. While mounted, the dashboard sidebar
 keeps existing candidates in their displayed order and prepends new candidates, so participation
 updates do not move an already visible chat. Opening an off-list chat retains one extra row at the
-top until another off-list chat replaces it or it becomes ineligible.
+top until another off-list chat replaces it or it becomes ineligible. Pinned chats
+(`queries.ai.pinnedConversations`) sit above all of this in the member's own order and never follow
+participation; the recent rows skip them, and a pinned chat is never carried.
 
 A conversation the agent opened for itself is detected from its `agent_initiation` system event.
 `withAgentInitiation` relates that one row, filtered on

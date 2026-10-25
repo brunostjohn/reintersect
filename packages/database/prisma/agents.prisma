@@ -61,6 +61,7 @@ model MemberAgentConversation {
   copiedFrom                    MemberAgentConversation?                     @relation(fields: [copiedFromId], references: [id], name: "copiedFrom", onDelete: SetNull)
   copies                        MemberAgentConversation[]                    @relation("copiedFrom")
   mutes                         MemberAgentConversationMute[]
+  pins                          MemberAgentConversationPin[]
   codingSandbox                 MemberAgentConversationCodingSandbox?
   harnessSession                MemberAgentConversationHarnessSession?
   queuedMessages                MemberAgentConversationQueuedMessage[]
@@ -549,6 +550,21 @@ model MemberAgentConversationMute {
   createdAt      DateTime                @default(now())
 
   @@unique([memberId, conversationId])
+  @@index([conversationId])
+}
+
+model MemberAgentConversationPin {
+  id             String                  @id @default(cuid())
+  memberId       String
+  member         Member                  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  position       String
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@unique([memberId, conversationId])
+  @@index([memberId, position])
   @@index([conversationId])
 }
 

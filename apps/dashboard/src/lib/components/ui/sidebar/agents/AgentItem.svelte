@@ -5,6 +5,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Pin from "@lucide/svelte/icons/pin";
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
@@ -45,9 +46,10 @@
     agent: NonNullable<
       QueryResultType<typeof queries.ai.sidebarConversations>[number]["conversation"]
     >;
+    pinned?: boolean;
   }
 
-  const { agent, class: className, ...rest }: Props = $props();
+  const { agent, pinned = false, class: className, ...rest }: Props = $props();
 
   const sidebar = Sidebar.useSidebar();
   const phone = new IsPhone();
@@ -148,6 +150,14 @@
                     aria-label={isOwner ? m.sidebar_agents_shared_chat() : m.sidebar_agents_shared_with_you()}
                   />
                 {/if}
+                {#if pinned}
+                  <span class="flex shrink-0" title={m.agents_pinned()}>
+                    <Pin
+                      class="size-3 shrink-0 text-muted-foreground"
+                      aria-label={m.agents_pinned()}
+                    />
+                  </span>
+                {/if}
               </span>
             </a>
           {/snippet}
@@ -210,6 +220,7 @@
       onDelete={dialogs.requestDelete}
       onShare={dialogs.requestShare}
       onCopy={() => void copyState.copy()}
+      movablePin={pinned}
     />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

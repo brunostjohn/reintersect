@@ -3,7 +3,7 @@ import type { StoryRows } from "$lib/components/ui/settings/parts/publicLinks/pu
 import type { AgentConversationRow } from "./types";
 import { conversationTurnState } from "@reintersect/zero/helpers";
 import { Order } from "effect";
-import { UNKNOWN } from "$lib/components/agents/storyZero";
+import { COMPLETE, UNKNOWN } from "$lib/components/agents/storyZero";
 import { storyList } from "$lib/components/ui/settings/parts/publicLinks/publicLinksStoryZero";
 import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
 
@@ -29,7 +29,10 @@ export const matchesAgentConversationFilter = (
   return true;
 };
 
-export const agentConversationStoryViews = (rows: StoryRows<AgentConversationRow>) => {
+export const agentConversationStoryViews = (
+  rows: StoryRows<AgentConversationRow>,
+  pinnedIds: ReadonlyArray<string> = [],
+) => {
   const lists = new Map<string, ReturnType<typeof storyList<AgentConversationRow>>>();
 
   const listFor = (filter: AgentConversationFilter | undefined) => {
@@ -53,6 +56,24 @@ export const agentConversationStoryViews = (rows: StoryRows<AgentConversationRow
 
     if (queryName === "ai.conversations") return listFor(filter).page(args);
     if (queryName === "ai.listedConversation") return listFor(filter).single(args);
+    if (queryName === "ai.pinnedConversations") {
+      return {
+        current:
+          rows === "loading" || rows === "error"
+            ? []
+            : pinnedIds.flatMap((conversationId, index) =>
+                rows
+                  .filter(({ id }) => id === conversationId)
+                  .map((conversation) => ({
+                    id: `pin-${conversationId}`,
+                    conversationId,
+                    position: `a${index}`,
+                    conversation,
+                  })),
+              ),
+        details: COMPLETE,
+      };
+    }
 
     return { current: undefined, details: UNKNOWN };
   };

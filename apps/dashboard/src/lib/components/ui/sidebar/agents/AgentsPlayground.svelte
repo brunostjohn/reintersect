@@ -10,7 +10,15 @@
   import { turnStateFixture } from "$lib/story/turnStateFixtures";
 
   interface Props {
-    state?: "loading" | "error" | "empty" | "fits" | "overflow" | "current6" | "current7";
+    state?:
+      | "loading"
+      | "error"
+      | "empty"
+      | "fits"
+      | "overflow"
+      | "current6"
+      | "current7"
+      | "pinned";
   }
 
   const { state = "overflow" }: Props = $props();
@@ -25,7 +33,11 @@
     overflow: 6,
     current6: 6,
     current7: 7,
+    pinned: 9,
   } as const;
+  const PINNED_IDS = { pinned: ["conversation-7", "conversation-2"] } as Partial<
+    Record<NonNullable<Props["state"]>, ReadonlyArray<string>>
+  >;
   const QUERY_DETAILS = {
     loading: UNKNOWN,
     error: ERRORED,
@@ -34,6 +46,7 @@
     overflow: COMPLETE,
     current6: COMPLETE,
     current7: COMPLETE,
+    pinned: COMPLETE,
   } as const;
   const conversations = $derived(
     Array.from({ length: ROW_COUNTS[state] }, (_, index) => ({
@@ -54,6 +67,7 @@
       toolApprovals: [],
     })),
   );
+  const pinnedIds = $derived(PINNED_IDS[state] ?? []);
   const queryDetails = $derived(QUERY_DETAILS[state]);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: "static", refetchOnWindowFocus: false } },
@@ -90,6 +104,17 @@
 
       return {
         current: conversations.find((conversation) => conversation.id === id),
+        details: COMPLETE,
+      };
+    }
+    if (queryName === "ai.pinnedConversations") {
+      return {
+        current: pinnedIds.map((conversationId, index) => ({
+          id: `pin-${conversationId}`,
+          conversationId,
+          position: `a${index}`,
+          conversation: conversations.find(({ id }) => id === conversationId),
+        })),
         details: COMPLETE,
       };
     }

@@ -300,6 +300,18 @@ export interface BackendAnalyticsEventProperties {
     source_conversation_id: string;
     copy_scope: "full" | "through_message";
   };
+  agent_conversation_pinned: {
+    conversation_id: string;
+    pin_count: number;
+  };
+  agent_conversation_unpinned: {
+    conversation_id: string;
+    pin_count: number;
+  };
+  agent_conversation_pin_moved: {
+    conversation_id: string;
+    method?: "drag" | "menu";
+  };
   agent_harness_session_reset: {
     conversation_id: string;
     agent_kind: ConversationType;

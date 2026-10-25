@@ -5,11 +5,11 @@
 
   type Props = ComponentProps<typeof AgentChatRow>;
 
-  const { conversation, previousConversation, now }: Props = $props();
+  const { conversation, previousConversation, now, pinned }: Props = $props();
 
   setIsPhoneContext();
 </script>
 
 <Tooltip.Provider>
-  <AgentChatRow {conversation} {previousConversation} {now} />
+  <AgentChatRow {conversation} {previousConversation} {now} {pinned} />
 </Tooltip.Provider>

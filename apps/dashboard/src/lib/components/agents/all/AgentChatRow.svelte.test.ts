@@ -147,6 +147,7 @@ const conversationRow = ({
 const renderRow = (
   conversation: ConversationFixture,
   previousConversation?: ConversationFixture | null,
+  pinned = false,
 ) =>
   render(AgentChatRowTestHost, {
     props: {
@@ -154,6 +155,7 @@ const renderRow = (
       previousConversation:
         previousConversation == null ? previousConversation : conversationRow(previousConversation),
       now: NOW,
+      pinned,
     } as never,
     context: new Map([[AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }]]),
   });
@@ -261,6 +263,17 @@ describe("AgentChatRow", () => {
 
     renderRow({ ...CONVERSATION, messageCount: 12 });
     expect(screen.getByText("12 messages")).toBeTruthy();
+  });
+
+  it("marks a pinned conversation with the pin and leaves others unmarked", () => {
+    renderRow(CONVERSATION, null, true);
+
+    expect(screen.getByLabelText("Pinned")).toBeTruthy();
+
+    cleanup();
+    renderRow(CONVERSATION);
+
+    expect(screen.queryByLabelText("Pinned")).toBeNull();
   });
 
   it("dates the last message on the row", () => {

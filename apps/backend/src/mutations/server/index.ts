@@ -6,6 +6,7 @@ import {
   briefServerMutators,
   homeServerMutators,
 } from "#mutations/server/activity";
+import { agentConversationPinServerMutators } from "#mutations/server/agentConversationPin";
 import { aiServerMutators } from "#mutations/server/ai/index";
 import { apiKeyServerMutators } from "#mutations/server/apiKey";
 import {
@@ -58,6 +59,7 @@ import { workspaceIntegrationsServerMutators } from "#mutations/server/workspace
 
 const __serverOverrides = {
   activity: activityServerMutators,
+  agentConversationPin: agentConversationPinServerMutators,
   ai: aiServerMutators,
   apiKey: apiKeyServerMutators,
   brief: briefServerMutators,

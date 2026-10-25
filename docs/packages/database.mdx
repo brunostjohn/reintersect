@@ -368,6 +368,17 @@ foreign keys cascade, so removing either member removes the pin. The 7-pin limit
 `personPin.pin` Zero mutator, not the database. Migration `20261205120000_member_person_pins` adds
 the table with no backfill; everyone starts with no pins.
 
+## Agent chat pins
+
+`MemberAgentConversationPin` in `agents.prisma` is one agent chat pinned to one member's sidebar:
+`memberId` owns the pin, `conversationId` is the chat, and `position` is a fractional-index string
+like `MemberPersonPin.position`. `@@unique([memberId, conversationId])` keeps one pin per pair, and
+both foreign keys cascade, so deleting the member or the chat removes the pin. Archiving or
+unsharing keeps the row, so the pin comes back with the chat. The 7-pin limit lives in the
+`agentConversationPin.pin` Zero mutator, not the database. Migration
+`20261222101200_member_agent_conversation_pins` adds the table with no backfill; everyone starts with
+no pins.
+
 ## Circle bookmarks
 
 `TeamBookmark` in `team.prisma` is a link or folder pinned to a circle's sidebar. It replaces

@@ -11,6 +11,9 @@
   const _conversationsPrefetch = usePrefetch(() => ({
     queries: getInitialAgentSidebarConversationsPageQuery(),
   }));
+  const _pinnedConversationsPrefetch = usePrefetch(() => ({
+    queries: queries.ai.pinnedConversations({}),
+  }));
 
   const providers = useZeroQuery(() => queries.ai.modelProviders({}));
   const providerRevision = $derived(

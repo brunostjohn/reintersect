@@ -1022,6 +1022,23 @@ no Discover row, which is why every circle creation inserts one. `circles.discov
 ...filters })` is the single-row twin, pinned by id. Build pages with `getCirclesDiscoverPageQuery` and
 `CIRCLES_DISCOVER_PAGE_SIZE` (30).
 
+Agent chats are pinned the same way: `MemberAgentConversationPin` (`memberId`,
+`conversationId`, `position`, unique per pair) holds up to `AGENT_CONVERSATION_PIN_LIMIT` (7) per
+member. `agentConversationPin.pin` takes a client cuid2 `id` and refuses a chat the caller can't
+read (`accessibleAgentConversationById`), a subagent chat and an archived one. Only pins whose chat
+is still readable and unarchived count toward the limit, through the shared
+`visibleAgentConversationPins(ctx)` helper. `unpin` and `move`
+(`beforeConversationId`/`afterConversationId`, `method: drag | menu`) mirror the person pin
+mutators, and the server override captures `agent_conversation_pinned`,
+`agent_conversation_unpinned` and `agent_conversation_pin_moved`. `ai.pinnedConversations()` reads
+the same helper in pin order, at most `AGENT_CONVERSATION_PIN_LIMIT` rows, and relates each
+`conversation` with `withSidebarConversationRelated(ctx)`, the relation set `ai.sidebarConversations`
+uses, so a pinned row renders exactly like a recent one. The helper checks access with
+`accessibleNarrowedAgentConversation` from the pin side (`flip: false`), since the caller's pins
+already narrow the chats to seven. A chat that's archived or no longer shared drops out of the list
+and comes back when it's unarchived or shared again; sending a message unarchives a chat, so more
+than seven can come back, and the cap keeps the sidebar at seven until one is unpinned.
+
 People get the same treatment without a membership row to hang pins on: `MemberPersonPin`
 (`memberId`, `pinnedMemberId`, `position`, unique per pair) holds up to `PERSON_PIN_LIMIT` (7) per
 member. `personPin.pin` takes a client cuid2 `id`, refuses yourself and anyone outside the
@@ -1277,11 +1294,13 @@ completion state in the relational layer, so the dashboard treats every row as o
 Existing-conversation links use the shared agent intent hook; the app shell warms sidebar
 metadata and models without fanning out transcript queries.
 
-The sidebar's initial query fetches seven conversations and displays five, with a separate
-singular read retaining the last opened off-list conversation. Its preload uses the same helper
-and limit. See more uses a separate `ai.sidebarConversations` query with `limit: 1` and
-`excludedConversationIds` for the displayed rows and every resolved conversation shown in
-expanded Favorites. Exclusions apply before the limit, so overflow does not depend on padding the initial
+The sidebar's initial query fetches seven conversations plus `AGENT_CONVERSATION_PIN_LIMIT` (14)
+and displays five that aren't pinned, with a separate singular read retaining the last opened
+off-list conversation. The extra seven keep five recent rows on screen when every pin is also
+among the newest. Its preload uses the same helper and limit, beside a preload of
+`ai.pinnedConversations()`. See more uses a separate `ai.sidebarConversations` query with
+`limit: 1` and `excludedConversationIds` for the pinned rows, the displayed rows and every resolved
+conversation shown in expanded Favorites. Exclusions apply before the limit, so overflow does not depend on padding the initial
 page. The full conversation list keeps its own paginated query. `ai.sidebarConversations` keeps its conversation access check parent-driven
 with `flip: false`. Its embedded conversation carries read/mute/initiation state plus at most one
 raw member grant and one raw circle grant, sufficient for the shared icon. It does not hydrate

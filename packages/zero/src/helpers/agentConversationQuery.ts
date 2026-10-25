@@ -53,6 +53,31 @@ export const pendingToolApprovals = <TReturn, TPinned extends string = never>(
   q: Query<"agentToolApproval", LiveSchema, TReturn, TPinned>,
 ) => q.where("status", "=", "Pending");
 
+export const withSidebarConversationRelated =
+  (ctx: WithMemberId) =>
+  <TReturn>(q: Query<"memberAgentConversation", LiveSchema, TReturn>) =>
+    withAgentInitiation(q)
+      .related("toolApprovals", pendingToolApprovals)
+      .related("readStates", (read) => read.where("memberId", "=", ctx.memberId).one())
+      .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
+      .related("sharedWithMembers", (share) => share.limit(1))
+      .related("sharedWithCircles", (share) => share.limit(1))
+      .related("state");
+
+export const visibleAgentConversationPins =
+  (ctx: WithMemberId) =>
+  <TReturn>(q: Query<"memberAgentConversationPin", LiveSchema, TReturn>) =>
+    q
+      .where("memberId", "=", ctx.memberId)
+      .whereExists(
+        "conversation",
+        (conversation) =>
+          accessibleNarrowedAgentConversation(ctx)(conversation).where("archivedAt", "IS", null),
+        { flip: false },
+      )
+      .orderBy("position", "asc")
+      .orderBy("id", "asc");
+
 const relateConversation = (ctx: WithMemberId, q: Query<"memberAgentConversation", LiveSchema>) =>
   withAgentInitiation(q)
     .related("toolApprovals", pendingToolApprovals)

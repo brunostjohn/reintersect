@@ -259,6 +259,7 @@ model Member {
   memberAgentConversationMessageReactions          MemberAgentConversationMessageReaction[]
   memberAgentConversationReads                     MemberAgentConversationRead[]
   memberAgentConversationMutes                     MemberAgentConversationMute[]
+  memberAgentConversationPins                      MemberAgentConversationPin[]
   memberAgentConversationUserMessages              MemberAgentConversationUserMessage[]
   memberAgentConversationQueuedMessages            MemberAgentConversationQueuedMessage[]
   memberAgentConversationAssistantMessages         MemberAgentConversationAssistantMessage[]
