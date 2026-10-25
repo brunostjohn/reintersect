@@ -562,10 +562,12 @@ anything uploads, so a reload, a crash or a closed tab doesn't lose it.
   `entries` store keyed by message id and a `meta` store. An entry holds the typed text, every file
   as a `Blob` (the memo recording too), the destination, the composer key, the reply target, the
   product header, the DM conversation ids minted at send, each file's upload id or finished node,
-  document details, the queue fields (`sentAt`, `order`, `queue`) and its `state`: `pending`,
-  `failed`, or `gone` once the server has no row for it. `meta` holds a random `deviceId` per
-  browser profile and the signed-in member. A schema change bumps `DATABASE_VERSION`, which clears
-  the stores.
+  document details, the queue fields (`sentAt`, `order`, `queue`), its `state`: `pending`,
+  `failed`, or `gone` once the server has no row for it, and `confirmedAt` once the server has
+  confirmed the send mutation that creates the row (see **One pipeline**). `meta` holds a random
+  `deviceId` per browser profile and the signed-in member. A breaking schema change bumps
+  `DATABASE_VERSION`, which clears the stores; an added optional field such as `confirmedAt`
+  doesn't, and an entry saved before it reads as unconfirmed.
 - **Persistent storage.** At the first staged send on a page the dispatcher asks for
   persistent storage (`navigator.storage.persist()`, in `stagedPersistence.ts`) when
   `navigator.storage.persisted()` is false, so the browser doesn't evict the saved entries under
@@ -578,16 +580,27 @@ anything uploads, so a reload, a crash or a closed tab doesn't lose it.
   and deletes the entry. A refused upload marks the entry and that file failed and keeps the row,
   so the author can retry it; the first refused upload interrupts the others. A refused publish
   marks the entry failed and drops the row with `POST /chat/staged/:messageId/drop`. A network
-  failure retries with a bounded jittered schedule, then defers. A `404` means the row is gone (the
-  24-hour sweep or a drop): the runner keeps the entry, marks it `gone` and broadcasts `gone`, so
-  its draft goes back to the composer (see **Gone**). A run of an entry that isn't `pending` skips
-  it. A run holds the Web Lock `reintersect-staged:<id>` from its
-  first upload to its publish and re-reads the entry once it has the lock, so a message never runs
-  twice: whoever gets the lock next finds a published entry gone and a dropped one failed, and
-  skips it. A page run, a `stagedRun` or a sync that finds the lock taken skips the message
-  (outcome `held`) instead of waiting, so nobody restarts an upload someone else is sending. A
-  queue member published right after its head, and a closed page's hand-off, wait for the lock
-  instead.
+  failure retries with a bounded jittered schedule, then defers. A `404` on a confirmed entry
+  means the row is gone (the 24-hour sweep, a drop, or a delete on another device): the runner
+  keeps the entry, marks it `gone` and broadcasts `gone`, so its draft goes back to the composer
+  (see **Gone**). A `404` on an unconfirmed entry only means the row may not exist yet, so the run
+  settles `deferred` and broadcasts `deferred`, as for a network failure, and the entry stays
+  pending with its upload ids, so nothing uploads again. That happens when a tab closes before
+  Zero pushes the send: the mutation waits in Zero's local queue, the worker uploads the files and
+  publishes to a row that isn't there, and Zero creates the row only when the app next opens and
+  replays the mutation. The sender stamps `confirmedAt` when the send mutation's server result
+  succeeds (`onServerSettled` in `stagedSender.svelte.ts`); `stagedConfirm.ts` writes it to the
+  stored entry under the dispatcher's send lock, so it waits for the entry's first IndexedDB
+  write (slow for a large file) instead of missing it, then to the held entry, and runs the
+  entry again if its run already ended. A failed send keeps its `onServerFailure` path. A replayed
+  mutation has no page callback, so an entry from an earlier visit stays unconfirmed until it
+  publishes or expires (see **Expired**). A run of an entry that isn't `pending` skips it. A run
+  holds the Web Lock `reintersect-staged:<id>` from its first upload to its publish and re-reads
+  the entry once it has the lock, so a message never runs twice: whoever gets the lock next finds
+  a published entry gone and a dropped one failed, and skips it. A page run, a `stagedRun` or a
+  sync that finds the lock taken skips the message (outcome `held`) instead of waiting, so nobody
+  restarts an upload someone else is sending. A queue member published right after its head, and
+  a closed page's hand-off, wait for the lock instead.
 - **Page first, the worker as a safety net.** The page that sent a message runs it. The composer's
   `ChatUpload` handles are adopted as they are through `StagedLiveUploads` (`stagedLive.ts`): an
   upload already in flight keeps going and the run waits for its node, a video starts its
@@ -660,7 +673,10 @@ anything uploads, so a reload, a crash or a closed tab doesn't lose it.
   entry found on start shows its failed row and no toast; one whose publish was refused gives its
   draft back silently. `online` also re-runs, through Retry, every entry this page failed because
   the network deferred it and nothing else would retry it (no Background Sync, or the entry is
-  `volatile` or has a video waiting). When the
+  `volatile` or has a video waiting). An unconfirmed entry whose files are all uploaded is never
+  failed for a deferral (`awaitsServerRow` in `stagedQueue.ts`): it stays pending, and the kicks,
+  `online`, the next start and Background Sync run it again until the replayed send creates the
+  row. When the
   sync tag fires the worker runs every pending entry whose lock is free; if a page still holds one,
   or the network defers one, the sync fails so the browser retries it later (Chromium backs off by
   minutes and gives up after a few attempts). iOS home-screen apps can't run the worker while
@@ -725,7 +741,8 @@ anything uploads, so a reload, a crash or a closed tab doesn't lose it.
   reading as queued, since its sending device still holds it. Until the mark lands (or when it
   never does) the other device keeps showing the row as uploading, and the server drops it after
   24 hours.
-- **Gone.** When a run hits `StagedMessageGone` the entry stays in its store as `gone`, and every
+- **Gone.** When a run hits `StagedMessageGone` on a confirmed entry the entry stays in its store
+  as `gone`, and every
   page holding it marks it gone, stops its run, kicks its queue and, if the store still has it,
   toasts `circle_chat_composer_send_returned` ("Couldn't send your message. It's back in the
   composer."). The draft goes back only into an open, blank composer with the entry's composer
@@ -746,12 +763,14 @@ anything uploads, so a reload, a crash or a closed tab doesn't lose it.
   wait for good. The page expires them itself (`stagedExpiry.ts`, with the selection in
   `expiringQueues` in `stagedQueue.ts`) on start and on every kick, reading the time from
   Effect's `Clock`. In each queue it takes the longest run from the head in which every entry was sent more
-  than `STAGED_MESSAGE_SWEEP_AGE` ago, the head is failed and every later entry is failed or
-  pending. It stops at the first entry that doesn't fit, at a pending entry this page is running,
-  and at one whose Web Lock is taken (a run in the worker or another tab), so a message mid-upload
-  is never expired and what comes back is always the front of the queue, in order. A pending head
-  is never expired by age: its own run meets the `404` and takes the **Gone** path. Each entry is
-  expired under its lock and only while its stored state still matches the page's copy: the
+  than `STAGED_MESSAGE_SWEEP_AGE` ago, the head is failed (or pending and unconfirmed) and every
+  later entry is failed or pending. It stops at the first entry that doesn't fit, at a pending
+  entry this page is running, and at one whose Web Lock is taken (a run in the worker or another
+  tab), so a message mid-upload is never expired and what comes back is always the front of the
+  queue, in order. A confirmed pending head is never expired by age: its own run meets the `404`
+  and takes the **Gone** path. An unconfirmed one only defers on that `404`, so it expires like a
+  failed head; nothing stays pending for good when the replayed send never creates the row. Each
+  entry is expired under its lock and only while its stored state still matches the page's copy: the
   stored entry is marked `gone`, the page releases its uploads and marks it gone, and the drafts go
   back through `stagedReturns.ts` like any gone entry, joined in queue order. On start that's
   silent; in a running session one `circle_chat_composer_send_returned` toast covers the batch. An

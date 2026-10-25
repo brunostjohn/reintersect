@@ -326,6 +326,41 @@ describe("makeStagedWorker adopt", () => {
     expect(requestedUrls(fetch)).toEqual([UPLOAD_URL, publishUrl("message-1")]);
   });
 
+  it("keeps an uploaded message whose row isn't on the server yet and asks for a sync retry", async () => {
+    const store = await seed();
+
+    await Effect.runPromise(
+      store.put({
+        ...ENTRY,
+        files: ENTRY.files.map((file) => ({ ...file, uploadedId: "upload-deck" })),
+      }),
+    );
+
+    const fetch = stubFetch();
+    const registerSync = vi.fn(() => Promise.resolve());
+
+    fetch.mockImplementation(async () => new Response(null, { status: 404 }));
+    vi.useFakeTimers();
+
+    try {
+      const adopting = makeStagedWorker({ apiOrigin: ORIGIN, registerSync }).adopt(["message-1"]);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(adopting).resolves.toEqual(["deferred"]);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(requestedUrls(fetch)).toEqual(Array.from({ length: 6 }, () => publishUrl("message-1")));
+    expect(registerSync).toHaveBeenCalledOnce();
+    expect(
+      Option.map(await Effect.runPromise(store.get("message-1")), ({ state, files }) => [
+        state,
+        files[0]?.uploadedId,
+      ]),
+    ).toEqual(Option.some(["pending", "upload-deck"]));
+  });
+
   it("publishes a free message without waiting behind one the page still holds", async () => {
     const store = await seed();
 

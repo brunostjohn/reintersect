@@ -53,4 +53,5 @@ export const StagedEntrySchema: Schema.Schema<StagedEntry> = Schema.Struct({
   ),
   files: Schema.Array(StagedEntryFileSchema),
   state: Schema.Literal("pending", "failed", "gone"),
+  confirmedAt: Schema.optional(Schema.Number),
 });

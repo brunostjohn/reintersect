@@ -87,6 +87,11 @@ export const isFileReady = ({ kind, node, uploadedId, details }: StagedEntryFile
 
 export const isEntryUploaded = ({ files }: StagedEntry) => Array.every(files, isFileReady);
 
+export const isUnconfirmed = ({ confirmedAt }: StagedEntry) => confirmedAt === undefined;
+
+export const awaitsServerRow = (entry: StagedEntry) =>
+  isUnconfirmed(entry) && isEntryUploaded(entry);
+
 export const queueBehind = (entry: StagedEntry, entries: ReadonlyArray<StagedEntry>) =>
   pipe(
     chainHead(
@@ -112,7 +117,8 @@ export const expiringQueues = ({ entries, sentBefore, isRunning }: ExpiringQueue
         Array.takeWhile(
           (entry, index) =>
             entry.sentAt < sentBefore &&
-            (entry.state === "failed" || (index > 0 && !isRunning(entry.messageId))),
+            (entry.state === "failed" ||
+              ((index > 0 || isUnconfirmed(entry)) && !isRunning(entry.messageId))),
         ),
       ),
     ),

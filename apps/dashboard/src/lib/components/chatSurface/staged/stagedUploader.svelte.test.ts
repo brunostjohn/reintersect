@@ -1,3 +1,4 @@
+import type { ZeroMutationServerOutcome } from "@reintersect/zero-svelte";
 import type {
   ComposerRestore,
   StagedEntry,
@@ -24,6 +25,10 @@ interface MutationDefinition {
   readonly mutator: string;
   readonly onError?: (failure: unknown, args: Record<string, unknown>) => void;
   readonly onServerFailure?: (failure: unknown, args: Record<string, unknown>) => void;
+  readonly onServerSettled?: (
+    outcome: ZeroMutationServerOutcome,
+    args: Record<string, unknown>,
+  ) => void;
 }
 
 interface ToastOptions {
@@ -404,6 +409,39 @@ describe("createStagedUploader persistence", () => {
     });
     expect(sendTo("circleChat.send", "message-1")).not.toHaveProperty("queuedBehind");
     expect(uploader.holds("message-1")).toBe(true);
+    cleanup();
+  });
+
+  it("records on the entry that the server confirmed the staged send, and nothing on a failure", async () => {
+    const { uploader, cleanup } = mountUploader();
+
+    uploader.stage(stagedSend({ uploads: [imageUpload("deck.png")] }));
+    uploader.stage(
+      stagedSend({
+        id: "message-2",
+        target: DIRECT,
+        composerKey: "dm:member-kai",
+        uploads: [imageUpload("chart.png")],
+      }),
+    );
+    await vi.waitFor(async () => expect(Option.isSome(await stored("message-2"))).toBe(true));
+
+    world.definitions
+      .get("message.create")
+      ?.onServerSettled?.(
+        { type: "failure", failure: { error: "refused", phase: "server" } },
+        sendTo("message.create", "message-2") ?? {},
+      );
+    world.definitions
+      .get("circleChat.send")
+      ?.onServerSettled?.({ type: "success" }, sendTo("circleChat.send", "message-1") ?? {});
+
+    await vi.waitFor(async () =>
+      expect(Option.getOrUndefined(await stored("message-1"))?.confirmedAt).toEqual(
+        expect.any(Number),
+      ),
+    );
+    expect(Option.getOrUndefined(await stored("message-2"))?.confirmedAt).toBeUndefined();
     cleanup();
   });
 
@@ -1151,6 +1189,32 @@ describe("createStagedUploader failures", () => {
     cleanup();
   });
 
+  it("keeps an uploaded message the server never confirmed pending when its publish defers, and runs it again online", async () => {
+    world.workerAccepts = true;
+    await seed([storedEntry({ files: [{ ...SHEET, uploadedId: "upload-sheet" }] })]);
+
+    const { uploader, cleanup } = mountUploader();
+
+    uploader.resume();
+    await vi.waitFor(() => expect(world.workerRuns).toEqual(["message-stored"]));
+
+    world.listener.current?.({ kind: "deferred", messageId: "message-stored" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(world.toasts).toEqual([]);
+    expect(world.drops).toEqual([]);
+    expect(uploader.holds("message-stored")).toBe(true);
+    expect(statesOf(uploader, ["message-stored"])).not.toEqual([["message-stored", "failed"]]);
+    expect(Option.map(await stored("message-stored"), ({ state }) => state)).toEqual(
+      Option.some("pending"),
+    );
+
+    window.dispatchEvent(new Event("online"));
+
+    await vi.waitFor(() => expect(world.workerRuns).toEqual(["message-stored", "message-stored"]));
+    cleanup();
+  });
+
   it("keeps the page from closing while a failed message lives only in this page", async () => {
     world.store.current = {
       ...makeMemoryStagedStore(),
@@ -1325,6 +1389,31 @@ describe("createStagedUploader messages past the server's sweep", () => {
     expect(uploader.holds("message-queued")).toBe(false);
     await vi.waitFor(async () => expect(Option.isNone(await stored("message-queued"))).toBe(true));
     expect(Option.isNone(await stored("message-stored"))).toBe(true);
+    cleanup();
+  });
+
+  it("gives back an uploaded message the server never confirmed once it is past the sweep, on start", async () => {
+    const sentAt = Date.now() - SWEEP_AGE_MS - 60_000;
+
+    await seed([
+      storedEntry({ files: [{ ...SHEET, uploadedId: "upload-sheet" }], sentAt, order: sentAt }),
+    ]);
+
+    const { uploader, cleanup } = mountUploader();
+    const { composer, restored } = fakeComposer();
+
+    uploader.registerComposer("circleChat:team-launch", composer);
+    uploader.resume();
+
+    await vi.waitFor(() => expect(restored).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(restored[0]?.body).toEqual(TYPED);
+    expect(restored[0]?.uploads.map(({ localId }) => localId)).toEqual(["local-sheet"]);
+    expect(world.toasts).toEqual([]);
+    expect(world.publishes).toEqual([]);
+    expect(uploader.holds("message-stored")).toBe(false);
+    await vi.waitFor(async () => expect(Option.isNone(await stored("message-stored"))).toBe(true));
     cleanup();
   });
 

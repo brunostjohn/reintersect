@@ -85,6 +85,7 @@ export interface StagedEntry {
   readonly conversationIds: StagedConversationIds | undefined;
   readonly files: ReadonlyArray<StagedEntryFile>;
   readonly state: StagedEntryState;
+  readonly confirmedAt?: number;
 }
 
 export type StagedStatusKind =

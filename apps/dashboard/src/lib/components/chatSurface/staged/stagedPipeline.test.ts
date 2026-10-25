@@ -383,9 +383,9 @@ describe("runStagedEntry", () => {
     }),
   );
 
-  it.effect("keeps an entry whose row is gone, marked gone, so its draft can go back", () =>
+  it.effect("keeps a confirmed entry whose row is gone, marked gone, so its draft goes back", () =>
     Effect.gen(function* () {
-      const world = makeWorld([entry({ files: [], queue: "message-1" })], {
+      const world = makeWorld([entry({ files: [], queue: "message-1", confirmedAt: 1500 })], {
         publish: () => Effect.fail(new StagedMessageGone()),
       });
 
@@ -410,6 +410,53 @@ describe("runStagedEntry", () => {
       expect(yield* runStagedEntry("message-1").pipe(Effect.provide(world.layer))).toBe("gone");
       expect(world.publishes).toHaveLength(published);
       expect(world.events.map(({ kind }) => kind)).toEqual(["publishing", "gone"]);
+    }),
+  );
+
+  it.effect("defers an unconfirmed entry until its row exists, then publishes it", () =>
+    Effect.gen(function* () {
+      const row = { created: false };
+      const world = makeWorld([entry({ files: [file("deck.png")] })], {
+        publish: () =>
+          Effect.suspend(() => (row.created ? Effect.void : Effect.fail(new StagedMessageGone()))),
+      });
+
+      yield* world.seed;
+
+      const fiber = yield* runStagedEntry("message-1").pipe(
+        Effect.provide(world.layer),
+        Effect.fork,
+      );
+
+      yield* TestClock.adjust("2 minutes");
+
+      expect(yield* Fiber.join(fiber)).toBe("deferred");
+      expect(
+        Option.map(yield* world.store.get("message-1"), ({ state, files }) => [
+          state,
+          files[0]?.uploadedId,
+        ]),
+      ).toEqual(Option.some(["pending", "upload-local-deck.png"]));
+      expect(world.events.map(({ kind }) => kind)).toEqual(["updated", "publishing", "deferred"]);
+      expect(world.drops).toEqual([]);
+
+      const attempts = world.publishes.length;
+
+      row.created = true;
+
+      expect(yield* runStagedEntry("message-1").pipe(Effect.provide(world.layer))).toBe(
+        "published",
+      );
+      expect(world.uploads).toEqual(["deck.png"]);
+      expect(world.publishes).toHaveLength(attempts + 1);
+      expect(world.events.map(({ kind }) => kind)).toEqual([
+        "updated",
+        "publishing",
+        "deferred",
+        "publishing",
+        "published",
+      ]);
+      expect(Option.isNone(yield* world.store.get("message-1"))).toBe(true);
     }),
   );
 

@@ -94,6 +94,12 @@ export class StagedHeld {
 
   setVolatile = (messageId: string, volatile: boolean) => this.#change(messageId, { volatile });
 
+  confirm = (messageId: string, confirmedAt: number) => {
+    const held = this.#entries.get(messageId);
+
+    if (held !== undefined) this.#change(messageId, { entry: { ...held.entry, confirmedAt } });
+  };
+
   progress = ({ messageId, localId, progress }: StagedProgressEvent) => {
     this.#progress.set(
       messageId,

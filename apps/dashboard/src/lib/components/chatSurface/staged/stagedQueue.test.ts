@@ -219,8 +219,31 @@ describe("expiringQueues", () => {
     ).toEqual([["head"]]);
   });
 
-  it("leaves a pending head to its own run and skips messages already gone", () => {
-    const pendingHead = entry({ messageId: "pending", sentAt: NOW - 90_000, order: 1 });
+  it("expires an unconfirmed pending head older than the sweep with its queue, unless it runs", () => {
+    const head = entry({ messageId: "head", sentAt: NOW - 90_000, order: 1 });
+    const second = entry({ messageId: "second", queue: "head", sentAt: NOW - 80_000, order: 2 });
+
+    expect(
+      idsOf(expiringQueues({ entries: [second, head], sentBefore: SWEPT, isRunning: idle })),
+    ).toEqual([["head", "second"]]);
+    expect(
+      idsOf(
+        expiringQueues({
+          entries: [head, second],
+          sentBefore: SWEPT,
+          isRunning: (messageId) => messageId === "head",
+        }),
+      ),
+    ).toEqual([[]]);
+  });
+
+  it("leaves a confirmed pending head to its own run and skips messages already gone", () => {
+    const pendingHead = entry({
+      messageId: "pending",
+      sentAt: NOW - 90_000,
+      order: 1,
+      confirmedAt: NOW - 89_000,
+    });
     const behindPending = entry({
       messageId: "behind",
       queue: "pending",

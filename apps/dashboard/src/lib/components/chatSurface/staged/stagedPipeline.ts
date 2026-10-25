@@ -12,7 +12,13 @@ import { Array, Context, Duration, Effect, Either, Option, pipe, Schedule, Schem
 import { StagedApi } from "./stagedApi";
 import { publishedContent, withFile } from "./stagedContent";
 import { whenStagedLockFree, withStagedLock } from "./stagedLocks";
-import { byQueueOrder, isEntryUploaded, nextInQueue, waitsInQueue } from "./stagedQueue";
+import {
+  byQueueOrder,
+  isEntryUploaded,
+  isUnconfirmed,
+  nextInQueue,
+  waitsInQueue,
+} from "./stagedQueue";
 import { StagedStore } from "./stagedStore";
 
 const UPLOAD_CONCURRENCY = 3;
@@ -241,6 +247,30 @@ const publishEntry = Effect.fn("stagedPipeline.publish")(function* (entry: Stage
   yield* events.publish({ kind: "published", messageId: entry.messageId });
 });
 
+const deferRun = (messageId: string) =>
+  StagedEvents.pipe(
+    Effect.flatMap((events) => events.publish({ kind: "deferred", messageId })),
+    Effect.as(settled("deferred")),
+  );
+
+const settleGone = Effect.fn("stagedPipeline.settleGone")(function* (messageId: string) {
+  const store = yield* StagedStore;
+  const events = yield* StagedEvents;
+
+  const awaitingRow = yield* store.get(messageId).pipe(
+    Effect.map((stored) => Option.exists(stored, isUnconfirmed)),
+    Effect.catchTag("StagedStoreUnavailable", () => Effect.succeed(true)),
+  );
+  if (awaitingRow) return yield* deferRun(messageId);
+
+  yield* store
+    .update(messageId, (entry): StagedEntry => ({ ...entry, state: "gone" }))
+    .pipe(Effect.catchTag("StagedStoreUnavailable", () => Effect.void));
+  yield* events.publish({ kind: "gone", messageId });
+
+  return settled("gone");
+});
+
 const runLocked = (messageId: string) =>
   Effect.gen(function* () {
     const store = yield* StagedStore;
@@ -271,23 +301,8 @@ const runLocked = (messageId: string) =>
     Effect.catchTags({
       StagedRequestRejected: () => Effect.succeed(settled("failed")),
       StagedLiveUploadFailed: () => Effect.succeed(settled("failed")),
-      StagedRequestUnreachable: () =>
-        StagedEvents.pipe(
-          Effect.flatMap((events) => events.publish({ kind: "deferred", messageId })),
-          Effect.as(settled("deferred")),
-        ),
-      StagedMessageGone: () =>
-        Effect.gen(function* () {
-          const store = yield* StagedStore;
-          const events = yield* StagedEvents;
-
-          yield* store
-            .update(messageId, (entry): StagedEntry => ({ ...entry, state: "gone" }))
-            .pipe(Effect.catchTag("StagedStoreUnavailable", () => Effect.void));
-          yield* events.publish({ kind: "gone", messageId });
-
-          return settled("gone");
-        }),
+      StagedRequestUnreachable: () => deferRun(messageId),
+      StagedMessageGone: () => settleGone(messageId),
       StagedStoreUnavailable: () => Effect.succeed(settled("deferred")),
     }),
   );

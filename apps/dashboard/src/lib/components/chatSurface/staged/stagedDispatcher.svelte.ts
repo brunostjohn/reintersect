@@ -16,6 +16,7 @@ import {
   requestWorkerRun,
   stagedSyncSupported,
 } from "./stagedBridge";
+import { stagedConfirm } from "./stagedConfirm";
 import { withFile } from "./stagedContent";
 import { stagedDurability } from "./stagedDurability";
 import { stagedExpiry } from "./stagedExpiry";
@@ -23,7 +24,13 @@ import { handOffToWorker, workerCanFinish } from "./stagedHandOff";
 import { pageLiveUploads } from "./stagedLive";
 import { requestPersistentStorage } from "./stagedPersistence";
 import { failStagedEntry, runStagedEntry, StagedLiveUploads } from "./stagedPipeline";
-import { byQueueOrder, hasPendingVideo, isFileReady, queueMembers } from "./stagedQueue";
+import {
+  awaitsServerRow,
+  byQueueOrder,
+  hasPendingVideo,
+  isFileReady,
+  queueMembers,
+} from "./stagedQueue";
 import { indexedDbStagedStore, makeMemoryStagedStore, StagedStore } from "./stagedStore";
 import { heldUploadsOf } from "./stagedUploads";
 
@@ -221,6 +228,13 @@ export const createStagedDispatcher = ({
       ),
     );
 
+  const confirm = stagedConfirm({
+    held,
+    storeOf,
+    stageLock,
+    redispatch: (messageId) => Effect.when(dispatch(messageId), () => !running.has(messageId)),
+  });
+
   const safetyNet = (messageId: string) =>
     Effect.suspend(() =>
       held.get(messageId)?.volatile === false ? registerStagedSync : Effect.void,
@@ -264,7 +278,7 @@ export const createStagedDispatcher = ({
     Effect.suspend(() => {
       const current = held.get(messageId);
 
-      if (current === undefined) return Effect.succeed(false);
+      if (current === undefined || awaitsServerRow(current.entry)) return Effect.succeed(false);
       if (status.syncSupported && !current.volatile && !hasPendingVideo(current.entry)) {
         return Effect.succeed(false);
       }
@@ -345,6 +359,7 @@ export const createStagedDispatcher = ({
     refresh,
     updated,
     kickQueue,
+    confirm,
     deferred,
     resume,
     cancel,

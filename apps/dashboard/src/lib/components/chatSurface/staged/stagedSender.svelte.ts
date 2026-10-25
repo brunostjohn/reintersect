@@ -1,4 +1,4 @@
-import type { ZeroMutationFailure } from "@reintersect/zero-svelte";
+import type { ZeroMutationFailure, ZeroMutationServerOutcome } from "@reintersect/zero-svelte";
 import type { StagedHeld } from "./stagedHeld.svelte";
 import type { StagedDiscard, StagedEntry } from "./types";
 import { createId } from "@paralleldrive/cuid2";
@@ -15,6 +15,7 @@ export interface StagedSenderOptions {
   readonly held: StagedHeld;
   readonly onRejected: (messageId: string) => void;
   readonly onResent: (messageId: string) => void;
+  readonly onConfirmed: (messageId: string) => void;
 }
 
 interface SentMessage {
@@ -30,7 +31,12 @@ const QueueHeadRefusalSchema = Schema.Struct({
 
 const isQueueHeadRefusal = Schema.is(QueueHeadRefusalSchema);
 
-export const createStagedSender = ({ held, onRejected, onResent }: StagedSenderOptions) => {
+export const createStagedSender = ({
+  held,
+  onRejected,
+  onResent,
+  onConfirmed,
+}: StagedSenderOptions) => {
   const failed =
     (message: () => string) =>
     ({ error }: ZeroMutationFailure, { id }: SentMessage) => {
@@ -46,17 +52,23 @@ export const createStagedSender = ({ held, onRejected, onResent }: StagedSenderO
       onRejected(id);
     };
 
+  const settled = ({ type }: ZeroMutationServerOutcome, { id }: SentMessage) => {
+    if (type === "success" && held.has(id)) onConfirmed(id);
+  };
+
   const sendCircle = useZeroMutation(() => ({
     mutator: mutators.circleChat.send,
     notifyError: false,
     onError: failed(() => m.circle_chat_composer_send_failed()),
     onServerFailure: failed(() => m.circle_chat_composer_send_failed()),
+    onServerSettled: settled,
   }));
   const sendDirect = useZeroMutation(() => ({
     mutator: mutators.message.create,
     notifyError: false,
     onError: failed(() => m.dms_chat_send_failed()),
     onServerFailure: failed(() => m.dms_chat_send_failed()),
+    onServerSettled: settled,
   }));
   const dropCircle = useZeroMutation(() => ({ mutator: mutators.circleChat.dropStaged }));
   const dropDirect = useZeroMutation(() => ({ mutator: mutators.message.dropStaged }));

@@ -58,6 +58,7 @@ export const createStagedUploader = () => {
     held,
     onRejected: (messageId) => failures.rejected(messageId),
     onResent: (messageId) => failures.resent(messageId),
+    onConfirmed: (messageId) => dispatcher.fork(dispatcher.confirm(messageId)),
   });
   const dispatcher = createStagedDispatcher({
     held,
