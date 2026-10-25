@@ -45,6 +45,20 @@ export const PreviewPath = Schema.String.pipe(
 );
 export type PreviewPath = typeof PreviewPath.Type;
 
+export const PREVIEW_BRIDGE_PATH = "/__reintersect/preview-bridge.js";
+export const PREVIEW_LOCATION_MESSAGE = "reintersect:preview-location";
+
+export const PreviewNavigationType = Schema.Literal("push", "replace", "reload", "traverse");
+export type PreviewNavigationType = typeof PreviewNavigationType.Type;
+
+export const PreviewLocationMessage = Schema.Struct({
+  type: Schema.Literal(PREVIEW_LOCATION_MESSAGE),
+  path: PreviewPath,
+  navigation: PreviewNavigationType,
+  delta: Schema.optional(Schema.Int),
+});
+export type PreviewLocationMessage = typeof PreviewLocationMessage.Type;
+
 export const PreviewAuthorizationRequest = Schema.Struct({
   hostname: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(253)),
   origin: Schema.NullOr(Schema.String),

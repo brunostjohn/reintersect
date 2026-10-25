@@ -2,6 +2,7 @@ import type { HttpServerRequest } from "@effect/platform";
 import type { AuthorizedPreview, PreviewAuthTiming } from "#types";
 import { FetchHttpClient, Headers, HttpServerResponse } from "@effect/platform";
 import { Duration, Effect, Option } from "effect";
+import { bridgeRequestHeaders, bridgeResponseHeaders, injectsBridge, withBridge } from "#bridge";
 import { applicationSetCookies, setGrantCookie } from "#cookies";
 import { PreviewUpstreamUnavailable } from "#errors";
 import { responseHeaders, serverTiming, upstreamHeaders, webHeaders } from "#headers";
@@ -49,7 +50,7 @@ export const proxyRequest = Effect.fn("preview.proxyRequest")(function* ({
         fetch(upstream, {
           method: request.method,
           headers: upstreamHeaders({
-            headers: request.headers,
+            headers: bridgeRequestHeaders(request.headers),
             publicUrl,
             target: authorized.target,
             viewer,
@@ -64,7 +65,13 @@ export const proxyRequest = Effect.fn("preview.proxyRequest")(function* ({
   );
   const issued = yield* upgrading ? Effect.succeedNone : grant;
   const upstreamResponseHeaders = Headers.fromInput(response.headers);
-  const headers = Headers.set(
+  const bridged = injectsBridge({
+    method: request.method,
+    requestHeaders: request.headers,
+    status: response.status,
+    responseHeaders: upstreamResponseHeaders,
+  });
+  const proxiedHeaders = Headers.set(
     responseHeaders({
       status: response.status,
       headers: upstreamResponseHeaders,
@@ -79,6 +86,7 @@ export const proxyRequest = Effect.fn("preview.proxyRequest")(function* ({
       { name: "rei-upstream", dur: Duration.toMillis(elapsed) },
     ]),
   );
+  const headers = bridged ? bridgeResponseHeaders(proxiedHeaders) : proxiedHeaders;
   const cookies = applicationSetCookies({
     setCookie: response.headers.getSetCookie(),
     hostname: publicUrl.hostname,
@@ -90,7 +98,7 @@ export const proxyRequest = Effect.fn("preview.proxyRequest")(function* ({
   }
 
   return HttpServerResponse.raw(
-    new Response(response.body, {
+    new Response(bridged ? withBridge(response).body : response.body, {
       status: response.status,
       statusText: response.statusText,
       headers: webHeaders({

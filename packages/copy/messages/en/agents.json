@@ -249,6 +249,8 @@
   "agents_panel_subagent_missing_body": "It was removed, or you no longer have access to it.",
   "agents_panel_browser_label": "Browser",
   "agents_panel_browser_port": "Port {port}",
+  "agents_panel_browser_back": "Back",
+  "agents_panel_browser_forward": "Forward",
   "agents_panel_browser_reload": "Reload",
   "agents_panel_browser_address_label": "Page address",
   "agents_panel_browser_pick_preview": "Choose a preview",

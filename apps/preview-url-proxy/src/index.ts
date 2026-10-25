@@ -5,6 +5,7 @@ import {
 } from "@reintersect/effect/previewUrls";
 import { Clock, Effect, Match, Option } from "effect";
 import { collectRenewal, issueGrant, previewViewer, readGrant, startRenewal } from "#access";
+import { bridgeResponse, isBridgePath } from "#bridge";
 import { PreviewControl } from "#control";
 import { WorkerEnv } from "#platform";
 import { proxyRequest } from "#proxy";
@@ -55,6 +56,7 @@ export const PreviewProxy = HttpLayerRouter.add(
         { headers: { "cache-control": "no-store" } },
       );
     }
+    if (isBridgePath(publicUrl.pathname)) return bridgeResponse(env.PREVIEW_PROXY_DASHBOARD_URL);
 
     const origin = Headers.get(request.headers, "origin");
     const preflight =

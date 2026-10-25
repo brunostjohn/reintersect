@@ -7,8 +7,18 @@
   import { setContext, untrack } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import BrowserTab from "./BrowserTab.svelte";
+  import { writePreviewHistory } from "./previewHistoryStorage";
 
-  type Scenario = "loading" | "failed" | "empty" | "choose" | "live" | "waiting" | "idle" | "gone";
+  type Scenario =
+    | "loading"
+    | "failed"
+    | "empty"
+    | "choose"
+    | "live"
+    | "history"
+    | "waiting"
+    | "idle"
+    | "gone";
 
   interface Props {
     scenario?: Scenario;
@@ -59,17 +69,31 @@
     empty: null,
     choose: null,
     live: "preview-storefront",
+    history: "preview-storefront",
     waiting: "preview-storefront",
     idle: "preview-storefront",
     gone: "preview-removed",
   };
 
   let tab = $state<BrowserTabRow>({
-    id: "tab-story",
+    id: `tab-story-${initial}`,
     targetId: targetFor[initial],
     path: targetFor[initial] === null ? null : "/checkout?step=2",
     title: "Storefront",
   });
+
+  if (initial === "history") {
+    writePreviewHistory({
+      tabId: `tab-story-${initial}`,
+      history: {
+        previewId: "preview-storefront",
+        requested: "/checkout?step=2",
+        entries: ["/checkout?step=2", "/cart", "/checkout?step=3"],
+        index: 1,
+      },
+      savedAt: Date.now(),
+    });
+  }
 
   const page = ({ name, port }: CodingPreviewRow, path: string) =>
     `data:text/html;charset=utf-8,${encodeURIComponent(

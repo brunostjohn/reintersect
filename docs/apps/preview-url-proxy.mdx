@@ -31,6 +31,7 @@ flowchart LR
 | Session, membership, conversation sharing, routing and lease authorization | `apps/backend/src/previews` |
 | Private control endpoints and validated login returns | `apps/backend/src/routes/previews.ts` |
 | Request filtering, streaming, redirects and WebSockets | `apps/preview-url-proxy/src` |
+| Navigation bridge for the Browser tab | `apps/preview-url-proxy/src/bridge.ts`, message schema in `packages/effect/src/previewUrls.ts` |
 | Grant sealing, renewal and settled authorization answers | `apps/preview-url-proxy/src/grant.ts`, `access.ts` and `control.ts` |
 | Page-load bench | `apps/preview-url-proxy/bench` |
 | Secret initialization, gateway start, warmup, tools and command lifecycle | `apps/background-jobs/src/services/codingPreview*` and `codingWorkspacePreviews.ts` |
@@ -225,7 +226,52 @@ registered loopback ports use their stored public URLs. Same-conversation previe
 credentialed CORS; valid preflights are cookie-free and actual cross-origin requests always take
 the authorize path, never the grant. Applications may need trusted-host, public-origin,
 API-origin or HMR configuration. Nothing in the chain rewrites JavaScript or embedded localhost
-URLs; the only change to a response body is the gateway's learned modulepreload links in HTML.
+URLs; the only changes to a response body are the gateway's learned modulepreload links in HTML
+and the Worker's navigation bridge tag in framed documents.
+
+### Navigation bridge
+
+The Browser tab follows navigation inside a framed preview through a script the Worker adds.
+`injectsBridge` selects a response when the request is not `HEAD`, carries
+`Sec-Fetch-Dest: iframe`, and the upstream answered `text/html` with a status that is neither a
+redirect nor bodiless. `withBridge` then uses `HTMLRewriter` to put
+`<script src="/__reintersect/preview-bridge.js" async></script>` at the top of the first `<head>`,
+or at the end of a document that has none, drops `Content-Length` and appends `Sec-Fetch-Dest` to
+`Vary`. Only an identity, gzip or Brotli body is rewritten, because those are the encodings the
+Workers runtime decodes before `HTMLRewriter` sees the body and encodes again on the way out; a
+zstd or deflate body arrives still compressed, so it is passed through untouched instead.
+`bridgeRequestHeaders` therefore narrows a framed request's `Accept-Encoding` to the gzip and
+Brotli codings the browser offered (or `identity`), so an app that would otherwise pick zstd for
+Chrome answers in an encoding the bridge can be added to.
+
+The browser keeps one HTTP cache for a preview whether it is framed or opened in its own tab, so
+`bridgeRequestHeaders` strips `If-None-Match` and `If-Modified-Since` from framed requests: the
+app always answers a framed document with a body the Worker can rewrite, rather than a `304` that
+would let the browser reuse a copy cached by a top-level visit without the bridge. The `Vary`
+entry keeps the rewritten copy apart from the top-level one in the other direction, so a document
+opened in its own tab is served as the app sent it.
+
+The Worker answers `PREVIEW_BRIDGE_PATH` itself, before authorization and without contacting the
+backend, like the health path, so the app never sees that request. The script is static apart from
+the dashboard origin taken from `PREVIEW_PROXY_DASHBOARD_URL`, and is served with
+`public, max-age=600`. Being same-origin, it runs under an app policy that allows `'self'`
+scripts; a nonce-only policy blocks it and the tab falls back to the last requested address.
+
+In a top-level tab the script does nothing. In a frame it posts
+`{ type: "reintersect:preview-location", path, navigation, delta }` (`PreviewLocationMessage`) to
+the parent, addressed to the dashboard origin only, so a page that frames a preview elsewhere
+learns nothing. It reports once when the document loads, using the Navigation API's activation
+type or the navigation timing entry, and again for every same-document change: through
+`currententrychange` where the Navigation API exists, otherwise by wrapping `history.pushState` and
+`replaceState` and listening for `popstate` and `hashchange`. For a traversal it adds `delta`, the
+difference between the Navigation API entry indexes it left and arrived at, so the Browser tab can
+tell which of two identical neighbours the browser moved to. A change that keeps the same path,
+query and fragment is not reported. Without the Navigation API, a `popstate` that arrives after
+`history.length` grew is reported as a push, so a fragment link (which fires `popstate` before
+`hashchange`) adds a page instead of replacing one; one followed after going back, when the
+browser drops forward entries, can still read as a traversal. The script cannot be written as a bundled function because bundler helpers would not
+exist in the page, so `bridgeScript` returns plain source. A dashboard served from another origin,
+such as a Vercel preview of the dashboard framing staging previews, receives nothing.
 
 When `PREVIEW_PROXY_ROOT` is configured, `StartCommand` supplies
 `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` with that controlled preview domain and its subdomains.
@@ -355,5 +401,6 @@ runtime and Zero tests through `pnpm stack exec --`.
 
 Local verification does not establish the deployed Cloudflare → Vercel → gateway chain. Staging
 browser and protocol acceptance, including Vite HMR, sharing revocation within the grant window,
-immediate sign-out and concurrent real worktrees, remains required before production promotion,
+immediate sign-out, concurrent real worktrees and the Browser tab following navigation through the
+bridge, remains required before production promotion,
 and the bench against staging is the check for load times.

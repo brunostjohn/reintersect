@@ -3416,13 +3416,14 @@ A `browser` tab frames one of the conversation's previews (`queries.ai.codingPre
 preview root never renders, and the stored `path` is a `PreviewPath` that cannot change the host.
 That covers what the dashboard loads, not where the app goes next: the dashboard sends no
 `frame-src` policy, so a previewed app can still navigate its own frame to another site that
-allows framing, and the address bar would not show it. Closing that needs either the proxy bridge
-or a dashboard `frame-src` allowlist that also covers the editor's embeds. The frame is sandboxed
+allows framing, and the address bar would not show it because only the preview's own origin is
+listened to. Closing that needs a dashboard `frame-src` allowlist that also covers the editor's
+embeds. The frame is sandboxed
 without `allow-top-navigation`, so a previewed app cannot navigate the dashboard, it is delegated
 `clipboard-write` and `fullscreen` but not `clipboard-read`, and it is mounted only after the tab
 has been shown once, so a tab restored in a closed panel loads nothing.
 
-`BrowserAddressBar` holds reload, the preview picker (name or `Port N`, with the same status dot as
+`BrowserAddressBar` holds back, forward, reload, the preview picker (name or `Port N`, with the same status dot as
 the `Preview` card), the page address, and open in a new tab. `resolveAddress` decides what a typed
 address means: a path stays on the current preview, another preview's hostname or
 `localhost:<port>` switches to that preview, any other web address raises a toast that offers to
@@ -3430,10 +3431,33 @@ open it in a new browser tab, and everything else is refused, including a `local
 no preview publishes. Entering the address it already shows reloads the frame. Choosing a preview
 that another tab already frames activates that tab where it is instead of duplicating it.
 
-The preview is a cross-origin frame, so the dashboard cannot see navigation that happens inside
-the app: the address is the page that was last asked for, not necessarily the page on screen, and
-there is no back or forward. The loading bar runs from a requested load until the frame's `load`
-event. Following in-app navigation needs a script injected by the preview proxy and is not built.
+The address bar follows the page on screen, single-page apps included. The preview is a
+cross-origin frame, so the preview proxy injects a navigation bridge into framed documents (see
+[preview URL proxy](/apps/preview-url-proxy#navigation-bridge)) that posts a
+`PreviewLocationMessage` on every load and same-document navigation. `BrowserTab` accepts a
+message only from its own frame's `contentWindow`, from the frame URL's origin, and with a path
+that decodes as a `PreviewPath`. `PreviewSession` (`previewSession.svelte.ts`) keeps the tab's
+history (`previewHistory.ts`, at most 50 pages): a push adds a page and drops the forward pages, a
+replace or reload swaps the current page, a traversal moves by the `delta` the bridge measured (or
+to the matching neighbour when it has none), and the first report from a newly mounted frame always
+replaces, so a redirect stays one entry. Following the app never reloads the frame: the frame's
+`src` is read once when it mounts, and its `{#key}` changes only with `PreviewSession.loads`. Back,
+forward, reload and a new request bump `loads`, so they mount a fresh frame on the chosen page;
+they reload a single-page app rather than restoring its in-memory state, and they never touch the
+dashboard's own browser history. A frame that remounts for any other reason, such as the app
+restarting or a load error clearing, opens on the current page too. The tab's stored `path` remains the last requested address
+(from the agent, a card, the picker or the address bar); a new request is pushed onto the history,
+so back returns to where the person was. Open in new tab opens the page on screen. The loading bar
+runs from a requested load until the frame's `load` event.
+
+The history is saved in `localStorage` under `reintersect::agents::browser-history`, keyed by tab
+id, for the 20 most recently used tabs (`previewHistoryStorage.ts`). When a Browser tab mounts
+again (after another conversation, a reload, or a browser tab the browser discarded) and the saved
+history belongs to the same preview and the same requested path, the frame opens on the saved page
+with back and forward intact; another preview or a newer request starts fresh. Signing out removes
+the key, since a saved address can carry a token in its query or fragment. Without the bridge (a
+response that is not HTML, or an app policy that blocks the script) the address stays on the last
+page the frame reported, and back and forward cover only the pages reported and requested so far.
 
 The tab body follows the preview row: the frame for a `Live` preview, "Waiting for the app to
 answer" for `WaitingForServer` (the frame mounts by itself once the row turns `Active`), "The
@@ -3550,6 +3574,7 @@ conversation, beside the chat instead of on its own page. There is at most one p
 | `agents/panel/app/appTabNavigator.svelte.ts` | Opening the App tab from cards and the menu, and the automatic open on the first preview. |
 | `agents/panel/panelCapabilities.ts` | Panel capabilities, the App tab's restored-row rule and its title. |
 | `agents/panel/browser/previewAddress.ts` | Pure address handling: what a typed address resolves to, the frame URL for a preview and path, tab titles. |
+| `agents/panel/browser/previewSession.svelte.ts`, `previewHistory.ts`, `previewHistoryStorage.ts` | The Browser tab's back and forward history, what the frame loads, and the saved history per tab in `localStorage`. |
 | `agents/panel/browser/previewNavigator.svelte.ts`, `previewNavigation.ts`, `showPreviewRequests.ts` | `PreviewNavigator` (open a preview in the panel, auto-open on `ShowPreview`), its context, and the reader of settled `ShowPreview` calls. |
 | `agents/panel/browser/embeddedPreviews.ts` | The one switch that turns the Browser tab off in the desktop app. |
 

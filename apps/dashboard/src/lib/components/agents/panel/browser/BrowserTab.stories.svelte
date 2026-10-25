@@ -21,6 +21,7 @@
 </script>
 
 <Story name="Showing a preview" args={{ scenario: "live" }} />
+<Story name="Back and forward" args={{ scenario: "history" }} />
 <Story name="Choosing a preview" args={{ scenario: "choose" }} />
 <Story name="No previews yet" args={{ scenario: "empty" }} />
 <Story name="Waiting for the app" args={{ scenario: "waiting" }} />

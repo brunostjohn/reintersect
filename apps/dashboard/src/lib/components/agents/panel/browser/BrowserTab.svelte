@@ -5,8 +5,9 @@
   import type { AddressResolution, BrowserTabRow, CodingPreviewRow } from "./types.ts";
   import { m } from "@reintersect/copy/messages";
   import { mutators, queries } from "@reintersect/zero";
+  import { Option } from "effect";
   import { watch } from "runed";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
@@ -19,9 +20,12 @@
   import BrowserAddressBar from "./BrowserAddressBar.svelte";
   import BrowserPreviewList from "./BrowserPreviewList.svelte";
   import { previewFrameUrl, previewLabel, previewTabTitle, ROOT_PATH } from "./previewAddress";
+  import { PreviewSession } from "./previewSession.svelte";
 
   const FRAME_SANDBOX =
     "allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox";
+
+  const originOf = Option.liftThrowable((href: string) => new URL(href).origin);
 
   interface Props {
     tab: BrowserTabRow;
@@ -51,23 +55,34 @@
   }));
 
   let seen = $state(false);
-  let reloads = $state(0);
   let loaded = $state(false);
 
   const rows = $derived(previews.current ?? []);
   const preview = $derived(rows.find(({ id }) => id === tab.targetId));
   const path = $derived(tab.path ?? ROOT_PATH);
+  const session = new PreviewSession({
+    tabId: () => tab.id,
+    previewId: () => tab.targetId,
+    requested: () => path,
+    frameOrigin: () => frameOrigin,
+  });
   const presentation = $derived(
     previewPresentation({ row: preview, loading: preview === undefined && !previews.complete }),
   );
-  const frameUrl = $derived(
-    preview !== undefined && presentation.kind === "live" ? frameUrlFor(preview, path) : undefined,
+  const livePreview = $derived(presentation.kind === "live" ? preview : undefined);
+  const pageUrl = $derived(
+    livePreview === undefined || session.location === undefined
+      ? undefined
+      : frameUrlFor(livePreview, session.location),
   );
-  const frameKey = $derived(`${frameUrl}#${reloads}`);
-  const loading = $derived(seen && frameUrl !== undefined && !loaded);
+  const frameOrigin = $derived(
+    pageUrl === undefined ? undefined : Option.getOrUndefined(originOf(pageUrl)),
+  );
+  const frameKey = $derived(`${frameOrigin}#${session.loads}`);
+  const loading = $derived(seen && pageUrl !== undefined && !loaded);
   const agent = $derived(agentKindName(panel.conversationType));
   const notice = $derived.by((): TerminalEmptyView | undefined => {
-    if (frameUrl !== undefined || presentation.kind === "link") return undefined;
+    if (pageUrl !== undefined || presentation.kind === "link") return undefined;
 
     if (tab.targetId === null) {
       return rows.length > 0
@@ -120,7 +135,7 @@
         title: showing ? destination.title : previewTabTitle(target),
       });
     } else if (elsewhere === undefined) {
-      reloads += 1;
+      session.go(nextPath);
     }
 
     if (elsewhere !== undefined) panel.activate(elsewhere.id);
@@ -170,14 +185,20 @@
   onDestroy(() => onBusy?.(false));
 </script>
 
+<svelte:window onmessage={session.receive} />
+
 <div class="flex h-full flex-col bg-background" data-browser-tab>
   <BrowserAddressBar
     previews={rows}
     {preview}
-    {path}
-    {frameUrl}
+    path={session.location ?? path}
+    {pageUrl}
     {loading}
-    onReload={() => (reloads += 1)}
+    canGoBack={pageUrl !== undefined && session.canGoBack}
+    canGoForward={pageUrl !== undefined && session.canGoForward}
+    onBack={session.back}
+    onForward={session.forward}
+    onReload={session.reload}
     onPick={show}
     onResolve={resolve}
   />
@@ -189,7 +210,7 @@
       />
     {:else if notice !== undefined}
       <TerminalTabEmptyState view={notice} />
-    {:else if frameUrl !== undefined && preview !== undefined && seen}
+    {:else if pageUrl !== undefined && preview !== undefined && seen}
       {#key frameKey}
         <div
           class="browser-progress pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 bg-brand-600 dark:bg-brand-300"
@@ -198,13 +219,14 @@
         ></div>
         <iframe
           title={m.agents_panel_browser_frame_title({ name: previewLabel(preview) })}
-          src={frameUrl}
+          src={untrack(() => pageUrl)}
           sandbox={FRAME_SANDBOX}
           allow="clipboard-write; fullscreen"
           referrerpolicy="no-referrer"
           class="size-full border-0 bg-white"
           onload={() => (loaded = true)}
           {@attach forgetLoadOnRemoval}
+          {@attach session.trackFrame}
         ></iframe>
       {/key}
     {:else if tab.targetId === null && rows.length > 0}

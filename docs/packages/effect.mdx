@@ -98,7 +98,10 @@ It imports no backend services and can be consumed by the Cloudflare Worker. Sec
 authorized control response are server-only and must never enter browser or analytics output.
 `PREVIEW_ROOTS` names the production and staging preview roots. `PreviewPath` is the page inside a
 preview that the `ShowPreview` tool and a browser panel tab may store: one leading `/`, never `//`
-or `/\`, at most `PREVIEW_PATH_MAX_LENGTH` (2,048) characters. Run its service-free checks with
+or `/\`, at most `PREVIEW_PATH_MAX_LENGTH` (2,048) characters. `PREVIEW_BRIDGE_PATH` and
+`PreviewLocationMessage` are the Worker's navigation bridge script path and the message it posts
+to the dashboard's Browser tab: a `PreviewPath`, a `push`, `replace`, `reload` or `traverse`
+`PreviewNavigationType`, and for a traversal an optional integer `delta`. Run its service-free checks with
 `pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts`.
 
 `links`, `referenceLines`, and `schema/referenceUrls` are browser-safe: the editor, the dashboard,

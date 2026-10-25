@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { AddressResolution, CodingPreviewRow } from "./types.ts";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
@@ -17,15 +19,31 @@
     previews: ReadonlyArray<CodingPreviewRow>;
     preview: CodingPreviewRow | undefined;
     path: string;
-    frameUrl: string | undefined;
+    pageUrl: string | undefined;
     loading: boolean;
+    canGoBack: boolean;
+    canGoForward: boolean;
+    onBack: () => void;
+    onForward: () => void;
     onReload: () => void;
     onPick: (previewId: string) => void;
     onResolve: (resolution: AddressResolution) => void;
   }
 
-  const { previews, preview, path, frameUrl, loading, onReload, onPick, onResolve }: Props =
-    $props();
+  const {
+    previews,
+    preview,
+    path,
+    pageUrl,
+    loading,
+    canGoBack,
+    canGoForward,
+    onBack,
+    onForward,
+    onReload,
+    onPick,
+    onResolve,
+  }: Props = $props();
 
   const ICON_BUTTON_CLASS =
     "size-8 shrink-0 rounded-md p-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0";
@@ -52,11 +70,31 @@
 </script>
 
 <div class="flex h-10 shrink-0 items-center gap-1 border-b border-border/70 px-1.5">
+  <div class="flex shrink-0 items-center">
+    <Button
+      variant="ghost"
+      aria-label={m.agents_panel_browser_back()}
+      class={ICON_BUTTON_CLASS}
+      disabled={!canGoBack}
+      onclick={onBack}
+    >
+      <ArrowLeft class="size-4" aria-hidden="true" />
+    </Button>
+    <Button
+      variant="ghost"
+      aria-label={m.agents_panel_browser_forward()}
+      class={ICON_BUTTON_CLASS}
+      disabled={!canGoForward}
+      onclick={onForward}
+    >
+      <ArrowRight class="size-4" aria-hidden="true" />
+    </Button>
+  </div>
   <Button
     variant="ghost"
     aria-label={m.agents_panel_browser_reload()}
     class={ICON_BUTTON_CLASS}
-    disabled={frameUrl === undefined}
+    disabled={pageUrl === undefined}
     onclick={onReload}
   >
     <RotateCw
@@ -132,12 +170,12 @@
   </form>
   <Button
     variant="ghost"
-    href={frameUrl}
+    href={pageUrl}
     target="_blank"
     rel="noopener noreferrer"
     aria-label={m.common_actions_open_in_new_tab()}
     class={ICON_BUTTON_CLASS}
-    disabled={frameUrl === undefined}
+    disabled={pageUrl === undefined}
   >
     <ArrowUpRight class="size-4" aria-hidden="true" />
   </Button>

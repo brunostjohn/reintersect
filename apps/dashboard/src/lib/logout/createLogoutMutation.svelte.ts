@@ -9,6 +9,7 @@ import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { auth } from "$lib/authClient";
+import { clearPreviewHistories } from "$lib/components/agents/panel/browser/previewHistoryStorage";
 import { useIsDesktop } from "$lib/hooks";
 import { posthog } from "$lib/posthog";
 import { unregisterCurrentPushSubscription } from "$lib/push";
@@ -30,6 +31,7 @@ const completeLocalLogoutCleanup = async ({
   closeZero,
   isDesktop,
 }: CompleteLocalLogoutCleanupOptions) => {
+  clearPreviewHistories();
   await closeZero?.().catch(captureException);
 
   const result = await dropAllDatabases().catch((databaseError) => {

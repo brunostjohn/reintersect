@@ -4,6 +4,7 @@ import { createLogoutMutation } from "$lib/logout/createLogoutMutation.svelte";
 const mocks = vi.hoisted(() => ({
   captureException: vi.fn(),
   clearBadge: vi.fn(() => Promise.resolve()),
+  clearPreviewHistories: vi.fn(),
   dropAllDatabases: vi.fn(() => Promise.resolve({ dropped: [], errors: [] as unknown[] })),
   removeQueries: vi.fn(),
   resetQueries: vi.fn(() => Promise.resolve()),
@@ -83,6 +84,9 @@ vi.mock("$lib/authClient", () => ({ auth: { signOut: mocks.signOut } }));
 vi.mock("$lib/hooks", () => ({ useIsDesktop: () => ({ current: false }) }));
 vi.mock("$lib/posthog", () => ({ posthog: { reset: mocks.posthogReset } }));
 vi.mock("$lib/pwa/badge", () => ({ clearBadge: mocks.clearBadge }));
+vi.mock("$lib/components/agents/panel/browser/previewHistoryStorage", () => ({
+  clearPreviewHistories: mocks.clearPreviewHistories,
+}));
 vi.mock("$lib/push", () => ({
   unregisterCurrentPushSubscription: mocks.unregisterCurrentPushSubscription,
 }));
@@ -139,6 +143,9 @@ describe("createLogoutMutation", () => {
       order.push("navigate");
       return Promise.resolve();
     });
+    mocks.clearPreviewHistories.mockImplementation(() => {
+      order.push("preview-history");
+    });
 
     const mutation = createLogoutMutation({
       redirectTo: "/signed-out",
@@ -154,6 +161,7 @@ describe("createLogoutMutation", () => {
       "queries",
       "auth-query",
       "navigate",
+      "preview-history",
       "zero",
       "databases",
       "app-badge",
