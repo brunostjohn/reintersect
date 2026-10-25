@@ -222,6 +222,21 @@ describe("loadLinkDocument", () => {
     }).pipe(inDevelopment, Effect.provide(layer));
   });
 
+  it.effect("embeds the url when the page has no title, site name, or description", () => {
+    const { layer } = makeLayer({
+      found: record({
+        description: "",
+        webPage: { ...record().webPage, description: "", siteName: "  ", title: "" },
+      }),
+    });
+
+    return Effect.gen(function* () {
+      const document = Option.getOrThrow(yield* loadLinkDocument(REFERENCE));
+
+      expect(document.embeddingText).toBe("https://www.example.com/launch");
+    }).pipe(inDevelopment, Effect.provide(layer));
+  });
+
   it.effect(
     "keys duplicates on the canonical url, then the final url, then the normalized one",
     () => {

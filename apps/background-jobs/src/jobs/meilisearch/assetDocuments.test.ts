@@ -238,7 +238,7 @@ describe("loadAssetDocumentsPage", () => {
       expect(reply).toMatchObject({
         caption: "",
         commentId: "comment-1",
-        embeddingText: "",
+        embeddingText: "brief.pdf",
         kind: "pdf",
         postId: "post-2",
         sharedWithCircles: [],

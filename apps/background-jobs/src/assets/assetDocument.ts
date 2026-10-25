@@ -5,7 +5,7 @@ import {
   type FilePreviewKindOptions,
   filePreviewKind,
 } from "@reintersect/effect/types";
-import { Match, Schema } from "effect";
+import { Array, Match, Option, pipe, Schema, String } from "effect";
 
 const OCR_EMBEDDING_CHARS = 1024;
 const EXTRACTED_EMBEDDING_CHARS = 2560;
@@ -185,6 +185,7 @@ export const buildAssetDocument = ({
     summaryShort = "",
     summaryText = "",
   } = text ?? EMPTY_ASSET_TEXT;
+  const kind = assetMediaCategory(upload);
 
   return {
     ...locationFields(location),
@@ -195,12 +196,16 @@ export const buildAssetDocument = ({
     authorMemberId: upload.memberId,
     caption,
     createdAt: Math.floor(upload.createdAt.getTime() / 1000),
-    embeddingText,
+    embeddingText: pipe(
+      [embeddingText, upload.fileName],
+      Array.findFirst((candidate) => String.isNonEmpty(candidate.trim())),
+      Option.getOrElse(() => kind),
+    ),
     extractedText,
     fileName: upload.fileName,
     fileSize: upload.fileSize,
     id: upload.id,
-    kind: assetMediaCategory(upload),
+    kind,
     mimeType: upload.mimeType,
     ocrText,
     orgId: location.orgId,

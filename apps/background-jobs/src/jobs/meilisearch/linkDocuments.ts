@@ -230,9 +230,9 @@ const buildLinkDocument = ({ body, record, thumbnailUrl }: BuildLinkDocumentOpti
         }),
         embeddingText: pipe(
           [title, siteName, description, Option.getOrElse(summaryOf(body), () => excerpt)],
-          Array.filter(String.isNonEmpty),
+          Array.filter((part) => String.isNonEmpty(part.trim())),
           Array.dedupe,
-          Array.join("\n\n"),
+          Array.match({ onEmpty: () => record.url, onNonEmpty: Array.join("\n\n") }),
         ),
         ...(thumbnail === undefined ? {} : { thumbnailUrl: thumbnail }),
       } satisfies LinksIndexDocument;
