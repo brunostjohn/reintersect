@@ -1641,3 +1641,69 @@ describe("createStagedUploader Not sent", () => {
     cleanup();
   });
 });
+
+describe("createStagedUploader published rows Zero still lists", () => {
+  const ownUpload = (deviceId: string) => ({
+    localId: "local-deck",
+    deviceId,
+    kind: "file" as const,
+    fileName: "deck.pdf",
+    mimeType: "application/pdf",
+    size: 3,
+  });
+
+  it("reads a row published before the page opened as publishing, and an unmarked one as Not sent", async () => {
+    await Effect.runPromise(storeOf().markPublished("message-published", Date.now()));
+
+    const { uploader, cleanup } = mountUploader();
+
+    uploader.resume();
+
+    const deviceId = await Effect.runPromise(storeOf().deviceId);
+    const rows = [
+      { messageId: "message-published", uploads: [ownUpload(deviceId)] },
+      { messageId: "message-lost", uploads: [ownUpload(deviceId)] },
+    ];
+
+    await vi.waitFor(() =>
+      expect([...uploader.rowStates(rows).entries()]).toEqual([
+        ["message-published", "publishing"],
+        ["message-lost", "notSent"],
+      ]),
+    );
+    cleanup();
+  });
+
+  it("keeps a row it saw publish as publishing after the hand-off ends", async () => {
+    world.workerAccepts = true;
+    await seed([storedEntry()]);
+
+    const { uploader, cleanup } = mountUploader();
+
+    uploader.resume();
+    await vi.waitFor(() => expect(world.workerRuns).toEqual(["message-stored"]));
+
+    const deviceId = await Effect.runPromise(storeOf().deviceId);
+    const rows = [
+      { messageId: "message-stored", uploads: [ownUpload(deviceId)] },
+      { messageId: "message-lost", uploads: [ownUpload(deviceId)] },
+    ];
+
+    await Effect.runPromise(storeOf().take("message-stored"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    world.listener.current?.({ kind: "publishing", messageId: "message-stored" });
+    world.listener.current?.({ kind: "published", messageId: "message-stored" });
+
+    expect(uploader.isHandingOff("message-stored")).toBe(true);
+
+    vi.advanceTimersByTime(2000);
+
+    expect(uploader.holds("message-stored")).toBe(false);
+    expect(uploader.isHandingOff("message-stored")).toBe(false);
+    expect([...uploader.rowStates(rows).entries()]).toEqual([
+      ["message-stored", "publishing"],
+      ["message-lost", "notSent"],
+    ]);
+    cleanup();
+  });
+});

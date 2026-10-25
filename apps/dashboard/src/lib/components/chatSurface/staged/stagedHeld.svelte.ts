@@ -25,6 +25,7 @@ export class StagedHeld {
   readonly #preload: (target: StagedTarget) => () => void;
   readonly #entries = new SvelteMap<string, HeldEntry>();
   readonly #publishing = new SvelteSet<string>();
+  readonly #published = new SvelteSet<string>();
   readonly #progress = new SvelteMap<string, ReadonlyMap<string, number>>();
   readonly #handoffs = new StagedHandoffs();
   readonly #destinations = new Map<string, () => void>();
@@ -150,6 +151,7 @@ export class StagedHeld {
 
     this.#entries.delete(messageId);
     this.#publishing.delete(messageId);
+    this.#published.add(messageId);
     this.#progress.delete(messageId);
     this.#release(messageId);
     this.#handoffs.begin(messageId);
@@ -161,6 +163,12 @@ export class StagedHeld {
     this.#publishing.has(messageId) || this.#handoffs.has(messageId);
 
   isHandingOff = (messageId: string) => this.#handoffs.has(messageId);
+
+  notePublished = (messageIds: ReadonlyArray<string>) => {
+    for (const messageId of messageIds) this.#published.add(messageId);
+  };
+
+  wasPublished = (messageId: string) => this.#published.has(messageId);
 
   isQueued = (messageId: string) => {
     const held = this.#entries.get(messageId);
@@ -203,6 +211,7 @@ export class StagedHeld {
     for (const messageId of [...this.#destinations.keys()]) this.#release(messageId);
     this.#entries.clear();
     this.#publishing.clear();
+    this.#published.clear();
     this.#progress.clear();
     this.#handoffs.clear();
   };

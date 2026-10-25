@@ -24,6 +24,7 @@ import { handOffToWorker, workerCanFinish } from "./stagedHandOff";
 import { pageLiveUploads } from "./stagedLive";
 import { requestPersistentStorage } from "./stagedPersistence";
 import { failStagedEntry, runStagedEntry, StagedLiveUploads } from "./stagedPipeline";
+import { seedPublished } from "./stagedPublished";
 import {
   awaitsServerRow,
   byQueueOrder,
@@ -72,6 +73,7 @@ export const createStagedDispatcher = ({
   const running = new SvelteSet<string>();
   const rerun = new Set<string>();
   const runs = new Map<string, Fiber.RuntimeFiber<unknown>>();
+  const fibers = new Set<Fiber.RuntimeFiber<unknown>>();
   const status = $state({ deviceId: "", ready: false, syncSupported: false });
 
   const storeOf = (messageId: string) => (held.get(messageId)?.volatile ? volatile : persistent);
@@ -81,8 +83,6 @@ export const createStagedDispatcher = ({
   const deviceId = persistent.deviceId.pipe(
     Effect.catchTag("StagedStoreUnavailable", () => volatile.deviceId),
   );
-
-  const fibers = new Set<Fiber.RuntimeFiber<unknown>>();
 
   const fork = (effect: Effect.Effect<unknown, never, StagedApi | StagedEvents>) => {
     const fiber = runtime.runFork(effect);
@@ -305,6 +305,7 @@ export const createStagedDispatcher = ({
         yield* persistent
           .setActiveMember(memberId)
           .pipe(Effect.catchTag("StagedStoreUnavailable", () => Effect.void));
+        yield* seedPublished({ held, store: persistent });
 
         const mine = pipe(
           entries,

@@ -8,7 +8,18 @@ import type {
   StagedRequestError,
   StagedRunOutcome,
 } from "./types";
-import { Array, Context, Duration, Effect, Either, Option, pipe, Schedule, Schema } from "effect";
+import {
+  Array,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Either,
+  Option,
+  pipe,
+  Schedule,
+  Schema,
+} from "effect";
 import { StagedApi } from "./stagedApi";
 import { publishedContent, withFile } from "./stagedContent";
 import { whenStagedLockFree, withStagedLock } from "./stagedLocks";
@@ -244,6 +255,12 @@ const publishEntry = Effect.fn("stagedPipeline.publish")(function* (entry: Stage
       ),
     );
   yield* store.take(entry.messageId);
+
+  const publishedAt = yield* Clock.currentTimeMillis;
+
+  yield* store
+    .markPublished(entry.messageId, publishedAt)
+    .pipe(Effect.catchTag("StagedStoreUnavailable", () => Effect.void));
   yield* events.publish({ kind: "published", messageId: entry.messageId });
 });
 

@@ -565,7 +565,8 @@ anything uploads, so a reload, a crash or a closed tab doesn't lose it.
   document details, the queue fields (`sentAt`, `order`, `queue`), its `state`: `pending`,
   `failed`, or `gone` once the server has no row for it, and `confirmedAt` once the server has
   confirmed the send mutation that creates the row (see **One pipeline**). `meta` holds a random
-  `deviceId` per browser profile and the signed-in member. A breaking schema change bumps
+  `deviceId` per browser profile, the signed-in member and the published marks (see **Published
+  marks**). A breaking schema change bumps
   `DATABASE_VERSION`, which clears the stores; an added optional field such as `confirmedAt`
   doesn't, and an entry saved before it reads as unconfirmed.
 - **Persistent storage.** At the first staged send on a page the dispatcher asks for
@@ -777,8 +778,32 @@ anything uploads, so a reload, a crash or a closed tab doesn't lose it.
   entry another tab already expired is marked gone here without a toast, and one another tab
   already gave back is forgotten. A message behind the expired head that is younger than the
   sweep age stays pending and publishes once the head is gone.
-- **Not sent.** A row whose uploads carry this device's id but has no saved entry shows Not sent
-  with Delete: the files are gone, so it can't be retried. A queued row has no uploads, so it
+- **Published marks.** Zero can keep showing a published message's staged row for a while after
+  the publish answers (about 25 s was seen on staging), longer than the 2 s hand-off that keeps
+  the row in place on the page. A row the worker published while no page held it (a closed tab,
+  or the first seconds after a reopen) never reaches the page as a `published` event at all.
+  Either row carries this device's id and has no saved entry, so it would read as Not sent with
+  Delete until Zero caught up. So right after a run takes a published entry from its store, and
+  before it broadcasts `published`, it records `{ messageId, publishedAt }` with
+  `StagedStore.markPublished`, reading the time from Effect's `Clock`. IndexedDB keeps the marks
+  as one list under the `published` key of the `meta` store. Every read decodes that list with a
+  `Schema`, and a list that doesn't decode reads as no marks. Every write drops marks older than
+  `STAGED_PUBLISHED_MEMORY` (10 minutes, in `stagedPublished.ts`) and keeps the 50 newest. The
+  key needed no `DATABASE_VERSION` bump, so adding it cleared nothing. The memory store keeps
+  the same list in memory. A store that refuses the mark changes nothing about the run, which
+  still settles `published`. `StagedHeld` keeps a session set of published ids: `published` adds
+  the id on the `published` event, `notePublished` adds many, `wasPublished` reads it and `clear`
+  empties it. On resume, before the dispatcher reports ready, `seedPublished` reads
+  `StagedStore.published` for the last `STAGED_PUBLISHED_MEMORY` from IndexedDB and passes the
+  ids to `notePublished`; a store failure seeds nothing. `rowStates` reads a row as `publishing`
+  whenever `StagedHeld.isPublishing` or `StagedHeld.wasPublished` holds its id, before any other
+  check, so the row keeps its spinner and offers no Delete until Zero drops it. The 2 s hand-off
+  is a separate concern: it keeps a row on screen between the staged row leaving and the published
+  message arriving. A mark goes to the store the run used, so the mark of a volatile entry (the
+  page's memory store, or the worker's store for a `stagedHandOff`) doesn't survive a reload.
+- **Not sent.** A row whose uploads carry this device's id but has no saved entry and no published
+  mark (see **Published marks**) shows Not sent with Delete: the files are gone, so it can't be
+  retried. A queued row has no uploads, so it
   shows Not sent only under a Not sent row; on any other device the author sees the waiting
   state. An expired row can outlive its entry by up to one sweep interval (ten minutes), and
   shows Not sent here until the sweep deletes it. A row whose entry is gone but still waiting for

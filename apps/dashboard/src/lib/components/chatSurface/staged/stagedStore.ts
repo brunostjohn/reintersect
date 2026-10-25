@@ -1,6 +1,7 @@
-import type { StagedEntry, StagedStoreShape } from "./types";
+import type { StagedEntry, StagedPublishedMark, StagedStoreShape } from "./types";
 import { createId } from "@paralleldrive/cuid2";
-import { Context, Effect, Either, Option, Schema } from "effect";
+import { Array, Context, Effect, Either, Option, Schema } from "effect";
+import { publishedMarksOf, publishedSince, rememberPublished } from "./stagedPublished";
 
 const DATABASE_NAME = "reintersect-staged-messages";
 
@@ -13,6 +14,8 @@ const META = "meta";
 const DEVICE_KEY = "deviceId";
 
 const ACTIVE_MEMBER_KEY = "activeMember";
+
+const PUBLISHED_KEY = "published";
 
 export class StagedStoreUnavailable extends Schema.TaggedError<StagedStoreUnavailable>()(
   "StagedStoreUnavailable",
@@ -202,6 +205,31 @@ export const indexedDbStagedStore = Effect.gen(function* () {
       },
     });
 
+  const markPublished = (messageId: string, publishedAt: number) =>
+    transact({
+      store: META,
+      mode: "readwrite",
+      initial: undefined,
+      run: (objectStore) =>
+        readMeta(objectStore, PUBLISHED_KEY, (value) => {
+          objectStore.put(
+            rememberPublished(publishedMarksOf(value), { messageId, publishedAt }),
+            PUBLISHED_KEY,
+          );
+        }),
+    });
+
+  const published = (since: number) =>
+    transact<ReadonlyArray<string>>({
+      store: META,
+      mode: "readonly",
+      initial: [],
+      run: (objectStore, result) =>
+        readMeta(objectStore, PUBLISHED_KEY, (value) => {
+          result.current = publishedSince(publishedMarksOf(value), since);
+        }),
+    });
+
   return StagedStore.of({
     get,
     list,
@@ -211,12 +239,18 @@ export const indexedDbStagedStore = Effect.gen(function* () {
     deviceId,
     activeMember,
     setActiveMember,
+    markPublished,
+    published,
   });
 });
 
 export const makeMemoryStagedStore = () => {
   const entries = new Map<string, StagedEntry>();
-  const meta = { deviceId: createId(), activeMember: Option.none<string>() };
+  const meta = {
+    deviceId: createId(),
+    activeMember: Option.none<string>(),
+    published: Array.empty<StagedPublishedMark>(),
+  };
 
   const take = (messageId: string) =>
     Effect.sync(() => {
@@ -249,5 +283,10 @@ export const makeMemoryStagedStore = () => {
       Effect.sync(() => {
         meta.activeMember = Option.some(memberId);
       }),
+    markPublished: (messageId, publishedAt) =>
+      Effect.sync(() => {
+        meta.published = rememberPublished(meta.published, { messageId, publishedAt });
+      }),
+    published: (since) => Effect.sync(() => publishedSince(meta.published, since)),
   });
 };

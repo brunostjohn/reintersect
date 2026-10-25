@@ -158,7 +158,7 @@ export const createStagedUploader = () => {
   };
 
   const rowState = (messageId: string, uploads: StagedUploads): StagedRowState => {
-    if (held.isPublishing(messageId)) return "publishing";
+    if (held.isPublishing(messageId) || held.wasPublished(messageId)) return "publishing";
     if (held.has(messageId)) return heldRowState(messageId);
     if (uploads.length === 0) return "queued";
     if (!dispatcher.ready) return "uploading";

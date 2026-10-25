@@ -141,6 +141,18 @@ export interface StagedStoreShape {
   readonly deviceId: Effect.Effect<string, StagedStoreUnavailable>;
   readonly activeMember: Effect.Effect<Option.Option<string>, StagedStoreUnavailable>;
   readonly setActiveMember: (memberId: string) => Effect.Effect<void, StagedStoreUnavailable>;
+  readonly markPublished: (
+    messageId: string,
+    publishedAt: number,
+  ) => Effect.Effect<void, StagedStoreUnavailable>;
+  readonly published: (
+    since: number,
+  ) => Effect.Effect<ReadonlyArray<string>, StagedStoreUnavailable>;
+}
+
+export interface StagedPublishedMark {
+  readonly messageId: string;
+  readonly publishedAt: number;
 }
 
 export type StagedRequestError =

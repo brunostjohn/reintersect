@@ -1,5 +1,5 @@
 import type { StagedEntry, StagedEntryFile, StagedProgressEvent } from "./types";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_FILE_DETAILS } from "$lib/components/circleChat/composer/chatUploadNodes";
 import { StagedHeld } from "./stagedHeld.svelte";
 import { heldUploadsOf } from "./stagedUploads";
@@ -61,6 +61,7 @@ const resume = (held: StagedHeld, entry: StagedEntry) =>
 
 afterEach(() => {
   for (const held of helds.splice(0)) held.clear();
+  vi.useRealTimers();
 });
 
 describe("StagedHeld progress", () => {
@@ -215,5 +216,41 @@ describe("StagedHeld memory and gone rows", () => {
     held.markGone("message-1");
 
     expect(held.hasFailed).toBe(false);
+  });
+});
+
+describe("StagedHeld published messages", () => {
+  it("remembers a published message after its hand-off ends", () => {
+    vi.useFakeTimers();
+
+    const held = makeHeld();
+
+    held.published("message-1");
+
+    expect(held.isHandingOff("message-1")).toBe(true);
+    expect(held.wasPublished("message-1")).toBe(true);
+
+    vi.advanceTimersByTime(2000);
+
+    expect(held.isHandingOff("message-1")).toBe(false);
+    expect(held.isPublishing("message-1")).toBe(false);
+    expect(held.wasPublished("message-1")).toBe(true);
+    expect(held.wasPublished("message-2")).toBe(false);
+  });
+
+  it("remembers messages published before this page held them until it is cleared", () => {
+    const held = makeHeld();
+
+    held.notePublished(["message-1", "message-2"]);
+
+    expect(held.wasPublished("message-1")).toBe(true);
+    expect(held.wasPublished("message-2")).toBe(true);
+    expect(held.wasPublished("message-3")).toBe(false);
+    expect(held.isPublishing("message-1")).toBe(false);
+
+    held.clear();
+
+    expect(held.wasPublished("message-1")).toBe(false);
+    expect(held.wasPublished("message-2")).toBe(false);
   });
 });

@@ -25,7 +25,7 @@ import {
   StagedLiveUploadFailed,
   StagedLiveUploads,
 } from "./stagedPipeline";
-import { makeMemoryStagedStore, StagedStore } from "./stagedStore";
+import { makeMemoryStagedStore, StagedStore, StagedStoreUnavailable } from "./stagedStore";
 
 const TYPED = {
   type: "doc",
@@ -73,6 +73,7 @@ interface WorldScript {
   readonly markFailed?: Effect.Effect<void, StagedRequestError>;
   readonly live?: StagedLiveUploadsShape;
   readonly progress?: number;
+  readonly markPublished?: Effect.Effect<void, StagedStoreUnavailable>;
 }
 
 interface FailedMark {
@@ -89,7 +90,12 @@ const liveUpload = (
 });
 
 const makeWorld = (entries: ReadonlyArray<StagedEntry>, script: WorldScript = {}) => {
-  const store = makeMemoryStagedStore();
+  const memory = makeMemoryStagedStore();
+  const store = StagedStore.of({
+    ...memory,
+    markPublished: (messageId, publishedAt) =>
+      script.markPublished ?? memory.markPublished(messageId, publishedAt),
+  });
   const uploads: string[] = [];
   const publishes: StagedPublishRequest[] = [];
   const drops: string[] = [];
@@ -487,6 +493,39 @@ describe("runStagedEntry", () => {
       expect(world.publishes).toHaveLength(1);
       expect(world.events.map(({ kind }) => kind)).toEqual(["publishing", "published"]);
       expect(Option.isNone(yield* world.store.get("message-1"))).toBe(true);
+    }),
+  );
+
+  it.effect("marks a message it published with the time it published", () =>
+    Effect.gen(function* () {
+      const world = makeWorld([entry({ files: [] })]);
+
+      yield* world.seed;
+      yield* TestClock.setTime(5000);
+
+      expect(yield* runStagedEntry("message-1").pipe(Effect.provide(world.layer))).toBe(
+        "published",
+      );
+      expect(yield* world.store.published(5000)).toEqual(["message-1"]);
+      expect(yield* world.store.published(5001)).toEqual([]);
+    }),
+  );
+
+  it.effect("still settles published when the store won't keep the mark", () =>
+    Effect.gen(function* () {
+      const world = makeWorld([entry({ files: [] })], {
+        markPublished: Effect.fail(new StagedStoreUnavailable()),
+      });
+
+      yield* world.seed;
+
+      expect(yield* runStagedEntry("message-1").pipe(Effect.provide(world.layer))).toBe(
+        "published",
+      );
+      expect(world.publishes).toHaveLength(1);
+      expect(world.events.map(({ kind }) => kind)).toEqual(["publishing", "published"]);
+      expect(Option.isNone(yield* world.store.get("message-1"))).toBe(true);
+      expect(yield* world.store.published(0)).toEqual([]);
     }),
   );
 });
