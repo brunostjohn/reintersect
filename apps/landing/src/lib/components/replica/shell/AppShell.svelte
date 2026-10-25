@@ -32,7 +32,7 @@
   const paneOpen = $derived(EASE_OUT(clamp01(shell.paneProgress ?? 1)));
 </script>
 
-{#snippet layer(content: Snippet, opacity: number, anchor: "start" | "end")}
+{#snippet layer(content: Snippet, opacity: number, anchor: "start" | "end", skipCovered: boolean)}
   <div
     class={compact
       ? [
@@ -42,7 +42,7 @@
         ]
       : "absolute inset-0 flex flex-col"}
     style:opacity
-    style:visibility={opacity > 0 ? undefined : "hidden"}
+    style:content-visibility={skipCovered && opacity === 0 ? "hidden" : undefined}
     style:grid-area={compact ? "1 / 1" : undefined}
   >
     {@render content()}
@@ -76,9 +76,9 @@
       data-replica-main=""
       data-demo={TARGETS.main}
     >
-      {@render layer(children, chatShown, "end")}
+      {@render layer(children, chatShown, "end", true)}
       {#if board}
-        {@render layer(board, boardShown, "start")}
+        {@render layer(board, boardShown, "start", false)}
       {/if}
     </div>
 
@@ -114,9 +114,9 @@
 
       <div class="relative flex min-h-0 flex-1">
         <div class="relative min-w-0 flex-1" data-replica-main="" data-demo={TARGETS.main}>
-          {@render layer(children, chatShown, "end")}
+          {@render layer(children, chatShown, "end", true)}
           {#if board}
-            {@render layer(board, boardShown, "start")}
+            {@render layer(board, boardShown, "start", false)}
           {/if}
         </div>
 

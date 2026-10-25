@@ -92,7 +92,9 @@ scene coordinator in `onMount` with `createSceneCoordinator()` and destroys it o
 | 6 | `scenes/calls/` | 'No "circling back".' | `calls`: lines, then a find patch above the echo and the request |
 
 Each scene is three files: a timeline (time to state), a canvas (state to markup), and a section
-(heading, line, `SceneDemo`, narration). Scene 1 adds the quiet Slack line and its footnote.
+(heading, line, `SceneDemo`, narration). Scene 1 adds the quiet Slack line and its footnote. On phones,
+scene 4's last beat frames the pull request message itself (its `compactTarget`), so a frame shorter
+than the message shows its top: Reintersect's name, the "Done." text and the start of the card.
 
 ### Scene engine
 
@@ -117,6 +119,9 @@ camera targets, the cursor, dither cues, beats, and `SceneDemo` props. In short:
   scene plays, the client keeps that first frame and frames its first camera cue, so playback starts
   where the frame already is instead of cutting to it. Reduced motion swaps in the finished frame
   after hydration.
+- **Containment.** `.scene-frame` is `contain: size layout paint`. Everything inside it is absolutely
+  positioned, so its size never depends on the canvas, and a message arriving relays out the frame
+  instead of the whole page.
 - **Dither.** The light only lives between a scene's copy and its frame: an `avoid` block above the
   frame clears the whole field above it. Only the playing scene's field animates. Every field shows
   the CSS stand-in before hydration and wherever WebGL2 is missing or lost.
@@ -131,6 +136,10 @@ props, and shimmers take `elapsedMs`. The one exception is the run card's beam: 
 own `BorderBeam` (`@reintersect/ui/components/BorderBeam`, `pulse-outside`, the `ocean` palette
 anchored on the run's `blobatarHue` with 70° of drift, strength 0.85), which breathes on its own
 clock; the timeline only turns it on and scales its `strength` by the run's `beam`.
+
+Reintersect's rows mark the author the way the dashboard's `identity/AgentChip.svelte` does: a muted
+14px Lucide bot icon between the name and the time (`base/AgentChip.svelte`), not a bordered Agent
+pill. The chat, the conversation pane, the vs Slack thread and the integrations moments all share it.
 
 Reintersect's replies carry their run and pull request in the message body, as the dashboard's
 `agentBlock` and `referenceBlock` nodes do, so both span the message column. The run card sits 12px
@@ -178,7 +187,11 @@ Table display, and Board sits in its display menu. In the compact app the rows t
 button, then Board. In the compact app, a shell with a `board` lens is one phone screen:
 `SceneCamera` sets `--scene-viewport-height` to the frame's height, both lenses fill that height and
 clip, the chat pinned to its bottom and the Conversations page to its top, so switching lenses
-crossfades in place instead of panning the camera down a table taller than the chat. The call room fills that height the same way and follows the dashboard's phone `CallStage`: the status strip, then a stage whose tiles use the app's best-fit grid from the measured stage size (one column of wide tiles for four people in portrait), with the echo lines and captions floating over the bottom of the tiles edge to edge, and the control tray pinned at the bottom. Echoes keep coming after Do it, one at a time like the app's `EchoPresenter`: `CALL.followUps` ties a still-open promise and a figure to the lines that prompt them, each crossfading into the next in the stage's echo slot on phones and joining the Context panel's Related list on desktop, where the panel is docked. `BOARD` in `story/fixtures.ts` holds 39 Product conversations, six to eight per
+crossfades in place instead of panning the camera down a table taller than the chat. The compact
+Table renders only its first six rows (`COMPACT_TABLE_ROWS`): the frame is at most 600px tall and a row
+is 104px, so the other 33 would only be styled and laid out to be clipped. The Conversations page
+stays rendered under opacity 0 until the click, and the chat it covers skips rendering
+(`content-visibility: hidden`), so neither end of the crossfade restyles a whole layer. The call room fills that height the same way and follows the dashboard's phone `CallStage`: the status strip, then a stage whose tiles use the app's best-fit grid from the measured stage size (one column of wide tiles for four people in portrait), with the echo lines and captions floating over the bottom of the tiles edge to edge, and the control tray pinned at the bottom. Echoes keep coming after Do it, one at a time like the app's `EchoPresenter`: `CALL.followUps` ties a still-open promise and a figure to the lines that prompt them, each crossfading into the next in the stage's echo slot on phones and joining the Context panel's Related list on desktop, where the panel is docked. `BOARD` in `story/fixtures.ts` holds 39 Product conversations, six to eight per
 lane so every lane overflows the way a busy workspace does; only the pricing FAQ waits on Maya, so
 "1 waiting on you" and Needs me stay at one, and the topbar's "things this week" counts the cards
 active in the last seven days. The knows scene's Data circle reads `dataHistory(flash)` from

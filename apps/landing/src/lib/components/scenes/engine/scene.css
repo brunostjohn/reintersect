@@ -18,7 +18,7 @@
   overflow: hidden;
   border-radius: 12px;
   background: #09090b;
-  contain: layout paint;
+  contain: size layout paint;
   pointer-events: none;
   user-select: none;
 }

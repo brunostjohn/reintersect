@@ -18,6 +18,8 @@ interface TableColumn {
 
 const NEEDS_ME_COUNT_LIMIT = 10;
 
+const COMPACT_TABLE_ROWS = 6;
+
 export const CONVERSATIONS_CHROME = {
   status: "Status",
   person: "Person",
@@ -69,6 +71,9 @@ export const tableRows = (cards: readonly BoardCardDisplay[], viewer: PersonId) 
       Number(waitingOnViewer(b.card, viewer)) - Number(waitingOnViewer(a.card, viewer)) ||
       a.card.minutesAgo - b.card.minutesAgo,
   );
+
+export const compactTableRows = (cards: readonly BoardCardDisplay[], viewer: PersonId) =>
+  tableRows(cards, viewer).slice(0, COMPACT_TABLE_ROWS);
 
 export const statusLabel = (card: StoryBoardCard, viewer: PersonId) => {
   if (card.phase !== "waiting" || card.waitingOn === undefined) return PHASE_LABELS[card.phase];

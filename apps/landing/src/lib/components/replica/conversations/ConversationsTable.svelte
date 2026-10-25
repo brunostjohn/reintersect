@@ -2,7 +2,7 @@
   import type { BoardCardDisplay } from "$lib/components/replica/types";
   import type { PersonId } from "$lib/story/types";
   import ConversationRow from "./ConversationRow.svelte";
-  import { TABLE_COLUMNS, tableRows } from "./conversations";
+  import { compactTableRows, TABLE_COLUMNS, tableRows } from "./conversations";
 
   interface Props {
     cards: readonly BoardCardDisplay[];
@@ -12,7 +12,7 @@
 
   const { cards, compact, viewer }: Props = $props();
 
-  const rows = $derived(tableRows(cards, viewer));
+  const rows = $derived(compact ? compactTableRows(cards, viewer) : tableRows(cards, viewer));
 </script>
 
 <div

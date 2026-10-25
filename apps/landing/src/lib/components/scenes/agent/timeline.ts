@@ -63,7 +63,11 @@ const STEPS = [
     id: "back",
     durationMs: 900,
     readHoldMs: 1800,
-    camera: { target: TARGETS.composer, zoom: RESULT_ZOOM },
+    camera: {
+      target: TARGETS.composer,
+      zoom: RESULT_ZOOM,
+      compactTarget: TARGETS.message(PRODUCT_MESSAGES.done.id),
+    },
   },
 ] as const satisfies readonly SceneStep[];
 
