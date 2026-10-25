@@ -1,6 +1,6 @@
 import type { PersonConversation } from "$lib/hooks";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import PersonItem from "$lib/components/ui/sidebar/people/PersonItem.svelte";
 
 const mutate = vi.fn((_mutation: unknown) => ({
@@ -222,5 +222,24 @@ describe("PersonItem", () => {
       mutator: "message.unmute",
       args: { fromMemberId: PERSON_ID },
     });
+  });
+
+  it("leads the menu with Open in new tab, which opens the conversation in a new tab", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    onTestFinished(() => open.mockRestore());
+    renderItem(undefined);
+
+    await openMenu();
+    const [first] = screen.getAllByRole("menuitem");
+
+    expect(first?.textContent?.trim()).toBe("Open in new tab");
+
+    if (first) await fireEvent.click(first);
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      new URL(`/people/${PERSON_ID}`, window.location.origin),
+      "_blank",
+      "noopener",
+    );
   });
 });

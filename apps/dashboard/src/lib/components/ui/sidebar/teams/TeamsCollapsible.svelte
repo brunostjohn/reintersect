@@ -34,6 +34,7 @@
   import { useConnectRequest } from "$lib/components/connect/connectRequest.svelte";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
+  import SidebarOpenInNewTabItem from "$lib/components/ui/sidebar/SidebarOpenInNewTabItem.svelte";
   import { useSidebarSwap } from "$lib/components/ui/sidebar/sidebarSwapContext.svelte";
   import { afterNextPaint } from "$lib/components/ui/sidebar/sidebarSwapNavigation";
   import { useZeroQuery } from "$lib/components/zero";
@@ -372,6 +373,7 @@
         mobileAccessibleLabel={m.circles_actions_label()}
         onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
       >
+        <SidebarOpenInNewTabItem {href} />
         <CircleActions
           slug={team.slug}
           {circleMute}

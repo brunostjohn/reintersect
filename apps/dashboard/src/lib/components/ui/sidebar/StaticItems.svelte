@@ -11,6 +11,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import SidebarLinkMenu from "$lib/components/ui/sidebar/SidebarLinkMenu.svelte";
   import { useSettingsSidebarArm } from "$lib/components/ui/sidebar/sidebarSwapContext.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
@@ -26,7 +27,7 @@
     readonly icon: typeof Bell;
     readonly badge: string | undefined;
     readonly url?: string;
-    readonly href?: string;
+    readonly href: string;
     readonly onclick?: (event: MouseEvent) => void;
     readonly intent?: Attachment<HTMLElement>;
   }
@@ -75,6 +76,7 @@
     {
       title: m.sidebar_nav_home(),
       url: "/",
+      href: "/",
       icon: House,
       badge: !activityOn && notificationCount > 0 ? unreadNotificationLabel : undefined,
       intent: homeIntent.attach,
@@ -96,6 +98,7 @@
           {
             title: m.common_labels_drafts(),
             url: "/drafts",
+            href: "/drafts",
             icon: FileText,
             badge: draftCount >= 100 ? "99+" : String(draftCount),
           },
@@ -130,32 +133,36 @@
   <Sidebar.GroupContent>
     <Sidebar.Menu>
       {#each items as item (item.title)}
-        <Sidebar.MenuItem>
-          <Sidebar.MenuButton
-            class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-            isActive={item.url === "/"
-              ? page.url.pathname === "/"
-              : !!item.url && page.url.pathname.startsWith(item.url)}
-          >
-            {#snippet child({ props })}
-              <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-              <a
-                href={item.href ?? item.url}
-                {...props}
-                onclick={item.onclick ?? closeMobileSidebar}
-                {@attach item.intent}
+        <SidebarLinkMenu href={item.href}>
+          <Sidebar.MenuItem>
+            <Sidebar.MenuButton
+              class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+              isActive={item.url === "/"
+                ? page.url.pathname === "/"
+                : !!item.url && page.url.pathname.startsWith(item.url)}
+            >
+              {#snippet child({ props })}
+                <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+                <a
+                  href={item.href}
+                  {...props}
+                  onclick={item.onclick ?? closeMobileSidebar}
+                  {@attach item.intent}
+                >
+                  <item.icon />
+                  <span>{item.title}</span>
+                </a>
+              {/snippet}
+            </Sidebar.MenuButton>
+            {#if item.badge}
+              <Sidebar.MenuBadge
+                class="animate-in fade-in-0 duration-150 motion-reduce:animate-none"
               >
-                <item.icon />
-                <span>{item.title}</span>
-              </a>
-            {/snippet}
-          </Sidebar.MenuButton>
-          {#if item.badge}
-            <Sidebar.MenuBadge class="animate-in fade-in-0 duration-150 motion-reduce:animate-none">
-              {item.badge}
-            </Sidebar.MenuBadge>
-          {/if}
-        </Sidebar.MenuItem>
+                {item.badge}
+              </Sidebar.MenuBadge>
+            {/if}
+          </Sidebar.MenuItem>
+        </SidebarLinkMenu>
       {/each}
     </Sidebar.Menu>
   </Sidebar.GroupContent>

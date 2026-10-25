@@ -18,6 +18,7 @@
     navigateWithinSettings,
   } from "$lib/components/ui/settings/settingsNavigation";
   import { DOCKED_SIDEBAR_CLASS } from "$lib/components/ui/sidebar/pane";
+  import SidebarLinkMenu from "$lib/components/ui/sidebar/SidebarLinkMenu.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useFeatureFlag, useMemberCircles, useOrgPermissions } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
@@ -121,55 +122,57 @@
         <Sidebar.GroupContent>
           <Sidebar.Menu>
             {#each group.subsections as subsection (subsection.id)}
-              <Sidebar.MenuItem>
-                <Sidebar.MenuButton
-                  isActive={isSubsectionActive(
-                    subsection.href,
-                    subsection.mobileHref,
-                    subsection.mustExactMatch,
-                  )}
-                  class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-                >
-                  {#snippet child({ props: _props })}
-                    <a
-                      {..._props}
-                      href={subsection.href}
-                      onclick={(event) => navigateWithinSettings(event, subsection.href)}
-                      {@attach navIntent.attach(subsection.href)}
-                    >
-                      {#if subsection.icon}
-                        <subsection.icon />
-                      {:else if subsection.peer}
-                        <ConnectPeerLogo
-                          id={subsection.peer.id}
-                          organizationId={subsection.peer.organizationId}
-                          name={subsection.peer.displayName}
-                          avatarUrl={subsection.peer.avatarUrl}
-                          class="size-4"
-                          fallbackClass="text-[7px]"
-                        />
-                      {:else}
-                        <span
-                          class="flex size-4 items-center justify-center text-sm"
-                          aria-hidden="true"
-                        >
-                          {subsection.emoji}
-                        </span>
-                      {/if}
-                      <span class="min-w-0 truncate">{subsection.name}</span>
-                      {#if subsection.visibility}
-                        <CircleListMarks
-                          visibility={subsection.visibility}
-                          connection={subsection.connection}
-                        />
-                      {/if}
-                      {#if "badge" in subsection && subsection.badge}
-                        <Sidebar.MenuBadge>{subsection.badge}</Sidebar.MenuBadge>
-                      {/if}
-                    </a>
-                  {/snippet}
-                </Sidebar.MenuButton>
-              </Sidebar.MenuItem>
+              <SidebarLinkMenu href={subsection.href}>
+                <Sidebar.MenuItem>
+                  <Sidebar.MenuButton
+                    isActive={isSubsectionActive(
+                      subsection.href,
+                      subsection.mobileHref,
+                      subsection.mustExactMatch,
+                    )}
+                    class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+                  >
+                    {#snippet child({ props: _props })}
+                      <a
+                        {..._props}
+                        href={subsection.href}
+                        onclick={(event) => navigateWithinSettings(event, subsection.href)}
+                        {@attach navIntent.attach(subsection.href)}
+                      >
+                        {#if subsection.icon}
+                          <subsection.icon />
+                        {:else if subsection.peer}
+                          <ConnectPeerLogo
+                            id={subsection.peer.id}
+                            organizationId={subsection.peer.organizationId}
+                            name={subsection.peer.displayName}
+                            avatarUrl={subsection.peer.avatarUrl}
+                            class="size-4"
+                            fallbackClass="text-[7px]"
+                          />
+                        {:else}
+                          <span
+                            class="flex size-4 items-center justify-center text-sm"
+                            aria-hidden="true"
+                          >
+                            {subsection.emoji}
+                          </span>
+                        {/if}
+                        <span class="min-w-0 truncate">{subsection.name}</span>
+                        {#if subsection.visibility}
+                          <CircleListMarks
+                            visibility={subsection.visibility}
+                            connection={subsection.connection}
+                          />
+                        {/if}
+                        {#if "badge" in subsection && subsection.badge}
+                          <Sidebar.MenuBadge>{subsection.badge}</Sidebar.MenuBadge>
+                        {/if}
+                      </a>
+                    {/snippet}
+                  </Sidebar.MenuButton>
+                </Sidebar.MenuItem>
+              </SidebarLinkMenu>
             {/each}
           </Sidebar.Menu>
         </Sidebar.GroupContent>

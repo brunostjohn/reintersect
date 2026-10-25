@@ -37,6 +37,7 @@
   import { ShareConversationDialog } from "$lib/components/agents/sharing";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
+  import SidebarOpenInNewTabItem from "$lib/components/ui/sidebar/SidebarOpenInNewTabItem.svelte";
   import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -62,6 +63,7 @@
   const dialogs = useConversationRowDialogs();
   const prefetch = useAgentConversationPrefetchIntent(() => ({ id: agent.id, origin: agent }));
 
+  const href = $derived(resolve(`/agents/${agent.id}`));
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
   const isOwner = $derived(agent.memberId === auth.memberId);
   const isShared = $derived(!isOwner || conversationHasShares(agent));
@@ -127,7 +129,7 @@
         >
           {#snippet child({ props })}
             <a
-              href={resolve(`/agents/${agent.id}`)}
+              {href}
               {...props}
               class={cn(props.class as string | undefined, "sidebar-name-link")}
               {@attach prefetch.intent}
@@ -195,6 +197,7 @@
     mobileAccessibleLabel={m.common_a11y_conversation_actions()}
     onCloseAutoFocus={(event) => { if (!phone.current) rename.handleMenuCloseAutoFocus(event); }}
   >
+    <SidebarOpenInNewTabItem {href} />
     <ConversationMenuItems
       conversationId={agent.id}
       conversationType={agent.conversationType}

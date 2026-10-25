@@ -71,7 +71,7 @@
       !(event.target instanceof Element)
     )
       return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.shiftKey || event.altKey) return;
 
     const anchor = event.target.closest("a[href]");
     const href = anchor?.getAttribute("href");
@@ -80,13 +80,21 @@
     if (!url || isEditableTarget(anchor)) return;
     if (url.origin !== window.location.origin && url.origin !== DASHBOARD_URL) return;
 
+    const path = `${url.pathname}${url.search}${url.hash}`;
+
+    if (event.metaKey || event.ctrlKey) {
+      event.preventDefault();
+      window.open(new URL(path, window.location.origin), "_blank", "noopener");
+      return;
+    }
+
     // Same-page hash navigation should keep its native scroll behavior.
     const { pathname, search } = window.location;
     if (url.hash && url.pathname === pathname && url.search === search) return;
 
     event.preventDefault();
     // eslint-disable-next-line svelte/no-navigation-without-resolve
-    void goto(`${url.pathname}${url.search}${url.hash}`);
+    void goto(path);
   };
 </script>
 

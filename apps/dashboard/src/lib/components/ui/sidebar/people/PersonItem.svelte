@@ -17,6 +17,7 @@
   import CustomStatus from "$lib/components/memberStatus/CustomStatus.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import PersonMenuItems from "$lib/components/ui/sidebar/people/PersonMenuItems.svelte";
+  import SidebarOpenInNewTabItem from "$lib/components/ui/sidebar/SidebarOpenInNewTabItem.svelte";
   import {
     type PersonConversation,
     useMemoryExtrasFeature,
@@ -42,6 +43,7 @@
 
   const sidebar = Sidebar.useSidebar();
   const phone = new IsPhone();
+  const href = $derived(resolve(`/people/${id}`));
   const memoryExtras = useMemoryExtrasFeature();
   const readState = usePersonReadState(() => ({ personId: id, conversation }));
   const muteState = usePersonMuteState(() => ({ personId: id, conversation }));
@@ -98,7 +100,7 @@
       >
         {#snippet child({ props })}
           <a
-            href={resolve(`/people/${id}`)}
+            {href}
             {...props}
             class={cn(props.class as string | undefined, "sidebar-name-link")}
             onclick={closeMobileSidebar}
@@ -169,6 +171,7 @@
     mobileAccessibleLabel={m.common_a11y_actions_for({ name: userDisplayName(user) })}
     onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
   >
+    <SidebarOpenInNewTabItem {href} />
     <PersonMenuItems personId={id} {readState} {muteState} movablePin={pinned} />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

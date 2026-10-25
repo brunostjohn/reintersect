@@ -4,6 +4,7 @@
   import { DropdownContextMenu, IsPhone, Sidebar } from "@reintersect/ui";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { testIdProps } from "$lib/utils";
+  import SidebarOpenInNewTabItem from "./SidebarOpenInNewTabItem.svelte";
 
   interface Props {
     href: string;
@@ -59,19 +60,18 @@
 {/if}
 
 <Sidebar.MenuItem>
-  {#if menu}
-    <DropdownContextMenu.Root>
-      <DropdownContextMenu.Area>{@render row()}</DropdownContextMenu.Area>
-      <DropdownContextMenu.Content
-        mobileAccessibleLabel={menuLabel}
-        onCloseAutoFocus={(event) => {
-          if (!phone.current) event.preventDefault();
-        }}
-      >
-        {@render menu()}
-      </DropdownContextMenu.Content>
-    </DropdownContextMenu.Root>
-  {:else}
-    {@render row()}
-  {/if}
+  <DropdownContextMenu.Root>
+    <DropdownContextMenu.Area shouldOpen={() => menu !== undefined || !sidebar.isMobile}>
+      {@render row()}
+    </DropdownContextMenu.Area>
+    <DropdownContextMenu.Content
+      mobileAccessibleLabel={menuLabel}
+      onCloseAutoFocus={(event) => {
+        if (!phone.current) event.preventDefault();
+      }}
+    >
+      <SidebarOpenInNewTabItem {href} separated={menu !== undefined} />
+      {@render menu?.()}
+    </DropdownContextMenu.Content>
+  </DropdownContextMenu.Root>
 </Sidebar.MenuItem>

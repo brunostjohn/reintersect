@@ -5,7 +5,7 @@ import {
 } from "@reintersect/zero";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { goto } from "$app/navigation";
 import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
 import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
@@ -291,4 +291,55 @@ test.each([
 
   expect(handledBeforeBrowser).toHaveBeenCalledExactlyOnceWith(false);
   expect(goto).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["Home", "/"],
+  ["Drafts", "/drafts"],
+  ["Settings", "/settings"],
+])("right-clicking %s offers to open it in a new tab without leaving", async (name, path) => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  onTestFinished(() => open.mockRestore());
+  const view = render(StaticItemsHarness);
+  await tick();
+
+  await fireEvent.contextMenu(view.getByRole("link", { name }));
+  const items = await view.findAllByRole("menuitem");
+
+  expect(items.map((item) => item.textContent?.trim())).toEqual(["Open in new tab"]);
+
+  await fireEvent.click(items[0] as HTMLElement);
+
+  expect(open).toHaveBeenCalledExactlyOnceWith(
+    new URL(path, window.location.origin),
+    "_blank",
+    "noopener",
+  );
+  expect(goto).not.toHaveBeenCalled();
+});
+
+test("keeps the open in new tab menu off tablets and phones", async () => {
+  const matchMedia = vi.mocked(window.matchMedia);
+  const desktop = matchMedia.getMockImplementation();
+  onTestFinished(() => {
+    if (desktop) matchMedia.mockImplementation(desktop);
+  });
+  matchMedia.mockImplementation((query: string) => ({
+    matches: query.includes("max-width: 1023px"),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const view = render(StaticItemsHarness);
+  await tick();
+
+  await fireEvent.contextMenu(view.getByRole("link", { name: "Settings" }));
+  await tick();
+
+  expect(view.queryByRole("menu")).toBeNull();
+  expect(view.queryByRole("menuitem", { name: "Open in new tab" })).toBeNull();
 });
